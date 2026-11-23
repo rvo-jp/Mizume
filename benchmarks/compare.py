@@ -292,6 +292,7 @@ def codex_metrics(result, token_budget):
                     step["requested_subtree"] = arguments.get("subtree") is not None
                     roots = arguments.get("subtrees", [])
                     step["subtree_count"] = len(roots) if isinstance(roots, list) else None
+                    step["subtree_limit"] = arguments.get("subtree_limit")
                     step["requested_incoming"] = arguments.get("incoming_to") is not None
                     step["has_cursor"] = arguments.get("after") is not None
             if isinstance(response, dict):

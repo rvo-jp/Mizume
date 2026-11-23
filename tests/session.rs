@@ -638,6 +638,36 @@ fn mcp_queries_use_stable_bounded_pages() {
     .1;
     assert_eq!(second["subtree"]["nodes"].as_array().unwrap().len(), 5);
     assert_eq!(second["subtree"]["next_after"], Value::Null);
+    let (failed, full) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"subtree_limit":128}),
+    );
+    assert!(!failed, "{full}");
+    let mut expected = first_page["nodes"].as_array().unwrap().clone();
+    expected.extend_from_slice(second["subtree"]["nodes"].as_array().unwrap());
+    assert_eq!(full["subtree"]["nodes"], json!(expected));
+    assert_eq!(full["subtree"]["next_after"], Value::Null);
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4},{"root":1}],"subtree_limit":4}),
+    );
+    assert!(!failed, "{batch}");
+    for page in batch["subtrees"].as_array().unwrap() {
+        assert_eq!(page["nodes"].as_array().unwrap().len(), 2);
+        assert_eq!(page["next_after"], page["nodes"][1]["id"]);
+    }
+    for request in [
+        json!({"subtree":1,"subtree_limit":0}),
+        json!({"subtree":1,"subtree_limit":129}),
+        json!({"subtrees":[{"root":4},{"root":1}],"subtree_limit":1}),
+    ] {
+        let (failed, report) = tool(&mut session, "nodes", request);
+        assert!(failed, "{report}");
+        assert_eq!(report["diagnostics"][0]["code"], "invalid_subtree_limit");
+    }
+    assert!(tool(&mut session, "nodes", json!({"ids":[1],"subtree_limit":4})).0);
     let caller = tool(&mut session, "nodes", json!({"subtree":4})).1;
     let ids: Vec<_> = caller["subtree"]["nodes"]
         .as_array()

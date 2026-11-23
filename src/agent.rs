@@ -16,6 +16,7 @@ const MAX_NAMES: usize = 32;
 const MAX_NODES: usize = 32;
 const MAX_SUBTREES: usize = 8;
 const SUBTREE_PAGE: usize = 64;
+const MAX_SUBTREE_PAGE: usize = 128;
 const MAX_EDITS: usize = 256;
 
 pub fn tools() -> Value {
@@ -32,10 +33,11 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by ID. Use subtrees [{root, after?}] to read several function or block bodies together in one call. The batch divides a 64-node budget across roots and can also include incoming_to for references to one node. Use each next_after to continue. For a single body, subtree accepts one root ID.",
+            "Read selected nodes by ID. Set subtree to a function or block ID to read its body. For a larger body, pass subtree_limit:128 to fit up to 128 nodes in one page. Use subtrees [{root, after?}] for several bodies. The total budget (default 64) is divided across roots, and a batch can also include incoming_to for references to one node. Use each next_after to continue.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id},"required":["root"],"additionalProperties":false}},
+                "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
                 "incoming_to":id,"after":id}),
             &[],
             true
@@ -129,6 +131,7 @@ struct Nodes {
     ids: Vec<Id>,
     subtree: Option<Id>,
     subtrees: Option<Vec<Subtree>>,
+    subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
     after: Option<Id>,
 }
@@ -268,6 +271,24 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             format!("request 1 to {MAX_SUBTREES} subtrees"),
         ));
     }
+    let subtree_budget = args.subtree_limit.unwrap_or(SUBTREE_PAGE);
+    if let Some(limit) = args.subtree_limit {
+        let root_count = args.subtrees.as_ref().map_or(1, Vec::len);
+        if args.subtree.is_none() && args.subtrees.is_none() {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "subtree_limit requires subtree or subtrees",
+            ));
+        }
+        if !(root_count..=MAX_SUBTREE_PAGE).contains(&limit) {
+            return Err(failure(
+                "invalid_subtree_limit",
+                None,
+                format!("subtree_limit must be between {root_count} and {MAX_SUBTREE_PAGE}"),
+            ));
+        }
+    }
     let after = cursor(args.after)?;
     let graph = kernel.committed();
     let read = |id| {
@@ -298,13 +319,13 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     }
     let one_subtree = if let Some(root) = args.subtree {
         read(root)?;
-        Some(subtree(graph, root, args.after, SUBTREE_PAGE))
+        Some(subtree(graph, root, args.after, subtree_budget))
     } else {
         None
     };
     let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
     if let Some(queries) = args.subtrees {
-        let page_size = SUBTREE_PAGE / queries.len();
+        let page_size = subtree_budget / queries.len();
         let mut pages = Vec::with_capacity(queries.len());
         for query in queries {
             read(query.root)?;
