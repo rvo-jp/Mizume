@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workloads import CHANGE, INITIAL, SIGNATURE, TASKS, Case, cases, signature_seed
+from workloads import CHANGE, INITIAL, RECOVERY, SIGNATURE, TASKS, Case, cases, signature_seed
 
 ROOT = Path(__file__).resolve().parent.parent
 MATCH_EXIT = 42
@@ -24,6 +24,12 @@ DELIVERY = {
     "coctra": "Work only through the configured Coctra MCP tools. Commit your solution to the project graph.",
     "rust": "Use the local file and command tools. Put the solution in solution.rs using the Rust standard library.",
 }
+
+
+class BuildError(ValueError):
+    def __init__(self, message, codes):
+        super().__init__(message)
+        self.codes = sorted(set(codes))
 
 
 def run(command, cwd, timeout, input_text=None):
@@ -48,8 +54,14 @@ def submit(binary, graph, requests):
     data = "".join(json.dumps(request) + "\n" for request in requests)
     code, output, _, _ = run([binary, "session", graph], graph.parent, 30, data)
     replies = [json.loads(line) for line in output.splitlines()]
-    if code != 0 or len(replies) != len(requests) or not all(r.get("ok") for r in replies):
-        raise ValueError("Coctra rejected the evaluator operation")
+    if code != 0 or len(replies) != len(requests):
+        raise ValueError("Coctra session did not complete the evaluator operations")
+    rejected = [reply for reply in replies if not reply.get("ok")]
+    if rejected:
+        raise BuildError(
+            "Coctra rejected the evaluator operation",
+            (diagnostic["code"] for reply in rejected for diagnostic in reply["diagnostics"]),
+        )
     return [reply["result"] for reply in replies]
 
 
@@ -79,12 +91,20 @@ def build_case(arm, source, case, directory, binary, solution):
             f"  let ok = solution::{name}({literals}) == {wanted}_i32;\n"
             f"  std::process::exit(if ok {{ {MATCH_EXIT} }} else {{ {MISMATCH_EXIT} }});\n}}\n"
         )
-        code, _, _, _ = run(
-            ["rustc", "--edition=2024", "-C", "opt-level=2", "-o", output, wrapper],
+        code, _, stderr, _ = run(
+            ["rustc", "--edition=2024", "--error-format=json", "-C", "opt-level=2", "-o", output, wrapper],
             directory, 30,
         )
         if code != 0:
-            raise ValueError("Rust compilation failed")
+            codes = []
+            for line in stderr.splitlines():
+                try:
+                    diagnostic = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if diagnostic.get("level") == "error" and diagnostic.get("code"):
+                    codes.append(diagnostic["code"]["code"])
+            raise BuildError("Rust compilation failed", codes)
     else:
         snapshot, functions = solution
         matches = functions.get(name, [])
@@ -149,6 +169,8 @@ def build_and_grade(arm, source, directory, binary, cases):
                     timings.append(elapsed)
         except ValueError as error:
             row["build_error"] = str(error)
+            if isinstance(error, BuildError):
+                row["diagnostics"] = error.codes
         results.append(row)
     return {
         "cases": results, "passed": all(row["passed"] for row in results),
@@ -197,6 +219,8 @@ def codex_metrics(result, token_budget):
                     ids = arguments.get("ids", [])
                     step["id_count"] = len(ids) if isinstance(ids, list) else None
                     step["requested_subtree"] = arguments.get("subtree") is not None
+                    roots = arguments.get("subtrees", [])
+                    step["subtree_count"] = len(roots) if isinstance(roots, list) else None
                     step["requested_incoming"] = arguments.get("incoming_to") is not None
                     step["has_cursor"] = arguments.get("after") is not None
             if isinstance(response, dict):
@@ -259,12 +283,25 @@ def launch(args, arm, workspace, prompt):
     )
 
 
-def write_seed(arm, source, binary, unrelated, changed=False):
-    rust, requests = signature_seed(unrelated, changed)
+def write_seed(arm, source, binary, unrelated, changed=False, incomplete=False):
+    rust, requests = signature_seed(unrelated, changed, incomplete)
     if arm == "coctra":
         submit(binary, source, requests)
     else:
         source.write_text(rust)
+
+
+def probe_incomplete(arm, source, binary, directory):
+    expected = ["unfilled_hole" if arm == "coctra" else "E0061"]
+    try:
+        solution = inspect_solution(binary, source) if arm == "coctra" else None
+        build_case(arm, source, Case("secondary", (0,), -3), directory, binary, solution)
+    except BuildError as error:
+        reproduced = error.codes == expected and not (directory / "case").exists()
+        return {"reproduced": reproduced, "diagnostics": error.codes}
+    except ValueError as error:
+        return {"reproduced": False, "error": str(error)}
+    return {"reproduced": False, "error": "incomplete program compiled"}
 
 
 def trial(args, arm, workspace, grades):
@@ -274,15 +311,21 @@ def trial(args, arm, workspace, grades):
     phases = {}
     baseline = cases(args.task, "initial", args.unrelated)
     changed = cases(args.task, "change", args.unrelated)
-    if args.task == "signature":
-        write_seed(arm, source, args.binary, args.unrelated)
+    if args.task in ("signature", "recovery"):
         baseline_directory = grades / "baseline"
         baseline_directory.mkdir(parents=True)
-        grade = build_and_grade(arm, source, baseline_directory, args.binary, baseline)
+        baseline_source = baseline_directory / filename if args.task == "recovery" else source
+        write_seed(arm, baseline_source, args.binary, args.unrelated, changed=args.task == "recovery")
+        grade = build_and_grade(arm, baseline_source, baseline_directory, args.binary, baseline)
         phases["baseline"] = {"grade": grade, "success": grade["passed"]}
         if not grade["passed"]:
             return phases
-        prompts = (("change", SIGNATURE, changed),)
+        if args.task == "recovery":
+            write_seed(arm, source, args.binary, args.unrelated, incomplete=True)
+            phases["incomplete"] = probe_incomplete(arm, source, args.binary, grades / "incomplete")
+            if not phases["incomplete"]["reproduced"]:
+                return phases
+        prompts = (("change", RECOVERY if args.task == "recovery" else SIGNATURE, changed),)
     else:
         prompts = (("initial", INITIAL, baseline), ("change", CHANGE, changed))
 
@@ -422,6 +465,14 @@ def smoke(binary, directory):
                     [Case("adjust", (7, -5), 2), Case("compute", (0,), 5)]
                 )
                 valid &= [row["passed"] for row in mismatch["cases"]] == [False, True]
+        incomplete = parent / "incomplete"
+        incomplete.mkdir()
+        source = incomplete / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+        write_seed(arm, source, binary, 0, incomplete=True)
+        precondition = probe_incomplete(arm, source, binary, incomplete / "probe")
+        if not precondition["reproduced"]:
+            print(f"{arm} incomplete fixture: {precondition}", file=sys.stderr)
+        valid &= precondition["reproduced"]
     return valid
 
 
@@ -431,7 +482,7 @@ def main():
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
     parser.add_argument("--task", choices=TASKS, default="arithmetic")
-    parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in signature fixtures")
+    parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in seeded fixtures")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--token-budget", type=int, default=250_000)
@@ -466,7 +517,7 @@ def main():
                 trials.append({"arm": arm, "repetition": repetition, "phases": phases})
         report = {
             "report_format": 2, "task": args.task,
-            "unrelated_functions": args.unrelated if args.task == "signature" else None,
+            "unrelated_functions": args.unrelated if args.task in ("signature", "recovery") else None,
             "model": args.model, "seed": args.seed, "seconds_limit_per_phase": args.seconds,
             "token_budget_per_phase": args.token_budget, "trials": trials, "summary": summarize(trials),
             "environment": provenance(args),

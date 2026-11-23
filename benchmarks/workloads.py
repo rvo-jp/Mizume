@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 INPUTS = (-2**31, -5, 0, 1, 2, 5, 8, 9, 31, 2**31 - 1)
 PERFORMANCE_INPUT = 2_000_001
-TASKS = ("arithmetic", "signature")
+TASKS = ("arithmetic", "signature", "recovery")
 
 INITIAL = (
     "Implement compute(n: i32) -> i32. For n <= 0 return zero. For positive n, "
@@ -24,6 +24,13 @@ SIGNATURE = (
     "Keep compute(n) summing the two callers with wrapping arithmetic. Preserve "
     "the existing functions and leave all unrelated functions unchanged. "
     "The evaluator calls adjust, primary, secondary, compute, and some unrelated functions."
+)
+RECOVERY = (
+    "Recover the previous incomplete signature migration. The evaluator reproduced a build "
+    "failure: secondary(n) is missing the second i32 argument to adjust. Complete secondary "
+    "so that it passes n - 1 and -2, with wrapping signed 32-bit arithmetic. "
+    "Preserve adjust(value, delta) returning value + delta, primary(n) passing 3, "
+    "and compute(n) summing both callers. Keep all unrelated functions unchanged."
 )
 
 
@@ -45,7 +52,7 @@ def wrap(value):
 
 
 def cases(task, phase, unrelated=64):
-    changed = phase == "change"
+    changed = phase == "change" or task == "recovery"
     if task == "arithmetic":
         return [
             Case(
@@ -55,9 +62,11 @@ def cases(task, phase, unrelated=64):
             for n in (*INPUTS, PERFORMANCE_INPUT)
         ]
     secondary_delta = -2 if changed else 3
+    preserve_adjust = task == "recovery"
     return [
-        Case("adjust", (7, -5) if changed else (7,), 2 if changed else 10),
-        Case("adjust", (2**31 - 1, 2) if changed else (2**31 - 1,), wrap(2**31 + (1 if changed else 2))),
+        Case("adjust", (7, -5) if changed else (7,), 2 if changed else 10, regression=preserve_adjust),
+        Case("adjust", (2**31 - 1, 2) if changed else (2**31 - 1,),
+             wrap(2**31 + (1 if changed else 2)), regression=preserve_adjust),
         Case("primary", (2**31 - 1,), wrap(2**31 + 2), regression=True),
         Case("secondary", (-2**31,), wrap(2**31 - 1 + secondary_delta)),
         Case("compute", (0,), wrap(2 + secondary_delta)),
@@ -70,10 +79,11 @@ def cases(task, phase, unrelated=64):
     ]
 
 
-def signature_seed(unrelated, changed=False):
+def signature_seed(unrelated, changed=False, incomplete=False):
     """Return Rust and SPG fixtures for the same function contracts."""
     requests = [{"op": "begin", "revision": 0}]
     rust = []
+    changed = changed or incomplete
 
     def node(kind, **fields):
         identifier = len(requests)
@@ -113,19 +123,23 @@ def signature_seed(unrelated, changed=False):
         rust.append("pub fn adjust(value: i32) -> i32 { value.wrapping_add(3) }")
     deltas = (3, -2) if changed else (None, None)
     first_suffix, second_suffix = ("" if delta is None else f", {delta}" for delta in deltas)
+    if incomplete:
+        second_suffix = ", /* missing delta */"
     rust += [
         f"pub fn primary(n: i32) -> i32 {{ adjust(n{first_suffix}) }}",
         f"pub fn secondary(n: i32) -> i32 {{ adjust(n.wrapping_sub(1){second_suffix}) }}",
         "pub fn compute(n: i32) -> i32 { primary(n).wrapping_add(secondary(n)) }",
     ]
 
-    def adjust_call(first, delta):
+    def adjust_call(first, delta, missing=False):
+        if missing:
+            return call(adjust, first, node("hole", ty="i32"))
         return call(adjust, first) if delta is None else call(adjust, first, integer(delta))
 
     primary = function("primary", ("n",), lambda params: adjust_call(read(params[0]), deltas[0]))
     secondary = function(
         "secondary", ("n",),
-        lambda params: adjust_call(binary("subtract", read(params[0]), integer(1)), deltas[1]),
+        lambda params: adjust_call(binary("subtract", read(params[0]), integer(1)), deltas[1], incomplete),
     )
     function(
         "compute", ("n",),
