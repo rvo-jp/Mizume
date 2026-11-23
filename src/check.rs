@@ -1,4 +1,4 @@
-use crate::model::{FORMAT, Graph, Id, Node, Role, Type};
+use crate::model::{FORMAT, Graph, Id, Membership, Node, Role, Type};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,7 +71,8 @@ impl Analysis {
 
 pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let mut analysis = Analysis::default();
-    structure(graph, &mut analysis);
+    let memberships = graph.function_memberships();
+    structure(graph, &memberships, &mut analysis);
     if analysis.diagnostics.is_empty() {
         let functions = match mode {
             CheckMode::Validate => None,
@@ -81,6 +82,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
             graph,
             analysis,
             functions,
+            memberships,
         };
         checker.program();
         analysis = checker.analysis;
@@ -130,7 +132,7 @@ impl<'a> Buildable<'a> {
     }
 }
 
-fn structure(graph: &Graph, analysis: &mut Analysis) {
+fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &mut Analysis) {
     if graph.format != FORMAT {
         analysis.error(
             "unsupported_format",
@@ -166,7 +168,15 @@ fn structure(graph: &Graph, analysis: &mut Analysis) {
     let mut seen = BTreeSet::new();
     for (&id, node) in &graph.nodes {
         match node {
-            Node::Function { .. } => pending.push((id, 1)),
+            Node::Module {
+                name,
+                functions,
+                exports,
+            } => {
+                pending.push((id, 1));
+                module_exports(id, name, functions, exports, analysis);
+            }
+            Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
             Node::Requirement {
                 statement, targets, ..
             } => {
@@ -234,6 +244,29 @@ fn structure(graph: &Graph, analysis: &mut Analysis) {
     }
 }
 
+fn module_exports(id: Id, name: &str, functions: &[Id], exports: &[Id], analysis: &mut Analysis) {
+    if name.trim().is_empty() {
+        analysis.error("empty_name", id, "provide a nonempty display name");
+    }
+    let members: BTreeSet<_> = functions.iter().collect();
+    let mut unique = BTreeSet::new();
+    for function in exports {
+        if !unique.insert(function) {
+            analysis.error(
+                "duplicate_module_export",
+                id,
+                format!("duplicate export {function}"),
+            );
+        } else if !members.contains(function) {
+            analysis.error(
+                "invalid_module_export",
+                id,
+                format!("export {function} is not a member of module {id}"),
+            );
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Binding {
     ty: Type,
@@ -241,13 +274,15 @@ struct Binding {
 }
 
 struct Scope {
+    module: Option<Id>,
     bindings: BTreeMap<Id, Binding>,
     locals: Vec<Id>,
 }
 
 impl Scope {
-    fn new() -> Self {
+    fn new(module: Option<Id>) -> Self {
         Self {
+            module,
             bindings: BTreeMap::new(),
             locals: Vec::new(),
         }
@@ -258,6 +293,7 @@ struct Checker<'a> {
     graph: &'a Graph,
     analysis: Analysis,
     functions: Option<FunctionCandidates>,
+    memberships: BTreeMap<Id, Membership>,
 }
 
 #[derive(Default)]
@@ -300,7 +336,7 @@ impl Checker<'_> {
             } = node
             {
                 self.name(id, name);
-                let mut scope = Scope::new();
+                let mut scope = Scope::new(self.memberships.get(&id).map(|member| member.module));
                 for &param in params {
                     let Node::Parameter { name, ty } = &self.graph.nodes[&param] else {
                         unreachable!("containment was validated")
@@ -435,7 +471,13 @@ impl Checker<'_> {
                             .iter()
                             .filter_map(|(&id, binding)| (binding.ty == *ty).then_some(id))
                             .collect();
-                        (bindings, candidates.returning(*ty).to_vec())
+                        let functions = candidates
+                            .returning(*ty)
+                            .iter()
+                            .copied()
+                            .filter(|&id| self.can_call(scope.module, id))
+                            .collect();
+                        (bindings, functions)
                     },
                 );
                 self.analysis.holes.push(Hole {
@@ -465,6 +507,14 @@ impl Checker<'_> {
             }
             return None;
         };
+        if !self.can_call(scope.module, function) {
+            let module = self.memberships[&function].module;
+            self.analysis.error(
+                "private_callee",
+                id,
+                format!("function {function} is private to module {module}"),
+            );
+        }
         if args.len() != params.len() {
             self.analysis.error(
                 "arity_mismatch",
@@ -483,5 +533,11 @@ impl Checker<'_> {
             }
         }
         Some(*returns)
+    }
+
+    fn can_call(&self, caller_module: Option<Id>, function: Id) -> bool {
+        self.memberships
+            .get(&function)
+            .is_none_or(|member| caller_module == Some(member.module) || member.exported)
     }
 }

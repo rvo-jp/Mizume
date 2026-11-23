@@ -683,3 +683,121 @@ fn mcp_queries_use_stable_bounded_pages() {
     );
     session.close();
 }
+
+#[test]
+fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("modules.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        insert(json!({"kind":"i32","value":42})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"helper","params":[],"body":2,"returns":"i32","result":1}),
+        ),
+        insert(json!({"kind":"call","function":3,"args":[]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"api","params":[],"body":5,"returns":"i32","result":4}),
+        ),
+        insert(json!({"kind":"call","function":3,"args":[]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"entry","params":[],"body":8,"returns":"i32","result":7}),
+        ),
+        insert(json!({"kind":"module","name":"library","functions":[3,6],"exports":[6]})),
+        insert(json!({"kind":"module","name":"client","functions":[9],"exports":[]})),
+        json!({"op":"set_entry","entry":9}),
+    ];
+    let (failed, denied) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(failed && diagnostic(&denied, "private_callee"));
+    assert_eq!(denied["diagnostics"][0]["node"], 7);
+    assert!(!path.exists());
+
+    edits[6] = insert(json!({"kind":"call","function":6,"args":[]}));
+    let (failed, accepted) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{accepted}");
+    assert_eq!(accepted["revision"], 1);
+
+    for (id, node, expected) in [
+        (
+            10,
+            json!({"kind":"module","name":"library","functions":[3,6],"exports":[6,9]}),
+            "invalid_module_export",
+        ),
+        (
+            10,
+            json!({"kind":"module","name":"library","functions":[3,6],"exports":[6,6]}),
+            "duplicate_module_export",
+        ),
+        (
+            11,
+            json!({"kind":"module","name":"client","functions":[9,3],"exports":[]}),
+            "shared_or_cyclic_child",
+        ),
+        (
+            11,
+            json!({"kind":"module","name":"client","functions":[9,10],"exports":[]}),
+            "wrong_child_kind",
+        ),
+    ] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"replace","id":id,"node":node}
+            ]}),
+        );
+        assert!(failed && diagnostic(&rejected, expected), "{rejected}");
+    }
+
+    let (_, overview) = tool(&mut session, "overview", json!({}));
+    assert_eq!(
+        overview["roots"],
+        json!([
+            {"id":10,"kind":"module","name":"library","function_count":2,"export_count":1},
+            {"id":11,"kind":"module","name":"client","function_count":1,"export_count":0}
+        ])
+    );
+    let (_, members) = tool(&mut session, "overview", json!({"module":10}));
+    assert_eq!(members["roots"][0]["id"], 3);
+    assert_eq!(members["roots"][0]["exported"], false);
+    assert_eq!(members["roots"][1]["id"], 6);
+    assert_eq!(members["roots"][1]["exported"], true);
+    let (_, selected) = tool(
+        &mut session,
+        "overview",
+        json!({"names":["api","entry"],"module":11}),
+    );
+    assert_eq!(selected["roots"].as_array().unwrap().len(), 1);
+    assert_eq!(selected["roots"][0]["id"], 9);
+    let (_, named) = tool(&mut session, "overview", json!({"names":["api"]}));
+    assert_eq!(named["roots"][0]["module"], 10);
+    assert!(tool(&mut session, "overview", json!({"module":9})).0);
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
+        assert!(!failed, "{built}");
+        assert_eq!(
+            Command::new(temp.path().join("program"))
+                .status()
+                .unwrap()
+                .code(),
+            Some(42)
+        );
+    }
+    session.close();
+
+    let mut raw = Session::open(&path);
+    let reopened = raw.ok(json!({"op":"inspect"}));
+    assert_eq!(reopened["revision"], 1);
+    assert_eq!(reopened["nodes"]["10"]["exports"], json!([6]));
+    raw.ok(json!({"op":"begin","revision":1}));
+    raw.ok(json!({"op":"replace","id":7,"node":{"kind":"hole","ty":"i32"}}));
+    let checked = raw.ok(json!({"op":"check","view":"draft"}));
+    assert_eq!(checked["holes"][0]["functions"], json!([6, 9]));
+    raw.ok(json!({"op":"rollback"}));
+    raw.close();
+}

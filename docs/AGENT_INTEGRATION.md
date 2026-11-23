@@ -15,7 +15,7 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 | ツール | 用途 |
 | --- | --- |
-| `overview` | リビジョン、入口、次の割当 ID、関数と要求の一覧を取得する。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
+| `overview` | リビジョン、入口、次の割当 ID、モジュール・トップレベル関数・要求の一覧を取得する。`module` にモジュール ID を指定すると所属関数を返す。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得し、`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。 |
@@ -25,6 +25,8 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 一覧は ID 昇順で、包含部分木は最大 64 件、ルートや参照元は最大 20 件ずつ返す。応答の `next_after` を次の問い合わせの `after` に送る。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
 
 `subtrees` に `{root, after?}` を最大 8 個指定すると、同じ確定リビジョンの部分木と、任意の `incoming_to` の参照元を一度に取得できる。部分木の 64 件の枠をルート数で割り、各ルートの結果と `next_after` を指定順で返す。トップレベルの `after` は、同時に指定した参照元の続きに使う。
+
+`overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
 
 `apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 

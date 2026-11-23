@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 pub const FORMAT: u32 = 1;
 
@@ -42,6 +45,11 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    Module {
+        name: String,
+        functions: Vec<Id>,
+        exports: Vec<Id>,
+    },
     Function {
         name: String,
         params: Vec<Id>,
@@ -104,6 +112,7 @@ pub enum Node {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
+    Module,
     Function,
     Parameter,
     Block,
@@ -115,6 +124,7 @@ pub enum Role {
 impl Node {
     pub fn role(&self) -> Role {
         match self {
+            Self::Module { .. } => Role::Module,
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
             Self::Block { .. } => Role::Block,
@@ -133,6 +143,11 @@ impl Node {
 
     pub fn children(&self, mut visit: impl FnMut(Id, Role)) {
         match self {
+            Self::Module { functions, .. } => {
+                for &function in functions {
+                    visit(function, Role::Function);
+                }
+            }
             Self::Function {
                 params,
                 body,
@@ -192,6 +207,35 @@ pub struct Graph {
     pub entry: Option<Id>,
     #[serde(deserialize_with = "deserialize_nodes")]
     pub nodes: BTreeMap<Id, Node>,
+}
+
+impl Graph {
+    pub fn function_memberships(&self) -> BTreeMap<Id, Membership> {
+        let mut memberships = BTreeMap::new();
+        for (&module, node) in &self.nodes {
+            if let Node::Module {
+                functions, exports, ..
+            } = node
+            {
+                let exports: BTreeSet<_> = exports.iter().collect();
+                for function in functions {
+                    memberships.insert(
+                        *function,
+                        Membership {
+                            module,
+                            exported: exports.contains(function),
+                        },
+                    );
+                }
+            }
+        }
+        memberships
+    }
+}
+
+pub struct Membership {
+    pub module: Id,
+    pub exported: bool,
 }
 
 impl Default for Graph {

@@ -6,6 +6,7 @@
 
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
+| モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |
 | 関数 | `function` | `name`、`params`（ID 配列）、`body`（ブロック ID）、`returns`（型）、`result`（式 ID） |
 | パラメータ | `parameter` | `name`、`ty` |
 | ブロック | `block` | `statements`（ID 配列） |

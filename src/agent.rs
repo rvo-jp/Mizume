@@ -25,8 +25,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get the current revision, entry, and roots. Pass names to limit the results to exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get the revision, entry, and module, function, or requirement roots. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -83,10 +83,10 @@ fn node_schema(id: &Value) -> Value {
         "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
         "required":["kind"],
         "properties":{
-            "kind":{"type":"string","enum":["function","parameter","block","let","set","if",
+            "kind":{"type":"string","enum":["module","function","parameter","block","let","set","if",
                 "while","i32","bool","read","binary","call","hole","requirement"]},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
-            "params":ids, "statements":ids, "args":ids, "targets":ids,
+            "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids,
             "body":id, "result":id, "binding":id, "condition":id,
             "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal"]},
@@ -116,6 +116,7 @@ fn tool(
 #[serde(deny_unknown_fields)]
 struct Overview {
     after: Option<Id>,
+    module: Option<Id>,
     #[serde(default)]
     names: Vec<String>,
 }
@@ -190,13 +191,41 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
+    if let Some(module) = args.module
+        && !matches!(graph.nodes.get(&module), Some(Node::Module { .. }))
+    {
+        return Err(failure("invalid_module", module, "expected a module ID"));
+    }
+    let memberships = graph.function_memberships();
     let after = cursor(args.after)?;
-    let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| match node {
-        Node::Function { name, returns, params, .. } if names.is_empty() || names.contains(name.as_str()) => Some((id, json!({
-            "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
-        }))),
-        Node::Requirement { .. } if names.is_empty() => Some((id, json!({"id":id,"kind":"requirement"}))),
-        _ => None,
+    let roots_only = names.is_empty() && args.module.is_none();
+    let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
+        let summary = match node {
+            Node::Function { name, returns, params, .. } => {
+                let member = memberships.get(&id);
+                if (!names.is_empty() && !names.contains(name.as_str()))
+                    || (roots_only && member.is_some())
+                    || args.module.is_some_and(|module| member.is_none_or(|m| m.module != module))
+                {
+                    return None;
+                }
+                let mut value = json!({
+                    "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
+                });
+                if let Some(member) = member {
+                    value["module"] = json!(member.module);
+                    value["exported"] = json!(member.exported);
+                }
+                value
+            }
+            Node::Module { name, functions, exports } if roots_only => json!({
+                "id":id,"kind":"module","name":name,"function_count":functions.len(),
+                "export_count":exports.len()
+            }),
+            Node::Requirement { .. } if roots_only => json!({"id":id,"kind":"requirement"}),
+            _ => return None,
+        };
+        Some((id, summary))
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
     let roots: Vec<_> = roots.into_iter().map(|(_, root)| root).collect();
