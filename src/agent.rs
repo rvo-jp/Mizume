@@ -1,6 +1,6 @@
 use crate::{
     kernel::{Kernel, Outcome, failure},
-    model::{Id, Node},
+    model::{Graph, Id, Node},
     native,
     protocol::{Request, execute},
 };
@@ -10,6 +10,7 @@ use std::ops::Bound::{Excluded, Unbounded};
 
 const PAGE: usize = 20;
 const MAX_NODES: usize = 32;
+const SUBTREE_PAGE: usize = 64;
 const MAX_EDITS: usize = 256;
 
 pub fn tools() -> Value {
@@ -26,8 +27,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by stable ID. To inspect callers, owners, and requirement links, additionally set incoming_to and page through incoming edges with next_after.",
-            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"incoming_to":id,"after":id}),
+            "Read selected nodes by ID. Set subtree to a function or block ID to read its contained nodes together (up to 64 per page). Set incoming_to instead to find references from callers, owners, or requirements. Use next_after to continue.",
+            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,"incoming_to":id,"after":id}),
             &[],
             true
         ),
@@ -40,7 +41,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. Supported edits use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id, including for forward references within the batch. A failed batch leaves the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"edits":{"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry"]},
@@ -114,6 +115,7 @@ struct Overview {
 struct Nodes {
     #[serde(default)]
     ids: Vec<Id>,
+    subtree: Option<Id>,
     incoming_to: Option<Id>,
     after: Option<Id>,
 }
@@ -186,13 +188,24 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             format!("request at most {MAX_NODES} IDs"),
         ));
     }
-    if (args.ids.is_empty() || args.after.is_some()) && args.incoming_to.is_none() {
+    if args.subtree.is_some() && args.incoming_to.is_some() {
         return Err(failure(
             "invalid_arguments",
             None,
-            "provide ids or incoming_to; after pages incoming edges",
+            "choose either subtree or incoming_to",
         ));
     }
+    if (args.ids.is_empty() || args.after.is_some())
+        && args.incoming_to.is_none()
+        && args.subtree.is_none()
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "provide ids, subtree or incoming_to; after pages a subtree or incoming edges",
+        ));
+    }
+    let after = cursor(args.after)?;
     let graph = kernel.committed();
     let read = |id| {
         graph
@@ -209,7 +222,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
         read(target)?;
         let mut neighbors: Vec<_> = graph
             .nodes
-            .range(cursor(args.after)?)
+            .range(after)
             .filter_map(|(&id, node)| incoming_edge(target, node).map(|edge| (id, edge)))
             .take(PAGE + 1)
             .collect();
@@ -220,7 +233,32 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             .collect();
         incoming = Some(json!({"target":target,"sources":sources,"next_after":next}));
     }
-    Ok(json!({"revision":graph.revision,"nodes":selected,"incoming":incoming}))
+    let subtree = if let Some(root) = args.subtree {
+        read(root)?;
+        Some(subtree(graph, root, args.after))
+    } else {
+        None
+    };
+    Ok(json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":subtree}))
+}
+
+fn subtree(graph: &Graph, root: Id, after: Option<Id>) -> Value {
+    let mut pending = vec![root];
+    let mut contained = Vec::new();
+    while let Some(id) = pending.pop() {
+        if after.is_none_or(|after| id > after) {
+            contained.push(id);
+        }
+        graph.nodes[&id].children(|child, _| pending.push(child));
+    }
+    contained.sort_unstable();
+    let next = (contained.len() > SUBTREE_PAGE).then(|| contained[SUBTREE_PAGE - 1]);
+    let nodes: Vec<_> = contained
+        .into_iter()
+        .take(SUBTREE_PAGE)
+        .map(|id| json!({"id":id,"node":graph.nodes[&id]}))
+        .collect();
+    json!({"root":root,"nodes":nodes,"next_after":next})
 }
 
 fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {

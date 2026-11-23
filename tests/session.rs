@@ -552,6 +552,16 @@ fn mcp_queries_use_stable_bounded_pages() {
             insert(json!({"kind":"call","function":1,"args":[]})),
         ]);
     }
+    let mut statements = Vec::new();
+    for i in 0..33 {
+        let id = 67 + 2 * i;
+        statements.push(id);
+        edits.extend([
+            insert(json!({"kind":"let","name":format!("local_{i}"),"ty":"i32","value":id+1})),
+            insert(json!({"kind":"i32","value":i})),
+        ]);
+    }
+    edits.push(json!({"op":"replace","id":2,"node":{"kind":"block","statements":statements}}));
     let built = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!built.0, "{built:?}");
     for (name, args, scope, items, last_size) in [
@@ -582,5 +592,25 @@ fn mcp_queries_use_stable_bounded_pages() {
         assert_eq!(page[items].as_array().unwrap().len(), last_size);
         assert_eq!(page["next_after"], Value::Null);
     }
+    let first = tool(&mut session, "nodes", json!({"subtree":1})).1;
+    let first_page = &first["subtree"];
+    assert_eq!(first_page["nodes"].as_array().unwrap().len(), 64);
+    let second = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"after":first_page["next_after"]}),
+    )
+    .1;
+    assert_eq!(second["subtree"]["nodes"].as_array().unwrap().len(), 5);
+    assert_eq!(second["subtree"]["next_after"], Value::Null);
+    let caller = tool(&mut session, "nodes", json!({"subtree":4})).1;
+    let ids: Vec<_> = caller["subtree"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [4, 5, 6]);
+    assert!(tool(&mut session, "nodes", json!({"subtree":1,"incoming_to":1})).0);
     session.close();
 }
