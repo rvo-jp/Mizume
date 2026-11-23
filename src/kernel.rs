@@ -1,0 +1,213 @@
+use crate::{
+    check::{CheckMode, Diagnostic, analyze},
+    model::{Graph, Id, Node},
+    store::{Store, load_snapshot},
+};
+use serde::Serialize;
+use std::{collections::btree_map::Entry, path::Path};
+
+pub type Failure = Vec<Diagnostic>;
+pub type Outcome<T> = Result<T, Failure>;
+
+pub fn failure(
+    code: &'static str,
+    node: impl Into<Option<Id>>,
+    message: impl Into<String>,
+) -> Failure {
+    vec![Diagnostic::new(code, node, message)]
+}
+
+pub struct Kernel {
+    store: Store,
+    committed: Graph,
+    draft: Option<Graph>,
+}
+
+impl Kernel {
+    pub fn open(path: &Path) -> Outcome<Self> {
+        let store = Store::open(path).map_err(|error| {
+            let code = if error.kind() == std::io::ErrorKind::WouldBlock {
+                "project_busy"
+            } else {
+                "open_failed"
+            };
+            failure(code, None, error.to_string())
+        })?;
+        let committed = store
+            .load()
+            .map_err(|error| failure("load_failed", None, error.to_string()))?;
+        let diagnostics = analyze(&committed, CheckMode::Validate).diagnostics;
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
+        }
+        Ok(Self {
+            store,
+            committed,
+            draft: None,
+        })
+    }
+
+    pub fn committed(&self) -> &Graph {
+        &self.committed
+    }
+
+    pub fn draft(&self) -> Outcome<&Graph> {
+        self.draft.as_ref().ok_or_else(no_transaction)
+    }
+
+    fn draft_mut(&mut self) -> Outcome<&mut Graph> {
+        self.draft.as_mut().ok_or_else(no_transaction)
+    }
+
+    pub fn begin(&mut self, revision: u32) -> Outcome<()> {
+        if self.draft.is_some() {
+            return Err(failure(
+                "transaction_active",
+                None,
+                "finish the active transaction first",
+            ));
+        }
+        if revision != self.committed.revision {
+            return Err(failure(
+                "stale_revision",
+                None,
+                format!("current revision is {}", self.committed.revision),
+            ));
+        }
+        self.draft = Some(self.committed.clone());
+        Ok(())
+    }
+
+    pub fn rollback(&mut self) -> Outcome<()> {
+        self.draft.take().ok_or_else(no_transaction)?;
+        Ok(())
+    }
+
+    pub fn insert(&mut self, node: Node) -> Outcome<Id> {
+        let draft = self.draft_mut()?;
+        let id = Id(draft.next_id);
+        draft.next_id = draft
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
+        draft.nodes.insert(id, node);
+        Ok(id)
+    }
+
+    pub fn replace(&mut self, id: Id, node: Node) -> Outcome<()> {
+        match self.draft_mut()?.nodes.entry(id) {
+            Entry::Occupied(mut entry) if entry.get().role() == node.role() => {
+                entry.insert(node);
+                Ok(())
+            }
+            Entry::Occupied(_) => Err(failure(
+                "wrong_replacement_kind",
+                id,
+                "replacement must have the same node role",
+            )),
+            Entry::Vacant(_) => Err(missing_node(id)),
+        }
+    }
+
+    pub fn remove(&mut self, id: Id) -> Outcome<()> {
+        self.draft_mut()?
+            .nodes
+            .remove(&id)
+            .ok_or_else(|| missing_node(id))?;
+        Ok(())
+    }
+
+    pub fn set_entry(&mut self, entry: Option<Id>) -> Outcome<()> {
+        self.draft_mut()?.entry = entry;
+        Ok(())
+    }
+
+    pub fn diff(&self, base: Option<&Path>) -> Outcome<Diff> {
+        match base {
+            Some(path) => {
+                let base = load_snapshot(path)
+                    .map_err(|error| failure("load_failed", None, error.to_string()))?;
+                let diagnostics = analyze(&base, CheckMode::Validate).diagnostics;
+                if !diagnostics.is_empty() {
+                    return Err(diagnostics);
+                }
+                Ok(Diff::between(&base, &self.committed))
+            }
+            None => Ok(Diff::between(&self.committed, self.draft()?)),
+        }
+    }
+
+    pub fn commit(&mut self) -> Outcome<u32> {
+        let draft = self.draft()?;
+        let diagnostics = analyze(draft, CheckMode::Validate).diagnostics;
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
+        }
+        let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
+            failure(
+                "revision_exhausted",
+                None,
+                "no more revisions are available",
+            )
+        })?;
+        let mut candidate = self.draft.take().expect("active transaction was validated");
+        candidate.revision = revision;
+        if let Err(error) = self.store.save(&candidate) {
+            candidate.revision = self.committed.revision;
+            self.draft = Some(candidate);
+            return Err(failure("save_failed", None, error.to_string()));
+        }
+        self.committed = candidate;
+        Ok(revision)
+    }
+}
+
+fn no_transaction() -> Failure {
+    failure("no_transaction", None, "begin a transaction first")
+}
+
+fn missing_node(id: Id) -> Failure {
+    failure("missing_node", id, "node does not exist")
+}
+
+#[derive(Default, Serialize)]
+pub struct Diff {
+    added: Vec<Id>,
+    removed: Vec<Id>,
+    updated: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    entry: Option<EntryChange>,
+}
+
+impl Diff {
+    fn between(before: &Graph, after: &Graph) -> Self {
+        let mut diff = Self::default();
+        for (&id, node) in &after.nodes {
+            match before.nodes.get(&id) {
+                None => diff.added.push(id),
+                Some(previous) if previous != node => diff.updated.push(id),
+                Some(_) => {}
+            }
+        }
+        diff.removed.extend(
+            before
+                .nodes
+                .keys()
+                .copied()
+                .filter(|id| !after.nodes.contains_key(id)),
+        );
+        if before.entry != after.entry {
+            diff.entry = Some(EntryChange {
+                before: before.entry,
+                after: after.entry,
+            });
+        }
+        diff
+    }
+}
+
+#[derive(Serialize)]
+struct EntryChange {
+    before: Option<Id>,
+    after: Option<Id>,
+}

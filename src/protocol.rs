@@ -1,0 +1,146 @@
+use crate::{
+    check::{CheckMode, analyze},
+    kernel::{Kernel, Outcome, failure},
+    model::{Graph, Id, Node},
+    native,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io::{self, BufRead, Write},
+    path::{Path, PathBuf},
+};
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Inspect {
+        #[serde(default)]
+        view: View,
+        node: Option<Id>,
+    },
+    Check {
+        #[serde(default)]
+        view: View,
+    },
+    Begin {
+        revision: u32,
+    },
+    Insert {
+        node: Node,
+    },
+    Replace {
+        id: Id,
+        node: Node,
+    },
+    Remove {
+        id: Id,
+    },
+    SetEntry {
+        entry: EntrySelection,
+    },
+    Diff {
+        base: Option<PathBuf>,
+    },
+    Commit {},
+    Rollback {},
+    Compile {
+        output: PathBuf,
+    },
+    Verify {},
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum View {
+    #[default]
+    Committed,
+    Draft,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum EntrySelection {
+    Function(Id),
+    Clear(()),
+}
+
+impl View {
+    fn graph<'a>(&self, kernel: &'a Kernel) -> Outcome<&'a Graph> {
+        match self {
+            Self::Committed => Ok(kernel.committed()),
+            Self::Draft => kernel.draft(),
+        }
+    }
+}
+
+pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> io::Result<bool> {
+    let mut kernel = match Kernel::open(path) {
+        Ok(kernel) => kernel,
+        Err(diagnostics) => {
+            write_response(&mut output, Err(diagnostics))?;
+            return Ok(false);
+        }
+    };
+    let mut line = Vec::new();
+    while input.read_until(b'\n', &mut line)? != 0 {
+        let response = serde_json::from_slice(&line)
+            .map_err(|error| failure("malformed_request", None, error.to_string()))
+            .and_then(|request| execute(request, &mut kernel));
+        write_response(&mut output, response)?;
+        line.clear();
+    }
+    Ok(true)
+}
+
+fn write_response(output: &mut impl Write, response: Outcome<Value>) -> io::Result<()> {
+    let body = match response {
+        Ok(result) => json!({ "ok": true, "result": result }),
+        Err(diagnostics) => json!({ "ok": false, "diagnostics": diagnostics }),
+    };
+    serde_json::to_writer(&mut *output, &body)?;
+    writeln!(output)?;
+    output.flush()
+}
+
+fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
+    match request {
+        Request::Inspect { view, node } => {
+            let graph = view.graph(kernel)?;
+            return match node {
+                Some(id) => {
+                    let node = graph
+                        .nodes
+                        .get(&id)
+                        .ok_or_else(|| failure("missing_node", id, "node does not exist"))?;
+                    Ok(json!({ "revision": graph.revision, "id": id, "node": node }))
+                }
+                None => Ok(json!(graph)),
+            };
+        }
+        Request::Check { view } => {
+            return Ok(json!(analyze(view.graph(kernel)?, CheckMode::Query)));
+        }
+        Request::Begin { revision } => kernel.begin(revision)?,
+        Request::Insert { node } => return Ok(json!({ "id": kernel.insert(node)? })),
+        Request::Replace { id, node } => kernel.replace(id, node)?,
+        Request::Remove { id } => kernel.remove(id)?,
+        Request::SetEntry { entry } => {
+            let entry = match entry {
+                EntrySelection::Function(id) => Some(id),
+                EntrySelection::Clear(()) => None,
+            };
+            kernel.set_entry(entry)?;
+        }
+        Request::Diff { base } => return Ok(json!(kernel.diff(base.as_deref())?)),
+        Request::Commit {} => return Ok(json!({ "revision": kernel.commit()? })),
+        Request::Rollback {} => kernel.rollback()?,
+        Request::Compile { output } => {
+            let committed = kernel.committed();
+            native::compile(committed, &output)?;
+            return Ok(json!({ "revision": committed.revision, "output": output }));
+        }
+        Request::Verify {} => return Ok(json!(native::verify(kernel.committed())?)),
+    }
+    Ok(json!({}))
+}

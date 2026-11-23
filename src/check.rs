@@ -1,0 +1,484 @@
+use crate::model::{FORMAT, Graph, Id, Node, Role, Type};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_DEPTH: usize = 128;
+
+#[derive(Debug, Serialize)]
+pub struct Diagnostic {
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<Id>,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mismatch: Option<TypeMismatch>,
+}
+
+impl Diagnostic {
+    pub fn new(
+        code: &'static str,
+        node: impl Into<Option<Id>>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            code,
+            node: node.into(),
+            message: message.into(),
+            mismatch: None,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct TypeMismatch {
+    pub expected: Type,
+    pub actual: Type,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Hole {
+    node: Id,
+    ty: Type,
+    bindings: Vec<Id>,
+    functions: Vec<Id>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Analysis {
+    pub diagnostics: Vec<Diagnostic>,
+    pub holes: Vec<Hole>,
+}
+
+#[derive(Clone, Copy)]
+pub enum CheckMode {
+    Validate,
+    Query,
+}
+
+impl Analysis {
+    fn error(
+        &mut self,
+        code: &'static str,
+        node: impl Into<Option<Id>>,
+        message: impl Into<String>,
+    ) {
+        self.diagnostics.push(Diagnostic::new(code, node, message));
+    }
+}
+
+pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
+    let mut analysis = Analysis::default();
+    structure(graph, &mut analysis);
+    if analysis.diagnostics.is_empty() {
+        let functions = match mode {
+            CheckMode::Validate => None,
+            CheckMode::Query => Some(FunctionCandidates::collect(graph)),
+        };
+        let mut checker = Checker {
+            graph,
+            analysis,
+            functions,
+        };
+        checker.program();
+        analysis = checker.analysis;
+    }
+    analysis
+}
+
+pub struct Buildable<'a> {
+    graph: &'a Graph,
+    entry: Id,
+}
+
+impl<'a> Buildable<'a> {
+    pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
+        let Analysis {
+            mut diagnostics,
+            holes,
+        } = analyze(graph, CheckMode::Validate);
+        diagnostics.extend(holes.iter().map(|hole| {
+            Diagnostic::new(
+                "unfilled_hole",
+                hole.node,
+                "fill this hole before compiling",
+            )
+        }));
+        let Some(entry) = graph.entry else {
+            diagnostics.push(Diagnostic::new(
+                "missing_entry",
+                None,
+                "select an entry function",
+            ));
+            return Err(diagnostics);
+        };
+        if diagnostics.is_empty() {
+            Ok(Self { graph, entry })
+        } else {
+            Err(diagnostics)
+        }
+    }
+
+    pub fn graph(&self) -> &'a Graph {
+        self.graph
+    }
+
+    pub fn entry(&self) -> Id {
+        self.entry
+    }
+}
+
+fn structure(graph: &Graph, analysis: &mut Analysis) {
+    if graph.format != FORMAT {
+        analysis.error(
+            "unsupported_format",
+            None,
+            format!("expected snapshot format {FORMAT}"),
+        );
+    }
+    if graph.next_id == 0
+        || graph.nodes.contains_key(&Id(0))
+        || graph
+            .nodes
+            .last_key_value()
+            .is_some_and(|(id, _)| id.0 >= graph.next_id)
+    {
+        analysis.error(
+            "invalid_id_sequence",
+            None,
+            "node IDs must be positive and below next_id",
+        );
+    }
+    if let Some(entry) = graph.entry {
+        match graph.nodes.get(&entry) {
+            Some(Node::Function {
+                params,
+                returns: Type::I32,
+                ..
+            }) if params.is_empty() => {}
+            _ => analysis.error("invalid_entry", entry, "entry must be a function () -> i32"),
+        }
+    }
+
+    let mut pending = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (&id, node) in &graph.nodes {
+        match node {
+            Node::Function { .. } => pending.push((id, 1)),
+            Node::Requirement {
+                statement, targets, ..
+            } => {
+                seen.insert(id);
+                if statement.trim().is_empty() || targets.is_empty() {
+                    analysis.error(
+                        "invalid_requirement",
+                        id,
+                        "requirement needs text and targets",
+                    );
+                }
+                let mut unique = BTreeSet::new();
+                for target in targets {
+                    if !unique.insert(target) {
+                        analysis.error(
+                            "duplicate_target",
+                            id,
+                            format!("duplicate target {target}"),
+                        );
+                    } else if !graph
+                        .nodes
+                        .get(target)
+                        .is_some_and(|node| node.role() != Role::Requirement)
+                    {
+                        analysis.error(
+                            "invalid_target",
+                            id,
+                            format!("target {target} must be a program node"),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    while let Some((id, depth)) = pending.pop() {
+        if !seen.insert(id) {
+            analysis.error(
+                "shared_or_cyclic_child",
+                id,
+                "containment must have one parent and be acyclic",
+            );
+            continue;
+        }
+        if depth > MAX_DEPTH {
+            analysis.error(
+                "containment_too_deep",
+                id,
+                format!("maximum containment depth is {MAX_DEPTH}"),
+            );
+            continue;
+        }
+        graph.nodes[&id].children(|child, role| match graph.nodes.get(&child) {
+            Some(node) if node.role() == role => pending.push((child, depth + 1)),
+            Some(_) => analysis.error(
+                "wrong_child_kind",
+                id,
+                format!("child {child} must be {role:?}"),
+            ),
+            None => analysis.error("missing_child", id, format!("child {child} does not exist")),
+        });
+    }
+    for &id in graph.nodes.keys().filter(|id| !seen.contains(id)) {
+        analysis.error("detached_node", id, "node is not contained by a function");
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Binding {
+    ty: Type,
+    mutable: bool,
+}
+
+struct Scope {
+    bindings: BTreeMap<Id, Binding>,
+    locals: Vec<Id>,
+}
+
+impl Scope {
+    fn new() -> Self {
+        Self {
+            bindings: BTreeMap::new(),
+            locals: Vec::new(),
+        }
+    }
+}
+
+struct Checker<'a> {
+    graph: &'a Graph,
+    analysis: Analysis,
+    functions: Option<FunctionCandidates>,
+}
+
+#[derive(Default)]
+struct FunctionCandidates {
+    integers: Vec<Id>,
+    booleans: Vec<Id>,
+}
+
+impl FunctionCandidates {
+    fn collect(graph: &Graph) -> Self {
+        let mut candidates = Self::default();
+        for (&id, node) in &graph.nodes {
+            if let Node::Function { returns, .. } = node {
+                match returns {
+                    Type::I32 => candidates.integers.push(id),
+                    Type::Bool => candidates.booleans.push(id),
+                }
+            }
+        }
+        candidates
+    }
+
+    fn returning(&self, ty: Type) -> &[Id] {
+        match ty {
+            Type::I32 => &self.integers,
+            Type::Bool => &self.booleans,
+        }
+    }
+}
+
+impl Checker<'_> {
+    fn program(&mut self) {
+        for (&id, node) in &self.graph.nodes {
+            if let Node::Function {
+                name,
+                params,
+                body,
+                returns,
+                result,
+            } = node
+            {
+                self.name(id, name);
+                let mut scope = Scope::new();
+                for &param in params {
+                    let Node::Parameter { name, ty } = &self.graph.nodes[&param] else {
+                        unreachable!("containment was validated")
+                    };
+                    self.name(param, name);
+                    scope.bindings.insert(
+                        param,
+                        Binding {
+                            ty: *ty,
+                            mutable: false,
+                        },
+                    );
+                }
+                self.block(*body, &mut scope);
+                self.expect(*result, *returns, &scope);
+            }
+        }
+    }
+
+    fn name(&mut self, id: Id, name: &str) {
+        if name.trim().is_empty() {
+            self.analysis
+                .error("empty_name", id, "provide a nonempty display name");
+        }
+    }
+
+    fn block(&mut self, id: Id, scope: &mut Scope) {
+        let Node::Block { statements } = &self.graph.nodes[&id] else {
+            unreachable!("containment was validated")
+        };
+        for &statement in statements {
+            match &self.graph.nodes[&statement] {
+                Node::Let { name, ty, value } => {
+                    self.name(statement, name);
+                    self.expect(*value, *ty, scope);
+                    scope.bindings.insert(
+                        statement,
+                        Binding {
+                            ty: *ty,
+                            mutable: true,
+                        },
+                    );
+                    scope.locals.push(statement);
+                }
+                Node::Set { binding, value } => match scope.bindings.get(binding) {
+                    Some(Binding { ty, mutable }) => {
+                        if !mutable {
+                            self.analysis.error(
+                                "immutable_binding",
+                                statement,
+                                format!("parameter {binding} is read-only"),
+                            );
+                        }
+                        self.expect(*value, *ty, scope);
+                    }
+                    None => {
+                        self.out_of_scope(statement, *binding);
+                        self.expression(*value, scope);
+                    }
+                },
+                Node::If {
+                    condition,
+                    then_block,
+                    else_block,
+                } => {
+                    self.expect(*condition, Type::Bool, scope);
+                    self.nested_block(*then_block, scope);
+                    self.nested_block(*else_block, scope);
+                }
+                Node::While { condition, body } => {
+                    self.expect(*condition, Type::Bool, scope);
+                    self.nested_block(*body, scope);
+                }
+                _ => unreachable!("containment was validated"),
+            }
+        }
+    }
+
+    fn nested_block(&mut self, id: Id, scope: &mut Scope) {
+        let outer = scope.locals.len();
+        self.block(id, scope);
+        for local in scope.locals.drain(outer..) {
+            scope.bindings.remove(&local);
+        }
+    }
+
+    fn out_of_scope(&mut self, at: Id, binding: Id) {
+        self.analysis.error(
+            "binding_out_of_scope",
+            at,
+            format!("binding {binding} is not in scope"),
+        );
+    }
+
+    fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
+        if let Some(actual) = self.expression(id, scope)
+            && actual != expected
+        {
+            let mut diagnostic = Diagnostic::new(
+                "type_mismatch",
+                id,
+                "expression has a different type than required",
+            );
+            diagnostic.mismatch = Some(TypeMismatch { expected, actual });
+            self.analysis.diagnostics.push(diagnostic);
+        }
+    }
+
+    fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
+        match &self.graph.nodes[&id] {
+            Node::I32 { .. } => Some(Type::I32),
+            Node::Bool { .. } => Some(Type::Bool),
+            Node::Read { binding } => match scope.bindings.get(binding) {
+                Some(binding) => Some(binding.ty),
+                None => {
+                    self.out_of_scope(id, *binding);
+                    None
+                }
+            },
+            Node::Binary { op, left, right } => {
+                self.expect(*left, Type::I32, scope);
+                self.expect(*right, Type::I32, scope);
+                Some(op.result())
+            }
+            Node::Call { function, args } => self.call(id, *function, args, scope),
+            Node::Hole { ty } => {
+                let (bindings, functions) = self.functions.as_ref().map_or_else(
+                    || (Vec::new(), Vec::new()),
+                    |candidates| {
+                        let bindings = scope
+                            .bindings
+                            .iter()
+                            .filter_map(|(&id, binding)| (binding.ty == *ty).then_some(id))
+                            .collect();
+                        (bindings, candidates.returning(*ty).to_vec())
+                    },
+                );
+                self.analysis.holes.push(Hole {
+                    node: id,
+                    ty: *ty,
+                    bindings,
+                    functions,
+                });
+                Some(*ty)
+            }
+            _ => unreachable!("containment was validated"),
+        }
+    }
+
+    fn call(&mut self, id: Id, function: Id, args: &[Id], scope: &Scope) -> Option<Type> {
+        let Some(Node::Function {
+            params, returns, ..
+        }) = self.graph.nodes.get(&function)
+        else {
+            self.analysis.error(
+                "invalid_callee",
+                id,
+                format!("callee {function} must be a function"),
+            );
+            for &arg in args {
+                self.expression(arg, scope);
+            }
+            return None;
+        };
+        if args.len() != params.len() {
+            self.analysis.error(
+                "arity_mismatch",
+                id,
+                format!("expected {} arguments, got {}", params.len(), args.len()),
+            );
+        }
+        for (index, &arg) in args.iter().enumerate() {
+            if let Some(param) = params.get(index) {
+                let Node::Parameter { ty, .. } = self.graph.nodes[param] else {
+                    unreachable!("containment was validated")
+                };
+                self.expect(arg, ty, scope);
+            } else {
+                self.expression(arg, scope);
+            }
+        }
+        Some(*returns)
+    }
+}

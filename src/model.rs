@@ -1,0 +1,237 @@
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fmt};
+
+pub const FORMAT: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
+pub struct Id(pub u32);
+
+impl fmt::Display for Id {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Type {
+    I32,
+    Bool,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Operator {
+    Add,
+    Subtract,
+    Multiply,
+    LessThan,
+    Equal,
+}
+
+impl Operator {
+    pub fn result(self) -> Type {
+        match self {
+            Self::Add | Self::Subtract | Self::Multiply => Type::I32,
+            Self::LessThan | Self::Equal => Type::Bool,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Node {
+    Function {
+        name: String,
+        params: Vec<Id>,
+        body: Id,
+        returns: Type,
+        result: Id,
+    },
+    Parameter {
+        name: String,
+        ty: Type,
+    },
+    Block {
+        statements: Vec<Id>,
+    },
+    Let {
+        name: String,
+        ty: Type,
+        value: Id,
+    },
+    Set {
+        binding: Id,
+        value: Id,
+    },
+    If {
+        condition: Id,
+        then_block: Id,
+        else_block: Id,
+    },
+    While {
+        condition: Id,
+        body: Id,
+    },
+    I32 {
+        value: i32,
+    },
+    Bool {
+        value: bool,
+    },
+    Read {
+        binding: Id,
+    },
+    Binary {
+        op: Operator,
+        left: Id,
+        right: Id,
+    },
+    Call {
+        function: Id,
+        args: Vec<Id>,
+    },
+    Hole {
+        ty: Type,
+    },
+    Requirement {
+        statement: String,
+        targets: Vec<Id>,
+        exit_code: Option<u8>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    Function,
+    Parameter,
+    Block,
+    Statement,
+    Expression,
+    Requirement,
+}
+
+impl Node {
+    pub fn role(&self) -> Role {
+        match self {
+            Self::Function { .. } => Role::Function,
+            Self::Parameter { .. } => Role::Parameter,
+            Self::Block { .. } => Role::Block,
+            Self::Let { .. } | Self::Set { .. } | Self::If { .. } | Self::While { .. } => {
+                Role::Statement
+            }
+            Self::I32 { .. }
+            | Self::Bool { .. }
+            | Self::Read { .. }
+            | Self::Binary { .. }
+            | Self::Call { .. }
+            | Self::Hole { .. } => Role::Expression,
+            Self::Requirement { .. } => Role::Requirement,
+        }
+    }
+
+    pub fn children(&self, mut visit: impl FnMut(Id, Role)) {
+        match self {
+            Self::Function {
+                params,
+                body,
+                result,
+                ..
+            } => {
+                for &param in params {
+                    visit(param, Role::Parameter);
+                }
+                visit(*body, Role::Block);
+                visit(*result, Role::Expression);
+            }
+            Self::Block { statements } => {
+                for &statement in statements {
+                    visit(statement, Role::Statement);
+                }
+            }
+            Self::Let { value, .. } | Self::Set { value, .. } => visit(*value, Role::Expression),
+            Self::If {
+                condition,
+                then_block,
+                else_block,
+            } => {
+                visit(*condition, Role::Expression);
+                visit(*then_block, Role::Block);
+                visit(*else_block, Role::Block);
+            }
+            Self::While { condition, body } => {
+                visit(*condition, Role::Expression);
+                visit(*body, Role::Block);
+            }
+            Self::Binary { left, right, .. } => {
+                visit(*left, Role::Expression);
+                visit(*right, Role::Expression);
+            }
+            Self::Call { args, .. } => {
+                for &arg in args {
+                    visit(arg, Role::Expression);
+                }
+            }
+            Self::Parameter { .. }
+            | Self::I32 { .. }
+            | Self::Bool { .. }
+            | Self::Read { .. }
+            | Self::Hole { .. }
+            | Self::Requirement { .. } => {}
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Graph {
+    pub format: u32,
+    pub revision: u32,
+    pub next_id: u32,
+    pub entry: Option<Id>,
+    #[serde(deserialize_with = "deserialize_nodes")]
+    pub nodes: BTreeMap<Id, Node>,
+}
+
+impl Default for Graph {
+    fn default() -> Self {
+        Self {
+            format: FORMAT,
+            revision: 0,
+            next_id: 1,
+            entry: None,
+            nodes: BTreeMap::new(),
+        }
+    }
+}
+
+fn deserialize_nodes<'de, D>(deserializer: D) -> Result<BTreeMap<Id, Node>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct NodeMap;
+
+    impl<'de> serde::de::Visitor<'de> for NodeMap {
+        type Value = BTreeMap<Id, Node>;
+
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object keyed by unique node IDs")
+        }
+
+        fn visit_map<M: serde::de::MapAccess<'de>>(
+            self,
+            mut map: M,
+        ) -> Result<Self::Value, M::Error> {
+            let mut nodes = BTreeMap::new();
+            while let Some((id, node)) = map.next_entry::<Id, Node>()? {
+                if nodes.insert(id, node).is_some() {
+                    return Err(serde::de::Error::custom(format!("duplicate node ID {id}")));
+                }
+            }
+            Ok(nodes)
+        }
+    }
+
+    deserializer.deserialize_map(NodeMap)
+}
