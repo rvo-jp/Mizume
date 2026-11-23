@@ -2,6 +2,7 @@
 
 mod agent;
 mod check;
+mod entry;
 mod kernel;
 mod lower;
 mod mcp;

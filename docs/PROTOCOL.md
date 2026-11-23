@@ -19,12 +19,14 @@
 | `commit` | なし | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
 | `compile` | `output` | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
-| `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。 |
+| `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力のある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含構造が不整合な場合は構造診断を先に返す。
 
 編集には作業版が必要。挿入や置換を組み合わせて親子関係と参照を接続する。`remove` と `replace` は単一ノードを操作し、不要になる子や参照も編集側で更新する。`diff` は既定で確定版から作業版への差分を返す。`base` に同じプロジェクトの過去のスナップショットのパスを指定すると、その版から現在の確定版への差分を返す。
 
-`verify` は終了コードの条件があれば確定版を生成して 1 回実行し、要求ごとに `requirement`、`expected`、`passed` を返す。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。実行時間の上限は 2 秒。終了コードの条件がなければ `execution` は `null`。条件を満たしたかどうかは `passed` で判定する。`compile` は実行ファイルを生成し、`verify` は受け入れ検証を行う。
+`verify` は終了コードの条件があれば確定版を一度生成し、異なる `inputs` ごとに実行する。実行時間の上限はケースごとに 2 秒。要求ごとに `requirement`、`expected`、`passed` を返す。入力のある実行では、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。引数なしの実行結果はトップレベルの `execution` に入る。トップレベルの `execution` はそれ以外で `null`。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。
+
+要求の `inputs` は終了コード条件と一緒に指定する。入口が選択済みなら、確定時に入力の個数と型が入口に一致するか検証する。コマンドライン表現は [具体設計](DESIGN.md#ネイティブ入口) を参照。
 
 ノードの型とフィールドは [SPG ノード](NODES.md) を参照。

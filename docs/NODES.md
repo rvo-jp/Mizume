@@ -19,6 +19,6 @@
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`less_than`、`equal`）、`left`、`right`（式 ID） |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |
-| 要求 | `requirement` | `statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `exit_code`（0～255） |
+| 要求 | `requirement` | `statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `exit_code`（0～255）、任意の `inputs`（入口の順序に対応する `i32` または `bool` の値配列。既定は空） |
 
 ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。

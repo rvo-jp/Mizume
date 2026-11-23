@@ -2,11 +2,12 @@ use crate::{
     check::Buildable,
     kernel::{Outcome, failure},
     lower,
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Input, Node},
     store::parent,
 };
 use serde::Serialize;
 use std::{
+    collections::BTreeMap,
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -35,15 +36,16 @@ fn output_failure(error: io::Error) -> Vec<crate::check::Diagnostic> {
     failure(code, None, error.to_string())
 }
 
-pub fn verify(graph: &Graph) -> Outcome<Verification> {
+pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     for (&id, node) in &graph.nodes {
         match node {
             Node::Requirement {
                 exit_code: Some(code),
+                inputs,
                 ..
-            } => criteria.push((id, *code)),
+            } => criteria.push((id, inputs.as_slice(), *code)),
             Node::Requirement {
                 exit_code: None, ..
             } => manual.push(id),
@@ -54,6 +56,7 @@ pub fn verify(graph: &Graph) -> Outcome<Verification> {
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
+        runs: Vec::new(),
         checks: Vec::new(),
         manual,
     };
@@ -63,20 +66,33 @@ pub fn verify(graph: &Graph) -> Outcome<Verification> {
     let program = Buildable::new(graph)?;
     let scratch = tempfile::tempdir().map_err(output_failure)?;
     let binary = build(&program, scratch.path())?;
-    let execution = run(&binary).map_err(|error| failure("run_failed", None, error.to_string()))?;
-    report.checks = criteria
-        .into_iter()
-        .map(|(requirement, expected)| {
-            let passed =
-                matches!(execution, Execution::Exited { code } if code == i32::from(expected));
-            Acceptance {
-                requirement,
-                expected,
-                passed,
+    let mut by_inputs = BTreeMap::new();
+    for (requirement, inputs, expected) in criteria {
+        let index = match by_inputs.entry(inputs) {
+            std::collections::btree_map::Entry::Occupied(existing) => *existing.get(),
+            std::collections::btree_map::Entry::Vacant(new) => {
+                let execution = run(&binary, inputs)
+                    .map_err(|error| failure("run_failed", requirement, error.to_string()))?;
+                let index = report.runs.len();
+                report.runs.push(Run { inputs, execution });
+                *new.insert(index)
             }
-        })
-        .collect();
-    report.execution = Some(execution);
+        };
+        let passed = matches!(report.runs[index].execution,
+            Execution::Exited { code } if code == i32::from(expected));
+        report.checks.push(Acceptance {
+            requirement,
+            expected,
+            passed,
+            run: (!inputs.is_empty()).then_some(index),
+        });
+    }
+    if let [run] = report.runs.as_slice()
+        && run.inputs.is_empty()
+    {
+        report.execution = Some(run.execution);
+        report.runs.clear();
+    }
     Ok(report)
 }
 
@@ -109,8 +125,9 @@ fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
     }
 }
 
-fn run(binary: &Path) -> io::Result<Execution> {
+fn run(binary: &Path, inputs: &[Input]) -> io::Result<Execution> {
     let mut child = Command::new(binary)
+        .args(inputs.iter().map(ToString::to_string))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -133,14 +150,16 @@ fn run(binary: &Path) -> io::Result<Execution> {
 }
 
 #[derive(Serialize)]
-pub struct Verification {
+pub struct Verification<'a> {
     revision: u32,
     execution: Option<Execution>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    runs: Vec<Run<'a>>,
     checks: Vec<Acceptance>,
     manual: Vec<Id>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 enum Execution {
     Exited { code: i32 },
@@ -149,8 +168,16 @@ enum Execution {
 }
 
 #[derive(Serialize)]
+struct Run<'a> {
+    inputs: &'a [Input],
+    execution: Execution,
+}
+
+#[derive(Serialize)]
 struct Acceptance {
     requirement: Id,
     expected: u8,
     passed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run: Option<usize>,
 }

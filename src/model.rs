@@ -23,6 +23,31 @@ pub enum Type {
     Bool,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(untagged)]
+pub enum Input {
+    I32(i32),
+    Bool(bool),
+}
+
+impl Input {
+    pub fn ty(self) -> Type {
+        match self {
+            Self::I32(_) => Type::I32,
+            Self::Bool(_) => Type::Bool,
+        }
+    }
+}
+
+impl fmt::Display for Input {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::I32(value) => value.fmt(f),
+            Self::Bool(value) => value.fmt(f),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operator {
@@ -107,6 +132,8 @@ pub enum Node {
         statement: String,
         targets: Vec<Id>,
         exit_code: Option<u8>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        inputs: Vec<Input>,
     },
 }
 

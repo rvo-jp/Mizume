@@ -67,7 +67,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Compile and run the committed revision to check its persisted exit-code requirements.",
+            "Compile the committed revision and check its persisted exit-code requirements for each typed input vector.",
             json!({}),
             &[],
             true
@@ -92,6 +92,7 @@ fn node_schema(id: &Value) -> Value {
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},
+            "inputs":{"type":"array","items":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
         },
         "additionalProperties":false

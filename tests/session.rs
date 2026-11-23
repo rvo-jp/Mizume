@@ -343,7 +343,9 @@ fn llm_operations_replay_across_sessions() {
     assert_eq!(failure_codes(&report), ["type_mismatch", "unfilled_hole"]);
     assert_eq!(
         report.last().unwrap()["result"]["checks"][0]["passed"],
-        true
+        true,
+        "{:?}",
+        report.last()
     );
     session.close();
     fs::copy(&path, temp.path().join("before.spg.json")).unwrap();
@@ -356,7 +358,9 @@ fn llm_operations_replay_across_sessions() {
     );
     assert_eq!(
         report.last().unwrap()["result"]["checks"][0]["passed"],
-        true
+        true,
+        "{:?}",
+        report.last()
     );
     let diff = session.ok(json!({"op":"diff","base":"before.spg.json"}));
     assert_eq!(diff, json!({"added":[],"removed":[],"updated":[21,38]}));
@@ -800,4 +804,125 @@ fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
     assert_eq!(checked["holes"][0]["functions"], json!([6, 9]));
     raw.ok(json!({"op":"rollback"}));
     raw.close();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn typed_entry_and_stored_inputs_use_the_native_argument_boundary() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("inputs.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = vec![
+        insert(json!({"kind":"parameter","name":"left","ty":"i32"})),
+        insert(json!({"kind":"parameter","name":"subtract","ty":"bool"})),
+        insert(json!({"kind":"parameter","name":"right","ty":"i32"})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"let","name":"result","ty":"i32","value":4})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"read","binding":3})),
+        insert(json!({"kind":"binary","op":"subtract","left":7,"right":8})),
+        insert(json!({"kind":"set","binding":5,"value":9})),
+        insert(json!({"kind":"block","statements":[10]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"if","condition":6,"then_block":11,"else_block":12})),
+        insert(json!({"kind":"block","statements":[5,13]})),
+        insert(json!({"kind":"read","binding":5})),
+        insert(
+            json!({"kind":"function","name":"entry","params":[1,2,3],"body":14,"returns":"i32","result":15}),
+        ),
+        json!({"op":"set_entry","entry":16}),
+        insert(
+            json!({"kind":"requirement","statement":"subtract","targets":[16],"exit_code":5,"inputs":[7,true,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"keep","targets":[16],"exit_code":7,"inputs":[7,false,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"same run","targets":[9],"exit_code":5,"inputs":[7,true,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"wrap","targets":[16],"exit_code":255,"inputs":[i32::MIN,true,1]}),
+        ),
+    ];
+    let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{result}");
+    assert_eq!(result["revision"], 1);
+    for (invalid, code) in [
+        (
+            json!({"kind":"requirement","statement":"short","targets":[16],"exit_code":0,"inputs":[7,true]}),
+            "requirement_input_mismatch",
+        ),
+        (
+            json!({"kind":"requirement","statement":"wrong type","targets":[16],"exit_code":0,"inputs":[7,1,2]}),
+            "requirement_input_mismatch",
+        ),
+        (
+            json!({"kind":"requirement","statement":"manual","targets":[16],"inputs":[7,true,2]}),
+            "unused_requirement_inputs",
+        ),
+    ] {
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[insert(invalid)]}),
+        );
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(&mut session, "build", json!({"output":"run"}));
+    assert!(!failed, "{result}");
+    let binary = temp.path().join("run");
+    for (args, expected) in [
+        (vec!["7", "true", "2"], 5),
+        (vec!["7", "false", "2"], 7),
+        (vec!["-2147483648", "true", "1"], 255),
+        (vec!["2147483647", "false", "0"], 255),
+        (vec!["+0007", "true", "-0"], 7),
+        (vec!["7", "true"], 64),
+        (vec!["7", "true", "2", "0"], 64),
+        (vec!["2147483648", "false", "0"], 64),
+        (vec!["-2147483649", "false", "0"], 64),
+        (vec!["999999999999999999999999", "false", "0"], 64),
+        (vec!["7", "true", "+"], 64),
+        (vec!["7", "false", "-"], 64),
+        (vec!["0x7", "true", "2"], 64),
+        (vec![" 7", "false", "2"], 64),
+        (vec!["7", "true", "2 "], 64),
+        (vec!["７", "true", "2"], 64),
+        (vec!["7", "False", "2"], 64),
+        (vec!["7", "truex", "2"], 64),
+        (vec!["7", "", "2"], 64),
+        (vec!["7", "true", ""], 64),
+    ] {
+        assert_eq!(
+            Command::new(&binary).args(&args).status().unwrap().code(),
+            Some(expected),
+            "{args:?}"
+        );
+    }
+    session.close();
+
+    let mut reopened = Session::open(&path);
+    let report = reopened.ok(json!({"op":"verify"}));
+    assert_eq!(report["revision"], 1);
+    assert!(report["execution"].is_null());
+    assert_eq!(
+        report["runs"],
+        json!([
+            {"inputs":[7,true,2],"execution":{"status":"exited","code":5}},
+            {"inputs":[7,false,2],"execution":{"status":"exited","code":7}},
+            {"inputs":[i32::MIN,true,1],"execution":{"status":"exited","code":255}}
+        ])
+    );
+    assert_eq!(
+        report["checks"],
+        json!([
+            {"requirement":17,"expected":5,"passed":true,"run":0},
+            {"requirement":18,"expected":7,"passed":true,"run":1},
+            {"requirement":19,"expected":5,"passed":true,"run":0},
+            {"requirement":20,"expected":255,"passed":true,"run":2}
+        ])
+    );
+    reopened.close();
 }

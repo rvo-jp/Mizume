@@ -93,6 +93,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
 pub struct Buildable<'a> {
     graph: &'a Graph,
     entry: Id,
+    entry_types: Vec<Type>,
 }
 
 impl<'a> Buildable<'a> {
@@ -117,7 +118,12 @@ impl<'a> Buildable<'a> {
             return Err(diagnostics);
         };
         if diagnostics.is_empty() {
-            Ok(Self { graph, entry })
+            let entry_types = entry_types(graph, entry).expect("validated entry");
+            Ok(Self {
+                graph,
+                entry,
+                entry_types,
+            })
         } else {
             Err(diagnostics)
         }
@@ -130,6 +136,29 @@ impl<'a> Buildable<'a> {
     pub fn entry(&self) -> Id {
         self.entry
     }
+
+    pub fn entry_types(&self) -> &[Type] {
+        &self.entry_types
+    }
+}
+
+fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
+    let Node::Function {
+        params,
+        returns: Type::I32,
+        ..
+    } = graph.nodes.get(&entry)?
+    else {
+        return None;
+    };
+    i32::try_from(params.len()).ok()?.checked_add(1)?;
+    params
+        .iter()
+        .map(|id| match graph.nodes.get(id) {
+            Some(Node::Parameter { ty, .. }) => Some(*ty),
+            _ => None,
+        })
+        .collect()
 }
 
 fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &mut Analysis) {
@@ -153,15 +182,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             "node IDs must be positive and below next_id",
         );
     }
-    if let Some(entry) = graph.entry {
-        match graph.nodes.get(&entry) {
-            Some(Node::Function {
-                params,
-                returns: Type::I32,
-                ..
-            }) if params.is_empty() => {}
-            _ => analysis.error("invalid_entry", entry, "entry must be a function () -> i32"),
-        }
+    let entry_types = graph.entry.and_then(|entry| entry_types(graph, entry));
+    if let Some(entry) = graph.entry
+        && entry_types.is_none()
+    {
+        analysis.error(
+            "invalid_entry",
+            entry,
+            "entry needs scalar parameters and an i32 result",
+        );
     }
 
     let mut pending = Vec::new();
@@ -178,7 +207,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
             Node::Requirement {
-                statement, targets, ..
+                statement,
+                targets,
+                exit_code,
+                inputs,
             } => {
                 seen.insert(id);
                 if statement.trim().is_empty() || targets.is_empty() {
@@ -186,6 +218,25 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_requirement",
                         id,
                         "requirement needs text and targets",
+                    );
+                }
+                if exit_code.is_none() && !inputs.is_empty() {
+                    analysis.error(
+                        "unused_requirement_inputs",
+                        id,
+                        "inputs require an exit-code expectation",
+                    );
+                } else if exit_code.is_some()
+                    && let Some(types) = &entry_types
+                    && inputs
+                        .iter()
+                        .map(|input| input.ty())
+                        .ne(types.iter().copied())
+                {
+                    analysis.error(
+                        "requirement_input_mismatch",
+                        id,
+                        format!("expected entry inputs of types {types:?}"),
                     );
                 }
                 let mut unique = BTreeSet::new();

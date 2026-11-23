@@ -1,5 +1,6 @@
 use crate::{
     check::Buildable,
+    entry,
     model::{Graph, Id, Node, Operator, Type},
 };
 use std::fmt::Write;
@@ -7,12 +8,7 @@ use std::fmt::Write;
 pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
     let mut module = String::new();
-    writeln!(
-        module,
-        "define i32 @main() {{\nentry:\n  %exit = call i32 @fn_{}()\n  ret i32 %exit\n}}\n",
-        program.entry()
-    )
-    .unwrap();
+    entry::emit(&mut module, program);
     for (&id, node) in &graph.nodes {
         if let Node::Function {
             params,
@@ -52,7 +48,7 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     module
 }
 
-fn llvm_type(ty: Type) -> &'static str {
+pub(crate) fn llvm_type(ty: Type) -> &'static str {
     match ty {
         Type::I32 => "i32",
         Type::Bool => "i1",
