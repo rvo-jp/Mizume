@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from workloads import CHANGE, INITIAL, RECOVERY, SIGNATURE, TASKS, Case, cases, signature_seed
+from workloads import CHANGE, INITIAL, MODULES, RECOVERY, SIGNATURE, TASKS, Case, cases, signature_seed
 
 ROOT = Path(__file__).resolve().parent.parent
 MATCH_EXIT = 42
@@ -72,7 +72,11 @@ def inspect_solution(binary, source):
     functions = {}
     for node_id, node in snapshot["nodes"].items():
         if node["kind"] == "function":
-            functions.setdefault(node["name"], []).append(int(node_id))
+            functions.setdefault((None, node["name"]), []).append(int(node_id))
+        elif node["kind"] == "module":
+            for member in node["functions"]:
+                function = snapshot["nodes"][str(member)]
+                functions.setdefault((node["name"], function["name"]), []).append(member)
     return snapshot, functions
 
 
@@ -107,7 +111,9 @@ def build_case(arm, source, case, directory, binary, solution):
             raise BuildError("Rust compilation failed", codes)
     else:
         snapshot, functions = solution
-        matches = functions.get(name, [])
+        module, delimiter, function_name = name.partition("::")
+        key = (module, function_name) if delimiter else (None, name)
+        matches = functions.get(key, [])
         if len(matches) != 1:
             raise ValueError(f"expected exactly one {name} function")
         function, = matches
@@ -283,8 +289,8 @@ def launch(args, arm, workspace, prompt):
     )
 
 
-def write_seed(arm, source, binary, unrelated, changed=False, incomplete=False):
-    rust, requests = signature_seed(unrelated, changed, incomplete)
+def write_seed(arm, source, binary, unrelated, changed=False, incomplete=False, modular=False):
+    rust, requests = signature_seed(unrelated, changed, incomplete, modular)
     if arm == "coctra":
         submit(binary, source, requests)
     else:
@@ -311,11 +317,12 @@ def trial(args, arm, workspace, grades):
     phases = {}
     baseline = cases(args.task, "initial", args.unrelated)
     changed = cases(args.task, "change", args.unrelated)
-    if args.task in ("signature", "recovery"):
+    if args.task != "arithmetic":
         baseline_directory = grades / "baseline"
         baseline_directory.mkdir(parents=True)
         baseline_source = baseline_directory / filename if args.task == "recovery" else source
-        write_seed(arm, baseline_source, args.binary, args.unrelated, changed=args.task == "recovery")
+        write_seed(arm, baseline_source, args.binary, args.unrelated,
+                   changed=args.task == "recovery", modular=args.task == "modules")
         grade = build_and_grade(arm, baseline_source, baseline_directory, args.binary, baseline)
         phases["baseline"] = {"grade": grade, "success": grade["passed"]}
         if not grade["passed"]:
@@ -325,7 +332,8 @@ def trial(args, arm, workspace, grades):
             phases["incomplete"] = probe_incomplete(arm, source, args.binary, grades / "incomplete")
             if not phases["incomplete"]["reproduced"]:
                 return phases
-        prompts = (("change", RECOVERY if args.task == "recovery" else SIGNATURE, changed),)
+        prompt = {"signature": SIGNATURE, "recovery": RECOVERY, "modules": MODULES}[args.task]
+        prompts = (("change", prompt, changed),)
     else:
         prompts = (("initial", INITIAL, baseline), ("change", CHANGE, changed))
 
@@ -473,6 +481,14 @@ def smoke(binary, directory):
         if not precondition["reproduced"]:
             print(f"{arm} incomplete fixture: {precondition}", file=sys.stderr)
         valid &= precondition["reproduced"]
+        modular = parent / "modular"
+        modular.mkdir()
+        source = modular / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+        write_seed(arm, source, binary, 2, changed=True, modular=True)
+        grade = build_and_grade(arm, source, modular, binary, cases("modules", "change", 2))
+        if not grade["passed"]:
+            print(f"{arm} modular fixture: {grade}", file=sys.stderr)
+        valid &= grade["passed"]
     return valid
 
 
@@ -517,7 +533,7 @@ def main():
                 trials.append({"arm": arm, "repetition": repetition, "phases": phases})
         report = {
             "report_format": 2, "task": args.task,
-            "unrelated_functions": args.unrelated if args.task in ("signature", "recovery") else None,
+            "unrelated_functions": args.unrelated if args.task != "arithmetic" else None,
             "model": args.model, "seed": args.seed, "seconds_limit_per_phase": args.seconds,
             "token_budget_per_phase": args.token_budget, "trials": trials, "summary": summarize(trials),
             "environment": provenance(args),

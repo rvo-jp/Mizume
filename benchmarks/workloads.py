@@ -1,10 +1,10 @@
 """Shared requirements, fixtures, and oracles for the paired comparison."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 INPUTS = (-2**31, -5, 0, 1, 2, 5, 8, 9, 31, 2**31 - 1)
 PERFORMANCE_INPUT = 2_000_001
-TASKS = ("arithmetic", "signature", "recovery")
+TASKS = ("arithmetic", "signature", "recovery", "modules")
 
 INITIAL = (
     "Implement compute(n: i32) -> i32. For n <= 0 return zero. For positive n, "
@@ -32,6 +32,11 @@ RECOVERY = (
     "Preserve adjust(value, delta) returning value + delta, primary(n) passing 3, "
     "and compute(n) summing both callers. Keep all unrelated functions unchanged."
 )
+MODULES = (
+    SIGNATURE
+    + " Keep adjust in operations, primary and secondary in clients, and compute in application. "
+      "Keep the existing module boundaries and public interfaces, including the unrelated functions in support."
+)
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,12 @@ def wrap(value):
     return (value + 2**31) % 2**32 - 2**31
 
 
+def signature_module(function):
+    return {
+        "adjust": "operations", "primary": "clients", "secondary": "clients", "compute": "application",
+    }.get(function, "support")
+
+
 def cases(task, phase, unrelated=64):
     changed = phase == "change" or task == "recovery"
     if task == "arithmetic":
@@ -63,7 +74,7 @@ def cases(task, phase, unrelated=64):
         ]
     secondary_delta = -2 if changed else 3
     preserve_adjust = task == "recovery"
-    return [
+    signature_cases = [
         Case("adjust", (7, -5) if changed else (7,), 2 if changed else 10, regression=preserve_adjust),
         Case("adjust", (2**31 - 1, 2) if changed else (2**31 - 1,),
              wrap(2**31 + (1 if changed else 2)), regression=preserve_adjust),
@@ -77,12 +88,18 @@ def cases(task, phase, unrelated=64):
             for index in sorted({0, unrelated - 1}) if unrelated > 0
         ),
     ]
+    if task == "modules":
+        return [
+            replace(case, function=f"{signature_module(case.function)}::{case.function}")
+            for case in signature_cases
+        ]
+    return signature_cases
 
 
-def signature_seed(unrelated, changed=False, incomplete=False):
+def signature_seed(unrelated, changed=False, incomplete=False, modular=False):
     """Return Rust and SPG fixtures for the same function contracts."""
     requests = [{"op": "begin", "revision": 0}]
-    rust = []
+    definitions = []
     changed = changed or incomplete
 
     def node(kind, **fields):
@@ -90,11 +107,13 @@ def signature_seed(unrelated, changed=False, incomplete=False):
         requests.append({"op": "insert", "node": {"kind": kind, **fields}})
         return identifier
 
-    def function(name, parameters, result):
+    def function(name, parameters, result, rust):
         params = [node("parameter", name=param, ty="i32") for param in parameters]
         parent = node("block", statements=[])
         formula = result(params)
-        return node("function", name=name, params=params, body=parent, returns="i32", result=formula)
+        identifier = node("function", name=name, params=params, body=parent, returns="i32", result=formula)
+        definitions.append((name, identifier, rust))
+        return identifier
 
     def integer(value):
         return node("i32", value=value)
@@ -110,40 +129,59 @@ def signature_seed(unrelated, changed=False, incomplete=False):
 
     for index in range(unrelated):
         name = f"unrelated_{index:04d}"
-        rust.append(f"pub fn {name}(n: i32) -> i32 {{ n.wrapping_add({index}) }}")
-        function(name, ("n",), lambda params: binary("add", read(params[0]), integer(index)))
+        function(name, ("n",), lambda params: binary("add", read(params[0]), integer(index)),
+                 f"pub fn {name}(n: i32) -> i32 {{ n.wrapping_add({index}) }}")
 
+    adjust_source = (
+        "pub fn adjust(value: i32, delta: i32) -> i32 { value.wrapping_add(delta) }"
+        if changed else "pub fn adjust(value: i32) -> i32 { value.wrapping_add(3) }"
+    )
     adjust = function(
         "adjust", ("value", "delta") if changed else ("value",),
         lambda params: binary("add", read(params[0]), read(params[1]) if changed else integer(3)),
+        adjust_source,
     )
-    if changed:
-        rust.append("pub fn adjust(value: i32, delta: i32) -> i32 { value.wrapping_add(delta) }")
-    else:
-        rust.append("pub fn adjust(value: i32) -> i32 { value.wrapping_add(3) }")
     deltas = (3, -2) if changed else (None, None)
     first_suffix, second_suffix = ("" if delta is None else f", {delta}" for delta in deltas)
     if incomplete:
         second_suffix = ", /* missing delta */"
-    rust += [
-        f"pub fn primary(n: i32) -> i32 {{ adjust(n{first_suffix}) }}",
-        f"pub fn secondary(n: i32) -> i32 {{ adjust(n.wrapping_sub(1){second_suffix}) }}",
-        "pub fn compute(n: i32) -> i32 { primary(n).wrapping_add(secondary(n)) }",
-    ]
-
     def adjust_call(first, delta, missing=False):
         if missing:
             return call(adjust, first, node("hole", ty="i32"))
         return call(adjust, first) if delta is None else call(adjust, first, integer(delta))
 
-    primary = function("primary", ("n",), lambda params: adjust_call(read(params[0]), deltas[0]))
+    primary = function(
+        "primary", ("n",), lambda params: adjust_call(read(params[0]), deltas[0]),
+        f"pub fn primary(n: i32) -> i32 {{ adjust(n{first_suffix}) }}",
+    )
     secondary = function(
         "secondary", ("n",),
         lambda params: adjust_call(binary("subtract", read(params[0]), integer(1)), deltas[1], incomplete),
+        f"pub fn secondary(n: i32) -> i32 {{ adjust(n.wrapping_sub(1){second_suffix}) }}",
     )
     function(
         "compute", ("n",),
         lambda params: binary("add", call(primary, read(params[0])), call(secondary, read(params[0]))),
+        "pub fn compute(n: i32) -> i32 { primary(n).wrapping_add(secondary(n)) }",
     )
+    rust = []
+    if modular:
+        by_module = {"support": []}
+        for name, identifier, definition in definitions:
+            by_module.setdefault(signature_module(name), []).append((identifier, definition))
+        imports = {
+            "clients": "use super::operations::adjust;",
+            "application": "use super::clients::{primary, secondary};",
+        }
+        for module, members in by_module.items():
+            ids = [identifier for identifier, _ in members]
+            node("module", name=module, functions=ids, exports=ids)
+            rust.append(f"pub mod {module} {{")
+            if module in imports:
+                rust.append(f"    {imports[module]}")
+            rust.extend(f"    {definition}" for _, definition in members)
+            rust.append("}")
+    else:
+        rust.extend(definition for _, _, definition in definitions)
     requests.append({"op": "commit"})
     return "\n".join(rust) + "\n", requests
