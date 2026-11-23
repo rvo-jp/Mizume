@@ -470,6 +470,11 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .unwrap()
             .contains("`function`")
     );
+    let (failed, verification) = tool(&mut session, "verify", json!({}));
+    assert!(!failed, "{verification}");
+    assert_eq!(verification["revision"], 0);
+    assert_eq!(verification["execution"], Value::Null);
+    assert_eq!(verification["checks"], json!([]));
 
     let setup = vec![
         insert(
@@ -658,6 +663,26 @@ fn mcp_queries_use_stable_bounded_pages() {
         assert_eq!(page["nodes"].as_array().unwrap().len(), 2);
         assert_eq!(page["next_after"], page["nodes"][1]["id"]);
     }
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1},{"root":4}],"subtree_limit":72}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["subtrees"][0], full["subtree"]);
+    assert_eq!(batch["subtrees"][1]["root"], 4);
+    assert_eq!(batch["subtrees"][1]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(batch["subtrees"][1]["next_after"], Value::Null);
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4,"after":6},{"root":1}],"subtree_limit":2}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["subtrees"][0]["nodes"], json!([]));
+    assert_eq!(batch["subtrees"][0]["next_after"], Value::Null);
+    assert_eq!(batch["subtrees"][1]["nodes"].as_array().unwrap().len(), 2);
+    assert_eq!(batch["subtrees"][1]["next_after"], 2);
     for request in [
         json!({"subtree":1,"subtree_limit":0}),
         json!({"subtree":1,"subtree_limit":129}),

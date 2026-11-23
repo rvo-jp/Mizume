@@ -25,7 +25,7 @@
 
 編集には作業版が必要。挿入や置換を組み合わせて親子関係と参照を接続する。`remove` と `replace` は単一ノードを操作し、不要になる子や参照も編集側で更新する。`diff` は既定で確定版から作業版への差分を返す。`base` に同じプロジェクトの過去のスナップショットのパスを指定すると、その版から現在の確定版への差分を返す。
 
-`verify` は終了コードの条件があれば確定版を一度生成し、異なる `inputs` ごとに実行する。実行時間の上限はケースごとに 2 秒。要求ごとに `requirement`、`expected`、`passed` を返す。入力のある実行では、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。引数なしの実行結果はトップレベルの `execution` に入る。トップレベルの `execution` はそれ以外で `null`。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。
+`verify` は終了コードの条件があれば確定版を一度生成し、異なる `inputs` ごとに実行する。実行時間の上限はケースごとに 2 秒。要求ごとに `requirement`、`expected`、`passed` を返す。入力のある実行では、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。引数なしの実行結果はトップレベルの `execution` に入る。トップレベルの `execution` はそれ以外で `null`。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。`checks` が空なら実行した自動検証は 0 件。
 
 要求の `inputs` は終了コード条件と一緒に指定する。入口が選択済みなら、確定時に入力の個数と型が入口に一致するか検証する。コマンドライン表現は [具体設計](DESIGN.md#ネイティブ入口) を参照。
 

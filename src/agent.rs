@@ -33,7 +33,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by ID. Set subtree to a function or block ID to read its body. For a larger body, pass subtree_limit:128 to fit up to 128 nodes in one page. Use subtrees [{root, after?}] for several bodies. The total budget (default 64) is divided across roots, and a batch can also include incoming_to for references to one node. Use each next_after to continue.",
+            "Read selected nodes by ID. Set subtree to a function or block ID to read its body. Use subtrees [{root, after?}] for several bodies. Pass subtree_limit:128 to get up to 128 nodes in total and let larger bodies use unused capacity from smaller bodies. The default divides 64 nodes equally across roots. A batch can include incoming_to for references to one node. Use each next_after to continue.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id},"required":["root"],"additionalProperties":false}},
@@ -69,7 +69,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Compile the committed revision and check its persisted exit-code requirements for each typed input vector.",
+            "Run the persisted exit-code requirements against the committed revision. Read checks[].passed for the outcomes. An empty checks array means no automated checks were run.",
             json!({}),
             &[],
             true
@@ -319,25 +319,34 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     }
     let one_subtree = if let Some(root) = args.subtree {
         read(root)?;
-        Some(subtree(graph, root, args.after, subtree_budget))
+        let ids = subtree_ids(graph, root, args.after, subtree_budget);
+        Some(subtree_page(graph, root, ids, subtree_budget))
     } else {
         None
     };
     let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
     if let Some(queries) = args.subtrees {
-        let page_size = subtree_budget / queries.len();
-        let mut pages = Vec::with_capacity(queries.len());
-        for query in queries {
+        let mut id_lists = Vec::with_capacity(queries.len());
+        for query in &queries {
             read(query.root)?;
             cursor(query.after)?;
-            pages.push(subtree(graph, query.root, query.after, page_size));
+            id_lists.push(subtree_ids(graph, query.root, query.after, subtree_budget));
+        }
+        let limits = if args.subtree_limit.is_some() {
+            distribute_subtree_budget(&id_lists, subtree_budget)
+        } else {
+            vec![subtree_budget / queries.len(); queries.len()]
+        };
+        let mut pages = Vec::with_capacity(queries.len());
+        for ((query, ids), limit) in queries.into_iter().zip(id_lists).zip(limits) {
+            pages.push(subtree_page(graph, query.root, ids, limit));
         }
         result["subtrees"] = json!(pages);
     }
     Ok(result)
 }
 
-fn subtree(graph: &Graph, root: Id, after: Option<Id>, page_size: usize) -> Value {
+fn subtree_ids(graph: &Graph, root: Id, after: Option<Id>, budget: usize) -> Vec<Id> {
     let mut pending = vec![root];
     let mut contained = Vec::new();
     while let Some(id) = pending.pop() {
@@ -347,6 +356,26 @@ fn subtree(graph: &Graph, root: Id, after: Option<Id>, page_size: usize) -> Valu
         graph.nodes[&id].children(|child, _| pending.push(child));
     }
     contained.sort_unstable();
+    if contained.len() > budget + 1 {
+        return contained[..=budget].to_vec();
+    }
+    contained
+}
+
+fn distribute_subtree_budget(id_lists: &[Vec<Id>], mut budget: usize) -> Vec<usize> {
+    let mut indices: Vec<_> = (0..id_lists.len()).collect();
+    indices.sort_unstable_by_key(|&index| (id_lists[index].len(), index));
+    let mut limits = vec![0; id_lists.len()];
+    // Allocate the smallest pages first so unused capacity passes to the remaining roots.
+    for (allocated, index) in indices.into_iter().enumerate() {
+        let share = budget / (id_lists.len() - allocated);
+        limits[index] = share.min(id_lists[index].len());
+        budget -= limits[index];
+    }
+    limits
+}
+
+fn subtree_page(graph: &Graph, root: Id, contained: Vec<Id>, page_size: usize) -> Value {
     let next = (contained.len() > page_size).then(|| contained[page_size - 1]);
     let nodes: Vec<_> = contained
         .into_iter()

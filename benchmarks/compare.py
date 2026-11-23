@@ -782,8 +782,8 @@ def main():
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
     parser.add_argument("--task", choices=(*TASKS, arrays.TASK, arrays.HANDOFF_TASK), default="arithmetic")
-    parser.add_argument("--baseline", action="append", choices=("rust", "cpp"),
-                        help="text baseline to include; repeat to compare both (default: rust)")
+    parser.add_argument("--baseline", action="append", choices=("rust", "cpp", "none"),
+                        help="text baseline to include; repeat to compare both, or use none (default: rust)")
     parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in seeded fixtures")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--seconds", type=int, default=180)
@@ -805,6 +805,10 @@ def main():
     if args.unrelated < 0:
         parser.error("unrelated must be nonnegative")
     baselines = list(dict.fromkeys(args.baseline or ["rust"]))
+    if "none" in baselines:
+        if len(baselines) != 1:
+            parser.error("--baseline none cannot be combined with a text baseline")
+        baselines = []
 
     with tempfile.TemporaryDirectory(prefix="coctra-bench-") as scratch:
         directory = Path(scratch).resolve()
