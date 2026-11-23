@@ -1,2 +1,4 @@
 /target/
 .coctra.lock
+
+/benchmarks/__pycache__/

@@ -1,0 +1,135 @@
+"""Shared requirements, fixtures, and oracles for the paired comparison."""
+
+from dataclasses import dataclass
+
+INPUTS = (-2**31, -5, 0, 1, 2, 5, 8, 9, 31, 2**31 - 1)
+PERFORMANCE_INPUT = 2_000_001
+TASKS = ("arithmetic", "signature")
+
+INITIAL = (
+    "Implement compute(n: i32) -> i32. For n <= 0 return zero. For positive n, "
+    "return the sum of positive odd integers <= n, using wrapping signed 32-bit "
+    "arithmetic. Accept the entire i32 input domain."
+)
+CHANGE = (
+    INITIAL
+    + " Change this implementation so that for n >= 9 the result is doubled "
+      "with wrapping 32-bit arithmetic. Preserve all other behavior."
+)
+SIGNATURE = (
+    "Change the existing function adjust(value: i32) -> i32 to "
+    "adjust(value: i32, delta: i32) -> i32, returning value + delta with wrapping "
+    "signed 32-bit arithmetic. Update both existing callers: primary(n) should pass "
+    "3 to adjust, and secondary(n) should keep adjusting n - 1 but pass -2. "
+    "Keep compute(n) summing the two callers with wrapping arithmetic. Preserve "
+    "the existing functions and leave all unrelated functions unchanged. "
+    "The evaluator calls adjust, primary, secondary, compute, and some unrelated functions."
+)
+
+
+@dataclass(frozen=True)
+class Case:
+    function: str
+    args: tuple[int, ...]
+    expected: int
+    timed: bool = False
+    regression: bool = False
+
+    @property
+    def key(self):
+        return (self.function, self.args)
+
+
+def wrap(value):
+    return (value + 2**31) % 2**32 - 2**31
+
+
+def cases(task, phase, unrelated=64):
+    changed = phase == "change"
+    if task == "arithmetic":
+        return [
+            Case(
+                "compute", (n,), wrap(((max(n, 0) + 1) // 2) ** 2 * (2 if changed and n >= 9 else 1)),
+                timed=n == PERFORMANCE_INPUT, regression=n < 9,
+            )
+            for n in (*INPUTS, PERFORMANCE_INPUT)
+        ]
+    secondary_delta = -2 if changed else 3
+    return [
+        Case("adjust", (7, -5) if changed else (7,), 2 if changed else 10),
+        Case("adjust", (2**31 - 1, 2) if changed else (2**31 - 1,), wrap(2**31 + (1 if changed else 2))),
+        Case("primary", (2**31 - 1,), wrap(2**31 + 2), regression=True),
+        Case("secondary", (-2**31,), wrap(2**31 - 1 + secondary_delta)),
+        Case("compute", (0,), wrap(2 + secondary_delta)),
+        Case("compute", (-2**31,), wrap(2 * (-2**31) + 2 + secondary_delta)),
+        Case("compute", (PERFORMANCE_INPUT,), wrap(2 * PERFORMANCE_INPUT + 2 + secondary_delta), timed=True),
+        *(
+            Case(f"unrelated_{index:04d}", (17,), wrap(17 + index), regression=True)
+            for index in sorted({0, unrelated - 1}) if unrelated > 0
+        ),
+    ]
+
+
+def signature_seed(unrelated, changed=False):
+    """Return Rust and SPG fixtures for the same function contracts."""
+    requests = [{"op": "begin", "revision": 0}]
+    rust = []
+
+    def node(kind, **fields):
+        identifier = len(requests)
+        requests.append({"op": "insert", "node": {"kind": kind, **fields}})
+        return identifier
+
+    def function(name, parameters, result):
+        params = [node("parameter", name=param, ty="i32") for param in parameters]
+        parent = node("block", statements=[])
+        formula = result(params)
+        return node("function", name=name, params=params, body=parent, returns="i32", result=formula)
+
+    def integer(value):
+        return node("i32", value=value)
+
+    def read(binding):
+        return node("read", binding=binding)
+
+    def binary(op, left, right):
+        return node("binary", op=op, left=left, right=right)
+
+    def call(callee, *args):
+        return node("call", function=callee, args=args)
+
+    for index in range(unrelated):
+        name = f"unrelated_{index:04d}"
+        rust.append(f"pub fn {name}(n: i32) -> i32 {{ n.wrapping_add({index}) }}")
+        function(name, ("n",), lambda params: binary("add", read(params[0]), integer(index)))
+
+    adjust = function(
+        "adjust", ("value", "delta") if changed else ("value",),
+        lambda params: binary("add", read(params[0]), read(params[1]) if changed else integer(3)),
+    )
+    if changed:
+        rust.append("pub fn adjust(value: i32, delta: i32) -> i32 { value.wrapping_add(delta) }")
+    else:
+        rust.append("pub fn adjust(value: i32) -> i32 { value.wrapping_add(3) }")
+    deltas = (3, -2) if changed else (None, None)
+    first_suffix, second_suffix = ("" if delta is None else f", {delta}" for delta in deltas)
+    rust += [
+        f"pub fn primary(n: i32) -> i32 {{ adjust(n{first_suffix}) }}",
+        f"pub fn secondary(n: i32) -> i32 {{ adjust(n.wrapping_sub(1){second_suffix}) }}",
+        "pub fn compute(n: i32) -> i32 { primary(n).wrapping_add(secondary(n)) }",
+    ]
+
+    def adjust_call(first, delta):
+        return call(adjust, first) if delta is None else call(adjust, first, integer(delta))
+
+    primary = function("primary", ("n",), lambda params: adjust_call(read(params[0]), deltas[0]))
+    secondary = function(
+        "secondary", ("n",),
+        lambda params: adjust_call(binary("subtract", read(params[0]), integer(1)), deltas[1]),
+    )
+    function(
+        "compute", ("n",),
+        lambda params: binary("add", call(primary, read(params[0])), call(secondary, read(params[0]))),
+    )
+    requests.append({"op": "commit"})
+    return "\n".join(rust) + "\n", requests

@@ -15,32 +15,14 @@ import sys
 import tempfile
 import time
 
+from workloads import CHANGE, INITIAL, SIGNATURE, TASKS, Case, cases, signature_seed
+
 ROOT = Path(__file__).resolve().parent.parent
-INPUTS = (-2**31, -5, 0, 1, 2, 5, 8, 9, 31, 2**31 - 1)
-PERFORMANCE_INPUT = 2_000_001
 MATCH_EXIT = 42
 MISMATCH_EXIT = 13
-INITIAL = (
-    "Implement compute(n: i32) -> i32. For n <= 0 return zero. For positive n, "
-    "return the sum of positive odd integers <= n, using wrapping signed 32-bit "
-    "arithmetic. Accept the entire i32 input domain."
-)
-CHANGE = (
-    INITIAL
-    + " Change this implementation so that for n >= 9 the result is doubled "
-      "with wrapping 32-bit arithmetic. Preserve all other behavior."
-)
 DELIVERY = {
-    "coctra": (
-        "Work only through the configured Coctra MCP tools. Commit your solution to the "
-        "project graph with a function named compute having one i32 parameter and an i32 return. "
-        "The evaluator supplies an entry point and invokes the function."
-    ),
-    "rust": (
-        "Use the provided local file and command tools to write solution.rs with a public "
-        "function compute(n: i32) -> i32. The evaluator supplies the entry point. "
-        "Use Rust's standard library only."
-    ),
+    "coctra": "Work only through the configured Coctra MCP tools. Commit your solution to the project graph.",
+    "rust": "Use the local file and command tools. Put the solution in solution.rs using the Rust standard library.",
 }
 
 
@@ -75,31 +57,26 @@ def inspect_solution(binary, source):
     if not source.is_file():
         raise ValueError("missing solution")
     snapshot, = submit(binary, source, [{"op": "inspect"}])
-    functions = [
-        (int(node_id), node) for node_id, node in snapshot["nodes"].items()
-        if node["kind"] == "function" and node["name"] == "compute"
-    ]
-    if len(functions) != 1:
-        raise ValueError("expected exactly one compute function")
-    function, node = functions[0]
-    if node["returns"] != "i32" or len(node["params"]) != 1:
-        raise ValueError("expected compute(i32) -> i32")
-    if snapshot["nodes"][str(node["params"][0])]["ty"] != "i32":
-        raise ValueError("expected compute(i32) -> i32")
-    return snapshot, function
+    functions = {}
+    for node_id, node in snapshot["nodes"].items():
+        if node["kind"] == "function":
+            functions.setdefault(node["name"], []).append(int(node_id))
+    return snapshot, functions
 
 
-def build_case(arm, source, value, wanted, directory, binary, solution):
+def build_case(arm, source, case, directory, binary, solution):
     directory.mkdir()
     output = directory / "case"
+    name, values, wanted = case.function, case.args, case.expected
     if arm == "rust":
         if not source.is_file():
             raise ValueError("missing solution")
         (directory / "solution.rs").write_bytes(source.read_bytes())
         wrapper = directory / "grader.rs"
+        literals = ", ".join(f"{value}_i32" for value in values)
         wrapper.write_text(
             "mod solution;\nfn main() {\n"
-            f"  let ok = solution::compute({value}_i32) == {wanted}_i32;\n"
+            f"  let ok = solution::{name}({literals}) == {wanted}_i32;\n"
             f"  std::process::exit(if ok {{ {MATCH_EXIT} }} else {{ {MISMATCH_EXIT} }});\n}}\n"
         )
         code, _, _, _ = run(
@@ -109,57 +86,61 @@ def build_case(arm, source, value, wanted, directory, binary, solution):
         if code != 0:
             raise ValueError("Rust compilation failed")
     else:
-        snapshot, function = solution
-        first = snapshot["next_id"]
+        snapshot, functions = solution
+        matches = functions.get(name, [])
+        if len(matches) != 1:
+            raise ValueError(f"expected exactly one {name} function")
+        function, = matches
+        signature = snapshot["nodes"][str(function)]
+        types = [snapshot["nodes"][str(param)]["ty"] for param in signature["params"]]
+        if types != ["i32"] * len(values) or signature["returns"] != "i32":
+            raise ValueError(f"{name} has an unexpected signature")
         graph = directory / "grade.spg.json"
         graph.write_bytes(source.read_bytes())
-        def insert(kind, **fields):
-            return {"op": "insert", "node": {"kind": kind, **fields}}
+        requests = [{"op": "begin", "revision": snapshot["revision"]}]
 
-        submit(binary, graph, [
-            {"op": "begin", "revision": snapshot["revision"]},
-            insert("i32", value=value),
-            insert("call", function=function, args=[first]),
-            insert("i32", value=wanted),
-            insert("binary", op="equal", left=first + 1, right=first + 2),
-            insert("i32", value=MISMATCH_EXIT),
-            insert("let", name="outcome", ty="i32", value=first + 4),
-            insert("i32", value=MATCH_EXIT),
-            insert("set", binding=first + 5, value=first + 6),
-            insert("block", statements=[first + 7]),
-            insert("block", statements=[]),
-            insert("if", condition=first + 3, then_block=first + 8, else_block=first + 9),
-            insert("block", statements=[first + 5, first + 10]),
-            insert("read", binding=first + 5),
-            insert("function", name="grader", params=[], body=first + 11, returns="i32", result=first + 12),
-            {"op": "set_entry", "entry": first + 13},
+        def insert(kind, **fields):
+            identifier = snapshot["next_id"] + len(requests) - 1
+            requests.append({"op": "insert", "node": {"kind": kind, **fields}})
+            return identifier
+
+        args = [insert("i32", value=value) for value in values]
+        actual = insert("call", function=function, args=args)
+        expected = insert("i32", value=wanted)
+        condition = insert("binary", op="equal", left=actual, right=expected)
+        default = insert("i32", value=MISMATCH_EXIT)
+        outcome = insert("let", name="outcome", ty="i32", value=default)
+        matched = insert("i32", value=MATCH_EXIT)
+        assignment = insert("set", binding=outcome, value=matched)
+        yes = insert("block", statements=[assignment])
+        no = insert("block", statements=[])
+        check = insert("if", condition=condition, then_block=yes, else_block=no)
+        body = insert("block", statements=[outcome, check])
+        result = insert("read", binding=outcome)
+        entry = insert("function", name="grader", params=[], body=body, returns="i32", result=result)
+        submit(binary, graph, requests + [
+            {"op": "set_entry", "entry": entry},
             {"op": "commit"},
             {"op": "compile", "output": str(output)},
         ])
     return output
 
 
-def expected(value, updated):
-    odds = (max(value, 0) + 1) // 2
-    result = odds ** 2 * (2 if updated and value >= 9 else 1)
-    return (result + 2**31) % 2**32 - 2**31
-
-
-def build_and_grade(arm, source, directory, binary, updated, cases=None):
-    cases = cases or {value: expected(value, updated) for value in (*INPUTS, PERFORMANCE_INPUT)}
+def build_and_grade(arm, source, directory, binary, cases):
     try:
         solution = inspect_solution(binary, source) if arm == "coctra" else None
     except ValueError as error:
         return {"cases": [], "passed": False, "build_error": str(error), "native_median_seconds": None}
 
     results, timings = [], []
-    for value, wanted in cases.items():
-        row = {"input": value, "expected_i32": wanted, "exit": None, "passed": False}
+    for index, case in enumerate(cases):
+        row = {"function": case.function, "args": case.args,
+               "expected_i32": case.expected, "exit": None, "passed": False}
         try:
-            exe = build_case(arm, source, value, wanted, directory / f"case-{value}", binary, solution)
+            exe = build_case(arm, source, case, directory / f"case-{index}", binary, solution)
             code, _, _, _ = run([exe], exe.parent, 2)
             row.update(exit=code, passed=code == MATCH_EXIT)
-            if value == PERFORMANCE_INPUT and row["passed"]:
+            if case.timed and row["passed"]:
                 for _ in range(7):
                     code, _, _, elapsed = run([exe], exe.parent, 2)
                     if code != MATCH_EXIT:
@@ -259,10 +240,20 @@ def launch(args, arm, workspace, prompt):
         ]
     return codex_metrics(
         run(command + [prompt + "\n\n" + DELIVERY[arm]
-                       + "\nKeep compute deterministic and free of I/O. Work inside this trial workspace."],
+                       + (" Expose the requested functions as public functions." if arm == "rust" else "")
+                       + "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O. "
+                         "Work inside this trial workspace."],
             workspace, args.seconds),
         args.token_budget,
     )
+
+
+def write_seed(arm, source, binary, unrelated, changed=False):
+    rust, requests = signature_seed(unrelated, changed)
+    if arm == "coctra":
+        submit(binary, source, requests)
+    else:
+        source.write_text(rust)
 
 
 def trial(args, arm, workspace, grades):
@@ -270,7 +261,21 @@ def trial(args, arm, workspace, grades):
     filename = "solution.spg.json" if arm == "coctra" else "solution.rs"
     source = workspace / filename
     phases = {}
-    for phase, prompt in (("initial", INITIAL), ("change", CHANGE)):
+    baseline = cases(args.task, "initial", args.unrelated)
+    changed = cases(args.task, "change", args.unrelated)
+    if args.task == "signature":
+        write_seed(arm, source, args.binary, args.unrelated)
+        baseline_directory = grades / "baseline"
+        baseline_directory.mkdir(parents=True)
+        grade = build_and_grade(arm, source, baseline_directory, args.binary, baseline)
+        phases["baseline"] = {"grade": grade, "success": grade["passed"]}
+        if not grade["passed"]:
+            return phases
+        prompts = (("change", SIGNATURE, changed),)
+    else:
+        prompts = (("initial", INITIAL, baseline), ("change", CHANGE, changed))
+
+    for phase, prompt, phase_cases in prompts:
         print(f"{workspace.name} {phase}", file=sys.stderr, flush=True)
         metrics = launch(args, arm, workspace, prompt)
         phases[phase] = metrics
@@ -279,27 +284,35 @@ def trial(args, arm, workspace, grades):
         if arm == "coctra" and metrics["coctra_calls"] == 0:
             metrics["failure"] = "missing_coctra_tool_use"
             break
-        if arm == "coctra" and not source.is_file() and any(
-            "requires approval" in step.get("tool_error", "")
-            for step in metrics["coctra_trace"]
+        if arm == "coctra" and not any(
+            step["tool"] == "apply" and step["status"] == "completed" for step in metrics["coctra_trace"]
+        ) and any(
+            "requires approval" in step.get("tool_error", "") for step in metrics["coctra_trace"]
         ):
             metrics["failure"] = "mcp_edit_approval_required"
             break
         grades_for_phase = grades / phase
         grades_for_phase.mkdir(parents=True)
-        metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase == "change")
+        metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase_cases)
         metrics["success"] = metrics["within_token_budget"] is True and metrics["grade"]["passed"]
 
-    if all("grade" in phases.get(phase, {}) for phase in ("initial", "change")):
-        previous = {row["input"] for row in phases["initial"]["grade"]["cases"] if row["passed"]}
-        regressions = [
-            row["input"] for row in phases["change"]["grade"]["cases"]
-            if row["input"] < 9 and row["input"] in previous and not row["passed"]
+    original = phases.get("baseline", phases.get("initial", {}))
+    updated = phases.get("change", {})
+    if "grade" in original and "grade" in updated:
+        unchanged = {case.key: case.expected for case in changed if case.regression}
+        passed_before = {
+            (row["function"], row["args"]): row["expected_i32"]
+            for row in original["grade"]["cases"] if row["passed"]
+        }
+        passed_after = {
+            (row["function"], row["args"])
+            for row in updated["grade"]["cases"] if row["passed"]
+        }
+        updated["regression_cases"] = [
+            {"function": name, "args": values} for name, values in sorted(passed_before)
+            if unchanged.get((name, values)) == passed_before[(name, values)]
+            and (name, values) not in passed_after
         ]
-        current = phases["change"]["grade"]
-        if "build_error" in current:
-            regressions = sorted(value for value in previous if value < 9)
-        phases["change"]["regression_inputs"] = sorted(regressions)
     return phases
 
 
@@ -317,7 +330,7 @@ def summarize(trials):
                 "evaluated": len(evaluated),
                 "passed_within_budget": len(successful),
                 "infrastructure_failures": sum(result["failure"] is not None for result in phases),
-                "regressions": sum(len(result.get("regression_inputs", ())) for result in phases),
+                "regressions": sum(len(result.get("regression_cases", ())) for result in phases),
             }
             if evaluated:
                 summary[arm][phase]["medians"] = {
@@ -326,7 +339,7 @@ def summarize(trials):
                 }
         repairs = [
             trial for trial in selected
-            if trial["initial"].get("success") and "grade" in trial.get("change", {})
+            if trial.get("baseline", trial.get("initial", {})).get("success") and "grade" in trial.get("change", {})
         ]
         summary[arm]["repairs"] = {
             "evaluated_after_successful_initial": len(repairs),
@@ -372,12 +385,32 @@ def smoke(binary, directory):
         bad = directory / (arm + "-fail")
         good.mkdir()
         bad.mkdir()
-        positive = build_and_grade(arm, program, good, binary, False, {-2**31: -2**31, -1: -1, 9: 9})
-        negative = build_and_grade(arm, program, bad, binary, False, {9: 265})
+        positive = build_and_grade(arm, program, good, binary, [Case("compute", (n,), n) for n in (-2**31, -1, 9)])
+        negative = build_and_grade(arm, program, bad, binary, [Case("compute", (9,), 265)])
         valid &= (
             positive["passed"] and not negative["passed"]
             and negative["cases"][0]["exit"] == MISMATCH_EXIT
         )
+    for arm in ("coctra", "rust"):
+        parent = directory / f"signature-{arm}"
+        parent.mkdir()
+        for phase in ("initial", "change"):
+            workspace = parent / phase
+            workspace.mkdir()
+            source = workspace / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+            write_seed(arm, source, binary, 64, changed=phase == "change")
+            grade = build_and_grade(arm, source, workspace, binary, cases("signature", phase))
+            if not grade["passed"]:
+                print(f"{arm} {phase} fixture: {grade}", file=sys.stderr)
+            valid &= grade["passed"]
+            if phase == "initial":
+                negative = workspace / "negative"
+                negative.mkdir()
+                mismatch = build_and_grade(
+                    arm, source, negative, binary,
+                    [Case("adjust", (7, -5), 2), Case("compute", (0,), 5)]
+                )
+                valid &= [row["passed"] for row in mismatch["cases"]] == [False, True]
     return valid
 
 
@@ -386,6 +419,8 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
+    parser.add_argument("--task", choices=TASKS, default="arithmetic")
+    parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in signature fixtures")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--token-budget", type=int, default=250_000)
@@ -399,6 +434,9 @@ def main():
         parser.error("pass one pinned model for both arms with --model")
     if min(args.repetitions, args.seconds, args.token_budget) < 1:
         parser.error("repetitions, seconds and token budget must be positive")
+
+    if args.unrelated < 0:
+        parser.error("unrelated must be nonnegative")
 
     with tempfile.TemporaryDirectory(prefix="coctra-bench-") as scratch:
         directory = Path(scratch).resolve()
@@ -416,6 +454,8 @@ def main():
                 phases = trial(args, arm, directory / key, directory / (key + "-hidden"))
                 trials.append({"arm": arm, "repetition": repetition, "phases": phases})
         report = {
+            "report_format": 2, "task": args.task,
+            "unrelated_functions": args.unrelated if args.task == "signature" else None,
             "model": args.model, "seed": args.seed, "seconds_limit_per_phase": args.seconds,
             "token_budget_per_phase": args.token_budget, "trials": trials, "summary": summarize(trials),
             "environment": provenance(args),
