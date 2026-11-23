@@ -13,7 +13,7 @@ use std::{
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
-enum Request {
+pub(crate) enum Request {
     Inspect {
         #[serde(default)]
         view: View,
@@ -52,7 +52,7 @@ enum Request {
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum View {
+pub(crate) enum View {
     #[default]
     Committed,
     Draft,
@@ -60,7 +60,7 @@ enum View {
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-enum EntrySelection {
+pub(crate) enum EntrySelection {
     Function(Id),
     Clear(()),
 }
@@ -103,7 +103,7 @@ fn write_response(output: &mut impl Write, response: Outcome<Value>) -> io::Resu
     output.flush()
 }
 
-fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
+pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
     match request {
         Request::Inspect { view, node } => {
             let graph = view.graph(kernel)?;

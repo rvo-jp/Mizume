@@ -1,0 +1,332 @@
+use crate::{
+    kernel::{Kernel, Outcome, failure},
+    model::{Id, Node},
+    native,
+    protocol::{Request, execute},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::ops::Bound::{Excluded, Unbounded};
+
+const PAGE: usize = 20;
+const MAX_NODES: usize = 32;
+const MAX_EDITS: usize = 256;
+
+pub fn tools() -> Value {
+    let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
+    let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
+    let node = node_schema(&id);
+    json!([
+        tool(
+            "overview",
+            "Get the current revision, entry function, and a page of function and requirement names. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id}),
+            &[],
+            true
+        ),
+        tool(
+            "nodes",
+            "Read selected nodes by stable ID. To inspect callers, owners, and requirement links, additionally set incoming_to and page through incoming edges with next_after.",
+            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"incoming_to":id,"after":id}),
+            &[],
+            true
+        ),
+        tool(
+            "describe",
+            "Read the SPG node kinds and fields before constructing edits.",
+            json!({}),
+            &[],
+            true
+        ),
+        tool(
+            "apply",
+            "Validate and commit ordered edits atomically against a revision. Supported edits use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id, including for forward references within the batch. A failed batch leaves the revision unchanged.",
+            json!({"revision":revision,"edits":{"type":"array","minItems":1,"maxItems":MAX_EDITS,
+                "items":{"type":"object","required":["op"],"properties":{
+                    "op":{"enum":["insert","replace","remove","set_entry"]},
+                    "id":id,"node":node,"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                },"additionalProperties":false}}}),
+            &["revision", "edits"],
+            false
+        ),
+        tool(
+            "build",
+            "Compile the committed revision to a new executable filename in the project directory.",
+            json!({"output":{"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"}}),
+            &["output"],
+            false
+        ),
+        tool(
+            "verify",
+            "Compile and run the committed revision to check its persisted exit-code requirements.",
+            json!({}),
+            &[],
+            true
+        )
+    ])
+}
+
+fn node_schema(id: &Value) -> Value {
+    let ids = json!({"type":"array","items":id});
+    let ty = json!({"type":"string","enum":["i32","bool"]});
+    json!({
+        "type":"object",
+        "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
+        "required":["kind"],
+        "properties":{
+            "kind":{"type":"string","enum":["function","parameter","block","let","set","if",
+                "while","i32","bool","read","binary","call","hole","requirement"]},
+            "name":{"type":"string"}, "ty":ty, "returns":ty,
+            "params":ids, "statements":ids, "args":ids, "targets":ids,
+            "body":id, "result":id, "binding":id, "condition":id,
+            "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
+            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal"]},
+            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
+            "statement":{"type":"string"},
+            "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
+        },
+        "additionalProperties":false
+    })
+}
+
+fn tool(
+    name: &str,
+    description: &str,
+    properties: Value,
+    required: &[&str],
+    read_only: bool,
+) -> Value {
+    json!({
+        "name":name,"description":description,
+        "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
+        "annotations":{"readOnlyHint":read_only,"openWorldHint":false}
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Overview {
+    after: Option<Id>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nodes {
+    #[serde(default)]
+    ids: Vec<Id>,
+    incoming_to: Option<Id>,
+    after: Option<Id>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Apply {
+    revision: u32,
+    edits: Vec<Request>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    output: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
+    Some(match name {
+        "overview" => with_args(args, |args| overview(args, kernel)),
+        "nodes" => with_args(args, |args| nodes(args, kernel)),
+        "describe" => with_args(args, |_: Empty| {
+            Ok(json!({"nodes": include_str!("../docs/NODES.md").trim()}))
+        }),
+        "apply" => with_args(args, |args| apply(args, kernel)),
+        "build" => with_args(args, |args| build(args, kernel)),
+        "verify" => with_args(args, |_: Empty| {
+            Ok(json!(native::verify(kernel.committed())?))
+        }),
+        _ => return None,
+    })
+}
+
+fn with_args<T: serde::de::DeserializeOwned>(
+    args: Value,
+    handler: impl FnOnce(T) -> Outcome<Value>,
+) -> Outcome<Value> {
+    let decoded = serde_json::from_value(args)
+        .map_err(|error| failure("invalid_arguments", None, error.to_string()))?;
+    handler(decoded)
+}
+
+fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    let graph = kernel.committed();
+    let after = cursor(args.after)?;
+    let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| match node {
+        Node::Function { name, returns, params, .. } => Some((id, json!({
+            "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
+        }))),
+        Node::Requirement { .. } => Some((id, json!({"id":id,"kind":"requirement"}))),
+        _ => None,
+    }).take(PAGE + 1).collect();
+    let next = page(&mut roots);
+    let roots: Vec<_> = roots.into_iter().map(|(_, root)| root).collect();
+    Ok(
+        json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
+        "node_count":graph.nodes.len(),"roots":roots,"next_after":next}),
+    )
+}
+
+fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
+    if args.ids.len() > MAX_NODES {
+        return Err(failure(
+            "too_many_nodes",
+            None,
+            format!("request at most {MAX_NODES} IDs"),
+        ));
+    }
+    if (args.ids.is_empty() || args.after.is_some()) && args.incoming_to.is_none() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "provide ids or incoming_to; after pages incoming edges",
+        ));
+    }
+    let graph = kernel.committed();
+    let read = |id| {
+        graph
+            .nodes
+            .get(&id)
+            .ok_or_else(|| failure("missing_node", id, "node does not exist"))
+    };
+    let mut selected = Vec::with_capacity(args.ids.len());
+    for id in args.ids {
+        selected.push(json!({"id":id,"node":read(id)?}));
+    }
+    let mut incoming = None;
+    if let Some(target) = args.incoming_to {
+        read(target)?;
+        let mut neighbors: Vec<_> = graph
+            .nodes
+            .range(cursor(args.after)?)
+            .filter_map(|(&id, node)| incoming_edge(target, node).map(|edge| (id, edge)))
+            .take(PAGE + 1)
+            .collect();
+        let next = page(&mut neighbors);
+        let sources: Vec<_> = neighbors
+            .into_iter()
+            .map(|(id, kind)| json!({"id":id,"kind":kind}))
+            .collect();
+        incoming = Some(json!({"target":target,"sources":sources,"next_after":next}));
+    }
+    Ok(json!({"revision":graph.revision,"nodes":selected,"incoming":incoming}))
+}
+
+fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
+    match node {
+        Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
+            return Some("binding");
+        }
+        Node::Call { function, .. } if *function == target => return Some("call"),
+        Node::Requirement { targets, .. } if targets.contains(&target) => {
+            return Some("requirement");
+        }
+        _ => {}
+    }
+    let mut matches = false;
+    node.children(|child, _| matches |= child == target);
+    matches.then_some("containment")
+}
+
+fn cursor(after: Option<Id>) -> Outcome<(std::ops::Bound<Id>, std::ops::Bound<Id>)> {
+    match after {
+        Some(Id(0)) => Err(failure(
+            "invalid_arguments",
+            None,
+            "cursor must be a positive ID",
+        )),
+        Some(id) => Ok((Excluded(id), Unbounded)),
+        None => Ok((Unbounded, Unbounded)),
+    }
+}
+
+fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
+    if items.len() > PAGE {
+        items.pop();
+        return items.last().map(|(id, _)| *id);
+    }
+    None
+}
+
+fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
+    if args.edits.is_empty() || args.edits.len() > MAX_EDITS {
+        return Err(failure(
+            "invalid_edit_count",
+            None,
+            format!("send 1 to {MAX_EDITS} edits"),
+        ));
+    }
+    for (index, edit) in args.edits.iter().enumerate() {
+        if !matches!(
+            edit,
+            Request::Insert { .. }
+                | Request::Replace { .. }
+                | Request::Remove { .. }
+                | Request::SetEntry { .. }
+        ) {
+            let mut diagnostics = failure(
+                "invalid_edit",
+                None,
+                "expected insert, replace, remove, or set_entry",
+            );
+            diagnostics[0].edit = Some(index);
+            return Err(diagnostics);
+        }
+    }
+    kernel.begin(args.revision)?;
+    let result = (|| {
+        let mut inserted = Vec::new();
+        for (index, edit) in args.edits.into_iter().enumerate() {
+            match execute(edit, kernel) {
+                Ok(result) => {
+                    if let Some(id) = result.get("id") {
+                        inserted.push(json!({"edit":index,"id":id}));
+                    }
+                }
+                Err(mut diagnostics) => {
+                    for diagnostic in &mut diagnostics {
+                        diagnostic.edit = Some(index);
+                    }
+                    return Err(diagnostics);
+                }
+            }
+        }
+        let revision = kernel.commit()?;
+        Ok(json!({"revision":revision,"inserted":inserted}))
+    })();
+    if result.is_err() {
+        kernel.rollback().expect("failed apply retains its draft");
+    }
+    result
+}
+
+fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
+    let output = &args.output;
+    let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
+    let mut bytes = output.bytes();
+    if !bytes.next().is_some_and(safe)
+        || !bytes.all(|byte| safe(byte) || byte == b'.')
+        || output.to_ascii_lowercase().ends_with(".spg.json")
+    {
+        return Err(failure(
+            "invalid_output",
+            None,
+            "use a new executable filename in the project directory",
+        ));
+    }
+    let destination = kernel.directory().join(output);
+    let graph = kernel.committed();
+    native::compile(graph, &destination)?;
+    Ok(json!({"revision":graph.revision,"output":destination}))
+}

@@ -11,6 +11,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn directory(&self) -> &Path {
+        parent(&self.path)
+    }
+
     pub fn open(path: &Path) -> io::Result<Self> {
         let Some(name) = path.file_name().filter(|name| {
             name.to_str()

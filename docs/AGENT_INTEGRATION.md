@@ -1,0 +1,31 @@
+# 既存エージェントとの接続
+
+Codex CLI と Claude Code は、Coctra をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
+
+リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。
+
+```sh
+codex mcp add coctra -- "$PWD/target/debug/coctra" mcp "$PWD/demo.spg.json"
+claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/demo.spg.json"
+```
+
+同じ親ディレクトリのプロジェクトを別のクライアントで操作するときは、先に使用中のセッションを終了する。[Codex の接続手順](https://developers.openai.com/codex/mcp/)、[Claude Code の接続手順](https://code.claude.com/docs/en/mcp)。
+
+## MCP ツール
+
+| ツール | 用途 |
+| --- | --- |
+| `overview` | リビジョン、入口、次の割当 ID、関数と要求の一覧を取得する。 |
+| `nodes` | ID で指定したノードを最大 32 件読み取る。`incoming_to` を指定すると、包含元、呼び出し元、変数参照元、要求リンクを取得できる。 |
+| `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
+| `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。 |
+| `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。 |
+| `verify` | 確定版を生成・実行して保存済みの受け入れ条件を確認する。 |
+
+一覧は ID 昇順で最大 20 件。応答の `next_after` を次の問い合わせの `after` に送る。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
+
+`apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+
+編集または確定に失敗した一括操作は、作業版全体が破棄される。個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
+
+stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。

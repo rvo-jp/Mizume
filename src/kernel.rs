@@ -51,6 +51,10 @@ impl Kernel {
         &self.committed
     }
 
+    pub fn directory(&self) -> &Path {
+        self.store.directory()
+    }
+
     pub fn draft(&self) -> Outcome<&Graph> {
         self.draft.as_ref().ok_or_else(no_transaction)
     }

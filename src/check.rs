@@ -12,6 +12,8 @@ pub struct Diagnostic {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mismatch: Option<TypeMismatch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit: Option<usize>,
 }
 
 impl Diagnostic {
@@ -25,6 +27,7 @@ impl Diagnostic {
             node: node.into(),
             message: message.into(),
             mismatch: None,
+            edit: None,
         }
     }
 }

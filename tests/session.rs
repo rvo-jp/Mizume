@@ -14,8 +14,12 @@ struct Session {
 
 impl Session {
     fn open(path: &Path) -> Self {
+        Self::open_as("session", path)
+    }
+
+    fn open_as(command: &str, path: &Path) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_coctra"))
-            .arg("session")
+            .arg(command)
             .arg(path)
             .current_dir(path.parent().unwrap())
             .stdin(Stdio::piped())
@@ -38,10 +42,14 @@ impl Session {
     }
 
     fn raw(&mut self, request: &[u8]) -> Value {
+        self.send(request);
+        self.response()
+    }
+
+    fn send(&mut self, request: &[u8]) {
         let input = self.input.as_mut().unwrap();
         input.write_all(request).unwrap();
         input.write_all(b"\n").unwrap();
-        self.response()
     }
 
     fn ask(&mut self, request: Value) -> Value {
@@ -377,4 +385,202 @@ fn failure_codes(responses: &[Value]) -> Vec<&str> {
         .flat_map(|response| response["diagnostics"].as_array().unwrap())
         .map(|diagnostic| diagnostic["code"].as_str().unwrap())
         .collect()
+}
+
+fn rpc(session: &mut Session, method: &str, params: Value) -> Value {
+    session.ask(json!({"jsonrpc":"2.0","id":"request","method":method,"params":params}))
+}
+
+fn tool(session: &mut Session, name: &str, args: Value) -> (bool, Value) {
+    let response = rpc(session, "tools/call", json!({"name":name,"arguments":args}));
+    assert_eq!(response["id"], "request");
+    let result = &response["result"];
+    let error = result["isError"].as_bool().expect("tool result");
+    let body = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    (error, body)
+}
+
+fn initialize(session: &mut Session, version: &str) -> Value {
+    let response = rpc(
+        session,
+        "initialize",
+        json!({
+            "protocolVersion":version, "capabilities":{}, "clientInfo":{"name":"coctra-test","version":"1"}
+        }),
+    );
+    session.send(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    response
+}
+
+fn insert(node: Value) -> Value {
+    json!({"op":"insert","node":node})
+}
+
+#[test]
+fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    assert_eq!(
+        rpc(&mut session, "tools/list", json!({}))["error"]["code"],
+        -32002
+    );
+    assert_eq!(session.raw(b"{")["error"]["code"], -32700);
+    assert_eq!(
+        initialize(&mut session, "2025-06-18")["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    let listed = rpc(&mut session, "tools/list", json!({}));
+    let tools = listed["result"]["tools"].as_array().unwrap();
+    assert_eq!(
+        tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["required"],
+        json!(["kind"])
+    );
+    assert_eq!(
+        tools
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["overview", "nodes", "describe", "apply", "build", "verify"]
+    );
+    assert_eq!(
+        rpc(&mut session, "tools/call", json!({"name":"unknown"}))["error"]["code"],
+        -32602
+    );
+    assert!(
+        tool(&mut session, "describe", json!({})).1["nodes"]
+            .as_str()
+            .unwrap()
+            .contains("`function`")
+    );
+
+    let setup = vec![
+        insert(
+            json!({"kind":"function","name":"main","params":[],"body":2,"returns":"i32","result":3}),
+        ),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"i32","value":5})),
+        insert(
+            json!({"kind":"requirement","statement":"The program returns five", "exit_code":5, "targets":[1,3]}),
+        ),
+        json!({"op":"set_entry","entry":1}),
+    ];
+    let result = tool(&mut session, "apply", json!({"revision":0,"edits":setup}));
+    assert!(!result.0);
+    assert_eq!(result.1["revision"], 1);
+    assert_eq!(result.1["inserted"][3], json!({"id":4,"edit":3}));
+    let snapshot = fs::read(&path).unwrap();
+
+    let failed = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            insert(json!({"kind":"bool","value":true})),
+            {"op":"remove","id":999}
+        ]}),
+    );
+    assert!(failed.0 && diagnostic(&failed.1, "missing_node"));
+    assert_eq!(failed.1["diagnostics"][0]["edit"], 1);
+    let failed = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":3,"node":{"kind":"bool","value":true}}
+        ]}),
+    );
+    assert!(failed.0 && diagnostic(&failed.1, "type_mismatch"));
+    assert_eq!(fs::read(&path).unwrap(), snapshot);
+    let stale = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[{"op":"remove","id":3}]}),
+    );
+    assert!(stale.0 && diagnostic(&stale.1, "stale_revision"));
+
+    let view = tool(&mut session, "overview", json!({})).1;
+    assert_eq!(view["next_id"], 5);
+    assert_eq!(view["revision"], 1);
+    let selected = tool(&mut session, "nodes", json!({"ids":[3],"incoming_to":3})).1;
+    assert_eq!(
+        selected["nodes"],
+        json!([{"id":3,"node":{"kind":"i32","value":5}}])
+    );
+    assert_eq!(
+        selected["incoming"]["sources"],
+        json!([{"id":1,"kind":"containment"},{"id":4,"kind":"requirement"}])
+    );
+    let rejected = tool(&mut session, "build", json!({"output":"../outside"}));
+    assert!(rejected.0 && diagnostic(&rejected.1, "invalid_output"));
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        let compiled = tool(&mut session, "build", json!({"output":"output"}));
+        assert!(!compiled.0, "{compiled:?}");
+        assert_eq!(
+            Command::new(temp.path().join("output"))
+                .status()
+                .unwrap()
+                .code(),
+            Some(5)
+        );
+        assert_eq!(
+            tool(&mut session, "verify", json!({})).1["checks"][0]["passed"],
+            true
+        );
+    }
+    session.close();
+}
+
+#[test]
+fn mcp_queries_use_stable_bounded_pages() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        insert(
+            json!({"kind":"function","name":"callee","params":[],"body":2,"returns":"i32","result":3}),
+        ),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"i32","value":0})),
+    ];
+    for i in 0..21 {
+        let id = 4 + 3 * i;
+        edits.extend([
+            insert(json!({"kind":"function","name":format!("caller_{i}"),"params":[],"body":id+1,"returns":"i32","result":id+2})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"call","function":1,"args":[]})),
+        ]);
+    }
+    let built = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!built.0, "{built:?}");
+    for (name, args, scope, items, last_size) in [
+        ("overview", json!({}), None, "roots", 2),
+        (
+            "nodes",
+            json!({"incoming_to":1}),
+            Some("incoming"),
+            "sources",
+            1,
+        ),
+    ] {
+        let first = tool(&mut session, name, args.clone()).1;
+        let page = if let Some(scope) = scope {
+            &first[scope]
+        } else {
+            &first
+        };
+        assert_eq!(page[items].as_array().unwrap().len(), 20);
+        let mut continuation = args;
+        continuation["after"] = page["next_after"].clone();
+        let second = tool(&mut session, name, continuation).1;
+        let page = if let Some(scope) = scope {
+            &second[scope]
+        } else {
+            &second
+        };
+        assert_eq!(page[items].as_array().unwrap().len(), last_size);
+        assert_eq!(page["next_after"], Value::Null);
+    }
+    session.close();
 }
