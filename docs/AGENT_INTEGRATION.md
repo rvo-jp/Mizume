@@ -15,7 +15,7 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 | ツール | 用途 |
 | --- | --- |
-| `overview` | リビジョン、入口、次の割当 ID、関数と要求の一覧を取得する。 |
+| `overview` | リビジョン、入口、次の割当 ID、関数と要求の一覧を取得する。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree` は関数やブロックの包含ノードをまとめて取得し、`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。 |

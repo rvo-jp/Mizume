@@ -564,6 +564,23 @@ fn mcp_queries_use_stable_bounded_pages() {
     edits.push(json!({"op":"replace","id":2,"node":{"kind":"block","statements":statements}}));
     let built = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!built.0, "{built:?}");
+    let found = tool(
+        &mut session,
+        "overview",
+        json!({"names":["caller_20","caller_2","unavailable"]}),
+    )
+    .1;
+    let names: Vec<_> = found["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|root| root["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["caller_2", "caller_20"]);
+    assert_eq!(found["next_after"], Value::Null);
+    assert_eq!(found["revision"], 1);
+    let empty = tool(&mut session, "overview", json!({"names":["caller"]})).1;
+    assert_eq!(empty["roots"], json!([]));
     for (name, args, scope, items, last_size) in [
         ("overview", json!({}), None, "roots", 2),
         (

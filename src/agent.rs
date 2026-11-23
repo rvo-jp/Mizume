@@ -6,9 +6,13 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::ops::Bound::{Excluded, Unbounded};
+use std::{
+    collections::BTreeSet,
+    ops::Bound::{Excluded, Unbounded},
+};
 
 const PAGE: usize = 20;
+const MAX_NAMES: usize = 32;
 const MAX_NODES: usize = 32;
 const SUBTREE_PAGE: usize = 64;
 const MAX_EDITS: usize = 256;
@@ -20,8 +24,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get the current revision, entry function, and a page of function and requirement names. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id}),
+            "Get the current revision, entry, and roots. Pass names to limit the results to exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -108,6 +112,8 @@ fn tool(
 #[serde(deny_unknown_fields)]
 struct Overview {
     after: Option<Id>,
+    #[serde(default)]
+    names: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -163,13 +169,21 @@ fn with_args<T: serde::de::DeserializeOwned>(
 }
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
+    if args.names.len() > MAX_NAMES {
+        return Err(failure(
+            "too_many_names",
+            None,
+            format!("request at most {MAX_NAMES} names"),
+        ));
+    }
+    let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
     let after = cursor(args.after)?;
     let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| match node {
-        Node::Function { name, returns, params, .. } => Some((id, json!({
+        Node::Function { name, returns, params, .. } if names.is_empty() || names.contains(name.as_str()) => Some((id, json!({
             "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
         }))),
-        Node::Requirement { .. } => Some((id, json!({"id":id,"kind":"requirement"}))),
+        Node::Requirement { .. } if names.is_empty() => Some((id, json!({"id":id,"kind":"requirement"}))),
         _ => None,
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
