@@ -189,9 +189,16 @@ def codex_metrics(result, token_budget):
             response = item.get("result")
             step = {"tool": item.get("tool"), "status": item.get("status"), "diagnostics": []}
             arguments = item.get("arguments")
-            if step["tool"] == "overview" and isinstance(arguments, dict):
-                step["filtered_by_name"] = bool(arguments.get("names"))
-                step["has_cursor"] = arguments.get("after") is not None
+            if isinstance(arguments, dict):
+                if step["tool"] == "overview":
+                    step["filtered_by_name"] = bool(arguments.get("names"))
+                    step["has_cursor"] = arguments.get("after") is not None
+                elif step["tool"] == "nodes":
+                    ids = arguments.get("ids", [])
+                    step["id_count"] = len(ids) if isinstance(ids, list) else None
+                    step["requested_subtree"] = arguments.get("subtree") is not None
+                    step["requested_incoming"] = arguments.get("incoming_to") is not None
+                    step["has_cursor"] = arguments.get("after") is not None
             if isinstance(response, dict):
                 tool_result_bytes += len(json.dumps(response, ensure_ascii=False).encode())
                 for part in response.get("content", []):
