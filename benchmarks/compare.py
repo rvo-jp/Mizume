@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Paired Codex trials of the same native-program requirements in Coctra and Rust."""
+"""Matched Codex trials of the same native-program requirements in Coctra, Rust and C++."""
 
 import argparse
+from difflib import SequenceMatcher
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
 import random
+import re
 import signal
 import statistics
 import subprocess
@@ -15,7 +17,11 @@ import sys
 import tempfile
 import time
 
-from workloads import CHANGE, INITIAL, MODULES, RECOVERY, SIGNATURE, TASKS, Case, cases, signature_seed
+import arrays
+from workloads import (
+    CHANGE, INITIAL, MODULAR_TASKS, MODULE_SCOPE, RECOVERY, RECOVERY_TASKS, SIGNATURE, TASKS,
+    Case, cases, signature_seed,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 MATCH_EXIT = 42
@@ -23,7 +29,12 @@ MISMATCH_EXIT = 13
 DELIVERY = {
     "coctra": "Work only through the configured Coctra MCP tools. Commit your solution to the project graph.",
     "rust": "Use the local file and command tools. Put the solution in solution.rs using the Rust standard library.",
+    "cpp": (
+        "Use the local file and command tools. Put the solution in solution.cpp using the C++20 standard library. "
+        "Use std::int32_t for the exact contract types. The evaluator compiles with -fwrapv."
+    ),
 }
+ARTIFACTS = {"coctra": "solution.spg.json", "rust": "solution.rs", "cpp": "solution.cpp"}
 
 
 class BuildError(ValueError):
@@ -84,15 +95,22 @@ def build_case(arm, source, case, directory, binary, solution):
     directory.mkdir()
     output = directory / "case"
     name, values, wanted = case.function, case.args, case.expected
+    arguments = ", ".join(f"arguments[{index}]" for index in range(len(values)))
     if arm == "rust":
         if not source.is_file():
             raise ValueError("missing solution")
         (directory / "solution.rs").write_bytes(source.read_bytes())
         wrapper = directory / "grader.rs"
-        literals = ", ".join(f"{value}_i32" for value in values)
         wrapper.write_text(
             "mod solution;\nfn main() {\n"
-            f"  let ok = solution::{name}({literals}) == {wanted}_i32;\n"
+            "  let mut raw = std::env::args().skip(1);\n"
+            f"  let mut arguments = [0_i32; {len(values)}];\n"
+            "  for destination in &mut arguments {\n"
+            "    *destination = raw.next().and_then(|arg| arg.parse::<i32>().ok())\n"
+            "      .unwrap_or_else(|| std::process::exit(64));\n"
+            "  }\n"
+            "  if raw.next().is_some() { std::process::exit(64); }\n"
+            f"  let ok = solution::{name}({arguments}) == {wanted}_i32;\n"
             f"  std::process::exit(if ok {{ {MATCH_EXIT} }} else {{ {MISMATCH_EXIT} }});\n}}\n"
         )
         code, _, stderr, _ = run(
@@ -109,6 +127,42 @@ def build_case(arm, source, case, directory, binary, solution):
                 if diagnostic.get("level") == "error" and diagnostic.get("code"):
                     codes.append(diagnostic["code"]["code"])
             raise BuildError("Rust compilation failed", codes)
+    elif arm == "cpp":
+        if not source.is_file():
+            raise ValueError("missing solution")
+        (directory / ARTIFACTS[arm]).write_bytes(source.read_bytes())
+        wrapper = directory / "grader.cpp"
+        parameters = ", ".join(["std::int32_t"] * len(values))
+        wrapper.write_text(
+            '#include <array>\n#include <charconv>\n#include <cstdint>\n#include <string_view>\n'
+            '#include "solution.cpp"\n'
+            "int main(int argc, char **argv) {\n"
+            f"  if (argc != {len(values) + 1}) return 64;\n"
+            f"  std::array<std::int32_t, {len(values)}> arguments = {{}};\n"
+            "  for (std::size_t i = 0; i < arguments.size(); ++i) {\n"
+            "    const std::string_view text(argv[i + 1]);\n"
+            "    const auto end = text.data() + text.size();\n"
+            "    const auto parsed = std::from_chars(text.data(), end, arguments[i]);\n"
+            "    if (parsed.ec != std::errc{} || parsed.ptr != end) return 64;\n"
+            "  }\n"
+            f"  using Contract = std::int32_t (*)({parameters});\n"
+            f"  auto entry = static_cast<Contract>(&{name});\n"
+            f"  return entry({arguments}) == {wanted}LL ? {MATCH_EXIT} : {MISMATCH_EXIT};\n"
+            "}\n"
+        )
+        code, _, stderr, _ = run(
+            ["clang++", "-std=c++20", "-fwrapv", "-O2", "-fno-color-diagnostics", "-o", output, wrapper],
+            directory, 30,
+        )
+        if code != 0:
+            error_lines = [line for line in stderr.splitlines() if " error:" in line]
+            missing_delta = (
+                len(error_lines) == 1
+                and ARTIFACTS[arm] in error_lines[0]
+                and ("too few arguments" in error_lines[0] or "no matching function" in error_lines[0])
+                and bool(re.search(r"requires (?:2|two) arguments?, but (?:1|one) (?:was|were) provided", stderr))
+            )
+            raise BuildError("C++ compilation failed", ["cpp_argument_count"] if missing_delta else [])
     else:
         snapshot, functions = solution
         module, delimiter, function_name = name.partition("::")
@@ -130,7 +184,8 @@ def build_case(arm, source, case, directory, binary, solution):
             requests.append({"op": "insert", "node": {"kind": kind, **fields}})
             return identifier
 
-        args = [insert("i32", value=value) for value in values]
+        parameters = [insert("parameter", name=f"input_{i}", ty="i32") for i in range(len(values))]
+        args = [insert("read", binding=param) for param in parameters]
         actual = insert("call", function=function, args=args)
         expected = insert("i32", value=wanted)
         condition = insert("binary", op="equal", left=actual, right=expected)
@@ -143,7 +198,13 @@ def build_case(arm, source, case, directory, binary, solution):
         check = insert("if", condition=condition, then_block=yes, else_block=no)
         body = insert("block", statements=[outcome, check])
         result = insert("read", binding=outcome)
-        entry = insert("function", name="grader", params=[], body=body, returns="i32", result=result)
+        entry = insert("function", name="grader", params=parameters, body=body, returns="i32", result=result)
+        # The grader has its own entry signature and cases. Strip application
+        # acceptance criteria only in the scratch snapshot.
+        requests.extend(
+            {"op": "remove", "id": int(identifier)}
+            for identifier, node in snapshot["nodes"].items() if node["kind"] == "requirement"
+        )
         submit(binary, graph, requests + [
             {"op": "set_entry", "entry": entry},
             {"op": "commit"},
@@ -164,11 +225,12 @@ def build_and_grade(arm, source, directory, binary, cases):
                "expected_i32": case.expected, "exit": None, "passed": False}
         try:
             exe = build_case(arm, source, case, directory / f"case-{index}", binary, solution)
-            code, _, _, _ = run([exe], exe.parent, 2)
+            command = [exe, *map(str, case.args)]
+            code, _, _, _ = run(command, exe.parent, 2)
             row.update(exit=code, passed=code == MATCH_EXIT)
             if case.timed and row["passed"]:
                 for _ in range(7):
-                    code, _, _, elapsed = run([exe], exe.parent, 2)
+                    code, _, _, elapsed = run(command, exe.parent, 2)
                     if code != MATCH_EXIT:
                         timings.clear()
                         break
@@ -290,18 +352,23 @@ def launch(args, arm, workspace, prompt):
 
 
 def write_seed(arm, source, binary, unrelated, changed=False, incomplete=False, modular=False):
-    rust, requests = signature_seed(unrelated, changed, incomplete, modular)
+    write_fixture(arm, source, binary, signature_seed(unrelated, changed, incomplete, modular))
+
+
+def write_fixture(arm, source, binary, fixture):
+    text, requests = fixture
     if arm == "coctra":
         submit(binary, source, requests)
     else:
-        source.write_text(rust)
+        source.write_text(text[arm])
 
 
-def probe_incomplete(arm, source, binary, directory):
-    expected = ["unfilled_hole" if arm == "coctra" else "E0061"]
+def probe_incomplete(arm, source, binary, directory, modular=False):
+    expected = [{"coctra": "unfilled_hole", "rust": "E0061", "cpp": "cpp_argument_count"}[arm]]
     try:
         solution = inspect_solution(binary, source) if arm == "coctra" else None
-        build_case(arm, source, Case("secondary", (0,), -3), directory, binary, solution)
+        name = "clients::secondary" if modular else "secondary"
+        build_case(arm, source, Case(name, (0,), -3), directory, binary, solution)
     except BuildError as error:
         reproduced = error.codes == expected and not (directory / "case").exists()
         return {"reproduced": reproduced, "diagnostics": error.codes}
@@ -310,53 +377,91 @@ def probe_incomplete(arm, source, binary, directory):
     return {"reproduced": False, "error": "incomplete program compiled"}
 
 
+def edit_size(arm, before, after):
+    if arm == "coctra":
+        old = json.loads(before)["nodes"]
+        new = json.loads(after)["nodes"]
+        return {
+            "nodes_added": len(new.keys() - old.keys()),
+            "nodes_removed": len(old.keys() - new.keys()),
+            "nodes_updated": sum(old[node] != new[node] for node in old.keys() & new.keys()),
+        }
+    adds = removes = 0
+    for tag, old_start, old_end, new_start, new_end in SequenceMatcher(
+        None, before.splitlines(), after.splitlines(), autojunk=False,
+    ).get_opcodes():
+        if tag != "equal":
+            removes += old_end - old_start
+            adds += new_end - new_start
+    return {"lines_added": adds, "lines_removed": removes}
+
+
 def trial(args, arm, workspace, grades):
     workspace.mkdir()
-    filename = "solution.spg.json" if arm == "coctra" else "solution.rs"
+    filename = ARTIFACTS[arm]
     source = workspace / filename
     phases = {}
-    baseline = cases(args.task, "initial", args.unrelated)
-    changed = cases(args.task, "change", args.unrelated)
+    array_task = args.task == arrays.TASK
+    if array_task:
+        baseline, changed = arrays.cases(False), arrays.cases(True)
+    else:
+        baseline = cases(args.task, "initial", args.unrelated)
+        changed = cases(args.task, "change", args.unrelated)
+    modular = args.task in MODULAR_TASKS
+    recovery = args.task in RECOVERY_TASKS
     if args.task != "arithmetic":
         baseline_directory = grades / "baseline"
         baseline_directory.mkdir(parents=True)
-        baseline_source = baseline_directory / filename if args.task == "recovery" else source
-        write_seed(arm, baseline_source, args.binary, args.unrelated,
-                   changed=args.task == "recovery", modular=args.task == "modules")
+        baseline_source = baseline_directory / filename if recovery else source
+        if array_task:
+            write_fixture(arm, baseline_source, args.binary, arrays.seed())
+        else:
+            write_seed(arm, baseline_source, args.binary, args.unrelated,
+                       changed=recovery, modular=modular)
         grade = build_and_grade(arm, baseline_source, baseline_directory, args.binary, baseline)
         phases["baseline"] = {"grade": grade, "success": grade["passed"]}
         if not grade["passed"]:
             return phases
-        if args.task == "recovery":
-            write_seed(arm, source, args.binary, args.unrelated, incomplete=True)
-            phases["incomplete"] = probe_incomplete(arm, source, args.binary, grades / "incomplete")
+        if recovery:
+            write_seed(arm, source, args.binary, args.unrelated, incomplete=True, modular=modular)
+            phases["incomplete"] = probe_incomplete(arm, source, args.binary, grades / "incomplete", modular)
             if not phases["incomplete"]["reproduced"]:
                 return phases
-        prompt = {"signature": SIGNATURE, "recovery": RECOVERY, "modules": MODULES}[args.task]
+        prompt = arrays.PROMPT if array_task else (
+            (RECOVERY if recovery else SIGNATURE) + (MODULE_SCOPE if modular else "")
+        )
         prompts = (("change", prompt, changed),)
     else:
         prompts = (("initial", INITIAL, baseline), ("change", CHANGE, changed))
 
     for phase, prompt, phase_cases in prompts:
+        before = source.read_bytes() if phase == "change" and source.is_file() else None
         print(f"{workspace.name} {phase}", file=sys.stderr, flush=True)
         metrics = launch(args, arm, workspace, prompt)
         phases[phase] = metrics
         if metrics["failure"] or metrics["agent_status"] != 0:
             break
-        if arm == "coctra" and metrics["coctra_calls"] == 0:
-            metrics["failure"] = "missing_coctra_tool_use"
-            break
-        if arm == "coctra" and not any(
-            step["tool"] == "apply" and step["status"] == "completed" for step in metrics["coctra_trace"]
-        ) and any(
-            "requires approval" in step.get("tool_error", "") for step in metrics["coctra_trace"]
-        ):
-            metrics["failure"] = "mcp_edit_approval_required"
-            break
+        if arm == "coctra":
+            applied = any(
+                step["tool"] == "apply" and step["status"] == "completed" for step in metrics["coctra_trace"]
+            )
+            metrics["structured_edit"] = applied
+            if not applied and any(
+                "requires approval" in step.get("tool_error", "") for step in metrics["coctra_trace"]
+            ):
+                metrics["failure"] = "mcp_edit_approval_required"
+                break
         grades_for_phase = grades / phase
         grades_for_phase.mkdir(parents=True)
         metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase_cases)
-        metrics["success"] = metrics["within_token_budget"] is True and metrics["grade"]["passed"]
+        metrics["success"] = (metrics["within_token_budget"] is True and metrics["grade"]["passed"]
+                              and metrics.get("structured_edit", True))
+        if before is not None and metrics["grade"]["passed"]:
+            after = source.read_bytes()
+            metrics["edit_size"] = edit_size(arm, before, after)
+            if array_task:
+                metrics["local_edit"] = arrays.local_edit(arm, before, after)
+                metrics["success"] &= metrics["local_edit"]
 
     original = phases.get("baseline", phases.get("initial", {}))
     updated = phases.get("change", {})
@@ -380,8 +485,10 @@ def trial(args, arm, workspace, grades):
 
 def summarize(trials):
     summary = {}
-    for arm in ("coctra", "rust"):
+    for arm in ARTIFACTS:
         selected = [trial["phases"] for trial in trials if trial["arm"] == arm]
+        if not selected:
+            continue
         summary[arm] = {}
         for phase in ("initial", "change"):
             phases = [trial[phase] for trial in selected if phase in trial]
@@ -411,7 +518,10 @@ def summarize(trials):
 
 
 def version(command):
-    code, stdout, _, _ = run(command, ROOT, 10)
+    try:
+        code, stdout, _, _ = run(command, ROOT, 10)
+    except FileNotFoundError:
+        return None
     return stdout.splitlines()[0] if code == 0 and stdout else None
 
 
@@ -425,6 +535,43 @@ def provenance(args):
         "codex": version([args.codex, "--version"]),
         "rustc": version(["rustc", "--version"]),
         "clang": version(["clang", "--version"]),
+        "clangxx": version(["clang++", "--version"]),
+    }
+
+
+def reference_array(binary, directory, arms, seed, repetitions):
+    executables = {}
+    timed, = (case for case in arrays.cases(True) if case.timed)
+    for arm in arms:
+        working = directory / arm
+        working.mkdir()
+        source = working / ARTIFACTS[arm]
+        write_fixture(arm, source, binary, arrays.seed(True))
+        solution = inspect_solution(binary, source) if arm == "coctra" else None
+        executables[arm] = build_case(arm, source, timed, working / "grade", binary, solution)
+
+    randomizer = random.Random(seed)
+    timings = {arm: [] for arm in arms}
+    for repetition in range(repetitions + 1):
+        order = arms[:]
+        randomizer.shuffle(order)
+        for arm in order:
+            exe = executables[arm]
+            code, _, _, elapsed = run([exe, *map(str, timed.args)], exe.parent, 2)
+            if code != MATCH_EXIT:
+                raise ValueError(f"{arm} failed the fixed array case with status {code}")
+            if repetition != 0:
+                timings[arm].append(elapsed)
+    return {
+        "native_case_input": "argv",
+        "input": timed.args,
+        "expected_i32": timed.expected,
+        "seed": seed,
+        "repetitions": repetitions,
+        "median_process_seconds": {
+            arm: statistics.median(samples) for arm, samples in timings.items()
+        },
+        "samples_seconds": timings,
     }
 
 
@@ -442,7 +589,9 @@ def smoke(binary, directory):
     rust = directory / "solution.rs"
     rust.write_text("pub fn compute(n: i32) -> i32 { n }\n")
     valid = True
-    for arm, program in (("coctra", source), ("rust", rust)):
+    cpp = directory / "solution.cpp"
+    cpp.write_text("#include <cstdint>\nstd::int32_t compute(std::int32_t n) { return n; }\n")
+    for arm, program in (("coctra", source), ("rust", rust), ("cpp", cpp)):
         good = directory / (arm + "-pass")
         bad = directory / (arm + "-fail")
         good.mkdir()
@@ -453,13 +602,13 @@ def smoke(binary, directory):
             positive["passed"] and not negative["passed"]
             and negative["cases"][0]["exit"] == MISMATCH_EXIT
         )
-    for arm in ("coctra", "rust"):
+    for arm in ARTIFACTS:
         parent = directory / f"signature-{arm}"
         parent.mkdir()
         for phase in ("initial", "change"):
             workspace = parent / phase
             workspace.mkdir()
-            source = workspace / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+            source = workspace / ARTIFACTS[arm]
             write_seed(arm, source, binary, 64, changed=phase == "change")
             grade = build_and_grade(arm, source, workspace, binary, cases("signature", phase))
             if not grade["passed"]:
@@ -475,7 +624,7 @@ def smoke(binary, directory):
                 valid &= [row["passed"] for row in mismatch["cases"]] == [False, True]
         incomplete = parent / "incomplete"
         incomplete.mkdir()
-        source = incomplete / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+        source = incomplete / ARTIFACTS[arm]
         write_seed(arm, source, binary, 0, incomplete=True)
         precondition = probe_incomplete(arm, source, binary, incomplete / "probe")
         if not precondition["reproduced"]:
@@ -483,12 +632,43 @@ def smoke(binary, directory):
         valid &= precondition["reproduced"]
         modular = parent / "modular"
         modular.mkdir()
-        source = modular / ("solution.spg.json" if arm == "coctra" else "solution.rs")
+        source = modular / ARTIFACTS[arm]
         write_seed(arm, source, binary, 2, changed=True, modular=True)
         grade = build_and_grade(arm, source, modular, binary, cases("modules", "change", 2))
         if not grade["passed"]:
             print(f"{arm} modular fixture: {grade}", file=sys.stderr)
         valid &= grade["passed"]
+        broken = parent / "modular-incomplete"
+        broken.mkdir()
+        source = broken / ARTIFACTS[arm]
+        write_seed(arm, source, binary, 0, incomplete=True, modular=True)
+        precondition = probe_incomplete(arm, source, binary, broken / "probe", modular=True)
+        if not precondition["reproduced"]:
+            print(f"{arm} modular incomplete fixture: {precondition}", file=sys.stderr)
+        valid &= precondition["reproduced"]
+        before, after = parent / "array-before", parent / "array-after"
+        for location, changed in ((before, False), (after, True)):
+            location.mkdir()
+            source = location / ARTIFACTS[arm]
+            write_fixture(arm, source, binary, arrays.seed(changed))
+            selected = [
+                case for case in arrays.cases(changed)
+                if case.args[0] in (3, 37, arrays.MAX_EVENTS)
+            ]
+            grade = build_and_grade(arm, source, location, binary, selected)
+            if not grade["passed"]:
+                print(f"{arm} array fixture: {grade}", file=sys.stderr)
+            valid &= grade["passed"]
+        original = (before / ARTIFACTS[arm]).read_bytes()
+        edited = (after / ARTIFACTS[arm]).read_bytes()
+        valid &= arrays.local_edit(arm, original, edited)
+        if arm == "coctra":
+            altered = json.loads(edited)
+            altered["entry"] = 4
+            nonlocal_edit = json.dumps(altered).encode()
+        else:
+            nonlocal_edit = edited.replace(b"counters", b"changed_counters", 1)
+        valid &= not arrays.local_edit(arm, original, nonlocal_edit)
     return valid
 
 
@@ -497,24 +677,30 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
-    parser.add_argument("--task", choices=TASKS, default="arithmetic")
+    parser.add_argument("--task", choices=(*TASKS, arrays.TASK), default="arithmetic")
+    parser.add_argument("--baseline", action="append", choices=("rust", "cpp"),
+                        help="text baseline to include; repeat to compare both (default: rust)")
     parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in seeded fixtures")
     parser.add_argument("--repetitions", type=int, default=1)
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--token-budget", type=int, default=250_000)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--smoke", action="store_true", help="test both graders without model calls")
+    offline = parser.add_mutually_exclusive_group()
+    offline.add_argument("--smoke", action="store_true", help="test the graders without model calls")
+    offline.add_argument("--reference-array", action="store_true",
+                         help="time the fixed array implementations without model calls")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
         parser.error("build Coctra or pass --binary")
-    if not args.smoke and not args.model:
+    if not args.smoke and not args.reference_array and not args.model:
         parser.error("pass one pinned model for both arms with --model")
     if min(args.repetitions, args.seconds, args.token_budget) < 1:
         parser.error("repetitions, seconds and token budget must be positive")
 
     if args.unrelated < 0:
         parser.error("unrelated must be nonnegative")
+    baselines = list(dict.fromkeys(args.baseline or ["rust"]))
 
     with tempfile.TemporaryDirectory(prefix="coctra-bench-") as scratch:
         directory = Path(scratch).resolve()
@@ -522,18 +708,24 @@ def main():
             ok = smoke(args.binary, directory)
             print(json.dumps({"grader_smoke_passed": ok}))
             return 0 if ok else 1
+        if args.reference_array:
+            report = reference_array(args.binary, directory, ["coctra", *baselines], args.seed, args.repetitions)
+            report["environment"] = provenance(args)
+            print(json.dumps(report, indent=2))
+            return 0
         randomizer = random.Random(args.seed)
         trials = []
         for repetition in range(args.repetitions):
-            arms = ["coctra", "rust"]
+            arms = ["coctra", *baselines]
             randomizer.shuffle(arms)
             for arm in arms:
                 key = f"{arm}-{repetition}"
                 phases = trial(args, arm, directory / key, directory / (key + "-hidden"))
                 trials.append({"arm": arm, "repetition": repetition, "phases": phases})
         report = {
-            "report_format": 2, "task": args.task,
-            "unrelated_functions": args.unrelated if args.task != "arithmetic" else None,
+            "report_format": 3, "task": args.task, "baselines": baselines,
+            "native_case_input": "argv",
+            "unrelated_functions": args.unrelated if args.task not in ("arithmetic", arrays.TASK) else None,
             "model": args.model, "seed": args.seed, "seconds_limit_per_phase": args.seconds,
             "token_budget_per_phase": args.token_budget, "trials": trials, "summary": summarize(trials),
             "environment": provenance(args),

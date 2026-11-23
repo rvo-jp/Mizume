@@ -2,6 +2,8 @@
 
 Codex CLI と Claude Code は、Coctra をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 
+Codex CLI 0.171.0-alpha.13 では構造編集からコンパイル・採点まで実測した。Claude Code 2.1.330 は一時設定で `mcp list` の接続を確認した。エージェントの編集比較は Codex CLI の試行に基づく。[比較評価](EVALUATION.md)。
+
 リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。
 
 ```sh
