@@ -98,6 +98,16 @@ pub enum Node {
         binding: Id,
         value: Id,
     },
+    Array {
+        name: String,
+        ty: Type,
+        elements: Vec<Id>,
+    },
+    StoreElement {
+        array: Id,
+        index: Id,
+        value: Id,
+    },
     If {
         condition: Id,
         then_block: Id,
@@ -115,6 +125,13 @@ pub enum Node {
     },
     Read {
         binding: Id,
+    },
+    LoadElement {
+        array: Id,
+        index: Id,
+    },
+    ArrayLen {
+        array: Id,
     },
     Binary {
         op: Operator,
@@ -155,12 +172,17 @@ impl Node {
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
             Self::Block { .. } => Role::Block,
-            Self::Let { .. } | Self::Set { .. } | Self::If { .. } | Self::While { .. } => {
-                Role::Statement
-            }
+            Self::Let { .. }
+            | Self::Set { .. }
+            | Self::Array { .. }
+            | Self::StoreElement { .. }
+            | Self::If { .. }
+            | Self::While { .. } => Role::Statement,
             Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
+            | Self::LoadElement { .. }
+            | Self::ArrayLen { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::Hole { .. } => Role::Expression,
@@ -193,6 +215,16 @@ impl Node {
                 }
             }
             Self::Let { value, .. } | Self::Set { value, .. } => visit(*value, Role::Expression),
+            Self::Array { elements, .. } => {
+                for &element in elements {
+                    visit(element, Role::Expression);
+                }
+            }
+            Self::StoreElement { index, value, .. } => {
+                visit(*index, Role::Expression);
+                visit(*value, Role::Expression);
+            }
+            Self::LoadElement { index, .. } => visit(*index, Role::Expression),
             Self::If {
                 condition,
                 then_block,
@@ -219,6 +251,7 @@ impl Node {
             | Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
+            | Self::ArrayLen { .. }
             | Self::Hole { .. }
             | Self::Requirement { .. } => {}
         }

@@ -319,9 +319,9 @@ fn module_exports(id: Id, name: &str, functions: &[Id], exports: &[Id], analysis
 }
 
 #[derive(Clone, Copy)]
-struct Binding {
-    ty: Type,
-    mutable: bool,
+enum Binding {
+    Scalar { ty: Type, mutable: bool },
+    Array { ty: Type },
 }
 
 struct Scope {
@@ -395,7 +395,7 @@ impl Checker<'_> {
                     self.name(param, name);
                     scope.bindings.insert(
                         param,
-                        Binding {
+                        Binding::Scalar {
                             ty: *ty,
                             mutable: false,
                         },
@@ -425,7 +425,7 @@ impl Checker<'_> {
                     self.expect(*value, *ty, scope);
                     scope.bindings.insert(
                         statement,
-                        Binding {
+                        Binding::Scalar {
                             ty: *ty,
                             mutable: true,
                         },
@@ -433,7 +433,7 @@ impl Checker<'_> {
                     scope.locals.push(statement);
                 }
                 Node::Set { binding, value } => match scope.bindings.get(binding) {
-                    Some(Binding { ty, mutable }) => {
+                    Some(Binding::Scalar { ty, mutable }) => {
                         if !mutable {
                             self.analysis.error(
                                 "immutable_binding",
@@ -443,11 +443,46 @@ impl Checker<'_> {
                         }
                         self.expect(*value, *ty, scope);
                     }
+                    Some(Binding::Array { .. }) => {
+                        self.analysis.error(
+                            "expected_scalar_binding",
+                            statement,
+                            format!("binding {binding} is an array"),
+                        );
+                        self.expression(*value, scope);
+                    }
                     None => {
                         self.out_of_scope(statement, *binding);
                         self.expression(*value, scope);
                     }
                 },
+                Node::Array { name, ty, elements } => {
+                    self.name(statement, name);
+                    if i32::try_from(elements.len()).is_err() {
+                        self.analysis.error(
+                            "array_too_long",
+                            statement,
+                            "array length must fit in i32",
+                        );
+                    }
+                    for &element in elements {
+                        self.expect(element, *ty, scope);
+                    }
+                    scope.bindings.insert(statement, Binding::Array { ty: *ty });
+                    scope.locals.push(statement);
+                }
+                Node::StoreElement {
+                    array,
+                    index,
+                    value,
+                } => {
+                    self.expect(*index, Type::I32, scope);
+                    if let Some(ty) = self.array_element_type(statement, *array, scope) {
+                        self.expect(*value, ty, scope);
+                    } else {
+                        self.expression(*value, scope);
+                    }
+                }
                 Node::If {
                     condition,
                     then_block,
@@ -482,6 +517,24 @@ impl Checker<'_> {
         );
     }
 
+    fn array_element_type(&mut self, at: Id, array: Id, scope: &Scope) -> Option<Type> {
+        match scope.bindings.get(&array) {
+            Some(Binding::Array { ty }) => Some(*ty),
+            Some(Binding::Scalar { .. }) => {
+                self.analysis.error(
+                    "expected_array_binding",
+                    at,
+                    format!("binding {array} is a scalar"),
+                );
+                None
+            }
+            None => {
+                self.out_of_scope(at, array);
+                None
+            }
+        }
+    }
+
     fn expect(&mut self, id: Id, expected: Type, scope: &Scope) {
         if let Some(actual) = self.expression(id, scope)
             && actual != expected
@@ -501,12 +554,27 @@ impl Checker<'_> {
             Node::I32 { .. } => Some(Type::I32),
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {
-                Some(binding) => Some(binding.ty),
+                Some(Binding::Scalar { ty, .. }) => Some(*ty),
+                Some(Binding::Array { .. }) => {
+                    self.analysis.error(
+                        "expected_scalar_binding",
+                        id,
+                        format!("binding {binding} is an array"),
+                    );
+                    None
+                }
                 None => {
                     self.out_of_scope(id, *binding);
                     None
                 }
             },
+            Node::LoadElement { array, index } => {
+                self.expect(*index, Type::I32, scope);
+                self.array_element_type(id, *array, scope)
+            }
+            Node::ArrayLen { array } => self
+                .array_element_type(id, *array, scope)
+                .map(|_| Type::I32),
             Node::Binary { op, left, right } => {
                 self.expect(*left, Type::I32, scope);
                 self.expect(*right, Type::I32, scope);
@@ -520,7 +588,12 @@ impl Checker<'_> {
                         let bindings = scope
                             .bindings
                             .iter()
-                            .filter_map(|(&id, binding)| (binding.ty == *ty).then_some(id))
+                            .filter_map(|(&id, binding)| match binding {
+                                Binding::Scalar { ty: candidate, .. } if candidate == ty => {
+                                    Some(id)
+                                }
+                                _ => None,
+                            })
                             .collect();
                         let functions = candidates
                             .returning(*ty)

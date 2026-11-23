@@ -1,0 +1,46 @@
+{"op":"begin","revision":0}
+{"op":"insert","node":{"kind":"parameter","name":"slot","ty":"i32"}}
+{"op":"insert","node":{"kind":"parameter","name":"delta","ty":"i32"}}
+{"op":"insert","node":{"kind":"parameter","name":"enable","ty":"bool"}}
+{"op":"insert","node":{"kind":"i32","value":5}}
+{"op":"insert","node":{"kind":"i32","value":11}}
+{"op":"insert","node":{"kind":"i32","value":23}}
+{"op":"insert","node":{"kind":"array","name":"counts","ty":"i32","elements":[4,5,6]}}
+{"op":"insert","node":{"kind":"bool","value":true}}
+{"op":"insert","node":{"kind":"bool","value":false}}
+{"op":"insert","node":{"kind":"bool","value":true}}
+{"op":"insert","node":{"kind":"array","name":"enabled","ty":"bool","elements":[8,9,10]}}
+{"op":"insert","node":{"kind":"read","binding":1}}
+{"op":"insert","node":{"kind":"bool","value":true}}
+{"op":"insert","node":{"kind":"store_element","array":11,"index":12,"value":13}}
+{"op":"insert","node":{"kind":"read","binding":3}}
+{"op":"insert","node":{"kind":"block","statements":[14]}}
+{"op":"insert","node":{"kind":"block","statements":[]}}
+{"op":"insert","node":{"kind":"if","condition":15,"then_block":16,"else_block":17}}
+{"op":"insert","node":{"kind":"read","binding":1}}
+{"op":"insert","node":{"kind":"load_element","array":11,"index":19}}
+{"op":"insert","node":{"kind":"read","binding":1}}
+{"op":"insert","node":{"kind":"load_element","array":7,"index":21}}
+{"op":"insert","node":{"kind":"read","binding":2}}
+{"op":"insert","node":{"kind":"binary","op":"add","left":22,"right":23}}
+{"op":"insert","node":{"kind":"read","binding":1}}
+{"op":"insert","node":{"kind":"store_element","array":7,"index":25,"value":24}}
+{"op":"insert","node":{"kind":"block","statements":[26]}}
+{"op":"insert","node":{"kind":"block","statements":[]}}
+{"op":"insert","node":{"kind":"if","condition":20,"then_block":27,"else_block":28}}
+{"op":"insert","node":{"kind":"read","binding":1}}
+{"op":"insert","node":{"kind":"load_element","array":7,"index":30}}
+{"op":"insert","node":{"kind":"array_len","array":7}}
+{"op":"insert","node":{"kind":"binary","op":"add","left":31,"right":32}}
+{"op":"insert","node":{"kind":"block","statements":[7,11,18,29]}}
+{"op":"insert","node":{"kind":"function","name":"tally","params":[1,2,3],"body":34,"returns":"i32","result":33}}
+{"op":"set_entry","entry":35}
+{"op":"insert","node":{"kind":"requirement","statement":"Update an enabled bucket.","targets":[35,7,11],"exit_code":15,"inputs":[0,7,false]}}
+{"op":"insert","node":{"kind":"requirement","statement":"Leave a disabled bucket unchanged.","targets":[35,7,11],"exit_code":14,"inputs":[1,7,false]}}
+{"op":"insert","node":{"kind":"requirement","statement":"Enable a bucket before updating it.","targets":[35,7,11],"exit_code":21,"inputs":[1,7,true]}}
+{"op":"insert","node":{"kind":"requirement","statement":"Apply a negative delta.","targets":[35,7,11],"exit_code":16,"inputs":[2,-10,false]}}
+{"op":"insert","node":{"kind":"requirement","statement":"Stop before writing past the array.","targets":[35,7,11],"exit_code":65,"inputs":[3,7,true]}}
+{"op":"insert","node":{"kind":"requirement","statement":"Stop before reading a negative index.","targets":[35,7,11],"exit_code":65,"inputs":[-1,7,false]}}
+{"op":"commit"}
+{"op":"compile","output":"tally"}
+{"op":"verify"}

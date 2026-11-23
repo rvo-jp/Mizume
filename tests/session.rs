@@ -99,6 +99,16 @@ fn empty_block(session: &mut Session) -> Value {
     session.insert(json!({"kind":"block","statements":[]}))
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn native_process_guard() -> std::sync::MutexGuard<'static, ()> {
+    // Exercise the real two-second timeout without contention from other
+    // tests launching and validating fresh native executables.
+    static NATIVE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    NATIVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[test]
 fn transaction_recovers_and_preserves_ids_across_reload() {
     let temp = tempfile::tempdir().unwrap();
@@ -261,6 +271,7 @@ fn load_rejects_duplicate_ids_and_inconsistent_metadata() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn native_exit_reports_wrapping_and_preserves_existing_output() {
+    let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open(&temp.path().join("sample.spg.json"));
     session.ok(json!({"op":"begin","revision":0}));
@@ -314,6 +325,7 @@ fn native_exit_reports_wrapping_and_preserves_existing_output() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn native_verification_bounds_nonterminating_programs() {
+    let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open(&temp.path().join("sample.spg.json"));
     session.ok(json!({"op":"begin","revision":0}));
@@ -336,6 +348,7 @@ fn native_verification_bounds_nonterminating_programs() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn llm_operations_replay_across_sessions() {
+    let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("demo.spg.json");
     let mut session = Session::open(&path);
@@ -518,6 +531,7 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
+        let _native = native_process_guard();
         let compiled = tool(&mut session, "build", json!({"output":"output"}));
         assert!(!compiled.0, "{compiled:?}");
         assert_eq!(
@@ -782,6 +796,7 @@ fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
 
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
+        let _native = native_process_guard();
         let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
         assert!(!failed, "{built}");
         assert_eq!(
@@ -809,6 +824,7 @@ fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn typed_entry_and_stored_inputs_use_the_native_argument_boundary() {
+    let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("inputs.spg.json");
     let mut session = Session::open_as("mcp", &path);
@@ -925,4 +941,79 @@ fn typed_entry_and_stored_inputs_use_the_native_argument_boundary() {
         ])
     );
     reopened.close();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn native_tally_initializes_arrays_and_checks_element_access() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tally.spg.json");
+    let mut session = Session::open(&path);
+    let report = replay(&mut session, include_str!("../examples/tally.jsonl"));
+    assert!(failure_codes(&report).is_empty(), "{report:?}");
+    let verification = &report.last().unwrap()["result"];
+    let codes: Vec<_> = verification["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["execution"]["code"].as_i64())
+        .collect();
+    assert_eq!(codes, [15, 14, 21, 16, 65, 65].map(Some), "{verification}");
+    assert!(
+        verification["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|check| check["passed"] == true)
+    );
+
+    for (id, node, expected) in [
+        (4, json!({"kind":"bool","value":true}), "type_mismatch"),
+        (25, json!({"kind":"read","binding":3}), "type_mismatch"),
+        (
+            32,
+            json!({"kind":"read","binding":7}),
+            "expected_scalar_binding",
+        ),
+        (
+            32,
+            json!({"kind":"array_len","array":1}),
+            "expected_array_binding",
+        ),
+    ] {
+        session.ok(json!({"op":"begin","revision":1}));
+        session.ok(json!({"op":"replace","id":id,"node":node}));
+        let rejected = session.ask(json!({"op":"commit"}));
+        assert!(diagnostic(&rejected, expected), "{rejected}");
+        session.ok(json!({"op":"rollback"}));
+    }
+
+    let tally = temp.path().join("tally");
+    for index in [i32::MIN, i32::MAX] {
+        let status = Command::new(&tally)
+            .args([index.to_string().as_str(), "0", "false"])
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(65));
+    }
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":7,"node":{
+        "kind":"array","name":"counts","ty":"i32","elements":[]
+    }}));
+    for id in [4, 5, 6] {
+        session.ok(json!({"op":"remove","id":id}));
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"compile","output":"empty"}));
+    assert_eq!(
+        Command::new(temp.path().join("empty"))
+            .args(["0", "7", "false"])
+            .status()
+            .unwrap()
+            .code(),
+        Some(65)
+    );
+    session.close();
 }

@@ -12,10 +12,14 @@
 | ブロック | `block` | `statements`（ID 配列） |
 | 文 | `let` | `name`、`ty`、`value`（式 ID） |
 | 文 | `set` | `binding`（局所変数 ID）、`value`（式 ID） |
+| 文 | `array` | `name`、`ty`（要素の型）、`elements`（初期化式 ID 配列） |
+| 文 | `store_element` | `array`（配列宣言 ID）、`index`、`value`（式 ID） |
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
+| 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
+| 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`less_than`、`equal`）、`left`、`right`（式 ID） |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |

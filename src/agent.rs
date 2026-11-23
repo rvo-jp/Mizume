@@ -84,10 +84,10 @@ fn node_schema(id: &Value) -> Value {
         "required":["kind"],
         "properties":{
             "kind":{"type":"string","enum":["module","function","parameter","block","let","set","if",
-                "while","i32","bool","read","binary","call","hole","requirement"]},
+                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement"]},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
-            "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids,
-            "body":id, "result":id, "binding":id, "condition":id,
+            "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids, "elements":ids,
+            "body":id, "result":id, "binding":id, "condition":id, "array":id, "index":id,
             "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
@@ -338,6 +338,13 @@ fn subtree(graph: &Graph, root: Id, after: Option<Id>, page_size: usize) -> Valu
 fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
     match node {
         Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
+            return Some("binding");
+        }
+        Node::LoadElement { array, .. }
+        | Node::StoreElement { array, .. }
+        | Node::ArrayLen { array }
+            if *array == target =>
+        {
             return Some("binding");
         }
         Node::Call { function, .. } if *function == target => return Some("call"),
