@@ -1,0 +1,15 @@
+{"op":"inspect","node":21}
+{"op":"inspect","node":38}
+{"op":"begin","revision":2}
+{"op":"replace","id":21,"node":{"kind":"block","statements":[]}}
+{"op":"remove","id":21}
+{"op":"commit"}
+{"op":"inspect","node":21}
+{"op":"rollback"}
+{"op":"begin","revision":2}
+{"op":"replace","id":21,"node":{"kind":"i32","value":8}}
+{"op":"replace","id":38,"node":{"exit_code":56,"kind":"requirement","statement":"1 から 7 までの合計を倍にし、終了コード 56 を返す。","targets":[37,33,21]}}
+{"op":"diff"}
+{"op":"commit"}
+{"op":"compile","output":"demo-v2"}
+{"op":"verify"}
