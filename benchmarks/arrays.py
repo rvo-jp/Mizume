@@ -5,6 +5,7 @@ import json
 from workloads import Case
 
 TASK = "array"
+HANDOFF_TASK = "array-handoff"
 SLOTS = 16
 MAX_EVENTS = 2_000_001
 BOOSTED = (3, 10)
@@ -15,9 +16,17 @@ PROMPT = (
     "updates them in round-robin order for the requested number of events (clamped from "
     "0 through 2,000,001), and returns the sum of each count times its 1-based slot number."
 )
+REPAIR_PROMPT = (
+    "Repair a regression in the existing array application. With 5 events, "
+    "application::compute currently returns 13 but should return 19. The application maintains "
+    "16 counters, updates them in round-robin order for the requested number of events "
+    "(clamped from 0 through 2,000,001), and sums each count times its 1-based slot number. "
+    "weights::increment returns 2 for slots 3 and 10 and 1 otherwise. "
+    "Change only application::compute; preserve the weights module and public interfaces."
+)
 
 
-def cases(changed):
+def cases(changed, *, slot_bias=1):
     def increment(slot):
         return 2 if changed and slot in BOOSTED else 1
 
@@ -28,7 +37,7 @@ def cases(changed):
     for events in (-2**31, -1, 0, 5, 11, 17, 37, MAX_EVENTS, 2**31 - 1):
         cycles, remainder = divmod(max(0, min(events, MAX_EVENTS)), SLOTS)
         weighted = sum(
-            (index + 1) * (cycles + (index < remainder)) * increment(index)
+            (index + slot_bias) * (cycles + (index < remainder)) * increment(index)
             for index in range(SLOTS)
         )
         results.append(Case(
@@ -38,11 +47,15 @@ def cases(changed):
     return results
 
 
-def local_edit(arm, before, after):
-    """Check that the existing application and the weights interface were preserved."""
+def local_edit(arm, before, after, *, repair=False):
+    """Check that the existing modules outside the current task's scope were preserved."""
     if arm != "coctra":
         weights = b"pub mod weights {" if arm == "rust" else b"namespace weights {"
         application = b"pub mod application {" if arm == "rust" else b"namespace application {"
+        if repair:
+            old_prefix, _, _ = before.partition(application)
+            new_prefix, marker, _ = after.partition(application)
+            return bool(marker and old_prefix == new_prefix)
         old_prefix, _, old_rest = before.partition(weights)
         new_prefix, marker, new_rest = after.partition(weights)
         _, _, old_application = old_rest.partition(application)
@@ -55,11 +68,17 @@ def local_edit(arm, before, after):
     if original["entry"] != updated["entry"]:
         return False
     old, new = original["nodes"], updated["nodes"]
-    weight_module, = (node for node in old.values() if node["kind"] == "module" and node["name"] == "weights")
-    function, = map(str, weight_module["functions"])
-    body = str(old[function]["body"])
-    literal = str(old[function]["result"])
-    mutable = {function, body, literal}
+    module_name = "application" if repair else "weights"
+    module, = (node for node in old.values() if node["kind"] == "module" and node["name"] == module_name)
+    member, = module["functions"]
+    function = str(member)
+    if repair:
+        # The fixture allocates the compute function's contents between its parameter
+        # and its root. The first edit preserves that entire interval.
+        parameter, = old[function]["params"]
+        mutable = {str(identifier) for identifier in range(parameter + 1, member + 1)}
+    else:
+        mutable = {function, str(old[function]["body"]), str(old[function]["result"])}
     allowed_added_kinds = {"block", "let", "set", "if", "i32", "bool", "read", "binary", "call",
                            "array", "array_len", "load_element", "store_element"}
     if any(old[identifier] != new.get(identifier) for identifier in old.keys() - mutable):
@@ -70,7 +89,7 @@ def local_edit(arm, before, after):
                for key in ("kind", "name", "params", "returns"))
 
 
-def seed(changed=False):
+def seed(changed=False, *, slot_bias=1):
     requests = [{"op": "begin", "revision": 0}]
 
     def node(kind, **fields):
@@ -129,7 +148,7 @@ def seed(changed=False):
     total = local("total", number(0))
     reset_slot = set_value(cursor, number(0))
     count = node("load_element", array=counters, index=read(cursor))
-    slot_weight = binary("add", read(cursor), number(1))
+    slot_weight = binary("add", read(cursor), number(slot_bias))
     contribution = binary("multiply", count, slot_weight)
     accumulate = set_value(total, binary("add", read(total), contribution))
     total_loop = node(
@@ -173,7 +192,7 @@ pub mod application {{
             slot += 1;
             if slot == counters.len() {{ slot = 0; }}
         }}
-        counters.iter().enumerate().map(|(i, count)| (i as i32 + 1) * count).sum()
+        counters.iter().enumerate().map(|(i, count)| (i as i32 + {slot_bias}) * count).sum()
     }}
 }}
 """
@@ -194,7 +213,7 @@ namespace application {{
         }}
         std::int32_t total = 0;
         for (std::size_t i = 0; i < counters.size(); ++i)
-            total += (static_cast<std::int32_t>(i) + 1) * counters[i];
+            total += (static_cast<std::int32_t>(i) + {slot_bias}) * counters[i];
         return total;
     }}
 }}

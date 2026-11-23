@@ -254,11 +254,14 @@ def codex_metrics(result, token_budget):
     tool_result_bytes = 0
     usage = None
     failure = None
+    session = None
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if event.get("type") == "thread.started" and isinstance(event.get("thread_id"), str):
+            session = hashlib.sha256(event["thread_id"].encode()).hexdigest()
         if event.get("type") == "turn.completed":
             usage = event.get("usage")
         if event.get("type") == "turn.failed":
@@ -292,7 +295,8 @@ def codex_metrics(result, token_budget):
                     step["requested_incoming"] = arguments.get("incoming_to") is not None
                     step["has_cursor"] = arguments.get("after") is not None
             if isinstance(response, dict):
-                tool_result_bytes += len(json.dumps(response, ensure_ascii=False).encode())
+                step["result_bytes"] = len(json.dumps(response, ensure_ascii=False).encode())
+                tool_result_bytes += step["result_bytes"]
                 for part in response.get("content", []):
                     if part.get("type") == "text":
                         try:
@@ -303,6 +307,8 @@ def codex_metrics(result, token_budget):
                             step["diagnostics"].extend(
                                 d["code"] for d in payload.get("diagnostics", []) if "code" in d
                             )
+                            if step["tool"] == "apply" and isinstance(payload.get("revision"), int):
+                                step["committed_revision"] = payload["revision"]
             if isinstance(item.get("error"), dict):
                 step["tool_error"] = str(item["error"].get("message", ""))[:1024]
             coctra_trace.append(step)
@@ -317,7 +323,7 @@ def codex_metrics(result, token_budget):
     if status == 0 and failure is None and (input_tokens is None or output_tokens is None):
         failure = "missing_token_usage"
     return {
-        "agent_status": status, "failure": failure, "seconds": elapsed,
+        "agent_status": status, "failure": failure, "seconds": elapsed, "session_sha256": session,
         "input_tokens": input_tokens, "output_tokens": output_tokens,
         "cached_input_tokens": usage.get("cached_input_tokens") if usage else None,
         "within_token_budget": input_tokens + output_tokens <= token_budget
@@ -396,12 +402,68 @@ def edit_size(arm, before, after):
     return {"lines_added": adds, "lines_removed": removes}
 
 
+def prepare_handoff(arm, binary, accepted, source, grading):
+    """Copy the accepted artifact and inject the same single semantic fault in each arm."""
+    original_text, original_graph = arrays.seed()
+    faulty_text, faulty_graph = arrays.seed(slot_bias=0)
+    source.parent.mkdir()
+    source.write_bytes(accepted)
+    if arm == "coctra":
+        (identifier, clean, faulty), = (
+            (identifier, old["node"], new["node"])
+            for identifier, (old, new) in enumerate(zip(original_graph, faulty_graph)) if old != new
+        )
+        snapshot, = submit(binary, source, [{"op": "inspect"}])
+        if snapshot["nodes"].get(str(identifier)) != clean:
+            raise ValueError("accepted artifact differs at the regression site")
+        submit(binary, source, [
+            {"op": "begin", "revision": snapshot["revision"]},
+            {"op": "replace", "id": identifier, "node": faulty},
+            {"op": "commit"},
+        ])
+    else:
+        (clean, faulty), = (
+            (old.encode(), new.encode())
+            for old, new in zip(original_text[arm].splitlines(keepends=True), faulty_text[arm].splitlines(keepends=True))
+            if old != new
+        )
+        if accepted.count(clean) != 1:
+            raise ValueError("accepted artifact differs at the regression site")
+        source.write_bytes(accepted.replace(clean, faulty, 1))
+
+    grading.mkdir(parents=True)
+    probe_cases = [case for case in arrays.cases(True, slot_bias=0) if case.args[0] in (0, 5)]
+    probe = build_and_grade(arm, source, grading, binary, probe_cases)
+    return {
+        "parent_sha256": hashlib.sha256(accepted).hexdigest(),
+        "input_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "probe": probe,
+    }
+
+
+def regressions(previous, result, cases, *, preserve_all=False):
+    unchanged = {case.key: case.expected for case in cases if preserve_all or case.regression}
+    passed_before = {
+        (row["function"], row["args"]): row["expected_i32"]
+        for row in previous["cases"] if row["passed"]
+    }
+    passed_after = {(row["function"], row["args"]) for row in result["cases"] if row["passed"]}
+    return [
+        {"function": name, "args": values} for name, values in sorted(passed_before)
+        if unchanged.get((name, values)) == passed_before[(name, values)]
+        and (name, values) not in passed_after
+    ]
+
+
 def trial(args, arm, workspace, grades):
     workspace.mkdir()
     filename = ARTIFACTS[arm]
-    source = workspace / filename
     phases = {}
-    array_task = args.task == arrays.TASK
+    handoff = args.task == arrays.HANDOFF_TASK
+    first_workspace = workspace / "release" if handoff else workspace
+    first_workspace.mkdir(exist_ok=True)
+    source = first_workspace / filename
+    array_task = args.task in (arrays.TASK, arrays.HANDOFF_TASK)
     if array_task:
         baseline, changed = arrays.cases(False), arrays.cases(True)
     else:
@@ -431,19 +493,36 @@ def trial(args, arm, workspace, grades):
             (RECOVERY if recovery else SIGNATURE) + (MODULE_SCOPE if modular else "")
         )
         prompts = (("change", prompt, changed),)
+        if handoff:
+            prompts += (("repair", arrays.REPAIR_PROMPT, changed),)
     else:
         prompts = (("initial", INITIAL, baseline), ("change", CHANGE, changed))
 
     for phase, prompt, phase_cases in prompts:
-        before = source.read_bytes() if phase == "change" and source.is_file() else None
+        repairing = phase == "repair"
+        if repairing:
+            if not phases["change"]["success"]:
+                break
+            accepted = source.read_bytes()
+            source = workspace / "handoff" / filename
+            try:
+                phases["handoff"] = prepare_handoff(arm, args.binary, accepted, source, grades / "handoff")
+            except ValueError as error:
+                phases["handoff"] = {"error": str(error)}
+                break
+            if not phases["handoff"]["probe"]["passed"]:
+                break
+        before = source.read_bytes() if phase != "initial" and source.is_file() else None
         print(f"{workspace.name} {phase}", file=sys.stderr, flush=True)
-        metrics = launch(args, arm, workspace, prompt)
+        metrics = launch(args, arm, source.parent, prompt)
         phases[phase] = metrics
+        metrics["success"] = False
         if metrics["failure"] or metrics["agent_status"] != 0:
             break
         if arm == "coctra":
             applied = any(
-                step["tool"] == "apply" and step["status"] == "completed" for step in metrics["coctra_trace"]
+                step["tool"] == "apply" and step["status"] == "completed" and "committed_revision" in step
+                for step in metrics["coctra_trace"]
             )
             metrics["structured_edit"] = applied
             if not applied and any(
@@ -456,41 +535,30 @@ def trial(args, arm, workspace, grades):
         metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase_cases)
         metrics["success"] = (metrics["within_token_budget"] is True and metrics["grade"]["passed"]
                               and metrics.get("structured_edit", True))
+        previous = (phases["change"] if repairing else phases.get("baseline", phases.get("initial", {})))
+        if phase != "initial" and "grade" in previous:
+            metrics["regression_cases"] = regressions(
+                previous["grade"], metrics["grade"], phase_cases, preserve_all=repairing,
+            )
         if before is not None and metrics["grade"]["passed"]:
             after = source.read_bytes()
             metrics["edit_size"] = edit_size(arm, before, after)
             if array_task:
-                metrics["local_edit"] = arrays.local_edit(arm, before, after)
+                metrics["local_edit"] = arrays.local_edit(arm, before, after, repair=repairing)
                 metrics["success"] &= metrics["local_edit"]
-
-    original = phases.get("baseline", phases.get("initial", {}))
-    updated = phases.get("change", {})
-    if "grade" in original and "grade" in updated:
-        unchanged = {case.key: case.expected for case in changed if case.regression}
-        passed_before = {
-            (row["function"], row["args"]): row["expected_i32"]
-            for row in original["grade"]["cases"] if row["passed"]
-        }
-        passed_after = {
-            (row["function"], row["args"])
-            for row in updated["grade"]["cases"] if row["passed"]
-        }
-        updated["regression_cases"] = [
-            {"function": name, "args": values} for name, values in sorted(passed_before)
-            if unchanged.get((name, values)) == passed_before[(name, values)]
-            and (name, values) not in passed_after
-        ]
+            if handoff:
+                metrics["output_sha256"] = hashlib.sha256(after).hexdigest()
     return phases
 
 
-def summarize(trials):
+def summarize(trials, *, handoff=False):
     summary = {}
     for arm in ARTIFACTS:
         selected = [trial["phases"] for trial in trials if trial["arm"] == arm]
         if not selected:
             continue
         summary[arm] = {}
-        for phase in ("initial", "change"):
+        for phase in (("change", "repair") if handoff else ("initial", "change")):
             phases = [trial[phase] for trial in selected if phase in trial]
             evaluated = [result for result in phases if "grade" in result]
             successful = [result for result in evaluated if result["success"]]
@@ -498,7 +566,9 @@ def summarize(trials):
                 "attempted": len(phases),
                 "evaluated": len(evaluated),
                 "passed_within_budget": len(successful),
-                "infrastructure_failures": sum(result["failure"] is not None for result in phases),
+                "budget_exhausted": sum(result["failure"] == "timeout" or result["within_token_budget"] is False
+                                        for result in phases),
+                "infrastructure_failures": sum(result["failure"] not in (None, "timeout") for result in phases),
                 "regressions": sum(len(result.get("regression_cases", ())) for result in phases),
             }
             if evaluated:
@@ -506,6 +576,16 @@ def summarize(trials):
                     metric: statistics.median(result[metric] for result in evaluated)
                     for metric in ("seconds", "input_tokens", "output_tokens", "tool_calls")
                 }
+                native = [result["grade"]["native_median_seconds"] for result in successful
+                          if result["grade"]["native_median_seconds"] is not None]
+                if native:
+                    summary[arm][phase]["medians"]["native_seconds"] = statistics.median(native)
+        if handoff:
+            summary[arm]["handoff"] = {
+                "trials": len(selected),
+                "passed_both_phases": sum(t.get("repair", {}).get("success", False) for t in selected),
+            }
+            continue
         repairs = [
             trial for trial in selected
             if trial.get("baseline", trial.get("initial", {})).get("success") and "grade" in trial.get("change", {})
@@ -669,6 +749,29 @@ def smoke(binary, directory):
         else:
             nonlocal_edit = edited.replace(b"counters", b"changed_counters", 1)
         valid &= not arrays.local_edit(arm, original, nonlocal_edit)
+
+        handoff = parent / "handoff" / ARTIFACTS[arm]
+        transfer = prepare_handoff(arm, binary, edited, handoff, parent / "handoff-probe")
+        if not transfer["probe"]["passed"]:
+            print(f"{arm} handoff fixture: {transfer}", file=sys.stderr)
+        broken = handoff.read_bytes()
+        valid &= (transfer["probe"]["passed"]
+                  and transfer["parent_sha256"] == hashlib.sha256(edited).hexdigest()
+                  and transfer["input_sha256"] == hashlib.sha256(broken).hexdigest()
+                  and transfer["input_sha256"] != transfer["parent_sha256"]
+                  and arrays.local_edit(arm, broken, edited, repair=True)
+                  and not arrays.local_edit(arm, broken, original, repair=True))
+        correct_case, = (case for case in arrays.cases(True) if case.key == ("application::compute", (5,)))
+        before_repair, after_repair = parent / "handoff-before", parent / "handoff-after"
+        before_repair.mkdir()
+        after_repair.mkdir()
+        mismatch = build_and_grade(arm, handoff, before_repair, binary, [correct_case])
+        repaired = build_and_grade(arm, after / ARTIFACTS[arm], after_repair, binary, [correct_case])
+        valid &= (
+            repaired["passed"] and mismatch["cases"][0]["exit"] == MISMATCH_EXIT
+            and regressions(repaired, mismatch, [correct_case], preserve_all=True)
+            == [{"function": "application::compute", "args": (5,)}]
+        )
     return valid
 
 
@@ -677,7 +780,7 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
-    parser.add_argument("--task", choices=(*TASKS, arrays.TASK), default="arithmetic")
+    parser.add_argument("--task", choices=(*TASKS, arrays.TASK, arrays.HANDOFF_TASK), default="arithmetic")
     parser.add_argument("--baseline", action="append", choices=("rust", "cpp"),
                         help="text baseline to include; repeat to compare both (default: rust)")
     parser.add_argument("--unrelated", type=int, default=64, help="unrelated functions in seeded fixtures")
@@ -722,16 +825,19 @@ def main():
                 key = f"{arm}-{repetition}"
                 phases = trial(args, arm, directory / key, directory / (key + "-hidden"))
                 trials.append({"arm": arm, "repetition": repetition, "phases": phases})
+        handoff = args.task == arrays.HANDOFF_TASK
         report = {
-            "report_format": 3, "task": args.task, "baselines": baselines,
+            "report_format": 4, "task": args.task, "baselines": baselines,
             "native_case_input": "argv",
-            "unrelated_functions": args.unrelated if args.task not in ("arithmetic", arrays.TASK) else None,
+            "unrelated_functions": args.unrelated if args.task in TASKS and args.task != "arithmetic" else None,
             "model": args.model, "seed": args.seed, "seconds_limit_per_phase": args.seconds,
-            "token_budget_per_phase": args.token_budget, "trials": trials, "summary": summarize(trials),
+            "token_budget_per_phase": args.token_budget, "trials": trials,
+            "summary": summarize(trials, handoff=handoff),
             "environment": provenance(args),
         }
         print(json.dumps(report, indent=2))
-        return 0 if all("grade" in trial["phases"].get("change", {}) for trial in trials) else 1
+        final_phase = "repair" if handoff else "change"
+        return 0 if all("grade" in trial["phases"].get(final_phase, {}) for trial in trials) else 1
 
 
 if __name__ == "__main__":
