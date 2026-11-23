@@ -629,5 +629,57 @@ fn mcp_queries_use_stable_bounded_pages() {
         .collect();
     assert_eq!(ids, [4, 5, 6]);
     assert!(tool(&mut session, "nodes", json!({"subtree":1,"incoming_to":1})).0);
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4},{"root":1}],"incoming_to":1,"ids":[3]}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["revision"], 1);
+    assert_eq!(batch["nodes"][0]["id"], 3);
+    let pieces = batch["subtrees"].as_array().unwrap();
+    assert_eq!(pieces[0], caller["subtree"]);
+    assert_eq!(pieces[1]["root"], 1);
+    assert_eq!(
+        pieces[1]["nodes"],
+        json!(first_page["nodes"].as_array().unwrap()[..32])
+    );
+    let (failed, continuation) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"after":pieces[1]["next_after"]}],
+            "incoming_to":1,"after":batch["incoming"]["next_after"]}),
+    );
+    assert!(!failed, "{continuation}");
+    assert_eq!(
+        continuation["subtrees"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        37
+    );
+    assert!(continuation["subtrees"][0]["next_after"].is_null());
+    assert_eq!(
+        continuation["incoming"]["sources"],
+        json!([{"id":66,"kind":"call"}])
+    );
+    assert!(continuation["incoming"]["next_after"].is_null());
+    assert!(tool(&mut session, "nodes", json!({"subtrees":[] })).0);
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"subtrees":vec![json!({"root":1});9]})
+        )
+        .0
+    );
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"subtrees":[{"root":4,"after":0}]})
+        )
+        .0
+    );
     session.close();
 }

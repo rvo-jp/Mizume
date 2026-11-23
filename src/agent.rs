@@ -14,6 +14,7 @@ use std::{
 const PAGE: usize = 20;
 const MAX_NAMES: usize = 32;
 const MAX_NODES: usize = 32;
+const MAX_SUBTREES: usize = 8;
 const SUBTREE_PAGE: usize = 64;
 const MAX_EDITS: usize = 256;
 
@@ -31,8 +32,11 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by ID. Set subtree to a function or block ID to read its contained nodes together (up to 64 per page). Set incoming_to instead to find references from callers, owners, or requirements. Use next_after to continue.",
-            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,"incoming_to":id,"after":id}),
+            "Read selected nodes by ID. Use subtrees [{root, after?}] to read several function or block bodies together in one call. The batch divides a 64-node budget across roots and can also include incoming_to for references to one node. Use each next_after to continue. For a single body, subtree accepts one root ID.",
+            json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
+                "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
+                    "items":{"type":"object","properties":{"root":id,"after":id},"required":["root"],"additionalProperties":false}},
+                "incoming_to":id,"after":id}),
             &[],
             true
         ),
@@ -122,7 +126,15 @@ struct Nodes {
     #[serde(default)]
     ids: Vec<Id>,
     subtree: Option<Id>,
+    subtrees: Option<Vec<Subtree>>,
     incoming_to: Option<Id>,
+    after: Option<Id>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Subtree {
+    root: Id,
     after: Option<Id>,
 }
 
@@ -202,21 +214,28 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             format!("request at most {MAX_NODES} IDs"),
         ));
     }
-    if args.subtree.is_some() && args.incoming_to.is_some() {
+    if args.subtree.is_some() && (args.incoming_to.is_some() || args.subtrees.is_some()) {
         return Err(failure(
             "invalid_arguments",
             None,
-            "choose either subtree or incoming_to",
+            "use subtrees to combine subtree and incoming queries",
         ));
     }
-    if (args.ids.is_empty() || args.after.is_some())
-        && args.incoming_to.is_none()
-        && args.subtree.is_none()
-    {
+    let paged = args.incoming_to.is_some() || args.subtree.is_some();
+    if !paged && (args.after.is_some() || (args.ids.is_empty() && args.subtrees.is_none())) {
         return Err(failure(
             "invalid_arguments",
             None,
-            "provide ids, subtree or incoming_to; after pages a subtree or incoming edges",
+            "provide a node selection; top-level after pages subtree or incoming_to",
+        ));
+    }
+    if let Some(queries) = &args.subtrees
+        && !(1..=MAX_SUBTREES).contains(&queries.len())
+    {
+        return Err(failure(
+            "invalid_subtree_count",
+            None,
+            format!("request 1 to {MAX_SUBTREES} subtrees"),
         ));
     }
     let after = cursor(args.after)?;
@@ -247,16 +266,27 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             .collect();
         incoming = Some(json!({"target":target,"sources":sources,"next_after":next}));
     }
-    let subtree = if let Some(root) = args.subtree {
+    let one_subtree = if let Some(root) = args.subtree {
         read(root)?;
-        Some(subtree(graph, root, args.after))
+        Some(subtree(graph, root, args.after, SUBTREE_PAGE))
     } else {
         None
     };
-    Ok(json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":subtree}))
+    let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
+    if let Some(queries) = args.subtrees {
+        let page_size = SUBTREE_PAGE / queries.len();
+        let mut pages = Vec::with_capacity(queries.len());
+        for query in queries {
+            read(query.root)?;
+            cursor(query.after)?;
+            pages.push(subtree(graph, query.root, query.after, page_size));
+        }
+        result["subtrees"] = json!(pages);
+    }
+    Ok(result)
 }
 
-fn subtree(graph: &Graph, root: Id, after: Option<Id>) -> Value {
+fn subtree(graph: &Graph, root: Id, after: Option<Id>, page_size: usize) -> Value {
     let mut pending = vec![root];
     let mut contained = Vec::new();
     while let Some(id) = pending.pop() {
@@ -266,10 +296,10 @@ fn subtree(graph: &Graph, root: Id, after: Option<Id>) -> Value {
         graph.nodes[&id].children(|child, _| pending.push(child));
     }
     contained.sort_unstable();
-    let next = (contained.len() > SUBTREE_PAGE).then(|| contained[SUBTREE_PAGE - 1]);
+    let next = (contained.len() > page_size).then(|| contained[page_size - 1]);
     let nodes: Vec<_> = contained
         .into_iter()
-        .take(SUBTREE_PAGE)
+        .take(page_size)
         .map(|id| json!({"id":id,"node":graph.nodes[&id]}))
         .collect();
     json!({"root":root,"nodes":nodes,"next_after":next})
