@@ -9,7 +9,7 @@ import tempfile
 
 import file_cli
 import rle_decode
-from compare import ARTIFACTS, MATCH_EXIT, ROOT, edit_size, launch, provenance, submit
+from compare import ARTIFACTS, MATCH_EXIT, ROOT, BuildError, edit_size, launch, provenance, submit
 from file_backend import timed_executables
 from tsv_compare import build, rle_repair_probe
 
@@ -109,7 +109,14 @@ def main():
                     output.write(after.read_bytes())
         else:
             reference(args.binary, before, after)
-        report.update(measure(args.binary, folder, {"baseline": before, "candidate": after}))
+        sources = {"baseline": before, "candidate": after}
+        try:
+            report.update(measure(args.binary, folder, sources))
+        except ValueError as error:
+            report.update(meets_threshold=False, evaluation_error=str(error),
+                          spg_sha256={arm: hashlib.sha256(p.read_bytes()).hexdigest() for arm, p in sources.items()})
+            if isinstance(error, BuildError):
+                report["diagnostics"] = error.codes
     print(json.dumps(report, indent=2))
     return 0 if report["meets_threshold"] else 1
 
