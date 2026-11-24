@@ -1,9 +1,10 @@
 //! Trial single expression changes against the current contracts. The reference file is read once.
-use super::{Execution, verify};
+use super::{Execution, returns, verify};
 use crate::{
     check::{CheckMode, analyze},
+    diagnostic::{Diagnostic, DistinguishingExample},
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node, Role, Substitution},
+    model::{Graph, Id, Input, Node, Role, Substitution, Type},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -53,6 +54,71 @@ fn validate(graph: &Graph) -> Outcome<()> {
     } else {
         Err(diagnostics)
     }
+}
+
+// Probe at most one failed public API, two passing restorations and four input tuples.
+// Observations can explain a choice. Only a caller can supply the intended result.
+fn distinguish(
+    trial: &mut Graph,
+    reference: &Graph,
+    checks: &[returns::Check],
+    candidates: [Id; 2],
+) -> Option<[DistinguishingExample; 2]> {
+    let (check, arity) = checks
+        .iter()
+        .filter(|check| !check.passed)
+        .find_map(|check| {
+            let Node::Function { params, .. } = &trial.nodes[&check.result.function] else {
+                return None;
+            };
+            ((1..=2).contains(&params.len())
+                && params
+                    .iter()
+                    .all(|p| matches!(trial.nodes[p], Node::Parameter { ty: Type::Bool, .. })))
+            .then_some((check, params.len()))
+        })?;
+    let function = [check.result.function];
+    let substitute = check.result.substitute;
+    let tuples: Vec<Vec<_>> = (0..1 << arity)
+        .map(|mask| {
+            (0..arity)
+                .map(|i| Input::Bool(mask & (1 << i) != 0))
+                .collect()
+        })
+        .collect();
+    let examples: Vec<_> = tuples
+        .iter()
+        .map(|inputs| {
+            (
+                check.requirement,
+                function.as_slice(),
+                inputs.as_slice(),
+                check.result.expected,
+            )
+        })
+        .collect();
+    let mut observe = |id: Id| {
+        let current = trial.nodes.insert(id, reference.nodes[&id].clone())?;
+        let result = returns::run_group(trial, substitute, &examples);
+        trial.nodes.insert(id, current);
+        result.ok()
+    };
+    let left = observe(candidates[0])?;
+    let right = observe(candidates[1])?;
+    left.into_iter()
+        .zip(right)
+        .zip(tuples)
+        .find_map(|((a, b), inputs)| {
+            let values = [a.result.actual?, b.result.actual?];
+            (values[0] != values[1]).then(|| {
+                values.map(|observed| DistinguishingExample {
+                    function: function[0],
+                    substitute,
+                    inputs: inputs.clone(),
+                    observed,
+                })
+            })
+        })
 }
 
 pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, Vec<Id>)> {
@@ -159,16 +225,25 @@ pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, V
         trial.nodes.insert(id, graph.nodes[&id].clone());
     }
     if solutions.len() > 1 {
-        return Err(solutions
-            .into_iter()
-            .flat_map(|(id, _)| {
-                failure(
+        let mut diagnostics: Vec<_> = solutions
+            .iter()
+            .map(|(id, _)| {
+                Diagnostic::new(
                     "ambiguous_snapshot_repair",
-                    id,
+                    *id,
                     "restoring this expression passes the saved checks",
                 )
             })
-            .collect());
+            .collect();
+        if let [(a, _), (b, _)] = solutions.as_slice()
+            && let Some(observations) =
+                distinguish(&mut trial, reference, &current.function_checks, [*a, *b])
+        {
+            for (diagnostic, observed) in diagnostics.iter_mut().zip(observations) {
+                diagnostic.distinguishing_example = Some(Box::new(observed));
+            }
+        }
+        return Err(diagnostics);
     }
     let Some((id, passed)) = solutions.pop() else {
         return Err(failure(

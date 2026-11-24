@@ -41,7 +41,7 @@ pub(super) fn verify(
     Ok(checks)
 }
 
-fn run_group(
+pub(super) fn run_group(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],

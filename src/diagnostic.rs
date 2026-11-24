@@ -1,4 +1,4 @@
-use crate::model::{Delegation, Id, Literal, Substitution, Type};
+use crate::model::{Delegation, Id, Input, Literal, Substitution, Type};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -23,6 +23,8 @@ pub struct Diagnostic {
     pub delegation: Option<DelegationEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub function_result: Option<FunctionResult>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distinguishing_example: Option<Box<DistinguishingExample>>,
 }
 
 impl Diagnostic {
@@ -43,6 +45,7 @@ impl Diagnostic {
             call_policy: None,
             delegation: None,
             function_result: None,
+            distinguishing_example: None,
         }
     }
 }
@@ -96,6 +99,15 @@ pub struct FunctionResult {
     pub expected: Literal,
     pub actual: Option<Literal>,
     pub execution: Execution,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DistinguishingExample {
+    pub function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub substitute: Option<Substitution>,
+    pub inputs: Vec<Input>,
+    pub observed: Literal,
 }
 
 #[derive(Debug, Serialize)]

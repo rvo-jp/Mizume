@@ -17,10 +17,10 @@ class SnapshotRepairTests(unittest.TestCase):
         self.binary = ROOT / "target/release/coctra"
         self.e = GraphEdits()
 
-    def save(self, functions, target, expected, substitute=None):
+    def save(self, functions, target, expected, substitute=None, inputs=()):
         self.e.node("module", name="api", functions=functions, exports=functions)
         self.req = self.e.node("requirement", retained=True, statement="saved result", targets=[target],
-                               inputs=[], expected_result=expected, **({"substitute":substitute} if substitute else {}))
+                               inputs=list(inputs), expected_result=expected, **({"substitute":substitute} if substitute else {}))
         self.e.commit(self.binary, self.graph)
         self.reference.write_bytes(self.graph.read_bytes())
 
@@ -58,12 +58,14 @@ class SnapshotRepairTests(unittest.TestCase):
                 expr = terms[0]
                 for t in terms[1:]:
                     expr = e.binary("and", expr, t)
-                fn = e.node("function", name="all", params=[], returns="bool", body=e.node("block",statements=[]),result=expr)
-                self.save([fn], fn, False)
+                param = e.node("parameter", name="unused", ty="bool")
+                fn = e.node("function", name="all", params=[param], returns="bool", body=e.node("block",statements=[]),result=expr)
+                self.save([fn], fn, False, inputs=[False])
                 self.apply([{"op":"replace","id":t,"node":{"kind":"bool","value":True}} for t in terms])
                 before = self.graph.read_bytes()
                 errors = self.repair()["diagnostics"]
                 if n == 2:
+                    self.assertTrue(all("distinguishing_example" not in d for d in errors))
                     self.assertEqual([(d["code"],d["node"]) for d in errors],
                                      [("ambiguous_snapshot_repair",t) for t in terms])
                 else:
@@ -122,3 +124,42 @@ class SnapshotRepairTests(unittest.TestCase):
         before = self.graph.read_bytes()
         self.assertEqual(self.repair()["diagnostics"][0]["code"], "no_matching_regression_example")
         self.assertEqual(before, self.graph.read_bytes())
+
+    def test_ambiguous_policy_supplies_a_question_for_a_later_session(self):
+        e = self.e
+        permissions = [e.node("parameter",name=name,ty="bool") for name in ("automatic","manual")]
+        flags = [e.node("bool",value=False) for _ in permissions]
+        predicates = [e.binary("or", e.read(p), v) for p,v in zip(permissions,flags)]
+        check = e.node("function",name="queue",params=permissions,returns="bool",
+                       body=e.node("block",statements=[]),result=e.binary("and",*predicates))
+        e.node("module",name="policy",functions=[check],exports=[check])
+        def requirement(values, expected):
+            return {"kind":"requirement","retained":True,"statement":"Queue policy",
+                    "targets":[check],"inputs":values,"expected_result":expected}
+        for expected in (False, True):
+            e.requests.append({"op":"insert","node":requirement([expected,expected],expected)})
+        e.commit(self.binary,self.graph)
+        self.reference.write_bytes(self.graph.read_bytes())
+        self.apply([{"op":"replace","id":i,"node":{"kind":"bool","value":True}} for i in flags])
+        broken = self.graph.read_bytes()
+        errors = self.repair()["diagnostics"]
+        self.assertEqual([(d["code"],d["node"]) for d in errors],
+                         [("ambiguous_snapshot_repair",flag) for flag in flags])
+        self.assertEqual(self.graph.read_bytes(), broken)
+        probes = [d["distinguishing_example"] for d in errors]
+        inputs = probes[0]["inputs"]
+        self.assertEqual({p["function"] for p in probes}, {check})
+        self.assertEqual(probes[1]["inputs"], inputs)
+        self.assertEqual(len(inputs), 2)
+        self.assertNotEqual(*inputs)
+        self.assertEqual([p["observed"] for p in probes], inputs)
+        # Both possible product decisions must select the corresponding restoration.
+        for i in range(2):
+            self.graph = self.graph.with_name(f"decision-{i}.spg.json")
+            self.graph.write_bytes(broken)
+            self.apply([{"op":"insert","node":requirement(inputs,probes[i]["observed"])}])
+            receipt = self.repair()
+            self.assertEqual(receipt["snapshot_repair"]["node"], flags[i])
+            self.assertEqual(len(receipt["verified_requirements"]), 3)
+            nodes = json.loads(self.graph.read_bytes())["nodes"]
+            self.assertEqual([nodes[str(flag)]["value"] for flag in flags], [i != 0,i != 1])
