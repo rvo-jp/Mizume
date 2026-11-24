@@ -41,6 +41,10 @@ def native_values(binary, source, label):
     # Each distinct path loads the output of exactly one committed revision.
     library = source.parent / (label + ".dylib")
     submit(binary, source, [{"op": "compile", "artifact": "dylib", "output": str(library)}])
+    return read_exports(library)
+
+
+def read_exports(library):
     image = ctypes.CDLL(str(library))
     values = {}
     for name in ("x", "y", "z", "product"):
