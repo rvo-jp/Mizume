@@ -1,0 +1,47 @@
+import hashlib
+import random
+import unittest
+
+from compare import ARTIFACTS
+from migration_report import summarize
+
+
+def fixture(mode="pilot"):
+    repetitions = 1 if mode == "pilot" else 5
+    config = {"mode": mode, "repetitions": repetitions, "callers": 200, "unrelated": 200, "seed": 0,
+              "seconds_limit": 180, "token_limit": 350_000}
+    rng = random.Random(0)
+    rows = []
+    for r in range(1, repetitions + 1):
+        order = list(ARTIFACTS)
+        rng.shuffle(order)
+        for arm in order:
+            for phase in ("uniform", "exception"):
+                marker = hashlib.sha256(f"{arm}-{phase}-{r}".encode()).hexdigest()
+                rows.append({"arm": arm, "repetition": r, "phase": phase, "input_sha256": "a"*64 if phase=="uniform"
+                             else rows[-1]["output_sha256"], "output_sha256": marker, "session_sha256": marker,
+                             "input_tokens": 30 if arm=="coctra" else 100, "output_tokens": 13,
+                             "within_token_budget": True, "failure": None, "seconds": 0.1, "tool_calls": 1,
+                             "coctra_trace": [{"committed_revision": 4}] if arm=="coctra" else [],
+                             "observed_only_coctra_tools": arm=="coctra",
+                             "checks": {"ordinary": [True]*5, "substituted": [True]*5}, "passed": True})
+    return config, rows
+
+
+class PublicationTests(unittest.TestCase):
+    def test_complete_threshold_requires_both_baselines_and_five_completions(self):
+        config, rows = fixture("comparison")
+        verdict = summarize(config, rows)["assessment"]
+        self.assertEqual(verdict["within_input_target_by_baseline"], {"rust": True, "cpp": True})
+        rows[-1]["passed"] = False
+        rows[-1]["checks"]["substituted"][0] = False
+        self.assertEqual(summarize(config, rows)["assessment"]["status"], "insufficient_completed_trials")
+
+    def test_pilot_missing_evidence_and_handoff(self):
+        config, rows = fixture()
+        self.assertEqual(summarize(config, rows)["assessment"]["status"], "pilot")
+        with self.assertRaises(ValueError):
+            summarize(config, rows[:-1])
+        rows[1]["input_sha256"] = "d"*64
+        with self.assertRaises(ValueError):
+            summarize(config, rows)
