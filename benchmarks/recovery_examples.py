@@ -25,8 +25,11 @@ def fixture_path(arm):
 def install(arm, root, binary, cases):
     if arm == "coctra":
         return install_graph_examples(root / ARTIFACTS[arm], binary, cases)
-    test = root / fixture_path(arm)
-    test.parent.mkdir(exist_ok=True)
+    write_text_examples(root / fixture_path(arm), arm, cases)
+
+
+def write_text_examples(test, arm, cases):
+    test.parent.mkdir(parents=True, exist_ok=True)
     lines = []
     if arm == "cpp":
         lines.extend(['#include "rates.hpp"', '#include "routes.hpp"', '#include <cstdio>',
@@ -66,7 +69,6 @@ def observe(arm, root, binary, cases, identities):
     if arm == "rust":
         code, stdout, stderr, _ = run(["cargo", "test", "--offline", "--test", "public_examples",
                                        "--", "--nocapture", "--test-threads=1"], root, 60)
-        failed_exit = 101
     else:
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp).resolve() / "public-examples"
@@ -75,7 +77,11 @@ def observe(arm, root, binary, cases, identities):
             if build != 0:
                 raise ValueError(f"failed to compile public C++ examples: {error[-500:]}")
             code, stdout, stderr, _ = run([exe], root, 5)
-        failed_exit = 1
+    return parse_observations(cases, code, stdout, stderr, arm)
+
+
+def parse_observations(cases, code, stdout, stderr, arm):
+    failed_exit = 101 if arm == "rust" else 1
     matches = re.findall(r"public_example (\d+) (\w+::\w+) (-?\d+) (-?\d+)\s*$", stdout, re.MULTILINE)
     actual = [None] * len(cases)
     for index, path, got, want in matches:

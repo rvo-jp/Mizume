@@ -19,7 +19,7 @@ def sources(root, arm):
         paths = [p for p in root.rglob("*") if p.is_file()
                  and not {"target", ".git", ".cache"}.intersection(p.relative_to(root).parts)
                  and (p.suffix in {".rs", ".cpp", ".hpp", ".h", ".cc", ".cxx"}
-                      or p.name in {"Cargo.toml", "Cargo.lock"})]
+                      or p.name in {"Cargo.toml", "Cargo.lock"} or p.relative_to(root).as_posix() == "tests/check_dependencies.py")]
     if any(path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) for path in paths):
         raise ValueError("benchmark sources must be regular files inside the trial workspace")
     return {str(path.relative_to(root)): path.read_bytes() for path in sorted(paths)}
