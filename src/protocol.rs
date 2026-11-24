@@ -61,6 +61,8 @@ pub(crate) enum Request {
     Rollback {},
     Compile {
         output: PathBuf,
+        #[serde(default)]
+        artifact: native::Artifact,
     },
     Verify {},
 }
@@ -174,9 +176,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             ));
         }
         Request::Rollback {} => kernel.rollback()?,
-        Request::Compile { output } => {
+        Request::Compile { output, artifact } => {
             let committed = kernel.committed();
-            native::compile(committed, &output)?;
+            native::compile(committed, &output, artifact)?;
             return Ok(json!({ "revision": committed.revision, "output": output }));
         }
         Request::Verify {} => return Ok(json!(native::verify(kernel.committed())?)),

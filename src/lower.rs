@@ -9,9 +9,18 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
     let mut module = String::new();
     entry::emit(&mut module, program);
+    functions(graph, graph.nodes.iter(), &mut module);
+    module
+}
+
+pub(crate) fn functions<'a>(
+    graph: &'a Graph,
+    nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+    module: &mut String,
+) {
     let mut uses_arrays = false;
     let mut uses_buffers = false;
-    for (&id, node) in &graph.nodes {
+    for (id, node) in nodes {
         if let Node::Function {
             params,
             body,
@@ -33,7 +42,12 @@ pub fn llvm(program: &Buildable<'_>) -> String {
             function.finish(*returns, &result);
             uses_arrays |= !function.arrays.is_empty();
             uses_buffers |= !function.buffers.is_empty();
-            write!(module, "define internal {} @fn_{id}(", llvm_type(*returns)).unwrap();
+            write!(
+                module,
+                "define internal {} @coctra.fn.{id}(",
+                llvm_type(*returns)
+            )
+            .unwrap();
             for (index, param) in params.iter().enumerate() {
                 if index > 0 {
                     module.push_str(", ");
@@ -68,7 +82,6 @@ pub fn llvm(program: &Buildable<'_>) -> String {
             "declare void @coctra_bytes_save(ptr, ptr)\n",
         ));
     }
-    module
 }
 
 pub(crate) fn llvm_type(ty: Type) -> &'static str {
@@ -407,7 +420,7 @@ index_{id}:
                 }
                 writeln!(
                     self.body,
-                    "  %v_{id} = call {} @fn_{function}({operands})",
+                    "  %v_{id} = call {} @coctra.fn.{function}({operands})",
                     llvm_type(*returns)
                 )
                 .unwrap();

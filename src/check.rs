@@ -186,10 +186,45 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         );
     }
 
+    let mut symbols = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     for (&id, node) in &graph.nodes {
         match node {
+            Node::CExport {
+                symbol,
+                function,
+                arity,
+            } => {
+                seen.insert(id);
+                if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                    analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
+                }
+                let compatible = graph.nodes.get(function).is_some_and(|node| {
+                    let Node::Function {
+                        params,
+                        returns: Type::I32,
+                        ..
+                    } = node
+                    else {
+                        return false;
+                    };
+                    params.len() == *arity as usize
+                        && params.iter().all(|id| {
+                            matches!(
+                                graph.nodes.get(id),
+                                Some(Node::Parameter { ty: Type::I32, .. })
+                            )
+                        })
+                });
+                if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
+                    analysis.error(
+                        "invalid_c_export",
+                        id,
+                        "expected an exported module function with the declared number of i32 parameters and i32 result",
+                    );
+                }
+            }
             Node::Module {
                 name,
                 functions,

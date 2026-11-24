@@ -21,7 +21,7 @@
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
 | `commit` | 任意の `call_policy` | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
-| `compile` | `output` | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
+| `compile` | `output`、任意の `artifact`（既定は `executable`、`dylib` は [C 公開宣言](DESIGN.md#c-から呼べる動的ライブラリ) から .dylib を生成） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
 | `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。

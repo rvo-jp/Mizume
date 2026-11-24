@@ -6,6 +6,7 @@ mod check;
 mod diagnostic;
 mod entry;
 mod kernel;
+mod library;
 mod lower;
 mod mcp;
 mod model;

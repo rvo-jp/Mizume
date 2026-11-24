@@ -32,7 +32,7 @@ coctra call demo.spg.json apply - < edits.json
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得する。大きな関数は `subtree_limit` で一度に取得する件数を増やせる。`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。 |
-| `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。 |
+| `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `{"artifact":"dylib","output":"libbilling.dylib"}` で動的ライブラリを生成できる。 |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行し、`checks[].passed` を返す。`checks` が空なら実行した自動検証は 0 件。 |
 | `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルを指定名で発行する。 |
 

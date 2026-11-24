@@ -11,7 +11,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     if types.is_empty() {
         writeln!(
             ir,
-            "define i32 @main() {{\nentry:\n  %exit = call i32 @fn_{entry}()\n  ret i32 %exit\n}}\n"
+            "define i32 @main() {{\nentry:\n  %exit = call i32 @coctra.fn.{entry}()\n  ret i32 %exit\n}}\n"
         )
         .unwrap();
         return;
@@ -61,7 +61,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
     writeln!(
         ir,
-        "invoke:\n  %exit = call i32 @fn_{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
+        "invoke:\n  %exit = call i32 @coctra.fn.{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
         operands.join(", ")
     )
     .unwrap();

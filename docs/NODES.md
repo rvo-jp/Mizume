@@ -6,6 +6,7 @@
 
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
+| C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（引数の個数）。引数と戻り値はすべて `i32`。 |
 | モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |
 | 関数 | `function` | `name`、`params`（ID 配列）、`body`（ブロック ID）、`returns`（型）、`result`（式 ID） |
 | パラメータ | `parameter` | `name`、`ty` |

@@ -207,6 +207,11 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    CExport {
+        symbol: String,
+        function: Id,
+        arity: u32,
+    },
     Module {
         name: String,
         functions: Vec<Id>,
@@ -328,6 +333,7 @@ pub enum Node {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
+    CExport,
     Module,
     Function,
     Parameter,
@@ -340,6 +346,7 @@ pub enum Role {
 impl Node {
     pub fn role(&self) -> Role {
         match self {
+            Self::CExport { .. } => Role::CExport,
             Self::Module { .. } => Role::Module,
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
@@ -448,6 +455,7 @@ impl Node {
             | Self::ArrayLen { .. }
             | Self::ByteLen { .. }
             | Self::Hole { .. }
+            | Self::CExport { .. }
             | Self::Requirement { .. } => {}
         }
     }

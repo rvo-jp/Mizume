@@ -16,14 +16,34 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn compile(graph: &Graph, output: &Path) -> Outcome<()> {
-    let program = Buildable::new(graph)?;
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Artifact {
+    #[default]
+    Executable,
+    Dylib,
+}
+
+pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> {
     let directory = parent(output).canonicalize().map_err(output_failure)?;
     let name = output
         .file_name()
         .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
     let destination = directory.join(name);
-    StagedBinary::build(&program, Some(&directory))?.publish(&destination)
+    let staged = match artifact {
+        Artifact::Executable => StagedBinary::build(&Buildable::new(graph)?, Some(&directory))?,
+        Artifact::Dylib => {
+            let filename = name
+                .to_str()
+                .filter(|n| n.ends_with(".dylib"))
+                .ok_or_else(|| failure("invalid_output", None, "use a UTF-8 .dylib filename"))?;
+            let ir = crate::library::llvm(graph)?;
+            let directory = tempfile::tempdir_in(directory).map_err(output_failure)?;
+            let binary = link(ir, false, Some(filename), directory.path())?;
+            StagedBinary { binary, directory }
+        }
+    };
+    staged.publish(&destination)
 }
 
 pub struct StagedBinary {
@@ -178,6 +198,15 @@ fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool
 }
 
 fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
+    let files = program
+        .graph()
+        .nodes
+        .values()
+        .any(|n| matches!(n, Node::ByteBuffer { .. }));
+    link(lower::llvm(program), files, None, directory)
+}
+
+fn link(module: String, files: bool, dylib: Option<&str>, directory: &Path) -> Outcome<PathBuf> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err(failure(
             "unsupported_host",
@@ -187,19 +216,19 @@ fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
     }
     let ir = directory.join("program.ll");
     let binary = directory.join("program");
-    fs::write(&ir, lower::llvm(program)).map_err(output_failure)?;
+    fs::write(&ir, module).map_err(output_failure)?;
     let mut command = Command::new("clang");
     command
         .args(["-x", "ir", "-O2", "-Wno-override-module"])
         .arg(&ir)
         .arg("-o")
         .arg(&binary);
-    if program
-        .graph()
-        .nodes
-        .values()
-        .any(|node| matches!(node, Node::ByteBuffer { .. }))
-    {
+    if let Some(filename) = dylib {
+        command
+            .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
+            .arg(format!("@rpath/{filename}"));
+    }
+    if files {
         let runtime = directory.join("file_runtime.c");
         fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
         command
