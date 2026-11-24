@@ -141,3 +141,38 @@ Unicode 16.0 互換版の計時は、事前条件と同じ旧利用側・同じ�
 ## 次の仮説を調べる範囲
 
 実際の下流製品は上流の規則に例外を持つ。Chromium の ICU 70.1 には、単語境界の句点と全角数字の扱いに関するパッチと、その保守指示が公開されている。次に調べるのは、上流を更新するとき、下流の行動契約が「上流だけで既に満たされる」「引き続き介入が要る」「新しい上流動作と衝突する」のどれかを、機械が具体的な入力とともに示せるかである。過去のテキストパッチの再適用、ICU の規則コンパイラ、同じ検査器を対照にも許す。開発用の最初の範囲をこの `wordbrk.patch` 全体と上流 70.1、72.1、74.2、76.1 に固定する。公開説明から判定できない挙動を推測で正解にしない。通常のパッチと契約検査で全移行が済む場合、対象を入れ替えて反復比較に進める根拠にはしない。 [Chromium の固定版での保守指示](https://chromium.googlesource.com/chromium/deps/icu.git/+/fe915d8483e68419abd481c4d54396e895aaa159/README.chromium)
+
+### テキスト競合と製品の回帰を分ける
+
+Chromium の固定パッチは `word.txt` の 2 定義を変えていた。上流 70.1 に適用したファイルは実際の Chromium のファイルとバイト単位で一致した。上流 72.1 では隣接する別の定義が変更されており、通常の `git apply` と `git merge-file` はどちらも後続の 3 版で競合した。旧上流と旧下流を使って周囲の行を含まない差分を作ると、既存の `git apply --unidiff-zero` が 4 版とも適用できた。各削除範囲が新版に一度だけ現れることを検査し、その範囲の置換以外は全バイトが上流と一致することを別途照合した。この照合は今回のパッチに限って成立する。
+
+各版の ICU 自身で上流・適用後の両規則をコンパイルし、各 102 列の全境界を比較した。例えば `a.b` と `a．b` は適用後に両側で区切られ、`1.2` と `１．２` は全版でひと続きだった。ところが `a@b` は 70.1 では区切られ、72.1 では結合した。旧パッチを正確に移してもこの結果は変わらない。72.1 に再適用して得たファイルは Chromium 110.0.5481.77 の実ファイルとも SHA-256 が一致した。各 102 列は事例であり、単語分割全体の等価性は示さない。 [上流 72.1 の規則](https://github.com/unicode-org/icu/blob/release-72-1/icu4c/source/data/brkitr/rules/word.txt)・[Chromium 110 の固定依存版](https://github.com/chromium/chromium/blob/110.0.5481.77/DEPS)・[実ファイル](https://chromium.googlesource.com/chromium/deps/icu.git/+/1b7d391f0528fb3a4976b7541b387ee04f915f83/source/data/brkitr/rules/word.txt)
+
+Chromium は 2023 年 2 月にこの組み合わせを修正した。上流にはメールアドレスをまとめる意図があり、下流にはホスト名をピリオドで分ける意図があった。両方を適用した結果、メールアドレスのピリオドで分割される一方、中央にある `@` は前後と結合した。開発者は `@` でも分割する方針を選び、共通・POSIX・フィンランド語／スウェーデン語の規則を変更した。後から上流と下流を比較して機械的に得られるのは境界の相違であり、どちらの製品方針を採択するかには根拠が別途要る。 [実際の修正と理由](https://chromium.googlesource.com/chromium/deps/icu/+/b2a3b8b24f77c99b6a0ca56bbf9dcc6621415984)
+
+修正の親コミットと修正コミットから 3 規則ファイルずつを取得し、ICU 72.1 でそのままコンパイルした。修正前にピリオドの両側を分けていたのは共通と POSIX の 2 規則、全角ピリオドも分けていたのは共通だけで、`a@b` を分けた規則は 0。修正後には 3 規則とも、`a.b`、`a．b`、`a@b` の各区切りを再現し、`1.2` と `１．２` は維持した。公開されたメールアドレスでの報告例も 3 規則で確認した。規則を直接ロードした観測で、ブラウザーの全実行環境に各規則が配布・選択されたかは判定していない。 [全 4 版と修正前後の各境界](measurements/unicode-chromium-word.json)
+
+この事例で通常のテキスト競合を解くだけの仕組みは費用比較に進めない。次の研究対象は、過去に共存していた複数の製品挙動が新しい上流版で両立しなくなったとき、変更者に必要な判断を小さな反例にまとめること。例えば 70.1 → 72.1 では、句点のほかにコロンと `@` 周辺の挙動も変わる。全差分を報告すると正当な上流変更まで渡してしまう。この実例で生成した警告の採否、警告を減らすために書いた契約の費用、同じ検査機能を使える既存言語の残作業を区別する。修正で追加された規則・例を事前に機械へ与えると、過去の判断を予測できたことにはならない。
+
+再現には前記の ICU4C ソース配布物と、次の規則ファイルを使う。実行時に各入力の SHA-256 を照合する。シェルの作業ディレクトリはリポジトリのルート、`ucd` は上記と同じデータディレクトリとする。
+
+```sh
+for tag in 70-1 72-1 74-2 76-1; do
+  curl -fsSL "https://raw.githubusercontent.com/unicode-org/icu/release-$tag/icu4c/source/data/brkitr/rules/word.txt" -o "ucd/icu-$tag-word.txt"
+done
+root=https://chromium.googlesource.com/chromium/deps/icu.git/+/
+get_icu_file() {
+  curl -fsSL "$root$1/$2?format=TEXT" | python3 -c 'import base64,sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read(),validate=True))' > "$3"
+}
+seed=fe915d8483e68419abd481c4d54396e895aaa159
+get_icu_file "$seed" patches/wordbrk.patch ucd/chromium-wordbrk.patch
+get_icu_file "$seed" source/data/brkitr/rules/word.txt ucd/chromium-word.txt
+for name in word word_POSIX word_fi_sv; do
+  get_icu_file 12df68d441322eb8b4bc8a84b0c94d9fb0c14a69 "source/data/brkitr/rules/$name.txt" "ucd/chromium-before-$name.txt"
+  get_icu_file b2a3b8b24f77c99b6a0ca56bbf9dcc6621415984 "source/data/brkitr/rules/$name.txt" "ucd/chromium-after-$name.txt"
+done
+for ver in 70.1 74.2 76.1; do
+  python3 benchmarks/unicode/word_patch.py ucd "ucd/word-$ver.json" --release "$ver"
+done
+python3 benchmarks/unicode/word_patch.py ucd ucd/word-72.1.json --release 72.1 --repair
+```

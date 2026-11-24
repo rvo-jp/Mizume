@@ -1,12 +1,16 @@
 #include <unicode/brkiter.h>
-#include <unicode/uchar.h>
 #include <unicode/putil.h>
+#include <unicode/rbbi.h>
+#include <unicode/uchar.h>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
+#include <string>
 #include <vector>
 
-int main() {
+int main(int argc, char **argv) {
     // Resolve data from the release being tested, including its compiled break rules.
     const char *data = std::getenv("ICU_DATA");
     if (!data) return 1;
@@ -16,8 +20,19 @@ int main() {
     std::cout << U_ICU_VERSION << " " << unsigned(ucd[0]) << "."
               << unsigned(ucd[1]) << "." << unsigned(ucd[2]) << "\n";
     UErrorCode status = U_ZERO_ERROR;
-    std::unique_ptr<icu::BreakIterator> breaks(
-        icu::BreakIterator::createCharacterInstance(icu::Locale::getRoot(), status));
+    std::unique_ptr<icu::BreakIterator> breaks;
+    if (argc == 1) {
+        breaks.reset(icu::BreakIterator::createCharacterInstance(icu::Locale::getRoot(), status));
+    } else if (argc == 2) {
+        std::ifstream file(argv[1], std::ios::binary);
+        if (!file) return 2;
+        std::string rules((std::istreambuf_iterator<char>(file)), {});
+        UParseError error{};
+        breaks = std::make_unique<icu::RuleBasedBreakIterator>(
+            icu::UnicodeString::fromUTF8(rules), error, status);
+    } else {
+        return 2;
+    }
     if (U_FAILURE(status) || !breaks) return 2;
     size_t length;
     while (std::cin >> length) {

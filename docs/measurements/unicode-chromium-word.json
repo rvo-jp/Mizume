@@ -1,0 +1,236 @@
+[
+  {
+    "icu": "70.1",
+    "direct_patch": true,
+    "three_way": true,
+    "zero_context_exact": true,
+    "merged_sha256": "bfed06229c7e54bc0b39c3b7012f1094e3c3bb44bd2b9105626bdeeec7d88159",
+    "native_cases": 102,
+    "differing_cases": 5,
+    "upstream_then_tailored": {
+      "a.b": [
+        "00",
+        "11"
+      ],
+      "a．b": [
+        "00",
+        "11"
+      ],
+      "1.2": [
+        "00",
+        "00"
+      ],
+      "１．２": [
+        "00",
+        "00"
+      ],
+      "１２": [
+        "0",
+        "0"
+      ],
+      "a:b": [
+        "00",
+        "00"
+      ],
+      "a@b": [
+        "11",
+        "11"
+      ],
+      "i.e.": [
+        "001",
+        "111"
+      ]
+    }
+  },
+  {
+    "icu": "72.1",
+    "direct_patch": false,
+    "three_way": false,
+    "zero_context_exact": true,
+    "merged_sha256": "1ed24dcfbe83f5e2e4af10ed4675dd15be82e80d7b5af591db9398680855617d",
+    "native_cases": 102,
+    "differing_cases": 14,
+    "upstream_then_tailored": {
+      "a.b": [
+        "00",
+        "11"
+      ],
+      "a．b": [
+        "00",
+        "11"
+      ],
+      "1.2": [
+        "00",
+        "00"
+      ],
+      "１．２": [
+        "00",
+        "00"
+      ],
+      "１２": [
+        "0",
+        "0"
+      ],
+      "a:b": [
+        "11",
+        "11"
+      ],
+      "a@b": [
+        "00",
+        "00"
+      ],
+      "i.e.": [
+        "001",
+        "111"
+      ]
+    },
+    "chromium_repair": {
+      "word": {
+        "before": {
+          "user.name@example.com": "00011000000000001100",
+          "a.b": "11",
+          "a@b": "00",
+          "a:b": "11",
+          "a．b": "11",
+          "1.2": "00",
+          "１．２": "00"
+        },
+        "after": {
+          "user.name@example.com": "00011000110000001100",
+          "a.b": "11",
+          "a@b": "11",
+          "a:b": "11",
+          "a．b": "11",
+          "1.2": "00",
+          "１．２": "00"
+        }
+      },
+      "word_POSIX": {
+        "before": {
+          "user.name@example.com": "00011000000000001100",
+          "a.b": "11",
+          "a@b": "00",
+          "a:b": "11",
+          "a．b": "00",
+          "1.2": "00",
+          "１．２": "00"
+        },
+        "after": {
+          "user.name@example.com": "00011000110000001100",
+          "a.b": "11",
+          "a@b": "11",
+          "a:b": "11",
+          "a．b": "11",
+          "1.2": "00",
+          "１．２": "00"
+        }
+      },
+      "word_fi_sv": {
+        "before": {
+          "user.name@example.com": "00000000000000000000",
+          "a.b": "00",
+          "a@b": "00",
+          "a:b": "00",
+          "a．b": "00",
+          "1.2": "00",
+          "１．２": "00"
+        },
+        "after": {
+          "user.name@example.com": "00011000110000001100",
+          "a.b": "11",
+          "a@b": "11",
+          "a:b": "00",
+          "a．b": "11",
+          "1.2": "00",
+          "１．２": "00"
+        }
+      }
+    }
+  },
+  {
+    "icu": "74.2",
+    "direct_patch": false,
+    "three_way": false,
+    "zero_context_exact": true,
+    "merged_sha256": "e7211240f396a082f802d77242fa97ccc36be2be8020feaca045517c2dd574be",
+    "native_cases": 102,
+    "differing_cases": 5,
+    "upstream_then_tailored": {
+      "a.b": [
+        "00",
+        "11"
+      ],
+      "a．b": [
+        "00",
+        "11"
+      ],
+      "1.2": [
+        "00",
+        "00"
+      ],
+      "１．２": [
+        "00",
+        "00"
+      ],
+      "１２": [
+        "0",
+        "0"
+      ],
+      "a:b": [
+        "11",
+        "11"
+      ],
+      "a@b": [
+        "11",
+        "11"
+      ],
+      "i.e.": [
+        "001",
+        "111"
+      ]
+    }
+  },
+  {
+    "icu": "76.1",
+    "direct_patch": false,
+    "three_way": false,
+    "zero_context_exact": true,
+    "merged_sha256": "e7211240f396a082f802d77242fa97ccc36be2be8020feaca045517c2dd574be",
+    "native_cases": 102,
+    "differing_cases": 5,
+    "upstream_then_tailored": {
+      "a.b": [
+        "00",
+        "11"
+      ],
+      "a．b": [
+        "00",
+        "11"
+      ],
+      "1.2": [
+        "00",
+        "00"
+      ],
+      "１．２": [
+        "00",
+        "00"
+      ],
+      "１２": [
+        "0",
+        "0"
+      ],
+      "a:b": [
+        "11",
+        "11"
+      ],
+      "a@b": [
+        "11",
+        "11"
+      ],
+      "i.e.": [
+        "001",
+        "111"
+      ]
+    }
+  }
+]
