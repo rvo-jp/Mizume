@@ -1,0 +1,1657 @@
+{
+  "comparison_pushes": 220,
+  "comparisons": [
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        0,
+        18
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        0,
+        41
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        1,
+        24
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        2,
+        42
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        3,
+        7
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        4,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        5,
+        7
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        6,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        8,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        9,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        10,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        11,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        12,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        13,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        14,
+        15
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        15,
+        16
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        15,
+        35
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "reverse reports"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        15,
+        39
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        17,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        18,
+        43
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        19,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        20,
+        24
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        21,
+        24
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        22,
+        24
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        23,
+        24
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        24,
+        37
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "reverse reports"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        24,
+        38
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        25,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        26,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        27,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        28,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        29,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit refname"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        30,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        31,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit new-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        32,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit forced-update"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        33,
+        34
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit report"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        34,
+        36
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "reverse reports"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        34,
+        40
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [],
+      "edit": [
+        "omit forced-update"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        41,
+        42
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    },
+    {
+      "changed_cli": [
+        "new/new"
+      ],
+      "edit": [
+        "omit old-oid"
+      ],
+      "old_differences": [
+        "git>",
+        "receive-pack<"
+      ],
+      "old_loss_candidates": [
+        "receive-pack"
+      ],
+      "pair": [
+        41,
+        43
+      ],
+      "verbose_extra": [
+        "sideband</2",
+        "stderr"
+      ],
+      "verbose_missing": []
+    }
+  ],
+  "generated_senders": {
+    "negotiated": {
+      "new": {
+        "first_errors": {},
+        "matched_new_display": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43
+        ],
+        "rejected": [],
+        "selected": 44
+      },
+      "old": {
+        "first_errors": {},
+        "matched_new_display": [
+          0,
+          2,
+          3
+        ],
+        "rejected": [],
+        "selected": 0
+      }
+    },
+    "unconditional": {
+      "new": {
+        "first_errors": {},
+        "matched_new_display": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43
+        ],
+        "rejected": [],
+        "selected": 0
+      },
+      "old": {
+        "first_errors": {
+          "error: invalid ref status from remote: option forced-update": 1,
+          "error: invalid ref status from remote: option new-oid <B>": 2,
+          "error: invalid ref status from remote: option old-oid 0000000000000000000000000000000000000000": 1,
+          "error: invalid ref status from remote: option old-oid <A>": 13,
+          "error: invalid ref status from remote: option old-oid <B>": 1,
+          "error: invalid ref status from remote: option refname refs/changes/23/123/1": 5,
+          "error: invalid ref status from remote: option refname refs/changes/24/124/1": 12,
+          "error: invalid ref status from remote: option refname refs/changes/24/124/2": 3,
+          "error: invalid ref status from remote: option refname refs/changes/25/125/1": 2,
+          "error: invalid ref status from remote: option refname refs/pull/123/head": 3
+        },
+        "matched_new_display": [
+          0
+        ],
+        "rejected": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43
+        ],
+        "selected": 0
+      }
+    }
+  },
+  "helper_peers": {
+    "counts": {
+      "new/new": {
+        "new": {
+          "accepted": 9,
+          "matched_new": 9
+        },
+        "old": {
+          "accepted": 1,
+          "failed": 8,
+          "matched_new": 1
+        }
+      },
+      "new/old": {
+        "new": {
+          "accepted": 9,
+          "matched_new": 1
+        },
+        "old": {
+          "accepted": 9,
+          "matched_new": 1
+        }
+      },
+      "old/new": {
+        "new": {
+          "accepted": 9,
+          "matched_new": 1
+        },
+        "old": {
+          "accepted": 9,
+          "matched_new": 1
+        }
+      },
+      "old/old": {
+        "new": {
+          "accepted": 9,
+          "matched_new": 1
+        },
+        "old": {
+          "accepted": 9,
+          "matched_new": 1
+        }
+      }
+    },
+    "first_rejected_options": {
+      "old-oid": 3,
+      "refname": 5
+    },
+    "identical_packets_different_client": [
+      {
+        "bridge_server": "new/new",
+        "seed": 1
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 2
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 3
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 4
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 5
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 6
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 7
+      },
+      {
+        "bridge_server": "new/new",
+        "seed": 8
+      }
+    ]
+  },
+  "inputs": [
+    [
+      "ok refs/for/master/topic"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option old-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/2",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/23/123/1"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/changes/25/125/1",
+      "option old-oid $B",
+      "option new-oid $A",
+      "option forced-update",
+      "ok refs/for/master/topic",
+      "option old-oid $A",
+      "option new-oid $B",
+      "ok refs/for/master/topic",
+      "option refname refs/changes/24/124/1",
+      "option old-oid $ZERO_OID",
+      "option new-oid $A"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/pull/123/head"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/pull/123/head",
+      "option forced-update"
+    ],
+    [
+      "ok refs/for/master/topic",
+      "option refname refs/pull/123/head",
+      "option old-oid $B"
+    ]
+  ],
+  "seed_indices": [
+    0,
+    7,
+    15,
+    18,
+    24,
+    34,
+    41,
+    42,
+    43
+  ],
+  "source_sites": {
+    "receive-pack": [
+      {
+        "next_write": "builtin/receive-pack.c / report",
+        "pairs": 40,
+        "read": "builtin/receive-pack.c / read_proc_receive_report"
+      }
+    ]
+  },
+  "stack_pushes": 44
+}

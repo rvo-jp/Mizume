@@ -38,7 +38,7 @@ def succeed(result):
     return result.stdout
 
 
-def setup(build, work, env):
+def setup(build, work, env, *, observe_hooks=True):
     upstream = work / "upstream.git"
     client = work / "client"
     succeed(git(build, work, env, "init", "--template=", "--bare", str(upstream)))
@@ -51,8 +51,9 @@ def setup(build, work, env):
     succeed(git(build, client, env, "config", "core.abbrev", "7"))
     succeed(git(build, client, env, "push", "../upstream.git", "HEAD:refs/heads/seed"))
     succeed(git(build, upstream, env, "config", "receive.procReceiveRefs", "refs/for"))
-    script(upstream / "hooks/pre-receive", "cat >pre.rows")
-    script(upstream / "hooks/post-receive", "cat >post.rows")
+    if observe_hooks:
+        script(upstream / "hooks/pre-receive", "cat >pre.rows")
+        script(upstream / "hooks/post-receive", "cat >post.rows")
     return a, b
 
 
