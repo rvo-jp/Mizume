@@ -294,6 +294,12 @@ def codex_metrics(result, token_budget):
                     step["subtree_count"] = len(roots) if isinstance(roots, list) else None
                     if arguments.get("max_depth") is not None:
                         step["max_depth"] = arguments["max_depth"]
+                    if isinstance(arguments.get("matching"), dict) or (
+                        isinstance(roots, list) and any(
+                            isinstance(root, dict) and isinstance(root.get("matching"), dict) for root in roots
+                        )
+                    ):
+                        step["matched_subtree"] = True
                     if isinstance(roots, list):
                         depths = [root.get("max_depth") if isinstance(root, dict) else None for root in roots]
                         if any(depth is not None for depth in depths):

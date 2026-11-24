@@ -25,6 +25,10 @@ pub fn tools() -> Value {
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let node = node_schema(&id);
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
+    let matching = json!({"oneOf":[
+        {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
+        {"type":"object","properties":{"literal":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}},"required":["literal"],"additionalProperties":false}
+    ]});
     json!([
         tool(
             "overview",
@@ -35,11 +39,11 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by ID. Set subtree to a function or block ID. Use max_depth:2 to find local declarations or blocks without reading a whole function. To trace a binding, pass its ID as incoming_to with incoming_context:true to get reads and writes with their containing nodes. Use subtrees [{root, after?, max_depth?}] for several bodies, and subtree_limit:128 for up to 128 subtree nodes. Use each next_after to continue.",
+            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact integer or boolean literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. Use subtrees for several roots and each next_after to continue.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
-                "max_depth":depth,
+                "max_depth":depth,"matching":matching,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
-                    "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth},"required":["root"],"additionalProperties":false}},
+                    "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
                 "incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
             &[],
@@ -141,6 +145,7 @@ struct Nodes {
     ids: Vec<Id>,
     subtree: Option<Id>,
     max_depth: Option<usize>,
+    matching: Option<Match>,
     subtrees: Option<Vec<Subtree>>,
     subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
@@ -155,6 +160,34 @@ struct Subtree {
     root: Id,
     after: Option<Id>,
     max_depth: Option<usize>,
+    matching: Option<Match>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Match {
+    Name { name: String },
+    Integer { literal: i32 },
+    Boolean { literal: bool },
+}
+
+impl Match {
+    fn includes(&self, node: &Node) -> bool {
+        match (self, node) {
+            (
+                Self::Name { name },
+                Node::Module { name: actual, .. }
+                | Node::Function { name: actual, .. }
+                | Node::Parameter { name: actual, .. }
+                | Node::Let { name: actual, .. }
+                | Node::Array { name: actual, .. }
+                | Node::ByteBuffer { name: actual, .. },
+            ) => name == actual,
+            (Self::Integer { literal }, Node::I32 { value }) => literal == value,
+            (Self::Boolean { literal }, Node::Bool { value }) => literal == value,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -268,11 +301,11 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             "use subtrees to combine subtree and incoming queries",
         ));
     }
-    if args.max_depth.is_some() && args.subtree.is_none() {
+    if (args.max_depth.is_some() || args.matching.is_some()) && args.subtree.is_none() {
         return Err(failure(
             "invalid_arguments",
             None,
-            "max_depth requires subtree at the top level",
+            "max_depth and matching require subtree at the top level",
         ));
     }
     if args.incoming_context && args.incoming_to.is_none() {
@@ -376,35 +409,41 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             root,
             after: args.after,
             max_depth: args.max_depth,
+            matching: args.matching,
         };
-        let ids = subtree_ids(graph, &query, subtree_budget)?;
-        Some(subtree_page(graph, root, ids, subtree_budget))
+        let items = subtree_items(graph, &query, subtree_budget)?;
+        Some(subtree_page(graph, &query, items, subtree_budget))
     } else {
         None
     };
     let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
     if let Some(queries) = args.subtrees {
-        let mut id_lists = Vec::with_capacity(queries.len());
+        let mut selections = Vec::with_capacity(queries.len());
         for query in &queries {
             read(query.root)?;
             cursor(query.after)?;
-            id_lists.push(subtree_ids(graph, query, subtree_budget)?);
+            selections.push(subtree_items(graph, query, subtree_budget)?);
         }
         let limits = if args.subtree_limit.is_some() {
-            distribute_subtree_budget(&id_lists, subtree_budget)
+            distribute_subtree_budget(&selections, subtree_budget)
         } else {
             vec![subtree_budget / queries.len(); queries.len()]
         };
         let mut pages = Vec::with_capacity(queries.len());
-        for ((query, ids), limit) in queries.into_iter().zip(id_lists).zip(limits) {
-            pages.push(subtree_page(graph, query.root, ids, limit));
+        for ((query, items), limit) in queries.iter().zip(selections).zip(limits) {
+            pages.push(subtree_page(graph, query, items, limit));
         }
         result["subtrees"] = json!(pages);
     }
     Ok(result)
 }
 
-fn subtree_ids(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<Id>> {
+struct SubtreeItem {
+    id: Id,
+    parent: Option<Id>,
+}
+
+fn subtree_items(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<SubtreeItem>> {
     if query.max_depth.is_some_and(|depth| depth > MAX_DEPTH) {
         return Err(failure(
             "invalid_subtree_depth",
@@ -412,24 +451,28 @@ fn subtree_ids(graph: &Graph, query: &Subtree, budget: usize) -> Outcome<Vec<Id>
             format!("max_depth must be between 0 and {MAX_DEPTH}"),
         ));
     }
-    let mut pending = vec![(query.root, 0)];
+    let mut pending = vec![(query.root, None, 0)];
     let mut contained = Vec::new();
-    while let Some((id, depth)) = pending.pop() {
-        if query.after.is_none_or(|after| id > after) {
-            contained.push(id);
+    while let Some((id, parent, depth)) = pending.pop() {
+        let node = &graph.nodes[&id];
+        if query.after.is_none_or(|after| id > after)
+            && query
+                .matching
+                .as_ref()
+                .is_none_or(|matching| matching.includes(node))
+        {
+            contained.push(SubtreeItem { id, parent });
         }
         if query.max_depth.is_none_or(|limit| depth < limit) {
-            graph.nodes[&id].children(|child, _| pending.push((child, depth + 1)));
+            node.children(|child, _| pending.push((child, Some(id), depth + 1)));
         }
     }
-    contained.sort_unstable();
-    if contained.len() > budget + 1 {
-        return Ok(contained[..=budget].to_vec());
-    }
+    contained.sort_unstable_by_key(|item| item.id);
+    contained.truncate(budget + 1);
     Ok(contained)
 }
 
-fn distribute_subtree_budget(id_lists: &[Vec<Id>], mut budget: usize) -> Vec<usize> {
+fn distribute_subtree_budget(id_lists: &[Vec<SubtreeItem>], mut budget: usize) -> Vec<usize> {
     let mut indices: Vec<_> = (0..id_lists.len()).collect();
     indices.sort_unstable_by_key(|&index| (id_lists[index].len(), index));
     let mut limits = vec![0; id_lists.len()];
@@ -442,14 +485,25 @@ fn distribute_subtree_budget(id_lists: &[Vec<Id>], mut budget: usize) -> Vec<usi
     limits
 }
 
-fn subtree_page(graph: &Graph, root: Id, contained: Vec<Id>, page_size: usize) -> Value {
-    let next = (contained.len() > page_size).then(|| contained[page_size - 1]);
+fn subtree_page(
+    graph: &Graph,
+    query: &Subtree,
+    contained: Vec<SubtreeItem>,
+    page_size: usize,
+) -> Value {
+    let next = (contained.len() > page_size).then(|| contained[page_size - 1].id);
     let nodes: Vec<_> = contained
         .into_iter()
         .take(page_size)
-        .map(|id| json!({"id":id,"node":graph.nodes[&id]}))
+        .map(|SubtreeItem { id, parent }| {
+            let mut row = json!({"id":id,"node":graph.nodes[&id]});
+            if query.matching.is_some() {
+                row["parent"] = json!(parent.map(|id| json!({"id":id,"node":graph.nodes[&id]})));
+            }
+            row
+        })
         .collect();
-    json!({"root":root,"nodes":nodes,"next_after":next})
+    json!({"root":query.root,"nodes":nodes,"next_after":next})
 }
 
 fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {

@@ -737,6 +737,52 @@ fn mcp_queries_use_stable_bounded_pages() {
         json!({"subtrees":[{"root":1,"max_depth":129}]}),
     );
     assert!(failed && diagnostic(&excessive, "invalid_subtree_depth"));
+    let (failed, matching) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"matching":{"name":"local_32"}},
+            {"root":1,"matching":{"literal":0},"after":3},
+            {"root":1,"matching":{"literal":false}},
+            {"root":1,"matching":{"name":"callee"},"max_depth":0},
+            {"root":1,"matching":{"literal":0},"max_depth":1}]}),
+    );
+    assert!(!failed, "{matching}");
+    let pages = matching["subtrees"].as_array().unwrap();
+    let local = &pages[0]["nodes"][0];
+    assert_eq!(local["id"], 131);
+    assert_eq!(local["parent"]["id"], 2);
+    assert_eq!(local["parent"]["node"]["kind"], "block");
+    let literal = &pages[1]["nodes"][0];
+    assert_eq!(literal["id"], 68);
+    assert_eq!(literal["parent"]["id"], 67);
+    assert_eq!(pages[2]["nodes"], json!([]));
+    assert_eq!(pages[3]["nodes"][0]["id"], 1);
+    assert!(pages[3]["nodes"][0].get("parent").unwrap().is_null());
+    assert_eq!(pages[4]["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(pages[4]["nodes"][0]["id"], 3);
+    assert_eq!(pages[4]["nodes"][0]["parent"]["id"], 1);
+    let filter = json!({"subtree":1,"matching":{"literal":0},"subtree_limit":1});
+    let (failed, match_page) = tool(&mut session, "nodes", filter.clone());
+    assert!(!failed, "{match_page}");
+    assert_eq!(match_page["subtree"]["next_after"], 3);
+    let mut filter = filter;
+    filter["after"] = match_page["subtree"]["next_after"].clone();
+    let (failed, next) = tool(&mut session, "nodes", filter);
+    assert!(!failed, "{next}");
+    assert_eq!(next["subtree"]["nodes"], pages[1]["nodes"]);
+    assert!(next["subtree"]["next_after"].is_null());
+    for request in [
+        json!({"ids":[1],"matching":{"name":"callee"}}),
+        json!({"subtree":1,"matching":{}}),
+        json!({"subtree":1,"matching":{"name":"callee","literal":0}}),
+        json!({"subtree":1,"matching":{"literal":2147483648_i64}}),
+    ] {
+        let (failed, report) = tool(&mut session, "nodes", request);
+        assert!(
+            failed && diagnostic(&report, "invalid_arguments"),
+            "{report}"
+        );
+    }
     let (failed, batch) = tool(
         &mut session,
         "nodes",
