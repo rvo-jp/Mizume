@@ -4,6 +4,7 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native,
+    refactor::LiteralSelection,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -43,12 +44,12 @@ pub(crate) enum Request {
     },
     ExtractParameter {
         function: Id,
-        literal: Id,
+        literal: LiteralSelection,
         name: String,
     },
     IntroduceVariant {
         function: Id,
-        literal: Id,
+        literal: LiteralSelection,
         name: String,
         variant: String,
         caller_modules: Vec<Id>,

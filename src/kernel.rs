@@ -3,6 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     diagnostic::Diagnostic,
     model::{Graph, Id, Node},
+    refactor::LiteralSelection,
     store::{Store, load_snapshot},
 };
 use serde::Serialize;
@@ -151,7 +152,7 @@ impl Kernel {
     pub fn extract_parameter(
         &mut self,
         function: Id,
-        literal: Id,
+        literal: LiteralSelection,
         name: String,
     ) -> Outcome<(Id, usize)> {
         crate::refactor::extract_parameter(self.draft_mut()?, function, literal, name)
@@ -160,7 +161,7 @@ impl Kernel {
     pub fn introduce_variant(
         &mut self,
         function: Id,
-        literal: Id,
+        literal: LiteralSelection,
         name: String,
         variant: String,
         caller_modules: Vec<Id>,

@@ -1,37 +1,13 @@
 use crate::{
     diagnostic::{Diagnostic, PolicyEvidence},
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node, Type},
+    model::{Graph, Id, Literal, Node},
 };
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_EXCEPTIONS: usize = 32;
 const MAX_EXAMPLES: usize = 8;
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(untagged)]
-enum Literal {
-    Integer(i32),
-    Boolean(bool),
-}
-
-impl Literal {
-    fn ty(self) -> Type {
-        match self {
-            Self::Integer(_) => Type::I32,
-            Self::Boolean(_) => Type::Bool,
-        }
-    }
-
-    fn matches(self, node: &Node) -> Option<bool> {
-        match (self, node) {
-            (Self::Integer(want), Node::I32 { value }) => Some(want == *value),
-            (Self::Boolean(want), Node::Bool { value }) => Some(want == *value),
-            _ => None,
-        }
-    }
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

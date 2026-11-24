@@ -26,6 +26,30 @@ pub enum Type {
     Path,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Literal {
+    Integer(i32),
+    Boolean(bool),
+}
+
+impl Literal {
+    pub fn ty(self) -> Type {
+        match self {
+            Self::Integer(_) => Type::I32,
+            Self::Boolean(_) => Type::Bool,
+        }
+    }
+
+    pub fn matches(self, node: &Node) -> Option<bool> {
+        match (self, node) {
+            (Self::Integer(want), Node::I32 { value }) => Some(want == *value),
+            (Self::Boolean(want), Node::Bool { value }) => Some(want == *value),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub enum Input {

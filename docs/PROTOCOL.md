@@ -40,6 +40,8 @@
 
 `{"op":"extract_parameter","function":3,"literal":1,"name":"weight"}` は、指定関数に含まれる `i32` または `bool` の定数 1 個を引数にする。Kernel は型をその定数から取り、引数を末尾に追加し、元の定数 ID を新しい引数の読み取りに置き換える。同じ関数 ID を指すすべての呼び出し（再帰を含む）に従来値を追加する。各呼び出しの既存引数と評価順、他の同値の定数、関数・呼び出し・要求の ID は維持する。新しい呼び出しでは別の値を選べる。
 
+両方の引数化操作で、`literal` にはノード ID または `{"value":3}`、`{"value":true}` のような型付きの値を指定できる。値を指定すると Kernel が対象関数内の包含ノードを照合する。整数 1 と真偽値 true は区別する。呼び出し先や別の関数にある同値の定数は範囲外になる。候補が 1 個ならその ID を指定した場合と同じ編集になる。0 個では `literal_not_found`、複数では `ambiguous_literal` と最初に見つけた 2 個の `literal_candidate` 診断を返し、作業版を保持する。各候補の `node` が定数 ID。`nodes` の `subtree` と `matching.literal` で全候補をページ順に取得できる。
+
 操作には構造・型検査を通る作業版が必要。実行入口とモジュールの公開関数は `external_signature` で返す。その移行には外部契約についての判断が必要になる。関数外の定数は `literal_outside_function`、定数以外の式は `expected_literal` で返す。操作の前提が満たされなければ作業版は変化しない。
 
 JSON Lines では `begin` の後に使用し、`parameter` と `updated_calls` を返す。MCP の `apply` と `deliver` の編集配列でも利用でき、応答の `refactorings` にこの 2 フィールドと編集位置 `edit` が入る。MCP の `apply` に `verify:true` を指定すると、確定前に保存済みの実行条件を検証する。新規 ID は引数と更新した各呼び出しで消費する。現実装はグラフ全体を検査・走査する。応答件数は呼び出し数によらず抽出操作あたり 1 件。

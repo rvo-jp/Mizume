@@ -2344,8 +2344,16 @@ fn signature_extraction_preserves_drafts_on_refusal_and_updates_recursive_calls(
         "literal_outside_function"
     ));
     assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    let mut by_value = extract.clone();
+    by_value["literal"] = json!({"value": 1});
+    assert!(diagnostic(
+        &session.ask(by_value.clone()),
+        "literal_not_found"
+    ));
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    by_value["literal"] = json!({"value": true});
     assert_eq!(
-        session.ok(extract.clone()),
+        session.ok(by_value),
         json!({"parameter":10,"updated_calls":1})
     );
     assert_eq!(
@@ -2536,6 +2544,28 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
         assert!(diagnostic(&seed.ask(invalid), code));
         assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), draft);
     }
+    let mut by_value = edit.clone();
+    by_value["literal"] = json!({"value":3});
+    seed.ok(json!({"op":"replace","id":read,"node":{"kind":"i32","value":3}}));
+    let ambiguous = seed.ok(json!({"op":"inspect","view":"draft"}));
+    let refused = seed.ask(by_value.clone());
+    assert!(diagnostic(&refused, "ambiguous_literal"));
+    let mut candidates: Vec<_> = refused["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "literal_candidate")
+        .map(|d| d["node"].as_u64().unwrap())
+        .collect();
+    candidates.sort_unstable();
+    assert_eq!(
+        candidates,
+        [read.as_u64().unwrap(), literal.as_u64().unwrap()]
+    );
+    assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), ambiguous);
+    seed.ok(json!({"op":"replace","id":read,"node":draft["nodes"][read.to_string()]}));
+    seed.ok(edit.clone());
+    let reference = seed.ok(json!({"op":"inspect","view":"draft"}));
     seed.ok(json!({"op":"rollback"}));
     seed.close();
 
@@ -2551,7 +2581,7 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
 
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-06-18");
-    let (failed, response) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[edit]}));
+    let (failed, response) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[by_value]}));
     assert!(!failed, "{response}");
     let migrated = &response["refactorings"][0];
     assert_eq!(migrated["updated_calls"], 1);
@@ -2559,6 +2589,8 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
     mcp.close();
     let mut after = Session::open(&path);
     let saved = after.ok(json!({"op":"inspect"}));
+    assert_eq!(saved["nodes"], reference["nodes"]);
+    assert_eq!(saved["next_id"], reference["next_id"]);
     let nodes = &saved["nodes"];
     let node = |id: &Value| &nodes[id.to_string()];
     let wrapper = node(&fee);

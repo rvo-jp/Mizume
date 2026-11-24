@@ -1,9 +1,77 @@
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Node, Type},
+    model::{Graph, Id, Literal, Node, Type},
 };
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum LiteralSelection {
+    Id(Id),
+    Value { value: Literal },
+}
+
+impl LiteralSelection {
+    // The caller has structurally validated the draft. Follow only containment edges.
+    fn resolve(self, graph: &Graph, function: Id) -> Outcome<Id> {
+        if let Self::Id(id) = self
+            && !matches!(
+                graph.nodes.get(&id),
+                Some(Node::I32 { .. } | Node::Bool { .. })
+            )
+        {
+            return Err(failure(
+                "expected_literal",
+                id,
+                "select an i32 or bool literal",
+            ));
+        }
+        let mut pending = vec![function];
+        let mut found = None;
+        while let Some(id) = pending.pop() {
+            let node = &graph.nodes[&id];
+            match self {
+                Self::Id(selected) if selected == id => return Ok(id),
+                Self::Value { value } if value.matches(node) == Some(true) => {
+                    if let Some(first) = found {
+                        let mut diagnostics = failure(
+                            "ambiguous_literal",
+                            function,
+                            "multiple matching literals; inspect the candidates or query nodes by literal and select an ID",
+                        );
+                        for candidate in [first, id] {
+                            diagnostics.extend(failure(
+                                "literal_candidate",
+                                candidate,
+                                "matching literal in this function",
+                            ));
+                        }
+                        return Err(diagnostics);
+                    }
+                    found = Some(id);
+                }
+                _ => {}
+            }
+            node.children(|child, _| pending.push(child));
+        }
+        match self {
+            Self::Id(id) => Err(failure(
+                "literal_outside_function",
+                id,
+                "select a literal inside the specified function",
+            )),
+            Self::Value { .. } => found.ok_or_else(|| {
+                failure(
+                    "literal_not_found",
+                    function,
+                    "no matching literal in this function",
+                )
+            }),
+        }
+    }
+}
 
 fn validate(graph: &Graph) -> Outcome<()> {
     let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
@@ -18,7 +86,7 @@ fn validate(graph: &Graph) -> Outcome<()> {
 pub fn extract_parameter(
     graph: &mut Graph,
     function: Id,
-    literal: Id,
+    literal: LiteralSelection,
     name: String,
 ) -> Outcome<(Id, usize)> {
     validate(graph)?;
@@ -37,7 +105,8 @@ pub fn extract_parameter(
             "choose how to migrate the entry or exported API before changing its signature",
         ));
     }
-    lift(graph, function, literal, name)
+    let id = literal.resolve(graph, function)?;
+    lift(graph, function, id, name)
 }
 
 fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(Id, usize)> {
@@ -54,20 +123,6 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
     };
     if name.trim().is_empty() {
         return Err(failure("empty_name", function, "provide a parameter name"));
-    }
-    let mut subtree = vec![function];
-    loop {
-        match subtree.pop() {
-            Some(id) if id == literal => break,
-            Some(id) => graph.nodes[&id].children(|child, _| subtree.push(child)),
-            None => {
-                return Err(failure(
-                    "literal_outside_function",
-                    literal,
-                    "select a literal inside the specified function",
-                ));
-            }
-        }
     }
     let calls: Vec<_> = graph
         .nodes
@@ -106,7 +161,7 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
 pub fn introduce_variant(
     graph: &mut Graph,
     function: Id,
-    literal: Id,
+    literal: LiteralSelection,
     name: String,
     variant: String,
     caller_modules: Vec<Id>,
@@ -170,6 +225,7 @@ pub fn introduce_variant(
             ));
         }
     }
+    let literal = literal.resolve(graph, function)?;
     let sites = graph.call_sites(function);
     // Work privately, including ID allocation, so refusal also preserves a partially edited session draft.
     let mut candidate = graph.clone();
