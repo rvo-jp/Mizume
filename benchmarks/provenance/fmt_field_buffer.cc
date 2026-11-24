@@ -71,15 +71,17 @@ int main(int argc, char** argv) {
   };
   fmt::memory_buffer out;
   const std::string action = argv[2];
-  if (action == "default" || action == "right" || action == "preserve") {
+  if (action == "default" || action == "right" || action == "preserve" || action == "freeze") {
     for (const auto& loc : locales) {
       for (int width : {0, 4, 19, 64, 512}) {
         for (int precision : {0, 3, 8, 64}) {
           for (auto x : values) {
             out.clear();
             out.push_back('|');
-            auto selected = action == "preserve" && !std::isfinite(x) ? Method::direct : method;
-            append(out, selected, loc, field_spec(width, precision, action == "right"),
+            auto padded = field_spec(width, precision, action == "right");
+            bool delegate = (action == "preserve" || action == "freeze") && !std::isfinite(x);
+            if (action == "freeze" && !std::isfinite(x)) padded.insert(2, "<");
+            append(out, delegate ? Method::direct : method, loc, padded,
                    field_spec(0, precision), width, x);
             std::fwrite(out.data(), 1, out.size(), stdout);
             std::putchar('\n');

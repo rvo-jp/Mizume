@@ -1,0 +1,1803 @@
+{
+  "bat": {
+    "cases": [
+      {
+        "added_signatures": 76,
+        "ambiguous_current_lines": 0,
+        "base": "59d4cfb75c1a17a26b2b38956ee08d8c53f04e04",
+        "free_matching_inspections": 1676267,
+        "id": "sharkdp__bat-1892",
+        "inspection_calls": 43,
+        "merge": "d6ed5e67469dde0e7b9523c7754761b9203ca370",
+        "prior": [
+          562
+        ],
+        "shared_control": 1676267,
+        "unique_current_lines": 0,
+        "upstream_hunks": [
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              12,
+              15,
+              16,
+              17
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              27
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for_path"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              198,
+              199
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for_path"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              206,
+              207
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for_file_name"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              280,
+              281,
+              283,
+              284,
+              285,
+              286
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for_file_extension"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              292,
+              293,
+              296,
+              297,
+              298,
+              299
+            ],
+            "path": "src/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "try_with_stripped_suffix"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38,
+              39,
+              40,
+              41,
+              42
+            ],
+            "path": "src/assets/ignored_suffixes.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "config"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              109,
+              110
+            ],
+            "path": "src/bin/bat/app.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "build_app"
+            ],
+            "git_within_five": {},
+            "inherited_function": [
+              562
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              511,
+              512
+            ],
+            "path": "src/bin/bat/clap_app.rs",
+            "prior_file": true,
+            "same_function_name": [
+              562
+            ]
+          },
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              3,
+              4,
+              6,
+              7
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              28,
+              29
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              174,
+              175
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {}
+      },
+      {
+        "added_signatures": 1,
+        "ambiguous_current_lines": 23,
+        "base": "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+        "free_matching_inspections": 278234,
+        "id": "sharkdp__bat-2201",
+        "inspection_calls": 17,
+        "merge": "9c7ca33929864b7042665095cf6eb2be02cac6d0",
+        "prior": [
+          562,
+          1892
+        ],
+        "shared_control": 376904,
+        "unique_current_lines": 53,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "build_app"
+            ],
+            "git_within_five": {},
+            "inherited_function": [
+              562,
+              1892
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              295,
+              296
+            ],
+            "path": "src/bin/bat/clap_app.rs",
+            "prior_file": true,
+            "same_function_name": [
+              562,
+              1892
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "5": [
+            1892
+          ],
+          "6": [
+            1892
+          ],
+          "16": [
+            1892
+          ]
+        }
+      },
+      {
+        "added_signatures": 6,
+        "ambiguous_current_lines": 24,
+        "base": "c14ce4f7caa36fe524975c51f7aae3d5a852d1f9",
+        "free_matching_inspections": 85980,
+        "id": "sharkdp__bat-2260",
+        "inspection_calls": 15,
+        "merge": "9a924b445b1665212d7f7cd9e5b408d78511b123",
+        "prior": [
+          562,
+          1892,
+          2201
+        ],
+        "shared_control": 194774,
+        "unique_current_lines": 53,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "get_syntax_for"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              193,
+              194
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": true,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_syntax_for"
+            ],
+            "git_within_five": {
+              "1892": 1
+            },
+            "inherited_function": [],
+            "nearest_within_five": {
+              "1892": 2
+            },
+            "old_lines": [
+              205,
+              206
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": true,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "4": [
+            1892
+          ],
+          "5": [
+            1892
+          ],
+          "7": [
+            1892
+          ],
+          "9": [
+            1892
+          ],
+          "10": [
+            1892
+          ],
+          "11": [
+            1892
+          ],
+          "13": [
+            1892
+          ]
+        }
+      },
+      {
+        "added_signatures": 46,
+        "ambiguous_current_lines": 20,
+        "base": "7c847d84b0c3c97df6badfbb39d153ad93aec74e",
+        "free_matching_inspections": 314847,
+        "id": "sharkdp__bat-2393",
+        "inspection_calls": 14,
+        "merge": "416845dcd0e2912854122ef00135e2f8b4dea5db",
+        "prior": [
+          562,
+          1892,
+          2201,
+          2260
+        ],
+        "shared_control": 370152,
+        "unique_current_lines": 57,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "assets_from_cache_or_binary",
+              "cache_dir",
+              "clear_assets",
+              "config_dir"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1,
+              3,
+              4,
+              7,
+              8,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              27,
+              28,
+              29
+            ],
+            "path": "src/bin/bat/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "clear_asset"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              53,
+              54,
+              55
+            ],
+            "path": "src/bin/bat/assets.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              28,
+              29
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "build_assets",
+              "run_cache_subcommand"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              44,
+              45,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53,
+              58,
+              59,
+              63,
+              64,
+              66,
+              67,
+              70,
+              71
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "get_languages"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              89,
+              90,
+              92,
+              93
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "list_themes"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              184,
+              185,
+              186
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "list_themes"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              214,
+              215
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "invoke_bugreport",
+              "run_controller"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              225,
+              226,
+              227,
+              232,
+              233,
+              239,
+              240
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "invoke_bugreport"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              271,
+              272,
+              273,
+              274,
+              275
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "run"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              292,
+              293,
+              296,
+              297
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "run"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              308,
+              309,
+              314,
+              315
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "run"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              322,
+              323,
+              329,
+              330,
+              331,
+              332
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "run"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              340,
+              341,
+              343,
+              344,
+              349,
+              350
+            ],
+            "path": "src/bin/bat/main.rs",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "10": [
+            1892
+          ]
+        }
+      },
+      {
+        "added_signatures": 1,
+        "ambiguous_current_lines": 26,
+        "base": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c",
+        "free_matching_inspections": 47750,
+        "id": "sharkdp__bat-2650",
+        "inspection_calls": 13,
+        "merge": "5a240f36b9251fd6513316333acb969a4d347b9d",
+        "prior": [
+          562,
+          1892,
+          2201,
+          2260,
+          2393
+        ],
+        "shared_control": 108871,
+        "unique_current_lines": 96,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "insert"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              214,
+              215
+            ],
+            "path": "src/syntax_mapping.rs",
+            "prior_file": true,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "4": [
+            1892
+          ],
+          "5": [
+            1892
+          ],
+          "6": [
+            1892,
+            2260
+          ],
+          "11": [
+            1892
+          ],
+          "12": [
+            1892
+          ]
+        }
+      },
+      {
+        "added_signatures": 29,
+        "ambiguous_current_lines": 26,
+        "base": "db66e4459bc4e66c03629d7cbc235f59245280c0",
+        "free_matching_inspections": 629472,
+        "id": "sharkdp__bat-2835",
+        "inspection_calls": 20,
+        "merge": "2086cd2668df6064cc2d1f3e5026532ac96cb398",
+        "prior": [
+          562,
+          1892,
+          2201,
+          2260,
+          2393,
+          2650
+        ],
+        "shared_control": 707434,
+        "unique_current_lines": 97,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "print_header_component_indent"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              289,
+              290
+            ],
+            "path": "src/printer.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "preprocess"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              304,
+              305
+            ],
+            "path": "src/printer.rs",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "print_header"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              380,
+              381,
+              382,
+              383,
+              384,
+              385,
+              386,
+              387,
+              388,
+              389,
+              390,
+              391,
+              392,
+              393,
+              394,
+              395,
+              400,
+              401,
+              403,
+              404,
+              405
+            ],
+            "path": "src/printer.rs",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "11": [
+            2393
+          ]
+        }
+      },
+      {
+        "added_signatures": 12,
+        "ambiguous_current_lines": 27,
+        "base": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+        "free_matching_inspections": 3182315,
+        "id": "sharkdp__bat-3108",
+        "inspection_calls": 42,
+        "merge": "ce7a3d9f7dcbaa6f663e6a1701125b3f974309d0",
+        "prior": [
+          562,
+          1892,
+          2201,
+          2260,
+          2393,
+          2650,
+          2835
+        ],
+        "shared_control": 3391872,
+        "unique_current_lines": 121,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "config"
+            ],
+            "git_within_five": {},
+            "inherited_function": [
+              1892
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              100,
+              101,
+              102,
+              103,
+              106
+            ],
+            "path": "src/bin/bat/app.rs",
+            "prior_file": true,
+            "same_function_name": [
+              1892
+            ]
+          },
+          {
+            "functions": [
+              "build_app"
+            ],
+            "git_within_five": {},
+            "inherited_function": [
+              1892,
+              2201
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              100
+            ],
+            "path": "src/bin/bat/clap_app.rs",
+            "prior_file": true,
+            "same_function_name": [
+              562,
+              1892,
+              2201
+            ]
+          },
+          {
+            "functions": [
+              "build_app"
+            ],
+            "git_within_five": {
+              "2201": 1
+            },
+            "inherited_function": [
+              1892,
+              2201
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              325
+            ],
+            "path": "src/bin/bat/clap_app.rs",
+            "prior_file": true,
+            "same_function_name": [
+              562,
+              1892,
+              2201
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "4": [
+            1892
+          ],
+          "7": [
+            1892
+          ]
+        }
+      },
+      {
+        "added_signatures": 0,
+        "ambiguous_current_lines": 0,
+        "base": "2b9d25df052e50c60531b1000703b79bf9b6065a",
+        "free_matching_inspections": 990621,
+        "id": "sharkdp__bat-562",
+        "inspection_calls": 15,
+        "merge": "72152296c79dc1e758bcd8c3111c0c3e475c4bbe",
+        "prior": [],
+        "shared_control": 990621,
+        "unique_current_lines": 0,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "build_app"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              21
+            ],
+            "path": "src/clap_app.rs",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {}
+      }
+    ],
+    "control_median": 542169.0,
+    "control_total": 7816895,
+    "free_inspection_median": 472159.5,
+    "free_task_screens": {
+      "file": {
+        "eligible": [
+          "sharkdp__bat-1892",
+          "sharkdp__bat-2201",
+          "sharkdp__bat-2260",
+          "sharkdp__bat-2650",
+          "sharkdp__bat-3108"
+        ],
+        "median_with_free_tasks": 0.0,
+        "total_with_free_tasks": 2068207
+      },
+      "five_lines": {
+        "eligible": [
+          "sharkdp__bat-2260"
+        ],
+        "median_with_free_tasks": 542169.0,
+        "total_with_free_tasks": 7622121
+      },
+      "function": {
+        "eligible": [
+          "sharkdp__bat-1892",
+          "sharkdp__bat-2201",
+          "sharkdp__bat-3108"
+        ],
+        "median_with_free_tasks": 151822.5,
+        "total_with_free_tasks": 2371852
+      },
+      "function_or_name": {
+        "eligible": [
+          "sharkdp__bat-1892",
+          "sharkdp__bat-2201",
+          "sharkdp__bat-3108"
+        ],
+        "median_with_free_tasks": 151822.5,
+        "total_with_free_tasks": 2371852
+      },
+      "git_five_lines": {
+        "eligible": [
+          "sharkdp__bat-2260",
+          "sharkdp__bat-3108"
+        ],
+        "median_with_free_tasks": 373528.0,
+        "total_with_free_tasks": 4230249
+      },
+      "git_line": {
+        "eligible": [],
+        "median_with_free_tasks": 542169.0,
+        "total_with_free_tasks": 7816895
+      },
+      "line": {
+        "eligible": [],
+        "median_with_free_tasks": 542169.0,
+        "total_with_free_tasks": 7816895
+      }
+    },
+    "pairs": [
+      {
+        "budget_left": -190555,
+        "budget_left_after_common_search": -626845,
+        "first": "sharkdp__bat-562",
+        "first_input": 990621,
+        "first_public_pass": true,
+        "later": "sharkdp__bat-1892",
+        "later_after_common_search": 221966,
+        "later_input": 1676267,
+        "later_public_pass": false
+      },
+      {
+        "budget_left": -580364,
+        "budget_left_after_common_search": -688531,
+        "first": "sharkdp__bat-562",
+        "first_input": 990621,
+        "first_public_pass": true,
+        "later": "sharkdp__bat-2201",
+        "later_after_common_search": 16348,
+        "later_input": 376904,
+        "later_public_pass": false
+      },
+      {
+        "budget_left": -1060316,
+        "budget_left_after_common_search": -1168483,
+        "first": "sharkdp__bat-1892",
+        "first_input": 1676267,
+        "first_public_pass": false,
+        "later": "sharkdp__bat-2201",
+        "later_after_common_search": 16348,
+        "later_input": 376904,
+        "later_public_pass": false
+      },
+      {
+        "budget_left": -1114955,
+        "budget_left_after_common_search": -1165720,
+        "first": "sharkdp__bat-1892",
+        "first_input": 1676267,
+        "first_public_pass": false,
+        "later": "sharkdp__bat-2260",
+        "later_after_common_search": 25559,
+        "later_input": 194774,
+        "later_public_pass": true
+      },
+      {
+        "budget_left": -155826,
+        "budget_left_after_common_search": -1062047,
+        "first": "sharkdp__bat-1892",
+        "first_input": 1676267,
+        "first_public_pass": false,
+        "later": "sharkdp__bat-3108",
+        "later_after_common_search": 371134,
+        "later_input": 3391872,
+        "later_public_pass": false
+      },
+      {
+        "budget_left": 753728,
+        "budget_left_after_common_search": -152493,
+        "first": "sharkdp__bat-2201",
+        "first_input": 376904,
+        "first_public_pass": false,
+        "later": "sharkdp__bat-3108",
+        "later_after_common_search": 371134,
+        "later_input": 3391872,
+        "later_public_pass": false
+      }
+    ]
+  },
+  "fmt": {
+    "cases": [
+      {
+        "added_signatures": 4,
+        "ambiguous_current_lines": 0,
+        "base": "981b517ccf2d91bf3bf52c518ac43710b57b5e17",
+        "free_matching_inspections": 117657,
+        "id": "fmtlib__fmt-1683",
+        "inspection_calls": 15,
+        "merge": "96c18b26c28bbdb8305b79be4eacfb28ee4aa872",
+        "prior": [],
+        "shared_control": 117657,
+        "unique_current_lines": 0,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "operator()"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              260,
+              261
+            ],
+            "path": "include/fmt/printf.h",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {}
+      },
+      {
+        "added_signatures": 6,
+        "ambiguous_current_lines": 0,
+        "base": "7612f18dc8e0112e64e0845a1ebe9da6cfb8a123",
+        "free_matching_inspections": 528496,
+        "id": "fmtlib__fmt-2310",
+        "inspection_calls": 34,
+        "merge": "a70a4ae0530d5dd8448ade38c27ddac448a32bdc",
+        "prior": [
+          1683
+        ],
+        "shared_control": 528496,
+        "unique_current_lines": 4,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "on_zero"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1950,
+              1951
+            ],
+            "path": "include/fmt/core.h",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "write_nonfinite"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1591,
+              1592,
+              1597,
+              1598
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {}
+      },
+      {
+        "added_signatures": 6,
+        "ambiguous_current_lines": 0,
+        "base": "ece4b4b33a96db77beccca3957505e689cbc4279",
+        "free_matching_inspections": 250997,
+        "id": "fmtlib__fmt-2317",
+        "inspection_calls": 30,
+        "merge": "98b9ff47a12298cb0b2874f811904678c1651dc2",
+        "prior": [
+          1683,
+          2310
+        ],
+        "shared_control": 333829,
+        "unique_current_lines": 10,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "write_bytes"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1311,
+              1312,
+              1314,
+              1315,
+              1316,
+              1317,
+              1318,
+              1319
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "write"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              1804,
+              1805
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "12": [
+            2310
+          ],
+          "14": [
+            2310
+          ]
+        }
+      },
+      {
+        "added_signatures": 26,
+        "ambiguous_current_lines": 0,
+        "base": "4b8bda25c05d9f959ffed9a0580f0ded623177e5",
+        "free_matching_inspections": 1102296,
+        "id": "fmtlib__fmt-2457",
+        "inspection_calls": 32,
+        "merge": "a44c8f651bd97192f480346b1d084b0c22f7391a",
+        "prior": [
+          1683,
+          2310,
+          2317
+        ],
+        "shared_control": 1141114,
+        "unique_current_lines": 15,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "format",
+              "format_args",
+              "parse"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              632,
+              633,
+              636,
+              637,
+              638,
+              639,
+              642,
+              643,
+              644,
+              645,
+              646,
+              647,
+              648,
+              651,
+              652,
+              653,
+              654,
+              658,
+              659,
+              660,
+              661,
+              662,
+              663,
+              664,
+              665,
+              667,
+              668
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": false,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "15": [
+            2310
+          ]
+        }
+      },
+      {
+        "added_signatures": 2,
+        "ambiguous_current_lines": 5,
+        "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+        "free_matching_inspections": 1719921,
+        "id": "fmtlib__fmt-3158",
+        "inspection_calls": 34,
+        "merge": "66d71a1b351a29189aede96f5e12db826492413d",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457
+        ],
+        "shared_control": 1806701,
+        "unique_current_lines": 32,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "parse"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              478,
+              479
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": true,
+            "same_function_name": [
+              2457
+            ]
+          },
+          {
+            "functions": [
+              "parse"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              488,
+              489
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": true,
+            "same_function_name": [
+              2457
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "6": [
+            2457
+          ]
+        }
+      },
+      {
+        "added_signatures": 3,
+        "ambiguous_current_lines": 6,
+        "base": "840ec8569ddb304345f082bb82d733742f431504",
+        "free_matching_inspections": 19029,
+        "id": "fmtlib__fmt-3248",
+        "inspection_calls": 7,
+        "merge": "a585571e90e7f5645bcf6548cef42078db940f49",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158
+        ],
+        "shared_control": 34652,
+        "unique_current_lines": 33,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "on_zero"
+            ],
+            "git_within_five": {
+              "2310": 0
+            },
+            "inherited_function": [
+              2310
+            ],
+            "nearest_within_five": {
+              "2310": 0
+            },
+            "old_lines": [
+              2240,
+              2241
+            ],
+            "path": "include/fmt/core.h",
+            "prior_file": true,
+            "same_function_name": [
+              2310
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "2": [
+            1683
+          ],
+          "4": [
+            2310
+          ],
+          "7": [
+            2310
+          ]
+        }
+      },
+      {
+        "added_signatures": 1,
+        "ambiguous_current_lines": 6,
+        "base": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+        "free_matching_inspections": 3348079,
+        "id": "fmtlib__fmt-3272",
+        "inspection_calls": 36,
+        "merge": "39971eb336d60c6dd66f7e10343977359fd4b14d",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158,
+          3248
+        ],
+        "shared_control": 4061384,
+        "unique_current_lines": 31,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "do_write_float"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              2640,
+              2641
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "8": [
+            2310
+          ],
+          "10": [
+            2310
+          ],
+          "16": [
+            2317
+          ],
+          "33": [
+            2317
+          ],
+          "34": [
+            2317
+          ]
+        }
+      },
+      {
+        "added_signatures": 9,
+        "ambiguous_current_lines": 8,
+        "base": "5cfd28d476c6859617878f951931b8ce7d36b9df",
+        "free_matching_inspections": 611034,
+        "id": "fmtlib__fmt-3729",
+        "inspection_calls": 26,
+        "merge": "b87ea22e29913b5a71c02b772f303b9bf441c14b",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158,
+          3248,
+          3272
+        ],
+        "shared_control": 611034,
+        "unique_current_lines": 30,
+        "upstream_hunks": [
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              116,
+              117
+            ],
+            "path": "include/fmt/std.h",
+            "prior_file": false,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "format",
+              "parse"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              132,
+              133,
+              138,
+              139,
+              142,
+              143,
+              146,
+              147
+            ],
+            "path": "include/fmt/std.h",
+            "prior_file": false,
+            "same_function_name": [
+              2457,
+              3158
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {}
+      },
+      {
+        "added_signatures": 39,
+        "ambiguous_current_lines": 8,
+        "base": "5471a2426c432503bdadeab0c03df387bea97463",
+        "free_matching_inspections": 246312,
+        "id": "fmtlib__fmt-3750",
+        "inspection_calls": 22,
+        "merge": "6025bd7c37aeeca982ca2a9151d9002222c5b72e",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158,
+          3248,
+          3272,
+          3729
+        ],
+        "shared_control": 300345,
+        "unique_current_lines": 33,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "write_int"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              2115,
+              2116,
+              2121,
+              2122,
+              2123,
+              2124,
+              2125,
+              2126,
+              2127,
+              2129,
+              2130,
+              2131,
+              2132,
+              2133,
+              2134
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "prefix_append"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              2146,
+              2147,
+              2148,
+              2149,
+              2150
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": []
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "15": [
+            2310
+          ],
+          "18": [
+            2317
+          ]
+        }
+      },
+      {
+        "added_signatures": 34,
+        "ambiguous_current_lines": 17,
+        "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+        "free_matching_inspections": 5281073,
+        "id": "fmtlib__fmt-3863",
+        "inspection_calls": 83,
+        "merge": "0861db500f8d4aeb2bc5ab86561a3fb6da233ba9",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158,
+          3248,
+          3272,
+          3729,
+          3750
+        ],
+        "shared_control": 5785040,
+        "unique_current_lines": 38,
+        "upstream_hunks": [
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              16,
+              17
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": true,
+            "same_function_name": []
+          },
+          {
+            "functions": [],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              390,
+              391
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": true,
+            "same_function_name": []
+          },
+          {
+            "functions": [
+              "format",
+              "parse"
+            ],
+            "git_within_five": {},
+            "inherited_function": [
+              3158
+            ],
+            "nearest_within_five": {},
+            "old_lines": [
+              412,
+              413,
+              414,
+              415,
+              416,
+              417,
+              420,
+              421,
+              422,
+              423,
+              429,
+              430,
+              434,
+              435,
+              437,
+              438
+            ],
+            "path": "include/fmt/ranges.h",
+            "prior_file": true,
+            "same_function_name": [
+              2457,
+              3158,
+              3729
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "6": [
+            2457
+          ],
+          "9": [
+            3729
+          ],
+          "29": [
+            3750
+          ]
+        }
+      },
+      {
+        "added_signatures": 4,
+        "ambiguous_current_lines": 25,
+        "base": "365c3fbd258fb3df69007fc7a22c0472dd31dcbb",
+        "free_matching_inspections": 16970,
+        "id": "fmtlib__fmt-3901",
+        "inspection_calls": 9,
+        "merge": "6c7cc6a06fecb1746c31cd76d147652fdf93124d",
+        "prior": [
+          1683,
+          2310,
+          2317,
+          2457,
+          3158,
+          3248,
+          3272,
+          3729,
+          3750,
+          3863
+        ],
+        "shared_control": 41645,
+        "unique_current_lines": 50,
+        "upstream_hunks": [
+          {
+            "functions": [
+              "format"
+            ],
+            "git_within_five": {},
+            "inherited_function": [],
+            "nearest_within_five": {},
+            "old_lines": [
+              4133,
+              4134,
+              4135,
+              4136
+            ],
+            "path": "include/fmt/format.h",
+            "prior_file": true,
+            "same_function_name": [
+              2457,
+              3729,
+              3863
+            ]
+          }
+        ],
+        "visible_old_lines_by_call": {
+          "6": [
+            3750
+          ],
+          "7": [
+            3750
+          ],
+          "9": [
+            3750
+          ]
+        }
+      }
+    ],
+    "control_median": 528496,
+    "control_total": 14761897,
+    "free_inspection_median": 528496,
+    "free_task_screens": {
+      "file": {
+        "eligible": [
+          "fmtlib__fmt-2317",
+          "fmtlib__fmt-3158",
+          "fmtlib__fmt-3248",
+          "fmtlib__fmt-3272",
+          "fmtlib__fmt-3750",
+          "fmtlib__fmt-3863",
+          "fmtlib__fmt-3901"
+        ],
+        "median_with_free_tasks": 0,
+        "total_with_free_tasks": 2398301
+      },
+      "five_lines": {
+        "eligible": [
+          "fmtlib__fmt-3248"
+        ],
+        "median_with_free_tasks": 528496,
+        "total_with_free_tasks": 14727245
+      },
+      "function": {
+        "eligible": [
+          "fmtlib__fmt-3248",
+          "fmtlib__fmt-3863"
+        ],
+        "median_with_free_tasks": 333829,
+        "total_with_free_tasks": 8942205
+      },
+      "function_or_name": {
+        "eligible": [
+          "fmtlib__fmt-3158",
+          "fmtlib__fmt-3248",
+          "fmtlib__fmt-3729",
+          "fmtlib__fmt-3863",
+          "fmtlib__fmt-3901"
+        ],
+        "median_with_free_tasks": 117657,
+        "total_with_free_tasks": 6482825
+      },
+      "git_five_lines": {
+        "eligible": [
+          "fmtlib__fmt-3248"
+        ],
+        "median_with_free_tasks": 528496,
+        "total_with_free_tasks": 14727245
+      },
+      "git_line": {
+        "eligible": [
+          "fmtlib__fmt-3248"
+        ],
+        "median_with_free_tasks": 528496,
+        "total_with_free_tasks": 14727245
+      },
+      "line": {
+        "eligible": [
+          "fmtlib__fmt-3248"
+        ],
+        "median_with_free_tasks": 528496,
+        "total_with_free_tasks": 14727245
+      }
+    },
+    "pairs": [
+      {
+        "budget_left": -359552,
+        "budget_left_after_common_search": -368090,
+        "first": "fmtlib__fmt-2310",
+        "first_input": 528496,
+        "first_public_pass": false,
+        "later": "fmtlib__fmt-3248",
+        "later_after_common_search": 6192,
+        "later_input": 34652,
+        "later_public_pass": true
+      },
+      {
+        "budget_left": 470821,
+        "budget_left_after_common_search": -1215101,
+        "first": "fmtlib__fmt-3158",
+        "first_input": 1806701,
+        "first_public_pass": false,
+        "later": "fmtlib__fmt-3863",
+        "later_after_common_search": 165299,
+        "later_input": 5785040,
+        "later_public_pass": false
+      }
+    ]
+  }
+}

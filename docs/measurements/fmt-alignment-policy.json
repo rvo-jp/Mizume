@@ -1,0 +1,58 @@
+{
+  "cases": 840,
+  "changed": 96,
+  "changed_value_indices": [
+    12,
+    13
+  ],
+  "states": {
+    "merged": {
+      "commit": "e76a9520a3c339d2cb6a1510db43a05ea9bd8ae6",
+      "explicit_right_vs_default": 0,
+      "methods": {
+        "buffered": {
+          "always_right_matches": 840,
+          "delegate_matches": 840,
+          "frozen_matches": 744
+        },
+        "counted": {
+          "always_right_matches": 840,
+          "delegate_matches": 840,
+          "frozen_matches": 744
+        },
+        "shifted": {
+          "always_right_matches": 840,
+          "delegate_matches": 840,
+          "frozen_matches": 744
+        }
+      },
+      "native_sha256": "5150807eba08196c0b189a971e26479fa068013132e3d629e2a2a6993ef55a4d"
+    },
+    "parent": {
+      "commit": "e27cc20bd93a4e280fb9268d41cd131069a9c73f",
+      "explicit_right_vs_default": 96,
+      "methods": {
+        "buffered": {
+          "always_right_matches": 744,
+          "delegate_matches": 840,
+          "frozen_matches": 840
+        },
+        "counted": {
+          "always_right_matches": 744,
+          "delegate_matches": 840,
+          "frozen_matches": 840
+        },
+        "shifted": {
+          "always_right_matches": 744,
+          "delegate_matches": 840,
+          "frozen_matches": 840
+        }
+      },
+      "native_sha256": "ff9f8caa5c498167c97ec0094e9aa1481510b899a1a61f865ed06c7ebdd9631f"
+    }
+  },
+  "witness": [
+    "|inf ",
+    "| inf"
+  ]
+}
