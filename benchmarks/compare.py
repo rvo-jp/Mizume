@@ -292,6 +292,8 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
+        if type(payload.get("checked_calls")) is int:
+            step["checked_calls"] = payload["checked_calls"]
         if tool == "deliver":
             artifact = payload.get("artifact", {})
             step["artifact_status"] = artifact.get("status")

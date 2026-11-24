@@ -1,4 +1,5 @@
 use crate::{
+    call_policy::CallPolicy,
     check::{CheckMode, analyze},
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
@@ -51,7 +52,9 @@ pub(crate) enum Request {
     Diff {
         base: Option<PathBuf>,
     },
-    Commit {},
+    Commit {
+        call_policy: Option<CallPolicy>,
+    },
     Rollback {},
     Compile {
         output: PathBuf,
@@ -153,7 +156,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             kernel.set_entry(entry)?;
         }
         Request::Diff { base } => return Ok(json!(kernel.diff(base.as_deref())?)),
-        Request::Commit {} => return Ok(json!({ "revision": kernel.commit()? })),
+        Request::Commit { call_policy } => return Ok(json!(kernel.commit(call_policy.as_ref())?)),
         Request::Rollback {} => kernel.rollback()?,
         Request::Compile { output } => {
             let committed = kernel.committed();

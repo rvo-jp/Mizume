@@ -1,4 +1,5 @@
 use crate::{
+    call_policy::CallPolicy,
     check::{CheckMode, analyze},
     diagnostic::Diagnostic,
     model::{Graph, Id, Node, Type},
@@ -258,12 +259,15 @@ impl Kernel {
         }
     }
 
-    pub fn commit(&mut self) -> Outcome<u32> {
+    pub fn commit(&mut self, policy: Option<&CallPolicy>) -> Outcome<Commit> {
         let draft = self.draft()?;
         let diagnostics = analyze(draft, CheckMode::Validate).diagnostics;
         if !diagnostics.is_empty() {
             return Err(diagnostics);
         }
+        let checked_calls = policy
+            .map(|p| p.check(&self.committed, draft))
+            .transpose()?;
         let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
             failure(
                 "revision_exhausted",
@@ -279,8 +283,18 @@ impl Kernel {
             return Err(failure("save_failed", None, error.to_string()));
         }
         self.committed = candidate;
-        Ok(revision)
+        Ok(Commit {
+            revision,
+            checked_calls,
+        })
     }
+}
+
+#[derive(Serialize)]
+pub struct Commit {
+    pub revision: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked_calls: Option<usize>,
 }
 
 fn no_transaction() -> Failure {

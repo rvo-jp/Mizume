@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod call_policy;
 mod check;
 mod diagnostic;
 mod entry;

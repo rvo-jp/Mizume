@@ -15,6 +15,8 @@ pub struct Diagnostic {
     pub acceptance: Option<AcceptanceFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fixture: Option<FixtureName>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_policy: Option<PolicyEvidence>,
 }
 
 impl Diagnostic {
@@ -31,8 +33,22 @@ impl Diagnostic {
             edit: None,
             acceptance: None,
             fixture: None,
+            call_policy: None,
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum PolicyEvidence {
+    Counts {
+        checked_calls: usize,
+        failed_calls: usize,
+    },
+    Site {
+        call: Id,
+        caller: Id,
+    },
 }
 
 #[derive(Debug, Serialize)]

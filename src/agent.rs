@@ -1,4 +1,5 @@
 use crate::{
+    call_policy::{CallPolicy, MAX_EXCEPTIONS},
     check::MAX_DEPTH,
     kernel::{Kernel, Outcome, failure},
     model::{BYTE_LIMIT, Graph, Id, Node},
@@ -33,6 +34,11 @@ pub fn tools() -> Value {
         {"type":"object","properties":{"literal":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}},"required":["literal"],"additionalProperties":false}
     ]});
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
+    let literal = json!({"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX});
+    let policy = json!({"type":"object","required":["function","argument","value"],"additionalProperties":false,
+        "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
+        "exceptions":{"type":"array","maxItems":MAX_EXCEPTIONS,"items":{"type":"object","required":["caller","value"],
+        "additionalProperties":false,"properties":{"caller":id,"value":literal}}}}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter"]},
@@ -67,8 +73,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits}),
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy}),
             &["revision", "edits"],
             false
         ),
@@ -89,7 +95,7 @@ pub fn tools() -> Value {
         tool(
             "deliver",
             "Apply ordered edits, verify executable requirements, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
-            json!({"revision":revision,"edits":edits,"output":output}),
+            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy}),
             &["revision", "edits", "output"],
             false
         )
@@ -243,6 +249,7 @@ impl Match {
 #[serde(deny_unknown_fields)]
 struct Apply {
     revision: u32,
+    call_policy: Option<CallPolicy>,
     #[serde(default)]
     verify: bool,
     edits: Vec<Request>,
@@ -258,6 +265,7 @@ struct Build {
 #[serde(deny_unknown_fields)]
 struct Deliver {
     revision: u32,
+    call_policy: Option<CallPolicy>,
     edits: Vec<Request>,
     output: String,
 }
@@ -290,6 +298,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             apply(
                 Apply {
                     revision: args.revision,
+                    call_policy: args.call_policy,
                     verify: true,
                     edits: args.edits,
                 },
@@ -812,7 +821,11 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             }
             None
         };
-        response["revision"] = json!(kernel.commit()?);
+        let commit = kernel.commit(args.call_policy.as_ref())?;
+        response["revision"] = json!(commit.revision);
+        if let Some(count) = commit.checked_calls {
+            response["checked_calls"] = json!(count);
+        }
         if let Some((binary, path)) = binary {
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {

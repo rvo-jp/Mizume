@@ -2258,10 +2258,26 @@ fn extract_parameter_updates_two_hundred_calls_in_one_verified_edit() {
     }
     let (failed, result) = tool(
         &mut mcp,
+        "deliver",
+        json!({"revision":1,"output":"invalid","call_policy":{"function":function,"argument":0,"value":2},"edits":[edit]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "call_policy_failed"),
+        "{result}"
+    );
+    assert_eq!(
+        result["diagnostics"][0]["call_policy"],
+        json!({"checked_calls":200,"failed_calls":200})
+    );
+    assert_eq!(result["diagnostics"].as_array().unwrap().len(), 9);
+    assert!(!dir.path().join("invalid").exists());
+    let (failed, result) = tool(
+        &mut mcp,
         "apply",
-        json!({"revision":1,"verify":true,"edits":[edit]}),
+        json!({"revision":1,"verify":true,"call_policy":{"function":function,"argument":0,"value":1},"edits":[edit]}),
     );
     assert!(!failed, "{result}");
+    assert_eq!(result["checked_calls"], 200);
     assert_eq!(result["revision"], 2);
     assert_eq!(
         result["refactorings"],
@@ -2332,7 +2348,10 @@ fn signature_extraction_preserves_drafts_on_refusal_and_updates_recursive_calls(
         session.ok(extract.clone()),
         json!({"parameter":10,"updated_calls":1})
     );
-    session.ok(json!({"op":"commit"}));
+    assert_eq!(
+        session.ok(json!({"op":"commit","call_policy":{"function":3,"argument":0,"value":true}}))["checked_calls"],
+        1
+    );
     let saved = session.ok(json!({"op":"inspect"}));
     assert_eq!(saved["nodes"]["4"]["args"], json!([11]));
     assert_eq!(saved["nodes"]["10"]["ty"], "bool");
@@ -2347,4 +2366,118 @@ fn signature_extraction_preserves_drafts_on_refusal_and_updates_recursive_calls(
     session.ok(json!({"op":"begin","revision":0}));
     assert!(diagnostic(&session.ask(extract), "id_exhausted"));
     assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), full);
+}
+
+#[test]
+fn library_call_policy_checks_all_call_sites_before_publishing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.spg.json");
+    let graph = json!({"format":1,"revision":0,"next_id":13,"entry":null,"nodes":{
+        "1":{"kind":"parameter","name":"delta","ty":"i32"},
+        "2":{"kind":"block","statements":[]},
+        "3":{"kind":"read","binding":1},
+        "4":{"kind":"function","name":"fee","params":[1],"returns":"i32","body":2,"result":3},
+        "5":{"kind":"i32","value":3},
+        "6":{"kind":"call","function":4,"args":[5]},
+        "7":{"kind":"block","statements":[]},
+        "8":{"kind":"function","name":"first","params":[],"returns":"i32","body":7,"result":6},
+        "9":{"kind":"i32","value":3},
+        "10":{"kind":"call","function":4,"args":[9]},
+        "11":{"kind":"block","statements":[]},
+        "12":{"kind":"function","name":"last","params":[],"returns":"i32","body":11,"result":10}
+    }});
+    fs::write(&path, serde_json::to_vec(&graph).unwrap()).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let edit = json!({"op":"replace","id":9,"node":{"kind":"i32","value":-2}});
+    let uniform = json!({"function":4,"argument":0,"value":3});
+    let mut policy = uniform.clone();
+    policy["exceptions"] = json!([{"caller":12,"value":-2}]);
+    let (failed, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"call_policy":uniform,"edits":[edit]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "call_literal_mismatch"),
+        "{result}"
+    );
+    assert_eq!(result["diagnostics"][1]["node"], 9);
+    assert_eq!(
+        result["diagnostics"][0]["call_policy"],
+        json!({"checked_calls":2,"failed_calls":1})
+    );
+    assert_eq!(
+        result["diagnostics"][1]["call_policy"],
+        json!({"call":10,"caller":12})
+    );
+    let (failed, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"call_policy":policy,"edits":[edit]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["checked_calls"], 2);
+    mcp.close();
+
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":1}));
+    let snapshot = session.ok(json!({"op":"inspect","view":"draft"}));
+    for (fields, reason) in [
+        (json!({"function":9}), "expected_function"),
+        (json!({"argument":1}), "missing_argument"),
+        (json!({"value":true}), "policy_type_mismatch"),
+        (
+            json!({"exceptions":[{"caller":4,"value":-2}]}),
+            "missing_caller",
+        ),
+        (
+            json!({"exceptions":[{"caller":12,"value":-2},{"caller":12,"value":3}]}),
+            "duplicate_caller",
+        ),
+    ] {
+        let mut invalid = policy.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        assert!(diagnostic(
+            &session.ask(json!({"op":"commit","call_policy":invalid})),
+            reason
+        ));
+        assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    }
+    session.ok(json!({"op":"replace","id":9,"node":{"kind":"hole","ty":"i32"}}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":policy})),
+        "call_literal_unknown"
+    ));
+    session.ok(json!({"op":"replace","id":10,"node":{"kind":"i32","value":-2}}));
+    session.ok(json!({"op":"remove","id":9}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":uniform})),
+        "call_sites_changed"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    assert_eq!(session.ok(json!({"op":"inspect"})), snapshot);
+    session.ok(json!({"op":"begin","revision":1}));
+    for (function, call) in [(8, 10), (12, 6)] {
+        let mut moved = snapshot["nodes"][function.to_string()].clone();
+        moved["result"] = json!(call);
+        session.ok(json!({"op":"replace","id":function,"node":moved}));
+    }
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":policy})),
+        "call_sites_changed"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    let mut no_callers = snapshot["nodes"]["8"].clone();
+    no_callers["params"] =
+        json!([session.insert(json!({"kind":"parameter","name":"unused","ty":"bool"}))]);
+    session.ok(json!({"op":"replace","id":8,"node":no_callers}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":{"function":8,"argument":0,"value":true}})),
+        "no_prior_calls"
+    ));
 }
