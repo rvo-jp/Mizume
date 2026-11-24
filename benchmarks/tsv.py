@@ -1,27 +1,20 @@
 """Independent native CLI grader for the TSV file-processing benchmark."""
 
 import argparse
-from dataclasses import dataclass
 from functools import lru_cache
 import io
 import json
 from pathlib import Path
 import re
-import statistics
-import subprocess
 import tempfile
-import time
-from typing import Optional
+
+import file_cli
+from file_cli import EXIT_DATA, MAX_BYTES, OUTPUT_BEFORE, STAGES
 
 
-MAX_BYTES = 8 * 1024 * 1024
-OUTPUT_BEFORE = b"previous output\n"
-EXIT_USAGE = 64
-EXIT_DATA = 65
-EXIT_IO = 74
 KEYS = b"ABCD"
 ROW = re.compile(rb"([A-D])\t(0|[1-9][0-9]{0,2})")
-STAGES = ("initial", "change", "repair")
+FILENAMES = ("input.tsv", "output.tsv")
 TASKS = ("tsv-sum", "tsv-count")
 
 
@@ -42,27 +35,11 @@ def expected(data, *, task, stage):
     return b"".join(bytes([key]) + f"\t{total}\n".encode("ascii") for key, total in totals.items())
 
 
-@dataclass(frozen=True)
-class Case:
-    name: str
-    data: Optional[bytes]
-    destination: str = "absent"
-    arguments: tuple[str, ...] = ("input.tsv", "output.tsv")
-    measured: bool = False
-
+class Case(file_cli.Case):
     @lru_cache(maxsize=256)
     def outcomes(self, task, stage):
-        original = OUTPUT_BEFORE if self.destination == "existing" else None
-        if len(self.arguments) != 2:
-            return EXIT_USAGE, original
-        if self.data is None:
-            return EXIT_IO, original
-        output = expected(self.data, task=task, stage=stage)
-        if output is None:
-            return EXIT_DATA, original
-        if self.destination == "directory":
-            return EXIT_IO, None
-        return 0, output
+        output = expected(self.data, task=task, stage=stage) if self.data is not None else None
+        return self.outcome(output)
 
 
 @lru_cache(maxsize=1)
@@ -93,83 +70,16 @@ def cases():
 
 
 def exercise(executable, directory, case, outcome):
-    input_file = directory / "input.tsv"
-    if case.data is not None:
-        input_file.write_bytes(case.data)
-    output = directory / "output.tsv"
-    if case.destination == "existing":
-        output.write_bytes(OUTPUT_BEFORE)
-    elif case.destination == "directory":
-        output.mkdir()
-        (output / "sentinel").write_bytes(OUTPUT_BEFORE)
+    return file_cli.exercise(executable, directory, case, outcome, FILENAMES)
 
-    started = time.perf_counter()
-    try:
-        process = subprocess.run(
-            [executable, *case.arguments], cwd=directory, stdin=subprocess.DEVNULL,
-            capture_output=True, timeout=2,
-        )
-    except subprocess.TimeoutExpired:
-        return {"name": case.name, "passed": False, "timeout": True}, None
-    elapsed = time.perf_counter() - started
 
-    wanted_exit, wanted_output = outcome
-    if case.destination == "directory":
-        matches_output = (
-            not output.is_symlink() and output.is_dir()
-            and set(p.name for p in output.iterdir()) == {"sentinel"}
-            and not (output / "sentinel").is_symlink()
-            and (output / "sentinel").is_file()
-            and (output / "sentinel").read_bytes() == OUTPUT_BEFORE
-        )
-    elif wanted_output is None:
-        matches_output = not output.exists() and not output.is_symlink()
-    else:
-        matches_output = (not output.is_symlink() and output.is_file()
-                          and output.stat().st_size == len(wanted_output)
-                          and output.read_bytes() == wanted_output)
-    expected_entries = set()
-    if case.data is not None:
-        expected_entries.add(input_file.name)
-    if wanted_output is not None or case.destination == "directory":
-        expected_entries.add(output.name)
-    clean = {entry.name for entry in directory.iterdir()} == expected_entries
-    input_preserved = (
-        not input_file.is_symlink() and input_file.is_file()
-        and input_file.stat().st_size == len(case.data) and input_file.read_bytes() == case.data
-        if case.data is not None else not input_file.exists()
-    )
-    row = {
-        "name": case.name, "exit": process.returncode, "expected_exit": wanted_exit,
-        "matches_output": matches_output, "input_preserved": input_preserved,
-        "clean_directory": clean, "stdout_empty": not process.stdout,
-    }
-    row["passed"] = process.returncode == wanted_exit and all(
-        row[name] for name in ("matches_output", "input_preserved", "clean_directory", "stdout_empty")
-    )
-    return row, elapsed
+@lru_cache(maxsize=len(STAGES) * len(TASKS))
+def workload(task, stage):
+    return tuple((case, case.outcomes(task, stage)) for case in cases())
 
 
 def grade(executable, workspace, *, task, stage, repetitions=7):
-    results, timings = [], []
-    for case in cases():
-        outcome = case.outcomes(task, stage)
-        with tempfile.TemporaryDirectory(prefix=case.name + "-", dir=workspace) as folder:
-            result, _ = exercise(executable, Path(folder), case, outcome)
-        if case.measured and result["passed"]:
-            for _ in range(repetitions):
-                with tempfile.TemporaryDirectory(prefix=case.name + "-", dir=workspace) as folder:
-                    repeated, elapsed = exercise(executable, Path(folder), case, outcome)
-                if not repeated["passed"]:
-                    result = {**repeated, "failed_during_timing": True}
-                    timings.clear()
-                    break
-                timings.append(elapsed)
-        results.append(result)
-    return {
-        "cases": results, "passed": all(row["passed"] for row in results),
-        "native_median_seconds": statistics.median(timings) if timings else None,
-    }
+    return file_cli.grade(executable, workspace, workload(task, stage), FILENAMES, repetitions)
 
 
 def main():

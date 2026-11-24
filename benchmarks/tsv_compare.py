@@ -1,6 +1,7 @@
-"""Compare independent agent handoffs while constructing and maintaining a native TSV CLI."""
+"""Compare independent agent handoffs for native file-processing CLIs."""
 
 import argparse
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -11,19 +12,22 @@ import sys
 import tempfile
 
 import claude
+import file_cli
+import hex_decode
 import tsv
 from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, run, submit, version
 
 
 POLICY = {
-    "rust": ("policy.rs", "pub fn maximum_amount() -> i32 { %d }\n"),
+    "rust": ("policy.rs", "pub fn %s() -> i32 { %d }\n"),
     "cpp": ("policy.hpp", "#pragma once\n#include <cstdint>\nnamespace policy {\n"
-            "inline std::int32_t maximum_amount() { return %d; }\n}\n"),
+            "inline std::int32_t %s() { return %d; }\n}\n"),
 }
-PROBE = tsv.Case("max-regression", b"D\t100\n", "existing")
+TSV_PROBE = file_cli.Case("max-regression", b"D\t100\n", "existing")
+HEX_PROBE = file_cli.Case("max-regression", b"0f", "existing")
 
 
-def write_policy(arm, source, binary, maximum):
+def write_policy(arm, source, binary, function, maximum):
     if arm == "coctra":
         value = {"kind": "i32", "value": maximum}
         if source.is_file():
@@ -34,14 +38,14 @@ def write_policy(arm, source, binary, maximum):
             revision = 0
             edits = [{"op": "insert", "node": node} for node in (
                 value, {"kind": "block", "statements": []},
-                {"kind": "function", "name": "maximum_amount", "params": [],
+                {"kind": "function", "name": function, "params": [],
                  "returns": "i32", "body": 2, "result": 1},
                 {"kind": "module", "name": "policy", "functions": [3], "exports": [3]},
             )]
         submit(binary, source, [{"op": "begin", "revision": revision}, *edits, {"op": "commit"}])
     else:
         name, layout = POLICY[arm]
-        source.with_name(name).write_text(layout % maximum)
+        source.with_name(name).write_text(layout % (function, maximum))
 
 
 def policy_bytes(arm, source):
@@ -78,16 +82,29 @@ def build(arm, source, binary, directory):
 
 
 def agent_prompt(task, phase, arm):
-    spec = (ROOT / "docs" / "TSV_BENCHMARK.md").read_text()
-    contract = spec.split("## 実行契約\n", 1)[1].split("## 独立した採点と試行", 1)[0].strip()
-    action = {
-        "initial": "Implement the initial LF-only version. The existing policy is the starter for a new application.",
-        "change": "Add CRLF support alongside LF in the existing application. Keep the other behavior.",
-        "repair": "Repair a regression observed after the handoff. The file containing D, a tab, 100, and LF "
-                  "should succeed but now exits with 65. Preserve the CRLF feature and the other behavior.",
-    }[phase]
+    if task == hex_decode.TASK:
+        spec = (ROOT / "docs" / "HEX_BENCHMARK.md").read_text()
+        contract = spec.split("## 実行契約\n", 1)[1].split("## 新規構築・変更・復旧", 1)[0].strip()
+        action = {
+            "initial": "Implement the initial lowercase-only decoder with the supplied starter policy.",
+            "change": "Add uppercase ASCII A through F to the existing decoder. Accept mixed case and preserve all "
+                      "other behavior.",
+            "repair": "Repair a regression observed after the handoff. Valid input 0f now exits with 65. Preserve "
+                      "uppercase and lowercase decoding and the other requirements.",
+        }[phase]
+        validation = "Use policy::maximum_nibble() as the maximum decoded value of each input digit (15). "
+    else:
+        spec = (ROOT / "docs" / "TSV_BENCHMARK.md").read_text()
+        contract = spec.split("## 実行契約\n", 1)[1].split("## 独立した採点と試行", 1)[0].strip()
+        action = {
+            "initial": "Implement the initial LF-only version. The existing policy is the starter for a new application.",
+            "change": "Add CRLF support alongside LF in the existing application. Keep the other behavior.",
+            "repair": "Repair a regression observed after the handoff. The file containing D, a tab, 100, and LF "
+                      "should succeed but now exits with 65. Preserve the CRLF feature and the other behavior.",
+        }[phase]
+        validation = "Use the provided policy::maximum_amount() as the limit in your input validation. "
     policy = (
-        "Use the provided policy::maximum_amount() as the limit in your input validation. "
+        validation
         + ("Restore the policy to its public contract if necessary." if phase == "repair"
            else "Preserve the policy implementation.")
     )
@@ -97,13 +114,24 @@ def agent_prompt(task, phase, arm):
         "rust": "The provided policy is in policy.rs. Use mod policy. Keep the application in solution.rs.",
         "cpp": "The provided policy is in policy.hpp. Include it from solution.cpp."
     }[arm]
+    if task == hex_decode.TASK:
+        storage = ("Use SPG requirement nodes linked to the entry." if arm == "coctra"
+                   else f"Write them as a JSON array in {hex_decode.ACCEPTANCE_FILE}.")
+        delivery += (f" Persist these acceptance cases. {storage} "
+                     f"The exit_code, inputs and any files are {json.dumps(hex_decode.required_checks(phase))}.")
     return f"Task variant: {task}. {action}\n{policy}\n{delivery}\n\n{contract}"
 
 
-def artifact_sha256(arm, source):
+def artifact_paths(arm, source, task):
     paths = [source]
     if arm != "coctra":
         paths.append(source.with_name(POLICY[arm][0]))
+        if task == hex_decode.TASK:
+            paths.append(source.with_name(hex_decode.ACCEPTANCE_FILE))
+    return paths
+
+
+def artifact_sha256(paths):
     digest = hashlib.sha256()
     for path in paths:
         if not path.is_file():
@@ -120,7 +148,13 @@ def trial(args, arm, directory):
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
-    for phase in tsv.STAGES:
+    if args.task == hex_decode.TASK:
+        policy_name, valid_limit, broken_limit = "maximum_nibble", 15, 14
+        fault, filenames, workload = HEX_PROBE, hex_decode.FILENAMES, hex_decode.workload
+    else:
+        policy_name, valid_limit, broken_limit = "maximum_amount", 999, 99
+        fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
+    for phase in file_cli.STAGES:
         with tempfile.TemporaryDirectory(prefix=phase + "-", dir=directory) as folder:
             stage = Path(folder)
             workspace = stage / "workspace"
@@ -128,25 +162,26 @@ def trial(args, arm, directory):
             workspace.mkdir()
             grading.mkdir()
             source = workspace / ARTIFACTS[arm]
+            paths = artifact_paths(arm, source, args.task)
             row = {"success": False}
             phases[phase] = row
             if accepted is None:
-                write_policy(arm, source, args.binary, 999)
+                write_policy(arm, source, args.binary, policy_name, valid_limit)
                 accepted_policy = policy_bytes(arm, source)
             else:
                 for name, data in accepted.items():
                     (workspace / name).write_bytes(data)
-                row["parent_sha256"] = artifact_sha256(arm, source)
+                row["parent_sha256"] = artifact_sha256(paths)
             if phase == "repair":
-                write_policy(arm, source, args.binary, 99)
+                write_policy(arm, source, args.binary, policy_name, broken_limit)
                 with tempfile.TemporaryDirectory(prefix="probe-", dir=grading) as folder:
                     probe = Path(folder)
                     probe_work = probe / "input"
                     probe_work.mkdir()
                     try:
                         executable = build(arm, source, args.binary, probe)
-                        row["fault_probe"], _ = tsv.exercise(
-                            executable, probe_work, PROBE, (tsv.EXIT_DATA, tsv.OUTPUT_BEFORE),
+                        row["fault_probe"], _ = file_cli.exercise(
+                            executable, probe_work, fault, fault.outcome(None), filenames,
                         )
                     except ValueError as error:
                         row["build_error"] = str(error)
@@ -155,10 +190,10 @@ def trial(args, arm, directory):
                     break
 
             if source.is_file():
-                row["input_sha256"] = artifact_sha256(arm, source)
+                row["input_sha256"] = artifact_sha256(paths)
 
             before = source.read_bytes() if source.is_file() else None
-            before_policy = policy_bytes(arm, source)
+            before_companions = [path.read_bytes() if path.is_file() else b"" for path in paths[1:]]
             print(f"{directory.name} {phase}", file=sys.stderr, flush=True)
             prompt = agent_prompt(args.task, phase, arm)
             row.update(claude.launch(args, arm, workspace, prompt) if args.agent == "claude"
@@ -175,32 +210,43 @@ def trial(args, arm, directory):
             except ValueError as error:
                 row["build_error"] = str(error)
                 break
-            row["grade"] = tsv.grade(executable, grading, task=args.task, stage=phase)
+            row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7)
+            if args.task == hex_decode.TASK and arm == "coctra":
+                try:
+                    graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
+                    row["stored_checks"] = hex_decode.stored_requirements(graph, verification, phase)
+                except ValueError as error:
+                    row["stored_checks"] = False
+                    row["verification_error"] = str(error)
+            elif args.task == hex_decode.TASK:
+                try:
+                    stored = json.loads(source.with_name(hex_decode.ACCEPTANCE_FILE).read_bytes())
+                    row["stored_checks"] = hex_decode.stored_manifest(stored, phase)
+                except (OSError, ValueError) as error:
+                    row["stored_checks"] = False
+                    row["verification_error"] = type(error).__name__
             after_policy = policy_bytes(arm, source)
             row["kept_policy"] = same_policy(arm, accepted_policy, after_policy)
-            row["output_sha256"] = artifact_sha256(arm, source)
+            row["output_sha256"] = artifact_sha256(paths)
             if before is not None:
                 row["edit_size"] = edit_size(arm, before, source.read_bytes())
-                if arm != "coctra":
-                    policy_edits = edit_size(arm, before_policy or b"", after_policy or b"")
-                    for key, count in policy_edits.items():
+                for path, original in zip(paths[1:], before_companions):
+                    edits = edit_size(arm, original, path.read_bytes() if path.is_file() else b"")
+                    for key, count in edits.items():
                         row["edit_size"][key] += count
             if phase != "initial":
                 old = "initial" if phase == "change" else "change"
                 previous_cases = {case["name"] for case in phases[old]["grade"]["cases"] if case["passed"]}
-                protected = {case.name for case in tsv.cases() if (
-                    case.outcomes(args.task, old) == case.outcomes(args.task, phase)
-                )}
+                old_outcomes = dict(workload(old))
+                protected = {case.name for case, expected in workload(phase) if old_outcomes[case] == expected}
                 row["regressions"] = [case["name"] for case in row["grade"]["cases"]
                                       if not case["passed"] and case["name"] in previous_cases & protected]
             row["success"] = (row["within_token_budget"] is True and row["grade"]["passed"]
-                              and row["kept_policy"] and row.get("structured_edit", True))
+                              and row["kept_policy"] and row.get("structured_edit", True)
+                              and row.get("stored_checks", True))
             if not row["success"]:
                 break
-            accepted = {source.name: source.read_bytes()}
-            if arm != "coctra":
-                name, _ = POLICY[arm]
-                accepted[name] = after_policy
+            accepted = {path.name: path.read_bytes() for path in paths}
     return phases
 
 
@@ -261,7 +307,7 @@ def main():
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--agent", choices=("codex", "claude"), default="codex")
     parser.add_argument("--model", required=True)
-    parser.add_argument("--task", choices=tsv.TASKS, default=tsv.TASKS[0])
+    parser.add_argument("--task", choices=(*tsv.TASKS, hex_decode.TASK), default=tsv.TASKS[0])
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=180)
@@ -279,7 +325,7 @@ def main():
     environment = provenance(args)
     if args.agent == "claude":
         environment["claude"] = version([args.claude, "--version"])
-    with tempfile.TemporaryDirectory(prefix="coctra-tsv-trials-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="coctra-file-trials-") as scratch:
         for repeat in range(args.repetitions):
             order = arms[:]
             randomizer.shuffle(order)
