@@ -1,0 +1,79 @@
+{
+  "parent_tests": {
+    "child_smaller": 2
+  },
+  "fixed_tests": {
+    "parent_only": 1,
+    "child_smaller": 2,
+    "parent_smaller": 2
+  },
+  "rules": [
+    "child/child",
+    "child/parent",
+    "child/tight",
+    "parent/child",
+    "parent/parent",
+    "parent/tight",
+    "tight/child",
+    "tight/parent",
+    "tight/tight",
+    "shorter",
+    "lowest-only",
+    "highest-only"
+  ],
+  "pass_parent": [
+    "child/child",
+    "child/tight",
+    "tight/child",
+    "tight/tight",
+    "shorter",
+    "lowest-only",
+    "highest-only"
+  ],
+  "pass_parent_and_swapped": [
+    "tight/tight",
+    "shorter",
+    "lowest-only",
+    "highest-only"
+  ],
+  "pass_fixed": [
+    "tight/tight",
+    "shorter",
+    "lowest-only",
+    "highest-only"
+  ],
+  "pass_containment": [
+    "tight/tight",
+    "lowest-only",
+    "highest-only"
+  ],
+  "pass_containment_and_identity": [
+    "tight/tight"
+  ],
+  "native_fixed_assertions": 5,
+  "native_pairs": 155,
+  "matching_pairs": {
+    "tight/tight": 155,
+    "shorter": 125,
+    "lowest-only": 85,
+    "highest-only": 85
+  },
+  "witness": {
+    "child": [
+      1,
+      2
+    ],
+    "parent": [
+      2,
+      3
+    ],
+    "candidate": [
+      1,
+      2
+    ],
+    "upstream": [
+      2,
+      2
+    ]
+  }
+}
