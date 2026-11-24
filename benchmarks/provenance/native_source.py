@@ -14,6 +14,8 @@ def extract(root, revision, project, archive_project):
                 path = project / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(archive.extractfile(member).read())
+                if member.mode & 0o100:
+                    path.chmod(path.stat().st_mode | 0o100)
 
 
 def patch(project, delta, reverse=False):
