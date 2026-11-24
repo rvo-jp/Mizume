@@ -1,0 +1,4 @@
+{"unicode": "14.0.0", "states": 18, "classes": 15, "transitions": 270, "scalar_classifications": 1112064, "conformance_lines": 602, "spg_nodes": 16782, "spg_bytes": 1413279, "native_file_bytes": 33400}
+{"unicode": "15.0.0", "states": 18, "classes": 15, "transitions": 270, "scalar_classifications": 1112064, "conformance_lines": 602, "spg_nodes": 16982, "spg_bytes": 1430356, "native_file_bytes": 33400}
+{"unicode": "15.1.0", "states": 23, "classes": 18, "transitions": 414, "scalar_classifications": 1112064, "conformance_lines": 1187, "spg_nodes": 18758, "spg_bytes": 1582894, "native_file_bytes": 33400}
+{"unicode": "16.0.0", "states": 23, "classes": 18, "transitions": 414, "scalar_classifications": 1112064, "conformance_lines": 1093, "spg_nodes": 18454, "spg_bytes": 1557184, "native_file_bytes": 33400}

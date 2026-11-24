@@ -45,6 +45,7 @@ def property_ranges(data):
 
 class Specification:
     def __init__(self, assets, version):
+        self.version = version
         self.property_bits = {}
         masks = [0] * 0x110000
 

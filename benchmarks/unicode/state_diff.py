@@ -14,7 +14,23 @@ I32 = ctypes.c_int32
 Buffer = ctypes.c_uint16 * 0x110000
 
 
-class Release:
+class BoundaryStream:
+    def step(self, previous, current, state):
+        memory = I32(state)
+        boundary = self.split(previous, current, ctypes.byref(memory))
+        return boundary, memory.value
+
+    def run(self, sequence):
+        state = 0
+        result = []
+        for a, b in zip(sequence, sequence[1:]):
+            boundary, state = self.step(a, b, state)
+            result.append(int(boundary))
+        return result
+
+
+
+class Release(BoundaryStream):
     def __init__(self, repo, root, details, use_incb):
         version, ucd, commit, _ = details
         project = library(repo, root, version, commit)
@@ -38,26 +54,14 @@ class Release:
         self.split.argtypes = [I32, I32, ctypes.POINTER(I32)]
         self.split.restype = ctypes.c_bool
 
-    def step(self, previous, current, state):
-        memory = I32(state)
-        boundary = self.split(previous, current, ctypes.byref(memory))
-        return boundary, memory.value
-
-    def run(self, sequence):
-        state = 0
-        result = []
-        for a, b in zip(sequence, sequence[1:]):
-            boundary, state = self.step(a, b, state)
-            result.append(int(boundary))
-        return result
 
 
-def compare(old, new):
+def compare(old, new, allowed=None):
     # A joint class has identical inputs to each release's transition function.
     representatives = {}
     total = 0
     for cp in range(0x110000):
-        if 0xd800 <= cp <= 0xdfff:
+        if 0xd800 <= cp <= 0xdfff or (allowed is not None and not allowed[cp]):
             continue
         pair = (old.properties[cp], new.properties[cp])
         representatives.setdefault(pair, cp)

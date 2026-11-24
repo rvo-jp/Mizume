@@ -92,3 +92,24 @@ python3 benchmarks/unicode/controls.py cpp ucd cpp.json
 ```
 
 この段階で一つの独立した仕様照合器を全方式に提供できる。照合器を Coctra だけの節約として数える根拠はない。次に調べる費用は、参照規則から実行用のネイティブ状態遷移を導き、既存の利用側が要求する状態の持ち方と公開 ABI まで維持するための初期費用と各改訂費。エージェントの反復比較は保留する。
+
+## ネイティブ生成と互換性の判定条件
+
+処理対象はスカラー列、非 NULL の状態を 0 で初期化して全境界を順に呼ぶ公開関数と、NULL 状態での各対の結果。規則の左文脈を既存の正規表現コンパイラで有限状態化し、同時に到達できる状態と次の文字属性から適用規則を選ぶ。状態・入力文字から次状態と境界を返す純粋関数までを Coctra の構造操作で作り、公開 C API のポインタの読み書きは固定アダプターで行う。文字の分類、状態遷移、公式試験、旧バイナリの呼び出しを独立に検査する。検証対象は一つの公開処理で、utf8proc 全体の移植完了には数えない。
+
+標準どおりに生成した 4 版は旧利用側から各版の公式適合列に合格した。全スカラーを含む積状態では全版に上流との出力差があり、一般カテゴリ Cn を除く列だけに制限すると 4 版とも相違が消えた。例えば U+0600 U+2065 の末尾は、上流で結合、生成した標準版で分割となった。U+2065 は各対象版で未割当。この結果だけから任意の未割当文字の正しい扱いを推定できない。
+
+次の検証で上流互換の仮説を一つに固定する。仕様の規則表を保ち、各版の Cn に限って入力属性を通常の Other（追加属性なし）に写す。全スカラーの任意長ストリームの到達状態と NULL の全属性対で旧上流と差がなく、既存適合列にも合格した場合だけ、この範囲での互換実装と判定する。標準版を残し、変更要求が既定の Unicode 規則と旧版との完全互換のどちらを求めているかを明示する。
+
+再現は上記のデータと macOS arm64 の release ビルドを用いる。全分類・全遷移を通す構造操作と、旧 C 利用側を通す検査を別々に実行できる。 [生成グラフの規模と判定数](measurements/unicode-coctra-machines.jsonl)・[上流と生成標準版の積状態](measurements/unicode-coctra-abi.jsonl)
+
+```sh
+for ver in 14.0.0 15.0.0 15.1.0 16.0.0; do
+  curl -fsSL "https://www.unicode.org/Public/$ver/ucd/extracted/DerivedGeneralCategory.txt" -o "ucd/DerivedGeneralCategory-$ver.txt"
+done
+python3 -m venv .unicode-env
+.unicode-env/bin/python -m pip install interegular==0.3.3
+cargo build --release --locked
+.unicode-env/bin/python benchmarks/unicode/coctra_machine.py target/release/coctra ucd
+.unicode-env/bin/python benchmarks/unicode/abi_equivalence.py target/release/coctra ucd utf8proc.git
+```
