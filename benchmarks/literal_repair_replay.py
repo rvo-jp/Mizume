@@ -13,9 +13,8 @@ from recovery_examples import ORIGIN, ORIGIN_SHA256, SOURCE_DIR, examples, insta
 from recovery_trials import AUDIT, AUDIT_SHA256
 
 
-def request_repair(binary, source, revision):
-    args = {"revision": revision, "edits": [{"op": "repair_literal"}]}
-    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request("apply", args).decode())
+def call(binary, source, tool, args):
+    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request(tool, args).decode())
     init, reply = map(json.loads, out.splitlines())
     if code != 0 or init["id"] != 1 or reply["id"] != 2:
         raise ValueError("incomplete MCP exchange")
@@ -25,7 +24,11 @@ def request_repair(binary, source, revision):
     return result, response
 
 
-def replay(row, binary, cases, reference):
+def request_repair(binary, source, revision):
+    return call(binary, source, "apply", {"revision": revision, "edits": [{"op": "repair_literal"}]})
+
+
+def replay(row, binary, cases, reference, follow_suggestion=False):
     stage = row["stage"]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
@@ -36,8 +39,22 @@ def replay(row, binary, cases, reference):
         source = root / ARTIFACTS["coctra"]
         before = source.read_bytes()
         snapshot = json.loads(before)
-        result, response = request_repair(binary, source, snapshot["revision"])
         evidence = {k: row[k] for k in ("repetition", "stage", "source_sha256", "with_examples_sha256")}
+        if follow_suggestion:
+            result, report = call(binary, source, "verify", {})
+            if result.get("isError") is not False or source.read_bytes() != before:
+                raise ValueError("read-only verification failed or changed the graph")
+            action = report.get("suggested_call")
+            evidence["suggested_call"] = action
+            if stage != "fault":
+                if action is not None or not all(c["passed"] for c in report["function_checks"]):
+                    raise ValueError("unexpected failure or suggestion for a healthy control")
+                return {**evidence, "unchanged":True}, snapshot
+            if action != {"tool":"apply","arguments":{"revision":snapshot["revision"],"edits":[{"op":"repair_literal"}]}}:
+                raise ValueError("missing or unexpected revision-bound repair")
+            result, response = call(binary, source, action["tool"], action["arguments"])
+        else:
+            result, response = request_repair(binary, source, snapshot["revision"])
         after = source.read_bytes()
         if stage != "fault":
             errors = [d["code"] for d in response["diagnostics"]]
@@ -72,6 +89,7 @@ def replay(row, binary, cases, reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--follow-suggestion", action="store_true", help="use only the action supplied by read-only verify")
     args = parser.parse_args()
     binary = args.binary.resolve()
     audit = AUDIT.read_bytes()
@@ -80,12 +98,12 @@ def main():
     _, *rows = map(json.loads, audit.splitlines())
     cases = examples(200, 200)
     print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "audit_sha256": AUDIT_SHA256,
-                      "origin_sha256": ORIGIN_SHA256}))
+                      "origin_sha256": ORIGIN_SHA256, **({"follow_suggestion":True} if args.follow_suggestion else {})}))
     states = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "coctra"}
     for repetition in range(1, 6):
         reference = None
         for stage in ("migration", "fault", "recovery"):
-            record, graph = replay(states[repetition, stage], binary, cases, reference)
+            record, graph = replay(states[repetition, stage], binary, cases, reference, args.follow_suggestion)
             if stage == "migration":
                 reference = graph
             print(json.dumps(record), flush=True)

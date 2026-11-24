@@ -95,7 +95,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Use substitute:{function,replacement} on a return example to exercise a caller against a test implementation with the same scalar signature. Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For failed integer examples, literal_repairs may give single-literal alternatives local to the target. A value is one replacement; a residue/modulus admits multiple values. Confirm intent and use apply with verify:true to recheck all saved examples.",
+            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Use substitute:{function,replacement} on a return example to exercise a caller against a test implementation with the same scalar signature. Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For a unique local integer repair, suggested_call gives the revision-bound apply request. If it matches the intended change, submit it to check every saved native condition and commit. The receipt lists verified_requirements. For other integer alternatives inspect literal_repairs.",
             json!({}),
             &[],
             true
@@ -324,7 +324,14 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |_: Empty| {
-            Ok(json!(native::verify(kernel.committed())?))
+            let graph = kernel.committed();
+            let report = native::verify(graph)?;
+            let mut response = json!(report);
+            if report.has_unique_literal_repair() {
+                response["suggested_call"] = json!({"tool":"apply",
+                    "arguments":{"revision":graph.revision,"edits":[{"op":"repair_literal"}]}});
+            }
+            Ok(response)
         }),
         _ => return None,
     })

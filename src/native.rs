@@ -345,6 +345,10 @@ pub struct Verification<'a> {
 }
 
 impl Verification<'_> {
+    pub fn has_unique_literal_repair(&self) -> bool {
+        !self.literal_repairs.is_empty() && literal_repair::select(self).is_ok()
+    }
+
     pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
         if self.checks.is_empty() && self.function_checks.is_empty() {
             return Err(failure(

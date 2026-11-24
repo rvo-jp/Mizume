@@ -27,6 +27,10 @@ class LiteralRepairTests(unittest.TestCase):
         result, = submit(self.binary, self.graph, [{"op": "verify"}])
         return result
 
+    def call(self, tool, arguments):
+        _, out, _, _ = run([self.binary, "call", self.graph, tool, json.dumps(arguments)], self.graph.parent, 15)
+        return json.loads(out)
+
     def apply(self, report, site, value):
         edit = {"op": "replace", "id": site, "node": {"kind": "i32", "value": value}}
         args = {"revision": report["revision"], "edits": [edit], "verify": True}
@@ -52,7 +56,10 @@ class LiteralRepairTests(unittest.TestCase):
         self.assertEqual(self.repair(rev-1)["diagnostics"][0]["code"], "stale_revision")
         self.assertEqual(self.repair(rev, {"op": "remove", "id": default})["diagnostics"][0]["code"], "invalid_edit")
         self.assertEqual(self.graph.read_bytes(), before)
-        receipt = self.repair(rev, verify=True)
+        action = self.call("verify", {})["suggested_call"]
+        self.assertEqual(action, {"tool":"apply", "arguments":{"revision":rev,"edits":[{"op":"repair_literal"}]}})
+        self.assertEqual(self.graph.read_bytes(), before)
+        receipt = self.call(action["tool"], action["arguments"])
         self.assertEqual(receipt["literal_repair"], {"function": wrapper, "literal": default, "previous": -3,
                                                    "value": 3, "checked_examples": 2})
         self.assertEqual(receipt["verified_requirements"], [c["requirement"] for c in report["function_checks"]])
@@ -61,6 +68,9 @@ class LiteralRepairTests(unittest.TestCase):
         expected["revision"] += 1
         expected["nodes"][str(default)]["value"] = 3
         self.assertEqual(actual, expected)
+        self.assertNotIn("suggested_call", self.call("verify", {}))
+        self.assertEqual(self.call(action["tool"], action["arguments"])["diagnostics"][0]["revision"],
+                         {"current":rev+1, "requested":rev})
         self.assertEqual(self.repair(rev+1)["diagnostics"][0]["code"], "no_failing_function_example")
 
     def test_all_local_choices_including_negative_coefficient(self):
@@ -71,6 +81,7 @@ class LiteralRepairTests(unittest.TestCase):
         before = self.graph.read_bytes()
         report = self.verify()
         self.assertEqual(self.graph.read_bytes(), before)
+        self.assertNotIn("suggested_call", self.call("verify", {}))
         self.assertEqual(self.repair(report["revision"])["diagnostics"][0]["code"], "ambiguous_literal_repair")
         self.assertEqual(self.graph.read_bytes(), before)
         group, = report["literal_repairs"]
@@ -146,7 +157,8 @@ class LiteralRepairTests(unittest.TestCase):
         diagnostics = self.apply(report, alt["literal"], alt["value"])["diagnostics"]
         self.assertEqual([(d["code"], d["function_result"]["function"]) for d in diagnostics],
                          [("function_example_failed", caller)])
-        self.assertEqual(self.repair(report["revision"])["diagnostics"][0]["code"], "function_example_failed")
+        action = self.call("verify", {})["suggested_call"]
+        self.assertEqual(self.call(action["tool"], action["arguments"])["diagnostics"][0]["code"], "function_example_failed")
         self.assertEqual(self.graph.read_bytes(), before)
 
         # A failed JSON Lines edit also preserves prior work in the open transaction.

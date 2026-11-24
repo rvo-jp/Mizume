@@ -268,8 +268,7 @@ pub(crate) struct Applied {
     checked_examples: usize,
 }
 
-pub(crate) fn repair_literal(graph: &mut Graph) -> Outcome<(Applied, Vec<Id>)> {
-    let report = super::verify(graph)?;
+pub(super) fn select(report: &super::Verification<'_>) -> Outcome<Applied> {
     let mut failures = report.function_checks.iter().filter(|check| !check.passed);
     let function = failures
         .next()
@@ -310,14 +309,17 @@ pub(crate) fn repair_literal(graph: &mut Graph) -> Outcome<(Applied, Vec<Id>)> {
             "more than one location or value fits the target examples; inspect verify",
         ));
     };
-    let applied = Applied {
+    Ok(Applied {
         function,
         literal: *literal,
         previous: *current,
         value: *value,
         checked_examples: group.checked_examples,
-    };
-    drop(report);
+    })
+}
+
+pub(crate) fn repair_literal(graph: &mut Graph) -> Outcome<(Applied, Vec<Id>)> {
+    let applied = select(&super::verify(graph)?)?;
     // Only this scalar changes. Restore the exact draft if any native or structural check refuses it.
     graph.nodes.insert(
         applied.literal,
