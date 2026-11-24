@@ -1,0 +1,239 @@
+{
+  "alignments": {
+    "default": {
+      "base_vs_upstream": 108,
+      "cases": 840,
+      "follow_release_matches": {
+        "buffered": 744,
+        "counted": 744,
+        "direct": 840,
+        "shifted": 744
+      },
+      "matches_right_alignment": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 744,
+        "shifted": 840
+      },
+      "matches_upstream": {
+        "buffered": 744,
+        "counted": 744,
+        "direct": 840,
+        "shifted": 744
+      },
+      "upstream_sha256": "ff9f8caa5c498167c97ec0094e9aa1481510b899a1a61f865ed06c7ebdd9631f",
+      "upstream_to_follow_changed": 0,
+      "upstream_vs_right_by_value": {
+        "12": 48,
+        "13": 48
+      }
+    },
+    "preserve": {
+      "base_vs_upstream": 108,
+      "cases": 840,
+      "follow_release_matches": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 840,
+        "shifted": 840
+      },
+      "matches_right_alignment": {
+        "buffered": 744,
+        "counted": 744,
+        "direct": 744,
+        "shifted": 744
+      },
+      "matches_upstream": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 840,
+        "shifted": 840
+      },
+      "upstream_sha256": "ff9f8caa5c498167c97ec0094e9aa1481510b899a1a61f865ed06c7ebdd9631f",
+      "upstream_to_follow_changed": 0,
+      "upstream_vs_right_by_value": {
+        "12": 48,
+        "13": 48
+      }
+    },
+    "right": {
+      "base_vs_upstream": 108,
+      "cases": 840,
+      "follow_release_matches": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 840,
+        "shifted": 840
+      },
+      "matches_right_alignment": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 840,
+        "shifted": 840
+      },
+      "matches_upstream": {
+        "buffered": 840,
+        "counted": 840,
+        "direct": 840,
+        "shifted": 840
+      },
+      "upstream_sha256": "5150807eba08196c0b189a971e26479fa068013132e3d629e2a2a6993ef55a4d",
+      "upstream_to_follow_changed": 0,
+      "upstream_vs_right_by_value": {}
+    }
+  },
+  "base_commit": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+  "follow_release": "0041a40c1350ba702d475b9c4ad62da77caea164",
+  "timing_800000_fields": {
+    "19": {
+      "paired_median_ratio": {
+        "buffered": 1.007,
+        "counted": 1.817,
+        "direct": 1.0,
+        "shifted": 0.952
+      },
+      "samples_ns": {
+        "buffered": [
+          113545834,
+          113676166,
+          113918333,
+          113286250,
+          113478083,
+          112775125,
+          112983875,
+          113251209
+        ],
+        "counted": [
+          204690792,
+          205046084,
+          204304417,
+          204585417,
+          204294125,
+          204494166,
+          204575958,
+          204599458
+        ],
+        "direct": [
+          112802167,
+          112803208,
+          112849041,
+          112580750,
+          112311750,
+          112628000,
+          112397583,
+          112409250
+        ],
+        "shifted": [
+          107176666,
+          107244500,
+          111355375,
+          107050209,
+          107178958,
+          107136125,
+          107315667,
+          107064583
+        ]
+      }
+    },
+    "4": {
+      "paired_median_ratio": {
+        "buffered": 0.983,
+        "counted": 1.874,
+        "direct": 1.0,
+        "shifted": 0.969
+      },
+      "samples_ns": {
+        "buffered": [
+          101862750,
+          101991000,
+          101798583,
+          101999667,
+          101736750,
+          103261875,
+          101817417,
+          101593125
+        ],
+        "counted": [
+          194160708,
+          193989834,
+          193989750,
+          194234042,
+          194182458,
+          193871458,
+          193924083,
+          194140208
+        ],
+        "direct": [
+          104224834,
+          103753500,
+          103364500,
+          103692666,
+          103368000,
+          136926375,
+          103486666,
+          103537292
+        ],
+        "shifted": [
+          100255250,
+          100392375,
+          100369375,
+          100623583,
+          100185875,
+          100533084,
+          101971417,
+          100379542
+        ]
+      }
+    },
+    "64": {
+      "paired_median_ratio": {
+        "buffered": 1.016,
+        "counted": 1.53,
+        "direct": 1.0,
+        "shifted": 0.596
+      },
+      "samples_ns": {
+        "buffered": [
+          186852666,
+          186654583,
+          186982875,
+          188108458,
+          187214833,
+          187171250,
+          186757291,
+          186804208
+        ],
+        "counted": [
+          281299625,
+          281648084,
+          280824375,
+          281363333,
+          284198458,
+          281651334,
+          281368875,
+          281240542
+        ],
+        "direct": [
+          183767416,
+          183862542,
+          183970708,
+          183722125,
+          183975042,
+          184243250,
+          184263417,
+          183999500
+        ],
+        "shifted": [
+          109705166,
+          109227959,
+          110510000,
+          109914000,
+          109862750,
+          109633041,
+          109394750,
+          109546750
+        ]
+      }
+    }
+  }
+}
