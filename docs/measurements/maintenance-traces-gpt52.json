@@ -1,0 +1,409 @@
+{
+  "cases": [
+    {
+      "cached": 107136,
+      "calls": 24,
+      "empty_capsule": 17070,
+      "export_calls": 3,
+      "first_input": 1237,
+      "id": "fmtlib__fmt-1683",
+      "input": 198453,
+      "inspection_calls": 15,
+      "max_capsule_tokens": 3645,
+      "missing_tools": {
+        "apply_patch": 1,
+        "rg": 1
+      },
+      "resolved": false,
+      "sha256": "1a67829f2a2f1becf37a89576f5784199d0ec6797d429c042e57299e74701760",
+      "shared_control": 117657,
+      "tail_calls": 5
+    },
+    {
+      "cached": 461184,
+      "calls": 42,
+      "empty_capsule": 10152,
+      "export_calls": 3,
+      "first_input": 1177,
+      "id": "fmtlib__fmt-2310",
+      "input": 672324,
+      "inspection_calls": 34,
+      "max_capsule_tokens": 37099,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": false,
+      "sha256": "b6a3e266b65c1d64355c9efe918d18fa65f45eb2f861d8e903edc111d8902d27",
+      "shared_control": 528496,
+      "tail_calls": 4
+    },
+    {
+      "cached": 290304,
+      "calls": 40,
+      "empty_capsule": 13998,
+      "export_calls": 3,
+      "first_input": 1214,
+      "id": "fmtlib__fmt-2317",
+      "input": 426128,
+      "inspection_calls": 30,
+      "max_capsule_tokens": 14358,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": true,
+      "sha256": "1aa573aba8f590604e9fde4ba32c1bee83143b9e21d74db9b39687cd070f4ef6",
+      "shared_control": 333829,
+      "tail_calls": 6
+    },
+    {
+      "cached": 1101312,
+      "calls": 54,
+      "empty_capsule": 184718,
+      "export_calls": 3,
+      "first_input": 1257,
+      "id": "fmtlib__fmt-2457",
+      "input": 1381277,
+      "inspection_calls": 32,
+      "max_capsule_tokens": 8756,
+      "missing_tools": {
+        "apply_patch": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "6df2aff38c7464a190a381fca146d014b8a7e1880352dce43269f542c1f93fee",
+      "shared_control": 1141114,
+      "tail_calls": 18
+    },
+    {
+      "cached": 1749888,
+      "calls": 56,
+      "empty_capsule": 229064,
+      "export_calls": 3,
+      "first_input": 2223,
+      "id": "fmtlib__fmt-3158",
+      "input": 2135327,
+      "inspection_calls": 34,
+      "max_capsule_tokens": 17385,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": false,
+      "sha256": "4738edf1e65fc0a780b55e06c539ee7bcb00ae75724941a75b23695770687cbb",
+      "shared_control": 1806701,
+      "tail_calls": 18
+    },
+    {
+      "cached": 26496,
+      "calls": 14,
+      "empty_capsule": 5424,
+      "export_calls": 3,
+      "first_input": 1149,
+      "id": "fmtlib__fmt-3248",
+      "input": 67382,
+      "inspection_calls": 7,
+      "max_capsule_tokens": 1657,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": true,
+      "sha256": "bfb52de741eb6483d1565de2ea70e0b65b2af955d674ae750e809461bd57c08c",
+      "shared_control": 34652,
+      "tail_calls": 3
+    },
+    {
+      "cached": 3931008,
+      "calls": 100,
+      "empty_capsule": 1375020,
+      "export_calls": 3,
+      "first_input": 1348,
+      "id": "fmtlib__fmt-3272",
+      "input": 4403901,
+      "inspection_calls": 36,
+      "max_capsule_tokens": -2611,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": true,
+      "sha256": "54120af7980d767425ce79cf92365c6c495781862ed7c377463f144530a37860",
+      "shared_control": 4061384,
+      "tail_calls": 60
+    },
+    {
+      "cached": 609024,
+      "calls": 39,
+      "empty_capsule": 45710,
+      "export_calls": 3,
+      "first_input": 1226,
+      "id": "fmtlib__fmt-3729",
+      "input": 812882,
+      "inspection_calls": 26,
+      "max_capsule_tokens": 15288,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": true,
+      "sha256": "f5d12c0432fe78f125d8e665f58d562b166c6b6883f94b4bfe013a6879efedbd",
+      "shared_control": 611034,
+      "tail_calls": 9
+    },
+    {
+      "cached": 287488,
+      "calls": 31,
+      "empty_capsule": 10432,
+      "export_calls": 3,
+      "first_input": 1133,
+      "id": "fmtlib__fmt-3750",
+      "input": 390281,
+      "inspection_calls": 22,
+      "max_capsule_tokens": 15934,
+      "missing_tools": {
+        "apply_patch": 1
+      },
+      "resolved": false,
+      "sha256": "2f31d03a059325a362fb58b64fa317762af22b0129214f2f2854c5e193cbf84d",
+      "shared_control": 300345,
+      "tail_calls": 5
+    },
+    {
+      "cached": 5470080,
+      "calls": 101,
+      "empty_capsule": 160947,
+      "export_calls": 0,
+      "first_input": 1189,
+      "id": "fmtlib__fmt-3863",
+      "input": 6043517,
+      "inspection_calls": 83,
+      "max_capsule_tokens": 92621,
+      "missing_tools": {
+        "apply_patch": 1,
+        "rg": 1
+      },
+      "resolved": false,
+      "sha256": "44289f0e046ae3eb85e86d4312d6db55e8e6e0a851bdc97de7cccabd22eac92b",
+      "shared_control": 5785040,
+      "tail_calls": 17
+    },
+    {
+      "cached": 44544,
+      "calls": 15,
+      "empty_capsule": 3675,
+      "export_calls": 3,
+      "first_input": 1117,
+      "id": "fmtlib__fmt-3901",
+      "input": 79101,
+      "inspection_calls": 9,
+      "max_capsule_tokens": 4409,
+      "missing_tools": {
+        "apply_patch": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "ee31eec5c73940dcc2d0972bfa0e77193838ac40ab574b2f98b3b09fd1629219",
+      "shared_control": 41645,
+      "tail_calls": 2
+    },
+    {
+      "cached": 1818624,
+      "calls": 72,
+      "empty_capsule": 215822,
+      "export_calls": 3,
+      "first_input": 1160,
+      "id": "sharkdp__bat-1892",
+      "input": 2175830,
+      "inspection_calls": 43,
+      "max_capsule_tokens": 11960,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": false,
+      "sha256": "bfa73f4a693f2c302367d3c9a374bd4fa026e5b132a5f3d5ab1f877aba1ed161",
+      "shared_control": 1676267,
+      "tail_calls": 24
+    },
+    {
+      "cached": 425216,
+      "calls": 27,
+      "empty_capsule": 15068,
+      "export_calls": 3,
+      "first_input": 1860,
+      "id": "sharkdp__bat-2201",
+      "input": 589221,
+      "inspection_calls": 17,
+      "max_capsule_tokens": 19600,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": false,
+      "sha256": "6637b4711c162f91c8f524a3a1fd47160eef10515e825910d173d603f5668feb",
+      "shared_control": 376904,
+      "tail_calls": 5
+    },
+    {
+      "cached": 221824,
+      "calls": 25,
+      "empty_capsule": 24023,
+      "export_calls": 2,
+      "first_input": 1882,
+      "id": "sharkdp__bat-2260",
+      "input": 317786,
+      "inspection_calls": 15,
+      "max_capsule_tokens": 5734,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "455a013ea92cce5f296ca8d3f387777ac65445aaf3de9200bc41517503864017",
+      "shared_control": 194774,
+      "tail_calls": 6
+    },
+    {
+      "cached": 347776,
+      "calls": 32,
+      "empty_capsule": 58835,
+      "export_calls": 3,
+      "first_input": 1220,
+      "id": "sharkdp__bat-2393",
+      "input": 499830,
+      "inspection_calls": 14,
+      "max_capsule_tokens": 3729,
+      "missing_tools": {
+        "apply_patch": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "0ba77f96d5f2ad9f3795894554cd479018a852217d00375dcacd82eef98fde9b",
+      "shared_control": 370152,
+      "tail_calls": 14
+    },
+    {
+      "cached": 118784,
+      "calls": 21,
+      "empty_capsule": 10326,
+      "export_calls": 3,
+      "first_input": 2461,
+      "id": "sharkdp__bat-2650",
+      "input": 188342,
+      "inspection_calls": 13,
+      "max_capsule_tokens": 7445,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": false,
+      "sha256": "97a910196b48a3f8be0ec907b692a18a53aa193ca78b29b96c8b8f90af4f760b",
+      "shared_control": 108871,
+      "tail_calls": 3
+    },
+    {
+      "cached": 753280,
+      "calls": 42,
+      "empty_capsule": 87027,
+      "export_calls": 3,
+      "first_input": 1815,
+      "id": "sharkdp__bat-2835",
+      "input": 963981,
+      "inspection_calls": 20,
+      "max_capsule_tokens": 7364,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "f56f733ae97531d40ae56c9ed343867ff4946b62f8f28e99ce57b4079c380098",
+      "shared_control": 707434,
+      "tail_calls": 17
+    },
+    {
+      "cached": 3594368,
+      "calls": 76,
+      "empty_capsule": 363710,
+      "export_calls": 3,
+      "first_input": 1393,
+      "id": "sharkdp__bat-3108",
+      "input": 3874489,
+      "inspection_calls": 42,
+      "max_capsule_tokens": 22546,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 2
+      },
+      "resolved": false,
+      "sha256": "8949c8ed86526c56dd69782d55d860ad6784b8fc426a6cfaa5d3832ff3fe19e9",
+      "shared_control": 3391872,
+      "tail_calls": 29
+    },
+    {
+      "cached": 1030016,
+      "calls": 43,
+      "empty_capsule": 184192,
+      "export_calls": 3,
+      "first_input": 1185,
+      "id": "sharkdp__bat-562",
+      "input": 1295793,
+      "inspection_calls": 15,
+      "max_capsule_tokens": 4912,
+      "missing_tools": {
+        "apply_patch": 1,
+        "python": 1,
+        "rg": 1
+      },
+      "resolved": true,
+      "sha256": "e5c5ee6d811fb42be6dc3fad6d70a99952cca9f2eca8ac8bff128320bba8db35",
+      "shared_control": 990621,
+      "tail_calls": 23
+    }
+  ],
+  "index_git_blob": "fece531be02c08279751eb95f06eec7bad58a9e9",
+  "projects": {
+    "fmtlib__fmt": {
+      "median_input": 672324,
+      "median_shared_control": 528496,
+      "n": 11,
+      "projections": {
+        "0": {
+          "ratio_of_medians": 0.0322992037782689,
+          "within_budget": 10
+        },
+        "256": {
+          "ratio_of_medians": 0.034721171021161935,
+          "within_budget": 10
+        },
+        "1024": {
+          "ratio_of_medians": 0.04198707274984106,
+          "within_budget": 10
+        }
+      },
+      "resolved": 6
+    },
+    "sharkdp__bat": {
+      "median_input": 776601.0,
+      "median_shared_control": 542169.0,
+      "n": 8,
+      "projections": {
+        "0": {
+          "ratio_of_medians": 0.13451709706751955,
+          "within_budget": 8
+        },
+        "256": {
+          "ratio_of_medians": 0.1418358482318244,
+          "within_budget": 8
+        },
+        "1024": {
+          "ratio_of_medians": 0.16379210172473896,
+          "within_budget": 8
+        }
+      },
+      "resolved": 4
+    }
+  },
+  "run": "20260220_mini-v2.0.0_gpt-5-2-codex"
+}

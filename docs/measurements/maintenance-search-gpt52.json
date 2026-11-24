@@ -1,0 +1,2664 @@
+[
+  {
+    "base": "981b517ccf2d91bf3bf52c518ac43710b57b5e17",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1002,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              445,
+              459
+            ],
+            [
+              "doc/index.rst",
+              121,
+              136
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4085,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              445,
+              459
+            ],
+            [
+              "test/fuzzing/README.md",
+              13,
+              28
+            ],
+            [
+              "README.rst",
+              373,
+              388
+            ],
+            [
+              "README.rst",
+              493,
+              508
+            ],
+            [
+              "src/os.cc",
+              265,
+              280
+            ],
+            [
+              "support/rtd/index.rst",
+              1,
+              2
+            ],
+            [
+              "src/os.cc",
+              313,
+              313
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 989,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              1021,
+              1036
+            ],
+            [
+              "include/fmt/printf.h",
+              625,
+              640
+            ],
+            [
+              "include/fmt/locale.h",
+              73,
+              78
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4084,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              1021,
+              1036
+            ],
+            [
+              "include/fmt/printf.h",
+              433,
+              448
+            ],
+            [
+              "include/fmt/printf.h",
+              625,
+              640
+            ],
+            [
+              "include/fmt/printf.h",
+              517,
+              532
+            ],
+            [
+              "include/fmt/core.h",
+              1417,
+              1432
+            ],
+            [
+              "src/format.cc",
+              1,
+              16
+            ],
+            [
+              "include/fmt/format.h",
+              589,
+              604
+            ],
+            [
+              "include/fmt/format.h",
+              253,
+              268
+            ],
+            [
+              "src/os.cc",
+              313,
+              313
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "fmtlib__fmt-1683",
+    "patch_sha256": "a89609408f7f1b5243e1b91d2cdd89a5cdb429598800fa4ada1178bcadd550a1",
+    "relocated": 0,
+    "request_sha256": "4d4edd1bddc634cf7fedde375978ed6b355ff6b614e52d7b7e4cda863c026937"
+  },
+  {
+    "base": "7612f18dc8e0112e64e0845a1ebe9da6cfb8a123",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1018,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/syntax.rst",
+              145,
+              160
+            ],
+            [
+              "include/fmt/core.h",
+              2953,
+              2956
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4096,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/syntax.rst",
+              145,
+              160
+            ],
+            [
+              "doc/syntax.rst",
+              97,
+              112
+            ],
+            [
+              "doc/syntax.rst",
+              73,
+              88
+            ],
+            [
+              "doc/syntax.rst",
+              121,
+              136
+            ],
+            [
+              "README.rst",
+              85,
+              100
+            ],
+            [
+              "doc/api.rst",
+              541,
+              541
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 987,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/chrono.h",
+              109,
+              124
+            ],
+            [
+              "include/fmt/locale.h",
+              1,
+              2
+            ],
+            [
+              "include/fmt/core.h",
+              2953,
+              2956
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4089,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/chrono.h",
+              109,
+              124
+            ],
+            [
+              "include/fmt/chrono.h",
+              205,
+              220
+            ],
+            [
+              "include/fmt/chrono.h",
+              961,
+              976
+            ],
+            [
+              "include/fmt/format.h",
+              1765,
+              1780
+            ],
+            [
+              "include/fmt/format.h",
+              469,
+              484
+            ],
+            [
+              "include/fmt/format.h",
+              1705,
+              1720
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "fmtlib__fmt-2310",
+    "patch_sha256": "eaa55ff6ed3fbc7d79dbd48bc83bfa819aebcc5ecc6661e211357045d70e2513",
+    "relocated": 2,
+    "request_sha256": "bfad59f14f650f36f4b7fdaed8e2f7da08189603acf2adb97b09bd93c35032d1"
+  },
+  {
+    "base": "ece4b4b33a96db77beccca3957505e689cbc4279",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 984,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/syntax.rst",
+              97,
+              112
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4073,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/syntax.rst",
+              97,
+              112
+            ],
+            [
+              "doc/syntax.rst",
+              385,
+              400
+            ],
+            [
+              "test/format-test.cc",
+              1561,
+              1576
+            ],
+            [
+              "README.rst",
+              97,
+              112
+            ],
+            [
+              "README.rst",
+              121,
+              136
+            ],
+            [
+              "ChangeLog.rst",
+              469,
+              484
+            ],
+            [
+              "ChangeLog.rst",
+              337,
+              352
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1018,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/core.h",
+              2509,
+              2524
+            ],
+            [
+              "include/fmt/core.h",
+              2461,
+              2476
+            ],
+            [
+              "include/fmt/args.h",
+              229,
+              232
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4061,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/core.h",
+              2509,
+              2524
+            ],
+            [
+              "include/fmt/core.h",
+              2461,
+              2476
+            ],
+            [
+              "include/fmt/format-inl.h",
+              2413,
+              2428
+            ],
+            [
+              "include/fmt/os.h",
+              445,
+              460
+            ],
+            [
+              "include/fmt/color.h",
+              193,
+              208
+            ],
+            [
+              "include/fmt/format.h",
+              901,
+              916
+            ],
+            [
+              "include/fmt/format-inl.h",
+              2461,
+              2476
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "fmtlib__fmt-2317",
+    "patch_sha256": "c1e2f8290f8b898f4e3e6d281864f84b46f9b976860c4437c05f70434eb52504",
+    "relocated": 2,
+    "request_sha256": "329f1ebe286a05437e9d703b84a18cd4f71dd374bfe8674172419aaac2b72df6"
+  },
+  {
+    "base": "4b8bda25c05d9f959ffed9a0580f0ded623177e5",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1011,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              373,
+              388
+            ],
+            [
+              "README.rst",
+              145,
+              160
+            ],
+            [
+              "test/add-subdirectory-test/main.cc",
+              1,
+              5
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4070,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              373,
+              388
+            ],
+            [
+              "test/gtest/gtest/gtest.h",
+              5137,
+              5152
+            ],
+            [
+              "README.rst",
+              145,
+              160
+            ],
+            [
+              "ChangeLog.rst",
+              1789,
+              1804
+            ],
+            [
+              "test/gtest/gtest/gtest.h",
+              1801,
+              1816
+            ],
+            [
+              "ChangeLog.rst",
+              313,
+              328
+            ],
+            [
+              "test/gtest/gtest/gtest.h",
+              6049,
+              6064
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 990,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/ranges.h",
+              673,
+              688
+            ],
+            [
+              "include/fmt/format.h",
+              2653,
+              2668
+            ],
+            [
+              "include/fmt/format.h",
+              2917,
+              2922
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4086,
+          "hits": 1,
+          "passages": [
+            [
+              "include/fmt/ranges.h",
+              673,
+              688
+            ],
+            [
+              "include/fmt/ranges.h",
+              649,
+              664
+            ],
+            [
+              "include/fmt/format.h",
+              2653,
+              2668
+            ],
+            [
+              "include/fmt/ranges.h",
+              613,
+              628
+            ],
+            [
+              "include/fmt/ranges.h",
+              193,
+              208
+            ],
+            [
+              "include/fmt/ranges.h",
+              1,
+              16
+            ],
+            [
+              "include/fmt/chrono.h",
+              37,
+              52
+            ],
+            [
+              "include/fmt/format.h",
+              2917,
+              2922
+            ],
+            [
+              "include/fmt/format-inl.h",
+              2617,
+              2621
+            ],
+            [
+              "include/fmt/color.h",
+              637,
+              638
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "fmtlib__fmt-2457",
+    "patch_sha256": "6a0255ff883631c04eaa6ff7103c7fa0fda4f6907ee7fb2598ecee6fe72c1abb",
+    "relocated": 1,
+    "request_sha256": "e951cadbad7979804c0d1529850c88ef1ebbee47c362a771b66e7abc19078845"
+  },
+  {
+    "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1016,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              3421,
+              3436
+            ],
+            [
+              ".github/issue_template.md",
+              1,
+              6
+            ],
+            [
+              "include/fmt/ranges.h",
+              721,
+              722
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4075,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              3421,
+              3436
+            ],
+            [
+              "include/fmt/core.h",
+              565,
+              580
+            ],
+            [
+              "include/fmt/core.h",
+              1537,
+              1552
+            ],
+            [
+              "include/fmt/ranges.h",
+              289,
+              304
+            ],
+            [
+              "include/fmt/core.h",
+              1489,
+              1504
+            ],
+            [
+              "include/fmt/format.h",
+              3373,
+              3388
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 999,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              13,
+              28
+            ],
+            [
+              "include/fmt/ranges.h",
+              721,
+              722
+            ],
+            [
+              "include/fmt/core.h",
+              3337,
+              3341
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4065,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              13,
+              28
+            ],
+            [
+              "include/fmt/ranges.h",
+              265,
+              280
+            ],
+            [
+              "include/fmt/printf.h",
+              145,
+              160
+            ],
+            [
+              "include/fmt/chrono.h",
+              1129,
+              1144
+            ],
+            [
+              "include/fmt/core.h",
+              3037,
+              3052
+            ],
+            [
+              "src/os.cc",
+              325,
+              340
+            ],
+            [
+              "include/fmt/ranges.h",
+              721,
+              722
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "fmtlib__fmt-3158",
+    "patch_sha256": "3801e073c48baa16573903620c40840967cd55cc9efb7e90258aa5b0a542bb00",
+    "relocated": 0,
+    "request_sha256": "cd4c4081a3bd6237d1755fce60ae3513831b64e29b15e588311e99c0ae11acc9"
+  },
+  {
+    "base": "840ec8569ddb304345f082bb82d733742f431504",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 993,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              505,
+              520
+            ],
+            [
+              "support/bazel/README.md",
+              13,
+              28
+            ],
+            [
+              "include/fmt/format-inl.h",
+              1741,
+              1743
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4093,
+          "hits": 0,
+          "passages": [
+            [
+              "doc/api.rst",
+              505,
+              520
+            ],
+            [
+              "doc/api.rst",
+              457,
+              472
+            ],
+            [
+              "doc/api.rst",
+              625,
+              640
+            ],
+            [
+              "README.rst",
+              37,
+              52
+            ],
+            [
+              "ChangeLog.rst",
+              4369,
+              4384
+            ],
+            [
+              "test/cuda-test/cpp14.cc",
+              1,
+              11
+            ],
+            [
+              "ChangeLog.rst",
+              4405,
+              4420
+            ],
+            [
+              "test/find-package-test/main.cc",
+              1,
+              5
+            ],
+            [
+              "include/fmt/format.h",
+              4369,
+              4371
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1018,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/chrono.h",
+              1081,
+              1096
+            ],
+            [
+              "src/os.cc",
+              13,
+              28
+            ],
+            [
+              "src/fmt.cc",
+              97,
+              99
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4090,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/chrono.h",
+              1081,
+              1096
+            ],
+            [
+              "include/fmt/chrono.h",
+              1513,
+              1528
+            ],
+            [
+              "include/fmt/printf.h",
+              193,
+              208
+            ],
+            [
+              "src/os.cc",
+              241,
+              256
+            ],
+            [
+              "include/fmt/core.h",
+              421,
+              436
+            ],
+            [
+              "include/fmt/xchar.h",
+              1,
+              16
+            ],
+            [
+              "include/fmt/format-inl.h",
+              1513,
+              1528
+            ],
+            [
+              "include/fmt/xchar.h",
+              241,
+              248
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "fmtlib__fmt-3248",
+    "patch_sha256": "07b68c0c2142a357fa40360fc81871093657b35fe97101b3c7d42e05b931ec8b",
+    "relocated": 1,
+    "request_sha256": "85fc5dc82741c35dd17cef0a268e70f85a9f9597638e34acfb66be5f4799883d"
+  },
+  {
+    "base": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1006,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.rst",
+              4405,
+              4420
+            ],
+            [
+              "ChangeLog.rst",
+              301,
+              316
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4075,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.rst",
+              4405,
+              4420
+            ],
+            [
+              "ChangeLog.rst",
+              1141,
+              1156
+            ],
+            [
+              "ChangeLog.rst",
+              1213,
+              1228
+            ],
+            [
+              "doc/api.rst",
+              409,
+              424
+            ],
+            [
+              "ChangeLog.rst",
+              2881,
+              2896
+            ],
+            [
+              "doc/syntax.rst",
+              601,
+              616
+            ],
+            [
+              "ChangeLog.rst",
+              1861,
+              1876
+            ],
+            [
+              "ChangeLog.rst",
+              301,
+              316
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1005,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              3157,
+              3172
+            ],
+            [
+              "include/fmt/core.h",
+              577,
+              592
+            ],
+            [
+              "include/fmt/format.h",
+              4645,
+              4650
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4073,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              3157,
+              3172
+            ],
+            [
+              "include/fmt/format.h",
+              2809,
+              2824
+            ],
+            [
+              "include/fmt/format.h",
+              3289,
+              3304
+            ],
+            [
+              "include/fmt/format.h",
+              3541,
+              3556
+            ],
+            [
+              "include/fmt/format.h",
+              3577,
+              3592
+            ],
+            [
+              "include/fmt/format.h",
+              2449,
+              2464
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "fmtlib__fmt-3272",
+    "patch_sha256": "65e6ac09c599697024d261283dfbd9f16f3ce67252e72772206cf8c077a45835",
+    "relocated": 1,
+    "request_sha256": "a5c2602763f26b8a2142c4ffdecebc1c9745b8134323e6576cc0ca746e1d06a0"
+  },
+  {
+    "base": "5cfd28d476c6859617878f951931b8ce7d36b9df",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1006,
+          "hits": 0,
+          "passages": [
+            [
+              "test/gtest/gtest/gtest.h",
+              3241,
+              3256
+            ],
+            [
+              "README.rst",
+              133,
+              148
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4060,
+          "hits": 0,
+          "passages": [
+            [
+              "test/gtest/gtest/gtest.h",
+              3241,
+              3256
+            ],
+            [
+              "support/bazel/README.md",
+              1,
+              16
+            ],
+            [
+              "test/gtest/gmock-gtest-all.cc",
+              10045,
+              10060
+            ],
+            [
+              "doc/api.rst",
+              121,
+              136
+            ],
+            [
+              "test/gtest/gtest/gtest.h",
+              4381,
+              4396
+            ],
+            [
+              "README.rst",
+              301,
+              316
+            ],
+            [
+              "test/os-test.cc",
+              505,
+              506
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 983,
+          "hits": 1,
+          "passages": [
+            [
+              "include/fmt/std.h",
+              145,
+              160
+            ],
+            [
+              "include/fmt/os.h",
+              325,
+              340
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4085,
+          "hits": 1,
+          "passages": [
+            [
+              "include/fmt/std.h",
+              145,
+              160
+            ],
+            [
+              "include/fmt/std.h",
+              73,
+              88
+            ],
+            [
+              "include/fmt/chrono.h",
+              265,
+              280
+            ],
+            [
+              "include/fmt/chrono.h",
+              193,
+              208
+            ],
+            [
+              "include/fmt/os.h",
+              313,
+              328
+            ],
+            [
+              "include/fmt/std.h",
+              97,
+              112
+            ],
+            [
+              "include/fmt/std.h",
+              493,
+              498
+            ],
+            [
+              "src/os.cc",
+              397,
+              402
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "fmtlib__fmt-3729",
+    "patch_sha256": "586dfb85f6cf1dfcffc74d5dafe00d9c189e521060bdb6a1bbaec3612233d473",
+    "relocated": 0,
+    "request_sha256": "cc0fcc05237d96baa2bea849591116724b5d75e23b124cf67c49826acb4a0855"
+  },
+  {
+    "base": "5471a2426c432503bdadeab0c03df387bea97463",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1019,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1585,
+              1600
+            ],
+            [
+              "ChangeLog.md",
+              1693,
+              1708
+            ],
+            [
+              "include/fmt/args.h",
+              229,
+              234
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4075,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1585,
+              1600
+            ],
+            [
+              "ChangeLog.md",
+              1693,
+              1708
+            ],
+            [
+              "README.md",
+              397,
+              412
+            ],
+            [
+              "doc/syntax.rst",
+              133,
+              148
+            ],
+            [
+              "include/fmt/format.h",
+              1597,
+              1612
+            ],
+            [
+              "ChangeLog.md",
+              1225,
+              1240
+            ],
+            [
+              "ChangeLog.md",
+              1645,
+              1660
+            ],
+            [
+              "test/compile-fp-test.cc",
+              61,
+              63
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1015,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              325,
+              340
+            ],
+            [
+              "include/fmt/chrono.h",
+              1729,
+              1744
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4071,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              325,
+              340
+            ],
+            [
+              "include/fmt/args.h",
+              181,
+              196
+            ],
+            [
+              "src/format.cc",
+              1,
+              16
+            ],
+            [
+              "include/fmt/format.h",
+              1597,
+              1612
+            ],
+            [
+              "include/fmt/core.h",
+              1873,
+              1888
+            ],
+            [
+              "include/fmt/format-inl.h",
+              1177,
+              1192
+            ],
+            [
+              "include/fmt/chrono.h",
+              1573,
+              1588
+            ],
+            [
+              "include/fmt/format.h",
+              4561,
+              4568
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "fmtlib__fmt-3750",
+    "patch_sha256": "ff9e464796224a582cbf4e39b579a0d2e45873fff2b03cb88960e31a60d0b4fb",
+    "relocated": 0,
+    "request_sha256": "aafc32e3a8687734e54279e9c836f80c15a576c9a423d8e1063b8b2f0733c0c5"
+  },
+  {
+    "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1016,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1393,
+              1408
+            ],
+            [
+              "ChangeLog.md",
+              4201,
+              4216
+            ],
+            [
+              "doc/contents.rst",
+              1,
+              10
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4067,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1393,
+              1408
+            ],
+            [
+              "ChangeLog.md",
+              4201,
+              4216
+            ],
+            [
+              "ChangeLog.md",
+              853,
+              868
+            ],
+            [
+              "ChangeLog.md",
+              4153,
+              4168
+            ],
+            [
+              "doc/api.rst",
+              97,
+              112
+            ],
+            [
+              "ChangeLog.md",
+              1417,
+              1432
+            ],
+            [
+              "doc/index.rst",
+              109,
+              124
+            ],
+            [
+              "doc/contents.rst",
+              1,
+              10
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 977,
+          "hits": 1,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              997,
+              1012
+            ],
+            [
+              "include/fmt/ranges.h",
+              1,
+              16
+            ],
+            [
+              "include/fmt/ranges.h",
+              769,
+              773
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4084,
+          "hits": 1,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              997,
+              1012
+            ],
+            [
+              "include/fmt/ranges.h",
+              1,
+              16
+            ],
+            [
+              "include/fmt/xchar.h",
+              1,
+              16
+            ],
+            [
+              "include/fmt/format.h",
+              589,
+              604
+            ],
+            [
+              "include/fmt/chrono.h",
+              673,
+              688
+            ],
+            [
+              "include/fmt/base.h",
+              2905,
+              2920
+            ],
+            [
+              "include/fmt/base.h",
+              1597,
+              1612
+            ],
+            [
+              "include/fmt/base.h",
+              2113,
+              2128
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 3,
+    "id": "fmtlib__fmt-3863",
+    "patch_sha256": "c402ee9902b4ae9df3f13f0c2d9560da35e7f39befe29d044248335b950960ac",
+    "relocated": 0,
+    "request_sha256": "3f0b61f8878f6a4b403974594b4925dae662eda80fbf8e3330103a38cba396fe"
+  },
+  {
+    "base": "365c3fbd258fb3df69007fc7a22c0472dd31dcbb",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1022,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1345,
+              1360
+            ],
+            [
+              "ChangeLog.md",
+              481,
+              496
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4090,
+          "hits": 0,
+          "passages": [
+            [
+              "ChangeLog.md",
+              1345,
+              1360
+            ],
+            [
+              "README.md",
+              85,
+              100
+            ],
+            [
+              "test/format-test.cc",
+              1825,
+              1840
+            ],
+            [
+              "ChangeLog.md",
+              481,
+              496
+            ],
+            [
+              "ChangeLog.md",
+              2497,
+              2512
+            ],
+            [
+              "include/fmt/format.h",
+              4093,
+              4108
+            ],
+            [
+              "ChangeLog.md",
+              2401,
+              2416
+            ],
+            [
+              "ChangeLog.md",
+              2713,
+              2728
+            ],
+            [
+              "support/rtd/index.rst",
+              1,
+              2
+            ],
+            [
+              "include/fmt/std.h",
+              613,
+              614
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1017,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              4093,
+              4108
+            ],
+            [
+              "include/fmt/chrono.h",
+              109,
+              124
+            ],
+            [
+              "include/fmt/std.h",
+              613,
+              614
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4096,
+          "hits": 0,
+          "passages": [
+            [
+              "include/fmt/format.h",
+              4093,
+              4108
+            ],
+            [
+              "include/fmt/base.h",
+              337,
+              352
+            ],
+            [
+              "include/fmt/format-inl.h",
+              1165,
+              1180
+            ],
+            [
+              "include/fmt/chrono.h",
+              1177,
+              1192
+            ],
+            [
+              "include/fmt/format-inl.h",
+              1285,
+              1300
+            ],
+            [
+              "include/fmt/chrono.h",
+              109,
+              124
+            ],
+            [
+              "include/fmt/os.h",
+              457,
+              462
+            ],
+            [
+              "src/os.cc",
+              397,
+              397
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "fmtlib__fmt-3901",
+    "patch_sha256": "6dca094bb919d8effb579439fd0556f48167a527dce83c76ea2be6e502cd9804",
+    "relocated": 0,
+    "request_sha256": "94382362dfd45f1e23ffc706fa86c290a397a7471c8eac98e7313f91ca7b2d83"
+  },
+  {
+    "base": "59d4cfb75c1a17a26b2b38956ee08d8c53f04e04",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 999,
+          "hits": 1,
+          "passages": [
+            [
+              "CHANGELOG.md",
+              49,
+              64
+            ],
+            [
+              "src/assets/ignored_suffixes.rs",
+              25,
+              40
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/question.md",
+              1,
+              9
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4093,
+          "hits": 1,
+          "passages": [
+            [
+              "CHANGELOG.md",
+              49,
+              64
+            ],
+            [
+              "src/assets/ignored_suffixes.rs",
+              25,
+              40
+            ],
+            [
+              "CHANGELOG.md",
+              649,
+              664
+            ],
+            [
+              "README.md",
+              373,
+              388
+            ],
+            [
+              "README.md",
+              157,
+              172
+            ],
+            [
+              "doc/README-ko.md",
+              529,
+              544
+            ],
+            [
+              "doc/README-ru.md",
+              301,
+              316
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 984,
+          "hits": 1,
+          "passages": [
+            [
+              "src/assets/ignored_suffixes.rs",
+              25,
+              40
+            ],
+            [
+              "src/assets/ignored_suffixes.rs",
+              1,
+              16
+            ],
+            [
+              "src/bin/bat/main.rs",
+              349,
+              350
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4080,
+          "hits": 1,
+          "passages": [
+            [
+              "src/assets/ignored_suffixes.rs",
+              25,
+              40
+            ],
+            [
+              "src/bin/bat/config.rs",
+              61,
+              76
+            ],
+            [
+              "src/terminal.rs",
+              25,
+              40
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              337,
+              352
+            ],
+            [
+              "src/output.rs",
+              85,
+              100
+            ],
+            [
+              "src/syntax_mapping.rs",
+              217,
+              221
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 12,
+    "id": "sharkdp__bat-1892",
+    "patch_sha256": "0dcab87a1e788331f83977ab8a1f57002ab6adda336e2a579ce5c1334ff61cca",
+    "relocated": 0,
+    "request_sha256": "d25880dcd765b90dc00fa2832bfa872410fba678e06a7a3cc8d71489010d122c"
+  },
+  {
+    "base": "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1009,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              49,
+              64
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              25,
+              40
+            ],
+            [
+              "doc/sponsors.md",
+              13,
+              14
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4082,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              49,
+              64
+            ],
+            [
+              "src/bin/bat/main.rs",
+              241,
+              256
+            ],
+            [
+              "README.md",
+              577,
+              592
+            ],
+            [
+              "doc/README-ja.md",
+              517,
+              532
+            ],
+            [
+              "src/less.rs",
+              73,
+              88
+            ],
+            [
+              "README.md",
+              433,
+              448
+            ],
+            [
+              "README.md",
+              649,
+              664
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1022,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              49,
+              64
+            ],
+            [
+              "src/bin/bat/config.rs",
+              157,
+              172
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4069,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              49,
+              64
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              301,
+              316
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              73,
+              88
+            ],
+            [
+              "src/output.rs",
+              73,
+              88
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              325,
+              340
+            ],
+            [
+              "src/bin/bat/config.rs",
+              169,
+              174
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "sharkdp__bat-2201",
+    "patch_sha256": "c4f2fe39592457c3d14ff5443f3843b9b807996246e908545935fde7765aa3f4",
+    "relocated": 0,
+    "request_sha256": "c1e2037c8eb5d0dd14f1d0476b772a65fd0b812a95f6982fd7f599f8c0cb2391"
+  },
+  {
+    "base": "c14ce4f7caa36fe524975c51f7aae3d5a852d1f9",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1013,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/main.rs",
+              241,
+              256
+            ],
+            [
+              "src/less.rs",
+              73,
+              88
+            ],
+            [
+              "tests/examples/cache.c",
+              1,
+              1
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4096,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/main.rs",
+              241,
+              256
+            ],
+            [
+              "src/less.rs",
+              73,
+              88
+            ],
+            [
+              "README.md",
+              577,
+              592
+            ],
+            [
+              "src/less.rs",
+              37,
+              52
+            ],
+            [
+              "doc/README-zh.md",
+              493,
+              508
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              37,
+              52
+            ],
+            [
+              "src/syntax_mapping.rs",
+              253,
+              257
+            ],
+            [
+              "tests/examples/cache.c",
+              1,
+              1
+            ],
+            [
+              "doc/release-checklist.md",
+              73,
+              73
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1012,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              61,
+              76
+            ],
+            [
+              "src/diff.rs",
+              1,
+              16
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4064,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              61,
+              76
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              361,
+              376
+            ],
+            [
+              "src/bin/bat/app.rs",
+              109,
+              124
+            ],
+            [
+              "src/syntax_mapping.rs",
+              13,
+              28
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              325,
+              340
+            ],
+            [
+              "src/diff.rs",
+              1,
+              16
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 2,
+    "id": "sharkdp__bat-2260",
+    "patch_sha256": "2c7ab4304c992a9c0546e987cca025a79c2397e7ccfa9936ad7d34ffea380839",
+    "relocated": 0,
+    "request_sha256": "46429f9978209b0b6c32783bdaee4112907c1c74e8b4c1ffd5c0f32903935339"
+  },
+  {
+    "base": "7c847d84b0c3c97df6badfbb39d153ad93aec74e",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1002,
+          "hits": 0,
+          "passages": [
+            [
+              "tests/integration_tests.rs",
+              889,
+              904
+            ],
+            [
+              "tests/integration_tests.rs",
+              1081,
+              1096
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4077,
+          "hits": 0,
+          "passages": [
+            [
+              "tests/integration_tests.rs",
+              889,
+              904
+            ],
+            [
+              "tests/integration_tests.rs",
+              913,
+              928
+            ],
+            [
+              "CHANGELOG.md",
+              193,
+              208
+            ],
+            [
+              "tests/integration_tests.rs",
+              853,
+              868
+            ],
+            [
+              "CONTRIBUTING.md",
+              49,
+              64
+            ],
+            [
+              "README.md",
+              601,
+              616
+            ],
+            [
+              "tests/examples/cache.c",
+              1,
+              1
+            ],
+            [
+              "src/syntax_mapping.rs",
+              265,
+              267
+            ],
+            [
+              "src/bin/bat/app.rs",
+              361,
+              361
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 996,
+          "hits": 1,
+          "passages": [
+            [
+              "src/bin/bat/assets.rs",
+              25,
+              40
+            ],
+            [
+              "src/syntax_mapping.rs",
+              265,
+              267
+            ],
+            [
+              "src/bin/bat/app.rs",
+              361,
+              361
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4070,
+          "hits": 3,
+          "passages": [
+            [
+              "src/bin/bat/assets.rs",
+              25,
+              40
+            ],
+            [
+              "src/bin/bat/main.rs",
+              49,
+              64
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              541,
+              556
+            ],
+            [
+              "src/bin/bat/main.rs",
+              205,
+              220
+            ],
+            [
+              "src/assets.rs",
+              85,
+              100
+            ],
+            [
+              "src/bin/bat/directories.rs",
+              37,
+              52
+            ],
+            [
+              "src/bin/bat/assets.rs",
+              61,
+              65
+            ],
+            [
+              "src/syntax_mapping.rs",
+              265,
+              267
+            ],
+            [
+              "src/bin/bat/app.rs",
+              361,
+              361
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 13,
+    "id": "sharkdp__bat-2393",
+    "patch_sha256": "fb526311da65160ec5afbd0266f3c092d5964ee28dd4d6ee779f51af08eb37cb",
+    "relocated": 0,
+    "request_sha256": "9870c497a881bb3d4055a4e86b2f4ec42200ebe7b7469638181105fcd07ba96c"
+  },
+  {
+    "base": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1015,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              73,
+              88
+            ],
+            [
+              "doc/README-zh.md",
+              541,
+              556
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4086,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              73,
+              88
+            ],
+            [
+              "README.md",
+              601,
+              616
+            ],
+            [
+              "src/bin/bat/main.rs",
+              253,
+              268
+            ],
+            [
+              "README.md",
+              673,
+              688
+            ],
+            [
+              "doc/README-ja.md",
+              517,
+              532
+            ],
+            [
+              "README.md",
+              457,
+              472
+            ],
+            [
+              "src/less.rs",
+              37,
+              52
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1008,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              61,
+              76
+            ],
+            [
+              "src/bin/bat/config.rs",
+              169,
+              184
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4074,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/config.rs",
+              61,
+              76
+            ],
+            [
+              "src/assets.rs",
+              181,
+              196
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              97,
+              112
+            ],
+            [
+              "src/assets.rs",
+              73,
+              88
+            ],
+            [
+              "src/less.rs",
+              109,
+              124
+            ],
+            [
+              "src/bin/bat/main.rs",
+              253,
+              268
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "sharkdp__bat-2650",
+    "patch_sha256": "8df8686e5105f87512e49a380144150e007dd4af91016f7814990c1ce946a1d0",
+    "relocated": 0,
+    "request_sha256": "392dc47904603f1228be12ca737ab12d65ffca12b473310a2a9b5f1c8863cd45"
+  },
+  {
+    "base": "db66e4459bc4e66c03629d7cbc235f59245280c0",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1010,
+          "hits": 0,
+          "passages": [
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              13,
+              28
+            ],
+            [
+              "src/bin/bat/main.rs",
+              253,
+              268
+            ],
+            [
+              "src/bin/bat/directories.rs",
+              49,
+              51
+            ],
+            [
+              "tests/examples/cache.c",
+              1,
+              1
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4083,
+          "hits": 0,
+          "passages": [
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              13,
+              28
+            ],
+            [
+              "src/bin/bat/main.rs",
+              253,
+              268
+            ],
+            [
+              "src/less.rs",
+              73,
+              88
+            ],
+            [
+              "src/less.rs",
+              37,
+              52
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              37,
+              52
+            ],
+            [
+              "README.md",
+              601,
+              616
+            ],
+            [
+              "README.md",
+              709,
+              724
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1022,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/main.rs",
+              121,
+              136
+            ],
+            [
+              "src/style.rs",
+              1,
+              16
+            ],
+            [
+              "src/assets/serialized_syntax_set.rs",
+              25,
+              27
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4077,
+          "hits": 0,
+          "passages": [
+            [
+              "src/bin/bat/clap_app.rs",
+              421,
+              436
+            ],
+            [
+              "src/bin/bat/main.rs",
+              121,
+              136
+            ],
+            [
+              "src/bin/bat/main.rs",
+              265,
+              280
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              37,
+              52
+            ],
+            [
+              "src/less.rs",
+              73,
+              88
+            ],
+            [
+              "src/less.rs",
+              37,
+              52
+            ],
+            [
+              "src/syntax_mapping.rs",
+              217,
+              220
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 3,
+    "id": "sharkdp__bat-2835",
+    "patch_sha256": "2c3e7ed1bbafe2954720a1b400898a59de983f461e3e15a4b13d4ef909d148e7",
+    "relocated": 0,
+    "request_sha256": "1d8ea07b986b739ad7d101c7b70b8308c92f9f7e5bb28d12b59b0b61ed9bb2ae"
+  },
+  {
+    "base": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1024,
+          "hits": 0,
+          "passages": [
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              13,
+              28
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              37,
+              52
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              61,
+              64
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4083,
+          "hits": 0,
+          "passages": [
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              13,
+              28
+            ],
+            [
+              ".github/ISSUE_TEMPLATE/bug_report.md",
+              37,
+              52
+            ],
+            [
+              "README.md",
+              265,
+              280
+            ],
+            [
+              "CHANGELOG.md",
+              601,
+              616
+            ],
+            [
+              "README.md",
+              733,
+              748
+            ],
+            [
+              "README.md",
+              205,
+              220
+            ],
+            [
+              "README.md",
+              349,
+              364
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ],
+            [
+              "src/bin/bat/app.rs",
+              433,
+              433
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 996,
+          "hits": 1,
+          "passages": [
+            [
+              "src/bin/bat/clap_app.rs",
+              97,
+              112
+            ],
+            [
+              "src/paging.rs",
+              1,
+              7
+            ],
+            [
+              "src/lib.rs",
+              61,
+              62
+            ],
+            [
+              "src/bin/bat/app.rs",
+              433,
+              433
+            ],
+            [
+              "src/error.rs",
+              73,
+              73
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4078,
+          "hits": 3,
+          "passages": [
+            [
+              "src/bin/bat/clap_app.rs",
+              97,
+              112
+            ],
+            [
+              "src/bin/bat/config.rs",
+              73,
+              88
+            ],
+            [
+              "src/bin/bat/clap_app.rs",
+              325,
+              340
+            ],
+            [
+              "src/bin/bat/app.rs",
+              97,
+              112
+            ],
+            [
+              "src/assets.rs",
+              625,
+              640
+            ],
+            [
+              "src/bin/bat/config.rs",
+              157,
+              172
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 3,
+    "id": "sharkdp__bat-3108",
+    "patch_sha256": "1daece1f5665eb4f26cf8fe42ee6af8ccf3fec746183bcbc9a514a44c7ebfda4",
+    "relocated": 0,
+    "request_sha256": "219ce99e850d1cd4820ba873de1ef48c0485dce0e9066fdb9088b168a4ce3604"
+  },
+  {
+    "base": "2b9d25df052e50c60531b1000703b79bf9b6065a",
+    "budgets": {
+      "all": {
+        "1024": {
+          "bytes": 1017,
+          "hits": 0,
+          "passages": [
+            [
+              "assets/README.md",
+              13,
+              28
+            ],
+            [
+              "README.md",
+              517,
+              520
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4035,
+          "hits": 0,
+          "passages": [
+            [
+              "README.md",
+              373,
+              388
+            ],
+            [
+              "assets/README.md",
+              13,
+              28
+            ],
+            [
+              "src/main.rs",
+              193,
+              208
+            ],
+            [
+              "README.md",
+              325,
+              340
+            ],
+            [
+              "README.md",
+              469,
+              484
+            ],
+            [
+              "src/clap_app.rs",
+              421,
+              427
+            ]
+          ]
+        }
+      },
+      "product": {
+        "1024": {
+          "bytes": 1014,
+          "hits": 0,
+          "passages": [
+            [
+              "src/main.rs",
+              193,
+              208
+            ],
+            [
+              "src/clap_app.rs",
+              421,
+              427
+            ]
+          ]
+        },
+        "4096": {
+          "bytes": 4027,
+          "hits": 0,
+          "passages": [
+            [
+              "src/main.rs",
+              193,
+              208
+            ],
+            [
+              "src/dirs.rs",
+              1,
+              16
+            ],
+            [
+              "src/output.rs",
+              25,
+              40
+            ],
+            [
+              "src/clap_app.rs",
+              373,
+              388
+            ],
+            [
+              "src/main.rs",
+              73,
+              88
+            ],
+            [
+              "src/clap_app.rs",
+              1,
+              16
+            ]
+          ]
+        }
+      }
+    },
+    "hunks": 1,
+    "id": "sharkdp__bat-562",
+    "patch_sha256": "0a733d2b0c32d4be7a6da643d3d6ee20bb431e7c85ac22ec81143df01a4398a7",
+    "relocated": 0,
+    "request_sha256": "7e62832c43aaf5133c02a146c068a236b7323bb1bba243bfd41eba81a014e26f"
+  }
+]
