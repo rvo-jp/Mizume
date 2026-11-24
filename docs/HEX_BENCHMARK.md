@@ -82,3 +82,5 @@ macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Coctra `f8cfaba` �
 | C++ | 3/3 | 18 | 467,678 / 6,582 | 199.06 | 10.98 / 11.49 / 11.91 |
 
 コストは三段階を完走した試行の合計の中央値。Coctra の開発時間は両基準方式より短く、入力トークンは両方式より多かった。Coctra の完走数が事前条件の 3 件に届かなかったため、判定は `insufficient_completed_trials`。確定前に `apply` で保存条件を実行する機能は、この比較の実行ファイルに含まれない。
+
+以後のランナーは Coctra の保存条件が不合格の場合に `stored_check_failures` を記録する。`missing_entry_checks` は段階ごとの要求一覧の 0 始まりの位置、`failed_requirement_ids` はネイティブ検証に失敗した要求の SPG ID、`revision_mismatch` は検証と照会のリビジョン不一致を表す。

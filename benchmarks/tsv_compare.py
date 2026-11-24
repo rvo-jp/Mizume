@@ -214,7 +214,10 @@ def trial(args, arm, directory):
             if args.task == hex_decode.TASK and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
-                    row["stored_checks"] = hex_decode.stored_requirements(graph, verification, phase)
+                    failures = hex_decode.requirement_failures(graph, verification, phase)
+                    row["stored_checks"] = not failures
+                    if failures:
+                        row["stored_check_failures"] = failures
                 except ValueError as error:
                     row["stored_checks"] = False
                     row["verification_error"] = str(error)

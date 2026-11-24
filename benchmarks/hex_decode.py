@@ -79,14 +79,23 @@ def grade(executable, workspace, *, stage, repetitions=7):
     return grade_files(executable, workspace, workload(stage), FILENAMES, repetitions)
 
 
-def stored_requirements(graph, verification, stage):
+def requirement_failures(graph, verification, stage):
     results = verification["checks"]
-    if graph["revision"] != verification["revision"] or not all(check["passed"] for check in results):
-        return False
+    if graph["revision"] != verification["revision"]:
+        return {"revision_mismatch": True}
     nodes = [graph["nodes"][str(check["requirement"])] for check in results]
     tied_to_entry = [node for node in nodes if graph["entry"] in node["targets"]]
-    return all(any(all(node.get(field) == value for field, value in expected.items())
-                   for node in tied_to_entry) for expected in required_checks(stage))
+    missing = []
+    for index, expected in enumerate(required_checks(stage)):
+        if not any(all(node.get(field) == value for field, value in expected.items()) for node in tied_to_entry):
+            missing.append(index)
+    failures = {}
+    if missing:
+        failures["missing_entry_checks"] = missing
+    failed = [check["requirement"] for check in results if not check["passed"]]
+    if failed:
+        failures["failed_requirement_ids"] = failed
+    return failures
 
 
 def stored_manifest(manifest, stage):
