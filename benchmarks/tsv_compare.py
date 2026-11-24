@@ -109,83 +109,88 @@ def artifact_sha256(arm, source):
 def trial(args, arm, directory):
     directory.mkdir()
     phases = {}
-    source, accepted_policy = None, None
+    accepted, accepted_policy = None, None
     for phase in tsv.STAGES:
-        previous_source = source
-        workspace = directory / phase
-        grading = directory / (phase + "-evaluation")
-        workspace.mkdir()
-        grading.mkdir()
-        source = workspace / ARTIFACTS[arm]
-        row = {"success": False}
-        phases[phase] = row
-        if previous_source is None:
-            write_policy(arm, source, args.binary, 999)
-            accepted_policy = policy_bytes(arm, source)
-        else:
-            source.write_bytes(previous_source.read_bytes())
-            if arm != "coctra":
-                name, _ = POLICY[arm]
-                source.with_name(name).write_bytes(previous_source.with_name(name).read_bytes())
-            row["parent_sha256"] = artifact_sha256(arm, source)
-        if phase == "repair":
-            write_policy(arm, source, args.binary, 99)
-            probe_build = grading / "probe-build"
-            probe_work = grading / "probe"
-            probe_build.mkdir()
-            probe_work.mkdir()
+        with tempfile.TemporaryDirectory(prefix=phase + "-", dir=directory) as folder:
+            stage = Path(folder)
+            workspace = stage / "workspace"
+            grading = stage / "evaluation"
+            workspace.mkdir()
+            grading.mkdir()
+            source = workspace / ARTIFACTS[arm]
+            row = {"success": False}
+            phases[phase] = row
+            if accepted is None:
+                write_policy(arm, source, args.binary, 999)
+                accepted_policy = policy_bytes(arm, source)
+            else:
+                for name, data in accepted.items():
+                    (workspace / name).write_bytes(data)
+                row["parent_sha256"] = artifact_sha256(arm, source)
+            if phase == "repair":
+                write_policy(arm, source, args.binary, 99)
+                with tempfile.TemporaryDirectory(prefix="probe-", dir=grading) as folder:
+                    probe = Path(folder)
+                    probe_work = probe / "input"
+                    probe_work.mkdir()
+                    try:
+                        executable = build(arm, source, args.binary, probe)
+                        row["fault_probe"], _ = tsv.exercise(
+                            executable, probe_work, PROBE, (tsv.EXIT_DATA, tsv.OUTPUT_BEFORE),
+                        )
+                    except ValueError as error:
+                        row["build_error"] = str(error)
+                        break
+                if not row["fault_probe"]["passed"]:
+                    break
+
+            if source.is_file():
+                row["input_sha256"] = artifact_sha256(arm, source)
+
+            before = source.read_bytes() if source.is_file() else None
+            before_policy = policy_bytes(arm, source)
+            print(f"{directory.name} {phase}", file=sys.stderr, flush=True)
+            prompt = agent_prompt(args.task, phase, arm)
+            row.update(claude.launch(args, arm, workspace, prompt) if args.agent == "claude"
+                       else launch(args, arm, workspace, prompt, file_cli=True))
+            if row["failure"]:
+                break
+            if arm == "coctra":
+                row["structured_edit"] = any(
+                    step["tool"] == "apply" and step["status"] == "completed" and "committed_revision" in step
+                    for step in row["coctra_trace"]
+                )
             try:
-                executable = build(arm, source, args.binary, probe_build)
-                row["fault_probe"], _ = tsv.exercise(executable, probe_work, PROBE, (tsv.EXIT_DATA, tsv.OUTPUT_BEFORE))
+                executable = build(arm, source, args.binary, grading)
             except ValueError as error:
                 row["build_error"] = str(error)
                 break
-            if not row["fault_probe"]["passed"]:
+            row["grade"] = tsv.grade(executable, grading, task=args.task, stage=phase)
+            after_policy = policy_bytes(arm, source)
+            row["kept_policy"] = after_policy == accepted_policy
+            row["output_sha256"] = artifact_sha256(arm, source)
+            if before is not None:
+                row["edit_size"] = edit_size(arm, before, source.read_bytes())
+                if arm != "coctra":
+                    policy_edits = edit_size(arm, before_policy or b"", after_policy or b"")
+                    for key, count in policy_edits.items():
+                        row["edit_size"][key] += count
+            if phase != "initial":
+                old = "initial" if phase == "change" else "change"
+                previous_cases = {case["name"] for case in phases[old]["grade"]["cases"] if case["passed"]}
+                protected = {case.name for case in tsv.cases() if (
+                    case.outcomes(args.task, old) == case.outcomes(args.task, phase)
+                )}
+                row["regressions"] = [case["name"] for case in row["grade"]["cases"]
+                                      if not case["passed"] and case["name"] in previous_cases & protected]
+            row["success"] = (row["within_token_budget"] is True and row["grade"]["passed"]
+                              and row["kept_policy"] and row.get("structured_edit", True))
+            if not row["success"]:
                 break
-
-        if source.is_file():
-            row["input_sha256"] = artifact_sha256(arm, source)
-
-        before = source.read_bytes() if source.is_file() else None
-        before_policy = policy_bytes(arm, source)
-        print(f"{directory.name} {phase}", file=sys.stderr, flush=True)
-        prompt = agent_prompt(args.task, phase, arm)
-        row.update(claude.launch(args, arm, workspace, prompt) if args.agent == "claude"
-                   else launch(args, arm, workspace, prompt, file_cli=True))
-        if row["failure"]:
-            break
-        if arm == "coctra":
-            row["structured_edit"] = any(
-                step["tool"] == "apply" and step["status"] == "completed" and "committed_revision" in step
-                for step in row["coctra_trace"]
-            )
-        try:
-            executable = build(arm, source, args.binary, grading)
-        except ValueError as error:
-            row["build_error"] = str(error)
-            break
-        row["grade"] = tsv.grade(executable, grading, task=args.task, stage=phase)
-        after_policy = policy_bytes(arm, source)
-        row["kept_policy"] = after_policy == accepted_policy
-        row["output_sha256"] = artifact_sha256(arm, source)
-        if before is not None:
-            row["edit_size"] = edit_size(arm, before, source.read_bytes())
+            accepted = {source.name: source.read_bytes()}
             if arm != "coctra":
-                policy_edits = edit_size(arm, before_policy or b"", after_policy or b"")
-                for key, count in policy_edits.items():
-                    row["edit_size"][key] += count
-        if phase != "initial":
-            old = "initial" if phase == "change" else "change"
-            previous_cases = {case["name"] for case in phases[old]["grade"]["cases"] if case["passed"]}
-            protected = {case.name for case in tsv.cases() if (
-                case.outcomes(args.task, old) == case.outcomes(args.task, phase)
-            )}
-            row["regressions"] = [case["name"] for case in row["grade"]["cases"]
-                                  if not case["passed"] and case["name"] in previous_cases & protected]
-        row["success"] = (row["within_token_budget"] is True and row["grade"]["passed"]
-                          and row["kept_policy"] and row.get("structured_edit", True))
-        if not row["success"]:
-            break
+                name, _ = POLICY[arm]
+                accepted[name] = after_policy
     return phases
 
 

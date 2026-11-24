@@ -30,6 +30,8 @@ python3 benchmarks/tsv.py ./aggregate --task tsv-sum --stage change
 
 新規作成、CRLF 対応への変更、回帰からの復旧をそれぞれ新しいセッションで実行する。後続セッションには採点済みの直前の成果物を渡す。各方式に `policy::maximum_amount()` を足場として提供する。復旧の回帰は、その上限を `999` から `99` に変えて混入させ、入力 `D\t100\n` が失敗することを採点器で確認する。復旧時の契約は仕様変更後と同じ。失われた合格ケース、変更範囲、時間、トークンを記録する。
 
+各段階の作業ディレクトリと採点用ファイルは段階の終了時に破棄する。次に渡すのは、採点を通過した成果物のバイト列だけ。故障を確認するために実行したプローブのファイルは、復旧セッションを始める前に削除する。
+
 ```sh
 cargo build --release --locked
 python3 benchmarks/tsv_compare.py --agent codex --model "$COCTRA_BENCH_MODEL" --task tsv-sum
