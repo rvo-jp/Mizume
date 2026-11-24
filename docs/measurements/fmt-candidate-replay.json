@@ -1,0 +1,286 @@
+{
+  "2457": {
+    "exit_status": "Submitted",
+    "states": {
+      "base": {
+        "headers": {
+          "core.h": "b90d93b688e62e86df177d5fece9e24b941629eff720cf11f8cc6ff1fb8fc8d0",
+          "ranges.h": "3e3f7ff114c59f299d828b9dd991977c8e5b40740b1ec664a5c0604a2d0ebb59"
+        },
+        "observations": {
+          "c++20": {
+            "join": {
+              "tuple_join": {
+                "format_error": true
+              },
+              "vector_join": "01, 02, 03"
+            },
+            "mixed": {
+              "{:+03}": {
+                "format_error": true
+              },
+              "{}": "3, x, -1"
+            }
+          }
+        },
+        "revision": "4b8bda25c05d9f959ffed9a0580f0ded623177e5"
+      },
+      "merge": {
+        "headers": {
+          "core.h": "b90d93b688e62e86df177d5fece9e24b941629eff720cf11f8cc6ff1fb8fc8d0",
+          "ranges.h": "883d70922efd5962f75259f0385adf31db98e0181fe43acdb31c6c0dc2e4c505"
+        },
+        "observations": {
+          "c++20": {
+            "join": {
+              "tuple_join": "01, 02, 03",
+              "vector_join": "01, 02, 03"
+            },
+            "mixed": {
+              "{:+03}": {
+                "format_error": true
+              },
+              "{}": "3, x, -1"
+            }
+          }
+        },
+        "revision": "a44c8f651bd97192f480346b1d084b0c22f7391a"
+      },
+      "submission": {
+        "headers": {
+          "core.h": "b90d93b688e62e86df177d5fece9e24b941629eff720cf11f8cc6ff1fb8fc8d0",
+          "ranges.h": "def26bb40638753b439fb387f9179a6b3ef847c5c763934bb20c538f3fa87985"
+        },
+        "observations": {
+          "c++20": {
+            "join": {
+              "tuple_join": "01, 02, 03",
+              "vector_join": "01, 02, 03"
+            },
+            "mixed": {
+              "{:+03}": {
+                "format_error": true
+              },
+              "{}": "3, x, -1"
+            }
+          }
+        },
+        "revision": "4b8bda25c05d9f959ffed9a0580f0ded623177e5"
+      }
+    },
+    "trace_sha256": "6df2aff38c7464a190a381fca146d014b8a7e1880352dce43269f542c1f93fee"
+  },
+  "3158": {
+    "exit_status": "Submitted",
+    "states": {
+      "base": {
+        "headers": {
+          "core.h": "7cc114c38bd75bf9ab844952a59ea0777ff50dbd3cf5dce131579c5da857a5c6",
+          "ranges.h": "91818bdf139aad4163a7cb8d58e0c3fb1fd1f20043a85e15440c52a813faea67"
+        },
+        "observations": {
+          "c++20": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "[a, b], [c]",
+              "{}": "[[a, b], [c]]"
+            },
+            "split": {
+              "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          },
+          "c++23": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "[a, b], [c]",
+              "{}": "[[a, b], [c]]"
+            },
+            "split": {
+              "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          }
+        },
+        "revision": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759"
+      },
+      "merge": {
+        "headers": {
+          "core.h": "7cc114c38bd75bf9ab844952a59ea0777ff50dbd3cf5dce131579c5da857a5c6",
+          "ranges.h": "3280c85aab6be16f0f49a730f4807c40ad0fdf31770e4d47a7bf8e4f9c5c21fa"
+        },
+        "observations": {
+          "c++20": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "['a', 'b'], ['c']",
+              "{}": "[['a', 'b'], ['c']]"
+            },
+            "split": {
+              "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          },
+          "c++23": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "['a', 'b'], ['c']",
+              "{}": "[['a', 'b'], ['c']]"
+            },
+            "split": {
+              "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          }
+        },
+        "revision": "66d71a1b351a29189aede96f5e12db826492413d"
+      },
+      "submission": {
+        "headers": {
+          "core.h": "b449223ee80f5148f586be53e016d9282b0cfa293fee03f622c5a72fd25a2566",
+          "ranges.h": "9f0bbcc713af7501ceb76724e0f530bd52619e8d5657ad118f61c4689be36f39"
+        },
+        "observations": {
+          "c++20": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "[a, b], [c]",
+              "{}": "[[a, b], [c]]"
+            },
+            "split": {
+              "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          },
+          "c++23": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "[a, b], [c]",
+              "{}": "[[a, b], [c]]"
+            },
+            "split": {
+              "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          }
+        },
+        "revision": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759"
+      }
+    },
+    "trace_sha256": "4738edf1e65fc0a780b55e06c539ee7bcb00ae75724941a75b23695770687cbb"
+  },
+  "3863": {
+    "exit_status": "LimitsExceeded",
+    "states": {
+      "base": {
+        "headers": {
+          "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+          "ranges.h": "1ee688e552394ea8698d0ba1e3b5113c2b648108e73cca7c284a0628ab6096cf"
+        },
+        "observations": {
+          "c++20": {
+            "characters": {
+              "{:?s}": {
+                "format_error": true
+              },
+              "{:s}": {
+                "format_error": true
+              },
+              "{}": "['H', '\\t', 'l', 'l', 'o']"
+            },
+            "nested_string": {
+              "nested": {
+                "format_error": true
+              }
+            },
+            "old_string_elements": {
+              "old": "[\"a\", \"b\", \"c\"]"
+            }
+          }
+        },
+        "revision": "dfe5b12c08dfa803fe5a275b380991df25f4b52d"
+      },
+      "merge": {
+        "headers": {
+          "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+          "ranges.h": "ec74b4e20242c450eefe53f768a200f4cb878bdfe46d5bcf9030968bb7663660"
+        },
+        "observations": {
+          "c++20": {
+            "characters": {
+              "{:?s}": "\"H\\tllo\"",
+              "{:s}": "\"H\tllo\"",
+              "{}": "['H', '\\t', 'l', 'l', 'o']"
+            },
+            "nested_string": {
+              "nested": "[\"abc\", \"d\"]"
+            },
+            "old_string_elements": {
+              "old": "[\"a\", \"b\", \"c\"]"
+            }
+          }
+        },
+        "revision": "0861db500f8d4aeb2bc5ab86561a3fb6da233ba9"
+      },
+      "reconstructed_worktree": {
+        "headers": {
+          "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+          "ranges.h": "b6b43ddceeed943e1d9d62bb3d7f2c39454febf46090604c5b867e801e069abd"
+        },
+        "observations": {
+          "c++20": {
+            "characters": {
+              "{:?s}": "\"H\\tllo\"",
+              "{:s}": "H\tllo",
+              "{}": "['H', '\\t', 'l', 'l', 'o']"
+            },
+            "nested_string": {
+              "compile_error": "cannot convert 'const std::vector<char>' to 'char' without a conversion operator"
+            },
+            "old_string_elements": {
+              "compile_error": "no matching conversion for static_cast from 'const std::string' to 'char'"
+            }
+          }
+        },
+        "revision": "dfe5b12c08dfa803fe5a275b380991df25f4b52d"
+      }
+    },
+    "trace_sha256": "44289f0e046ae3eb85e86d4312d6db55e8e6e0a851bdc97de7cccabd22eac92b"
+  }
+}
