@@ -55,6 +55,19 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
             tool: sum(step.get("result_bytes", 0) for step in trace if step["tool"] == tool)
             for tool in result["mcp_tools"]
         }
+        if any("argument_bytes" in step or "text_bytes" in step for step in trace):
+            traffic = {}
+            for tool in result["mcp_tools"]:
+                calls = [step for step in trace if step["tool"] == tool]
+                metrics = {}
+                for field in ("argument_bytes", "text_bytes"):
+                    samples = [step[field] for step in calls if field in step]
+                    metrics[field] = sum(samples) if samples else None
+                    metrics[field + "_observations"] = len(samples)
+                if tool in {"apply", "deliver"}:
+                    metrics["edit_counts"] = [step.get("edit_count") for step in calls]
+                traffic[tool] = metrics
+            result["mcp_traffic"] = traffic
         deliveries = [step.get("artifact_status") for step in trace if step["tool"] == "deliver"]
         if deliveries:
             result["artifact_statuses"] = deliveries

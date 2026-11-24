@@ -249,6 +249,43 @@ def build_and_grade(arm, source, directory, binary, cases):
     }
 
 
+def coctra_call(tool, status, arguments):
+    step = {"tool": tool, "status": status, "diagnostics": []}
+    if isinstance(arguments, dict):
+        # Canonical ASCII-escaped JSON gives the same count in both client transports.
+        step["argument_bytes"] = len(json.dumps(arguments, separators=(",", ":"), ensure_ascii=True))
+        if tool in {"apply", "deliver"} and isinstance(arguments.get("edits"), list):
+            step["edit_count"] = len(arguments["edits"])
+        if step["tool"] == "overview":
+            step["filtered_by_name"] = bool(arguments.get("names"))
+            step["has_cursor"] = arguments.get("after") is not None
+        elif step["tool"] == "nodes":
+            step["file_sizes_only"] = arguments.get("file_sizes_only") is True
+            ids = arguments.get("ids", [])
+            step["id_count"] = len(ids) if isinstance(ids, list) else None
+            step["requested_subtree"] = arguments.get("subtree") is not None
+            roots = arguments.get("subtrees", [])
+            step["subtree_count"] = len(roots) if isinstance(roots, list) else None
+            if arguments.get("max_depth") is not None:
+                step["max_depth"] = arguments["max_depth"]
+            if isinstance(arguments.get("matching"), dict) or (
+                isinstance(roots, list) and any(
+                    isinstance(root, dict) and isinstance(root.get("matching"), dict) for root in roots
+                )
+            ):
+                step["matched_subtree"] = True
+            if isinstance(roots, list):
+                depths = [root.get("max_depth") if isinstance(root, dict) else None for root in roots]
+                if any(depth is not None for depth in depths):
+                    step["subtree_depths"] = depths
+            step["subtree_limit"] = arguments.get("subtree_limit")
+            step["requested_incoming"] = arguments.get("incoming_to") is not None
+            if arguments.get("incoming_context") is True:
+                step["incoming_context"] = True
+            step["has_cursor"] = arguments.get("after") is not None
+    return step
+
+
 def record_coctra_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
@@ -341,39 +378,14 @@ def codex_metrics(result, token_budget):
         if item.get("type") == "mcp_tool_call" and item.get("server") == "coctra":
             coctra_calls.add(item.get("id"))
             response = item.get("result")
-            step = {"tool": item.get("tool"), "status": item.get("status"), "diagnostics": []}
             arguments = item.get("arguments")
-            if isinstance(arguments, dict):
-                if step["tool"] == "overview":
-                    step["filtered_by_name"] = bool(arguments.get("names"))
-                    step["has_cursor"] = arguments.get("after") is not None
-                elif step["tool"] == "nodes":
-                    step["file_sizes_only"] = arguments.get("file_sizes_only") is True
-                    ids = arguments.get("ids", [])
-                    step["id_count"] = len(ids) if isinstance(ids, list) else None
-                    step["requested_subtree"] = arguments.get("subtree") is not None
-                    roots = arguments.get("subtrees", [])
-                    step["subtree_count"] = len(roots) if isinstance(roots, list) else None
-                    if arguments.get("max_depth") is not None:
-                        step["max_depth"] = arguments["max_depth"]
-                    if isinstance(arguments.get("matching"), dict) or (
-                        isinstance(roots, list) and any(
-                            isinstance(root, dict) and isinstance(root.get("matching"), dict) for root in roots
-                        )
-                    ):
-                        step["matched_subtree"] = True
-                    if isinstance(roots, list):
-                        depths = [root.get("max_depth") if isinstance(root, dict) else None for root in roots]
-                        if any(depth is not None for depth in depths):
-                            step["subtree_depths"] = depths
-                    step["subtree_limit"] = arguments.get("subtree_limit")
-                    step["requested_incoming"] = arguments.get("incoming_to") is not None
-                    if arguments.get("incoming_context") is True:
-                        step["incoming_context"] = True
-                    step["has_cursor"] = arguments.get("after") is not None
+            step = coctra_call(item.get("tool"), item.get("status"), arguments)
             if isinstance(response, dict):
                 step["result_bytes"] = len(json.dumps(response, ensure_ascii=False).encode())
                 tool_result_bytes += step["result_bytes"]
+                if isinstance(response.get("content"), list):
+                    step["text_bytes"] = sum(len(part["text"].encode()) for part in response["content"]
+                                             if part.get("type") == "text" and isinstance(part.get("text"), str))
                 for part in response.get("content", []):
                     if part.get("type") == "text":
                         try:

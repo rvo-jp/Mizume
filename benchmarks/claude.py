@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from compare import ARTIFACTS, DELIVERY, record_coctra_result, run
+from compare import ARTIFACTS, DELIVERY, coctra_call, record_coctra_result, run
 
 
 def metrics(execution, token_budget):
@@ -32,13 +32,14 @@ def metrics(execution, token_budget):
         if not name.startswith("mcp__coctra__"):
             continue
         reply = replies.get(identifier, {})
-        step = {"tool": name.removeprefix("mcp__coctra__"), "status": "failed", "diagnostics": []}
-        if reply and not reply.get("is_error"):
-            step["status"] = "completed"
+        status_name = "completed" if reply and not reply.get("is_error") else "failed"
+        step = coctra_call(name.removeprefix("mcp__coctra__"), status_name, call.get("input"))
         content = reply.get("content") or []
         texts = ([content] if isinstance(content, str) else
                  [item.get("text", "") for item in content if item.get("type") == "text"])
         step["result_bytes"] = sum(len(text.encode()) for text in texts)
+        if isinstance(reply.get("content"), (str, list)):
+            step["text_bytes"] = step["result_bytes"]
         for text in texts:
             try:
                 payload = json.loads(text)
