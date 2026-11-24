@@ -1,0 +1,331 @@
+{
+  "client_cases": 18,
+  "differences": [
+    {
+      "destination": "",
+      "new": "null",
+      "old": "value:",
+      "source": "null",
+      "status": "ok"
+    },
+    {
+      "destination": "",
+      "new": "null",
+      "old": "value:",
+      "source": "null",
+      "status": "ng"
+    },
+    {
+      "destination": "prior",
+      "new": "null",
+      "old": "value:prior",
+      "source": "null",
+      "status": "ok"
+    },
+    {
+      "destination": "prior",
+      "new": "null",
+      "old": "value:prior",
+      "source": "null",
+      "status": "ng"
+    }
+  ],
+  "example": "refs.c",
+  "guard": "!(({src}) == 0 && ({dst}) != 0)",
+  "new": "xstrdup_or_null",
+  "old": "xstrdup",
+  "reftable_checks": {
+    "original": "3 reference and 81 log copies",
+    "rewritten": "3 reference and 81 log copies"
+  },
+  "retained_client_cases": 18,
+  "revisions": {
+    "683c54c999c301c2cd6f715c411407c413b1d84e": {
+      "imported_in": {
+        "builtin/rev-list.c": [
+          "add_missing_object_entry"
+        ]
+      },
+      "matches": {
+        "as_learned": 1,
+        "including_braces": 1
+      },
+      "retained_branch_same_assembly": {
+        "builtin/rev-list.c": true
+      },
+      "sites": [
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "entry->path",
+          "file": "builtin/rev-list.c",
+          "line": 124,
+          "source": "path",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        }
+      ]
+    },
+    "6cd33dceed60949e2dbc32e3f0f5e67c4c882e1e": {
+      "imported_in": {
+        "reftable/record.c": [
+          "reftable_log_record_copy_from",
+          "reftable_ref_record_copy_from"
+        ]
+      },
+      "matches": {
+        "as_learned": 0,
+        "including_braces": 5
+      },
+      "retained_branch_same_assembly": {
+        "reftable/record.c": true
+      },
+      "sites": [
+        {
+          "braced": true,
+          "cross_unit": [
+            "FALSE",
+            "TRUE"
+          ],
+          "destination": "ref->refname",
+          "file": "reftable/record.c",
+          "line": 213,
+          "source": "src->refname",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        },
+        {
+          "braced": true,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->refname",
+          "file": "reftable/record.c",
+          "line": 706,
+          "source": "dst->refname",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": true,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->value.update.email",
+          "file": "reftable/record.c",
+          "line": 713,
+          "source": "dst->value.update.email",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": true,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->value.update.name",
+          "file": "reftable/record.c",
+          "line": 717,
+          "source": "dst->value.update.name",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": true,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->value.update.message",
+          "file": "reftable/record.c",
+          "line": 721,
+          "source": "dst->value.update.message",
+          "translation_unit": [
+            "TRUE"
+          ]
+        }
+      ]
+    },
+    "74eeaf7b72a94bd3e0ff275edb90e6ee2423b529": {
+      "imported_in": {
+        "git.c": [
+          "save_env_before_alias"
+        ],
+        "imap-send.c": [
+          "imap_open_store"
+        ],
+        "mailmap.c": [
+          "add_mapping"
+        ],
+        "refs.c": [
+          "ref_transaction_add_update"
+        ],
+        "send-pack.c": [
+          "receive_status"
+        ],
+        "trailer.c": [
+          "duplicate_conf"
+        ]
+      },
+      "matches": {
+        "as_learned": 10,
+        "including_braces": 10
+      },
+      "retained_branch_same_assembly": {
+        "git.c": true,
+        "imap-send.c": true,
+        "mailmap.c": true,
+        "refs.c": true,
+        "send-pack.c": true,
+        "trailer.c": true
+      },
+      "sites": [
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "orig_env[i]",
+          "file": "git.c",
+          "line": 38,
+          "source": "orig_env[i]",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "cred.username",
+          "file": "imap-send.c",
+          "line": 1085,
+          "source": "srvc->user",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "cred.password",
+          "file": "imap-send.c",
+          "line": 1087,
+          "source": "srvc->pass",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "mi->name",
+          "file": "mailmap.c",
+          "line": 106,
+          "source": "new_name",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "mi->email",
+          "file": "mailmap.c",
+          "line": 108,
+          "source": "new_email",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "FALSE",
+            "TRUE"
+          ],
+          "destination": "update->msg",
+          "file": "refs.c",
+          "line": 794,
+          "source": "msg",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "FALSE",
+            "TRUE"
+          ],
+          "destination": "hint->remote_status",
+          "file": "send-pack.c",
+          "line": 184,
+          "source": "msg",
+          "translation_unit": [
+            "FALSE",
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->name",
+          "file": "trailer.c",
+          "line": 431,
+          "source": "src->name",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->key",
+          "file": "trailer.c",
+          "line": 433,
+          "source": "src->key",
+          "translation_unit": [
+            "TRUE"
+          ]
+        },
+        {
+          "braced": false,
+          "cross_unit": [
+            "TRUE"
+          ],
+          "destination": "dst->command",
+          "file": "trailer.c",
+          "line": 435,
+          "source": "src->command",
+          "translation_unit": [
+            "TRUE"
+          ]
+        }
+      ]
+    }
+  },
+  "upstream_files": 6
+}
