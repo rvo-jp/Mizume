@@ -57,6 +57,25 @@ def library(repo, root, version, commit):
     return project
 
 
+def build_client(root, oldest):
+    client = root / "client"
+    subprocess.run(["clang", "-std=c17", "-Werror", "-I", oldest, Path(__file__).with_name("client.c"),
+                    oldest / "libutf8proc.dylib", "-o", client], check=True)
+    return client
+
+
+def run_client(client, project, version, ucd, sequences):
+    payload = "".join(f"{len(seq)} " + " ".join(map(str, seq)) + "\n" for seq in sequences)
+    env = {**os.environ, "DYLD_LIBRARY_PATH": str(project)}
+    lines = subprocess.check_output([client], env=env, input=payload, text=True).splitlines()
+    if lines[0] != f"{version} {ucd}":
+        raise ValueError(f"wrong loaded library: {lines[0]}")
+    answers = dict(zip(sequences, lines[1:], strict=True))
+    if any(len(ans) != len(seq)-1 or set(ans) - {"0", "1"} for seq, ans in answers.items()):
+        raise ValueError("incomplete native decision stream")
+    return answers
+
+
 def compare(repo, inputs, root):
     all_cases = {}
     builds = {}
@@ -67,21 +86,11 @@ def compare(repo, inputs, root):
             raise ValueError(f"mismatched tag v{version}")
         all_cases[ucd] = corpus(inputs / f"GraphemeBreakTest-{ucd}.txt", digest)
         builds[version] = library(repo, root, version, commit)
-    client = root / "client"
-    oldest = builds[RELEASES[0][0]]
-    subprocess.run(["clang", "-std=c17", "-Werror", "-I", oldest, Path(__file__).with_name("client.c"),
-                    oldest / "libutf8proc.dylib", "-o", client], check=True)
+    client = build_client(root, builds[RELEASES[0][0]])
     sequences = sorted(set().union(*(tests for tests, _ in all_cases.values())))
-    payload = "".join(f"{len(seq)} " + " ".join(map(str, seq)) + "\n" for seq in sequences)
     grade = {}
     for version, ucd, _, _ in RELEASES:
-        env = {**os.environ, "DYLD_LIBRARY_PATH": str(builds[version])}
-        lines = subprocess.check_output([client], env=env, input=payload, text=True).splitlines()
-        if lines[0] != f"{version} {ucd}":
-            raise ValueError(f"wrong loaded library: {lines[0]}")
-        answers = dict(zip(sequences, lines[1:], strict=True))
-        if any(len(ans) != len(seq)-1 or set(ans) - {"0", "1"} for seq, ans in answers.items()):
-            raise ValueError("incomplete native decision stream")
+        answers = run_client(client, builds[version], version, ucd, sequences)
         grade[version] = {}
         for test_version, (tests, freq) in all_cases.items():
             failures = [seq for seq, expected in tests.items() if answers[seq] != expected]

@@ -1,0 +1,106 @@
+{
+  "2.7.0..2.8.0": {
+    "scalars": 1112064,
+    "joint_classes": 20,
+    "reachable_states": 46,
+    "transitions": 920,
+    "differing_transitions": {
+      "removed_break": 97,
+      "added_break": 8
+    },
+    "shortest_witnesses": {
+      "removed_break": {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "old": [
+          1
+        ],
+        "new": [
+          0
+        ]
+      },
+      "added_break": {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "old": [
+          0
+        ],
+        "new": [
+          1
+        ]
+      }
+    }
+  },
+  "2.8.0..2.9.0": {
+    "scalars": 1112064,
+    "joint_classes": 18,
+    "reachable_states": 46,
+    "transitions": 828,
+    "differing_transitions": {
+      "removed_break": 3
+    },
+    "shortest_witnesses": {
+      "removed_break": {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "old": [
+          0,
+          1
+        ],
+        "new": [
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "2.9.0..2.10.0": {
+    "scalars": 1112064,
+    "joint_classes": 26,
+    "reachable_states": 87,
+    "transitions": 2262,
+    "differing_transitions": {
+      "removed_break": 205,
+      "added_break": 1
+    },
+    "shortest_witnesses": {
+      "removed_break": {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "old": [
+          1
+        ],
+        "new": [
+          0
+        ]
+      },
+      "added_break": {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "old": [
+          0,
+          0,
+          0
+        ],
+        "new": [
+          0,
+          0,
+          1
+        ]
+      }
+    }
+  }
+}
