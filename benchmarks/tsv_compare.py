@@ -243,7 +243,8 @@ def trial(args, arm, directory):
                                       if not case["passed"] and case["name"] in previous_cases & protected]
             row["success"] = (row["within_token_budget"] is True and row["grade"]["passed"]
                               and row["kept_policy"] and row.get("structured_edit", True)
-                              and row.get("stored_checks", True))
+                              and row.get("stored_checks", True)
+                              and (arm != "coctra" or row["observed_only_coctra_tools"]))
             if not row["success"]:
                 break
             accepted = {path.name: path.read_bytes() for path in paths}

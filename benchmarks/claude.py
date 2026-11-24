@@ -69,6 +69,7 @@ def metrics(execution, token_budget):
         "input_tokens": total, "output_tokens": output, "cached_input_tokens": cached,
         "within_token_budget": total + output <= token_budget if total is not None and isinstance(output, int) else None,
         "tool_calls": len(calls), "coctra_calls": len(trace),
+        "observed_only_coctra_tools": bool(calls) and len(calls) == len(trace),
         "coctra_tool_result_bytes": sum(step["result_bytes"] for step in trace), "coctra_trace": trace,
     }
 

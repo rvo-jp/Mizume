@@ -77,7 +77,7 @@ def trial(args, fault, workspace, evaluation):
         verification, = submit(args.binary, source, [{"op": "verify"}])
         row["stored_checks"] = [check["passed"] for check in verification["checks"]]
         row["success"] = (
-            row["failure"] is None and row["within_token_budget"] is True
+            row["failure"] is None and row["within_token_budget"] is True and row["observed_only_coctra_tools"]
             and row["restored_graph"] and row["changed_nodes"] == [fault[0]] and after["revision"] > before["revision"]
             and len(row["stored_checks"]) == 5 and all(row["stored_checks"]) and row["grade"]["passed"]
             and any(step.get("committed_revision") == after["revision"] and step["status"] == "completed"

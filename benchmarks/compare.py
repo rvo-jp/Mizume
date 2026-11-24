@@ -363,6 +363,7 @@ def codex_metrics(result, token_budget):
         "within_token_budget": input_tokens + output_tokens <= token_budget
             if input_tokens is not None and output_tokens is not None else None,
         "tool_calls": len(calls), "coctra_calls": len(coctra_calls),
+        "observed_only_coctra_tools": bool(calls) and calls == coctra_calls,
         "coctra_tool_result_bytes": tool_result_bytes,
         "coctra_trace": coctra_trace,
     }
@@ -573,7 +574,8 @@ def trial(args, arm, workspace, grades):
         grades_for_phase.mkdir(parents=True)
         metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase_cases)
         metrics["success"] = (metrics["within_token_budget"] is True and metrics["grade"]["passed"]
-                              and metrics.get("structured_edit", True))
+                              and metrics.get("structured_edit", True)
+                              and (arm != "coctra" or metrics["observed_only_coctra_tools"]))
         previous = (phases["change"] if repairing else phases.get("baseline", phases.get("initial", {})))
         if phase != "initial" and "grade" in previous:
             metrics["regression_cases"] = regressions(
