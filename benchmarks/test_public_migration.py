@@ -34,6 +34,10 @@ class PublicContractTests(unittest.TestCase):
             receipt = json.loads(response["content"][0]["text"])
             self.assertEqual(receipt["revision"], graph["revision"] + 1)
             self.assertEqual(receipt["refactorings"][0]["updated_calls"], 200)
+            self.assertEqual(receipt["verified_migration"], {
+                "base_revision":graph["revision"], "legacy":bindings["rates", "fee"],
+                "variant":receipt["refactorings"][0]["variant"], "default":3,
+                "migrated_calls":200, "preserved_calls":0, "checked_base_nodes":len(graph["nodes"])})
             self.assertTrue(all_pass(check("coctra", root, self.binary, 200, 200, True, bindings)))
             inject_in_copy("coctra", root, self.binary)
             self.assertEqual(verify_fault("coctra", root, self.binary, 200, 200, bindings)["legacy"], [False]*5)

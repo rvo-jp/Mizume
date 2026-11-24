@@ -1,15 +1,17 @@
+mod audit;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Literal, Node, Type},
 };
+pub(crate) use audit::MigrationReceipt;
 use serde::Deserialize;
 use std::{
     cell::LazyCell,
     collections::{BTreeMap, BTreeSet},
 };
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum LiteralSelection {
     Id(Id),
@@ -160,14 +162,14 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
     Ok((parameter, calls.len()))
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum ModuleSelection {
     Id(Id),
     Name(String),
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum PublicFunction {
     Id(Id),
@@ -206,7 +208,7 @@ fn unique_named(
 
 fn public_targets(
     graph: &Graph,
-    function: PublicFunction,
+    function: &PublicFunction,
     caller_modules: &[ModuleSelection],
 ) -> Outcome<(Id, BTreeSet<Id>)> {
     // With stable IDs the existing path needs no display-name index.
@@ -236,18 +238,18 @@ fn public_targets(
         ModuleSelection::Id(id) => Err(failure(invalid, *id, "expected an existing module ID")),
     };
     let function = match function {
-        PublicFunction::Id(id) => id,
+        PublicFunction::Id(id) => *id,
         PublicFunction::Named { module, name } => {
-            let id = resolve_module(&module, "invalid_module")?;
+            let id = resolve_module(module, "invalid_module")?;
             let Node::Module { functions, .. } = &graph.nodes[&id] else {
                 unreachable!()
             };
             unique_named(
                 functions.iter().copied().filter(
-                    |f| matches!(&graph.nodes[f], Node::Function { name: n, .. } if *n == name),
+                    |f| matches!(&graph.nodes[f], Node::Function { name: n, .. } if n == name),
                 ),
                 "function",
-                &name,
+                name,
                 Some(id),
             )?
         }
@@ -266,17 +268,30 @@ fn public_targets(
     Ok((function, selected))
 }
 
-/// Publish a parameterized implementation while preserving the existing public entry.
-pub fn introduce_variant(
-    graph: &mut Graph,
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PublicMigration {
     function: PublicFunction,
     literal: LiteralSelection,
     name: String,
     variant: String,
     caller_modules: Vec<ModuleSelection>,
+}
+
+/// Publish a parameterized implementation while preserving the existing public entry.
+pub fn introduce_variant(
+    graph: &mut Graph,
+    migration: PublicMigration,
 ) -> Outcome<(Id, Id, usize)> {
+    let PublicMigration {
+        function,
+        literal,
+        name,
+        variant,
+        caller_modules,
+    } = migration;
     validate(graph)?;
-    let (function, selected) = public_targets(graph, function, &caller_modules)?;
+    let (function, selected) = public_targets(graph, &function, &caller_modules)?;
     let Some(Node::Function {
         name: legacy_name,
         params,

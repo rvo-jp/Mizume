@@ -2491,6 +2491,41 @@ fn library_call_policy_checks_all_call_sites_before_publishing() {
 }
 
 #[test]
+fn audited_public_recursion_uses_the_original_caller_module_and_typed_default() {
+    let temp = tempfile::tempdir().unwrap();
+    for selected in [false, true] {
+        let path = temp.path().join(format!("{selected}.spg.json"));
+        let mut session = Session::open(&path);
+        session.ok(json!({"op":"begin","revision":0}));
+        let flag = session.insert(json!({"kind":"bool","value":false}));
+        let recursion = session.insert(json!({"kind":"call","function":5,"args":[]}));
+        let expr =
+            session.insert(json!({"kind":"binary","op":"and","left":flag,"right":recursion}));
+        let block = empty_block(&mut session);
+        let old = session.insert(json!({"kind":"function","name":"loop","params":[],"body":block,"result":expr,"returns":"bool"}));
+        session.insert(json!({"kind":"module","name":"m","functions":[old],"exports":[old]}));
+        session.ok(json!({"op":"commit"}));
+        session.ok(json!({"op":"begin","revision":1}));
+        let mut policy = json!({"function":old,"literal":{"value":false},"name":"flag","variant":"with_flag",
+            "caller_modules":if selected {json!(["m"])} else {json!([])}});
+        let mut edit = policy.clone();
+        edit["op"] = json!("introduce_variant");
+        let new = session.ok(edit)["variant"].clone();
+        policy["function"] = json!({"module":"m","name":"loop"});
+        let receipt = session.ok(json!({"op":"commit","public_migration":policy}));
+        let checked = &receipt["verified_migration"];
+        assert_eq!(checked["migrated_calls"], usize::from(selected));
+        assert_eq!(checked["preserved_calls"], usize::from(!selected));
+        assert_eq!(checked["default"], false);
+        let graph = session.ok(json!({"op":"inspect"}));
+        assert_eq!(
+            graph["nodes"][recursion.to_string()]["function"],
+            if selected { new } else { old }
+        );
+    }
+}
+
+#[test]
 fn published_variant_preserves_public_bindings_and_migrates_only_selected_modules() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("public.spg.json");
@@ -2625,6 +2660,33 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
     seed.close();
 
     let full_path = directory.path().join("full.spg.json");
+    let repair_path = directory.path().join("repair.spg.json");
+    fs::copy(&path, &repair_path).unwrap();
+    let mut repair = Session::open(&repair_path);
+    repair.ok(json!({"op":"begin","revision":1}));
+    repair.ok(by_value.clone());
+    let delegate = &reference["nodes"][fee.to_string()]["result"];
+    let default_id = &reference["nodes"][delegate.to_string()]["args"][1];
+    let mut guard = by_value.clone();
+    guard.as_object_mut().unwrap().remove("op");
+    let guarded = json!({"op":"commit","public_migration":guard});
+    repair.ok(json!({"op":"replace","id":default_id,"node":{"kind":"i32","value":4}}));
+    let before_refusal = repair.ok(json!({"op":"inspect","view":"draft"}));
+    assert!(diagnostic(
+        &repair.ask(guarded.clone()),
+        "public_migration_mismatch"
+    ));
+    assert_eq!(
+        repair.ok(json!({"op":"inspect","view":"draft"})),
+        before_refusal
+    );
+    assert_eq!(repair.ok(json!({"op":"inspect"})), draft);
+    repair.ok(json!({"op":"replace","id":default_id,"node":{"kind":"i32","value":3}}));
+    assert_eq!(
+        repair.ok(guarded)["verified_migration"]["preserved_calls"],
+        2
+    );
+    repair.close();
     let mut full = draft.clone();
     full["next_id"] = json!(u32::MAX - 3);
     fs::write(&full_path, serde_json::to_vec(&full).unwrap()).unwrap();
@@ -2636,9 +2698,57 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
 
     let mut mcp = Session::open_as("mcp", &path);
     initialize(&mut mcp, "2025-06-18");
+    let mut policy = by_value.clone();
+    policy.as_object_mut().unwrap().remove("op");
+    let node_at = |id: &Value| &reference["nodes"][id.to_string()];
+    let wrapper_call = node_at(&fee)["result"].clone();
+    let wrapper_default = &node_at(&wrapper_call)["args"][1];
+    let moved_default = &node_at(&calls[0])["args"][1];
+    let unchanged_arg = &node_at(&calls[1])["args"][0];
+    let original_arg = &node_at(&calls[0])["args"][0];
+    for id in [wrapper_default, moved_default, unchanged_arg, original_arg] {
+        let fault = json!({"op":"replace","id":id,"node":{"kind":"i32","value":4}});
+        let (failed, response) = tool(
+            &mut mcp,
+            "apply",
+            json!({"revision":1,"edits":[by_value, fault], "public_migration":policy}),
+        );
+        assert!(
+            failed && diagnostic(&response, "public_migration_mismatch"),
+            "{response}"
+        );
+        assert_eq!(response["diagnostics"][0]["node"], *id);
+    }
+    // Calling the old forwarder still computes the same value. The direct edge is part of the contract.
+    let restored = &draft["nodes"][calls[0].to_string()];
+    let bypass = json!({"op":"replace","id":calls[0],"node":restored});
+    let remove_extra = json!({"op":"remove","id":moved_default});
+    let (failed, response) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,
+        "edits":[by_value,bypass,remove_extra],"public_migration":policy}),
+    );
+    assert!(
+        failed && diagnostic(&response, "public_migration_mismatch"),
+        "{response}"
+    );
+    // An extra, type-correct root also violates the comparison against the base graph.
+    let (_, response) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[by_value,
+        {"op":"insert","node":{"kind":"module","name":"extra","functions":[],"exports":[]}}],"public_migration":policy}),
+    );
+    assert!(diagnostic(&response, "public_migration_mismatch"));
     let (failed, response) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[by_value]}));
     assert!(!failed, "{response}");
     let migrated = &response["refactorings"][0];
+    assert_eq!(
+        response["verified_migration"],
+        json!({"base_revision":1,"legacy":fee,"variant":migrated["variant"],
+        "default":3,"migrated_calls":1,"preserved_calls":2,"checked_base_nodes":draft["nodes"].as_object().unwrap().len()})
+    );
     assert_eq!(migrated["updated_calls"], 1);
     let variant = &migrated["variant"];
     mcp.close();

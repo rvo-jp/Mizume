@@ -26,7 +26,7 @@ pub enum Type {
     Path,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(untagged)]
 pub(crate) enum Literal {
     Integer(i32),

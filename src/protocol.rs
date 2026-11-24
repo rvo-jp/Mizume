@@ -4,7 +4,7 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native,
-    refactor::{LiteralSelection, ModuleSelection, PublicFunction},
+    refactor::{LiteralSelection, PublicMigration},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -47,13 +47,7 @@ pub(crate) enum Request {
         literal: LiteralSelection,
         name: String,
     },
-    IntroduceVariant {
-        function: PublicFunction,
-        literal: LiteralSelection,
-        name: String,
-        variant: String,
-        caller_modules: Vec<ModuleSelection>,
-    },
+    IntroduceVariant(PublicMigration),
     SetEntry {
         entry: EntrySelection,
     },
@@ -62,6 +56,7 @@ pub(crate) enum Request {
     },
     Commit {
         call_policy: Option<CallPolicy>,
+        public_migration: Option<PublicMigration>,
     },
     Rollback {},
     Compile {
@@ -156,15 +151,8 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             let (parameter, updated_calls) = kernel.extract_parameter(function, literal, name)?;
             return Ok(json!({ "parameter":parameter, "updated_calls":updated_calls }));
         }
-        Request::IntroduceVariant {
-            function,
-            literal,
-            name,
-            variant,
-            caller_modules,
-        } => {
-            let (variant, parameter, updated_calls) =
-                kernel.introduce_variant(function, literal, name, variant, caller_modules)?;
+        Request::IntroduceVariant(spec) => {
+            let (variant, parameter, updated_calls) = kernel.introduce_variant(spec)?;
             return Ok(
                 json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
             );
@@ -177,7 +165,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             kernel.set_entry(entry)?;
         }
         Request::Diff { base } => return Ok(json!(kernel.diff(base.as_deref())?)),
-        Request::Commit { call_policy } => return Ok(json!(kernel.commit(call_policy.as_ref())?)),
+        Request::Commit {
+            call_policy,
+            public_migration,
+        } => {
+            return Ok(json!(
+                kernel.commit(call_policy.as_ref(), public_migration.as_ref())?
+            ));
+        }
         Request::Rollback {} => kernel.rollback()?,
         Request::Compile { output } => {
             let committed = kernel.committed();

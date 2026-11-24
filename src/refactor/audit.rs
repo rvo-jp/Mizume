@@ -1,0 +1,276 @@
+//! Check the final graph against the old graph and the requested public migration.
+//! The verifier consumes neither the edit log nor the rewriter's reported count.
+use super::{PublicMigration, public_targets, unique_named};
+use crate::{
+    kernel::{Failure, Outcome, failure},
+    model::{Graph, Id, Literal, Node},
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Serialize)]
+pub(crate) struct MigrationReceipt {
+    base_revision: u32,
+    legacy: Id,
+    variant: Id,
+    default: Literal,
+    migrated_calls: usize,
+    preserved_calls: usize,
+    checked_base_nodes: usize,
+}
+
+fn mismatch(id: Id, detail: &'static str) -> Failure {
+    failure("public_migration_mismatch", id, detail)
+}
+
+struct Comparison<'a> {
+    base: &'a Graph,
+    final_graph: &'a Graph,
+    fresh: BTreeSet<Id>,
+}
+
+impl<'a> Comparison<'a> {
+    fn fresh_node(&mut self, id: Id) -> Outcome<&'a Node> {
+        if self.base.nodes.contains_key(&id) || !self.fresh.insert(id) {
+            return Err(mismatch(id, "expected a distinct new node"));
+        }
+        self.final_graph
+            .nodes
+            .get(&id)
+            .ok_or_else(|| mismatch(id, "missing new node"))
+    }
+
+    fn expect_fresh(&mut self, id: Id, expected: &Node) -> Outcome<()> {
+        if self.fresh_node(id)? != expected {
+            return Err(mismatch(id, "new node differs from the migration contract"));
+        }
+        Ok(())
+    }
+    fn delegate(
+        &mut self,
+        wrapper: Id,
+        delegate: Id,
+        variant: Id,
+        params: &[Id],
+        default: &Node,
+    ) -> Outcome<()> {
+        self.expect_fresh(
+            wrapper,
+            &Node::Block {
+                statements: Vec::new(),
+            },
+        )?;
+        let Node::Call { function, args } = self.fresh_node(delegate)? else {
+            return Err(mismatch(delegate, "legacy result must delegate directly"));
+        };
+        let Some((&last, forwarded)) = args.split_last() else {
+            return Err(mismatch(delegate, "missing default argument"));
+        };
+        if *function != variant || forwarded.len() != params.len() {
+            return Err(mismatch(
+                delegate,
+                "legacy delegate target or arity changed",
+            ));
+        }
+        for (&arg, &binding) in forwarded.iter().zip(params) {
+            self.expect_fresh(arg, &Node::Read { binding })?;
+        }
+        self.expect_fresh(last, default)?;
+
+        Ok(())
+    }
+}
+
+fn exported_variant(
+    base: &Graph,
+    final_graph: &Graph,
+    owner: Id,
+    variant_name: &str,
+) -> Outcome<Id> {
+    let Node::Module {
+        name: module_name,
+        functions,
+        exports,
+    } = &base.nodes[&owner]
+    else {
+        unreachable!()
+    };
+    let Some(Node::Module {
+        name,
+        functions: members,
+        exports: public,
+    }) = final_graph.nodes.get(&owner)
+    else {
+        return Err(mismatch(owner, "module missing"));
+    };
+    let variant = unique_named(
+        members.iter().copied().filter(|id| {
+            matches!(&final_graph.nodes[id],
+            Node::Function { name, .. } if name == variant_name)
+        }),
+        "function",
+        variant_name,
+        Some(owner),
+    )?;
+    if name != module_name
+        || members.split_last() != Some((&variant, functions.as_slice()))
+        || public.split_last() != Some((&variant, exports.as_slice()))
+        || base.entry != final_graph.entry
+    {
+        return Err(mismatch(
+            owner,
+            "module interface or program entry changed unexpectedly",
+        ));
+    }
+    Ok(variant)
+}
+
+impl PublicMigration {
+    /// Both graphs have passed structural and type validation before this check.
+    pub(crate) fn check(&self, base: &Graph, final_graph: &Graph) -> Outcome<MigrationReceipt> {
+        let (legacy, modules) = public_targets(base, &self.function, &self.caller_modules)?;
+        let memberships = base.function_memberships();
+        let Some(owner) = memberships.get(&legacy).filter(|m| m.exported) else {
+            return Err(mismatch(legacy, "base function must be exported"));
+        };
+        let literal = self.literal.clone().resolve(base, legacy)?;
+        let default = &base.nodes[&literal];
+        let value = match default {
+            Node::I32 { value } => Literal::Integer(*value),
+            Node::Bool { value } => Literal::Boolean(*value),
+            _ => unreachable!(),
+        };
+        let variant = exported_variant(base, final_graph, owner.module, &self.variant)?;
+        let mut check = Comparison {
+            base,
+            final_graph,
+            fresh: BTreeSet::new(),
+        };
+        let Node::Function {
+            name: legacy_name,
+            params,
+            returns,
+            body,
+            result,
+        } = &base.nodes[&legacy]
+        else {
+            unreachable!()
+        };
+        let Node::Function {
+            params: lifted,
+            body: implementation,
+            result: expression,
+            returns: new_returns,
+            ..
+        } = check.fresh_node(variant)?
+        else {
+            unreachable!()
+        };
+        let Some((&parameter, prefix)) = lifted.split_last() else {
+            return Err(mismatch(variant, "missing parameter"));
+        };
+        if (implementation, expression, new_returns) != (body, result, returns)
+            || prefix.len() != params.len()
+        {
+            return Err(mismatch(
+                variant,
+                "expected the original implementation and one additional parameter",
+            ));
+        }
+        if params
+            .iter()
+            .any(|id| matches!(&base.nodes[id], Node::Parameter {name, ..} if name == &self.name))
+        {
+            return Err(mismatch(legacy, "new parameter name already exists"));
+        }
+        let mut bindings = BTreeMap::new();
+        for (&old, &new) in params.iter().zip(prefix) {
+            check.expect_fresh(new, &base.nodes[&old])?;
+            bindings.insert(old, new);
+        }
+        check.expect_fresh(
+            parameter,
+            &Node::Parameter {
+                name: self.name.clone(),
+                ty: value.ty(),
+            },
+        )?;
+        let Some(Node::Function {
+            name,
+            params: kept,
+            returns: ret,
+            body: wrapper,
+            result: delegate,
+        }) = final_graph.nodes.get(&legacy)
+        else {
+            return Err(mismatch(legacy, "legacy function missing"));
+        };
+        if (name, kept, ret) != (legacy_name, params, returns) {
+            return Err(mismatch(legacy, "legacy interface changed"));
+        }
+        check.delegate(*wrapper, *delegate, variant, params, default)?;
+
+        let sites = base.call_sites(legacy);
+        let mut migrated_calls = 0;
+        for (&id, old) in &base.nodes {
+            if id == legacy || id == owner.module {
+                continue;
+            }
+            let actual = final_graph.nodes.get(&id);
+            let valid = match old {
+                _ if id == literal => actual == Some(&Node::Read { binding: parameter }),
+                Node::Read { binding } if bindings.contains_key(binding) => {
+                    actual
+                        == Some(&Node::Read {
+                            binding: bindings[binding],
+                        })
+                }
+                Node::Call { args, .. }
+                    if sites
+                        .get(&id)
+                        .and_then(|caller| memberships.get(caller))
+                        .is_some_and(|member| modules.contains(&member.module)) =>
+                {
+                    let Some(Node::Call {
+                        function,
+                        args: new_args,
+                    }) = actual
+                    else {
+                        return Err(mismatch(id, "selected call removed or bypassed"));
+                    };
+                    let Some((&extra, original)) = new_args.split_last() else {
+                        return Err(mismatch(id, "missing default argument"));
+                    };
+                    check.expect_fresh(extra, default)?;
+                    migrated_calls += 1;
+                    *function == variant && original == args.as_slice()
+                }
+                _ => actual == Some(old),
+            };
+            if !valid {
+                return Err(mismatch(
+                    id,
+                    "base node changed outside the requested transformation",
+                ));
+            }
+        }
+        // Every base node and every distinct allowed addition has already been located.
+        if final_graph.nodes.len() - base.nodes.len() != check.fresh.len() {
+            let extra = final_graph
+                .nodes
+                .keys()
+                .find(|id| !base.nodes.contains_key(id) && !check.fresh.contains(id))
+                .expect("an unmatched node remains");
+            return Err(mismatch(*extra, "unexpected additional node"));
+        }
+        Ok(MigrationReceipt {
+            base_revision: base.revision,
+            legacy,
+            variant,
+            default: value,
+            migrated_calls,
+            preserved_calls: sites.len() - migrated_calls,
+            checked_base_nodes: base.nodes.len(),
+        })
+    }
+}

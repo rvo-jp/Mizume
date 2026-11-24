@@ -306,6 +306,11 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
+        migration = payload.get("verified_migration")
+        if isinstance(migration, dict):
+            step["verified_migration"] = {key: migration[key] for key in (
+                "base_revision", "legacy", "variant", "migrated_calls", "preserved_calls", "checked_base_nodes"
+            ) if type(migration.get(key)) is int}
         if type(payload.get("checked_calls")) is int:
             step["checked_calls"] = payload["checked_calls"]
         if tool == "deliver":

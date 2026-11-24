@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     diagnostic::Diagnostic,
     model::{Graph, Id, Node},
-    refactor::{LiteralSelection, ModuleSelection, PublicFunction},
+    refactor::{LiteralSelection, MigrationReceipt, PublicMigration},
     store::{Store, load_snapshot},
 };
 use serde::Serialize;
@@ -158,22 +158,8 @@ impl Kernel {
         crate::refactor::extract_parameter(self.draft_mut()?, function, literal, name)
     }
 
-    pub fn introduce_variant(
-        &mut self,
-        function: PublicFunction,
-        literal: LiteralSelection,
-        name: String,
-        variant: String,
-        caller_modules: Vec<ModuleSelection>,
-    ) -> Outcome<(Id, Id, usize)> {
-        crate::refactor::introduce_variant(
-            self.draft_mut()?,
-            function,
-            literal,
-            name,
-            variant,
-            caller_modules,
-        )
+    pub fn introduce_variant(&mut self, spec: PublicMigration) -> Outcome<(Id, Id, usize)> {
+        crate::refactor::introduce_variant(self.draft_mut()?, spec)
     }
 
     pub fn diff(&self, base: Option<&Path>) -> Outcome<Diff> {
@@ -191,7 +177,11 @@ impl Kernel {
         }
     }
 
-    pub fn commit(&mut self, policy: Option<&CallPolicy>) -> Outcome<Commit> {
+    pub fn commit(
+        &mut self,
+        policy: Option<&CallPolicy>,
+        migration: Option<&PublicMigration>,
+    ) -> Outcome<Commit> {
         let draft = self.draft()?;
         let diagnostics = analyze(draft, CheckMode::Validate).diagnostics;
         if !diagnostics.is_empty() {
@@ -199,6 +189,9 @@ impl Kernel {
         }
         let checked_calls = policy
             .map(|p| p.check(&self.committed, draft))
+            .transpose()?;
+        let verified_migration = migration
+            .map(|m| m.check(&self.committed, draft))
             .transpose()?;
         let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
             failure(
@@ -218,6 +211,7 @@ impl Kernel {
         Ok(Commit {
             revision,
             checked_calls,
+            verified_migration,
         })
     }
 }
@@ -227,6 +221,8 @@ pub struct Commit {
     pub revision: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked_calls: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verified_migration: Option<MigrationReceipt>,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

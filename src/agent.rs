@@ -5,6 +5,7 @@ use crate::{
     model::{BYTE_LIMIT, Graph, Id, Literal, Node},
     native,
     protocol::{Request, execute},
+    refactor::PublicMigration,
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -43,6 +44,9 @@ pub fn tools() -> Value {
     let module_ref = json!({"oneOf":[id,{"type":"string"}]});
     let public_function = json!({"oneOf":[id,{"type":"object","required":["module","name"],
         "properties":{"module":module_ref,"name":{"type":"string"}},"additionalProperties":false}]});
+    let migration = json!({"type":"object","additionalProperties":false,"required":["function","literal","name","variant","caller_modules"],
+        "properties":{"function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},
+            "caller_modules":{"type":"array","items":module_ref,"uniqueItems":true}}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter","introduce_variant"]},
@@ -77,8 +81,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy}),
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
         ),
@@ -99,7 +103,7 @@ pub fn tools() -> Value {
         tool(
             "deliver",
             "Apply ordered edits, verify executable requirements, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
-            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy}),
+            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits", "output"],
             false
         )
@@ -252,6 +256,7 @@ impl Match {
 struct Apply {
     revision: u32,
     call_policy: Option<CallPolicy>,
+    public_migration: Option<PublicMigration>,
     #[serde(default)]
     verify: bool,
     edits: Vec<Request>,
@@ -268,6 +273,7 @@ struct Build {
 struct Deliver {
     revision: u32,
     call_policy: Option<CallPolicy>,
+    public_migration: Option<PublicMigration>,
     edits: Vec<Request>,
     output: String,
 }
@@ -301,6 +307,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Apply {
                     revision: args.revision,
                     call_policy: args.call_policy,
+                    public_migration: args.public_migration,
                     verify: true,
                     edits: args.edits,
                 },
@@ -775,7 +782,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 | Request::SetEntry { .. }
                 | Request::SetRequirementRetained { .. }
                 | Request::ExtractParameter { .. }
-                | Request::IntroduceVariant { .. }
+                | Request::IntroduceVariant(_)
         ) {
             let mut diagnostics = failure(
                 "invalid_edit",
@@ -786,6 +793,12 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             return Err(diagnostics);
         }
     }
+    let migration = args
+        .public_migration
+        .or_else(|| match args.edits.as_slice() {
+            [Request::IntroduceVariant(spec)] => Some(spec.clone()),
+            _ => None,
+        });
     kernel.begin(args.revision)?;
     let result = (|| {
         let mut inserted = Vec::new();
@@ -828,10 +841,13 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             }
             None
         };
-        let commit = kernel.commit(args.call_policy.as_ref())?;
+        let commit = kernel.commit(args.call_policy.as_ref(), migration.as_ref())?;
         response["revision"] = json!(commit.revision);
         if let Some(count) = commit.checked_calls {
             response["checked_calls"] = json!(count);
+        }
+        if let Some(receipt) = commit.verified_migration {
+            response["verified_migration"] = json!(receipt);
         }
         if let Some((binary, path)) = binary {
             // After the commit a publication race must leave the graph and existing file intact.
