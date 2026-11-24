@@ -13,6 +13,8 @@ pub struct Diagnostic {
     pub edit: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acceptance: Option<AcceptanceFailure>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixture: Option<FixtureName>,
 }
 
 impl Diagnostic {
@@ -28,8 +30,18 @@ impl Diagnostic {
             mismatch: None,
             edit: None,
             acceptance: None,
+            fixture: None,
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct FixtureName {
+    pub field: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<usize>,
+    pub name_prefix: String,
+    pub byte_length: usize,
 }
 
 #[derive(Debug, Serialize)]

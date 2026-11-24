@@ -1477,16 +1477,6 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
         ),
         (
             16,
-            json!({"kind":"requirement","statement":"external path","targets":[15],"exit_code":0,"inputs":["../in","out"]}),
-            "invalid_fixture_name",
-        ),
-        (
-            16,
-            json!({"kind":"requirement","statement":"external fixture","targets":[15],"exit_code":0,"inputs":["in","out"],"files":{"setup":{"../in":"x"}}}),
-            "invalid_fixture_name",
-        ),
-        (
-            16,
             json!({"kind":"requirement","statement":"wrong type","targets":[15],"exit_code":64,"inputs":[1,"out"]}),
             "requirement_input_mismatch",
         ),
@@ -1500,6 +1490,36 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
         );
         assert!(failed && diagnostic(&rejected, code), "{rejected}");
     }
+    let mut requirement = json!({"kind":"requirement","statement":"fixture names","targets":[15],
+        "exit_code":0,"inputs":["ok","dir/out"],"files":{"setup":{"../in":"x"},"expect":{}}});
+    let long_name = "界".repeat(64);
+    requirement["files"]["expect"][&long_name] = json!(null);
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":16,"node":requirement}
+        ]}),
+    );
+    assert!(failed, "{rejected}");
+    let errors = rejected["diagnostics"].as_array().unwrap();
+    assert_eq!(errors.len(), 3);
+    let locations: Vec<_> = errors
+        .iter()
+        .map(|error| {
+            assert_eq!(error["code"], "invalid_fixture_name");
+            assert_eq!(error["node"], 16);
+            &error["fixture"]
+        })
+        .collect();
+    assert_eq!(
+        json!(locations),
+        json!([
+            {"field":"inputs","index":1,"name_prefix":"dir/out","byte_length":7},
+            {"field":"files.setup","name_prefix":"../in","byte_length":5},
+            {"field":"files.expect","name_prefix":"界".repeat(32),"byte_length":192}
+        ])
+    );
     let (failed, report) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{report}");
     assert_eq!(report["revision"], 1);

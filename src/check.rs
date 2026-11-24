@@ -1,4 +1,4 @@
-use crate::diagnostic::{Diagnostic, TypeMismatch};
+use crate::diagnostic::{Diagnostic, FixtureName, TypeMismatch};
 use crate::model::{
     BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
 };
@@ -37,6 +37,21 @@ pub enum CheckMode {
 }
 
 impl Analysis {
+    fn invalid_fixture(&mut self, node: Id, field: &'static str, index: Option<usize>, name: &str) {
+        let mut diagnostic = Diagnostic::new(
+            "invalid_fixture_name",
+            node,
+            "use a 1–128 byte filename starting with an ASCII letter or digit. Use ASCII letters, digits, '.', '_' or '-' after the first character",
+        );
+        diagnostic.fixture = Some(FixtureName {
+            field,
+            index,
+            name_prefix: name.chars().take(32).collect(),
+            byte_length: name.len(),
+        });
+        self.diagnostics.push(diagnostic);
+    }
+
     fn error(
         &mut self,
         code: &'static str,
@@ -203,15 +218,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "a retained executable requirement must target the selected entry",
                     );
                 }
-                if inputs
-                    .iter()
-                    .any(|input| matches!(input, Input::Path(name) if !fixture_name(name)))
-                {
-                    analysis.error(
-                        "invalid_fixture_name",
-                        id,
-                        "path inputs must be simple names in the verification workspace",
-                    );
+                for (index, input) in inputs.iter().enumerate() {
+                    if let Input::Path(name) = input
+                        && !fixture_name(name)
+                    {
+                        analysis.invalid_fixture(id, "inputs", Some(index), name);
+                        break;
+                    }
                 }
                 if let Some(files) = files {
                     if exit_code.is_none() {
@@ -221,17 +234,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             "file fixtures require an exit-code expectation",
                         );
                     }
-                    if files
-                        .setup
-                        .keys()
-                        .chain(files.expect.keys())
-                        .any(|name| !fixture_name(name))
-                    {
-                        analysis.error(
-                            "invalid_fixture_name",
-                            id,
-                            "file fixtures must be simple names in the verification workspace",
-                        );
+                    for (field, invalid) in [
+                        (
+                            "files.setup",
+                            files.setup.keys().find(|name| !fixture_name(name)),
+                        ),
+                        (
+                            "files.expect",
+                            files.expect.keys().find(|name| !fixture_name(name)),
+                        ),
+                    ] {
+                        if let Some(name) = invalid {
+                            analysis.invalid_fixture(id, field, None, name);
+                        }
                     }
                     if files
                         .setup
