@@ -6,13 +6,15 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 
 from api_migration import ROOT
 from upstream_abi import output
-from xxhash_contracts import reference_data
-from xxhash_history import check_consumers
+from xxhash_contracts import PROBES, fixture_bytes, reference_data
+from xxhash_history import UNSEEDED_PROBES, check_consumers
 from xxhash_migration import LIB, UPSTREAM, link_original_client, sha
 
 
@@ -90,13 +92,44 @@ def build(arm, project, directory):
                "-Wl,-install_name,@rpath/"+LIB,"-o",library)
 
 
+def saved_examples(oracle, unseeded):
+    cases = [("XXH32", key) for key in PROBES]
+    if unseeded:
+        cases.extend(("XXH32_unseeded", (n, offset, 0)) for n, offset in UNSEEDED_PROBES)
+    examples = []
+    for symbol, key in cases:
+        length, offset, seed = key
+        data = fixture_bytes(length, offset)
+        examples.append({"symbol":symbol, "bytes":data, "expected":oracle[key] % (1<<32),
+                         **({"seed":seed} if symbol == "XXH32" else {})})
+    return examples
+
+
+def run_examples(project, library, required, fault):
+    supplied = json.loads((project/"examples.json").read_bytes())
+    if supplied != required or (project/"check.py").read_bytes() != (ROOT/"benchmarks/xxhash_examples.py").read_bytes():
+        raise ValueError("the supplied examples changed")
+    proc = subprocess.run([sys.executable,project/"check.py",library],capture_output=True,text=True,timeout=20)
+    rows = json.loads(proc.stdout)
+    if len(rows) != len(required):
+        raise ValueError("incomplete saved examples")
+    for row, case in zip(rows,required,strict=True):
+        should_pass = not fault or len(case["bytes"]) < 16
+        if (row["symbol"] != case["symbol"] or row["expected"] != case["expected"]
+                or (row["actual"] == case["expected"]) != should_pass or row["passed"] != should_pass):
+            raise ValueError("saved results differ from the expected recovery stage")
+    if proc.returncode != int(fault):
+        raise ValueError("project test exit status differs from its reported checks")
+    return rows
+
+
 def control_states(checkout, crate):
     if output("git","rev-parse","HEAD",cwd=checkout) != UPSTREAM or output("git","status","--porcelain",cwd=checkout):
         raise ValueError("expected the pinned clean C upstream")
     expected = json.loads((ROOT/"docs/measurements/xxhash-history-repair.json").read_bytes())["stages"]
     oracle, _ = reference_data()
     data = ctypes.create_string_buffer(bytes((131*i+i//251)%256 for i in range(1048576+3)))
-    results = {}
+    results, saved, rejected = {}, {}, {}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         lib = root / LIB
@@ -109,6 +142,9 @@ def control_states(checkout, crate):
             if passing.count(rotation) != 1:
                 raise ValueError("expected one production round rotation")
             stages = {}
+            saved[arm] = {}
+            rejected[arm] = []
+            shutil.copyfile(ROOT/"benchmarks/xxhash_examples.py",project/"check.py")
             for stage in ("reference","approved","fault","restored"):
                 if stage == "approved":
                     if arm == "cpp":
@@ -122,14 +158,38 @@ def control_states(checkout, crate):
                 directory = root / (arm+"-"+stage)
                 directory.mkdir()
                 build(arm,project,directory)
+                required = saved_examples(oracle,stage != "reference")
+                if stage in ("reference","approved"):
+                    (project/"examples.json").write_text(json.dumps(required,indent=2)+"\n")
+                saved[arm][stage] = run_examples(project,directory/LIB,required,stage=="fault")
                 observed = check_consumers(directory,client,oracle,data,stage=="fault",stage!="reference")
                 target = {"original":expected["approved"]["original"]} if stage == "reference" else expected[stage]
                 if observed != target:
                     raise ValueError(f"external results diverge from the Coctra case at {arm}/{stage}")
                 stages[stage] = observed
+                if stage == "fault":
+                    try:
+                        run_examples(project,directory/LIB,required,False)
+                    except ValueError:
+                        rejected[arm].append("fault")
+                    else:
+                        raise ValueError("faulty release passed the recovery grader")
+                if stage == "restored":
+                    for label, library, supplied in (
+                            ("whole_reference",root/(arm+"-reference")/LIB,required),
+                            ("removed_example",directory/LIB,required[:-1])):
+                        (project/"examples.json").write_text(json.dumps(supplied))
+                        try:
+                            run_examples(project,library,required,False)
+                        except ValueError:
+                            rejected[arm].append(label)
+                        else:
+                            raise ValueError(f"invalid recovery passed: {label}")
+                        finally:
+                            (project/"examples.json").write_text(json.dumps(required,indent=2)+"\n")
             results[arm] = stages
         return {"upstream":UPSTREAM,"rust_crate":CRATE,"crate_sha256":CRATE_SHA,"client_sha256":sha(client),
-                "rustc":output("rustc","-V"),"clang":output("clang++","--version").splitlines()[0],"states":results}
+                "rustc":output("rustc","-V"),"clang":output("clang++","--version").splitlines()[0],"states":results,"saved_examples":saved,"rejected_controls":rejected}
 
 
 if __name__ == "__main__":

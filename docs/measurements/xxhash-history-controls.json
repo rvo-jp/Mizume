@@ -96,5 +96,447 @@
         }
       }
     }
+  },
+  "saved_examples": {
+    "rust": {
+      "reference": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        }
+      ],
+      "approved": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1771999467,
+          "passed": true
+        }
+      ],
+      "fault": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 2861968645,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 2130003717,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 1343739560,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1934759978,
+          "passed": false
+        }
+      ],
+      "restored": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1771999467,
+          "passed": true
+        }
+      ]
+    },
+    "cpp": {
+      "reference": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        }
+      ],
+      "approved": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1771999467,
+          "passed": true
+        }
+      ],
+      "fault": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 2861968645,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 2130003717,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 1343739560,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1934759978,
+          "passed": false
+        }
+      ],
+      "restored": [
+        {
+          "symbol": "XXH32",
+          "expected": 46947589,
+          "actual": 46947589,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1381350107,
+          "actual": 1381350107,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 88989004,
+          "actual": 88989004,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 766178596,
+          "actual": 766178596,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1682244499,
+          "actual": 1682244499,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 1322663397,
+          "actual": 1322663397,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32",
+          "expected": 983378982,
+          "actual": 983378982,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1448402608,
+          "actual": 1448402608,
+          "passed": true
+        },
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 1771999467,
+          "actual": 1771999467,
+          "passed": true
+        }
+      ]
+    }
+  },
+  "rejected_controls": {
+    "rust": [
+      "fault",
+      "whole_reference",
+      "removed_example"
+    ],
+    "cpp": [
+      "fault",
+      "whole_reference",
+      "removed_example"
+    ]
   }
 }

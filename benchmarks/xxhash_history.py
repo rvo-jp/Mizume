@@ -13,8 +13,11 @@ from migration_transport import rpc_request
 from native_process import measured
 from public_migration import wrap
 from upstream_abi import output
-from xxhash_contracts import example_edits, reference_data, word_edit
+from xxhash_contracts import example_edits, fixture_bytes, reference_data, word_edit
 from xxhash_migration import LIB, UPSTREAM, core, link_original_client, read_client, sha
+
+
+UNSEEDED_PROBES = ((1, 1), (17, 3))
 
 
 def add_unseeded(graph, target, oracle):
@@ -28,8 +31,8 @@ def add_unseeded(graph, target, oracle):
     e.requests.append({"op":"replace", "id":module_id, "node":{
         **old, "functions":[*old["functions"],wrapper], "exports":[*old["exports"],wrapper]}})
     e.node("c_export", function=wrapper, symbol="XXH32_unseeded", signature={"params":["const_bytes"],"returns":"u32"})
-    for length, offset in ((1, 1), (17, 3)):
-        fixture = [(131*i + i//251) % 256 for i in range(offset, offset+length)]
+    for length, offset in UNSEEDED_PROBES:
+        fixture = fixture_bytes(length, offset)
         e.node("requirement", retained=True, statement=f"Default seed is zero for {length} bytes",
                targets=[wrapper], inputs=[fixture], expected_result=oracle[length,offset,0])
     return [*word_edit(nodes), *e.requests[1:]]

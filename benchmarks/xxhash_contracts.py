@@ -18,6 +18,10 @@ PROBES = ((0, 0, 0), (1, 3, 0x80000000), (4, 1, 1), (15, 3, 0xffffffff),
           (16, 0, 0), (17, 1, 0x80000000), (65, 3, 0xffffffff))
 
 
+def fixture_bytes(length, offset):
+    return [(131*i + i//251) % 256 for i in range(offset, offset+length)]
+
+
 def word_edit(nodes):
     helper, = [node for node in nodes.values() if node.get("name") == "little_endian_word"]
     root = helper["result"]
@@ -56,7 +60,7 @@ def example_edits(graph, oracle):
         raise ValueError("could not identify the block round in the registered graph")
     edits = []
     for length, offset, seed in PROBES:
-        fixture = [(131*i + i//251) % 256 for i in range(offset, offset+length)]
+        fixture = fixture_bytes(length, offset)
         edits.append({"op":"insert", "node":{"kind":"requirement","retained":True,
                       "statement":f"Match the upstream hash for {length} bytes at offset {offset} with seed {seed}",
                       "targets":[exported], "inputs":[fixture,wrap(seed)],
