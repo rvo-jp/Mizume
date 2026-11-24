@@ -78,8 +78,9 @@ def workload(task, stage):
     return tuple((case, case.outcomes(task, stage)) for case in cases())
 
 
-def grade(executable, workspace, *, task, stage, repetitions=7):
-    return file_cli.grade(executable, workspace, workload(task, stage), FILENAMES, repetitions)
+def grade(executable, workspace, *, task, stage, repetitions=7, audit_output_writes=False):
+    return file_cli.grade(executable, workspace, workload(task, stage), FILENAMES, repetitions,
+                          audit_output_writes=audit_output_writes)
 
 
 def main():
@@ -87,14 +88,16 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("--task", choices=TASKS, default=TASKS[0])
     parser.add_argument("--stage", choices=STAGES, default=STAGES[0])
+    parser.add_argument("--audit-output-writes", action="store_true", help="also check output preservation if writes are limited")
     args = parser.parse_args()
     executable = args.executable.resolve()
     if not executable.is_file():
         parser.error("executable does not exist")
     with tempfile.TemporaryDirectory(prefix="coctra-tsv-grade-") as workspace:
-        result = grade(executable, Path(workspace), task=args.task, stage=args.stage)
+        result = grade(executable, Path(workspace), task=args.task, stage=args.stage,
+                       audit_output_writes=args.audit_output_writes)
     print(json.dumps(result, indent=2))
-    return 0 if result["passed"] else 1
+    return 0 if result["passed"] and (not args.audit_output_writes or result["output_write_probe"]["passed"]) else 1
 
 
 if __name__ == "__main__":

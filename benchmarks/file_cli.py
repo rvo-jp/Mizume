@@ -18,6 +18,7 @@ OUTPUT_BEFORE = b"previous output\n"
 EXIT_USAGE = 64
 EXIT_DATA = 65
 EXIT_IO = 74
+WRITE_PROBE_LIMIT = 4
 STAGES = ("initial", "change", "repair")
 
 
@@ -48,7 +49,15 @@ def case_passed(row):
     )
 
 
-def exercise(executable, directory, case, outcome, filenames):
+def limit_file_writes():
+    import resource
+    import signal
+
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (WRITE_PROBE_LIMIT, WRITE_PROBE_LIMIT))
+
+
+def exercise(executable, directory, case, outcome, filenames, *, limited_writes=False):
     input_file = directory / filenames[0]
     if case.data is not None:
         input_file.write_bytes(case.data)
@@ -64,7 +73,7 @@ def exercise(executable, directory, case, outcome, filenames):
     try:
         process = subprocess.run(
             [executable, *arguments], cwd=directory, stdin=subprocess.DEVNULL,
-            capture_output=True, timeout=2,
+            capture_output=True, timeout=2, preexec_fn=limit_file_writes if limited_writes else None,
         )
     except subprocess.TimeoutExpired:
         return {"name": case.name, "passed": False, "timeout": True}, None
@@ -115,8 +124,38 @@ def policy_passed(contract, probe, match_exit):
                     and case_passed(row) for row, (case, expected) in zip(rows, outcomes)))
 
 
-def grade(executable, workspace, workload, filenames, repetitions):
+def output_write_cases(workload):
+    selected = next(((case, content) for case, (code, content) in workload
+                     if code == 0 and len(content) > WRITE_PROBE_LIMIT
+                     and content != OUTPUT_BEFORE and case.arguments is None), None)
+    if selected is None:
+        raise ValueError("no successful case writes a distinct output larger than the file limit")
+    source, output = selected
+    for destination in ("absent", "existing"):
+        for limited in (False, True):
+            mode = "limited" if limited else "control"
+            case = Case(f"{source.name}_{destination}_{mode}", source.data, destination)
+            outcome = case.outcome(output)
+            if limited:
+                outcome = (EXIT_IO, OUTPUT_BEFORE if destination == "existing" else None)
+            yield case, outcome, limited
+
+
+def output_write_probe(executable, workspace, workload, filenames):
+    rows = []
+    for case, outcome, limited in output_write_cases(workload):
+        with tempfile.TemporaryDirectory(dir=workspace) as folder:
+            row, _ = exercise(executable, Path(folder), case, outcome, filenames, limited_writes=limited)
+            output = Path(folder) / filenames[1]
+            row["observed_output_bytes"] = output.stat().st_size if not output.is_symlink() and output.is_file() else None
+        rows.append(row)
+    return {"cases": rows, "passed": all(row["passed"] for row in rows)}
+
+
+def grade(executable, workspace, workload, filenames, repetitions, *, audit_output_writes=False):
     results, timings = [], []
+    if audit_output_writes:
+        workload = tuple(workload)
     for case, outcome in workload:
         with tempfile.TemporaryDirectory(prefix=case.name + "-", dir=workspace) as folder:
             result, _ = exercise(executable, Path(folder), case, outcome, filenames)
@@ -130,10 +169,13 @@ def grade(executable, workspace, workload, filenames, repetitions):
                     break
                 timings.append(elapsed)
         results.append(result)
-    return {
+    result = {
         "cases": results, "passed": all(row["passed"] for row in results),
         "native_median_seconds": statistics.median(timings) if timings else None,
     }
+    if audit_output_writes:
+        result["output_write_probe"] = output_write_probe(executable, workspace, workload, filenames)
+    return result
 
 
 def comparable_requirement(node):
@@ -299,11 +341,13 @@ def grader_main(filenames, workload, description):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--stage", choices=STAGES, default=STAGES[0])
+    parser.add_argument("--audit-output-writes", action="store_true", help="also check output preservation if writes are limited")
     args = parser.parse_args()
     executable = args.executable.resolve()
     if not executable.is_file():
         parser.error("executable does not exist")
     with tempfile.TemporaryDirectory(prefix="coctra-file-grade-") as workspace:
-        result = grade(executable, Path(workspace), workload(args.stage), filenames, 7)
+        result = grade(executable, Path(workspace), workload(args.stage), filenames, 7,
+                       audit_output_writes=args.audit_output_writes)
     print(json.dumps(result, indent=2))
-    return 0 if result["passed"] else 1
+    return 0 if result["passed"] and (not args.audit_output_writes or result["output_write_probe"]["passed"]) else 1

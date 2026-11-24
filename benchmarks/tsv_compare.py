@@ -339,7 +339,8 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             except ValueError as error:
                 row["build_error"] = str(error)
                 break
-            row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7)
+            row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7,
+                                          audit_output_writes=getattr(args, "audit_output_writes", False))
             if file_contract and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
@@ -464,6 +465,8 @@ def main():
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
     parser.add_argument("--provided-intent", action="store_true",
                         help="give all arms the initial acceptance cases and an unfinished CLI entry for RLE or histogram")
+    parser.add_argument("--audit-output-writes", action="store_true",
+                        help="observe each graded program under a file size limit in addition to the registered score")
     parser.add_argument("--capture-repaired-spg", type=Path,
                         help="save the first repaired Coctra graph only if trial one succeeds")
     parser.add_argument("--repetitions", type=int, default=3)
@@ -499,6 +502,8 @@ def main():
     protocol = {"report_format": 2 if args.task in PROBED_TASKS else 1}
     if args.provided_intent:
         protocol = {"report_format": 3, "initial_conditions": "provided"}
+    if args.audit_output_writes:
+        protocol["output_write_limit_bytes"] = file_cli.WRITE_PROBE_LIMIT
     print(json.dumps({**protocol,
                       "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
                       "seconds_limit_per_phase": args.seconds, "token_budget_per_phase": args.token_budget,

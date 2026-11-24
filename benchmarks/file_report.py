@@ -127,6 +127,21 @@ def check_provided_starter(task, arm, starter, hashes):
     return ids
 
 
+def checked_output_write_probe(probe, workload):
+    expected = list(file_cli.output_write_cases(workload))
+    rows = probe["cases"]
+    if len(rows) != len(expected):
+        raise ValueError("incomplete output write probe")
+    for row, (case, (code, content), _) in zip(rows, expected):
+        if (row["name"] != case.name or row["passed"] != file_cli.case_passed(row)
+                or (not row.get("timeout") and row["expected_exit"] != code)
+                or (row["passed"] and row["observed_output_bytes"] != (None if content is None else len(content)))):
+            raise ValueError("output write probe disagrees with the expected native evidence")
+    if probe["passed"] != all(row["passed"] for row in rows):
+        raise ValueError("output write probe verdict disagrees with the observations")
+    return probe
+
+
 def publication(report):
     task = report["task"]
     if (report["report_format"] not in (1, 2, 3) or task not in (*tsv.TASKS, *FILE_CONTRACTS)
@@ -142,6 +157,9 @@ def publication(report):
     if summary != report["summary"] or assess(summary) != report["assessment"]:
         raise ValueError("summary or assessment disagrees with the recorded trials")
     provided = report["report_format"] == 3
+    audit_writes = "output_write_limit_bytes" in report
+    if audit_writes and report["output_write_limit_bytes"] != file_cli.WRITE_PROBE_LIMIT:
+        raise ValueError("unsupported output write limit")
     if (provided and report.get("initial_conditions") != "provided") or (not provided and "initial_conditions" in report):
         raise ValueError("starter conditions disagree with the report format")
     starter_hashes = {}
@@ -177,6 +195,12 @@ def publication(report):
                 sessions.add(session)
             record = stage_record(row, trial["arm"], task, phase, cases, report["token_budget_per_phase"],
                                   report["report_format"])
+            grade = row.get("grade", {})
+            if ("output_write_probe" in grade) != (audit_writes and bool(grade)):
+                raise ValueError("output write observations disagree with the declared protocol")
+            if "output_write_probe" in grade:
+                workload = FILE_CONTRACTS[task].workload(phase) if task in FILE_CONTRACTS else tsv.workload(task, phase)
+                record["output_write_probe"] = checked_output_write_probe(grade["output_write_probe"], workload)
             stages.append(dict(arm=trial["arm"], trial=trial["repetition"] + 1, phase=phase, **record))
             previous = row
         if previous["success"] and "repair" not in phases:
@@ -185,6 +209,8 @@ def publication(report):
                                              "token_budget_per_phase", "environment", "summary", "assessment")}
     if provided:
         metadata["initial_conditions"] = "provided"
+    if audit_writes:
+        metadata["output_write_limit_bytes"] = file_cli.WRITE_PROBE_LIMIT
     return {"publication_format": report["report_format"], **metadata, "stages": stages}
 
 
