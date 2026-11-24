@@ -8,7 +8,21 @@ import tempfile
 import zipfile
 
 from api_migration import ROOT, grade
-from compare import version
+from compare import ARTIFACTS, version
+from public_migration import grade_public, inject_in_copy, verify_fault
+
+
+def sources(root, arm):
+    if arm == "coctra":
+        paths = [root / ARTIFACTS[arm]]
+    else:
+        paths = [p for p in root.rglob("*") if p.is_file()
+                 and not {"target", ".git", ".cache"}.intersection(p.relative_to(root).parts)
+                 and (p.suffix in {".rs", ".cpp", ".hpp", ".h", ".cc", ".cxx"}
+                      or p.name in {"Cargo.toml", "Cargo.lock"})]
+    if any(path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) for path in paths):
+        raise ValueError("benchmark sources must be regular files inside the trial workspace")
+    return {str(path.relative_to(root)): path.read_bytes() for path in sorted(paths)}
 
 
 def digest(files):
@@ -72,12 +86,32 @@ def main():
         config = json.loads(next(source))["config"]
         print(json.dumps({"grader_commit": version(["git", "rev-parse", "HEAD"]),
                           "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}))
+        scenario = config.get("scenario", "internal")
+        if scenario not in ("public", "internal"):
+            raise ValueError("unknown migration scenario")
+        grader = grade_public if scenario == "public" else grade
         results = {}
         for line in source:
             row = json.loads(line)
             arm, phase = row["arm"], row["phase"]
             key = row.get("output_sha256")
             evidence = {"arm": arm, "phase": phase, "repetition": row["repetition"], "output_sha256": key}
+            if scenario == "public" and phase == "recovery" and row.get("fault_checks") is not None:
+                with tempfile.TemporaryDirectory(prefix="public-fault-replay-") as temp:
+                    workspace = Path(temp)
+                    accepted = workspace / "accepted"
+                    accepted.mkdir()
+                    restore(directory, row["handoff_sha256"], accepted)
+                    inject_in_copy(arm, accepted, binary)
+                    if digest(sources(accepted, arm)) != row["input_sha256"]:
+                        raise ValueError("faulty source differs from the specified mutation of the accepted project")
+                    faulty = workspace / "faulty"
+                    faulty.mkdir()
+                    restore(directory, row["input_sha256"], faulty)
+                    fault = verify_fault(arm, faulty, binary, config["callers"], config["unrelated"])
+                    if row["fault_checks"] != fault:
+                        raise ValueError("replayed fault disagrees with the original observations")
+                    evidence["fault_checks"] = fault
             if key is None:
                 evidence["status"] = "no_recorded_submission"
             else:
@@ -87,7 +121,7 @@ def main():
                         workspace = Path(temp)
                         restore(directory, key, workspace)
                         try:
-                            checks = grade(arm, workspace, binary, config["callers"], config["unrelated"], phase)
+                            checks = grader(arm, workspace, binary, config["callers"], config["unrelated"], phase)
                             results[cache_key] = {"status": "passed" if all(all(v) for v in checks.values())
                                                   else "failed", "checks": checks}
                         except ValueError as error:

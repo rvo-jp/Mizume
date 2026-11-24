@@ -10,31 +10,51 @@ import time
 
 from api_migration import COMPARISON_MODEL, grade, write_project
 from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, version
-from migration_replay import archive, digest, source_directory
+from migration_replay import archive, digest, source_directory, sources
+from public_migration import InjectionUnavailable, compilation_database, grade_public, inject_in_copy, make_public, verify_fault
 
 
-def sources(root, arm):
-    if arm == "coctra":
-        paths = [root / ARTIFACTS[arm]]
-    else:
-        paths = [p for p in root.rglob("*") if p.is_file()
-                 and not {"target", ".git", ".cache"}.intersection(p.relative_to(root).parts)
-                 and (p.suffix in {".rs", ".cpp", ".hpp", ".h", ".cc", ".cxx"}
-                      or p.name in {"Cargo.toml", "Cargo.lock"})]
-    if any(path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) for path in paths):
-        raise ValueError("benchmark sources must be regular files inside the trial workspace")
-    return {str(path.relative_to(root)): path.read_bytes() for path in sorted(paths)}
+def internal_prompt(callers, phase):
+    task = ("Change the existing internal fee(n) API to fee(n, delta), returning n + delta. "
+            "All existing routes must keep passing their original adjusted n, and explicitly pass 3 as delta."
+            if phase == "uniform" else
+            f"Change only the fee policy for route_{callers-1:04d}. It must pass -2 for delta. "
+            "Every other route must still pass 3. Keep the two-argument fee API.")
+    return (f"{task} Keep wrapping signed 32-bit semantics, all route and reserve interfaces, and their "
+              "existing behavior except the requested change. Each route must continue using fee. "
+              "Keep the existing component and file boundaries. Do not add an executable entry.")
+
+
+def public_prompt(arm, phase):
+    task = ("Add the public rates::fee_with_delta(n, delta) returning n + delta. Keep the existing public "
+            "rates::fee(n) binding and signature and have it delegate to the new function with delta 3. "
+            "Migrate each route to call the new function directly with the original adjusted n and delta 3."
+            if phase == "migration" else
+            "The previously accepted library has a regression. An existing external client calling rates::fee(0) "
+            "expects 3 and the check fails. Restore its compatibility and keep the migrated API and all routes correct.")
+    layout = {"coctra":"Keep the rates and routes module boundaries.",
+              "rust":"Keep the legacy API implementation in legacy.rs and the adjustable API in adjustable.rs.",
+              "cpp":"Keep the legacy API implementation in legacy.cpp and the adjustable API in adjustable.cpp."}
+    return (f"{task} Keep wrapping signed 32-bit semantics, the public route and reserve interfaces, and all "
+            f"existing client behavior. Keep the library free of an executable entry. {layout[arm]}")
 
 
 def trial(args, arm, repetition, tool, sessions):
     accepted = None
-    for phase in ("uniform", "exception"):
+    public = args.scenario == "public"
+    grader = grade_public if public else grade
+    phases = ("migration", "recovery") if public else ("uniform", "exception")
+    for phase in phases:
         with tempfile.TemporaryDirectory(prefix="migration-trial-") as temp:
             root = Path(temp).resolve()
             workspace = root / "project"
             workspace.mkdir()
             start = time.monotonic()
-            write_project(arm, workspace, args.binary, args.callers, args.unrelated)
+            bindings = None
+            if public:
+                bindings = make_public(arm, workspace, args.binary, args.callers, args.unrelated, False)
+            else:
+                write_project(arm, workspace, args.binary, args.callers, args.unrelated)
             if accepted is not None:
                 for name in sources(workspace, arm):
                     (workspace / name).unlink()
@@ -45,26 +65,36 @@ def trial(args, arm, repetition, tool, sessions):
             before = sources(workspace, arm)
             if accepted is not None and digest(before) != digest(accepted):
                 raise ValueError("handoff differs from accepted source")
-            setup_seconds = time.monotonic() - start
+            handoff = {}
+            if phase == "recovery":
+                handoff["handoff_sha256"] = digest(before)
+                if arm == "cpp":
+                    compilation_database(workspace)
+                try:
+                    inject_in_copy(arm, workspace, args.binary)
+                    handoff["fault_checks"] = verify_fault(arm, workspace, args.binary, args.callers, args.unrelated, bindings)
+                except ValueError as error:
+                    yield {**handoff, "arm":arm, "phase":phase, "repetition":repetition, "passed":False,
+                           "input_sha256":archive(args.sources, sources(workspace, arm)),
+                           "failure":"injection_unavailable" if isinstance(error, InjectionUnavailable) else "fault_check_failed",
+                           "session_sha256":None, "agent_status":None, "input_tokens":0, "output_tokens":0,
+                           "tool_calls":0, "seconds":0, "setup_seconds":time.monotonic()-start, "within_token_budget":True}
+                    return
+                before = sources(workspace, arm)
             initial_hash = archive(args.sources, before)
-            task = ("Change the existing internal fee(n) API to fee(n, delta), returning n + delta. "
-                    "All existing routes must keep passing their original adjusted n, and explicitly pass 3 as delta."
-                    if phase == "uniform" else
-                    f"Change only the fee policy for route_{args.callers-1:04d}. It must pass -2 for delta. "
-                    "Every other route must still pass 3. Keep the two-argument fee API.")
-            prompt = (f"{task} Keep wrapping signed 32-bit semantics, all route and reserve interfaces, and their "
-                      "existing behavior except the requested change. Each route must continue using fee. "
-                      "Keep the existing component and file boundaries. Do not add an executable entry.")
+            setup_seconds = time.monotonic() - start
+            prompt = public_prompt(arm, phase) if public else internal_prompt(args.callers, phase)
             delivery = "Use only the configured Coctra MCP tools and commit the graph." if arm == "coctra" else (
                 f"Use any local editor, compiler, batch script or refactoring tool. A language server is available "
                 f"at {args.rust_analyzer if arm == 'rust' else args.clangd}. The optional Python tool {tool} "
                 "supports references, rename and codeAction. Use --help for its arguments. Preserve the public "
-                "route and reserve functions and the internal rates component.")
+                f"route and reserve functions and the {'public' if public else 'internal'} rates component.")
             print(f"trial {repetition} {arm} {phase}", flush=True)
             row = launch(args, arm, workspace, prompt, delivery=delivery, observe_commands=True)
             # Raw error text may include workspace paths. Keep structured diagnostic codes.
             for step in row["coctra_trace"]:
                 step.pop("tool_error", None)
+            row.update(handoff)
             row.update(arm=arm, repetition=repetition, phase=phase, input_sha256=initial_hash,
                        setup_seconds=setup_seconds, peak_context_tokens=None)
             session = row.get("session_sha256")
@@ -80,7 +110,7 @@ def trial(args, arm, repetition, tool, sessions):
                     row["edit_size"] = {name: edit_size(arm, before.get(name, b""), after.get(name, b""))
                                         for name in sorted(before.keys() | after.keys())
                                         if before.get(name) != after.get(name)}
-                    row["checks"] = grade(arm, workspace, args.binary, args.callers, args.unrelated, phase)
+                    row["checks"] = grader(arm, workspace, args.binary, args.callers, args.unrelated, phase)
                 except (OSError, ValueError) as error:
                     row["grading_failure"] = type(error).__name__
                 row["grading_seconds"] = time.monotonic() - start
@@ -97,6 +127,7 @@ def trial(args, arm, repetition, tool, sessions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new JSONL file")
+    parser.add_argument("--scenario", choices=("internal", "public"), default="internal")
     parser.add_argument("--callers", type=int, choices=(2, 32, 200), required=True)
     parser.add_argument("--unrelated", type=int, choices=(0, 200), required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
@@ -121,7 +152,7 @@ def main():
         args.sources.mkdir(exist_ok=True)
         tool = Path(temp) / "lsp_query.py"
         shutil.copyfile(ROOT / "benchmarks/lsp_query.py", tool)
-        config = {"mode": "pilot" if args.pilot else "comparison", "callers": args.callers, "unrelated": args.unrelated,
+        config = {"scenario":args.scenario, "mode": "pilot" if args.pilot else "comparison", "callers": args.callers, "unrelated": args.unrelated,
                   "repetitions": repetitions, "model": args.model, "seconds_limit": args.seconds,
                   "token_limit": args.token_budget, "seed": 0, "environment": {**provenance(args), **tools}}
         print(json.dumps({"config": config}), file=report, flush=True)

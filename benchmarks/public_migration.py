@@ -305,6 +305,8 @@ def inject_in_copy(arm, root, binary):
     else:
         rust = arm == "rust"
         source = root / ("legacy.rs" if rust else "legacy.cpp")
+        if not source.is_file():
+            raise InjectionUnavailable("compatibility implementation file is missing")
         text = source.read_bytes()
         if rust:
             definition = rb"pub\s+fn\s+fee\s*\(\s*(?P<n>[A-Za-z_]\w*)\s*:\s*i32\s*\)\s*->\s*i32\s*\{\s*(?:return\s+)?"

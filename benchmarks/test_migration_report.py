@@ -53,3 +53,28 @@ class PublicationTests(unittest.TestCase):
         rows[1]["input_sha256"] = "d"*64
         with self.assertRaises(ValueError):
             summarize(config, rows)
+
+    def test_public_handoff_requires_isolated_regression_and_distinct_source(self):
+        config, rows = fixture()
+        config["scenario"] = "public"
+        groups = ("legacy", "adjustable", "routes", "reserves")
+        for row in rows:
+            row["checks"] = {f"{variant}.{group}": [True] * 5 for group in groups
+                             for variant in ("ordinary", "substitute_new", "substitute_old")}
+            if row["phase"] == "uniform":
+                row["phase"] = "migration"
+            else:
+                row.update(phase="recovery", handoff_sha256=row["input_sha256"], input_sha256="f"*64,
+                           fault_checks={g: [g != "legacy"]*5 for g in groups})
+        self.assertEqual(summarize(config, rows)["stages_recorded"], 6)
+        for diff in ({"handoff_sha256":"b"*64}, {"input_sha256":rows[1]["handoff_sha256"]},
+                     {"fault_checks":{**rows[1]["fault_checks"], "routes":[False]*5}}):
+            with self.subTest(diff=diff), self.assertRaises(ValueError):
+                summarize(config, [rows[0], {**rows[1], **diff}, *rows[2:]])
+        unavailable = {**rows[1], "input_tokens":0, "output_tokens":0, "tool_calls":0, "seconds":0,
+                       "checks":None, "passed":False, "session_sha256":None, "agent_status":None,
+                       "failure":"injection_unavailable"}
+        unavailable.pop("fault_checks")
+        unavailable.pop("output_sha256")
+        result = summarize(config, [rows[0], unavailable, *rows[2:]])
+        self.assertEqual(result["summary"][unavailable["arm"]]["completed"], 0)

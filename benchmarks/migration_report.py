@@ -24,6 +24,16 @@ def summarize(config, rows):
     if (config["callers"] not in (2, 32, 200) or config["unrelated"] not in (0, 200)
             or config["seed"] != 0 or config["seconds_limit"] != 180 or config["token_limit"] != 350_000):
         raise ValueError("unexpected scale or budgets")
+    scenario = config.get("scenario", "internal")
+    if scenario not in ("internal", "public"):
+        raise ValueError("unexpected migration scenario")
+    public = scenario == "public"
+    phases = ("migration", "recovery") if public else ("uniform", "exception")
+    groups = {"legacy", "adjustable", "routes"}
+    if config["unrelated"]:
+        groups.add("reserves")
+    required = ({f"{variant}.{group}" for variant in ("ordinary", "substitute_new", "substitute_old")
+                 for group in groups} if public else {"ordinary","substituted"})
     starters, sessions = {}, set()
     rng = random.Random(config["seed"])
     cursor = 0
@@ -36,7 +46,7 @@ def summarize(config, rows):
             prior = None
             costs = {"input_tokens": 0, "output_tokens": 0, "seconds": 0, "tool_calls": 0}
             summary = summaries[arm]
-            for phase in ("uniform", "exception"):
+            for phase in phases:
                 if cursor >= len(rows):
                     raise ValueError(f"incomplete trial log at {arm}/{repetition}/{phase}")
                 row = rows[cursor]
@@ -44,8 +54,22 @@ def summarize(config, rows):
                 if (row["arm"], row["repetition"], row["phase"]) != (arm, repetition, phase):
                     raise ValueError("unexpected trial order")
                 seed = row["input_sha256"]
-                if not is_digest(seed) or seed != (starters.setdefault(arm, seed) if prior is None else prior):
+                original = row.get("handoff_sha256") if phase == "recovery" else seed
+                if not is_digest(seed) or original != (starters.setdefault(arm, seed) if prior is None else prior):
                     raise ValueError("starter or handoff hash differs")
+                if phase == "recovery":
+                    setup_failed = row["failure"] in ("injection_unavailable", "fault_check_failed")
+                    if setup_failed:
+                        if (row.get("session_sha256") is not None or row.get("checks") or row.get("output_sha256") is not None
+                                or row.get("fault_checks") is not None or row["agent_status"] is not None
+                                or any(row[k] != 0 for k in ("input_tokens","output_tokens","tool_calls","seconds"))):
+                            raise ValueError("injection failure includes agent observations")
+                    else:
+                        expected_fault = {group: [group != "legacy"] * len(INPUTS) for group in groups}
+                        observed = row.get("fault_checks", {})
+                        if (seed == prior or observed != expected_fault
+                                or any(type(v) is not bool for items in observed.values() for v in items)):
+                            raise ValueError("missing evidence for the isolated legacy regression")
                 session = row.get("session_sha256")
                 if session is not None:
                     if not is_digest(session) or session in sessions:
@@ -65,7 +89,7 @@ def summarize(config, rows):
                 else:
                     summary["stages_missing_input_usage"] += 1
                 checks = row.get("checks")
-                if checks is not None and (set(checks) != {"ordinary", "substituted"} or any(
+                if checks is not None and (set(checks) != required or any(
                         not isinstance(group, list) or len(group) != len(INPUTS) or any(type(v) is not bool for v in group)
                         for group in checks.values())):
                     raise ValueError("incomplete native observations")

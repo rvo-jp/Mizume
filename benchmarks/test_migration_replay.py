@@ -55,3 +55,48 @@ class SourceArchiveTests(unittest.TestCase):
             self.assertEqual([row["status"] for row in rows[1:]], ["passed"] * 3)
             for row in rows[1:]:
                 self.assertEqual(row["checks"], {"ordinary":[True]*5, "substituted":[True]*5})
+
+    def test_public_runner_archives_real_mutation_and_replays_it(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from migration_trials import trial
+        from public_migration import make_public
+
+        binary = ROOT / "target/release/coctra"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report = root / "public.jsonl"
+            directory = source_directory(report)
+            directory.mkdir()
+            args = SimpleNamespace(scenario="public", binary=binary, callers=2, unrelated=0, sources=directory,
+                                   rust_analyzer="rust-analyzer", clangd="clangd")
+
+            def perform_edit(args, arm, workspace, prompt, **options):
+                if "regression" in prompt:
+                    legacy = workspace / "legacy.rs"
+                    self.assertIn("fee_with_delta(n, -3)", legacy.read_text())
+                    legacy.write_text(legacy.read_text().replace("n, -3", "n, 3"))
+                    session = "2" * 64
+                else:
+                    make_public(arm, workspace, binary, 2, 0, True)
+                    session = "1" * 64
+                return {"coctra_trace":[], "session_sha256":session, "failure":None, "within_token_budget":True}
+
+            with patch("migration_trials.launch", side_effect=perform_edit):
+                rows = list(trial(args, "rust", 1, root / "unused-tool", set()))
+            self.assertTrue(all(r["passed"] for r in rows))
+            migrated, repaired = rows
+            self.assertEqual(migrated["output_sha256"], repaired["handoff_sha256"])
+            self.assertNotEqual(repaired["input_sha256"], repaired["handoff_sha256"])
+            self.assertEqual(repaired["fault_checks"]["legacy"], [False] * 5)
+            config = {"scenario":"public", "callers":2, "unrelated":0}
+            report.write_text("\n".join(map(json.dumps, [{"config":config}, *rows])) + "\n")
+            cmd = [sys.executable, ROOT / "benchmarks/migration_replay.py", report]
+            verified = list(map(json.loads, subprocess.check_output(cmd, text=True).splitlines()))
+            self.assertEqual([r.get("status") for r in verified[1:]], ["passed", "passed"])
+            self.assertEqual(verified[-1]["fault_checks"], repaired["fault_checks"])
+            repaired["input_sha256"] = migrated["output_sha256"]
+            report.write_text("\n".join(map(json.dumps, [{"config":config}, *rows])) + "\n")
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("differs from the specified mutation", result.stderr)
