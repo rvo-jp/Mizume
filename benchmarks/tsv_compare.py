@@ -144,7 +144,7 @@ def artifact_sha256(paths):
     return digest.hexdigest()
 
 
-def trial(args, arm, directory):
+def trial(args, arm, directory, *, change_seed=None):
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
@@ -154,7 +154,12 @@ def trial(args, arm, directory):
     else:
         policy_name, valid_limit, broken_limit = "maximum_amount", 999, 99
         fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
-    for phase in file_cli.STAGES:
+    previous_grade = None
+    stages = file_cli.STAGES
+    if change_seed is not None:
+        accepted, accepted_policy, previous_grade = change_seed
+        stages = ("change",)
+    for phase in stages:
         with tempfile.TemporaryDirectory(prefix=phase + "-", dir=directory) as folder:
             stage = Path(folder)
             workspace = stage / "workspace"
@@ -237,9 +242,9 @@ def trial(args, arm, directory):
                     edits = edit_size(arm, original, path.read_bytes() if path.is_file() else b"")
                     for key, count in edits.items():
                         row["edit_size"][key] += count
-            if phase != "initial":
+            if previous_grade is not None:
                 old = "initial" if phase == "change" else "change"
-                previous_cases = {case["name"] for case in phases[old]["grade"]["cases"] if case["passed"]}
+                previous_cases = {case["name"] for case in previous_grade["cases"] if case["passed"]}
                 old_outcomes = dict(workload(old))
                 protected = {case.name for case, expected in workload(phase) if old_outcomes[case] == expected}
                 row["regressions"] = [case["name"] for case in row["grade"]["cases"]
@@ -250,6 +255,7 @@ def trial(args, arm, directory):
                               and (arm != "coctra" or row["observed_only_coctra_tools"]))
             if not row["success"]:
                 break
+            previous_grade = row["grade"]
             accepted = {path.name: path.read_bytes() for path in paths}
     return phases
 
