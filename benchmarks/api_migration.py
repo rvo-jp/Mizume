@@ -10,6 +10,7 @@ from compare import ARTIFACTS, MATCH_EXIT, ROOT, build_case, inspect_solution, r
 from workloads import Case
 
 
+COMPARISON_MODEL = "gpt-6.2-sol"
 PHASES = ("seed", "uniform", "exception")
 INPUTS = ((0, 1), (17, -2), (-23, 9), (-2**31, 2**31 - 1), (2**31 - 1, -2**31))
 

@@ -8,7 +8,7 @@ from migration_report import summarize
 
 def fixture(mode="pilot"):
     repetitions = 1 if mode == "pilot" else 5
-    config = {"mode": mode, "repetitions": repetitions, "callers": 200, "unrelated": 200, "seed": 0,
+    config = {"mode": mode, "model": "gpt-6.2-sol", "repetitions": repetitions, "callers": 200, "unrelated": 200, "seed": 0,
               "seconds_limit": 180, "token_limit": 350_000}
     rng = random.Random(0)
     rows = []
@@ -21,7 +21,7 @@ def fixture(mode="pilot"):
                 rows.append({"arm": arm, "repetition": r, "phase": phase, "input_sha256": "a"*64 if phase=="uniform"
                              else rows[-1]["output_sha256"], "output_sha256": marker, "session_sha256": marker,
                              "input_tokens": 30 if arm=="coctra" else 100, "output_tokens": 13,
-                             "within_token_budget": True, "failure": None, "seconds": 0.1, "tool_calls": 1,
+                             "within_token_budget": True, "agent_status": 0, "failure": None, "seconds": 0.1, "tool_calls": 1,
                              "coctra_trace": [{"committed_revision": 4}] if arm=="coctra" else [],
                              "observed_only_coctra_tools": arm=="coctra",
                              "checks": {"ordinary": [True]*5, "substituted": [True]*5}, "passed": True})
@@ -29,6 +29,14 @@ def fixture(mode="pilot"):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_comparison_rejects_unregistered_model_and_inconsistent_usage(self):
+        config, rows = fixture("comparison")
+        with self.assertRaisesRegex(ValueError, "registered model"):
+            summarize({**config, "model":"other"}, rows)
+        for updates in ({"input_tokens": -1}, {"input_tokens": 350000}, {"agent_status": 1}):
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                summarize(config, [{**rows[0], **updates}, *rows[1:]])
+
     def test_complete_threshold_requires_both_baselines_and_five_completions(self):
         config, rows = fixture("comparison")
         verdict = summarize(config, rows)["assessment"]

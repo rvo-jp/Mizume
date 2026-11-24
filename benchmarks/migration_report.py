@@ -6,7 +6,7 @@ import random
 import statistics
 from pathlib import Path
 
-from api_migration import INPUTS
+from api_migration import COMPARISON_MODEL, INPUTS
 from compare import ARTIFACTS
 
 
@@ -19,6 +19,8 @@ def summarize(config, rows):
     repetitions = 1 if pilot else 5
     if config["mode"] not in {"pilot", "comparison"} or config["repetitions"] != repetitions:
         raise ValueError("unexpected trial mode or repetition count")
+    if not pilot and config.get("model") != COMPARISON_MODEL:
+        raise ValueError("comparison model differs from the registered model")
     if (config["callers"] not in (2, 32, 200) or config["unrelated"] not in (0, 200)
             or config["seed"] != 0 or config["seconds_limit"] != 180 or config["token_limit"] != 350_000):
         raise ValueError("unexpected scale or budgets")
@@ -49,6 +51,15 @@ def summarize(config, rows):
                     if not is_digest(session) or session in sessions:
                         raise ValueError("invalid or reused agent session")
                     sessions.add(session)
+                for name in ("input_tokens", "output_tokens", "tool_calls"):
+                    value = row[name]
+                    if (value is not None or name == "tool_calls") and (type(value) is not int or value < 0):
+                        raise ValueError(f"invalid usage for {name}")
+                within_limit = None
+                if row["input_tokens"] is not None and row["output_tokens"] is not None:
+                    within_limit = row["input_tokens"] + row["output_tokens"] <= config["token_limit"]
+                if row["within_token_budget"] is not within_limit:
+                    raise ValueError("token budget flag differs from recorded usage")
                 if row["input_tokens"] is not None:
                     summary["observed_input_tokens_all_attempts"] += row["input_tokens"]
                 else:
@@ -58,7 +69,7 @@ def summarize(config, rows):
                         not isinstance(group, list) or len(group) != len(INPUTS) or any(type(v) is not bool for v in group)
                         for group in checks.values())):
                     raise ValueError("incomplete native observations")
-                passed = bool(checks and all(all(group) for group in checks.values()) and session
+                passed = bool(checks and all(all(group) for group in checks.values()) and session and row["agent_status"] == 0
                               and row["within_token_budget"] and not row["failure"] and not row.get("grading_failure")
                               and (arm != "coctra" or (row["observed_only_coctra_tools"]
                                    and any("committed_revision" in step for step in row["coctra_trace"]))))

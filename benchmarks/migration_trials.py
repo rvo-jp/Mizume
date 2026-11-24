@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import time
 
-from api_migration import grade, write_project
+from api_migration import COMPARISON_MODEL, grade, write_project
 from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, version
 from migration_replay import archive, digest, source_directory
 
@@ -103,9 +103,11 @@ def main():
     parser.add_argument("--rust-analyzer", required=True)
     parser.add_argument("--clangd", default="clangd")
     parser.add_argument("--codex", default="codex")
-    parser.add_argument("--model", default="gpt-6.2-sol")
+    parser.add_argument("--model", default=COMPARISON_MODEL, help="alternate models are allowed in pilot mode")
     parser.add_argument("--pilot", action="store_true", help="one repetition for calibration, outside the adoption comparison")
     args = parser.parse_args()
+    if not args.pilot and args.model != COMPARISON_MODEL:
+        parser.error(f"the registered comparison requires {COMPARISON_MODEL}")
     args.seconds, args.token_budget = 180, 350_000
     args.binary = args.binary.resolve()
     rng = random.Random(0)
