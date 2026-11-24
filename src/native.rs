@@ -70,7 +70,8 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     let binary = build(&program, &root)?;
     let mut by_fixture = BTreeMap::new();
     let mut workspaces = Vec::new();
-    let uses_files = criteria.iter().any(|(_, _, _, files)| files.is_some());
+    let legacy_execution =
+        program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
     for (requirement, inputs, expected, file_check) in criteria {
         let run_failure = |error: io::Error| failure("run_failed", requirement, error.to_string());
         let setup = file_check
@@ -110,11 +111,11 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
             requirement,
             expected,
             passed,
-            run: (uses_files || !inputs.is_empty()).then_some(index),
+            run: (!legacy_execution).then_some(index),
             files,
         });
     }
-    if !uses_files
+    if legacy_execution
         && let [run] = report.runs.as_slice()
         && run.inputs.is_empty()
     {

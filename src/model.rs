@@ -6,6 +6,7 @@ use std::{
 
 pub const FORMAT: u32 = 1;
 pub const BYTE_LIMIT: usize = 8 * 1024 * 1024;
+pub const USAGE_EXIT: u8 = 64;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]

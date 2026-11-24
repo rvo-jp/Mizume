@@ -1,4 +1,8 @@
-use crate::{check::Buildable, lower::llvm_type, model::Type};
+use crate::{
+    check::Buildable,
+    lower::llvm_type,
+    model::{Type, USAGE_EXIT},
+};
 use std::fmt::Write;
 
 pub fn emit(ir: &mut String, program: &Buildable<'_>) {
@@ -57,7 +61,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
     writeln!(
         ir,
-        "invoke:\n  %exit = call i32 @fn_{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 64\n}}\n",
+        "invoke:\n  %exit = call i32 @fn_{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
         operands.join(", ")
     )
     .unwrap();

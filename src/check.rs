@@ -1,4 +1,6 @@
-use crate::model::{BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type};
+use crate::model::{
+    BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
+};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -281,6 +283,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 } else if exit_code.is_some()
                     && let Some(types) = &entry_types
+                    && !(exit_code == &Some(USAGE_EXIT)
+                        && !types.is_empty()
+                        && inputs.len() != types.len())
                     && inputs
                         .iter()
                         .map(|input| input.ty())
@@ -289,7 +294,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "requirement_input_mismatch",
                         id,
-                        format!("expected entry inputs of types {types:?}"),
+                        format!("expected entry inputs of types {types:?}; to test wrong argument count, expect exit code {USAGE_EXIT}"),
                     );
                 }
                 let mut unique = BTreeSet::new();

@@ -1048,6 +1048,11 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
             "inputs":["in","out"],"files":{"setup":setup,"expect":expect}
         })));
     }
+    edits.extend([
+        insert(json!({"kind":"requirement","statement":"no arguments","targets":[15],"exit_code":64})),
+        insert(json!({"kind":"requirement","statement":"extra argument","targets":[15],"exit_code":64,
+            "inputs":["in","out","extra"],"files":{"setup":{"in":"abc","out":"previous"},"expect":{"out":"previous"}}})),
+    ]);
     let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{committed}");
     for (id, node, code) in [
@@ -1066,6 +1071,11 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
             json!({"kind":"requirement","statement":"external fixture","targets":[15],"exit_code":0,"inputs":["in","out"],"files":{"setup":{"../in":"x"}}}),
             "invalid_fixture_name",
         ),
+        (
+            16,
+            json!({"kind":"requirement","statement":"wrong type","targets":[15],"exit_code":64,"inputs":[1,"out"]}),
+            "requirement_input_mismatch",
+        ),
     ] {
         let (failed, rejected) = tool(
             &mut session,
@@ -1079,15 +1089,18 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
     let (failed, report) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{report}");
     assert_eq!(report["revision"], 1);
-    assert_eq!(report["runs"].as_array().unwrap().len(), 4);
+    assert_eq!(report["runs"].as_array().unwrap().len(), 6);
     let checks = report["checks"].as_array().unwrap();
     assert_eq!(
         checks
             .iter()
             .map(|check| check["passed"].as_bool().unwrap())
             .collect::<Vec<_>>(),
-        [true, false, true, true, true]
+        [true, false, true, true, true, true, true]
     );
+    assert_eq!(checks[5]["run"], 4);
+    assert_eq!(report["runs"][4]["inputs"], json!([]));
+    assert_eq!(report["runs"][4]["execution"]["code"], 64);
     assert_eq!(checks[0]["run"], checks[1]["run"]);
     assert_ne!(checks[0]["run"], checks[2]["run"]);
     assert_eq!(checks[1]["files"], json!([{"name":"out","passed":false}]));

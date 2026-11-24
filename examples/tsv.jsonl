@@ -263,6 +263,7 @@
 {"op":"insert","node":{"kind":"requirement","statement":"Preserve an existing output after a malformed row","targets":[258],"exit_code":65,"inputs":["input.tsv","output.tsv"],"files":{"setup":{"input.tsv":"A\t1\nB\t007\n","output.tsv":"previous output\n"},"expect":{"output.tsv":"previous output\n"}}}}
 {"op":"insert","node":{"kind":"requirement","statement":"Keep output absent when an invalid row follows a valid one","targets":[258],"exit_code":65,"inputs":["input.tsv","output.tsv"],"files":{"setup":{"input.tsv":"A\t20\nE\t1\n"},"expect":{"output.tsv":null}}}}
 {"op":"insert","node":{"kind":"requirement","statement":"Report an unavailable input","targets":[258],"exit_code":74,"inputs":["input.tsv","output.tsv"],"files":{"setup":{},"expect":{"output.tsv":null}}}}
+{"op":"insert","node":{"kind":"requirement","statement":"Reject invocation without an output argument","targets":[258],"exit_code":64,"inputs":["input.tsv"],"files":{"setup":{"input.tsv":"A\t4\n"},"expect":{"output.tsv":null}}}}
 {"op":"commit"}
 {"op":"verify"}
 {"op":"compile","output":"aggregate"}
