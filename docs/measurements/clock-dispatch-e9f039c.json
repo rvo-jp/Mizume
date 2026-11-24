@@ -1,0 +1,283 @@
+{
+  "census": {
+    "both": [
+      "drivers/clk/clk-divider.c:clk_divider_ops",
+      "drivers/clk/clk-divider.c:clk_divider_ro_ops",
+      "drivers/clk/clk-fixed-factor.c:clk_fixed_factor_ops",
+      "drivers/clk/microchip/clk-core.c:pic32_sclk_ops",
+      "drivers/clk/renesas/rzv2h-cpg.c:rzv2h_ddiv_clk_divider_ops",
+      "drivers/clk/ti/dpll.c:dpll_m4xen_ck_ops",
+      "drivers/clk/ti/dpll.c:dpll_ck_ops",
+      "drivers/clk/ti/dpll.c:dpll_no_gate_ck_ops",
+      "drivers/clk/ti/dpll.c:omap3_dpll_ck_ops",
+      "drivers/clk/ti/dpll.c:omap3_dpll5_ck_ops",
+      "drivers/clk/ti/dpll.c:omap3_dpll_per_ck_ops"
+    ],
+    "c_sources": 1064,
+    "counts": {
+      "determine_rate": 356,
+      "determine_rate+round_rate": 11,
+      "neither": 269,
+      "round_rate": 92
+    },
+    "named_legacy_member_uses": [
+      [
+        "clk_divider_ops",
+        "drivers/clk/clk-rp1.c",
+        761
+      ]
+    ],
+    "sha256": "b91429dbbbe7d2400f2d3a13db0c70dfaebb705a157503038d63d20eace2931a"
+  },
+  "reference_clock": {
+    "candidate_different": 0,
+    "different": 279,
+    "different_parent": 186,
+    "example": [
+      [
+        12000000,
+        16000000,
+        0,
+        5000000
+      ],
+      [
+        5001221,
+        5000000,
+        16000000,
+        1
+      ],
+      [
+        5003257,
+        5000000,
+        12000000,
+        0
+      ]
+    ],
+    "inputs": 676
+  },
+  "stages": {
+    "before_fix": {
+      "duplicate_definitions": [],
+      "sha256": "90e7820c3bed81e9273d02c0534d73d4f2461ec9d2690d5d014bd78baa9677da",
+      "slots": {
+        "pic32_pbclk_ops": [
+          [
+            "determine_rate",
+            "pbclk_determine_rate"
+          ]
+        ],
+        "pic32_roclk_ops": [
+          [
+            "determine_rate",
+            "roclk_determine_rate"
+          ]
+        ],
+        "pic32_sclk_no_div_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sclk_ops": [
+          [
+            "determine_rate",
+            "sclk_determine_rate"
+          ],
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sosc_ops": [],
+        "pic32_spll_ops": [
+          [
+            "determine_rate",
+            "spll_clk_determine_rate"
+          ]
+        ]
+      },
+      "system_clock": {
+        "strict_accepts": false,
+        "winner": "__clk_mux_determine_rate"
+      }
+    },
+    "candidate": {
+      "duplicate_definitions": [],
+      "sha256": "b10a08606757a81bf0d1f4f32c46461274b91e66d614d9cac7ce0e61231cba4e",
+      "slots": {
+        "pic32_pbclk_ops": [
+          [
+            "determine_rate",
+            "adapt_pbclk_round_rate"
+          ]
+        ],
+        "pic32_roclk_ops": [
+          [
+            "determine_rate",
+            "roclk_determine_rate"
+          ]
+        ],
+        "pic32_sclk_no_div_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sclk_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sosc_ops": [],
+        "pic32_spll_ops": [
+          [
+            "determine_rate",
+            "adapt_spll_clk_round_rate"
+          ]
+        ]
+      },
+      "system_clock": {
+        "strict_accepts": true,
+        "winner": "__clk_mux_determine_rate"
+      }
+    },
+    "converted": {
+      "duplicate_definitions": [
+        "roclk_determine_rate"
+      ],
+      "sha256": "cd6650cda7b703bce7936a481e5c4ec0e9b6993079ec16e37ff2c3dbdc2ba02a",
+      "slots": {
+        "pic32_pbclk_ops": [
+          [
+            "determine_rate",
+            "pbclk_determine_rate"
+          ]
+        ],
+        "pic32_roclk_ops": [
+          [
+            "determine_rate",
+            "roclk_determine_rate"
+          ]
+        ],
+        "pic32_sclk_no_div_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sclk_ops": [
+          [
+            "determine_rate",
+            "sclk_determine_rate"
+          ],
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sosc_ops": [],
+        "pic32_spll_ops": [
+          [
+            "determine_rate",
+            "spll_clk_determine_rate"
+          ]
+        ]
+      },
+      "system_clock": {
+        "strict_accepts": false,
+        "winner": "__clk_mux_determine_rate"
+      }
+    },
+    "fixed": {
+      "duplicate_definitions": [],
+      "sha256": "2e437024dd19e94b4513fde46724d17c6a722ab95c557fd3a10ab6360d9a5fab",
+      "slots": {
+        "pic32_pbclk_ops": [
+          [
+            "determine_rate",
+            "pbclk_determine_rate"
+          ]
+        ],
+        "pic32_roclk_ops": [
+          [
+            "determine_rate",
+            "roclk_determine_rate"
+          ]
+        ],
+        "pic32_sclk_no_div_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sclk_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sosc_ops": [],
+        "pic32_spll_ops": [
+          [
+            "determine_rate",
+            "spll_clk_determine_rate"
+          ]
+        ]
+      },
+      "system_clock": {
+        "strict_accepts": true,
+        "winner": "__clk_mux_determine_rate"
+      }
+    },
+    "old": {
+      "duplicate_definitions": [],
+      "sha256": "c4a84959a7180206a57fe2de2510701901c49922f253feba88437b8d1b0d70ba",
+      "slots": {
+        "pic32_pbclk_ops": [
+          [
+            "round_rate",
+            "pbclk_round_rate"
+          ]
+        ],
+        "pic32_roclk_ops": [
+          [
+            "determine_rate",
+            "roclk_determine_rate"
+          ]
+        ],
+        "pic32_sclk_no_div_ops": [
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sclk_ops": [
+          [
+            "round_rate",
+            "sclk_round_rate"
+          ],
+          [
+            "determine_rate",
+            "__clk_mux_determine_rate"
+          ]
+        ],
+        "pic32_sosc_ops": [],
+        "pic32_spll_ops": [
+          [
+            "round_rate",
+            "spll_clk_round_rate"
+          ]
+        ]
+      },
+      "system_clock": {
+        "strict_accepts": true,
+        "winner": "__clk_mux_determine_rate"
+      }
+    }
+  },
+  "wrappers": {
+    "pbclk_round_rate": "adapt_pbclk_round_rate",
+    "spll_clk_round_rate": "adapt_spll_clk_round_rate"
+  }
+}
