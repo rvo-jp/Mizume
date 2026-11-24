@@ -8,9 +8,10 @@ import tempfile
 
 from api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
 from dependency_client import VARIANTS
+from literal_repair_replay import request_repair
 from migration_replay import digest, restore, sources
 from migration_report import summarize
-from public_migration import function, replace_boundary, wrap
+from public_migration import function, grade_public, replace_boundary, wrap
 from recovery_examples import SOURCE_DIR, fixture_path, parse_observations, write_text_examples
 
 ORIGIN = SOURCE_DIR.parent / "public-migration-comparison-codex-24beab7-200-0.jsonl"
@@ -139,10 +140,68 @@ def replay(binary):
                        "actual":actual, "mismatch_indices":mismatches}
 
 
+def replay_repairs(binary):
+    audit = SOURCE_DIR.parent / "dependency-examples-d3b2d46.jsonl"
+    data = audit.read_bytes()
+    header, *rows = map(json.loads, data.splitlines())
+    if header["origin_sha256"] != ORIGIN_HASH:
+        raise ValueError("dependency examples have a different source study")
+    cases = examples(200)
+    yield {"example_audit_sha256": hashlib.sha256(data).hexdigest(),
+           "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}
+    cohort = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "coctra"}
+    for trial in [r for r in registered_handoffs() if r["arm"] == "coctra"]:
+        for stage, field in STAGES.items():
+            record = cohort[trial["repetition"], stage]
+            with tempfile.TemporaryDirectory() as tmp:
+                project = Path(tmp).resolve()
+                if trial[field] != record["source_sha256"]:
+                    raise ValueError("different archived project")
+                restore(SOURCE_DIR, trial[field], project)
+                ids = install_graph(project, binary, cases)
+                if digest(sources(project, "coctra")) != record["with_examples_sha256"]:
+                    raise ValueError("dependency examples differ from the public audit")
+                source = project / ARTIFACTS["coctra"]
+                saved = source.read_bytes()
+                before = json.loads(saved)
+                if stage == "migration":
+                    accepted = before
+                result, answer = request_repair(binary, source, before["revision"])
+                evidence = {k:record[k] for k in ("repetition", "stage", "source_sha256", "with_examples_sha256")}
+                if stage == "fault":
+                    receipt = answer.get("literal_repair", {})
+                    requirements = sorted(i for group in ids.values() for i, _, _ in group)
+                    legacy = ids["ordinary"][0][1]
+                    old = before["nodes"][str(legacy)]["result"]
+                    site = before["nodes"][str(old)]["args"][-1]
+                    if (result["isError"] or receipt != {"function":legacy, "literal":site, "previous":-3,
+                            "value":3, "checked_examples":4} or answer["verified_requirements"] != requirements):
+                        raise ValueError("unexpected repair or incomplete verification")
+                    final = json.loads(source.read_bytes())
+                    if final != {**accepted, "revision":before["revision"] + 1} or final["revision"] != answer["revision"]:
+                        raise ValueError("repaired dependency project differs from accepted migration")
+                    actual = observed("coctra", project, binary, cases, ids)
+                    if any(actual[mode] != [c[-1] for c in group] for mode, group in cases.items()):
+                        raise ValueError("post-commit native observation differs from contract")
+                    checks = grade_public("coctra", project, binary, 200, 0, "recovery")
+                    if len(checks) != 9 or any(v != [True]*5 for v in checks.values()):
+                        raise ValueError("independent native grade rejected the repair")
+                    evidence.update(repair=receipt, verified_requirements=requirements, actual=actual,
+                                    matches_accepted_except_revision=True, external_checks=checks,
+                                    output_sha256=digest(sources(project, "coctra")))
+                else:
+                    diagnostics = [d["code"] for d in answer.get("diagnostics", [])]
+                    if not result["isError"] or diagnostics != ["no_failing_function_example"] or source.read_bytes() != saved:
+                        raise ValueError("healthy dependency project was changed or incorrectly refused")
+                    evidence.update(diagnostics=diagnostics, unchanged=True)
+                yield evidence
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     sub = parser.add_subparsers(dest="action")
+    sub.add_parser("repair", help="replay one requested edit on all Coctra states with dependency examples")
     prepare = sub.add_parser("prepare", help="restore one registered project and install its public checks")
     prepare.add_argument("project", type=Path, help="new project directory")
     prepare.add_argument("--arm", required=True, choices=ARTIFACTS)
@@ -158,5 +217,6 @@ if __name__ == "__main__":
         install(args.arm, args.project, binary, examples(200))
         print(json.dumps({"source_sha256":key, "with_examples_sha256":digest(sources(args.project, args.arm))}))
     else:
-        for record in replay(binary):
+        experiment = replay_repairs if args.action == "repair" else replay
+        for record in experiment(binary):
             print(json.dumps(record), flush=True)

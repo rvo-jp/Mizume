@@ -13,6 +13,18 @@ from recovery_examples import ORIGIN, ORIGIN_SHA256, SOURCE_DIR, examples, insta
 from recovery_trials import AUDIT, AUDIT_SHA256
 
 
+def request_repair(binary, source, revision):
+    args = {"revision": revision, "edits": [{"op": "repair_literal"}]}
+    code, out, _, _ = run([binary, "mcp", source], source.parent, 30, rpc_request("apply", args).decode())
+    init, reply = map(json.loads, out.splitlines())
+    if code != 0 or init["id"] != 1 or reply["id"] != 2:
+        raise ValueError("incomplete MCP exchange")
+    result = reply["result"]
+    part, = result["content"]
+    response = json.loads(part["text"])
+    return result, response
+
+
 def replay(row, binary, cases, reference):
     stage = row["stage"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -24,14 +36,7 @@ def replay(row, binary, cases, reference):
         source = root / ARTIFACTS["coctra"]
         before = source.read_bytes()
         snapshot = json.loads(before)
-        args = {"revision": snapshot["revision"], "edits": [{"op": "repair_literal"}]}
-        code, out, _, _ = run([binary, "mcp", source], root, 30, rpc_request("apply", args).decode())
-        init, reply = map(json.loads, out.splitlines())
-        if code != 0 or init["id"] != 1 or reply["id"] != 2:
-            raise ValueError("incomplete MCP exchange")
-        result = reply["result"]
-        part, = result["content"]
-        response = json.loads(part["text"])
+        result, response = request_repair(binary, source, snapshot["revision"])
         evidence = {k: row[k] for k in ("repetition", "stage", "source_sha256", "with_examples_sha256")}
         after = source.read_bytes()
         if stage != "fault":
