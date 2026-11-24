@@ -1,0 +1,503 @@
+{
+  "sharkdp__bat-2201": {
+    "base": "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+    "issue_conditions": [
+      [
+        [
+          [
+            "--paging=always",
+            "-P"
+          ],
+          1,
+          false
+        ],
+        0,
+        false
+      ],
+      [
+        [
+          [
+            "--paging=always",
+            "-pp"
+          ],
+          1,
+          false
+        ],
+        0,
+        false
+      ]
+    ],
+    "learned": {
+      "calibration": [
+        {
+          "explicit": [],
+          "word": []
+        },
+        {
+          "explicit": [
+            "plain"
+          ],
+          "word": [
+            "-p"
+          ]
+        },
+        {
+          "explicit": [
+            "plain"
+          ],
+          "word": [
+            "-pp"
+          ]
+        },
+        {
+          "explicit": [
+            "no-paging"
+          ],
+          "word": [
+            "-P"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "word": [
+            "--paging=always"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "word": [
+            "--paging=auto"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "word": [
+            "--paging=never"
+          ]
+        }
+      ],
+      "method": "occurrences_of"
+    },
+    "results": {
+      "keep_double_plain_in_auto": {
+        "candidates": [
+          {
+            "issue_examples": [
+              true,
+              true
+            ],
+            "old": {
+              "alias_pager_disable_long_overrides_short": true,
+              "pager_basic": true
+            },
+            "removed": []
+          }
+        ],
+        "consumer_sha256": "b22da6d137b0d528739e6dab36e2731026fabe8df7d8ad0eb15575c52fbda4a4",
+        "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111111111111111111111111111111111111111333333111111111111111111111111111111333333111111111111111111111111111111111111111111111111111111111111111111111111111111331111111111331111111111111111111111111111331111111111331111331111111111111111111111331111111111331111111111331111",
+        "official": {
+          "FAIL_TO_PASS": {
+            "failed": [],
+            "total": 1
+          },
+          "PASS_TO_PASS": {
+            "failed": [],
+            "total": 17
+          }
+        },
+        "selected": []
+      },
+      "last_explicit": {
+        "candidates": [
+          {
+            "issue_examples": [
+              true,
+              true
+            ],
+            "old": {
+              "alias_pager_disable_long_overrides_short": true,
+              "pager_basic": true
+            },
+            "removed": []
+          }
+        ],
+        "consumer_sha256": "8fef84038d14830205af1db6d3ff9a4ef9c1f920dd3e5bcebd89d770aecf2a65",
+        "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333131313111111111111111111111111111111111111111111333333131313111111111111111111111111333333131313111111111111111111111111111111111111111111111111111111111111111111111111331311111111331311111111111111111111111111331311111111331311331311111111111111111111331311111111331311111111331311",
+        "official": {
+          "FAIL_TO_PASS": {
+            "failed": [],
+            "total": 1
+          },
+          "PASS_TO_PASS": {
+            "failed": [],
+            "total": 17
+          }
+        },
+        "selected": []
+      }
+    }
+  },
+  "sharkdp__bat-3108": {
+    "base": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+    "issue_conditions": [
+      [
+        [
+          [
+            "--paging=never",
+            "--plain"
+          ],
+          0,
+          true
+        ],
+        0,
+        false
+      ],
+      [
+        [
+          [
+            "--paging=never",
+            "--plain"
+          ],
+          0,
+          true
+        ],
+        1,
+        true
+      ],
+      [
+        [
+          [
+            "--plain",
+            "--paging=never"
+          ],
+          0,
+          true
+        ],
+        1,
+        true
+      ]
+    ],
+    "learned": {
+      "calibration": [
+        {
+          "explicit": [],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(DefaultValue)",
+            "Some(DefaultValue)"
+          ],
+          "word": []
+        },
+        {
+          "explicit": [
+            "plain"
+          ],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(DefaultValue)",
+            "Some(CommandLine)"
+          ],
+          "word": [
+            "-p"
+          ]
+        },
+        {
+          "explicit": [
+            "plain"
+          ],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(DefaultValue)",
+            "Some(CommandLine)"
+          ],
+          "word": [
+            "-pp"
+          ]
+        },
+        {
+          "explicit": [
+            "no-paging"
+          ],
+          "observed": [
+            "Some(CommandLine)",
+            "Some(DefaultValue)",
+            "Some(DefaultValue)"
+          ],
+          "word": [
+            "-P"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(CommandLine)",
+            "Some(DefaultValue)"
+          ],
+          "word": [
+            "--paging=always"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(CommandLine)",
+            "Some(DefaultValue)"
+          ],
+          "word": [
+            "--paging=auto"
+          ]
+        },
+        {
+          "explicit": [
+            "paging"
+          ],
+          "observed": [
+            "Some(DefaultValue)",
+            "Some(CommandLine)",
+            "Some(DefaultValue)"
+          ],
+          "word": [
+            "--paging=never"
+          ]
+        }
+      ],
+      "labels": [
+        "DefaultValue",
+        "EnvVariable",
+        "CommandLine"
+      ],
+      "method": "value_source",
+      "package": "clap_builder@4.4.12",
+      "selected": "CommandLine",
+      "type": "ValueSource"
+    },
+    "results": {
+      "keep_double_plain_in_auto": {
+        "candidates": [
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": []
+          },
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "paging",
+                "overrides_with",
+                "plain"
+              ]
+            ]
+          },
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "plain",
+                "overrides_with",
+                "paging"
+              ]
+            ]
+          },
+          {
+            "issue_examples": [
+              true,
+              true,
+              true
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "paging",
+                "overrides_with",
+                "plain"
+              ],
+              [
+                "plain",
+                "overrides_with",
+                "paging"
+              ]
+            ]
+          }
+        ],
+        "consumer_sha256": "c11a116c5312d00438441614a90b6bdaa2a8972b8b7335f3d42c68e81e298cb6",
+        "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111111111111111111111111111111111111111333333111111111111111111111111111111333333111111111111111111111111111111111111111111111111111111111111111111111111111111331111111111331111111111111111111111111111331111111111331111331111111111111111111111331111111111331111111111331111",
+        "official": {
+          "FAIL_TO_PASS": {
+            "failed": [],
+            "total": 2
+          },
+          "PASS_TO_PASS": {
+            "failed": [],
+            "total": 27
+          }
+        },
+        "selected": [
+          [
+            "paging",
+            "overrides_with",
+            "plain"
+          ],
+          [
+            "plain",
+            "overrides_with",
+            "paging"
+          ]
+        ]
+      },
+      "last_explicit": {
+        "candidates": [
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": []
+          },
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "paging",
+                "overrides_with",
+                "plain"
+              ]
+            ]
+          },
+          {
+            "issue_examples": [
+              false,
+              true,
+              false
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "plain",
+                "overrides_with",
+                "paging"
+              ]
+            ]
+          },
+          {
+            "issue_examples": [
+              true,
+              true,
+              true
+            ],
+            "old": {
+              "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+              "disable_pager_if_pp_flag_comes_after_paging": true,
+              "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+              "enable_pager_if_pp_flag_comes_before_paging": true
+            },
+            "removed": [
+              [
+                "paging",
+                "overrides_with",
+                "plain"
+              ],
+              [
+                "plain",
+                "overrides_with",
+                "paging"
+              ]
+            ]
+          }
+        ],
+        "consumer_sha256": "44d5eeeb3631998d3c612413e46f62d335cdaf56a4a7056925bc4dcdf501a860",
+        "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333131313111111111111111111111111111111111111111111333333131313111111111111111111111111333333131313111111111111111111111111111111111111111111111111111111111111111111111111331311111111331311111111111111111111111111331311111111331311331311111111111111111111331311111111331311111111331311",
+        "official": {
+          "FAIL_TO_PASS": {
+            "failed": [],
+            "total": 2
+          },
+          "PASS_TO_PASS": {
+            "failed": [],
+            "total": 27
+          }
+        },
+        "selected": [
+          [
+            "paging",
+            "overrides_with",
+            "plain"
+          ],
+          [
+            "plain",
+            "overrides_with",
+            "paging"
+          ]
+        ]
+      }
+    }
+  }
+}

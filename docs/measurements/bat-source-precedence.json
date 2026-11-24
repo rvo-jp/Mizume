@@ -1,0 +1,587 @@
+{
+  "captures": {
+    "5652038f017d94766e282b6af31f0c4a446c1191": {
+      "environment_tabs": "4",
+      "identical_parser_input": true,
+      "rows": [
+        {
+          "parser_args": [
+            "--tabs=2",
+            "--style=plain",
+            "--decorations=always",
+            "--paging=never",
+            "--color=never",
+            "tab.txt"
+          ],
+          "source": "config",
+          "stdout": "A Z\n"
+        },
+        {
+          "parser_args": [
+            "--tabs=2",
+            "--style=plain",
+            "--decorations=always",
+            "--paging=never",
+            "--color=never",
+            "tab.txt"
+          ],
+          "source": "cli",
+          "stdout": "A Z\n"
+        }
+      ]
+    },
+    "78a67ac77e689e132193476f37f7bb69a9571304": {
+      "environment_tabs": "4",
+      "identical_parser_input": false,
+      "rows": [
+        {
+          "parser_args": [
+            "--tabs=2",
+            "--tabs",
+            "4",
+            "--style=plain",
+            "--decorations=always",
+            "--paging=never",
+            "--color=never",
+            "tab.txt"
+          ],
+          "source": "config",
+          "stdout": "A   Z\n"
+        },
+        {
+          "parser_args": [
+            "--tabs",
+            "4",
+            "--tabs=2",
+            "--style=plain",
+            "--decorations=always",
+            "--paging=never",
+            "--color=never",
+            "tab.txt"
+          ],
+          "source": "cli",
+          "stdout": "A Z\n"
+        }
+      ]
+    }
+  },
+  "later": {
+    "commits": 312,
+    "end": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+    "owners": [
+      {
+        "commit": "78a67ac77e689e132193476f37f7bb69a9571304",
+        "entries": [
+          [
+            "--tabs",
+            "BAT_TABS"
+          ],
+          [
+            "--theme",
+            "BAT_THEME"
+          ],
+          [
+            "--pager",
+            "BAT_PAGER"
+          ],
+          [
+            "--style",
+            "BAT_STYLE"
+          ]
+        ]
+      },
+      {
+        "commit": "26111950b368f9ce5552284b5d923bc62568bc9b",
+        "entries": [
+          [
+            "--tabs",
+            "BAT_TABS"
+          ],
+          [
+            "--theme",
+            "BAT_THEME"
+          ],
+          [
+            "--pager",
+            "BAT_PAGER"
+          ],
+          [
+            "--paging",
+            "BAT_PAGING"
+          ],
+          [
+            "--style",
+            "BAT_STYLE"
+          ]
+        ]
+      },
+      {
+        "commit": "2616296183bee1c0982cf08006ec7fd9f7ab5ccb",
+        "entries": [
+          [
+            "--tabs",
+            "BAT_TABS"
+          ],
+          [
+            "--theme",
+            "BAT_THEME"
+          ],
+          [
+            "--pager",
+            "BAT_PAGER"
+          ],
+          [
+            "--paging",
+            "BAT_PAGING"
+          ],
+          [
+            "--style",
+            "BAT_STYLE"
+          ]
+        ]
+      }
+    ]
+  },
+  "selection": {
+    "bypass": {
+      "both": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 2,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      },
+      "cache_only": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 2,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 0,
+          "stdout": "A\tZ\n"
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      },
+      "except_cache": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 0,
+          "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      },
+      "unchanged": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 0,
+          "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 0,
+          "stdout": "A\tZ\n"
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      }
+    },
+    "mapping": [
+      [
+        "tabs",
+        "BAT_TABS"
+      ],
+      [
+        "theme",
+        "BAT_THEME"
+      ]
+    ],
+    "original": {
+      "bad_env": {
+        "status": 0,
+        "stdout": "A\tZ\n"
+      },
+      "bad_env_valid_cli": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "cache_bad_env": {
+        "status": 0,
+        "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+      },
+      "cli_only": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "config_env": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "empty_env": {
+        "status": 0,
+        "stdout": "A\tZ\n"
+      },
+      "env_cli": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "env_only": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      },
+      "no_config": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      },
+      "no_config_bad_env": {
+        "status": 0,
+        "stdout": "A\tZ\n"
+      },
+      "opts_env": {
+        "status": 0,
+        "stdout": "A Z\n"
+      }
+    },
+    "placements": {
+      "after_cli": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 0,
+          "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 0,
+          "stdout": "A\tZ\n"
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      },
+      "before_config": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 0,
+          "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 0,
+          "stdout": "A\tZ\n"
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A Z\n"
+        }
+      },
+      "between_config_and_cli": {
+        "bad_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "bad_env_valid_cli": {
+          "status": 2,
+          "stdout": ""
+        },
+        "cache_bad_env": {
+          "status": 0,
+          "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+        },
+        "cli_only": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "config_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "empty_env": {
+          "status": 2,
+          "stdout": ""
+        },
+        "env_cli": {
+          "status": 0,
+          "stdout": "A Z\n"
+        },
+        "env_only": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        },
+        "no_config_bad_env": {
+          "status": 0,
+          "stdout": "A\tZ\n"
+        },
+        "opts_env": {
+          "status": 0,
+          "stdout": "A   Z\n"
+        }
+      }
+    },
+    "selected": "between_config_and_cli",
+    "selected_bypass": "except_cache",
+    "tests": {
+      "FAIL_TO_PASS": {
+        "failed": [],
+        "total": 3
+      },
+      "PASS_TO_PASS": {
+        "failed": [],
+        "total": 0
+      }
+    },
+    "upstream": {
+      "bad_env": {
+        "status": 2,
+        "stdout": ""
+      },
+      "bad_env_valid_cli": {
+        "status": 2,
+        "stdout": ""
+      },
+      "cache_bad_env": {
+        "status": 0,
+        "stdout_sha256": "8f0e36f7eaf7342664753d04a197d447e44bc1c625c880e0663723f7d1080892"
+      },
+      "cli_only": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "config_env": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      },
+      "empty_env": {
+        "status": 2,
+        "stdout": ""
+      },
+      "env_cli": {
+        "status": 0,
+        "stdout": "A Z\n"
+      },
+      "env_only": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      },
+      "no_config": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      },
+      "no_config_bad_env": {
+        "status": 2,
+        "stdout": ""
+      },
+      "opts_env": {
+        "status": 0,
+        "stdout": "A   Z\n"
+      }
+    }
+  }
+}

@@ -1,0 +1,205 @@
+[
+  {
+    "commit": "50bb924ee30582cfc8456f018f0853c6af4537ec",
+    "lock": "fd3662e019f8d5fa858c3a620d82b85e8c06d7818e7b41b44da1c4d6eb96f6c7",
+    "observations": [
+      {
+        "added": [
+          "plain"
+        ],
+        "args": [],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      },
+      {
+        "added": [],
+        "args": [
+          "-pp"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          true
+        ],
+        "output_before": [
+          false,
+          true
+        ],
+        "removed": []
+      },
+      {
+        "added": [
+          "plain"
+        ],
+        "args": [
+          "-P"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      },
+      {
+        "added": [
+          "plain"
+        ],
+        "args": [
+          "--paging=auto"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      }
+    ],
+    "parent": "e8e1c1d6c95bf5b7f1b2cc75448a83756033b5d9"
+  },
+  {
+    "commit": "3d398b35c35f1405690c96c87908009352f434cb",
+    "lock": "fd3662e019f8d5fa858c3a620d82b85e8c06d7818e7b41b44da1c4d6eb96f6c7",
+    "observations": [
+      {
+        "added": [
+          "acknowledgements",
+          "cache-dir",
+          "config-dir",
+          "config-file",
+          "diagnostic",
+          "diff",
+          "force-colorization",
+          "generate-config-file",
+          "list-languages",
+          "list-themes",
+          "no-custom-assets",
+          "no-paging",
+          "number",
+          "show-all"
+        ],
+        "args": [],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      },
+      {
+        "added": [
+          "acknowledgements",
+          "cache-dir",
+          "config-dir",
+          "config-file",
+          "diagnostic",
+          "diff",
+          "force-colorization",
+          "generate-config-file",
+          "list-languages",
+          "list-themes",
+          "no-custom-assets",
+          "no-paging",
+          "number",
+          "show-all"
+        ],
+        "args": [
+          "-pp"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          true
+        ],
+        "output_before": [
+          false,
+          true
+        ],
+        "removed": []
+      },
+      {
+        "added": [
+          "acknowledgements",
+          "cache-dir",
+          "config-dir",
+          "config-file",
+          "diagnostic",
+          "diff",
+          "force-colorization",
+          "generate-config-file",
+          "list-languages",
+          "list-themes",
+          "no-custom-assets",
+          "number",
+          "show-all"
+        ],
+        "args": [
+          "-P"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      },
+      {
+        "added": [
+          "acknowledgements",
+          "cache-dir",
+          "config-dir",
+          "config-file",
+          "diagnostic",
+          "diff",
+          "force-colorization",
+          "generate-config-file",
+          "list-languages",
+          "list-themes",
+          "no-custom-assets",
+          "no-paging",
+          "number",
+          "show-all"
+        ],
+        "args": [
+          "--paging=auto"
+        ],
+        "ids": 40,
+        "output_after": [
+          false,
+          false
+        ],
+        "output_before": [
+          false,
+          false
+        ],
+        "removed": []
+      }
+    ],
+    "parent": "6099f2c14611319cd2d222c6fb779c1f317ce8fd"
+  }
+]
