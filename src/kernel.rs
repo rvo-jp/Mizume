@@ -162,6 +162,25 @@ impl Kernel {
         crate::native::repair_literal(self.draft_mut()?)
     }
 
+    pub fn repair_from_snapshot(
+        &mut self,
+        name: &str,
+    ) -> Outcome<(crate::native::snapshot_repair::Repair, Vec<Id>)> {
+        self.draft()?;
+        if !name.ends_with(".spg.json")
+            || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
+        {
+            return Err(failure(
+                "invalid_repair_reference",
+                None,
+                "use a .spg.json filename in the project directory",
+            ));
+        }
+        let reference = load_snapshot(&self.directory().join(name))
+            .map_err(|err| failure("load_failed", None, err.to_string()))?;
+        crate::native::snapshot_repair::repair(self.draft_mut()?, &reference)
+    }
+
     pub fn change_call_argument(
         &mut self,
         change: CallArgumentChange,

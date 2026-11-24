@@ -1,0 +1,124 @@
+"""Restore one historical expression without rolling back other graph changes."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from api_migration import GraphEdits, ROOT, run
+from literal_repair_replay import call
+
+
+class SnapshotRepairTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.graph = Path(temp.name) / "current.spg.json"
+        self.reference = self.graph.with_name("passing.spg.json")
+        self.binary = ROOT / "target/release/coctra"
+        self.e = GraphEdits()
+
+    def save(self, functions, target, expected, substitute=None):
+        self.e.node("module", name="api", functions=functions, exports=functions)
+        self.req = self.e.node("requirement", retained=True, statement="saved result", targets=[target],
+                               inputs=[], expected_result=expected, **({"substitute":substitute} if substitute else {}))
+        self.e.commit(self.binary, self.graph)
+        self.reference.write_bytes(self.graph.read_bytes())
+
+    def apply(self, edits):
+        revision = json.loads(self.graph.read_bytes())["revision"]
+        return call(self.binary, self.graph, "apply", {"revision":revision, "edits":edits})[1]
+
+    def repair(self):
+        return self.apply([{"op":"repair_from_snapshot","reference":self.reference.name}])
+
+    def test_substitution_and_unrelated_nodes(self):
+        e = self.e
+        a, b = e.integer(2), e.integer(9)
+        real = e.function("real", [], a)
+        mock = e.function("mock", [], b)
+        client = e.function("client", [], e.node("call", function=real, args=[]))
+        self.save([real, mock, client], client, 9, {"function":real,"replacement":mock})
+        self.apply([{"op":"replace","id":i,"node":{"kind":"i32","value":15}} for i in (a,b)])
+        snap = json.loads(self.graph.read_bytes())
+        answer = self.repair()
+        self.assertEqual(answer["snapshot_repair"], {"node":b,"reference_revision":1,"candidates":1,"native_trials":1})
+        self.assertEqual(answer["verified_requirements"], [self.req])
+        snap["revision"] += 1
+        snap["nodes"][str(b)]["value"] = 9
+        self.assertEqual(snap, json.loads(self.graph.read_bytes()))
+        self.assertEqual(self.repair()["diagnostics"][0]["code"], "no_failing_function_example")
+
+    def test_ambiguity_and_search_limit(self):
+        for n in (2, 9):
+            with self.subTest(n=n):
+                # Give each subcase an independent revision and reference.
+                self.graph = self.graph.with_name(f"case-{n}.spg.json")
+                self.e = e = GraphEdits()
+                terms = [e.node("bool", value=False) for _ in range(n)]
+                expr = terms[0]
+                for t in terms[1:]:
+                    expr = e.binary("and", expr, t)
+                fn = e.node("function", name="all", params=[], returns="bool", body=e.node("block",statements=[]),result=expr)
+                self.save([fn], fn, False)
+                self.apply([{"op":"replace","id":t,"node":{"kind":"bool","value":True}} for t in terms])
+                before = self.graph.read_bytes()
+                errors = self.repair()["diagnostics"]
+                if n == 2:
+                    self.assertEqual([(d["code"],d["node"]) for d in errors],
+                                     [("ambiguous_snapshot_repair",t) for t in terms])
+                else:
+                    self.assertEqual(errors[0]["code"], "repair_search_limit")
+                self.assertEqual(before, self.graph.read_bytes())
+
+    def test_no_solution_or_invalid_reference_preserves_interactive_draft(self):
+        e = self.e
+        a, b = e.integer(1), e.integer(2)
+        fn = e.function("sum", [], e.binary("add",a,b))
+        self.save([fn], fn, 3)
+        self.apply([{"op":"replace","id":i,"node":{"kind":"i32","value":10}} for i in (a,b)])
+        committed = self.graph.read_bytes()
+        requests = [{"op":"begin","revision":2},{"op":"insert","node":{"kind":"requirement","targets":[fn],"statement":"draft"}},
+                    {"op":"inspect","view":"draft"},{"op":"repair_from_snapshot","reference":self.reference.name},
+                    {"op":"inspect","view":"draft"},{"op":"rollback"}]
+        _, out, _, _ = run([self.binary,"session",self.graph],self.graph.parent,30,
+                           "".join(json.dumps(r)+"\n" for r in requests))
+        replies = list(map(json.loads,out.splitlines()))
+        self.assertEqual(replies[3]["diagnostics"][0]["code"], "no_snapshot_repair")
+        self.assertEqual(replies[2],replies[4])
+        link = self.graph.with_name("link.spg.json")
+        link.symlink_to(self.reference)
+        for name, code in ((link.name,"load_failed"),("../passing.spg.json","invalid_repair_reference"),(self.graph.name,"invalid_repair_reference"),
+                           ("missing.spg.json","load_failed")):
+            result = self.apply([{"op":"repair_from_snapshot","reference":name}])
+            self.assertEqual(result["diagnostics"][0]["code"],code)
+        self.assertEqual(committed,self.graph.read_bytes())
+
+    def test_restores_operator_and_rechecks_reference(self):
+        e = self.e
+        a, b = e.integer(7), e.integer(3)
+        expr = e.binary("subtract", a, b)
+        fn = e.function("diff", [], expr)
+        self.save([fn], fn, 4)
+        self.apply([{"op":"replace", "id":expr, "node":{"kind":"binary", "op":"add","left":a,"right":b}}])
+        broken = self.graph.read_bytes()
+        old = self.reference.read_bytes()
+        invalid = json.loads(old)
+        invalid["nodes"][str(b)]["value"] = 2
+        self.reference.write_text(json.dumps(invalid))
+        result = self.repair()
+        self.assertEqual(result["diagnostics"][0]["code"], "function_example_failed")
+        self.assertEqual(broken, self.graph.read_bytes())
+        self.reference.write_bytes(old)
+        self.assertEqual(self.repair()["snapshot_repair"]["node"], expr)
+        self.assertEqual(old, self.reference.read_bytes())
+
+    def test_requires_unchanged_failing_example(self):
+        e = self.e
+        value = e.integer(7)
+        fn = e.function("seven", [], value)
+        self.save([fn], fn, 7)
+        self.apply([{"op":"insert", "node":{"kind":"requirement", "statement":"new behavior",
+                                            "targets":[fn], "inputs":[], "expected_result":8}}])
+        before = self.graph.read_bytes()
+        self.assertEqual(self.repair()["diagnostics"][0]["code"], "no_matching_regression_example")
+        self.assertEqual(before, self.graph.read_bytes())

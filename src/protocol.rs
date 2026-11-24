@@ -50,6 +50,9 @@ pub(crate) enum Request {
     IntroduceVariant(PublicMigration),
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
+    RepairFromSnapshot {
+        reference: String,
+    },
     SetEntry {
         entry: EntrySelection,
     },
@@ -158,6 +161,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::RepairLiteral {} => {
             let (change, verified) = kernel.repair_literal()?;
             return Ok(json!({"literal_repair":change, "verified_requirements":verified}));
+        }
+        Request::RepairFromSnapshot { reference } => {
+            let (repair, verified) = kernel.repair_from_snapshot(&reference)?;
+            return Ok(json!({"snapshot_repair":repair, "verified_requirements":verified}));
         }
         Request::ChangeCallArgument(change) => {
             return Ok(json!(kernel.change_call_argument(change)?));
