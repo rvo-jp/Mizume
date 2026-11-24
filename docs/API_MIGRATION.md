@@ -79,3 +79,5 @@ python3 benchmarks/migration_replay.py report.jsonl --binary target/release/coct
 ```
 
 他の場所にあるアーカイブを使う場合は `--sources ディレクトリ` を付ける。再採点は処理系のハッシュ、採点器のコミット、元の各提出物のハッシュと新しい検査結果を出力する。同じ方式・課題段階・提出ハッシュは一度だけ実行する。元の試行ログと開発時間は保持する。
+
+初回試走の 6 提出物はソースを再構成した。Coctra はスターターに引数抽出と例外ノードの置換を適用し、Rust・C++ は各段階の参照ソースを生成した。各方式・段階でパスを含む全ソースの SHA-256 が当初の提出ハッシュと一致した。新しい採点器に試走当時の Coctra バイナリを渡し、公開範囲を追加検査したところ全 6 段階が通常・差し替え各 5 入力に合格した。再現時は試走ログに `--sources docs/measurements/migration-sources` を指定する。 [照合済みソース](measurements/migration-sources)・[再採点の結果](measurements/migration-pilot-codex-37641c2-regrade.jsonl)
