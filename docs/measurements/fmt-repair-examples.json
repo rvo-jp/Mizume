@@ -1,0 +1,151 @@
+{
+  "examples": {
+    "fmtlib__fmt-1683": 0,
+    "fmtlib__fmt-2310": 0,
+    "fmtlib__fmt-2317": 0,
+    "fmtlib__fmt-2457": 0,
+    "fmtlib__fmt-3158": 0,
+    "fmtlib__fmt-3248": 2,
+    "fmtlib__fmt-3272": 0,
+    "fmtlib__fmt-3729": 0,
+    "fmtlib__fmt-3750": 1,
+    "fmtlib__fmt-3863": 0,
+    "fmtlib__fmt-3901": 0
+  },
+  "studies": {
+    "fmtlib__fmt-3248": {
+      "base": "840ec8569ddb304345f082bb82d733742f431504",
+      "candidates": [
+        {
+          "failed_old_cases": [
+            [
+              "i",
+              -42,
+              "{0:05}"
+            ]
+          ],
+          "guard": "skip body",
+          "libcxx_mismatches": 199,
+          "line": 2239,
+          "matches_request": true,
+          "path": "include/fmt/core.h",
+          "reference_mismatches": 103
+        },
+        {
+          "failed_old_cases": [
+            [
+              "i",
+              -42,
+              "{0:05}"
+            ]
+          ],
+          "guard": "specs_.align == align::none",
+          "libcxx_mismatches": 861,
+          "line": 2239,
+          "matches_request": false,
+          "path": "include/fmt/core.h",
+          "reference_mismatches": 789
+        },
+        {
+          "failed_old_cases": [],
+          "guard": "!(specs_.align == align::none)",
+          "libcxx_mismatches": 96,
+          "line": 2239,
+          "matches_request": true,
+          "path": "include/fmt/core.h",
+          "reference_mismatches": 0
+        },
+        {
+          "failed_old_cases": [],
+          "guard": "skip body",
+          "libcxx_mismatches": 1178,
+          "line": 2924,
+          "matches_request": false,
+          "path": "include/fmt/core.h",
+          "reference_mismatches": 1106
+        },
+        {
+          "failed_old_cases": [
+            [
+              "i",
+              -42,
+              "{0:05}"
+            ]
+          ],
+          "guard": "skip body",
+          "libcxx_mismatches": 259,
+          "line": 2958,
+          "matches_request": true,
+          "path": "include/fmt/core.h",
+          "reference_mismatches": 163
+        }
+      ],
+      "changed_by_reference": 686,
+      "deleted_character": "0",
+      "differential_bodies": 5,
+      "native_matrix": 7488,
+      "preserved_tests": 47,
+      "reduced": [
+        "{:<6}",
+        "{:>6}"
+      ],
+      "reference_vs_libcxx": 96,
+      "selected": [
+        {
+          "added_tests_passed": 6,
+          "format_suite": {
+            "disabled": 0,
+            "errors": 0,
+            "failures": 0,
+            "tests": 118
+          },
+          "guard": "!(specs_.align == align::none)",
+          "line": 2239,
+          "path": "include/fmt/core.h",
+          "setter_assembly_changed": true,
+          "setter_assembly_matches_reference": true
+        }
+      ],
+      "shared_failing_bodies": 112,
+      "standard_matches_request": true,
+      "supported_added_assertions": 6,
+      "unconditional_delete_mismatches": 922,
+      "unconditional_delete_witness": [
+        [
+          "s",
+          0,
+          "{:0}"
+        ],
+        "=616263",
+        "!"
+      ]
+    },
+    "fmtlib__fmt-3750": {
+      "base": "5471a2426c432503bdadeab0c03df387bea97463",
+      "candidates": [],
+      "changed_by_reference": 96,
+      "deleted_character": "L",
+      "differential_bodies": 30,
+      "native_matrix": 7488,
+      "preserved_tests": 53,
+      "reduced": [
+        "{:X}"
+      ],
+      "reference_vs_libcxx": 240,
+      "selected": [],
+      "shared_failing_bodies": 107,
+      "standard_matches_request": true,
+      "supported_added_assertions": 0,
+      "unconditional_delete_mismatches": 72,
+      "unconditional_delete_witness": [
+        [
+          "I",
+          -12345,
+          "{:L}"
+        ],
+        "=2d3132333435",
+        "=2d31325f333435"
+      ]
+    }
+  }
+}
