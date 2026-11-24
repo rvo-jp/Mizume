@@ -99,3 +99,51 @@ class PublicationTests(unittest.TestCase):
                    "input_tokens": None, "output_tokens": None, "within_token_budget": None}
         recovery = summarize(config, [rows[0], timeout, *rows[2:]])["summary"][timeout["arm"]]["phase_costs"]["recovery"]
         self.assertEqual((recovery["missing_input_usage"], recovery["setup_failures"]), (1, 0))
+
+
+class HandshakeMaintenanceTests(unittest.TestCase):
+    def test_shared_controls_and_two_distinct_kernel_conditions(self):
+        from handshake_calibration import BINARIES
+        from recovery_examples import starting_examples
+        from public_migration import wrap
+        from copy import deepcopy
+        config, _ = fixture("comparison")
+        config.update(scenario="public", handshake_binaries=BINARIES, environment={"coctra_sha256": BINARIES["after"]})
+        cases = starting_examples(200, 200)
+        expected = [case[-1] for case in cases]
+        fault = [wrap(args[0] - 3) if name == "fee" else wanted for _, name, args, wanted in cases]
+        checks = {f"{variant}.{group}": [True]*5 for variant in ("ordinary","substitute_old","substitute_new")
+                  for group in ("legacy","adjustable","routes","reserves")}
+        rows = []
+        rng = random.Random(0)
+        for rep in range(1, 6):
+            conditions = ["before", "after", "rust", "cpp"]
+            rng.shuffle(conditions)
+            for condition in conditions:
+                arm = "coctra" if condition in BINARIES else condition
+                for phase in ("migration", "recovery"):
+                    key = hashlib.sha256(f"{condition}/{rep}/{phase}".encode()).hexdigest()
+                    row = dict(arm=arm, phase=phase, repetition=rep, condition=condition, input_sha256="a"*64,
+                               output_sha256=key, session_sha256=key, input_tokens=100, output_tokens=4, seconds=1,
+                               tool_calls=1, agent_status=0, failure=None, within_token_budget=True, passed=True,
+                               checks=checks, examples_preserved=True, example_results=expected, starting_examples=expected,
+                               binary_sha256=BINARIES["before" if condition == "before" else "after"])
+                    if arm == "coctra":
+                        row.update(observed_only_coctra_tools=True, starting_revision=3, coctra_trace=[{
+                            "tool":"apply","diagnostics":[],"requested_revision":3,"committed_revision":4}])
+                    if phase == "recovery":
+                        row.update(handoff_sha256=rows[-1]["output_sha256"], starting_examples=fault,
+                                   fault_checks={g:[g != "legacy"]*5 for g in ("legacy","adjustable","routes","reserves")})
+                    rows.append(row)
+        result = summarize(config, rows)
+        self.assertEqual([s["completed"] for s in result["summary"].values()], [5]*4)
+        self.assertTrue(all(x["observation"]["used_starting_revision"] for x in result["summary"]["after"]["first_edits"]))
+        for changes in ({"starting_examples": fault}, {"examples_preserved": False}, {"binary_sha256": "b"*64},
+                        {"condition":"unregistered"}, {"session_sha256":rows[1]["session_sha256"]}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                summarize(config, [{**rows[0], **changes}, *rows[1:]])
+        # A timed-out session with a correct source still fails. Keep every other condition and exclude its recovery.
+        failed = deepcopy(rows[0])
+        failed.update(passed=False, failure="timeout", agent_status=None)
+        outcome = summarize(config, [failed, *rows[2:]])
+        self.assertIsNone(outcome["summary"][failed["condition"]]["median_complete"])

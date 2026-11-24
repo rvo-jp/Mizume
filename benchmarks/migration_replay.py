@@ -8,8 +8,8 @@ import tempfile
 import zipfile
 
 from api_migration import ROOT, grade
-from compare import ARTIFACTS, version
-from public_migration import grade_public, inject_in_copy, verify_fault
+from compare import ARTIFACTS, BuildError, version
+from public_migration import InjectionUnavailable, grade_public, inject_in_copy, verify_fault
 
 
 def sources(root, arm):
@@ -137,11 +137,25 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--sources", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--handshake-baseline", type=Path)
     args = parser.parse_args()
     binary = args.binary.resolve()
     directory = args.sources or source_directory(args.report)
     with args.report.open() as source:
         config = json.loads(next(source))["config"]
+        paired = "handshake_binaries" in config
+        if paired != (args.handshake_baseline is not None):
+            parser.error("supply both executables for the initialization comparison")
+        if paired:
+            from handshake_calibration import BINARIES
+            from migration_report import summarize
+            from recovery_examples import check_supplied, replay_example_start, starting_examples
+            binaries = {"before": args.handshake_baseline.resolve(), "after": binary}
+            if any(hashlib.sha256(path.read_bytes()).hexdigest() != BINARIES[k] for k, path in binaries.items()):
+                raise ValueError("incorrect initialization comparison binary")
+            records = [json.loads(line) for line in source]
+            summarize(config, records)
+            cases = starting_examples(config["callers"], config["unrelated"])
         print(json.dumps({"grader_commit": version(["git", "rev-parse", "HEAD"]),
                           "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}))
         scenario = config.get("scenario", "internal")
@@ -149,11 +163,31 @@ def main():
             raise ValueError("unknown migration scenario")
         grader = grade_public if scenario == "public" else grade
         results = {}
-        for line in source:
-            row = json.loads(line)
+        for row in (records if paired else map(json.loads, source)):
             arm, phase = row["arm"], row["phase"]
             key = row.get("output_sha256")
             evidence = {"arm": arm, "phase": phase, "repetition": row["repetition"], "output_sha256": key}
+            if paired:
+                binary = binaries.get(row["condition"], binaries["after"])
+                evidence.update(condition=row["condition"], binary_sha256=row["binary_sha256"])
+                identities, original, start_checks = replay_example_start(row, config, directory, binary, cases)
+                evidence.update(start_checks)
+                if row["failure"] in ("injection_unavailable", "fault_check_failed"):
+                    with tempfile.TemporaryDirectory() as temp:
+                        accepted = Path(temp)
+                        restore(directory, row["handoff_sha256"], accepted)
+                        try:
+                            inject_in_copy(arm, accepted, binary)
+                            verify_fault(arm, accepted, binary, config["callers"], config["unrelated"])
+                        except ValueError as error:
+                            failure = "injection_unavailable" if isinstance(error, InjectionUnavailable) else "fault_check_failed"
+                            codes = error.codes if isinstance(error, BuildError) else None
+                            if (failure != row["failure"] or codes != row.get("fault_diagnostics")
+                                    or digest(sources(accepted, arm)) != row["input_sha256"]):
+                                raise ValueError("fault setup failure differs on replay") from error
+                            evidence.update(setup_failure=failure, fault_diagnostics=codes)
+                        else:
+                            raise ValueError("fault injection unexpectedly succeeded on replay")
             if scenario == "public" and phase == "recovery" and row.get("fault_checks") is not None:
                 with tempfile.TemporaryDirectory(prefix="public-fault-replay-") as temp:
                     workspace = Path(temp)
@@ -183,7 +217,7 @@ def main():
             if key is None:
                 evidence["status"] = "no_recorded_submission"
             else:
-                cache_key = (arm, phase, key)
+                cache_key = (arm, phase, key, binary)
                 if cache_key not in results:
                     with tempfile.TemporaryDirectory(prefix="migration-replay-") as temp:
                         workspace = Path(temp)
@@ -192,9 +226,17 @@ def main():
                             checks = grader(arm, workspace, binary, config["callers"], config["unrelated"], phase)
                             results[cache_key] = {"status": "passed" if all(all(v) for v in checks.values())
                                                   else "failed", "checks": checks}
-                        except ValueError as error:
-                            results[cache_key] = {"status": "grading_failure", "reason": type(error).__name__}
+                            if paired:
+                                checks_saved = check_supplied(arm, workspace, binary, cases, identities, original)
+                                results[cache_key].update(checks_saved)
+                                if checks_saved.get("example_results") != [case[-1] for case in cases]:
+                                    results[cache_key]["status"] = "failed"
+                        except (ValueError, OSError, KeyError) as error:
+                            results.setdefault(cache_key, {}).update(status="grading_failure", reason=type(error).__name__)
                 evidence.update(results[cache_key])
+                if paired and (any(evidence.get(k) != row.get(k) for k in ("checks", "examples_preserved", "example_results"))
+                               or evidence.get("reason") != row.get("grading_failure")):
+                    raise ValueError("independent grade differs from the live submission")
             print(json.dumps(evidence), flush=True)
 
 

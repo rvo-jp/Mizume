@@ -255,6 +255,9 @@ def coctra_call(tool, status, arguments):
     if isinstance(arguments, dict):
         # Canonical ASCII-escaped JSON gives the same count in both client transports.
         step["argument_bytes"] = len(json.dumps(arguments, separators=(",", ":"), ensure_ascii=True))
+        revision = arguments.get("revision")
+        if tool in {"apply", "deliver"} and type(revision) is int and 0 <= revision < 2**32:
+            step["requested_revision"] = revision
         if tool in {"apply", "deliver"} and isinstance(arguments.get("edits"), list):
             step["edit_count"] = len(arguments["edits"])
             selectors = []

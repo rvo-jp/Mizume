@@ -11,21 +11,79 @@ from api_migration import ARTIFACTS, ROOT, run, submit
 from function_example_replay import examples, install_graph_examples
 from migration_replay import digest, restore, sources
 from migration_report import summarize
-from public_migration import cpp_library_units, wrap
+from public_migration import cpp_library_units, make_public, wrap
 
 ORIGIN = ROOT / "docs/measurements/public-migration-comparison-codex-24beab7.jsonl"
 SOURCE_DIR = ORIGIN.parent / "migration-sources"
 ORIGIN_SHA256 = "2b4be5d949a6fe287c1ca04e238ca6269fab03c4fde79f5726bf7e1f718063b3"
 
 
+HINT = {
+    "coctra": "Run the saved public examples with verify.",
+    "rust": "Run the supplied public examples with cargo test --offline --test public_examples.",
+    "cpp": "Run the supplied public examples with clang++ -std=c++20 -O2 -fwrapv -I. solution.cpp legacy.cpp "
+           "adjustable.cpp tests/public_examples.cpp -o public-examples && ./public-examples.",
+}
+
+
 def fixture_path(arm):
     return Path("tests") / ("public_examples.rs" if arm == "rust" else "public_examples.cpp")
+
+
+def fixture_contents(arm, files, identities):
+    if arm != "coctra":
+        return files.get(str(fixture_path(arm)))
+    graph = json.loads(files[ARTIFACTS[arm]])
+    return json.dumps([graph["nodes"].get(str(i)) for i, _ in identities], sort_keys=True)
 
 
 def install(arm, root, binary, cases):
     if arm == "coctra":
         return install_graph_examples(root / ARTIFACTS[arm], binary, cases)
     write_text_examples(root / fixture_path(arm), arm, cases)
+
+
+def starting_examples(callers, unrelated):
+    return [case for case in examples(callers, unrelated) if case[1] != "fee_with_delta"]
+
+
+def starting_values(cases, phase):
+    return [wrap(inputs[0] - 3) if phase == "recovery" and name == "fee" else wanted
+            for _, name, inputs, wanted in cases]
+
+
+def check_supplied(arm, root, binary, cases, identities, original):
+    preserved = fixture_contents(arm, sources(root, arm), identities) == original
+    result = {"examples_preserved": preserved}
+    if preserved:
+        result["example_results"] = observe(arm, root, binary, cases, identities)
+    return result
+
+
+def replay_example_start(row, config, directory, binary, cases):
+    arm, phase = row["arm"], row["phase"]
+    evidence = {}
+    with tempfile.TemporaryDirectory() as temp:
+        starter = Path(temp) / "seed"
+        starter.mkdir()
+        make_public(arm, starter, binary, config["callers"], config["unrelated"], False)
+        bare = sources(starter, arm)
+        identities = install(arm, starter, binary, cases)
+        seeded = sources(starter, arm)
+        original = fixture_contents(arm, seeded, identities)
+        if phase == "migration" and (digest(seeded) != row["input_sha256"] or
+                row["example_bytes_added"] != sum(map(len, seeded.values())) - sum(map(len, bare.values()))):
+            raise ValueError("starter with supplied examples differs")
+        initial = Path(temp) / "initial"
+        restore(directory, row["input_sha256"], initial)
+        if "starting_examples" in row:
+            if arm == "coctra" and json.loads((initial / ARTIFACTS[arm]).read_bytes())["revision"] != row["starting_revision"]:
+                raise ValueError("incorrect archived starting revision")
+            observed = observe(arm, initial, binary, cases, identities)
+            if observed != row["starting_examples"] or fixture_contents(arm, sources(initial, arm), identities) != original:
+                raise ValueError("starting examples disagree with archives")
+            evidence["starting_examples"] = observed
+    return identities, original, evidence
 
 
 def write_text_examples(test, arm, cases):

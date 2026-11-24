@@ -15,18 +15,12 @@ from migration_replay import archive, restore, source_directory, sources
 from migration_report import is_digest
 from migration_trials import migration_delivery, public_prompt
 from public_migration import compilation_database, grade_public
-from recovery_examples import ORIGIN, ORIGIN_SHA256, SOURCE_DIR, examples, fixture_path, handoffs, install, observe
+from recovery_examples import HINT, ORIGIN, ORIGIN_SHA256, SOURCE_DIR, check_supplied, examples, fixture_contents, handoffs, install
 
 AUDIT = ORIGIN.parent / "public-recovery-examples-4407bb6.jsonl"
 AUDIT_SHA256 = "736f26882fb6d3ce15b661206c191dd855dec8dd93aeec88dc7c0069307efaee"
 CASES = examples(200, 200)
 EXPECTED = [case[-1] for case in CASES]
-HINT = {
-    "coctra": "Run the saved public examples with verify.",
-    "rust": "Run the supplied public examples with cargo test --offline --test public_examples.",
-    "cpp": "Run the supplied public examples with clang++ -std=c++20 -O2 -fwrapv -I. solution.cpp legacy.cpp "
-           "adjustable.cpp tests/public_examples.cpp -o public-examples && ./public-examples.",
-}
 # Separate release builds of cf7610c and 19b79dc. Both must pass the same fixture/ABI checks.
 REPAIR_BINARIES = {
     "before": "8d56ea18a64b0706a201ef88bd6bd7bfdff4857c21d589695ce2578330c11420",
@@ -86,22 +80,11 @@ def audited_inputs():
     return header["binary_sha256"], inputs
 
 
-def fixture_contents(arm, files, identities):
-    if arm != "coctra":
-        return files.get(str(fixture_path(arm)))
-    graph = json.loads(files[ARTIFACTS[arm]])
-    return json.dumps([graph["nodes"].get(str(i)) for i, _ in identities], sort_keys=True)
-
-
 def grade_submission(arm, root, binary, before, identities, supplied):
     checks = grade_public(arm, root, binary, 200, 200, "recovery")
     result = {"checks": checks}
     if supplied:
-        after = sources(root, arm)
-        result["examples_preserved"] = (fixture_contents(arm, before, identities)
-                                        == fixture_contents(arm, after, identities))
-        if result["examples_preserved"]:
-            result["example_results"] = observe(arm, root, binary, CASES, identities)
+        result.update(check_supplied(arm, root, binary, CASES, identities, fixture_contents(arm, before, identities)))
     return result
 
 

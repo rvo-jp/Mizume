@@ -122,3 +122,53 @@ class SourceArchiveTests(unittest.TestCase):
             result = subprocess.run(cmd, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("differs from the specified mutation", result.stderr)
+
+    def test_supplied_examples_follow_the_real_public_migration_and_fault(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from api_migration import ARTIFACTS, inspect_solution, submit
+        from migration_trials import trial
+        from public_migration import make_public
+        from recovery_examples import replay_example_start, starting_examples
+
+        binary = ROOT / "target/release/coctra"
+        cases = starting_examples(2, 200)
+        wanted = [item[-1] for item in cases]
+
+        def edit(args, arm, project, prompt, **options):
+            recovery = "regression" in prompt
+            self.assertIn("Preserve the 5 supplied public examples", options["delivery"])
+            trace = []
+            if arm == "coctra":
+                source = project / ARTIFACTS[arm]
+                graph, _ = inspect_solution(binary, source)
+                revision = graph["revision"]
+                operation = ({"op": "repair_literal"} if recovery else
+                             {"op": "introduce_variant", "function": {"module":"rates","name":"fee"},
+                              "literal":{"value":3}, "name":"delta", "variant":"fee_with_delta","caller_modules":["routes"]})
+                submit(binary, source, [{"op":"begin","revision":revision}, operation, {"op":"commit"}])
+                trace.append({"tool":"apply", "requested_revision":revision, "committed_revision":revision+1})
+            elif recovery:
+                file = project / ("legacy.rs" if arm == "rust" else "legacy.cpp")
+                file.write_text(file.read_text().replace("-3", "3"))
+            else:
+                make_public(arm, project, binary, 2, 200, True)
+            return {"failure": None, "agent_status":0, "session_sha256":("2" if recovery else "1")*64,
+                    "within_token_budget": True, "coctra_trace":trace, "observed_only_coctra_tools":arm=="coctra"}
+
+        with tempfile.TemporaryDirectory() as temp, patch("migration_trials.launch", side_effect=edit):
+            args = SimpleNamespace(scenario="public", callers=2, unrelated=200, binary=binary,
+                                   sources=Path(temp), rust_analyzer="rust-analyzer", clangd="clangd")
+            for arm in ARTIFACTS:
+                with self.subTest(arm=arm):
+                    migration, recovery = list(trial(args, arm, 1, Path("lsp_query.py"), set(), cases=cases))
+                    self.assertTrue(migration["passed"] and recovery["passed"])
+                    self.assertGreater(migration["example_bytes_added"], 0)
+                    self.assertEqual(migration["output_sha256"], recovery["handoff_sha256"])
+                    self.assertEqual(migration["starting_examples"], wanted)
+                    for stage in (migration, recovery):
+                        _, _, observations = replay_example_start(stage, vars(args), args.sources, binary, cases)
+                        self.assertEqual(observations["starting_examples"], stage["starting_examples"])
+                        self.assertTrue(stage["examples_preserved"])
+                        self.assertEqual(stage["example_results"], wanted)
+                    self.assertEqual(recovery["starting_examples"], [-3, 2**31-4, *wanted[2:]])

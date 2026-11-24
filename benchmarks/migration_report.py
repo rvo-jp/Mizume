@@ -31,6 +31,17 @@ def public_edit_observation(trace):
     return None
 
 
+def first_edit(row):
+    trace = row.get("coctra_trace", [])
+    for index, step in enumerate(trace):
+        if step["tool"] in ("apply", "deliver"):
+            return {"preceding_tools": [s["tool"] for s in trace[:index]],
+                    "requested_revision": step.get("requested_revision"),
+                    "used_starting_revision": step.get("requested_revision") == row["starting_revision"],
+                    "committed": "committed_revision" in step, "diagnostics": step["diagnostics"]}
+    return None
+
+
 def summarize(config, rows):
     pilot = config["mode"] == "pilot"
     repetitions = 1 if pilot else 5
@@ -45,6 +56,17 @@ def summarize(config, rows):
     if scenario not in ("internal", "public"):
         raise ValueError("unexpected migration scenario")
     public = scenario == "public"
+    handshake = "handshake_binaries" in config
+    conditions = list(ARTIFACTS)
+    if handshake:
+        from handshake_calibration import BINARIES
+        from recovery_examples import starting_examples, starting_values
+        if ((scenario, pilot, config["callers"], config["unrelated"]) != ("public", False, 200, 200)
+                or config["handshake_binaries"] != BINARIES or config["environment"]["coctra_sha256"] != BINARIES["after"]):
+            raise ValueError("unexpected initialization comparison settings")
+        conditions = ["before", "after", "rust", "cpp"]
+        cases = starting_examples(config["callers"], config["unrelated"])
+        expected = [case[-1] for case in cases]
     phases = ("migration", "recovery") if public else ("uniform", "exception")
     groups = {"legacy", "adjustable", "routes"}
     if config["unrelated"]:
@@ -55,14 +77,15 @@ def summarize(config, rows):
     rng = random.Random(config["seed"])
     cursor = 0
     summaries = {arm: {"completed": 0, "failed_stages": [], "observed_input_tokens_all_attempts": 0,
-                       "stages_missing_input_usage": 0, "completed_costs": []} for arm in ARTIFACTS}
+                       "stages_missing_input_usage": 0, "completed_costs": []} for arm in conditions}
     for repetition in range(1, repetitions + 1):
-        order = list(ARTIFACTS)
+        order = conditions.copy()
         rng.shuffle(order)
-        for arm in order:
+        for condition in order:
+            arm = "coctra" if condition in ("before", "after") else condition
             prior = None
             costs = {"input_tokens": 0, "output_tokens": 0, "seconds": 0, "tool_calls": 0}
-            summary = summaries[arm]
+            summary = summaries[condition]
             for phase in phases:
                 if cursor >= len(rows):
                     raise ValueError(f"incomplete trial log at {arm}/{repetition}/{phase}")
@@ -70,6 +93,9 @@ def summarize(config, rows):
                 cursor += 1
                 if (row["arm"], row["repetition"], row["phase"]) != (arm, repetition, phase):
                     raise ValueError("unexpected trial order")
+                if handshake and (row["condition"] != condition or row["binary_sha256"] !=
+                                  BINARIES["before" if condition == "before" else "after"]):
+                    raise ValueError("unexpected condition or executable")
                 if public and arm == "coctra" and phase == "migration":
                     observed = public_edit_observation(row.get("coctra_trace", []))
                     summary.setdefault("first_public_edits", []).append({"repetition": repetition, "observation": observed})
@@ -117,6 +143,19 @@ def summarize(config, rows):
                               and row["within_token_budget"] and not row["failure"] and not row.get("grading_failure")
                               and (arm != "coctra" or (row["observed_only_coctra_tools"]
                                    and any("committed_revision" in step for step in row["coctra_trace"]))))
+                if handshake:
+                    if row["failure"] not in ("fault_check_failed", "injection_unavailable"):
+                        start = row["starting_examples"]
+                        if start != starting_values(cases, phase) or any(type(v) is not int for v in start):
+                            raise ValueError("starting examples disagree with the registered task")
+                        if arm == "coctra":
+                            if type(row["starting_revision"]) is not int or not 0 <= row["starting_revision"] < 2**32:
+                                raise ValueError("invalid starting revision")
+                            summary.setdefault("first_edits", []).append({"phase": phase, "repetition": repetition,
+                                                                         "observation": first_edit(row)})
+                    values = row.get("example_results")
+                    passed = bool(passed and row.get("examples_preserved") is True and values == expected
+                                  and all(type(v) is int for v in values))
                 if passed != row["passed"]:
                     raise ValueError("stage verdict disagrees with recorded evidence")
                 if not passed:
@@ -133,10 +172,14 @@ def summarize(config, rows):
                 summary["completed_costs"].append(costs)
     if cursor != len(rows):
         raise ValueError("unexpected extra stages")
+    paired_change = None
+    if handshake and all(summaries[c]["completed"] == repetitions for c in ("before", "after")):
+        paired_change = [b["input_tokens"] - a["input_tokens"] for a, b in
+                         zip(summaries["before"]["completed_costs"], summaries["after"]["completed_costs"], strict=True)]
     for name, arm in summaries.items():
         arm["phase_costs"] = {}
         for phase in phases:
-            records = [r for r in rows if (r["arm"], r["phase"]) == (name, phase)]
+            records = [r for r in rows if (r["condition"] if handshake else r["arm"], r["phase"]) == (name, phase)]
             accepted = [r for r in records if r["passed"]]
             medians = {}
             for metric in ("input_tokens", "cached_input_tokens", "output_tokens", "seconds", "tool_calls"):
@@ -150,8 +193,8 @@ def summarize(config, rows):
                 "median_accepted": medians if accepted else None,
             }
         completed = arm.pop("completed_costs")
-        arm["median_complete"] = {key: statistics.median(t[key] for t in completed)
-                                  for key in completed[0]} if completed else None
+        arm["median_complete"] = ({key: statistics.median(t[key] for t in completed) for key in completed[0]}
+                                  if completed and (not handshake or len(completed) == repetitions) else None)
     if pilot:
         verdict = {"status": "pilot"}
     elif any(s["completed"] != 5 for s in summaries.values()):
@@ -159,10 +202,12 @@ def summarize(config, rows):
     elif config["callers"] != 200:
         verdict = {"status": "scaling_observation"}
     else:
-        graph_tokens = summaries["coctra"]["median_complete"]["input_tokens"]
+        graph_tokens = summaries["after" if handshake else "coctra"]["median_complete"]["input_tokens"]
         targets = {arm: graph_tokens <= .30 * summaries[arm]["median_complete"]["input_tokens"]
                    for arm in ("rust", "cpp")}
         verdict = {"status": "evaluated_input_cost", "within_input_target_by_baseline": targets}
+    if handshake:
+        verdict["paired_input_change_after_minus_before"] = paired_change
     return {"config": config, "stages_recorded": cursor, "summary": summaries, "assessment": verdict}
 
 

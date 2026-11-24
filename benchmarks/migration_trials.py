@@ -1,6 +1,7 @@
 """Run matched Codex maintenance handoffs for one API migration scale and retain stage evidence."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import random
@@ -9,9 +10,10 @@ import tempfile
 import time
 
 from api_migration import COMPARISON_MODEL, grade, write_project
-from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, version
-from migration_replay import archive, digest, source_directory, sources
+from compare import ARTIFACTS, ROOT, BuildError, edit_size, launch, provenance, version
+from migration_replay import archive, digest, restore, source_directory, sources
 from public_migration import InjectionUnavailable, compilation_database, grade_public, inject_in_copy, make_public, verify_fault
+from recovery_examples import HINT, check_supplied, fixture_contents, install, observe, starting_examples, starting_values
 
 
 def internal_prompt(callers, phase):
@@ -47,7 +49,7 @@ def migration_delivery(args, arm, tool, public):
         f"route and reserve functions and the {'public' if public else 'internal'} rates component.")
 
 
-def trial(args, arm, repetition, tool, sessions):
+def trial(args, arm, repetition, tool, sessions, *, cases=()):
     accepted = None
     public = args.scenario == "public"
     grader = grade_public if public else grade
@@ -71,6 +73,13 @@ def trial(args, arm, repetition, tool, sessions):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
             before = sources(workspace, arm)
+            preparation = {}
+            if cases and accepted is None:
+                original_size = sum(map(len, before.values()))
+                identities = install(arm, workspace, args.binary, cases)
+                before = sources(workspace, arm)
+                original = fixture_contents(arm, before, identities)
+                preparation["example_bytes_added"] = sum(map(len, before.values())) - original_size
             if accepted is not None and digest(before) != digest(accepted):
                 raise ValueError("handoff differs from accepted source")
             handoff = {}
@@ -82,6 +91,8 @@ def trial(args, arm, repetition, tool, sessions):
                     inject_in_copy(arm, workspace, args.binary)
                     handoff["fault_checks"] = verify_fault(arm, workspace, args.binary, args.callers, args.unrelated, bindings)
                 except ValueError as error:
+                    if cases and isinstance(error, BuildError):
+                        handoff["fault_diagnostics"] = error.codes
                     yield {**handoff, "arm":arm, "phase":phase, "repetition":repetition, "passed":False,
                            "input_sha256":archive(args.sources, sources(workspace, arm)),
                            "failure":"injection_unavailable" if isinstance(error, InjectionUnavailable) else "fault_check_failed",
@@ -90,15 +101,27 @@ def trial(args, arm, repetition, tool, sessions):
                     return
                 before = sources(workspace, arm)
             initial_hash = archive(args.sources, before)
+            if cases:
+                if arm == "coctra":
+                    preparation["starting_revision"] = json.loads(before[ARTIFACTS[arm]])["revision"]
+                with tempfile.TemporaryDirectory() as check_dir:
+                    check_start = Path(check_dir)
+                    restore(args.sources, initial_hash, check_start)
+                    preparation["starting_examples"] = observe(arm, check_start, args.binary, cases, identities)
+                    if preparation["starting_examples"] != starting_values(cases, phase):
+                        raise ValueError("public examples disagree with the required starting state")
             setup_seconds = time.monotonic() - start
             prompt = public_prompt(arm, phase) if public else internal_prompt(args.callers, phase)
             delivery = migration_delivery(args, arm, tool, public)
+            if cases:
+                delivery += f" Preserve the {len(cases)} supplied public examples and their expected values. " + HINT[arm]
             print(f"trial {repetition} {arm} {phase}", flush=True)
             row = launch(args, arm, workspace, prompt, delivery=delivery, observe_commands=True)
             # Raw error text may include workspace paths. Keep structured diagnostic codes.
             for step in row["coctra_trace"]:
                 step.pop("tool_error", None)
             row.update(handoff)
+            row.update(preparation)
             row.update(arm=arm, repetition=repetition, phase=phase, input_sha256=initial_hash,
                        setup_seconds=setup_seconds, peak_context_tokens=None)
             session = row.get("session_sha256")
@@ -106,19 +129,28 @@ def trial(args, arm, repetition, tool, sessions):
                 raise ValueError("agent session was reused")
             if session:
                 sessions.add(session)
-            if row["failure"] is None:
+            if row["failure"] is None or cases:
                 start = time.monotonic()
                 try:
                     after = sources(workspace, arm)
                     row["output_sha256"] = archive(args.sources, after)
+                    submitted = workspace
+                    if cases:
+                        submitted = root / "submitted"
+                        restore(args.sources, row["output_sha256"], submitted)
                     row["edit_size"] = {name: edit_size(arm, before.get(name, b""), after.get(name, b""))
                                         for name in sorted(before.keys() | after.keys())
                                         if before.get(name) != after.get(name)}
-                    row["checks"] = grader(arm, workspace, args.binary, args.callers, args.unrelated, phase)
-                except (OSError, ValueError) as error:
+                    row["checks"] = grader(arm, submitted, args.binary, args.callers, args.unrelated, phase)
+                    if cases:
+                        row.update(check_supplied(arm, submitted, args.binary, cases, identities, original))
+                except (OSError, ValueError, KeyError) as error:
                     row["grading_failure"] = type(error).__name__
                 row["grading_seconds"] = time.monotonic() - start
-            row["passed"] = bool(session and row.get("checks") and all(all(v) for v in row["checks"].values())
+            row["passed"] = bool(session and row["failure"] is None and not row.get("grading_failure")
+                                 and (not cases or (row.get("examples_preserved") is True
+                                      and row.get("example_results") == [case[-1] for case in cases]))
+                                 and row.get("checks") and all(all(v) for v in row["checks"].values())
                                  and row["within_token_budget"] and (arm != "coctra" or
                                  (row["observed_only_coctra_tools"] and
                                   any("committed_revision" in call for call in row["coctra_trace"]))))
@@ -135,6 +167,7 @@ def main():
     parser.add_argument("--callers", type=int, choices=(2, 32, 200), required=True)
     parser.add_argument("--unrelated", type=int, choices=(0, 200), required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--handshake-baseline", type=Path, help="run the registered four-condition public maintenance comparison")
     parser.add_argument("--rust-analyzer", required=True)
     parser.add_argument("--clangd", default="clangd")
     parser.add_argument("--codex", default="codex")
@@ -145,6 +178,15 @@ def main():
         parser.error(f"the registered comparison requires {COMPARISON_MODEL}")
     args.seconds, args.token_budget = 180, 350_000
     args.binary = args.binary.resolve()
+    cases, binaries = (), {}
+    if args.handshake_baseline:
+        from handshake_calibration import BINARIES
+        if (args.pilot or (args.scenario, args.callers, args.unrelated) != ("public", 200, 200)):
+            parser.error("the initialization comparison requires public, 200 callers and 200 unrelated functions")
+        binaries = {"before": args.handshake_baseline.resolve(), "after": args.binary}
+        if any(hashlib.sha256(path.read_bytes()).hexdigest() != BINARIES[name] for name, path in binaries.items()):
+            parser.error("unexpected initialization comparison binary")
+        cases = starting_examples(args.callers, args.unrelated)
     rng = random.Random(0)
     sessions = set()
     tools = {key: version([path, "--version"]) for key, path in (("rust_analyzer", args.rust_analyzer), ("clangd", args.clangd))}
@@ -159,12 +201,19 @@ def main():
         config = {"scenario":args.scenario, "mode": "pilot" if args.pilot else "comparison", "callers": args.callers, "unrelated": args.unrelated,
                   "repetitions": repetitions, "model": args.model, "seconds_limit": args.seconds,
                   "token_limit": args.token_budget, "seed": 0, "environment": {**provenance(args), **tools}}
+        if binaries:
+            config["handshake_binaries"] = BINARIES
         print(json.dumps({"config": config}), file=report, flush=True)
         for repeat in range(1, repetitions + 1):
-            order = list(ARTIFACTS)
+            order = ["before", "after", "rust", "cpp"] if binaries else list(ARTIFACTS)
             rng.shuffle(order)
-            for arm in order:
-                for row in trial(args, arm, repeat, tool, sessions):
+            for condition in order:
+                arm = "coctra" if condition in binaries else condition
+                if binaries:
+                    args.binary = binaries.get(condition, binaries["after"])
+                for row in trial(args, arm, repeat, tool, sessions, cases=cases):
+                    if binaries:
+                        row.update(condition=condition, binary_sha256=BINARIES["before" if condition == "before" else "after"])
                     print(json.dumps(row), file=report, flush=True)
 
 

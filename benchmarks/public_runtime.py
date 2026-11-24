@@ -142,7 +142,9 @@ def trial_submissions(report):
     summarize(config, rows)
     if (config.get("scenario"), config["mode"]) != ("public", "comparison"):
         raise ValueError("expected a registered public comparison")
-    accepted = {(r["arm"], r["repetition"]): r["output_sha256"] for r in rows if r["phase"] == "recovery" and r["passed"]}
+    # The end-to-end adoption comparison uses the new server and both shared controls.
+    accepted = {(r["arm"], r["repetition"]): r["output_sha256"] for r in rows
+                if r["phase"] == "recovery" and r["passed"] and r.get("condition") != "before"}
     return hashlib.sha256(raw).hexdigest(), config, accepted
 
 

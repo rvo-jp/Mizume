@@ -8,6 +8,13 @@ from compare import codex_metrics, coctra_call, record_coctra_result
 
 
 class McpTrafficTests(unittest.TestCase):
+    def test_requested_revision_tracks_only_valid_edit_arguments(self):
+        for name in ("apply", "deliver"):
+            self.assertEqual(coctra_call(name, "failed", {"revision":0})["requested_revision"], 0)
+            for invalid in (-1, True, 2**32, "3"):
+                self.assertNotIn("requested_revision", coctra_call(name, "failed", {"revision":invalid}))
+        self.assertNotIn("requested_revision", coctra_call("nodes", "completed", {"revision":3}))
+
     def test_equivalent_calls_and_unobserved_replies(self):
         arguments = {"revision": 2, "edits": [{"op": "insert", "node": {"kind": "requirement", "statement": "仕様"}}]}
         body = json.dumps({"diagnostics": [{"code": "unused", "message": "失敗"}]}, ensure_ascii=False)
