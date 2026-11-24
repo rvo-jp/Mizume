@@ -2,6 +2,7 @@
 
 mod agent;
 mod check;
+mod diagnostic;
 mod entry;
 mod kernel;
 mod lower;

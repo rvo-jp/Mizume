@@ -1,5 +1,6 @@
 use crate::{
-    check::{Buildable, Diagnostic},
+    check::Buildable,
+    diagnostic::{AcceptanceFailure, Diagnostic, Execution},
     kernel::{Outcome, failure},
     lower,
     model::{BYTE_LIMIT, Graph, Id, Input, Node},
@@ -27,7 +28,7 @@ pub fn compile(graph: &Graph, output: &Path) -> Outcome<()> {
     fs::hard_link(binary, destination).map_err(output_failure)
 }
 
-fn output_failure(error: io::Error) -> Vec<crate::check::Diagnostic> {
+fn output_failure(error: io::Error) -> Vec<Diagnostic> {
     let code = if error.kind() == io::ErrorKind::AlreadyExists {
         "output_exists"
     } else {
@@ -235,11 +236,28 @@ impl Verification<'_> {
             .iter()
             .filter(|check| !check.passed)
             .map(|check| {
-                Diagnostic::new(
+                let mut diagnostic = Diagnostic::new(
                     "acceptance_failed",
                     check.requirement,
                     "the native run did not satisfy this requirement",
-                )
+                );
+                let actual = match check.run {
+                    Some(index) => self.runs[index].execution,
+                    None => self
+                        .execution
+                        .expect("a check without a run index uses the shared execution"),
+                };
+                diagnostic.acceptance = Some(AcceptanceFailure {
+                    expected_exit_code: check.expected,
+                    actual,
+                    failed_files: check
+                        .files
+                        .iter()
+                        .filter(|file| !file.passed)
+                        .map(|file| file.name.to_owned())
+                        .collect(),
+                });
+                diagnostic
             })
             .collect();
         if diagnostics.is_empty() {
@@ -248,14 +266,6 @@ impl Verification<'_> {
             Err(diagnostics)
         }
     }
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum Execution {
-    Exited { code: i32 },
-    Terminated,
-    TimedOut,
 }
 
 #[derive(Serialize)]

@@ -1,3 +1,4 @@
+use crate::diagnostic::{Diagnostic, TypeMismatch};
 use crate::model::{
     BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
 };
@@ -13,40 +14,6 @@ fn fixture_name(name: &str) -> bool {
             .next()
             .is_some_and(|byte| byte.is_ascii_alphanumeric())
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
-}
-
-#[derive(Debug, Serialize)]
-pub struct Diagnostic {
-    pub code: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub node: Option<Id>,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mismatch: Option<TypeMismatch>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub edit: Option<usize>,
-}
-
-impl Diagnostic {
-    pub fn new(
-        code: &'static str,
-        node: impl Into<Option<Id>>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            code,
-            node: node.into(),
-            message: message.into(),
-            mismatch: None,
-            edit: None,
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-pub struct TypeMismatch {
-    pub expected: Type,
-    pub actual: Type,
 }
 
 #[derive(Debug, Serialize)]

@@ -619,6 +619,10 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         );
         assert!(failed && diagnostic(&result, "acceptance_failed"));
         assert_eq!(result["diagnostics"][0]["node"], 4);
+        assert_eq!(
+            result["diagnostics"][0]["acceptance"],
+            json!({"expected_exit_code":5,"actual":{"status":"exited","code":7}})
+        );
         let (failed, result) = tool(
             &mut session,
             "apply",
@@ -1323,6 +1327,43 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
     initialize(&mut session, "2025-11-25");
     let (failed, reopened) = tool(&mut session, "verify", json!({}));
     assert!(!failed && reopened == report, "{reopened}");
+
+    let fix = |id, source, expected| {
+        json!({"op":"replace","id":id,"node":{
+            "kind":"requirement","statement":"report first byte and length","targets":[15],"exit_code":0,
+            "inputs":["in","out"],"files":{"setup":{"in":source},"expect":{"out":expected}}
+        }})
+    };
+    let text_fix = fix(17, json!("abc"), json!("a3"));
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[text_fix]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "acceptance_failed"),
+        "{rejected}"
+    );
+    assert_eq!(rejected["diagnostics"].as_array().unwrap().len(), 1);
+    let diagnostic = &rejected["diagnostics"][0];
+    assert_eq!(diagnostic["node"], 24);
+    assert_eq!(
+        diagnostic["acceptance"],
+        json!({
+            "expected_exit_code":0, "actual":{"status":"exited","code":0}, "failed_files":["out"]
+        })
+    );
+    let binary_fix = fix(24, json!([255, 0]), json!([255, 50]));
+    let (failed, corrected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[text_fix,binary_fix]}),
+    );
+    assert!(!failed && corrected["revision"] == 2, "{corrected}");
+    assert_eq!(
+        corrected["verified_requirements"].as_array().unwrap().len(),
+        10
+    );
 
     let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
     assert!(!failed, "{built}");

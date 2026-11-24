@@ -1,5 +1,6 @@
 use crate::{
-    check::{CheckMode, Diagnostic, analyze},
+    check::{CheckMode, analyze},
+    diagnostic::Diagnostic,
     model::{Graph, Id, Node},
     store::{Store, load_snapshot},
 };
