@@ -3,18 +3,14 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import random
 import shlex
-import signal
 import statistics
-import subprocess
-import sys
 import tempfile
-import time
 
 from api_migration import ARTIFACTS, COMPARISON_MODEL, ROOT
+from native_process import measured
 from compare import agent_run, codex_metrics, provenance
 from public_migration import INPUTS, check, groups, inspect_solution, make_public
 
@@ -53,34 +49,16 @@ def tool_body(result):
 
 def host_call(binary, project, transport, tool, args):
     """wait4 identifies this child, including its peak RSS. Pipes are unnecessary for these bounded replies."""
-    if sys.platform not in ("darwin", "linux"):
-        raise ValueError("peak RSS units are supported on Darwin and Linux")
     command = [binary, "call", project, tool, compact(args)]
     with tempfile.TemporaryFile() as input_file, tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
         if transport == "mcp":
             command = [binary, "mcp", project]
             input_file.write(rpc_request(tool, args))
             input_file.seek(0)
-        start = time.monotonic_ns()
-        with subprocess.Popen(command, stdin=input_file, stdout=output, stderr=errors) as proc:
-            def deadline(signum, frame):
-                raise TimeoutError("Kernel operation took over 30 seconds")
-
-            previous = signal.signal(signal.SIGALRM, deadline)
-            signal.alarm(30)
-            try:
-                _, status, usage = os.wait4(proc.pid, 0)
-                elapsed = time.monotonic_ns() - start
-                proc.returncode = os.waitstatus_to_exitcode(status)
-            except TimeoutError:
-                proc.kill()
-                raise
-            finally:
-                signal.alarm(0)
-                signal.signal(signal.SIGALRM, previous)
-        if proc.returncode != 0:
+        code, metrics = measured(command, stdin=input_file, stdout=output, stderr=errors)
+        if code != 0:
             errors.seek(0)
-            raise ValueError(f"Kernel exited with {proc.returncode}: {errors.read(400)!r}")
+            raise ValueError(f"Kernel exited with {code}: {errors.read(400)!r}")
         output.seek(0)
         if transport == "mcp":
             replies = list(map(json.loads, output))
@@ -89,8 +67,7 @@ def host_call(binary, project, transport, tool, args):
             body = tool_body(replies[1]["result"])
         else:
             body = json.load(output)
-    return body, {"wall_ns":elapsed, "user_seconds":usage.ru_utime, "system_seconds":usage.ru_stime,
-                  "max_rss_bytes":usage.ru_maxrss * (1024 if sys.platform == "linux" else 1)}
+    return body, metrics
 
 
 def setup(binary, root, callers, unrelated):
