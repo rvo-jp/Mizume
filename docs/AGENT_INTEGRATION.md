@@ -34,6 +34,8 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 `incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
 
+`overview` に `include_node_guide: true` を指定すると、`node_guide` に `describe` と同じノードの型とフィールドの説明が付く。初めて扱う種類のノードを作る際に、リビジョンと説明を一度に取得できる。
+
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
 
 `apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。

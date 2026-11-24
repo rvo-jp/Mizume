@@ -502,6 +502,16 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .unwrap()
             .contains("`function`")
     );
+    let plain = tool(&mut session, "overview", json!({})).1;
+    let (failed, mut bundled) = tool(&mut session, "overview", json!({"include_node_guide":true}));
+    assert!(!failed);
+    let guide = bundled
+        .as_object_mut()
+        .unwrap()
+        .remove("node_guide")
+        .unwrap();
+    assert_eq!(guide, tool(&mut session, "describe", json!({})).1["nodes"]);
+    assert_eq!(bundled, plain);
     let (failed, verification) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{verification}");
     assert_eq!(verification["revision"], 0);

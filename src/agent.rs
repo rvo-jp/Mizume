@@ -19,6 +19,7 @@ const MAX_SUBTREES: usize = 8;
 const SUBTREE_PAGE: usize = 64;
 const MAX_SUBTREE_PAGE: usize = 128;
 const MAX_EDITS: usize = 256;
+const NODE_GUIDE: &str = include_str!("../docs/NODES.md");
 
 pub fn tools() -> Value {
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
@@ -32,8 +33,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get the revision, entry, and module, function, or requirement roots. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get the revision, entry, and module, function, or requirement roots. Set include_node_guide:true to also read the node shapes in this call. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id,"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -51,7 +52,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "describe",
-            "Read the SPG node kinds and fields before constructing edits.",
+            "Read the SPG node kinds and fields. The same guide is available in overview with include_node_guide:true.",
             json!({}),
             &[],
             true
@@ -132,6 +133,8 @@ fn tool(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Overview {
+    #[serde(default)]
+    include_node_guide: bool,
     after: Option<Id>,
     module: Option<Id>,
     #[serde(default)]
@@ -213,9 +216,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
     Some(match name {
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
-        "describe" => with_args(args, |_: Empty| {
-            Ok(json!({"nodes": include_str!("../docs/NODES.md").trim()}))
-        }),
+        "describe" => with_args(args, |_: Empty| Ok(json!({"nodes": NODE_GUIDE.trim()}))),
         "apply" => with_args(args, |args| apply(args, kernel)),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |_: Empty| {
@@ -282,10 +283,12 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
     let roots: Vec<_> = roots.into_iter().map(|(_, root)| root).collect();
-    Ok(
-        json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
-        "node_count":graph.nodes.len(),"roots":roots,"next_after":next}),
-    )
+    let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
+        "node_count":graph.nodes.len(),"roots":roots,"next_after":next});
+    if args.include_node_guide {
+        result["node_guide"] = json!(NODE_GUIDE.trim());
+    }
+    Ok(result)
 }
 
 fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {

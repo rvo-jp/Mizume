@@ -259,6 +259,9 @@ def record_coctra_result(step, arguments, payload, seen):
         return
     if step["status"] != "completed" or tool not in {"describe", "nodes", "overview"} or not isinstance(arguments, dict):
         return
+    guide = payload.get("nodes") if tool == "describe" else payload.get("node_guide")
+    if isinstance(guide, str):
+        step["node_guide_bytes"] = len(guide.encode("utf-8"))
     revision = payload.get("revision")
     if tool == "describe":
         if not isinstance(payload.get("nodes"), str):
