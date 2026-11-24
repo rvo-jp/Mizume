@@ -302,6 +302,8 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                         row["append_repeated_byte_nodes"] = sum(
                             node["kind"] == "append_repeated_byte" for node in graph["nodes"].values()
                         )
+                    if args.task == histogram.TASK:
+                        row["histogram_spg"] = histogram.graph_metrics(graph, source.stat().st_size)
                     failures = file_cli.requirement_failures(graph, verification, file_contract.required_checks(phase))
                     row["stored_checks"] = not failures
                     if failures:

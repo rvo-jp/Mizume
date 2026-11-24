@@ -344,6 +344,7 @@ def codex_metrics(result, token_budget):
                     step["filtered_by_name"] = bool(arguments.get("names"))
                     step["has_cursor"] = arguments.get("after") is not None
                 elif step["tool"] == "nodes":
+                    step["file_sizes_only"] = arguments.get("file_sizes_only") is True
                     ids = arguments.get("ids", [])
                     step["id_count"] = len(ids) if isinstance(ids, list) else None
                     step["requested_subtree"] = arguments.get("subtree") is not None

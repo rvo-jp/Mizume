@@ -27,7 +27,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         "success", "failure", "session_sha256", "parent_sha256", "input_sha256", "output_sha256",
         "within_token_budget", "seconds", "input_tokens", "cached_input_tokens", "output_tokens",
         "tool_calls", "edit_size", "kept_policy", "regressions", "structured_edit", "stored_checks",
-        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools", "append_repeated_byte_nodes",
+        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools", "append_repeated_byte_nodes", "histogram_spg",
     ) if key in row}
     for key in ("build_error", "verification_error"):
         if key in row:
@@ -57,6 +57,9 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         }
         reads = [step for step in trace if step["tool"] in {"overview", "nodes", "describe"}
                  and step["status"] == "completed" and not step["diagnostics"]]
+        node_reads = [step for step in reads if step["tool"] == "nodes"]
+        if node_reads and all("file_sizes_only" in step for step in node_reads):
+            result["file_size_reads"] = sum(step["file_sizes_only"] for step in node_reads)
         result["repeated_reads"] = (sum(step["repeated_read"] for step in reads)
                                     if all("repeated_read" in step for step in reads) else None)
         selections = [step["post_commit_selection"] for step in trace if "post_commit_selection" in step]

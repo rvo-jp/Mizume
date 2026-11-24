@@ -20,6 +20,18 @@ ACTIONS = {
 VALIDATION = "Use the supplied policy::maximum_input_bytes() to validate the input size. "
 
 
+def graph_metrics(graph, persisted_bytes):
+    nodes = graph["nodes"].values()
+    return {
+        "persisted_bytes": persisted_bytes,
+        "nodes": len(nodes),
+        "repeated_arrays": sum(node["kind"] == "array" and node.get("repeat") is not None for node in nodes),
+        "repeated_files": sum(isinstance(content, dict) and content.keys() == {"byte", "count"}
+                              for node in nodes if node["kind"] == "requirement"
+                              for files in node.get("files", {}).values() for content in files.values()),
+    }
+
+
 def expected(data, stage):
     if data is None or len(data) > POLICY_LIMIT:
         return None
