@@ -8,6 +8,8 @@ Coctra は、モジュール、関数、型付き変数、局所配列、バイ�
 
 Codex CLI では、標準 MCP を通じてファイル処理 CLI を新規構築し、別セッションで仕様変更と回帰修正を行うところまで実測しました。Claude Code は MCP サーバーへの接続を確認済みで、認証後の構築・保守の比較は未実施です。 [接続手順](docs/AGENT_INTEGRATION.md)・[Codex の三方式比較](docs/RLE_BENCHMARK.md#公開ポリシー契約での再計測)
 
+現在は大規模な API 変更を対象に、エージェントが読む情報と判断する箇所を減らせるかを検証しています。200 箇所の一括変更と個別の例外を Kernel で検査できます。初回の三方式の試走では、Coctra の累積入力が最も多くなりました。 [目標・測定結果・保証範囲](docs/API_MIGRATION.md)
+
 ## 再現
 
 macOS arm64、Rust 1.89 以降、Apple Command Line Tools の `clang` が必要です。以下はリポジトリのルートで実行します。

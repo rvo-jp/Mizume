@@ -200,22 +200,41 @@ def text_checker(arm, root, callers, unrelated, phase, substitute):
         file.write("\n"+"\n".join(lines)+"\n")
 
 
-def build_text_checker(arm, root):
+def build_text_checker(arm, root, callers, unrelated):
+    # Check that clients outside the submission can still name and link every public function.
+    public = [name for name, _, _ in expected_calls(callers, unrelated, "seed")]
     if arm == "rust":
         with (root / "Cargo.toml").open("a") as manifest:
             manifest.write('\n[[bin]]\nname="migration-check"\npath="migration-check.rs"\n')
-        (root / "migration-check.rs").write_text(
-            "fn main() { let mut args=std::env::args().skip(1).map(|s| s.parse::<i32>().unwrap());"
-            f"std::process::exit(if billing::migration_audit(args.next().unwrap(),args.next().unwrap())==1 "
-            f"{{{MATCH_EXIT}}} else {{1}}); }}\n")
+        references = ", ".join(f"billing::{name}" for name in public)
+        (root / "migration-check.rs").write_text(f"""
+fn main() {{
+    let mut args = std::env::args().skip(1).map(|s| s.parse::<i32>().unwrap());
+    let (n, d) = (args.next().unwrap(), args.next().unwrap());
+    let public: &[fn(i32) -> i32] = &[{references}];
+    std::hint::black_box(public[(d as u32 as usize) % public.len()](n));
+    std::process::exit(if billing::migration_audit(n, d) == 1 {{ {MATCH_EXIT} }} else {{ 1 }});
+}}
+""")
         command = ["cargo", "build", "--offline", "--release", "--bin", "migration-check"]
         executable = root / "target/release/migration-check"
     else:
-        (root / "migration-check.cpp").write_text(
-            "#include <cstdint>\n#include <cstdlib>\n"
-            "std::int32_t migration_audit(std::int32_t,std::int32_t);\n"
-            "int main(int argc,char **argv){ if(argc!=3) return 64; "
-            f"return migration_audit(std::strtol(argv[1],nullptr,10),std::strtol(argv[2],nullptr,10))==1 ? {MATCH_EXIT} : 1; }}\n")
+        declarations = "\n".join(f"std::int32_t {name}(std::int32_t);" for name in public)
+        (root / "migration-check.cpp").write_text(f"""
+#include <cstdint>
+#include <cstdlib>
+#include <iterator>
+{declarations}
+std::int32_t migration_audit(std::int32_t, std::int32_t);
+int main(int argc, char **argv) {{
+    if (argc != 3) return 64;
+    auto n = std::int32_t(std::strtol(argv[1], nullptr, 10));
+    auto d = std::int32_t(std::strtol(argv[2], nullptr, 10));
+    std::int32_t (*public_fns[])(std::int32_t) = {{{", ".join(public)}}};
+    public_fns[std::uint32_t(d) % std::size(public_fns)](n);
+    return migration_audit(n, d) == 1 ? {MATCH_EXIT} : 1;
+}}
+""")
         executable = root / "migration-check"
         command = ["clang++", "-std=c++20", "-fwrapv", "-O2", *sorted(root.rglob("*.cpp")), "-o", executable]
     code, _, error, _ = run(command, root, 60)
@@ -239,7 +258,7 @@ def grade(arm, root, binary, callers, unrelated, phase):
             else:
                 shutil.copytree(root, work, ignore=shutil.ignore_patterns(".git", "target", ".cache"))
                 text_checker(arm, work, callers, unrelated, phase, substitute)
-                output = build_text_checker(arm, work)
+                output = build_text_checker(arm, work, callers, unrelated)
             results["substituted" if substitute else "ordinary"] = [
                 run([output, str(n), str(d)], work, 3)[0] == MATCH_EXIT for n, d in INPUTS]
     return results

@@ -33,3 +33,29 @@ class MigrationOracleTests(unittest.TestCase):
                 self.assertTrue(all(results["ordinary"]))
                 self.assertFalse(all(results["substituted"]))
                 self.assertEqual(source.read_bytes(), before)
+
+    def test_hidden_route_is_rejected_at_the_client_boundary(self):
+        binary = ROOT / "target/release/coctra"
+        for arm in ARTIFACTS:
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                write_project(arm, root, binary, 2, 0, "uniform")
+                source = root / ARTIFACTS[arm]
+                if arm == "coctra":
+                    snapshot, names = inspect_solution(binary, source)
+                    route, = names[None, "route_0001"]
+                    submit(binary, source, [{"op": "begin", "revision": snapshot["revision"]},
+                           {"op": "insert", "node": {"kind": "module", "name": "hidden",
+                            "functions": [route], "exports": []}}, {"op": "commit"}])
+                else:
+                    old, new = (("pub fn route_0001", "fn route_0001") if arm == "rust" else
+                                ("std::int32_t route_0001", "static std::int32_t route_0001"))
+                    before = source.read_text()
+                    self.assertEqual(before.count(old), 1)
+                    source.write_text(before.replace(old, new))
+                with self.assertRaises(ValueError) as error:
+                    grade(arm, root, binary, 2, 0, "uniform")
+                if arm == "coctra":
+                    self.assertIn("private_callee", error.exception.codes)
+                else:
+                    self.assertIn("route_0001", str(error.exception))
