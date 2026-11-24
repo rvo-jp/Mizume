@@ -21,15 +21,21 @@ ROUNDS = 131_072
 SEED = 17
 
 
-def targets():
+def rounds_for(callers):
+    if callers not in (2, 32, 200):
+        raise ValueError("unregistered caller count")
+    return ROUNDS * (CALLERS + 2) // (callers + 2)
+
+
+def targets(callers):
     yield "rates", LEGACY
     yield "rates", ADJUSTABLE
-    for i in range(CALLERS):
+    for i in range(callers):
         yield "routes", f"route_{i:04d}"
 
 
-def expected(seed, rounds):
-    increments = (3, -7, *range(3, CALLERS + 3))
+def expected(seed, rounds, callers):
+    increments = (3, -7, *range(3, callers + 3))
     v = seed
     for _ in range(rounds):
         for increment in increments:
@@ -37,7 +43,7 @@ def expected(seed, rounds):
     return wrap(v)
 
 
-def graph_client(root, binary):
+def graph_client(root, binary, callers):
     source = root / ARTIFACTS["coctra"]
     graph, names = inspect_solution(binary, source)
     edits = GraphEdits(graph["revision"], graph["next_id"])
@@ -49,7 +55,7 @@ def graph_client(root, binary):
     state = local("state", edits.read(seed))
     counter = local("round", edits.integer(0))
     loop_body = []
-    for module, name in targets():
+    for module, name in targets(callers):
         factor = edits.binary("add", edits.binary("multiply", edits.integer(2), edits.read(state)), edits.integer(1))
         args = [edits.binary("multiply", edits.read(state), factor)]
         if name == ADJUSTABLE:
@@ -75,7 +81,7 @@ def graph_client(root, binary):
     return exe
 
 
-def text_client(root, arm):
+def text_client(root, arm, callers):
     directory = root.parent / "consumer"
     directory.mkdir()
     rust = arm == "rust"
@@ -105,7 +111,7 @@ def text_client(root, arm):
         command = ["clang++", "-std=c++20", "-O2", "-flto", "-fwrapv", "-I", root,
                    "-include", "rates.hpp", "-include", "routes.hpp", *units, source, "-o", exe]
     lines = [opening]
-    for module, name in targets():
+    for module, name in targets(callers):
         prefix = ("billing::" if rust else "") + ("rates::" if module == "rates" else "")
         delta = ",-7" if name == ADJUSTABLE else ""
         lines.append(f"v={prefix}{name}({mixed}{delta});")
@@ -134,23 +140,25 @@ def trial_submissions(report):
     header, *rows = map(json.loads, raw.splitlines())
     config = header["config"]
     summarize(config, rows)
-    if (config.get("scenario"), config["mode"], config["callers"], config["unrelated"]) != ("public", "comparison", 200, 200):
-        raise ValueError("expected the registered public comparison at 200/200")
+    if (config.get("scenario"), config["mode"]) != ("public", "comparison"):
+        raise ValueError("expected a registered public comparison")
     accepted = {(r["arm"], r["repetition"]): r["output_sha256"] for r in rows if r["phase"] == "recovery" and r["passed"]}
-    return hashlib.sha256(raw).hexdigest(), config["environment"]["coctra_sha256"], accepted
+    return hashlib.sha256(raw).hexdigest(), config, accepted
 
 
 def measure(args):
-    digest, binary_hash, accepted = trial_submissions(args.report)
+    digest, trial, accepted = trial_submissions(args.report)
     environment = provenance(args)
-    if binary_hash != environment["coctra_sha256"]:
+    if trial["environment"]["coctra_sha256"] != environment["coctra_sha256"]:
         raise ValueError("use the Coctra binary from the agent comparison")
-    want = expected(SEED, ROUNDS)
+    callers = trial["callers"]
+    rounds = rounds_for(callers)
+    want = expected(SEED, rounds, callers)
     with tempfile.TemporaryDirectory() as tmp, args.output.open("x") as report:
         def emit(row):
             print(json.dumps(row), file=report, flush=True)
         emit({"config": {"report_sha256": digest, "environment": environment, "seed": SEED,
-                         "rounds": ROUNDS, "expected": want, "shuffle_seed": 0, "warmups": 1, "timed_runs": 7}})
+                         "callers": callers, "unrelated": trial["unrelated"], "rounds": rounds, "expected": want, "shuffle_seed": 0, "warmups": 1, "timed_runs": 7}})
         executables = {}
         for (arm, repetition), digest in sorted(accepted.items()):
             root = Path(tmp).resolve() / f"{arm}-{repetition}" / "project"
@@ -158,9 +166,9 @@ def measure(args):
             restore(args.sources or source_directory(args.report), digest, root)
             details = {"arm": arm, "repetition": repetition, "source_sha256": digest}
             try:
-                exe = graph_client(root, args.binary) if arm == "coctra" else text_client(root, arm)
+                exe = graph_client(root, args.binary, callers) if arm == "coctra" else text_client(root, arm, callers)
                 # A high-bit error must change the exit status, even though the low byte agrees.
-                short = expected(-13, 1)
+                short = expected(-13, 1, callers)
                 codes = [probe(exe, SEED, 0, SEED), probe(exe, -13, 1, short), probe(exe, -13, 1, wrap(short + 256))]
                 if codes == [0, 0, 1]:
                     executables[arm, repetition] = exe
@@ -171,14 +179,14 @@ def measure(args):
             arm, repetition = key
             identity = {"arm": arm, "repetition": repetition, "lap": lap}
             try:
-                code, metrics = measured([executables[key], str(SEED), str(ROUNDS), str(want)])
+                code, metrics = measured([executables[key], str(SEED), str(rounds), str(want)])
                 emit({**identity, "exit": code, **metrics})
             except (OSError, TimeoutError) as error:
                 emit({**identity, "failure": type(error).__name__})
 
 
 def assess(header, rows, accepted):
-    fixed = {"rounds": ROUNDS, "seed": SEED, "shuffle_seed": 0, "warmups": 1, "timed_runs": 7}
+    fixed = {"rounds": rounds_for(header.get("callers", CALLERS)), "seed": SEED, "shuffle_seed": 0, "warmups": 1, "timed_runs": 7}
     if any(header.get(k) != v for k, v in fixed.items()):
         raise ValueError("unexpected runtime protocol")
     builds = rows[:len(accepted)]
@@ -236,11 +244,12 @@ def main():
     args.binary = args.binary.resolve()
     args.codex = "codex"
     if args.summarize:
-        origin_hash, binary_hash, accepted = trial_submissions(args.report)
+        origin_hash, trial, accepted = trial_submissions(args.report)
         header, *rows = map(json.loads, args.output.read_bytes().splitlines())
         config = header["config"]
-        if (config["report_sha256"] != origin_hash or config["environment"]["coctra_sha256"] != binary_hash
-                or config["expected"] != expected(SEED, ROUNDS)):
+        if (config["report_sha256"] != origin_hash or config["environment"]["coctra_sha256"] != trial["environment"]["coctra_sha256"]
+                or (config.get("callers", 200), config.get("unrelated", 200)) != (trial["callers"], trial["unrelated"])
+                or config["expected"] != expected(SEED, rounds_for(trial["callers"]), trial["callers"])):
             raise ValueError("native measurement provenance or expected result differs")
         print(json.dumps(assess(config, rows, accepted), indent=2))
     else:

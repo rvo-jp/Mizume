@@ -1,9 +1,21 @@
 import unittest
 
-from public_runtime import ARTIFACTS, ROUNDS, SEED, assess, schedule
+from public_runtime import ARTIFACTS, ROUNDS, SEED, assess, expected, rounds_for, schedule, targets
 
 
 class NativeReportTests(unittest.TestCase):
+    def test_scaled_workload_preserves_every_route_and_the_call_budget(self):
+        for callers in (2, 32, 200):
+            calls = list(targets(callers))
+            self.assertEqual(len(calls), callers + 2)
+            self.assertEqual(calls[-1], ("routes", f"route_{callers - 1:04d}"))
+            self.assertLess(26_476_544 - len(calls) * rounds_for(callers), len(calls))
+            self.assertLessEqual(len(calls) * rounds_for(callers), 26_476_544)
+        # Hand-compute two routes at seed 0: increments 3, -7, 3, 4.
+        self.assertEqual(expected(0, 1, 2), 334975)
+        with self.assertRaises(ValueError):
+            rounds_for(0)
+
     def test_runtime_decision_requires_every_receipt_and_seven_timed_successes(self):
         accepted = {(arm, i): f"{arm}-{i}" for arm in ARTIFACTS for i in range(1, 6)}
         header = dict(rounds=ROUNDS, seed=SEED, shuffle_seed=0, warmups=1, timed_runs=7)
