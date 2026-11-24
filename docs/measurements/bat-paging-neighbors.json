@@ -1,0 +1,245 @@
+{
+  "initial_observations": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      [
+        0,
+        true
+      ],
+      [
+        0,
+        true
+      ]
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      [
+        0,
+        "pager-output\n"
+      ],
+      [
+        0,
+        "pager-output\n"
+      ]
+    ]
+  },
+  "intermediate": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c",
+  "neighbors": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "-p",
+          "--paging=always"
+        ],
+        "marker",
+        null
+      ],
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "--paging=always",
+          "-p"
+        ],
+        "marker",
+        null
+      ]
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      [
+        [],
+        [
+          "--no-config",
+          "--paging=always",
+          "-p",
+          "single-line.txt"
+        ],
+        "stdout",
+        null
+      ],
+      [
+        [],
+        [
+          "--no-config",
+          "-p",
+          "--paging=always",
+          "single-line.txt"
+        ],
+        "stdout",
+        null
+      ]
+    ]
+  },
+  "results": {
+    "intermediate": {
+      "20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "changed": [
+          1
+        ],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            true
+          ],
+          [
+            0,
+            false
+          ]
+        ]
+      },
+      "20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "changed": [
+          0
+        ],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            "Single Line"
+          ],
+          [
+            0,
+            "pager-output\n"
+          ]
+        ]
+      }
+    },
+    "later": {
+      "20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "changed": [
+          1
+        ],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            true
+          ],
+          [
+            0,
+            false
+          ]
+        ]
+      },
+      "20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "changed": [
+          0
+        ],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            "Single Line"
+          ],
+          [
+            0,
+            "pager-output\n"
+          ]
+        ]
+      }
+    },
+    "later_fixed": {
+      "20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "changed": [],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            true
+          ],
+          [
+            0,
+            true
+          ]
+        ]
+      },
+      "20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "changed": [],
+        "original": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            "pager-output\n"
+          ],
+          [
+            0,
+            "pager-output\n"
+          ]
+        ]
+      }
+    },
+    "parent": {
+      "20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "changed": [],
+        "original": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            true
+          ],
+          [
+            0,
+            true
+          ]
+        ]
+      },
+      "20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "changed": [],
+        "original": [
+          true,
+          true,
+          false,
+          true
+        ],
+        "responses": [
+          [
+            0,
+            "pager-output\n"
+          ],
+          [
+            0,
+            "pager-output\n"
+          ]
+        ]
+      }
+    }
+  }
+}

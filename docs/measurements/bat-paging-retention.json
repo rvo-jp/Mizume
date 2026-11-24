@@ -1,0 +1,196 @@
+{
+  "cases": 536,
+  "results": {
+    "08445ee6ffe247ec825f6ce077952a31ae5ebc9ea28c2e6724648aa4d39daf0a": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "9188cb31fa5ddd5167991c6084ce921c807b7a3a2d666041d7446ec5d46c4c0a"
+    },
+    "37153c7d45230b9abacd5cca90cf00281843bad925a6cb2c2ceda7a19bdaec05": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "675aa64f68a23de3db1673273b4da18577eda139973ef48eaec572703edac54f"
+    },
+    "535476eacac81746c9690af951ccc59d23dbfc3e842a05262d1784007805e0cd": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "620fe3e7a68a32b4f052d8d187e1206bbb51d0e68c97d940e538887604cbca3f"
+    },
+    "66f75e095f91411ea62b4a8e5857bb45873a4c971b8c1d86dd90c79dd5a2fa72": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "e19811955b0577eea34f8a6467a0ef09112ee5aa14e81919b5b06b98736bec4d"
+    },
+    "73cd4df6101c712beabab3b0aaf2bbaaf57a1098f9007c45b8e42614348be913": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "7e3f3768bfcd501c8f412eaf774e3395332c4eb899b721c7971c4d6a7645b77b"
+    },
+    "f803e15537b504ff6a87f249f9dfea2fea526d299b7e65a61817db5dd1778f1c": {
+      "before_integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "correct": 536,
+      "integration": {
+        "failed": [],
+        "ignored": [],
+        "total": 153
+      },
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "restored": {
+        "src/bin/bat/app.rs": [
+          "syntax_mapping.start_offload_build_all();"
+        ]
+      },
+      "source": "ff8c40d3902d1eea45f6dc64d917c1084bb3da1c865069d588c7f898d2ea5cd1"
+    }
+  },
+  "revisions": [
+    "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+    "2be3a14a7e2c74360765a5fa213750f727f2c5bb"
+  ],
+  "upstream_fix": {
+    "failed": [],
+    "ignored": [],
+    "total": 153
+  },
+  "upstream_fix_without_preferences": {
+    "failed": [
+      "list_themes_with_colors",
+      "list_themes_without_colors"
+    ],
+    "ignored": [],
+    "total": 153
+  }
+}

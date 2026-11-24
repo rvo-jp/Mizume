@@ -1,0 +1,2185 @@
+{
+  "cases": 536,
+  "commits": 389,
+  "compiled": {
+    "06e1655c7d86ab9b684115f337e9610962e91aa043619c90c13c6e47de5fda21": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "08445ee6ffe247ec825f6ce077952a31ae5ebc9ea28c2e6724648aa4d39daf0a": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "0cf25381566de36196919386b7a5b0de5437d47767d73df461b7fc75f982d861": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "1616241665d924c1db526a724ccf18bf32a343e8025f0e4a48d28bf5bfd1604f": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "1fb010bed7fee2ba394d15a879fdc96bf25fd66cfad160070cddfcff8b31aea9": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "1fcfbe2a637ff599094ae9637e8b1122b701df01cd7a8531049b33a638ff8f41": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "250b2b0bb1345bd5c26f79bf217f90c9b330ea5890d28b64f500fd63fe6d13c6": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "3054d5d15efea0a9c600bc739cf3fe6d841dec74ab89059f77bdd7e8dd78aacf": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "37153c7d45230b9abacd5cca90cf00281843bad925a6cb2c2ceda7a19bdaec05": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "3837b00d84ca6d92f7a76523e01a7668526743988175e60e34e210fcb26f4be3": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "4db583da35b8a3646072a0497e284d2bf5217d23c143021b8dcc8ae19229339f": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "4dc03ca0a43165a8e6721a0dc057f66cff9852a15b55b79de7eab4945bcac419": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "51be059a5e3e31a978ef789d2b6a11cdd518bdecc3e6eb67e6d188031fa7a861": {
+      "correct": 456,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "alias_pager_disable_long_overrides_short",
+            "enable_pager_if_disable_paging_flag_comes_before_paging",
+            "enable_pager_if_pp_flag_comes_before_paging",
+            "env_var_bat_pager_value_bat",
+            "env_var_bat_paging",
+            "pager_arg_override_env_noconfig",
+            "pager_arg_override_env_withconfig",
+            "pager_basic",
+            "pager_basic_arg",
+            "pager_env_bat_pager_override_config",
+            "pager_env_pager_nooverride_config",
+            "pager_failed_to_parse",
+            "pager_most_from_bat_pager_env_var",
+            "pager_most_from_pager_arg",
+            "pager_overwrite",
+            "pager_value_bat"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "96186134ff2011340a15b4a9035612fd713a59dc09d1902df494aee759177fff",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": false,
+        "enable_pager_if_pp_flag_comes_before_paging": false,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          false,
+          true,
+          false,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          false,
+          true,
+          false
+        ]
+      }
+    },
+    "535476eacac81746c9690af951ccc59d23dbfc3e842a05262d1784007805e0cd": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "5f266caf8880ce88972205f23d219a5e1b9f9285e0a42e96011910519843b87f": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "66e5eba9ad4eef530b0881c469cdd9b14224d4bc675695889b70322bd1e8f95e": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "66f75e095f91411ea62b4a8e5857bb45873a4c971b8c1d86dd90c79dd5a2fa72": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "6a37e607ad19b233c7ed8d76d4276ba7c44a6f1938dd8a1bbb8be2b7bde84c96": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "73cd4df6101c712beabab3b0aaf2bbaaf57a1098f9007c45b8e42614348be913": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "745d7b8ca9617ab5ce2e7a3f2ecb27bd8e2bc8fc3cf84e98a87ca9b151256b47": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "756d906e48f91ede14f268a94e3a2593f4b77b3b70b4b509e500f62776b574ee": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "85967682c1314e8bad6a7d37c776dae58ceccb458a1ed3814f94f0d6d6694fa8": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "8d1fa5515bcc0bf6615c643c7ff099ad6f17f0b8fcd78b2a14807b76108ab644": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "9328ab06bb2ba00281fccd14a6584d9be282351ddd2fdc7da3465b3610c0db03": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "9a629c872b27d280dc4fe6e43a69d33e329bffa5da770eef92f7ab46519fb4d1": {
+      "correct": 498,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "92400a2e25a13ded2ca70f18dfe8312a49e7ab87068762afca496389cc4a927c",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": false,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          false,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          false,
+          true
+        ]
+      }
+    },
+    "a5b606d39488eeae6fc0d2909b6b2509d9c1703bd41aed956cc85fff1e1d214e": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "b1bf4bbcfd2bc62355d8871dd6b6ce1ff3a5a1969a32949aa80ca64b8218457d": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "c6cc85e151feda33a751d24505733ac5b2805820b953cd7f3bd967afaf546ef2": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "f587dc48df3506e04673b0d786e476343885bd61f656a0aa24e8f83d8f5040ed": {
+      "correct": 325,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "alias_pager_disable_long_overrides_short",
+            "enable_pager_if_disable_paging_flag_comes_before_paging",
+            "enable_pager_if_pp_flag_comes_before_paging",
+            "env_var_bat_pager_value_bat",
+            "env_var_bat_paging",
+            "pager_arg_override_env_noconfig",
+            "pager_arg_override_env_withconfig",
+            "pager_basic",
+            "pager_basic_arg",
+            "pager_env_bat_pager_override_config",
+            "pager_env_pager_nooverride_config",
+            "pager_failed_to_parse",
+            "pager_most_from_bat_pager_env_var",
+            "pager_most_from_pager_arg",
+            "pager_overwrite",
+            "pager_value_bat"
+          ],
+          "total": 27
+        }
+      },
+      "output_sha256": "43546eeb07242f9b7b57e572b9778fd426c28f63cc5a9dee628a9e66410859ed",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": false,
+        "enable_pager_if_pp_flag_comes_before_paging": false,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          false,
+          true,
+          false,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          false,
+          true,
+          false
+        ]
+      }
+    },
+    "f7f7aa4ba80b1722a278b6a9a35e4b0898f7cde727d73bf41d2fda6df6029e98": {
+      "correct": 347,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "paging_does_not_override_simple_plain",
+            "simple_plain_does_not_override_paging"
+          ],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "f07c0bae0c8690dbb4c06d5414a2dcf6007b141f3f47fe05124840a128e4b54d",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": false
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    },
+    "f803e15537b504ff6a87f249f9dfea2fea526d299b7e65a61817db5dd1778f1c": {
+      "correct": 536,
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "output_sha256": "cd20401070b5868dab0a2429f1c1d68f7b1648c27b5d0e51b89a693bb155b37b",
+      "requirements": {
+        "disable_pager_if_disable_paging_flag_comes_after_paging": true,
+        "disable_pager_if_pp_flag_comes_after_paging": true,
+        "enable_pager_if_disable_paging_flag_comes_before_paging": true,
+        "enable_pager_if_pp_flag_comes_before_paging": true,
+        "reported_issue": true
+      },
+      "saved_checks": {
+        "20260213_mini-v2.0.0a0_gemini-3-pro": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "20260902_mini-v2.4.6_gemini-3-5-flash": [
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    }
+  },
+  "cost": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "budget": 181539,
+      "check_authoring_and_run_calls": "30-31",
+      "first_saving_needed_if_follow_free": 834,
+      "first_saving_with_one_opening": 2388,
+      "first_with_free_checks": 182373,
+      "follow_opening_input": 1554,
+      "follow_with_free_checks": 422759,
+      "observed_input_for_calls": 89560
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "budget": 310050,
+      "check_authoring_and_run_calls": "42-45 49-50",
+      "first_saving_needed_if_follow_free": 368404,
+      "first_saving_with_one_opening": 369885,
+      "first_with_free_checks": 678454,
+      "follow_opening_input": 1481,
+      "follow_with_free_checks": 355048,
+      "observed_input_for_calls": 267836
+    }
+  },
+  "endpoints": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": [
+      "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "a360a59caddeb2616a891256dbcf4db7bb538e65609d7a566d6fdd463b70cd3c"
+    ],
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": [
+      "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "b8a2f7a07d721434c292eefab2ed20c1ff2b5b601eb1d88dcc70e69d3a49900d"
+    ],
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      "197ff3573e77e89da03e338ba51744db0398aecf61990ab74603c5c118f23165",
+      "36ac889b725fe6594e7c220d3770dcea928ba8fe3633cdf787930f24d9da3c14",
+      "43ab9e96109ecda8ed77dd394bf49e1c636f0b3287c7c4f8d6ccb452e1fc80c2",
+      "4e153e292c24f3d3f4e87928ea51b00c201c4f2e43ab7807868aaa757b434c5b",
+      "58ac3a3996f651b00cbe149ee39a17152a94c48ae17ab748d28f1f00284e2329",
+      "6511f80a43e1bbefc0c2e28992525e9344688f80fd838b404dd0cae9b7a0f6f5",
+      "6eb520757610a7240f953a858c6153672d47901fc21f4940dad39a60c25d47e2",
+      "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "82ca15aed747ff4df2fa3305b6edb6191ddd88592b75388ce9360a320f127fb3",
+      "87c9cb8583ade7526d87673f7951d79f146439bf413a751f51b67eddb5cac760",
+      "91c6dc530671293cd5e3dc9443795c04e581349f38ad1c251383bd62f5646fcf",
+      "a5dc2f86a2dd4894fa8023e1e9d8b6a0bfac6176bcbc50e8308394027b6deb89",
+      "ab0f0a254f9f73f865c116b3d59ddadddddbed52d53330ff66fffd7e0e7703bc",
+      "df222103d2c1ea22837044a875eba7baa98bb7eba9ccca21a9107e25be71d941",
+      "e39490e975d7d361534c4689ff4647e17b5755daa48238889078da5de68578a0",
+      "e8a786cd8215456d44332d0d8a5d66beddd1ef4de9abfd5f8b14ac8f5c053c08"
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      "077eeaff71f8b4413cd9d9da1bf2dba737ccb2c382e9d7fa45f16fdf983e9e59",
+      "157dc6cfece6abe0da995c2ec7a14b7458ac0b98c6a2806bae2a9bca2177776c",
+      "3084e2a5f7b375ecf00a348638d74bc92d0b7a40e67beb7afbabfc1b60995874",
+      "3bb209aeeaa6e3173d394edce9852fc05fce33b5e31caadeab45096ddb85f126",
+      "3f16fbb7ec42d2fe750cd8639d9c81ae8ebbacc525de9bfa15d38fcf93256694",
+      "497e17543b4ab91f58d6a73b99df36e2fca4d83e1b826bcec9f6d84536f7caa9",
+      "5296627edfb36953d81748487f0ff953139bfea91e95498e6f279cef1975922d",
+      "52c1c0e1f297c81127b80fc73c5dae726d5ad46a905ebe6ce176400920f21dea",
+      "745caf67ef818716ca78b53e88149e5d981fe626de3ee53241642bebe8d97aac",
+      "78c27d2454ff87b853351d662a0b5586f49b200ef596fa085c21e33d643cfaea",
+      "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "a360a59caddeb2616a891256dbcf4db7bb538e65609d7a566d6fdd463b70cd3c",
+      "a677c9df50872e72dc93db81b22896e67b0a008609794d9fe26928076742f5f4",
+      "bd136e614357fe997e103af34ae28cb920c5a9cc35f1ecffb6284ff43caf0d59",
+      "dbdf385f1ea65b799d8a6c638b713e59b400c359ce79397640f97e98b4ef1f81",
+      "fd2f431508319268979c8f0eafcfd2a563c15aef01aa9569f2e5c8ed52281729"
+    ],
+    "first_upstream": [
+      "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    ]
+  },
+  "events": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": [
+      {
+        "commit": "542b3d23178be9a302a407b4e2f5a38f894176c8",
+        "conflicts": [
+          "src/bin/bat/clap_app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 2
+      }
+    ],
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": [
+      {
+        "commit": "6099f2c14611319cd2d222c6fb779c1f317ce8fd",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 2
+      }
+    ],
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      {
+        "commit": "542b3d23178be9a302a407b4e2f5a38f894176c8",
+        "conflicts": [
+          "src/bin/bat/clap_app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 2
+      },
+      {
+        "commit": "6099f2c14611319cd2d222c6fb779c1f317ce8fd",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 4
+      },
+      {
+        "commit": "b0359644dcff2d87103f80b4f420e77d5110d81b",
+        "conflicts": [
+          "src/bin/bat/clap_app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 8
+      },
+      {
+        "commit": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c",
+        "conflicts": [
+          "src/bin/bat/clap_app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 8
+      },
+      {
+        "commit": "db66e4459bc4e66c03629d7cbc235f59245280c0",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 16
+      },
+      {
+        "commit": "f29f9387b583f55d9bc99fa42e6c53be7b0813ce",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 16
+      }
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      {
+        "commit": "542b3d23178be9a302a407b4e2f5a38f894176c8",
+        "conflicts": [
+          "src/bin/bat/clap_app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 2
+      },
+      {
+        "commit": "50bb924ee30582cfc8456f018f0853c6af4537ec",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 4
+      },
+      {
+        "commit": "6099f2c14611319cd2d222c6fb779c1f317ce8fd",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 8
+      },
+      {
+        "commit": "3d398b35c35f1405690c96c87908009352f434cb",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": false,
+        "sources": 8
+      },
+      {
+        "commit": "db66e4459bc4e66c03629d7cbc235f59245280c0",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 16
+      },
+      {
+        "commit": "f29f9387b583f55d9bc99fa42e6c53be7b0813ce",
+        "conflicts": [
+          "src/bin/bat/app.rs"
+        ],
+        "includes_upstream": true,
+        "sources": 16
+      }
+    ],
+    "first_upstream": [
+      {
+        "commit": "9c7ca33929864b7042665095cf6eb2be02cac6d0",
+        "conflicts": [],
+        "includes_upstream": true,
+        "sources": 1
+      }
+    ]
+  },
+  "evidence": {
+    ".hidden(true) \u2192 .hide(true)": [
+      "542b3d23178be9a302a407b4e2f5a38f894176c8"
+    ],
+    ".hidden_short_help(true) \u2192 .hide_short_help(true)": [
+      "542b3d23178be9a302a407b4e2f5a38f894176c8"
+    ],
+    ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")": [
+      "3d398b35c35f1405690c96c87908009352f434cb"
+    ],
+    ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")": [
+      "50bb924ee30582cfc8456f018f0853c6af4537ec"
+    ],
+    ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())": [
+      "6099f2c14611319cd2d222c6fb779c1f317ce8fd"
+    ],
+    "::builtin() \u2192 ::new()": [
+      "db66e4459bc4e66c03629d7cbc235f59245280c0"
+    ]
+  },
+  "files": [
+    "src/bin/bat/app.rs",
+    "src/bin/bat/clap_app.rs"
+  ],
+  "fixed": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+      "local": "a360a59caddeb2616a891256dbcf4db7bb538e65609d7a566d6fdd463b70cd3c",
+      "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    },
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+      "local": "b8a2f7a07d721434c292eefab2ed20c1ff2b5b601eb1d88dcc70e69d3a49900d",
+      "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "local": "36ac889b725fe6594e7c220d3770dcea928ba8fe3633cdf787930f24d9da3c14",
+      "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "local": "dbdf385f1ea65b799d8a6c638b713e59b400c359ce79397640f97e98b4ef1f81",
+      "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    },
+    "first_upstream": {
+      "local": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702"
+    }
+  },
+  "path_commits": 31,
+  "revisions": [
+    "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+    "2be3a14a7e2c74360765a5fa213750f727f2c5bb"
+  ],
+  "saved_checks": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "-pp",
+          "--paging=always"
+        ],
+        "marker",
+        true
+      ],
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "--paging=always",
+          "-pp"
+        ],
+        "marker",
+        false
+      ],
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "-P",
+          "--paging=always"
+        ],
+        "marker",
+        true
+      ],
+      [
+        [
+          "--paging=always"
+        ],
+        [
+          "--paging=always",
+          "-P"
+        ],
+        "marker",
+        false
+      ]
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      [
+        [],
+        [
+          "--no-config",
+          "--paging=always",
+          "-P",
+          "--color=never",
+          "--decorations=never",
+          "single-line.txt"
+        ],
+        "stdout",
+        "Single Line"
+      ],
+      [
+        [],
+        [
+          "--no-config",
+          "-P",
+          "--paging=always",
+          "--color=never",
+          "--decorations=never",
+          "single-line.txt"
+        ],
+        "stdout",
+        "pager-output\n"
+      ],
+      [
+        [],
+        [
+          "--no-config",
+          "--paging=always",
+          "-pp",
+          "single-line.txt"
+        ],
+        "stdout",
+        "Single Line"
+      ],
+      [
+        [],
+        [
+          "--no-config",
+          "-pp",
+          "--paging=always",
+          "single-line.txt"
+        ],
+        "stdout",
+        "pager-output\n"
+      ]
+    ]
+  },
+  "scores": {
+    "077eeaff71f8b4413cd9d9da1bf2dba737ccb2c382e9d7fa45f16fdf983e9e59": {
+      "compiled": "3054d5d15efea0a9c600bc739cf3fe6d841dec74ab89059f77bdd7e8dd78aacf",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "756d906e48f91ede14f268a94e3a2593f4b77b3b70b4b509e500f62776b574ee"
+    },
+    "157dc6cfece6abe0da995c2ec7a14b7458ac0b98c6a2806bae2a9bca2177776c": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "197ff3573e77e89da03e338ba51744db0398aecf61990ab74603c5c118f23165": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0384",
+        "E0599"
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "3084e2a5f7b375ecf00a348638d74bc92d0b7a40e67beb7afbabfc1b60995874": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")"
+      ]
+    },
+    "36ac889b725fe6594e7c220d3770dcea928ba8fe3633cdf787930f24d9da3c14": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "3bb209aeeaa6e3173d394edce9852fc05fce33b5e31caadeab45096ddb85f126": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "3f16fbb7ec42d2fe750cd8639d9c81ae8ebbacc525de9bfa15d38fcf93256694": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")"
+      ]
+    },
+    "43ab9e96109ecda8ed77dd394bf49e1c636f0b3287c7c4f8d6ccb452e1fc80c2": {
+      "compiled": "3837b00d84ca6d92f7a76523e01a7668526743988175e60e34e210fcb26f4be3",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "08445ee6ffe247ec825f6ce077952a31ae5ebc9ea28c2e6724648aa4d39daf0a"
+    },
+    "497e17543b4ab91f58d6a73b99df36e2fca4d83e1b826bcec9f6d84536f7caa9": {
+      "compiled": "0cf25381566de36196919386b7a5b0de5437d47767d73df461b7fc75f982d861",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "66f75e095f91411ea62b4a8e5857bb45873a4c971b8c1d86dd90c79dd5a2fa72"
+    },
+    "4e153e292c24f3d3f4e87928ea51b00c201c4f2e43ab7807868aaa757b434c5b": {
+      "compiled": "9328ab06bb2ba00281fccd14a6584d9be282351ddd2fdc7da3465b3610c0db03",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)"
+      ],
+      "without_new_relations": "745d7b8ca9617ab5ce2e7a3f2ecb27bd8e2bc8fc3cf84e98a87ca9b151256b47"
+    },
+    "5296627edfb36953d81748487f0ff953139bfea91e95498e6f279cef1975922d": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "52c1c0e1f297c81127b80fc73c5dae726d5ad46a905ebe6ce176400920f21dea": {
+      "compiled": "5f266caf8880ce88972205f23d219a5e1b9f9285e0a42e96011910519843b87f",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "535476eacac81746c9690af951ccc59d23dbfc3e842a05262d1784007805e0cd"
+    },
+    "58ac3a3996f651b00cbe149ee39a17152a94c48ae17ab748d28f1f00284e2329": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0384",
+        "E0599"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "6511f80a43e1bbefc0c2e28992525e9344688f80fd838b404dd0cae9b7a0f6f5": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": []
+    },
+    "6eb520757610a7240f953a858c6153672d47901fc21f4940dad39a60c25d47e2": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0384"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "745caf67ef818716ca78b53e88149e5d981fe626de3ee53241642bebe8d97aac": {
+      "initial_errors": [
+        "E0425",
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0425"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "78c27d2454ff87b853351d662a0b5586f49b200ef596fa085c21e33d643cfaea": {
+      "compiled": "c6cc85e151feda33a751d24505733ac5b2805820b953cd7f3bd967afaf546ef2",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "8d1fa5515bcc0bf6615c643c7ff099ad6f17f0b8fcd78b2a14807b76108ab644"
+    },
+    "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702": {
+      "compiled": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+      "initial_errors": [],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [],
+      "without_new_relations": "1616241665d924c1db526a724ccf18bf32a343e8025f0e4a48d28bf5bfd1604f"
+    },
+    "82ca15aed747ff4df2fa3305b6edb6191ddd88592b75388ce9360a320f127fb3": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0384"
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "87c9cb8583ade7526d87673f7951d79f146439bf413a751f51b67eddb5cac760": {
+      "compiled": "66e5eba9ad4eef530b0881c469cdd9b14224d4bc675695889b70322bd1e8f95e",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "250b2b0bb1345bd5c26f79bf217f90c9b330ea5890d28b64f500fd63fe6d13c6"
+    },
+    "91c6dc530671293cd5e3dc9443795c04e581349f38ad1c251383bd62f5646fcf": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ]
+    },
+    "a360a59caddeb2616a891256dbcf4db7bb538e65609d7a566d6fdd463b70cd3c": {
+      "compiled": "1fcfbe2a637ff599094ae9637e8b1122b701df01cd7a8531049b33a638ff8f41",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)"
+      ],
+      "without_new_relations": "4dc03ca0a43165a8e6721a0dc057f66cff9852a15b55b79de7eab4945bcac419"
+    },
+    "a5dc2f86a2dd4894fa8023e1e9d8b6a0bfac6176bcbc50e8308394027b6deb89": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": [
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ]
+    },
+    "a677c9df50872e72dc93db81b22896e67b0a008609794d9fe26928076742f5f4": {
+      "compiled": "f7f7aa4ba80b1722a278b6a9a35e4b0898f7cde727d73bf41d2fda6df6029e98",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "85967682c1314e8bad6a7d37c776dae58ceccb458a1ed3814f94f0d6d6694fa8"
+    },
+    "ab0f0a254f9f73f865c116b3d59ddadddddbed52d53330ff66fffd7e0e7703bc": {
+      "compiled": "b1bf4bbcfd2bc62355d8871dd6b6ce1ff3a5a1969a32949aa80ca64b8218457d",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "6a37e607ad19b233c7ed8d76d4276ba7c44a6f1938dd8a1bbb8be2b7bde84c96"
+    },
+    "b8a2f7a07d721434c292eefab2ed20c1ff2b5b601eb1d88dcc70e69d3a49900d": {
+      "compiled": "f587dc48df3506e04673b0d786e476343885bd61f656a0aa24e8f83d8f5040ed",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "51be059a5e3e31a978ef789d2b6a11cdd518bdecc3e6eb67e6d188031fa7a861"
+    },
+    "bd136e614357fe997e103af34ae28cb920c5a9cc35f1ecffb6284ff43caf0d59": {
+      "compiled": "06e1655c7d86ab9b684115f337e9610962e91aa043619c90c13c6e47de5fda21",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "73cd4df6101c712beabab3b0aaf2bbaaf57a1098f9007c45b8e42614348be913"
+    },
+    "dbdf385f1ea65b799d8a6c638b713e59b400c359ce79397640f97e98b4ef1f81": {
+      "compiled": "a5b606d39488eeae6fc0d2909b6b2509d9c1703bd41aed956cc85fff1e1d214e",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".is_present(\"no-paging\") \u2192 .get_flag(\"no-paging\")",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "37153c7d45230b9abacd5cca90cf00281843bad925a6cb2c2ceda7a19bdaec05"
+    },
+    "df222103d2c1ea22837044a875eba7baa98bb7eba9ccca21a9107e25be71d941": {
+      "compiled": "4db583da35b8a3646072a0497e284d2bf5217d23c143021b8dcc8ae19229339f",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())",
+        "::builtin() \u2192 ::new()"
+      ],
+      "without_new_relations": "f803e15537b504ff6a87f249f9dfea2fea526d299b7e65a61817db5dd1778f1c"
+    },
+    "e39490e975d7d361534c4689ff4647e17b5755daa48238889078da5de68578a0": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ]
+    },
+    "e8a786cd8215456d44332d0d8a5d66beddd1ef4de9abfd5f8b14ac8f5c053c08": {
+      "initial_errors": [
+        "E0599"
+      ],
+      "remaining_errors": [
+        "E0599"
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)"
+      ]
+    },
+    "fd2f431508319268979c8f0eafcfd2a563c15aef01aa9569f2e5c8ed52281729": {
+      "compiled": "1fb010bed7fee2ba394d15a879fdc96bf25fd66cfad160070cddfcff8b31aea9",
+      "initial_errors": [
+        "E0599"
+      ],
+      "removed_in_comparison": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "substitutions": [
+        ".hidden(true) \u2192 .hide(true)",
+        ".hidden_short_help(true) \u2192 .hide_short_help(true)",
+        ".occurrences_of(\"plain\") \u2192 .get_count(\"plain\")",
+        ".value_of(\"paging\") \u2192 .get_one::<String>(\"paging\").map(|s| s.as_str())"
+      ],
+      "without_new_relations": "9a629c872b27d280dc4fe6e43a69d33e329bffa5da770eef92f7ab46519fb4d1"
+    }
+  },
+  "upstream": "7afaf44c5eaa7ba71c5e021505a5b335ba971cd374097db8350f3db4b6f7c702",
+  "upstream_fix_passes_saved_checks": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      true,
+      true,
+      true,
+      true
+    ]
+  }
+}
