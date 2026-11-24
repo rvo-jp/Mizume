@@ -14,6 +14,7 @@ import tempfile
 
 import claude
 import file_cli
+import frame_filter
 import hex_decode
 import histogram
 import rle_decode
@@ -29,8 +30,9 @@ POLICY = {
             "inline std::int32_t %s() { return %d; }\n}\n"),
 }
 TSV_PROBE = file_cli.Case("max-regression", b"D\t100\n", "existing")
-FILE_CONTRACTS = {contract.TASK: contract for contract in (hex_decode, rle_decode, histogram)}
-PROBED_TASKS = (rle_decode.TASK, histogram.TASK)
+FILE_CONTRACTS = {contract.TASK: contract for contract in (hex_decode, rle_decode, histogram, frame_filter)}
+PROVIDED_TASKS = (rle_decode.TASK, histogram.TASK)
+PROBED_TASKS = (*PROVIDED_TASKS, frame_filter.TASK)
 
 
 def write_policy(arm, source, binary, function, maximum):
@@ -469,7 +471,7 @@ def main():
     parser.add_argument("--token-budget", type=int, default=350_000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    if args.provided_intent and args.task not in PROBED_TASKS:
+    if args.provided_intent and args.task not in PROVIDED_TASKS:
         parser.error("--provided-intent supports the RLE and histogram protocols")
     args.binary = args.binary.resolve()
     if not args.binary.is_file():

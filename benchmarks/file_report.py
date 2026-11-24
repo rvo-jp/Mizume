@@ -6,12 +6,13 @@ import json
 from pathlib import Path
 
 import file_cli
+import frame_filter
 import hex_change
 import hex_decode
 import histogram
 import tsv
 from compare import MATCH_EXIT
-from tsv_compare import FILE_CONTRACTS, PROBED_TASKS, artifact_sha256, assess, summarize
+from tsv_compare import FILE_CONTRACTS, PROBED_TASKS, PROVIDED_TASKS, artifact_sha256, assess, summarize
 
 
 def stage_record(row, arm, task, phase, required_cases, budget, report_format=1):
@@ -130,7 +131,8 @@ def publication(report):
     task = report["task"]
     if (report["report_format"] not in (1, 2, 3) or task not in (*tsv.TASKS, *FILE_CONTRACTS)
             or (report["report_format"] >= 2 and task not in PROBED_TASKS)
-            or (task == histogram.TASK and report["report_format"] < 2)):
+            or (task in (histogram.TASK, frame_filter.TASK) and report["report_format"] < 2)
+            or (report["report_format"] == 3 and task not in PROVIDED_TASKS)):
         raise ValueError("unsupported file CLI report")
     cases = [case.name for case in (FILE_CONTRACTS[task].cases() if task in FILE_CONTRACTS else tsv.cases())]
     trials = report["trials"]
