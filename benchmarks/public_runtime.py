@@ -14,7 +14,7 @@ from compare import provenance
 from migration_replay import restore, source_directory
 from migration_report import is_digest, summarize
 from native_process import measured
-from public_migration import ADJUSTABLE, LEGACY, function, wrap
+from public_migration import ADJUSTABLE, LEGACY, cpp_library_units, function, wrap
 
 CALLERS = 200
 ROUNDS = 131_072
@@ -107,7 +107,7 @@ def text_client(root, arm, callers):
         closing = "} return v!=want;}"
         mixed = "v*(2*v+1)"
         exe = directory / "runtime-client"
-        units = sorted(p for p in root.rglob("*") if p.suffix in (".cc", ".cpp", ".cxx"))
+        units = cpp_library_units(root)
         command = ["clang++", "-std=c++20", "-O2", "-flto", "-fwrapv", "-I", root,
                    "-include", "rates.hpp", "-include", "routes.hpp", *units, source, "-o", exe]
     lines = [opening]

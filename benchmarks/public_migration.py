@@ -25,6 +25,11 @@ def replace(edits, identifier, node):
     edits.requests.append({"op": "replace", "id": identifier, "node": node})
 
 
+def cpp_library_units(root):
+    return sorted(p for p in root.rglob("*") if p.suffix in (".cc", ".cpp", ".cxx")
+                  and p.relative_to(root).parts[0] != "tests")
+
+
 def compilation_database(root):
     units = sorted(str(path.relative_to(root)) for path in root.rglob("*")
                    if path.suffix in {".cpp", ".cc", ".cxx"})
@@ -249,7 +254,7 @@ def text_client(arm, root, selected, variant):
             main += f"std::int32_t {var}=std::strtol(argv[{i}],nullptr,10);\n"
         client.write_text(main + "bool ok; int status=16;\n" + "\n".join(lines) + "\nreturn status;}\n")
         output = client_dir / "public-client"
-        units = sorted(p for p in root.rglob("*") if p.suffix in (".cpp", ".cc", ".cxx"))
+        units = cpp_library_units(root)
         command = ["clang++", "-std=c++20", "-fwrapv", "-O2", "-I", root, "-include", "rates.hpp", "-include", "routes.hpp",
                    *units, client_dir / "old-consumer.cpp", client, "-o", output]
     code, _, error, _ = run(command, client_dir, 60)

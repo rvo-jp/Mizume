@@ -14,11 +14,26 @@ from public_migration import function, wrap
 
 def examples(callers, unrelated):
     high, low = 2**31 - 1, -(2**31)
-    return [("rates", "fee", [0], 3), ("rates", "fee", [high], wrap(high + 3)),
+    cases = [("rates", "fee", [0], 3), ("rates", "fee", [high], wrap(high + 3)),
             ("rates", "fee_with_delta", [low, -1], high),
             ("routes", "route_0000", [high], wrap(high + 3)),
-            ("routes", f"route_{callers - 1:04d}", [high], wrap(high + callers - 1 + 3)),
-            ("routes", f"reserve_{unrelated - 1:04d}", [low], wrap(low - unrelated + 1))]
+            ("routes", f"route_{callers - 1:04d}", [high], wrap(high + callers - 1 + 3))]
+    if unrelated:
+        cases.append(("routes", f"reserve_{unrelated - 1:04d}", [low], wrap(low - unrelated + 1)))
+    return cases
+
+
+def install_graph_examples(source, binary, cases):
+    graph, names = inspect_solution(binary, source)
+    edits = GraphEdits(graph["revision"], graph["next_id"])
+    identities = []
+    for module, name, inputs, wanted in cases:
+        target = function(names, module, name)
+        requirement = edits.node("requirement", statement=f"Check {module}::{name}", targets=[target],
+                                 inputs=inputs, expected_result=wanted)
+        identities.append((requirement, target))
+    edits.commit(binary, source)
+    return identities
 
 
 def replay(row, stage, key, config, directory, binary):
@@ -27,16 +42,10 @@ def replay(row, stage, key, config, directory, binary):
         restore(directory, key, root)
         source = root / ARTIFACTS["coctra"]
         original_size = source.stat().st_size
-        graph, names = inspect_solution(binary, source)
-        edits = GraphEdits(graph["revision"], graph["next_id"])
-        cases = []
-        for module, name, inputs, wanted in examples(config["callers"], config["unrelated"]):
-            target = function(names, module, name)
-            requirement = edits.node("requirement", statement=f"Check {module}::{name}", targets=[target],
-                                     inputs=inputs, expected_result=wanted)
-            observed = wrap(inputs[0] - 3) if stage == "fault" and name == "fee" else wanted
-            cases.append((requirement, target, wanted, observed))
-        edits.commit(binary, source)
+        selected = examples(config["callers"], config["unrelated"])
+        identities = install_graph_examples(source, binary, selected)
+        cases = [(requirement, target, wanted, wrap(inputs[0] - 3) if stage == "fault" and name == "fee" else wanted)
+                 for (requirement, target), (_, name, inputs, wanted) in zip(identities, selected, strict=True)]
         snapshot = source.read_bytes()
         result, = submit(binary, source, [{"op": "verify"}])
         for item, (requirement, target, wanted, observed) in zip(result["function_checks"], cases, strict=True):
