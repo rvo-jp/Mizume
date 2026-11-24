@@ -335,7 +335,7 @@ def codex_metrics(result, token_budget):
     }
 
 
-def launch(args, arm, workspace, prompt):
+def launch(args, arm, workspace, prompt, *, file_cli=False):
     command = [
         args.codex, "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -348,12 +348,15 @@ def launch(args, arm, workspace, prompt):
             "-c", "mcp_servers.coctra.required=true",
             "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
         ]
+    delivery = DELIVERY[arm]
+    if file_cli:
+        delivery += " Supply the native executable entry. The evaluator compiles the submitted artifact."
+    else:
+        if arm == "rust":
+            delivery += " Expose the requested functions as public functions."
+        delivery += "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O."
     return codex_metrics(
-        run(command + [prompt + "\n\n" + DELIVERY[arm]
-                       + (" Expose the requested functions as public functions." if arm == "rust" else "")
-                       + "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O. "
-                         "Work inside this trial workspace."],
-            workspace, args.seconds),
+        run(command + [prompt + "\n\n" + delivery + " Work inside this trial workspace."], workspace, args.seconds),
         args.token_budget,
     )
 
