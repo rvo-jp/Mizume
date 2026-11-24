@@ -47,3 +47,7 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 編集または確定に失敗した一括操作は、作業版全体が破棄される。個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
+
+## 計測時の確定後の読み取り
+
+比較ランナーは、同一セッションで最後に成功した `apply` と同じリビジョンに対する `nodes` の直接選択を集計する。応答内の一意の ID を挿入・置換・変更なしに分類し、ノード種別の件数と、確定時に検証した要求の再取得件数を記録する。挿入後に置換した ID は挿入に数える。検証を要求しなかった場合は再取得件数が `null` になる。部分木の展開や参照元の列挙は直接選択の件数に含まれない。試行に該当イベントがなければ分類は掲載しない。

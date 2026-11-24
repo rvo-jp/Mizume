@@ -2,6 +2,7 @@
 """Matched Codex trials of the same native-program requirements in Coctra, Rust and C++."""
 
 import argparse
+from collections import Counter
 from difflib import SequenceMatcher
 import hashlib
 import json
@@ -248,7 +249,7 @@ def build_and_grade(arm, source, directory, binary, cases):
     }
 
 
-def record_coctra_result(step, arguments, payload, seen):
+def record_coctra_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
     if tool == "apply" and step["status"] == "completed" and type(payload.get("revision")) is int:
@@ -256,6 +257,13 @@ def record_coctra_result(step, arguments, payload, seen):
         verified = payload.get("verified_requirements")
         if isinstance(verified, list):
             step["verified_requirement_count"] = len(verified)
+        last_commit.clear()
+        if (isinstance(arguments, dict) and isinstance(arguments.get("edits"), list)
+                and isinstance(payload.get("inserted"), list)):
+            last_commit.update(revision=payload["revision"],
+                               inserted={item["id"] for item in payload["inserted"]},
+                               replaced={edit["id"] for edit in arguments["edits"] if edit.get("op") == "replace"},
+                               verified=set(verified) if isinstance(verified, list) else None)
         return
     if step["status"] != "completed" or tool not in {"describe", "nodes", "overview"} or not isinstance(arguments, dict):
         return
@@ -277,6 +285,17 @@ def record_coctra_result(step, arguments, payload, seen):
             return
     elif type(revision) is not int:
         return
+    if tool == "nodes" and revision == last_commit.get("revision") and isinstance(payload.get("nodes"), list):
+        # Count unique nodes explicitly selected by ID; subtree and incoming expansion are separate reads.
+        direct = {item["id"]: item["node"]["kind"] for item in payload["nodes"]}
+        inserted = len(direct.keys() & last_commit["inserted"])
+        replaced = len((direct.keys() & last_commit["replaced"]) - last_commit["inserted"])
+        verified = last_commit["verified"]
+        step["post_commit_selection"] = {
+            "revision": revision, "unique_ids": len(direct), "kinds": dict(Counter(direct.values())),
+            "inserted": inserted, "replaced": replaced, "unchanged": len(direct) - inserted - replaced,
+            "verified_requirements": len(direct.keys() & verified) if verified is not None else None,
+        }
     key = (revision, tool, json.dumps(arguments, sort_keys=True))
     step["repeated_read"] = key in seen
     seen.add(key)
@@ -288,6 +307,7 @@ def codex_metrics(result, token_budget):
     coctra_calls = set()
     coctra_trace = []
     seen_reads = set()
+    last_commit = {}
     tool_result_bytes = 0
     usage = None
     failure = None
@@ -356,7 +376,7 @@ def codex_metrics(result, token_budget):
                         except (KeyError, json.JSONDecodeError):
                             continue
                         if isinstance(payload, dict):
-                            record_coctra_result(step, arguments, payload, seen_reads)
+                            record_coctra_result(step, arguments, payload, seen_reads, last_commit)
             if isinstance(item.get("error"), dict):
                 step["tool_error"] = str(item["error"].get("message", ""))[:1024]
             coctra_trace.append(step)

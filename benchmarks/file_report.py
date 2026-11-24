@@ -57,6 +57,9 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
                  and step["status"] == "completed" and not step["diagnostics"]]
         result["repeated_reads"] = (sum(step["repeated_read"] for step in reads)
                                     if all("repeated_read" in step for step in reads) else None)
+        selections = [step["post_commit_selection"] for step in trace if "post_commit_selection" in step]
+        if selections:
+            result["post_commit_selections"] = selections
         result["verified_commits"] = [step["verified_requirement_count"] for step in trace
                                       if "verified_requirement_count" in step]
         result["overview_node_counts"] = [step["overview_node_count"] for step in trace

@@ -26,6 +26,7 @@ def metrics(execution, token_budget):
                 replies[block["tool_use_id"]] = block
     trace = []
     seen_reads = set()
+    last_commit = {}
     for identifier, call in calls.items():
         name = call.get("name", "")
         if not name.startswith("mcp__coctra__"):
@@ -44,7 +45,7 @@ def metrics(execution, token_budget):
             except json.JSONDecodeError:
                 continue
             if isinstance(payload, dict):
-                record_coctra_result(step, call.get("input"), payload, seen_reads)
+                record_coctra_result(step, call.get("input"), payload, seen_reads, last_commit)
         trace.append(step)
     usage = final.get("usage", {})
     direct, output = usage.get("input_tokens"), usage.get("output_tokens")
