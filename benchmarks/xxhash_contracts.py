@@ -36,35 +36,45 @@ def word_edit(nodes):
     return [{"op":"replace","id":root,"node":replacement}, *({"op":"remove","id":i} for i in removed)]
 
 
-def replay(binary, checkout, word_read=False):
-    if output("git", "rev-parse", "HEAD", cwd=checkout) != UPSTREAM or output("git", "status", "--porcelain", cwd=checkout):
-        raise ValueError("expected the pinned clean xxHash checkout")
+def reference_data():
     _, *rows = map(json.loads, ORACLE.read_bytes().splitlines())
     oracle = {(r["length"], r["offset"], r["seed"]): wrap(r["upstream"]) for r in rows}
     with DIRECT.open() as stream:
         registered = json.loads(stream.readline())["builds"]["migrated"]["graph_sha256"]
+    return oracle, registered
+
+
+def example_edits(graph, oracle):
+    state = json.loads(graph.read_bytes())
+    nodes = state["nodes"]
+    exported, = [n["function"] for n in nodes.values() if n.get("symbol") == "XXH32"]
+    round_fn, = [n for n in nodes.values() if n.get("kind") == "function" and n["name"] == "round"]
+    product = nodes[str(round_fn["result"])]
+    rotation = nodes[str(product["left"])]
+    count = rotation["right"]
+    if product.get("op") != "multiply" or rotation.get("op") != "rotate_left" or nodes[str(count)] != {"kind":"i32","value":13}:
+        raise ValueError("could not identify the block round in the registered graph")
+    edits = []
+    for length, offset, seed in PROBES:
+        fixture = [(131*i + i//251) % 256 for i in range(offset, offset+length)]
+        edits.append({"op":"insert", "node":{"kind":"requirement","retained":True,
+                      "statement":f"Match the upstream hash for {length} bytes at offset {offset} with seed {seed}",
+                      "targets":[exported], "inputs":[fixture,wrap(seed)],
+                      "expected_result":oracle[length,offset,seed]}})
+    return exported, count, edits
+
+
+def replay(binary, checkout, word_read=False):
+    if output("git", "rev-parse", "HEAD", cwd=checkout) != UPSTREAM or output("git", "status", "--porcelain", cwd=checkout):
+        raise ValueError("expected the pinned clean xxHash checkout")
+    oracle, registered = reference_data()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         core(root, binary, "migrated", direct=True)
         graph = root / "mix.spg.json"
         if sha(graph) != registered:
             raise ValueError("the public direct implementation changed")
-        state = json.loads(graph.read_bytes())
-        nodes = state["nodes"]
-        exported, = [n["function"] for n in nodes.values() if n.get("symbol") == "XXH32"]
-        round_fn, = [n for n in nodes.values() if n.get("kind") == "function" and n["name"] == "round"]
-        product = nodes[str(round_fn["result"])]
-        rotation = nodes[str(product["left"])]
-        count = rotation["right"]
-        if product.get("op") != "multiply" or rotation.get("op") != "rotate_left" or nodes[str(count)] != {"kind":"i32","value":13}:
-            raise ValueError("could not identify the block round in the registered graph")
-        edits = []
-        for length, offset, seed in PROBES:
-            fixture = [(131*i + i//251) % 256 for i in range(offset, offset+length)]
-            edits.append({"op":"insert", "node":{"kind":"requirement","retained":True,
-                          "statement":f"Match the upstream hash for {length} bytes at offset {offset} with seed {seed}",
-                          "targets":[exported], "inputs":[fixture,wrap(seed)],
-                          "expected_result":oracle[length,offset,seed]}})
+        exported, count, edits = example_edits(graph, oracle)
 
         def apply(edits, verify):
             revision = json.loads(graph.read_bytes())["revision"]
