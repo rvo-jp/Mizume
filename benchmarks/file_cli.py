@@ -134,6 +134,13 @@ def requirement_failures(graph, verification, required):
     tied_to_entry = [node for node in nodes if graph["entry"] in node["targets"]]
     missing = []
     for index, expected in enumerate(required):
+        expected = dict(expected)
+        if "files" in expected:
+            # The kernel serializes valid UTF-8 as text, even when the oracle supplied bytes.
+            expected["files"] = {
+                group: {name: spg_contents(content) for name, content in entries.items()}
+                for group, entries in expected["files"].items() if entries
+            }
         if not any(all(node.get(field) == value for field, value in expected.items()) for node in tied_to_entry):
             missing.append(index)
     failures = {}
@@ -155,6 +162,16 @@ def fixture_bytes(content):
     if len(data) > MAX_BYTES:
         raise ValueError("file contents exceed the buffer limit")
     return data
+
+
+def spg_contents(content):
+    if content is None or isinstance(content, str):
+        return content
+    data = fixture_bytes(content)
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return content
 
 
 def fixture_name(value):
