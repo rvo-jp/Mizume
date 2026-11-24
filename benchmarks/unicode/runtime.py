@@ -14,7 +14,7 @@ from releases import RELEASES, library
 from specification import Specification
 
 
-def run(binary, assets, repo, temp):
+def run(binary, assets, repo, temp, layout):
     version, ucd, commit, _ = RELEASES[-1]
     upstream = library(repo, temp, version, commit)
     old_include = temp / "utf8proc.h"
@@ -22,7 +22,7 @@ def run(binary, assets, repo, temp):
         ["git", "-C", repo, "show", f"{RELEASES[0][2]}:utf8proc.h"]))
     candidate = temp / "candidate"
     candidate.mkdir()
-    build_bridge(binary, candidate, Specification(assets, ucd, unassigned_other=True), temp)
+    build_bridge(binary, candidate, Specification(assets, ucd, unassigned_other=True), temp, layout)
     exe = temp / "workload"
     subprocess.run(["clang", "-O2", "-std=c17", "-I", temp, Path(__file__).with_name("workload.c"),
                     upstream / "libutf8proc.dylib", "-o", exe], check=True)
@@ -60,7 +60,8 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("ucd", type=Path)
     parser.add_argument("upstream", type=Path)
+    parser.add_argument("--layout", choices=("branches", "tables"), default="branches")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
-        print(json.dumps(run(args.binary.resolve(), args.ucd, args.upstream.resolve(), Path(temp)),
+        print(json.dumps(run(args.binary.resolve(), args.ucd, args.upstream.resolve(), Path(temp), args.layout),
                          indent=2))

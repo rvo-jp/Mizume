@@ -13,8 +13,8 @@ from specification import Specification, assignment_mask
 from state_diff import BoundaryStream, I32, Release, compare
 
 
-def build_bridge(binary, candidate, spec, oldest):
-    path, _, _ = build(binary, candidate, spec, compile_rules(spec))
+def build_bridge(binary, candidate, spec, oldest, layout="branches"):
+    path, _, _ = build(binary, candidate, spec, compile_rules(spec), layout)
     so = candidate / "libutf8proc.dylib"
     subprocess.run(["clang", "-std=c17", "-O2", "-dynamiclib", "-I", oldest,
                     f'-DUNICODE_RELEASE="{spec.version}"', Path(__file__).with_name("bridge.c"), path,
@@ -23,7 +23,7 @@ def build_bridge(binary, candidate, spec, oldest):
     return path, so
 
 
-def evaluate(binary, assets, repo, root, unassigned_other):
+def evaluate(binary, assets, repo, root, unassigned_other, layout):
     client = None
     for i, details in enumerate(RELEASES):
         version, ucd, _, digest = details
@@ -34,7 +34,7 @@ def evaluate(binary, assets, repo, root, unassigned_other):
         candidate = root / ("coctra-" + ucd)
         candidate.mkdir()
         spec = Specification(assets, ucd, unassigned_other=unassigned_other)
-        path, so = build_bridge(binary, candidate, spec, oldest)
+        path, so = build_bridge(binary, candidate, spec, oldest, layout)
         native = ctypes.CDLL(str(so))
         rules = NativeRules(native, spec.classes)
         native.utf8proc_version.restype = ctypes.c_char_p
@@ -83,8 +83,9 @@ if __name__ == "__main__":
     parser.add_argument("upstream", type=Path)
     parser.add_argument("--unassigned-other", action="store_true",
                         help="compare the explicit upstream-compatibility contract")
+    parser.add_argument("--layout", choices=("branches", "tables"), default="branches")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
         for record in evaluate(args.binary.resolve(), args.ucd, args.upstream.resolve(), Path(temp),
-                               args.unassigned_other):
+                               args.unassigned_other, args.layout):
             print(json.dumps(record), flush=True)

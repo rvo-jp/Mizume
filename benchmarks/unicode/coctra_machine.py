@@ -34,13 +34,45 @@ def lookup(edits, name, param, boundaries):
                       result=edits.read(result))
 
 
-def build(binary, root, spec, table):
+def class_pages(classes):
+    pages = {}
+    ids = []
+    for start in range(0, len(classes), 256):
+        page = classes[start:start + 256]
+        ids.append(pages.setdefault(page, len(pages)))
+    return ids, list(b"".join(pages))
+
+
+def classifier(edits, cp, classes):
+    ids, data = class_pages(classes)
+    high = edits.binary("logical_shift_right", edits.read(cp), edits.integer(8))
+    page = edits.node("let", name="page", ty="i32", value=high)
+    group = edits.node("i32_table", index=edits.read(page), values=ids, default=0)
+    start = edits.binary("multiply", group, edits.integer(256))
+    base = edits.binary("multiply", edits.read(page), edits.integer(256))
+    low = edits.binary("subtract", edits.read(cp), base)
+    offset = edits.binary("add", start, low)
+    result = edits.node("i32_table", index=offset, values=data, default=0)
+    return edits.node("function", name="grapheme_class", params=[cp], returns="i32",
+                      body=edits.node("block", statements=[page]), result=result)
+
+
+def encoded_actions(spec, table):
+    return [2 * dest + int(spec.rules[rule][2]) for row in table for dest, rule in row]
+
+
+def declarations(spec, table, layout):
     edits = GraphEdits()
     cp, = edits.parameters(["codepoint"])
-    classify = lookup(edits, "grapheme_class", cp, list(runs(spec.classes)))
+    classify = (classifier(edits, cp, spec.classes) if layout == "tables" else
+                lookup(edits, "grapheme_class", cp, list(runs(spec.classes))))
     slot, = edits.parameters(["transition"])
-    entries = [2 * dest + int(spec.rules[rule][2]) for row in table for dest, rule in row]
-    action = lookup(edits, "action", slot, list(runs(entries)))
+    entries = encoded_actions(spec, table)
+    if layout == "tables":
+        result = edits.node("i32_table", index=edits.read(slot), values=entries, default=0)
+        action = edits.function("action", [slot], result)
+    else:
+        action = lookup(edits, "action", slot, list(runs(entries)))
     state, point = edits.parameters(["state", "codepoint"])
     cls = edits.node("call", function=classify, args=[edits.read(point)])
     base = edits.binary("multiply", edits.read(state), edits.integer(len(spec.alphabet)))
@@ -49,6 +81,11 @@ def build(binary, root, spec, table):
     edits.node("module", name="unicode", functions=[classify, action, step], exports=[classify, step])
     for function, symbol, arity in [(classify, "grapheme_class", 1), (step, "grapheme_step", 2)]:
         edits.node("c_export", function=function, symbol=symbol, arity=arity)
+    return edits
+
+
+def build(binary, root, spec, table, layout="branches"):
+    edits = declarations(spec, table, layout)
     graph = root / "machine.spg.json"
     edits.commit(binary, graph)
     out = root / f"grapheme-{spec.version}.dylib"
@@ -56,10 +93,15 @@ def build(binary, root, spec, table):
     return out, edits.next_id - 1, graph.stat().st_size
 
 
-def grade(binary, assets, root, version, digest):
+def grade(binary, assets, root, version, digest, layout):
     spec = Specification(assets, version)
     table = compile_rules(spec)
-    path, nodes, graph_bytes = build(binary, root, spec, table)
+    path, nodes, graph_bytes = build(binary, root, spec, table, layout)
+    checks = check_machine(path, spec, table, assets, digest)
+    return dict(**checks, spg_nodes=nodes, spg_bytes=graph_bytes, native_file_bytes=path.stat().st_size)
+
+
+def check_machine(path, spec, table, assets, digest):
     native = ctypes.CDLL(str(path))
     classify = native.grapheme_class
     classify.argtypes, classify.restype = [ctypes.c_int32], ctypes.c_int32
@@ -84,7 +126,7 @@ def grade(binary, assets, root, version, digest):
             cause, decision = spec.explain(sequence)[-1] if prefix else ("GB1", 1)
             if cause != spec.rules[rule][0] or step(state, cp) != 2 * dest + decision:
                 raise AssertionError(("transition", state, sequence, cause))
-    tests, freq = corpus(assets / f"GraphemeBreakTest-{version}.txt", digest)
+    tests, freq = corpus(assets / f"GraphemeBreakTest-{spec.version}.txt", digest)
     for seq, expected in tests.items():
         state = 0
         answers = []
@@ -94,19 +136,19 @@ def grade(binary, assets, root, version, digest):
         if "".join(answers[1:]) != expected:
             raise AssertionError(("official", seq))
     return dict(states=len(table), classes=len(spec.alphabet), transitions=sum(map(len, table)),
-                scalar_classifications=0x110000-0x800, conformance_lines=sum(freq.values()),
-                spg_nodes=nodes, spg_bytes=graph_bytes, native_file_bytes=path.stat().st_size)
+                scalar_classifications=0x110000-0x800, conformance_lines=sum(freq.values()))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("assets", type=Path)
+    parser.add_argument("--layout", choices=("branches", "tables"), default="branches")
     args = parser.parse_args()
     for _, version, _, digest in RELEASES:
         with tempfile.TemporaryDirectory() as temp:
             print(json.dumps({"unicode": version, **grade(args.binary.resolve(), args.assets,
-                                                         Path(temp), version, digest)}), flush=True)
+                                                         Path(temp), version, digest, args.layout)}), flush=True)
 
 
 if __name__ == "__main__":
