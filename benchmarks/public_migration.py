@@ -11,7 +11,7 @@ from api_migration import ARTIFACTS, GraphEdits, INPUTS, ROOT, expected_calls, i
 
 LEGACY = "fee"
 ADJUSTABLE = "fee_with_delta"
-BITS = {"legacy": 1, "adjustable": 2, "routes": 4, "reserves": 8}
+BITS = {"legacy": 1, "adjustable": 2, "routes": 4, "reserves": 8, "exception": 32}
 
 
 def function(names, module, name):
@@ -141,11 +141,15 @@ def replace_boundary(arm, root, binary, variant):
             + (",std::int32_t delta){ return delta-n; }" if new else "){ return n+11; }") + "\n")
 
 
-def groups(callers, unrelated, migrated):
+def groups(callers, unrelated, migrated, exception=None):
     selected = {"legacy": [(LEGACY, 0)]}
     if migrated:
         selected["adjustable"] = [(ADJUSTABLE, 0)]
     selected["routes"] = [(f"route_{i:04d}", i) for i in range(callers)]
+    if exception is not None:
+        if not migrated or not 0 <= exception < callers or callers < 2:
+            raise ValueError("an exception requires a migrated API and at least one other route")
+        selected["exception"] = [selected["routes"].pop(exception)]
     if unrelated:
         selected["reserves"] = [(f"reserve_{i:04d}", i) for i in range(unrelated)]
     return selected
@@ -175,7 +179,8 @@ def graph_client(root, binary, selected, variant, bindings):
     old_client = edits.function("legacy_client", [old_input], old_result)
     edits.node("module", name="old_consumer", functions=[old_client], exports=[old_client])
     n, d, old_expected, new_expected, route_expected = edits.parameters(("n", "d", "old", "new", "route"))
-    expected = {"legacy": old_expected, "adjustable": new_expected, "routes": route_expected, "reserves": n}
+    expected = {"legacy": old_expected, "adjustable": new_expected, "routes": route_expected,
+                "exception": route_expected, "reserves": n}
     status = edits.node("let", name="checks", ty="i32", value=edits.integer(16))
     statements = [status]
     for group, probes in selected.items():
@@ -188,6 +193,10 @@ def graph_client(root, binary, selected, variant, bindings):
                 args.append(edits.read(d))
             actual = edits.node("call", function=target, args=args)
             wanted = edits.read(expected[group])
+            if group == "exception":
+                # Both the real callee (n + delta) and the test double (delta - n)
+                # decrease by five when the requested delta changes from 3 to -2.
+                wanted = edits.binary("subtract", wanted, edits.integer(5))
             if offset:
                 operator = "subtract" if group == "reserves" or variant == "substitute_new" else "add"
                 wanted = edits.binary(operator, wanted, edits.integer(offset))
@@ -223,7 +232,8 @@ def text_client(arm, root, selected, variant):
         (client_dir / "old-consumer.cpp").write_text('#include "rates.hpp"\n'
             'std::int32_t legacy_client(std::int32_t n) { '
             'auto old = static_cast<std::int32_t (*)(std::int32_t)>(&rates::fee); return old(n); }\n')
-    expected = {"legacy": "old_want", "adjustable": "new_want", "routes": "route_want", "reserves": "n"}
+    expected = {"legacy": "old_want", "adjustable": "new_want", "routes": "route_want", "reserves": "n",
+                "exception": "route_want.wrapping_sub(5)" if rust else "(route_want - 5)"}
     lines = []
     for group, probes in selected.items():
         lines.append("ok = true;")
@@ -274,8 +284,8 @@ def text_client(arm, root, selected, variant):
     return output
 
 
-def check(arm, project, binary, callers, unrelated, migrated, bindings=None, ordinary_only=False):
-    selected = groups(callers, unrelated, migrated)
+def check(arm, project, binary, callers, unrelated, migrated, bindings=None, ordinary_only=False, *, exception=None):
+    selected = groups(callers, unrelated, migrated, exception)
     if arm == "coctra" and bindings is None:
         with tempfile.TemporaryDirectory() as seed:
             bindings = make_public(arm, Path(seed), binary, callers, unrelated, False)

@@ -178,3 +178,39 @@ class PublicContractTests(unittest.TestCase):
             legacy.write_bytes(original)
             inject_in_copy("rust", root, self.binary)
             self.assertEqual(legacy.read_bytes(), original.replace(b"(n,3)", b"(n,-3)"))
+
+    def test_approved_exception_distinguishes_overpropagation_and_hidden_dependency(self):
+        from public_exception import change_route, check_stage
+
+        variants = ("ordinary","substitute_new","substitute_old")
+        for arm in ARTIFACTS:
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                make_public(arm, root, self.binary, 2, 0, True)
+                check_stage(arm, root, self.binary, 2, 0, {(variant,"exception") for variant in variants})
+                change_route(arm, root, self.binary, 1)
+                check_stage(arm, root, self.binary, 2, 0, set())
+                source = root / ARTIFACTS[arm]
+                normal = source.read_bytes()
+                change_route(arm, root, self.binary, 0)
+                check_stage(arm, root, self.binary, 2, 0, {(variant,"routes") for variant in variants})
+                source.write_bytes(normal)
+                # Incorrectly route the exception through the legacy API, compensating
+                # for its default so ordinary inputs still return the right values.
+                if arm == "coctra":
+                    graph, names = inspect_solution(self.binary, source)
+                    route = function(names,"routes","route_0001")
+                    site = graph["nodes"][str(route)]["result"]
+                    arg, delta = graph["nodes"][str(site)]["args"]
+                    edits = GraphEdits(graph["revision"],graph["next_id"])
+                    via_old = edits.node("call",function=function(names,"rates","fee"),args=[arg])
+                    replace(edits, delta, {"kind":"i32","value":5})
+                    replace(edits, site, {"kind":"binary","op":"subtract","left":via_old,"right":delta})
+                    edits.commit(self.binary,source)
+                else:
+                    old, new = (("rates::fee_with_delta(n.wrapping_add(1), -2)", "rates::fee(n.wrapping_add(1)).wrapping_sub(5)")
+                                if arm=="rust" else ("rates::fee_with_delta(n + 1, -2)", "(rates::fee(n + 1) - 5)"))
+                    text = source.read_text()
+                    self.assertEqual(text.count(old),1)
+                    source.write_text(text.replace(old,new))
+                check_stage(arm,root,self.binary,2,0,{("substitute_old","exception")})
