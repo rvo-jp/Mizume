@@ -95,6 +95,18 @@ class RecoveryTrialTests(unittest.TestCase):
             write()
             info = summarize(report)["conditions"][rows[0]["arm"]][rows[0]["supplied"]]
             self.assertEqual((info["completed"], info["missing_input_usage"], info["median"]), (4, 1, None))
+            grades = directory / "replay.jsonl"
+            evidence = [{k: r[k] for k in ("repetition", "arm", "supplied", "input_sha256", "output_sha256",
+                                           "checks", "examples_preserved", "example_results") if k in r} for r in rows]
+            grades.write_text("\n".join(map(json.dumps, evidence)))
+            self.assertEqual(summarize(report), summarize(report, grades))
+            rows[1].pop("checks")
+            rows[1].update(grading_failure="BuildError", passed=False)
+            write()
+            self.assertNotEqual(summarize(report), summarize(report, grades))
+            grades.write_text("\n".join(map(json.dumps, reversed(evidence))))
+            with self.assertRaisesRegex(ValueError, "separate grade"):
+                summarize(report, grades)
             rows[-1]["session_sha256"] = rows[0]["session_sha256"]
             write()
             with self.assertRaisesRegex(ValueError, "session"):

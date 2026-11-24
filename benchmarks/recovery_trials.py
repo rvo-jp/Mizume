@@ -202,7 +202,20 @@ def repair_usage(row):
     }
 
 
-def summarize(report):
+GRADE_FIELDS = ("checks", "examples_preserved", "example_results", "grading_failure")
+
+
+def reassess(row, evidence):
+    for key in ("arm", "repetition", "supplied", "input_sha256", "output_sha256", "condition", "binary_sha256"):
+        if evidence.get(key) != row.get(key):
+            raise ValueError("separate grade does not match the recorded trial")
+    revised = {k: v for k, v in row.items() if k not in GRADE_FIELDS}
+    revised.update({k: evidence[k] for k in GRADE_FIELDS if k in evidence})
+    revised["passed"] = passed(revised)
+    return revised
+
+
+def summarize(report, grades=None):
     binary_hash, inputs = audited_inputs()
     header, *rows = map(json.loads, report.read_bytes().splitlines())
     config = header["config"]
@@ -224,6 +237,7 @@ def summarize(report):
                if k not in ("commit", "coctra_sha256")):
             raise ValueError("repair study toolchain changed")
     sessions = {r["session_sha256"] for r in prior}
+    alternatives = iter(map(json.loads, grades.read_bytes().splitlines())) if grades else None
     groups = {}
     for (key, condition), row in zip(schedule(repair), rows, strict=True):
         if repair and (row["condition"] != condition or row["binary_sha256"]
@@ -244,7 +258,11 @@ def summarize(report):
         within = None if None in usage else sum(usage) <= config["token_limit"]
         if row["within_token_budget"] is not within or row["passed"] is not passed(row):
             raise ValueError("recorded verdict differs from evidence")
+        if alternatives is not None:
+            row = reassess(row, next(alternatives, {}))
         groups.setdefault((arm, condition if repair else supplied), []).append(row)
+    if alternatives is not None and next(alternatives, None) is not None:
+        raise ValueError("unexpected extra grade")
     results, deltas, ratios = {}, {}, {}
     for (arm, condition), members in groups.items():
         ok = [r for r in members if r["passed"]]
@@ -297,7 +315,7 @@ def check_repair_receipts(row, before, final):
     return evidence
 
 
-def regrade(report, binary, directory, before_binary=None):
+def regrade(report, binary, directory, before_binary=None, compare_grader=False):
     summarize(report)
     config, *rows = map(json.loads, report.read_bytes().splitlines())
     if ("repair_binaries" in config["config"]) != (before_binary is not None):
@@ -331,8 +349,10 @@ def regrade(report, binary, directory, before_binary=None):
                         row, json.loads(before[artifact]), json.loads((project / artifact).read_bytes()))
             else:
                 evidence["submission_unavailable"] = True
-            if row.get("output_sha256") and any(evidence.get(k) != row.get(k) for k in
-                    ("checks", "examples_preserved", "example_results", "grading_failure")):
+            changed = [k for k in GRADE_FIELDS if evidence.get(k) != row.get(k)]
+            if compare_grader:
+                evidence.update(changed_fields=changed, recorded_passed=row["passed"])
+            elif row.get("output_sha256") and changed:
                 raise ValueError("independent observations differ from recorded grade")
             yield {**{k: row[k] for k in ("repetition", "arm", "supplied", "input_sha256")},
                    **{k: row[k] for k in ("condition", "binary_sha256") if k in row},
@@ -348,10 +368,13 @@ def main():
     runner.add_argument("--codex", default="codex")
     runner.add_argument("--rust-analyzer", required=True)
     runner.add_argument("--clangd", default="clangd")
-    sub.add_parser("summarize").add_argument("report", type=Path)
+    summary = sub.add_parser("summarize")
+    summary.add_argument("report", type=Path)
+    summary.add_argument("--grades", type=Path, help="calculate a separate verdict using ordered replay evidence")
     replay = sub.add_parser("regrade")
     replay.add_argument("report", type=Path)
     replay.add_argument("--sources", type=Path)
+    replay.add_argument("--compare-grader", action="store_true", help="retain differences from the recorded grader")
     replay.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     for command in (runner, replay):
         command.add_argument("--repair-baseline", type=Path,
@@ -361,10 +384,10 @@ def main():
         run(args)
     elif args.command == "regrade":
         for evidence in regrade(args.report, args.binary.resolve(), args.sources or source_directory(args.report),
-                                args.repair_baseline):
+                                args.repair_baseline, args.compare_grader):
             print(json.dumps(evidence), flush=True)
     else:
-        print(json.dumps(summarize(args.report), indent=2))
+        print(json.dumps(summarize(args.report, args.grades), indent=2))
 
 
 if __name__ == "__main__":
