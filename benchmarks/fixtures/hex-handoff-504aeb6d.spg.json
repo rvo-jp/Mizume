@@ -1,0 +1,1083 @@
+{
+  "format": 1,
+  "revision": 2,
+  "next_id": 134,
+  "entry": 124,
+  "nodes": {
+    "1": {
+      "kind": "i32",
+      "value": 15
+    },
+    "2": {
+      "kind": "block",
+      "statements": []
+    },
+    "3": {
+      "kind": "function",
+      "name": "maximum_nibble",
+      "params": [],
+      "body": 2,
+      "returns": "i32",
+      "result": 1
+    },
+    "4": {
+      "kind": "module",
+      "name": "policy",
+      "functions": [
+        3
+      ],
+      "exports": [
+        3
+      ]
+    },
+    "5": {
+      "kind": "parameter",
+      "name": "digit",
+      "ty": "i32"
+    },
+    "6": {
+      "kind": "parameter",
+      "name": "maximum",
+      "ty": "i32"
+    },
+    "7": {
+      "kind": "i32",
+      "value": -1
+    },
+    "8": {
+      "kind": "let",
+      "name": "nibble",
+      "ty": "i32",
+      "value": 7
+    },
+    "9": {
+      "kind": "read",
+      "binding": 5
+    },
+    "10": {
+      "kind": "i32",
+      "value": 58
+    },
+    "11": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 9,
+      "right": 10
+    },
+    "12": {
+      "kind": "read",
+      "binding": 5
+    },
+    "13": {
+      "kind": "i32",
+      "value": 48
+    },
+    "14": {
+      "kind": "binary",
+      "op": "subtract",
+      "left": 12,
+      "right": 13
+    },
+    "15": {
+      "kind": "set",
+      "binding": 8,
+      "value": 14
+    },
+    "16": {
+      "kind": "block",
+      "statements": [
+        15
+      ]
+    },
+    "17": {
+      "kind": "i32",
+      "value": 96
+    },
+    "18": {
+      "kind": "read",
+      "binding": 5
+    },
+    "19": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 17,
+      "right": 18
+    },
+    "20": {
+      "kind": "read",
+      "binding": 5
+    },
+    "21": {
+      "kind": "i32",
+      "value": 87
+    },
+    "22": {
+      "kind": "binary",
+      "op": "subtract",
+      "left": 20,
+      "right": 21
+    },
+    "23": {
+      "kind": "set",
+      "binding": 8,
+      "value": 22
+    },
+    "24": {
+      "kind": "block",
+      "statements": [
+        23
+      ]
+    },
+    "25": {
+      "kind": "block",
+      "statements": []
+    },
+    "26": {
+      "kind": "if",
+      "condition": 19,
+      "then_block": 24,
+      "else_block": 25
+    },
+    "27": {
+      "kind": "block",
+      "statements": [
+        26
+      ]
+    },
+    "28": {
+      "kind": "if",
+      "condition": 11,
+      "then_block": 16,
+      "else_block": 27
+    },
+    "29": {
+      "kind": "read",
+      "binding": 6
+    },
+    "30": {
+      "kind": "read",
+      "binding": 8
+    },
+    "31": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 29,
+      "right": 30
+    },
+    "32": {
+      "kind": "i32",
+      "value": -1
+    },
+    "33": {
+      "kind": "set",
+      "binding": 8,
+      "value": 32
+    },
+    "34": {
+      "kind": "block",
+      "statements": [
+        33
+      ]
+    },
+    "35": {
+      "kind": "block",
+      "statements": []
+    },
+    "36": {
+      "kind": "if",
+      "condition": 31,
+      "then_block": 34,
+      "else_block": 35
+    },
+    "37": {
+      "kind": "block",
+      "statements": [
+        8,
+        28,
+        36
+      ]
+    },
+    "38": {
+      "kind": "read",
+      "binding": 8
+    },
+    "39": {
+      "kind": "function",
+      "name": "decode_digit",
+      "params": [
+        5,
+        6
+      ],
+      "body": 37,
+      "returns": "i32",
+      "result": 38
+    },
+    "40": {
+      "kind": "parameter",
+      "name": "input",
+      "ty": "path"
+    },
+    "41": {
+      "kind": "parameter",
+      "name": "output",
+      "ty": "path"
+    },
+    "42": {
+      "kind": "read",
+      "binding": 40
+    },
+    "43": {
+      "kind": "byte_buffer",
+      "name": "encoded",
+      "source": 42
+    },
+    "44": {
+      "kind": "byte_buffer",
+      "name": "decoded"
+    },
+    "45": {
+      "kind": "byte_len",
+      "buffer": 43
+    },
+    "46": {
+      "kind": "let",
+      "name": "size",
+      "ty": "i32",
+      "value": 45
+    },
+    "47": {
+      "kind": "i32",
+      "value": 0
+    },
+    "48": {
+      "kind": "let",
+      "name": "status",
+      "ty": "i32",
+      "value": 47
+    },
+    "49": {
+      "kind": "i32",
+      "value": 0
+    },
+    "50": {
+      "kind": "let",
+      "name": "offset",
+      "ty": "i32",
+      "value": 49
+    },
+    "51": {
+      "kind": "call",
+      "function": 3,
+      "args": []
+    },
+    "52": {
+      "kind": "let",
+      "name": "maximum",
+      "ty": "i32",
+      "value": 51
+    },
+    "53": {
+      "kind": "read",
+      "binding": 50
+    },
+    "54": {
+      "kind": "byte_at",
+      "buffer": 43,
+      "index": 53
+    },
+    "55": {
+      "kind": "read",
+      "binding": 52
+    },
+    "56": {
+      "kind": "call",
+      "function": 39,
+      "args": [
+        54,
+        55
+      ]
+    },
+    "57": {
+      "kind": "let",
+      "name": "high",
+      "ty": "i32",
+      "value": 56
+    },
+    "58": {
+      "kind": "read",
+      "binding": 50
+    },
+    "59": {
+      "kind": "i32",
+      "value": 1
+    },
+    "60": {
+      "kind": "binary",
+      "op": "add",
+      "left": 58,
+      "right": 59
+    },
+    "61": {
+      "kind": "byte_at",
+      "buffer": 43,
+      "index": 60
+    },
+    "62": {
+      "kind": "read",
+      "binding": 52
+    },
+    "63": {
+      "kind": "call",
+      "function": 39,
+      "args": [
+        61,
+        62
+      ]
+    },
+    "64": {
+      "kind": "let",
+      "name": "low",
+      "ty": "i32",
+      "value": 63
+    },
+    "65": {
+      "kind": "read",
+      "binding": 57
+    },
+    "66": {
+      "kind": "i32",
+      "value": 0
+    },
+    "67": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 65,
+      "right": 66
+    },
+    "68": {
+      "kind": "read",
+      "binding": 64
+    },
+    "69": {
+      "kind": "i32",
+      "value": 0
+    },
+    "70": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 68,
+      "right": 69
+    },
+    "71": {
+      "kind": "binary",
+      "op": "or",
+      "left": 67,
+      "right": 70
+    },
+    "72": {
+      "kind": "i32",
+      "value": 65
+    },
+    "73": {
+      "kind": "set",
+      "binding": 48,
+      "value": 72
+    },
+    "74": {
+      "kind": "block",
+      "statements": [
+        73
+      ]
+    },
+    "75": {
+      "kind": "read",
+      "binding": 57
+    },
+    "76": {
+      "kind": "i32",
+      "value": 16
+    },
+    "77": {
+      "kind": "binary",
+      "op": "multiply",
+      "left": 75,
+      "right": 76
+    },
+    "78": {
+      "kind": "read",
+      "binding": 64
+    },
+    "79": {
+      "kind": "binary",
+      "op": "add",
+      "left": 77,
+      "right": 78
+    },
+    "80": {
+      "kind": "append_byte",
+      "buffer": 44,
+      "value": 79
+    },
+    "81": {
+      "kind": "read",
+      "binding": 50
+    },
+    "82": {
+      "kind": "i32",
+      "value": 2
+    },
+    "83": {
+      "kind": "binary",
+      "op": "add",
+      "left": 81,
+      "right": 82
+    },
+    "84": {
+      "kind": "set",
+      "binding": 50,
+      "value": 83
+    },
+    "85": {
+      "kind": "block",
+      "statements": [
+        80,
+        84
+      ]
+    },
+    "86": {
+      "kind": "if",
+      "condition": 71,
+      "then_block": 74,
+      "else_block": 85
+    },
+    "87": {
+      "kind": "read",
+      "binding": 48
+    },
+    "88": {
+      "kind": "i32",
+      "value": 0
+    },
+    "89": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 87,
+      "right": 88
+    },
+    "90": {
+      "kind": "read",
+      "binding": 50
+    },
+    "91": {
+      "kind": "read",
+      "binding": 46
+    },
+    "92": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 90,
+      "right": 91
+    },
+    "93": {
+      "kind": "binary",
+      "op": "and",
+      "left": 89,
+      "right": 92
+    },
+    "94": {
+      "kind": "read",
+      "binding": 50
+    },
+    "95": {
+      "kind": "i32",
+      "value": 1
+    },
+    "96": {
+      "kind": "binary",
+      "op": "add",
+      "left": 94,
+      "right": 95
+    },
+    "97": {
+      "kind": "read",
+      "binding": 46
+    },
+    "98": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 96,
+      "right": 97
+    },
+    "99": {
+      "kind": "block",
+      "statements": [
+        57,
+        64,
+        86
+      ]
+    },
+    "100": {
+      "kind": "i32",
+      "value": 65
+    },
+    "101": {
+      "kind": "set",
+      "binding": 48,
+      "value": 100
+    },
+    "102": {
+      "kind": "block",
+      "statements": [
+        101
+      ]
+    },
+    "103": {
+      "kind": "if",
+      "condition": 98,
+      "then_block": 99,
+      "else_block": 102
+    },
+    "104": {
+      "kind": "block",
+      "statements": [
+        103
+      ]
+    },
+    "105": {
+      "kind": "while",
+      "condition": 93,
+      "body": 104
+    },
+    "106": {
+      "kind": "i32",
+      "value": 8388608
+    },
+    "107": {
+      "kind": "read",
+      "binding": 46
+    },
+    "108": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 106,
+      "right": 107
+    },
+    "109": {
+      "kind": "i32",
+      "value": 65
+    },
+    "110": {
+      "kind": "set",
+      "binding": 48,
+      "value": 109
+    },
+    "111": {
+      "kind": "block",
+      "statements": [
+        110
+      ]
+    },
+    "112": {
+      "kind": "block",
+      "statements": [
+        52,
+        50,
+        105
+      ]
+    },
+    "113": {
+      "kind": "if",
+      "condition": 108,
+      "then_block": 111,
+      "else_block": 112
+    },
+    "114": {
+      "kind": "read",
+      "binding": 48
+    },
+    "115": {
+      "kind": "i32",
+      "value": 0
+    },
+    "116": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 114,
+      "right": 115
+    },
+    "117": {
+      "kind": "read",
+      "binding": 41
+    },
+    "118": {
+      "kind": "save_bytes",
+      "buffer": 44,
+      "path": 117
+    },
+    "119": {
+      "kind": "block",
+      "statements": [
+        118
+      ]
+    },
+    "120": {
+      "kind": "block",
+      "statements": []
+    },
+    "121": {
+      "kind": "if",
+      "condition": 116,
+      "then_block": 119,
+      "else_block": 120
+    },
+    "122": {
+      "kind": "block",
+      "statements": [
+        43,
+        46,
+        48,
+        44,
+        113,
+        121
+      ]
+    },
+    "123": {
+      "kind": "read",
+      "binding": 48
+    },
+    "124": {
+      "kind": "function",
+      "name": "decoder",
+      "params": [
+        40,
+        41
+      ],
+      "body": 122,
+      "returns": "i32",
+      "result": 123
+    },
+    "125": {
+      "kind": "module",
+      "name": "app",
+      "functions": [
+        39,
+        124
+      ],
+      "exports": [
+        124
+      ]
+    },
+    "126": {
+      "kind": "requirement",
+      "statement": "Decode lowercase hexadecimal to binary, including NUL.",
+      "targets": [
+        124
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "0041"
+        },
+        "expect": {
+          "output.bin": "\u0000A"
+        }
+      }
+    },
+    "127": {
+      "kind": "requirement",
+      "statement": "Reject invalid hexadecimal and preserve existing output.",
+      "targets": [
+        124
+      ],
+      "exit_code": 65,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "01g0",
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "output.bin": "previous output\n"
+        }
+      }
+    },
+    "128": {
+      "kind": "requirement",
+      "statement": "Return 64 when the number of path arguments is not two.",
+      "targets": [
+        124
+      ],
+      "exit_code": 64,
+      "inputs": [
+        "input.hex"
+      ]
+    },
+    "129": {
+      "kind": "requirement",
+      "statement": "Replace existing output with an empty file for empty input.",
+      "targets": [
+        124
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "",
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "input.hex": "",
+          "output.bin": ""
+        }
+      }
+    },
+    "130": {
+      "kind": "requirement",
+      "statement": "Decode all 256 byte values in order and preserve input.",
+      "targets": [
+        124
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+        },
+        "expect": {
+          "input.hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+          "output.bin": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70,
+            71,
+            72,
+            73,
+            74,
+            75,
+            76,
+            77,
+            78,
+            79,
+            80,
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            92,
+            93,
+            94,
+            95,
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105,
+            106,
+            107,
+            108,
+            109,
+            110,
+            111,
+            112,
+            113,
+            114,
+            115,
+            116,
+            117,
+            118,
+            119,
+            120,
+            121,
+            122,
+            123,
+            124,
+            125,
+            126,
+            127,
+            128,
+            129,
+            130,
+            131,
+            132,
+            133,
+            134,
+            135,
+            136,
+            137,
+            138,
+            139,
+            140,
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150,
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160,
+            161,
+            162,
+            163,
+            164,
+            165,
+            166,
+            167,
+            168,
+            169,
+            170,
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180,
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190,
+            191,
+            192,
+            193,
+            194,
+            195,
+            196,
+            197,
+            198,
+            199,
+            200,
+            201,
+            202,
+            203,
+            204,
+            205,
+            206,
+            207,
+            208,
+            209,
+            210,
+            211,
+            212,
+            213,
+            214,
+            215,
+            216,
+            217,
+            218,
+            219,
+            220,
+            221,
+            222,
+            223,
+            224,
+            225,
+            226,
+            227,
+            228,
+            229,
+            230,
+            231,
+            232,
+            233,
+            234,
+            235,
+            236,
+            237,
+            238,
+            239,
+            240,
+            241,
+            242,
+            243,
+            244,
+            245,
+            246,
+            247,
+            248,
+            249,
+            250,
+            251,
+            252,
+            253,
+            254,
+            255
+          ]
+        }
+      }
+    },
+    "131": {
+      "kind": "requirement",
+      "statement": "Reject an odd length without creating output.",
+      "targets": [
+        124
+      ],
+      "exit_code": 65,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "001"
+        },
+        "expect": {
+          "output.bin": null
+        }
+      }
+    },
+    "132": {
+      "kind": "requirement",
+      "statement": "Reject uppercase without creating output.",
+      "targets": [
+        124
+      ],
+      "exit_code": 65,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.hex": "AB"
+        },
+        "expect": {
+          "output.bin": null
+        }
+      }
+    },
+    "133": {
+      "kind": "requirement",
+      "statement": "Report an unreadable input and preserve existing output.",
+      "targets": [
+        124
+      ],
+      "exit_code": 74,
+      "inputs": [
+        "input.hex",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "output.bin": "previous output\n"
+        }
+      }
+    }
+  }
+}
