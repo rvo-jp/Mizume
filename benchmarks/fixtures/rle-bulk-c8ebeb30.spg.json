@@ -1,0 +1,982 @@
+{
+  "format": 1,
+  "revision": 6,
+  "next_id": 120,
+  "entry": 100,
+  "nodes": {
+    "1": {
+      "kind": "i32",
+      "value": 255
+    },
+    "2": {
+      "kind": "block",
+      "statements": []
+    },
+    "3": {
+      "kind": "function",
+      "name": "maximum_count_byte",
+      "params": [],
+      "body": 2,
+      "returns": "i32",
+      "result": 1
+    },
+    "4": {
+      "kind": "module",
+      "name": "policy",
+      "functions": [
+        3
+      ],
+      "exports": [
+        3
+      ]
+    },
+    "5": {
+      "kind": "parameter",
+      "name": "input",
+      "ty": "path"
+    },
+    "6": {
+      "kind": "parameter",
+      "name": "output",
+      "ty": "path"
+    },
+    "7": {
+      "kind": "read",
+      "binding": 5
+    },
+    "8": {
+      "kind": "byte_buffer",
+      "name": "encoded",
+      "source": 7
+    },
+    "9": {
+      "kind": "byte_buffer",
+      "name": "decoded"
+    },
+    "10": {
+      "kind": "i32",
+      "value": 8388608
+    },
+    "11": {
+      "kind": "let",
+      "name": "byte_limit",
+      "ty": "i32",
+      "value": 10
+    },
+    "12": {
+      "kind": "byte_len",
+      "buffer": 8
+    },
+    "13": {
+      "kind": "let",
+      "name": "input_size",
+      "ty": "i32",
+      "value": 12
+    },
+    "14": {
+      "kind": "call",
+      "function": 3,
+      "args": []
+    },
+    "15": {
+      "kind": "let",
+      "name": "maximum_count",
+      "ty": "i32",
+      "value": 14
+    },
+    "16": {
+      "kind": "i32",
+      "value": 0
+    },
+    "17": {
+      "kind": "let",
+      "name": "offset",
+      "ty": "i32",
+      "value": 16
+    },
+    "18": {
+      "kind": "i32",
+      "value": 0
+    },
+    "19": {
+      "kind": "let",
+      "name": "status",
+      "ty": "i32",
+      "value": 18
+    },
+    "20": {
+      "kind": "read",
+      "binding": 17
+    },
+    "21": {
+      "kind": "byte_at",
+      "buffer": 8,
+      "index": 20
+    },
+    "22": {
+      "kind": "let",
+      "name": "count",
+      "ty": "i32",
+      "value": 21
+    },
+    "23": {
+      "kind": "read",
+      "binding": 17
+    },
+    "24": {
+      "kind": "i32",
+      "value": 1
+    },
+    "25": {
+      "kind": "binary",
+      "op": "add",
+      "left": 23,
+      "right": 24
+    },
+    "26": {
+      "kind": "byte_at",
+      "buffer": 8,
+      "index": 25
+    },
+    "27": {
+      "kind": "let",
+      "name": "value",
+      "ty": "i32",
+      "value": 26
+    },
+    "28": {
+      "kind": "read",
+      "binding": 110
+    },
+    "33": {
+      "kind": "read",
+      "binding": 27
+    },
+    "34": {
+      "kind": "append_repeated_byte",
+      "buffer": 9,
+      "value": 33,
+      "count": 28
+    },
+    "41": {
+      "kind": "read",
+      "binding": 22
+    },
+    "42": {
+      "kind": "i32",
+      "value": 0
+    },
+    "43": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 41,
+      "right": 42
+    },
+    "44": {
+      "kind": "read",
+      "binding": 15
+    },
+    "45": {
+      "kind": "read",
+      "binding": 22
+    },
+    "46": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 44,
+      "right": 45
+    },
+    "48": {
+      "kind": "read",
+      "binding": 11
+    },
+    "49": {
+      "kind": "byte_len",
+      "buffer": 9
+    },
+    "50": {
+      "kind": "read",
+      "binding": 110
+    },
+    "51": {
+      "kind": "binary",
+      "op": "add",
+      "left": 49,
+      "right": 50
+    },
+    "52": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 48,
+      "right": 51
+    },
+    "53": {
+      "kind": "binary",
+      "op": "or",
+      "left": 46,
+      "right": 52
+    },
+    "54": {
+      "kind": "i32",
+      "value": 65
+    },
+    "55": {
+      "kind": "set",
+      "binding": 19,
+      "value": 54
+    },
+    "56": {
+      "kind": "block",
+      "statements": [
+        55
+      ]
+    },
+    "57": {
+      "kind": "read",
+      "binding": 17
+    },
+    "58": {
+      "kind": "i32",
+      "value": 2
+    },
+    "59": {
+      "kind": "binary",
+      "op": "add",
+      "left": 57,
+      "right": 58
+    },
+    "60": {
+      "kind": "set",
+      "binding": 17,
+      "value": 59
+    },
+    "61": {
+      "kind": "block",
+      "statements": [
+        27,
+        34,
+        60
+      ]
+    },
+    "62": {
+      "kind": "if",
+      "condition": 53,
+      "then_block": 56,
+      "else_block": 61
+    },
+    "63": {
+      "kind": "block",
+      "statements": [
+        22,
+        110,
+        117,
+        62
+      ]
+    },
+    "64": {
+      "kind": "read",
+      "binding": 19
+    },
+    "65": {
+      "kind": "i32",
+      "value": 0
+    },
+    "66": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 64,
+      "right": 65
+    },
+    "67": {
+      "kind": "read",
+      "binding": 17
+    },
+    "68": {
+      "kind": "read",
+      "binding": 13
+    },
+    "69": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 67,
+      "right": 68
+    },
+    "70": {
+      "kind": "binary",
+      "op": "and",
+      "left": 66,
+      "right": 69
+    },
+    "71": {
+      "kind": "read",
+      "binding": 17
+    },
+    "72": {
+      "kind": "i32",
+      "value": 1
+    },
+    "73": {
+      "kind": "binary",
+      "op": "add",
+      "left": 71,
+      "right": 72
+    },
+    "74": {
+      "kind": "read",
+      "binding": 13
+    },
+    "75": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 73,
+      "right": 74
+    },
+    "76": {
+      "kind": "i32",
+      "value": 65
+    },
+    "77": {
+      "kind": "set",
+      "binding": 19,
+      "value": 76
+    },
+    "78": {
+      "kind": "block",
+      "statements": [
+        77
+      ]
+    },
+    "79": {
+      "kind": "if",
+      "condition": 75,
+      "then_block": 63,
+      "else_block": 78
+    },
+    "80": {
+      "kind": "block",
+      "statements": [
+        79
+      ]
+    },
+    "81": {
+      "kind": "while",
+      "condition": 70,
+      "body": 80
+    },
+    "82": {
+      "kind": "read",
+      "binding": 11
+    },
+    "83": {
+      "kind": "read",
+      "binding": 13
+    },
+    "84": {
+      "kind": "binary",
+      "op": "less_than",
+      "left": 82,
+      "right": 83
+    },
+    "85": {
+      "kind": "i32",
+      "value": 65
+    },
+    "86": {
+      "kind": "set",
+      "binding": 19,
+      "value": 85
+    },
+    "87": {
+      "kind": "block",
+      "statements": [
+        86
+      ]
+    },
+    "88": {
+      "kind": "block",
+      "statements": [
+        81
+      ]
+    },
+    "89": {
+      "kind": "if",
+      "condition": 84,
+      "then_block": 87,
+      "else_block": 88
+    },
+    "90": {
+      "kind": "read",
+      "binding": 19
+    },
+    "91": {
+      "kind": "i32",
+      "value": 0
+    },
+    "92": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 90,
+      "right": 91
+    },
+    "93": {
+      "kind": "read",
+      "binding": 6
+    },
+    "94": {
+      "kind": "save_bytes",
+      "buffer": 9,
+      "path": 93
+    },
+    "95": {
+      "kind": "block",
+      "statements": [
+        94
+      ]
+    },
+    "96": {
+      "kind": "block",
+      "statements": []
+    },
+    "97": {
+      "kind": "if",
+      "condition": 92,
+      "then_block": 95,
+      "else_block": 96
+    },
+    "98": {
+      "kind": "block",
+      "statements": [
+        8,
+        9,
+        11,
+        13,
+        15,
+        17,
+        19,
+        89,
+        97
+      ]
+    },
+    "99": {
+      "kind": "read",
+      "binding": 19
+    },
+    "100": {
+      "kind": "function",
+      "name": "unpack",
+      "params": [
+        5,
+        6
+      ],
+      "body": 98,
+      "returns": "i32",
+      "result": 99
+    },
+    "101": {
+      "kind": "module",
+      "name": "application",
+      "functions": [
+        100
+      ],
+      "exports": [
+        100
+      ]
+    },
+    "102": {
+      "kind": "requirement",
+      "statement": "符号なしの値バイトを指定回数だけ出力する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": [
+            3,
+            255
+          ]
+        },
+        "expect": {
+          "output.bin": [
+            255,
+            255,
+            255
+          ]
+        }
+      }
+    },
+    "103": {
+      "kind": "requirement",
+      "statement": "末尾のレコードが不完全なら既存出力を保持する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 65,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": "\u0001A\u0002",
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "output.bin": "previous output\n"
+        }
+      }
+    },
+    "104": {
+      "kind": "requirement",
+      "statement": "パス引数が二つでなければ使用法エラーを返す。",
+      "targets": [
+        100
+      ],
+      "exit_code": 64,
+      "inputs": [
+        "input.rle"
+      ]
+    },
+    "105": {
+      "kind": "requirement",
+      "statement": "回数バイトがゼロなら値を256回出力する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": "\u0000Z"
+        },
+        "expect": {
+          "output.bin": "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+        }
+      }
+    },
+    "106": {
+      "kind": "requirement",
+      "statement": "空入力で既存出力を空ファイルに置き換える。",
+      "targets": [
+        100
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": "",
+          "output.bin": "A"
+        },
+        "expect": {
+          "input.rle": "",
+          "output.bin": ""
+        }
+      }
+    },
+    "107": {
+      "kind": "requirement",
+      "statement": "最大回数を許容し、入力のレコード順で出力する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": [
+            255,
+            0,
+            1,
+            7
+          ]
+        },
+        "expect": {
+          "output.bin": "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0007"
+        }
+      }
+    },
+    "108": {
+      "kind": "requirement",
+      "statement": "入力を開けなければ既存出力を保持する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 74,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "output.bin": "previous output\n"
+        }
+      }
+    },
+    "109": {
+      "kind": "read",
+      "binding": 22
+    },
+    "110": {
+      "kind": "let",
+      "name": "run_length",
+      "ty": "i32",
+      "value": 109
+    },
+    "111": {
+      "kind": "read",
+      "binding": 15
+    },
+    "112": {
+      "kind": "i32",
+      "value": 1
+    },
+    "113": {
+      "kind": "binary",
+      "op": "add",
+      "left": 111,
+      "right": 112
+    },
+    "114": {
+      "kind": "set",
+      "binding": 110,
+      "value": 113
+    },
+    "115": {
+      "kind": "block",
+      "statements": [
+        114
+      ]
+    },
+    "116": {
+      "kind": "block",
+      "statements": []
+    },
+    "117": {
+      "kind": "if",
+      "condition": 43,
+      "then_block": 115,
+      "else_block": 116
+    },
+    "118": {
+      "kind": "requirement",
+      "statement": "末尾のレコードが不完全なら出力ファイルを新規作成しない。",
+      "targets": [
+        100
+      ],
+      "exit_code": 65,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": "\u0000Z\u0002"
+        },
+        "expect": {
+          "input.rle": "\u0000Z\u0002",
+          "output.bin": null
+        }
+      }
+    },
+    "119": {
+      "kind": "requirement",
+      "statement": "回数バイト255と値バイト128のレコードを展開し、既存出力を置き換えて入力を保持する。",
+      "targets": [
+        100
+      ],
+      "exit_code": 0,
+      "inputs": [
+        "input.rle",
+        "output.bin"
+      ],
+      "files": {
+        "setup": {
+          "input.rle": [
+            255,
+            128
+          ],
+          "output.bin": "previous output\n"
+        },
+        "expect": {
+          "input.rle": [
+            255,
+            128
+          ],
+          "output.bin": [
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128,
+            128
+          ]
+        }
+      }
+    }
+  }
+}

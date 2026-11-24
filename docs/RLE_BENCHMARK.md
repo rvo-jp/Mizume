@@ -116,3 +116,14 @@ python3 benchmarks/rle_bulk.py
 python3 benchmarks/rle_bulk.py --initial-spg handoff.spg.json --capture-edit optimized.spg.json --model "$COCTRA_BENCH_MODEL"
 python3 benchmarks/rle_bulk.py --initial-spg handoff.spg.json --updated-spg optimized.spg.json
 ```
+
+### 同じプログラムの展開方法を変えた結果
+
+macOS arm64 で `582a425` の同一リリースビルドを使った。両グラフの変更前後で各 22 ケース、全保存条件、ポリシーの戻り値・上限差し替え試験に合格した。どちらの変更も入口と元の要求を維持し、反復の本体を 1 個の一括追加に置き換えた。
+
+| 初期成果物 | 保存条件 | ノード数（前 → 後） | 実行時間中央値 ms（前 → 後） | 短縮 |
+| --- | ---: | ---: | ---: | ---: |
+| 参照 SPG | 4 | 94 → 86 | 20.76 → 8.19 | 60.5% |
+| Codex が構築・復旧した最初の SPG | 9 | 118 → 108 | 20.15 → 7.71 | 61.7% |
+
+実行時間短縮の事前基準は両方で達成した。後者では独立した Codex セッションに一括追加を指定すると、MCP のみで 2 ノードを更新し 10 ノードを削除した。入力 142,454、出力 654 トークン、ツール 6 回、27.40 秒。確定前に 9 条件を検証し、確定後には概要取得・検証・ビルドを実行した。観測した効果は、4,000,000 バイトを展開する指定の性能入力とこの二つの成果物に対するもの。 [参照 SPG の測定](measurements/rle-bulk-reference-582a425.json)・[Codex の全照会と両版の測定](measurements/rle-bulk-agent-582a425.json)・[編集後の SPG](../benchmarks/fixtures/rle-bulk-c8ebeb30.spg.json)

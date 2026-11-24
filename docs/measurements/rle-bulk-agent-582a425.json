@@ -1,0 +1,914 @@
+{
+  "environment": {
+    "commit": "0ccf2759a5b3f70377d7f77f8187891824759f94",
+    "coctra_sha256": "dfbf22393ba4cc4d4cc9f5344734b3747c131a3467cf69858d0f1c7aa9eede70",
+    "system": "Darwin",
+    "release": "25.6.0",
+    "architecture": "arm64",
+    "codex": "codex-cli 0.171.0-alpha.13",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "clangxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+  },
+  "agent": {
+    "agent_status": 0,
+    "failure": null,
+    "seconds": 27.39925024996046,
+    "session_sha256": "56aa2bafd76babf95c92b8f973e50b356dfd26f14414d698ec70d2ef02bf315b",
+    "input_tokens": 142454,
+    "output_tokens": 654,
+    "cached_input_tokens": 122624,
+    "within_token_budget": true,
+    "tool_calls": 6,
+    "coctra_calls": 6,
+    "observed_only_coctra_tools": true,
+    "coctra_tool_result_bytes": 30914,
+    "coctra_trace": [
+      {
+        "tool": "overview",
+        "status": "completed",
+        "diagnostics": [],
+        "filtered_by_name": false,
+        "has_cursor": false,
+        "result_bytes": 12645,
+        "overview_node_count": 118,
+        "repeated_read": false
+      },
+      {
+        "tool": "describe",
+        "status": "completed",
+        "diagnostics": [],
+        "result_bytes": 3689,
+        "node_guide_bytes": 3538,
+        "repeated_read": false
+      },
+      {
+        "tool": "apply",
+        "status": "completed",
+        "diagnostics": [],
+        "result_bytes": 167,
+        "committed_revision": 6,
+        "verified_requirement_count": 9
+      },
+      {
+        "tool": "overview",
+        "status": "completed",
+        "diagnostics": [],
+        "filtered_by_name": false,
+        "has_cursor": false,
+        "result_bytes": 12116,
+        "overview_node_count": 108,
+        "repeated_read": false
+      },
+      {
+        "tool": "verify",
+        "status": "completed",
+        "diagnostics": [],
+        "result_bytes": 2096
+      },
+      {
+        "tool": "build",
+        "status": "completed",
+        "diagnostics": [],
+        "result_bytes": 201
+      }
+    ]
+  },
+  "model": "gpt-6.2-sol",
+  "seconds_limit": 180,
+  "token_budget": 350000,
+  "programs": {
+    "baseline": {
+      "passed": true,
+      "spg_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b",
+      "node_count": 118,
+      "repeat_operations": 0,
+      "native": {
+        "cases": [
+          {
+            "name": "no_arguments",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "one_argument",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "extra_argument",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "empty",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "all_values",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "mixed_runs",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "maximum_count",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "stored_success",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_count",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_between_runs",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "odd_only",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "odd_after_valid",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "missing_input",
+            "exit": 74,
+            "expected_exit": 74,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_is_directory",
+            "exit": 74,
+            "expected_exit": 74,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "input_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "oversize_input",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_limit_plus_one",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "oversize_without_destination",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_output_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_output_overflow",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "throughput",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "native_median_seconds": null
+      },
+      "policy_probe": {
+        "return_exit": 42,
+        "cases": [
+          {
+            "name": "limit_255_count_17",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_255_count_18",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_17_count_17",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_17_count_18",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          }
+        ]
+      },
+      "stored_checks": [
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 102,
+          "run": 0
+        },
+        {
+          "expected": 65,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 103,
+          "run": 1
+        },
+        {
+          "expected": 64,
+          "passed": true,
+          "requirement": 104,
+          "run": 2
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 105,
+          "run": 3
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 106,
+          "run": 4
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 107,
+          "run": 5
+        },
+        {
+          "expected": 74,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 108,
+          "run": 6
+        },
+        {
+          "expected": 65,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 118,
+          "run": 7
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 119,
+          "run": 8
+        }
+      ],
+      "requirement_failures": {},
+      "run_ms": [
+        26.739916997030377,
+        19.927416986320168,
+        20.434124977327883,
+        19.622082996647805,
+        20.390708988998085,
+        20.124959002714604,
+        20.241625024937093,
+        20.213833020534366,
+        20.395708037540317,
+        19.48975003324449,
+        20.184791006613523,
+        19.98862496111542,
+        19.836499996017665,
+        19.676500000059605,
+        20.09483298752457,
+        20.66508401185274
+      ],
+      "median_run_ms": 20.154875004664063
+    },
+    "candidate": {
+      "passed": true,
+      "spg_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8",
+      "node_count": 108,
+      "repeat_operations": 1,
+      "native": {
+        "cases": [
+          {
+            "name": "no_arguments",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "one_argument",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "extra_argument",
+            "exit": 64,
+            "expected_exit": 64,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "empty",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "all_values",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "mixed_runs",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "maximum_count",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "stored_success",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_count",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_between_runs",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "odd_only",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "odd_after_valid",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "missing_input",
+            "exit": 74,
+            "expected_exit": 74,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_is_directory",
+            "exit": 74,
+            "expected_exit": 74,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "input_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "oversize_input",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "output_limit_plus_one",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "oversize_without_destination",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_output_limit",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "zero_output_overflow",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "throughput",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "native_median_seconds": null
+      },
+      "policy_probe": {
+        "return_exit": 42,
+        "cases": [
+          {
+            "name": "limit_255_count_17",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_255_count_18",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_17_count_17",
+            "exit": 0,
+            "expected_exit": 0,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          },
+          {
+            "name": "limit_17_count_18",
+            "exit": 65,
+            "expected_exit": 65,
+            "matches_output": true,
+            "input_preserved": true,
+            "clean_directory": true,
+            "stdout_empty": true,
+            "passed": true
+          }
+        ]
+      },
+      "stored_checks": [
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 102,
+          "run": 0
+        },
+        {
+          "expected": 65,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 103,
+          "run": 1
+        },
+        {
+          "expected": 64,
+          "passed": true,
+          "requirement": 104,
+          "run": 2
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 105,
+          "run": 3
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 106,
+          "run": 4
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 107,
+          "run": 5
+        },
+        {
+          "expected": 74,
+          "files": [
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 108,
+          "run": 6
+        },
+        {
+          "expected": 65,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 118,
+          "run": 7
+        },
+        {
+          "expected": 0,
+          "files": [
+            {
+              "name": "input.rle",
+              "passed": true
+            },
+            {
+              "name": "output.bin",
+              "passed": true
+            }
+          ],
+          "passed": true,
+          "requirement": 119,
+          "run": 8
+        }
+      ],
+      "requirement_failures": {},
+      "run_ms": [
+        8.001792011782527,
+        7.803125015925616,
+        7.8193749650381505,
+        7.709208002779633,
+        7.610583968926221,
+        7.5818749610334635,
+        7.526958012022078,
+        7.9174579586833715,
+        7.743292022496462,
+        7.648124999832362,
+        7.638084003701806,
+        7.6923330198042095,
+        7.8888749703764915,
+        7.710959005635232,
+        7.663666969165206,
+        7.830541988369077
+      ],
+      "median_run_ms": 7.710083504207432
+    }
+  },
+  "edit_size": {
+    "nodes_added": 0,
+    "nodes_removed": 10,
+    "nodes_updated": 2
+  },
+  "meets_threshold": true
+}
