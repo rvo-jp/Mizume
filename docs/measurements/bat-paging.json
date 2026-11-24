@@ -1,0 +1,469 @@
+{
+  "cost_screen": {
+    "bat_cohort": {
+      "baseline": 542169.0,
+      "n": 8,
+      "paging_free": 282463.0
+    },
+    "mapping": {
+      "budget_if_followups_free_for_both": 502880,
+      "cases": {
+        "sharkdp__bat-1892": {
+          "pre_edit_calls": 43,
+          "pre_edit_reads_naming_prior_files": [],
+          "product_files": [
+            "src/assets.rs",
+            "src/bin/bat/app.rs",
+            "src/bin/bat/clap_app.rs",
+            "src/syntax_mapping.rs",
+            "src/syntax_mapping/ignored_suffixes.rs"
+          ],
+          "seen_in_prior_patch": [],
+          "shared_input": 1676267
+        },
+        "sharkdp__bat-2260": {
+          "pre_edit_calls": 15,
+          "pre_edit_reads_naming_prior_files": [
+            5,
+            7,
+            8,
+            9,
+            11,
+            12,
+            13
+          ],
+          "product_files": [
+            "src/syntax_mapping.rs"
+          ],
+          "seen_in_prior_patch": [
+            "src/syntax_mapping.rs"
+          ],
+          "shared_input": 194774
+        },
+        "sharkdp__bat-2650": {
+          "pre_edit_calls": 13,
+          "pre_edit_reads_naming_prior_files": [
+            5,
+            6,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "product_files": [
+            "src/syntax_mapping.rs"
+          ],
+          "seen_in_prior_patch": [
+            "src/syntax_mapping.rs"
+          ],
+          "shared_input": 108871
+        }
+      },
+      "first_change": 1676267,
+      "total": 1979912
+    },
+    "paging": {
+      "budget_if_followups_free_for_both": 113071,
+      "cases": {
+        "sharkdp__bat-2201": {
+          "pre_edit_calls": 17,
+          "pre_edit_reads_naming_prior_files": [],
+          "product_files": [
+            "src/bin/bat/clap_app.rs"
+          ],
+          "seen_in_prior_patch": [],
+          "shared_input": 376904
+        },
+        "sharkdp__bat-3108": {
+          "pre_edit_calls": 42,
+          "pre_edit_reads_naming_prior_files": [
+            6,
+            7,
+            16,
+            42
+          ],
+          "product_files": [
+            "src/bin/bat/app.rs",
+            "src/bin/bat/clap_app.rs"
+          ],
+          "seen_in_prior_patch": [
+            "src/bin/bat/clap_app.rs"
+          ],
+          "shared_input": 3391872
+        }
+      },
+      "first_change": 376904,
+      "total": 3768776
+    }
+  },
+  "records": {
+    "sharkdp__bat-2201": {
+      "revision": "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+      "rules": {
+        "DOUBLE_ALIAS": "--style=plain --paging=never",
+        "PAGING_ALIAS": "--paging=never",
+        "PLAIN_ALIAS": "--style=plain"
+      },
+      "states": {
+        "before": {
+          "differences": {
+            "paging": 60,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111222222000000000000222222000000000000222222222222333333222222333333333333000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222000000000000333333131313111111111111333333111111111111333333333333111111111111111111111111333333111111111111333333111111111111333333111111111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [
+                "disable_pager_if_disable_paging_flag_comes_after_paging"
+              ],
+              "total": 1
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 17
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                true
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                false
+              ]
+            }
+          },
+          "passed": 296
+        },
+        "from_help": {
+          "differences": {
+            "paging": 0,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333131313111111111111111111111111111111111111111111333333131313111111111111111111111111333333131313111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [],
+              "total": 1
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 17
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                true
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                false
+              ]
+            }
+          },
+          "passed": 356
+        },
+        "submitted": {
+          "differences": {
+            "paging": 54,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111000000000000000000000000000000000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111000000000000000000333333131313111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [],
+              "total": 1
+            },
+            "PASS_TO_PASS": {
+              "failed": [
+                "alias_pager_disable_long_overrides_short"
+              ],
+              "total": 17
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                true
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                false
+              ]
+            }
+          },
+          "passed": 302
+        },
+        "upstream": {
+          "differences": {
+            "paging": 33,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333333333000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111333333333333111111111111111111111111333333111111111111333333111111111111333333111111111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [],
+              "total": 1
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 17
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                true
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                false
+              ]
+            }
+          },
+          "passed": 323
+        }
+      }
+    },
+    "sharkdp__bat-3108": {
+      "revision": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+      "rules": {
+        "DOUBLE_ALIAS": "--style=plain --paging=never",
+        "PAGING_ALIAS": "--paging=never",
+        "PLAIN_ALIAS": "--style=plain"
+      },
+      "states": {
+        "before": {
+          "differences": {
+            "paging": 21,
+            "style": 90
+          },
+          "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000131313000000131313111111000000000000131313000000131313111111000000000000131313000000131313111111222222020202000000111111222222020202000000222222020202000000111111222222020202000000111111111111111111111111111111111111222222020202000000131313131313131313222222020202000000",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [
+                "paging_does_not_override_simple_plain",
+                "simple_plain_does_not_override_paging"
+              ],
+              "total": 2
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 27
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            }
+          },
+          "passed": 245
+        },
+        "from_help": {
+          "differences": {
+            "paging": 0,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333131313111111111111111111111111111111111111111111333333131313111111111111111111111111333333131313111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [],
+              "total": 2
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 27
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            }
+          },
+          "passed": 356
+        },
+        "submitted": {
+          "differences": {
+            "paging": 134,
+            "style": 0
+          },
+          "observations": "00020202020000000000001111020211111111000000000000000000000000000000000000020202020202111111020202111111111111020202020202111111020202111111111111020202020202111111020202111111111111111111111111111111111111000000000000000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [
+                "simple_plain_does_not_override_paging"
+              ],
+              "total": 2
+            },
+            "PASS_TO_PASS": {
+              "failed": [
+                "alias_pager_disable_long_overrides_short",
+                "enable_pager_if_disable_paging_flag_comes_before_paging",
+                "enable_pager_if_pp_flag_comes_before_paging",
+                "env_var_bat_pager_value_bat",
+                "env_var_bat_paging",
+                "pager_arg_override_env_noconfig",
+                "pager_arg_override_env_withconfig",
+                "pager_basic",
+                "pager_basic_arg",
+                "pager_env_bat_pager_override_config",
+                "pager_env_pager_nooverride_config",
+                "pager_failed_to_parse",
+                "pager_most_from_bat_pager_env_var",
+                "pager_most_from_pager_arg",
+                "pager_overwrite",
+                "pager_value_bat"
+              ],
+              "total": 27
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            }
+          },
+          "passed": 222
+        },
+        "upstream": {
+          "differences": {
+            "paging": 9,
+            "style": 0
+          },
+          "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333111111000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111111111111111111111111111111111111111333333111111111111111111111111111111333333111111111111",
+          "official": {
+            "FAIL_TO_PASS": {
+              "failed": [],
+              "total": 2
+            },
+            "PASS_TO_PASS": {
+              "failed": [],
+              "total": 27
+            }
+          },
+          "outside_domain": {
+            "-n -p": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            },
+            "-p --style=numbers": {
+              "expanded": [
+                false,
+                false
+              ],
+              "original": [
+                false,
+                true
+              ]
+            }
+          },
+          "passed": 347
+        }
+      }
+    }
+  },
+  "total_cases": 356
+}
