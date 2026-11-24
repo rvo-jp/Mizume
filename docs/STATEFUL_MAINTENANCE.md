@@ -71,3 +71,17 @@ SQLite 対照に必要だった元注文が残っていない場合を次の候�
 ## 実プロジェクトの公開記録を用いる選別
 
 最初の対象は、外部サービスの過去の統計をインポートできる Plausible Analytics とする。調査区間をリリース v2.1.0 に収録された初期からのスキーマ移行に固定する。分母はそのリリースの priv 以下の migrations ディレクトリにある全移行スクリプト（.exs と .sql）。そのうち、既存のインポート集計を参照・変更するもの、さらに複数の保存量から新しい量を復元または復元不能と判断するものを分類する。新規テーブルの作成、空列の追加、型・索引の変更、通常のイベントからの再計算は後者の件数に含めない。動的 SQL・共通ヘルパーの参照も調べ、判別できないものは別記する。同じ変更を複数ファイルで行う場合は実例数をまとめる。対象外のリリースや運用担当者の非公開作業への一般化は別の検証になる。 [対象を選んだ理由](https://plausible.io/docs/google-analytics-import)
+
+固定リビジョン `5881f1c1bf9fca587c669c8b33967c846d4ba2a4` には、該当する移行が 185 本あった（PostgreSQL の repo 156、ClickHouse の ingest_repo 29）。各ディレクトリの .formatter.exs はフォーマッタ設定のため除く。前者のインポート履歴・ジョブ・ラベル等は管理用メタデータで、取り込み済み集計の値を変換しない。後者について集計表を明示したファイルと動的なテーブルリスト・ヘルパーを追った。 [PostgreSQL の移行一覧](https://github.com/plausible/analytics/tree/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/priv/repo/migrations)・[ClickHouse の移行一覧](https://github.com/plausible/analytics/tree/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/priv/ingest_repo/migrations)
+
+| インポート集計表に言及した ClickHouse 移行 | 本数 | 既存値に対する処理 |
+| --- | ---: | --- |
+| 20211112130238 | 1 | 初めて集計表を作る |
+| 20230124140348、20230210140348 | 2 | 都市名の列を追加・削除 |
+| 20231017073642、20240123142959 | 2 | 複製時の重複排除設定、インポート ID 列の追加 |
+| 20240326134840、20240419133926 | 2 | 複数表への指標・属性列、ページ表への active_visitors 列を追加。過去値を変換する式を含まない |
+| 20240423094014 | 1 | 既存ページ表のクラスタ構成を参照してカスタムイベント表を新設 |
+
+既存集計表を変更したのはこのうち 6 本。既存の複数の集計値から過去値を復元する移行、または二履歴で復元不能と判定する移行は、固定範囲で 0 本だった。例えば active_visitors の実際のインポーターは外部レポートの activeUsers を読む。ここから「旧値からの復元に開発者が時間を費やした」とは推定できない。共通の MigrationUtils はクラスタ配置をシステム表から照会する。運用担当者による再インポート、別ディレクトリの運用スクリプト、削除済みの移行、各コミットでの検討時間は集計の範囲外。 [列追加](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/priv/ingest_repo/migrations/20240419133926_add_active_visitors_to_imported_pages.exs)・[インポーター](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/lib/plausible/imported/google_analytics4.ex#L198)・[クラスタ照会](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/lib/plausible/migration_utils.ex)
+
+分母は上記コミットで `git ls-files priv | rg '/migrations/[0-9].*\.(exs|sql)$'`、候補の照合は `rg -il 'imported_' priv/ingest_repo/migrations` と両方の移行一覧・外部呼び出しの精査で再現できる。この対象では再開条件を満たさなかった。件数を増やす目的で同じ課題のエージェント試験を行う根拠はない。
