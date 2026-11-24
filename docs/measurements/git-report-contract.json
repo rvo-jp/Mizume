@@ -1,0 +1,138 @@
+{
+  "distinct_client_outputs": {
+    "1": {
+      "feature/feature": 2,
+      "feature/parent": 1,
+      "follow/follow": 2,
+      "parent/feature": 1,
+      "parent/parent": 1
+    },
+    "2": {
+      "feature/feature": 4,
+      "feature/parent": 1,
+      "follow/follow": 4,
+      "parent/feature": 1,
+      "parent/parent": 1
+    },
+    "3": {
+      "feature/feature": 8,
+      "feature/parent": 1,
+      "follow/follow": 8,
+      "parent/feature": 1,
+      "parent/parent": 1
+    }
+  },
+  "distinct_post_receive": {
+    "1": 1,
+    "2": 1,
+    "3": 1
+  },
+  "local_t5411": {
+    "feature": 132,
+    "follow": 178,
+    "parent": 129
+  },
+  "pushes": 70,
+  "same_request_and_result": {
+    "feature": [
+      [
+        " \tHEAD:refs/for/main/topic\t<A>..<B>"
+      ],
+      [
+        "+\tHEAD:refs/for/main/topic\t<A>...<B> (forced update)"
+      ]
+    ],
+    "parent": [
+      [
+        " \tHEAD:refs/for/main/topic\t<A>..<B>"
+      ],
+      [
+        " \tHEAD:refs/for/main/topic\t<A>..<B>"
+      ]
+    ]
+  },
+  "stored_ref_sets": 1,
+  "transferred_targets": {
+    "blocks": 29,
+    "from_post_receive": 29,
+    "from_pre_receive": 11,
+    "impact_from_old_tuples": {
+      "detected": 10,
+      "false_alarm": 0,
+      "missed": 0,
+      "unchanged": 19
+    },
+    "kept_client_destinations": 22,
+    "kept_complete_client_output": 19,
+    "same_server_transcript": 29,
+    "sorted_post_receive": 23,
+    "unique_post_receive": 29
+  },
+  "view": {
+    "feature_suite": 132,
+    "follow_lease_suite": 23,
+    "follow_suite": 178,
+    "generated_writer_fields": {
+      "forced_update": [
+        "forced-update",
+        "flag"
+      ],
+      "new_oid": [
+        "new-oid",
+        "object_id"
+      ],
+      "old_oid": [
+        "old-oid",
+        "object_id"
+      ],
+      "ref_name": [
+        "refname",
+        "string"
+      ]
+    },
+    "merged_compile_error": "undeclared identifier 'report'",
+    "native_output_pairs": 14,
+    "propagated_calls": 1,
+    "text_conflicts": 0
+  },
+  "witnesses": {
+    "00": {
+      "feature/feature": [
+        " \tHEAD:refs/changes/23/123/1\t<B>..<A>",
+        " \tHEAD:refs/changes/24/124/2\t<B>..<A>"
+      ],
+      "feature/parent": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ],
+      "follow/follow": [
+        " \tHEAD:refs/changes/23/123/1\t<B>..<A>",
+        " \tHEAD:refs/changes/24/124/2\t<B>..<A>"
+      ],
+      "parent/feature": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ],
+      "parent/parent": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ]
+    },
+    "01": {
+      "feature/feature": [
+        " \tHEAD:refs/changes/23/123/1\t<B>..<A>",
+        "+\tHEAD:refs/changes/24/124/2\t<B>...<A> (forced update)"
+      ],
+      "feature/parent": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ],
+      "follow/follow": [
+        " \tHEAD:refs/changes/23/123/1\t<B>..<A>",
+        "+\tHEAD:refs/changes/24/124/2\t<B>...<A> (forced update)"
+      ],
+      "parent/feature": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ],
+      "parent/parent": [
+        "*\tHEAD:refs/for/main/topic\t[new reference]"
+      ]
+    }
+  }
+}
