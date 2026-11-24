@@ -15,7 +15,7 @@ from xxhash_handoff_grade import upstream_client
 from xxhash_history_controls import build, inject_control_fault
 from xxhash_migration import LIB, sha
 from xxhash_trial_report import read_trials
-from xxhash_trials import BINARIES, CONDITIONS
+from xxhash_trials import arm_for, binary_key, conditions
 
 
 # Final values reproduced with the injected upstream C and all four faulty starters
@@ -25,7 +25,7 @@ FAULT_VALUES = {"0":220895279,"32":3973141813,"4096":579899219,"1048576":2099792
 
 def artifacts(rows):
     selected = {}
-    for condition in CONDITIONS:
+    for condition in conditions(any(r["condition"]=="with_build" for r in rows)):
         members = [r for r in rows if r["condition"]==condition]
         selected[condition+"-fault"] = (condition,members[0]["input_sha256"])
         for r in members:
@@ -64,8 +64,8 @@ def measure(report, archives, binaries, checkout, log):
             stage.mkdir()
             project = stage/"project"
             restore(archives,key,project)
-            if condition in BINARIES:
-                submit(binaries[condition],project/"solution.spg.json",[{"op":"compile","artifact":"dylib","output":str(stage/LIB)}])
+            if arm_for(condition)=="coctra":
+                submit(binaries[binary_key(condition)],project/"solution.spg.json",[{"op":"compile","artifact":"dylib","output":str(stage/LIB)}])
             else:
                 build(condition,project,stage)
             exe = Path(shutil.copy2(driver,stage/"driver"))
@@ -73,7 +73,7 @@ def measure(report, archives, binaries, checkout, log):
                 raise ValueError("timing driver changed")
             builds[label] = {"condition":condition,"source_sha256":key,"library_sha256":loaded_library(exe,stage/LIB)}
             executables[label] = exe
-        header = {"report_sha256":sha(report),"upstream":config["upstream"],"binaries":BINARIES,"builds":builds,
+        header = {"report_sha256":sha(report),"upstream":config["upstream"],"binaries":config["binaries"],"builds":builds,
                   "driver_sha256":sha(DRIVER),"driver_binary_sha256":sha(driver),"expected":expected,"seed":0}
         with log.open("x") as stream, tempfile.TemporaryFile(mode="w+") as capture:
             print(json.dumps({"config":header}),file=stream,flush=True)
@@ -96,7 +96,7 @@ def summarize(report, log):
     selected = artifacts(rows)
     head,*samples = map(json.loads,log.read_bytes().splitlines())
     record = head["config"]
-    if (record["report_sha256"]!=sha(report) or record["seed"]!=0 or record["binaries"]!=BINARIES
+    if (record["report_sha256"]!=sha(report) or record["seed"]!=0 or record["binaries"]!=config["binaries"]
             or record["upstream"]!=config["upstream"] or set(record["builds"])!=set(selected)
             or record["driver_sha256"]!=sha(DRIVER)):
         raise ValueError("different reports, workload or measurement schedule")
@@ -118,7 +118,7 @@ def summarize(report, log):
         medians = {label:{k:statistics.median(r[k] for r in samples if r["lap"] and r["bytes"]==n and r["label"]==label)
                           for k in fields} for label in selected}
         per_condition = {}
-        for condition in CONDITIONS:
+        for condition in conditions(any(r["condition"]=="with_build" for r in rows)):
             repaired = [v for label,v in medians.items() if selected[label][0]==condition and not label.endswith("-fault")]
             per_condition[condition] = {"accepted":len(repaired),"fault":medians[condition+"-fault"],
                                         "repaired":{k:statistics.median(v[k] for v in repaired) for k in fields} if repaired else None}
@@ -146,7 +146,8 @@ if __name__ == "__main__":
     else:
         if not all((args.before,args.after,args.xxhash)):
             parser.error("measurement requires the registered binaries and checkout")
-        binaries = {k:getattr(args,k).resolve() for k in BINARIES}
-        if any(sha(path)!=BINARIES[k] for k,path in binaries.items()):
+        config, _ = read_trials(args.report)
+        binaries = {k:getattr(args,k).resolve() for k in config["binaries"]}
+        if any(sha(path)!=config["binaries"][k] for k,path in binaries.items()):
             parser.error("unexpected registered binary")
         measure(args.report,args.sources or source_directory(args.report),binaries,args.xxhash.resolve(),args.output)

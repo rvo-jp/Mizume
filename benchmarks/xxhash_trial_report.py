@@ -11,27 +11,42 @@ from migration_replay import restore, source_directory
 from xxhash_handoff_grade import upstream_client
 from xxhash_history_controls import CRATE_SHA
 from xxhash_migration import UPSTREAM, sha
-from xxhash_trials import BINARIES, CONDITIONS, calibration_data, files, grade, order, prove_mcp, safe_error
+from xxhash_trials import BINARIES, PREVIEW_BINARIES, arm_for, binary_key, calibration_data, conditions, files, grade, order, prove_mcp, safe_error
 
 
 def read_trials(path):
     header,*rows = map(json.loads,path.read_bytes().splitlines())
     config = header["config"]
-    expected = {"binaries":BINARIES,"upstream":UPSTREAM,"rust_crate_sha256":CRATE_SHA,"model":COMPARISON_MODEL,
+    if config.get("study") not in (None, "historical_preview"):
+        raise ValueError("unknown registered study")
+    preview = config.get("study")=="historical_preview"
+    if preview and config.get("allow_mcp_build") is not True:
+        raise ValueError("build tool must be available in every preview arm")
+    expected = {"binaries":PREVIEW_BINARIES if preview else BINARIES,"upstream":UPSTREAM,"rust_crate_sha256":CRATE_SHA,"model":COMPARISON_MODEL,
                 "seconds_limit":180,"token_limit":350_000,"repetitions":5,"seed":0,"preflight":False}
-    if any(config.get(k)!=v for k,v in expected.items()) or [(r["repetition"],r["condition"]) for r in rows]!=list(order()):
+    if any(config.get(k)!=v for k,v in expected.items()) or [(r["repetition"],r["condition"]) for r in rows]!=list(order(preview)):
         raise ValueError("incomplete or mismatched registered trial sequence")
     sessions = [r["session_sha256"] for r in rows if r["session_sha256"]]
     if len(sessions)!=len(set(sessions)):
         raise ValueError("reused session")
-    calibration = calibration_data()
+    calibration = calibration_data(preview)
     for row in rows:
+        if row["passed"] and row.get("agent_status") != 0:
+            raise ValueError("accepted session did not exit successfully")
+        if preview:
+            metrics = row["recovery_observations"]
+            fields = ("reference_queries","historical_offers","matched_historical_applies")
+            if (any(type(metrics.get(k)) is not int or metrics[k]<0 for k in fields)
+                    or metrics["historical_offers"]>metrics["reference_queries"]
+                    or metrics["matched_historical_applies"]>sum("committed_revision" in s and s["tool"]=="apply" for s in row["coctra_trace"])
+                    or (row["condition"]!="after" and metrics["historical_offers"])):
+                raise ValueError("invalid historical offer counts")
         if row["input_sha256"]!=calibration[row["condition"]]["input_sha256"]:
             raise ValueError("wrong initial sources")
         incoming,out = row["input_tokens"],row["output_tokens"]
         if any(v is not None and (type(v) is not int or v<0) for v in (incoming,out,row["cached_input_tokens"])):
             raise ValueError("invalid recorded token counts")
-        if row["passed"] and row["condition"] in BINARIES and not row.get("structural_edits_replayed"):
+        if row["passed"] and arm_for(row["condition"])=="coctra" and not row.get("structural_edits_replayed"):
             raise ValueError("accepted graph lacks replayed structural edits")
         within = None if incoming is None or out is None else incoming+out<=config["token_limit"]
         if within!=row["within_token_budget"] or row["passed"]!=bool(
@@ -44,7 +59,7 @@ def read_trials(path):
 def summarize(rows):
     stats = {}
     fields = ("input_tokens","cached_input_tokens","output_tokens","tool_calls","seconds")
-    for condition in CONDITIONS:
+    for condition in conditions(any(r["condition"]=="with_build" for r in rows)):
         all_rows = [r for r in rows if r["condition"]==condition]
         passed = [r for r in all_rows if r["passed"]]
         usage = [r["input_tokens"] for r in all_rows if r["input_tokens"] is not None]
@@ -66,8 +81,8 @@ def summarize(rows):
 
 def regrade(row, archives, binaries, client, root):
     condition = row["condition"]
-    arm = "coctra" if condition in BINARIES else condition
-    binary = binaries["before" if condition=="before" else "after"]
+    arm = arm_for(condition)
+    binary = binaries[binary_key(condition)]
     evidence = {k:row.get(k) for k in ("condition","repetition","input_sha256","output_sha256","edits_sha256")}
     before_dir = root/"input"
     restore(archives,row["input_sha256"],before_dir)
@@ -114,15 +129,15 @@ def main():
         return
     if not all((args.before,args.after,args.xxhash)):
         parser.error("regrading needs both original binaries and the pinned upstream checkout")
-    binaries = {k:getattr(args,k).resolve() for k in BINARIES}
-    if any(sha(path)!=BINARIES[k] for k,path in binaries.items()):
+    binaries = {k:getattr(args,k).resolve() for k in config["binaries"]}
+    if any(sha(path)!=config["binaries"][k] for k,path in binaries.items()):
         parser.error("unexpected binary")
     archives = args.sources or source_directory(args.report)
     with tempfile.TemporaryDirectory() as tmp:
         client = upstream_client(args.xxhash.resolve(),Path(tmp).resolve())
         if sha(client)!=config["client_sha256"]:
             raise ValueError("regrade must use the same independent consumer")
-        print(json.dumps({"report_sha256":sha(args.report),"client_sha256":sha(client),"binaries":BINARIES}))
+        print(json.dumps({"report_sha256":sha(args.report),"client_sha256":sha(client),"binaries":config["binaries"]}))
         for row in rows:
             with tempfile.TemporaryDirectory() as unit:
                 print(json.dumps(regrade(row,archives,binaries,client,Path(unit).resolve())),flush=True)

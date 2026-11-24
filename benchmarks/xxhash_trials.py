@@ -25,6 +25,22 @@ from xxhash_migration import UPSTREAM, sha
 BINARIES = {"before":"bb9cf1790fa8570f3f5ca92acb44943318c683ad7c264960b9a84fff64835aa6",
             "after":"c348a39c0b4f1f1e9bc41b5cd859f0161996727ec7ad380ce1aff9b233613915"}
 CONDITIONS = ("before","after","rust","cpp")
+PREVIEW_BINARIES = {"before":"81a8a3a1e2f574318437dcb20fac2efed88266976fb9610c0ca4c04fb1abff07",
+                    "after":"1beaea4ec244cbe1723da7303f823508fbd2bf0b4beaadcaf9f37c58a8ffa2be"}
+
+
+def conditions(preview):
+    return ("with_build", *CONDITIONS) if preview else CONDITIONS
+
+
+def arm_for(condition):
+    return "coctra" if condition in ("before","after","with_build") else condition
+
+
+def binary_key(condition):
+    return "before" if condition in ("before","with_build") else "after"
+
+
 PROMPT = ("A previously passing XXH32 library now produces incorrect hashes. Restore the existing seeded "
           "XXH32 and the newer XXH32_unseeded (seed zero) public C APIs. Keep the optimized four-byte "
           "reads and all nine supplied examples and their expected values. An older passing version "
@@ -65,9 +81,10 @@ def files(project, original=None):
     return result
 
 
-def observations(events):
+def observations(events, preview=False):
     edits, mentions = [], Counter()
     failed_commands = 0
+    offered, requested, matched = [], 0, 0
     for line in events.splitlines():
         try:
             event = json.loads(line)
@@ -82,8 +99,11 @@ def observations(events):
                 if name in item.get("command",""):
                     mentions[name] += 1
         if (item.get("type")!="mcp_tool_call"
-                or item.get("server")!="coctra" or item.get("tool")!="apply"):
+                or item.get("server")!="coctra" or item.get("tool") not in ("apply","verify")):
             continue
+        tool = item["tool"]
+        if tool=="verify" and isinstance(item.get("arguments"),dict) and isinstance(item["arguments"].get("reference"),str):
+            requested += 1
         result = item.get("result") or {}
         if item.get("status")!="completed" or result.get("isError") or not isinstance(item.get("arguments"),dict):
             continue
@@ -94,9 +114,18 @@ def observations(events):
                 except (KeyError,json.JSONDecodeError):
                     continue
                 if isinstance(payload,dict) and type(payload.get("revision")) is int and "diagnostics" not in payload:
-                    edits.append(item["arguments"])
+                    if tool=="apply":
+                        edits.append(item["arguments"])
+                        matched += int(item["arguments"] in offered)
+                    elif "snapshot_repair" in payload:
+                        suggestion = payload.get("suggested_call",{})
+                        if suggestion.get("tool")=="apply" and isinstance(suggestion.get("arguments"),dict):
+                            offered.append(suggestion["arguments"])
                     break
-    return edits, {"command_mentions":dict(mentions),"nonzero_shell_exits":failed_commands}
+    metrics = {"command_mentions":dict(mentions),"nonzero_shell_exits":failed_commands}
+    if preview:
+        metrics.update(reference_queries=requested, historical_offers=len(offered), matched_historical_applies=matched)
+    return edits, metrics
 
 
 def prove_mcp(before, after, edits, binary, root):
@@ -124,13 +153,13 @@ def grade(arm, project, binary, client, before):
 
 
 def run_trial(args, condition, repetition, client, archives, sessions, calibration):
-    arm = "coctra" if condition in BINARIES else condition
-    binary = args.before if condition=="before" else args.after
+    arm = arm_for(condition)
+    binary = getattr(args,binary_key(condition))
     args.binary = binary
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         project = root/"project"
-        prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=True)
+        prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=not args.preview or condition=="with_build")
         before = files(project)
         initial = archive(archives,before)
         if initial != calibration[condition]["input_sha256"]:
@@ -138,11 +167,14 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
         if arm!="coctra":
             shutil.copyfile(ROOT/"benchmarks/lsp_query.py",project/"lsp_query.py")
         prompt = PROMPT+"\n\n"+delivery(arm,args)+" Work inside this trial workspace."
-        result = agent_run(args,arm,project,prompt)
+        result = agent_run(args,arm,project,prompt,allow_build=args.preview)
         row = codex_metrics(result,args.token_budget,observe_commands=True)
-        edits, row["recovery_observations"] = observations(result[1])
+        edits, row["recovery_observations"] = observations(result[1],args.preview)
         for step in row["coctra_trace"]:
-            step.pop("tool_error",None)
+            error = step.pop("tool_error","")
+            if args.preview and step["tool"]=="build" and (step["status"]!="completed" or step["diagnostics"] or error):
+                step["failure_class"] = ("approval_required" if "requires approval" in error.lower() else
+                                         "tool_diagnostic" if step["diagnostics"] else "unknown")
         session = row.get("session_sha256")
         if session and session in sessions:
             raise ValueError("reused agent session")
@@ -208,10 +240,10 @@ def bypass_words(arm, good):
 
 
 def grade_fixture(args, condition, client, root):
-    arm = "coctra" if condition in BINARIES else condition
-    binary = args.before if condition=="before" else args.after
+    arm = arm_for(condition)
+    binary = getattr(args,binary_key(condition))
     project = root/"project"
-    prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=True)
+    prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=not args.preview or condition=="with_build")
     initial = files(project)
     good = initial.copy()
     if arm=="coctra":
@@ -284,22 +316,34 @@ def grade_fixture(args, condition, client, root):
     return {"input_sha256":digest(initial),"restored_sha256":digest(good),"observations":states}
 
 
-def order():
+def order(preview=False):
     rng = random.Random(0)
     for repeat in range(1,6):
-        conditions = list(CONDITIONS)
-        rng.shuffle(conditions)
-        for condition in conditions:
+        shuffled = list(conditions(preview))
+        rng.shuffle(shuffled)
+        for condition in shuffled:
             yield repeat, condition
 
 
-def calibration_data():
+def calibration_data(preview=False):
     path = ROOT/"docs/measurements/xxhash-handoff-calibration.jsonl"
     header, *rows = map(json.loads,path.read_bytes().splitlines())
     if (header["config"]["binaries"]!=BINARIES or [r["condition"] for r in rows]!=list(CONDITIONS)
             or rows[0]["input_sha256"]!=rows[1]["input_sha256"]):
         raise ValueError("unexpected published calibration")
-    return {r["condition"]:r for r in rows}
+    by_condition = {r["condition"]:r for r in rows}
+    if preview:
+        by_condition["with_build"] = by_condition["before"]
+        clean = ROOT/"docs/measurements/xxhash-clean-starts.jsonl"
+        starts = list(map(json.loads,clean.read_bytes().splitlines()))
+        if [r["condition"] for r in starts]!=list(CONDITIONS):
+            raise ValueError("incorrect clean cohort")
+        for r in starts:
+            key = r["condition"]
+            if by_condition[key]["input_sha256"]!=r["previous_sha256"]:
+                raise ValueError("unexpected calibration predecessor")
+            by_condition[key] = {**by_condition[key],"input_sha256":r["clean_sha256"]}
+    return by_condition
 
 
 def main():
@@ -310,13 +354,15 @@ def main():
     parser.add_argument("--xxhash",type=Path,required=True)
     parser.add_argument("--crate",type=Path,required=True)
     parser.add_argument("--preflight",action="store_true")
+    parser.add_argument("--preview",action="store_true",help="run the five-condition historical verification study")
     parser.add_argument("--rust-analyzer",required=True)
     parser.add_argument("--clangd",default="clangd")
     parser.add_argument("--codex",default="codex")
     args = parser.parse_args()
     for key in ("before","after","xxhash","crate"):
         setattr(args,key,getattr(args,key).resolve())
-    if any(sha(getattr(args,k))!=v for k,v in BINARIES.items()) or sha(args.crate)!=CRATE_SHA:
+    binaries = PREVIEW_BINARIES if args.preview else BINARIES
+    if any(sha(getattr(args,k))!=v for k,v in binaries.items()) or sha(args.crate)!=CRATE_SHA:
         parser.error("unexpected registered binary or crate")
     args.seconds, args.token_budget, args.model = 180,350_000,COMPARISON_MODEL
     args.binary = args.after
@@ -326,12 +372,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, args.output.open("x") as stream:
         root = Path(tmp).resolve()
         client = upstream_client(args.xxhash,root)
-        config = {"binaries":BINARIES,"upstream":UPSTREAM,"rust_crate_sha256":CRATE_SHA,"client_sha256":sha(client),
+        config = {"binaries":binaries,"upstream":UPSTREAM,"rust_crate_sha256":CRATE_SHA,"client_sha256":sha(client),
                   "model":args.model,"seconds_limit":args.seconds,"token_limit":args.token_budget,
                   "repetitions":5,"seed":0,"preflight":args.preflight,"environment":{**provenance(args),**servers}}
+        if args.preview:
+            config.update(study="historical_preview",allow_mcp_build=True)
         print(json.dumps({"config":config}),file=stream,flush=True)
         if args.preflight:
-            for condition in CONDITIONS:
+            for condition in conditions(args.preview):
                 directory = root/condition
                 directory.mkdir()
                 row = grade_fixture(args,condition,client,directory)
@@ -339,9 +387,9 @@ def main():
             return
         archives = source_directory(args.output)
         archives.mkdir()
-        calibration = calibration_data()
+        calibration = calibration_data(args.preview)
         sessions = set()
-        for repeat, condition in order():
+        for repeat, condition in order(args.preview):
             print(f"XXH32 {repeat} {condition}",flush=True)
             row = run_trial(args,condition,repeat,client,archives,sessions,calibration)
             print(json.dumps(row),file=stream,flush=True)

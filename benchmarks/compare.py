@@ -503,7 +503,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
     }
 
 
-def agent_run(args, arm, workspace, prompt, *, file_cli=False):
+def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False):
     command = [
         args.codex, "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -516,9 +516,10 @@ def agent_run(args, arm, workspace, prompt, *, file_cli=False):
             "-c", "mcp_servers.coctra.required=true",
             "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
         ]
+        if file_cli or allow_build:
+            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"']
         if file_cli:
-            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"',
-                        "-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
+            command += ["-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
     return run(command + [prompt], workspace, args.seconds)
 
 
