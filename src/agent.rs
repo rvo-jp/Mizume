@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Bound::{Excluded, Unbounded},
+    path::{Path, PathBuf},
 };
 
 const PAGE: usize = 20;
@@ -31,6 +32,12 @@ pub fn tools() -> Value {
         {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
         {"type":"object","properties":{"literal":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}},"required":["literal"],"additionalProperties":false}
     ]});
+    let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
+    let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
+                "items":{"type":"object","required":["op"],"properties":{
+                    "op":{"enum":["insert","replace","remove","set_entry"]},
+                    "id":id,"node":node,"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                },"additionalProperties":false}});
     json!([
         tool(
             "overview",
@@ -61,18 +68,14 @@ pub fn tools() -> Value {
         tool(
             "apply",
             "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"edits":{"type":"array","minItems":1,"maxItems":MAX_EDITS,
-                "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry"]},
-                    "id":id,"node":node,"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
-                },"additionalProperties":false}}}),
+            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits}),
             &["revision", "edits"],
             false
         ),
         tool(
             "build",
             "Compile the committed revision to a new executable filename in the project directory.",
-            json!({"output":{"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"}}),
+            json!({"output":output}),
             &["output"],
             false
         ),
@@ -82,6 +85,13 @@ pub fn tools() -> Value {
             json!({}),
             &[],
             true
+        ),
+        tool(
+            "deliver",
+            "Apply ordered edits, verify executable requirements, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
+            json!({"revision":revision,"edits":edits,"output":output}),
+            &["revision", "edits", "output"],
+            false
         )
     ])
 }
@@ -218,6 +228,14 @@ struct Build {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Deliver {
+    revision: u32,
+    edits: Vec<Request>,
+    output: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Empty {}
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
@@ -225,7 +243,32 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, |_: Empty| Ok(json!({"nodes": NODE_GUIDE.trim()}))),
-        "apply" => with_args(args, |args| apply(args, kernel)),
+        "apply" => with_args(args, |args| apply(args, kernel, None)),
+        "deliver" => with_args(args, |args: Deliver| {
+            let path = output_path(kernel, &args.output)?;
+            match std::fs::symlink_metadata(&path) {
+                Ok(_) => {
+                    return Err(failure(
+                        "output_exists",
+                        None,
+                        "choose a new executable filename",
+                    ));
+                }
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(failure("output_failed", None, error.to_string()));
+                }
+                Err(_) => {}
+            }
+            apply(
+                Apply {
+                    revision: args.revision,
+                    verify: true,
+                    edits: args.edits,
+                },
+                kernel,
+                Some(&path),
+            )
+        }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |_: Empty| {
             Ok(json!(native::verify(kernel.committed())?))
@@ -668,7 +711,7 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
     None
 }
 
-fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
+fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Value> {
     if args.edits.is_empty() || args.edits.len() > MAX_EDITS {
         return Err(failure(
             "invalid_edit_count",
@@ -712,11 +755,28 @@ fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
             }
         }
         let mut response = json!({"inserted":inserted});
-        if args.verify {
-            response["verified_requirements"] =
-                json!(native::verify(kernel.draft()?)?.passed_requirements()?);
-        }
+        let binary = if let Some(path) = output {
+            let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
+            response["verified_requirements"] = json!(passed);
+            response["changes"] = json!(kernel.diff(None)?);
+            Some((binary, path))
+        } else {
+            if args.verify {
+                response["verified_requirements"] =
+                    json!(native::verify(kernel.draft()?)?.passed_requirements()?);
+            }
+            None
+        };
         response["revision"] = json!(kernel.commit()?);
+        if let Some((binary, path)) = binary {
+            // After the commit a publication race must leave the graph and existing file intact.
+            response["artifact"] = match binary.publish(path) {
+                Ok(()) => json!({"status":"published","output":path}),
+                Err(diagnostics) => {
+                    json!({"status":"failed","output":path,"diagnostics":diagnostics})
+                }
+            };
+        }
         Ok(response)
     })();
     if result.is_err() {
@@ -725,8 +785,7 @@ fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
     result
 }
 
-fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
-    let output = &args.output;
+fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
     let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"_-".contains(&byte);
     let mut bytes = output.bytes();
     if !bytes.next().is_some_and(safe)
@@ -739,7 +798,11 @@ fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
             "use a new executable filename in the project directory",
         ));
     }
-    let destination = kernel.directory().join(output);
+    Ok(kernel.directory().join(output))
+}
+
+fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {
+    let destination = output_path(kernel, &args.output)?;
     let graph = kernel.committed();
     native::compile(graph, &destination)?;
     Ok(json!({"revision":graph.revision,"output":destination}))

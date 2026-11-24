@@ -286,7 +286,7 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                 break
             if arm == "coctra":
                 row["structured_edit"] = any(
-                    step["tool"] == "apply" and step["status"] == "completed" and "committed_revision" in step
+                    step["tool"] in {"apply", "deliver"} and step["status"] == "completed" and "committed_revision" in step
                     for step in row["coctra_trace"]
                 )
             try:

@@ -18,7 +18,15 @@ impl Session {
     }
 
     fn open_as(command: &str, path: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        Self::start(
+            &mut Command::new(env!("CARGO_BIN_EXE_coctra")),
+            command,
+            path,
+        )
+    }
+
+    fn start(process: &mut Command, command: &str, path: &Path) -> Self {
+        let mut child = process
             .arg(command)
             .arg(path)
             .current_dir(path.parent().unwrap())
@@ -509,7 +517,9 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .iter()
             .map(|tool| tool["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["overview", "nodes", "describe", "apply", "build", "verify"]
+        [
+            "overview", "nodes", "describe", "apply", "build", "verify", "deliver"
+        ]
     );
     assert_eq!(
         rpc(&mut session, "tools/call", json!({"name":"unknown"}))["error"]["code"],
@@ -1932,6 +1942,128 @@ fn repeated_file_fixtures_round_trip_and_share_native_runs_by_bytes() {
     assert!(
         failed && diagnostic(&result, "acceptance_failed"),
         "{result}"
+    );
+    session.close();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn delivery_commits_tested_binary_once_and_reports_publication_conflicts() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let snapshot = root.join("app.spg.json");
+    let compiler = root.join("clang");
+    fs::write(
+        &compiler,
+        r#"#!/bin/sh
+echo build >> "$DELIVERY_TEST_DIR/compiles"
+if test -f "$DELIVERY_TEST_DIR/trigger"; then
+    echo contender > "$DELIVERY_TEST_DIR/racing-output"
+fi
+exec /usr/bin/clang "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut paths = vec![root.to_owned()];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let mut process = Command::new(env!("CARGO_BIN_EXE_coctra"));
+    process
+        .env("PATH", std::env::join_paths(paths).unwrap())
+        .env("DELIVERY_TEST_DIR", root);
+    let mut session = Session::start(&mut process, "mcp", &snapshot);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        insert(json!({"kind":"i32","value":42})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"main","params":[],"body":2,"returns":"i32","result":1}),
+        ),
+        json!({"op":"set_entry","entry":3}),
+    ];
+    let deliver = |session: &mut Session, revision, edits: &[Value], output: &str| {
+        tool(
+            session,
+            "deliver",
+            json!({"revision":revision,"edits":edits,"output":output}),
+        )
+    };
+    let count_builds = || {
+        fs::read_to_string(root.join("compiles"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    };
+    let (failed, result) = deliver(&mut session, 0, &edits, "program");
+    assert!(
+        failed && diagnostic(&result, "no_executable_requirements"),
+        "{result}"
+    );
+    assert!(!snapshot.exists() && !root.join("program").exists());
+    let requirement = |code| json!({"kind":"requirement","statement":"Return the required code","targets":[3],"exit_code":code});
+    edits.push(insert(requirement(41)));
+    let (failed, result) = deliver(&mut session, 0, &edits, "program");
+    assert!(
+        failed && diagnostic(&result, "acceptance_failed"),
+        "{result}"
+    );
+    assert!(!snapshot.exists() && !root.join("program").exists());
+    edits[4] = insert(requirement(42));
+    fs::create_dir(&snapshot).unwrap();
+    let (failed, result) = deliver(&mut session, 0, &edits, "program");
+    assert!(failed && diagnostic(&result, "save_failed"), "{result}");
+    assert!(!root.join("program").exists());
+    fs::remove_dir(&snapshot).unwrap();
+    let before = count_builds();
+    let (failed, result) = deliver(&mut session, 0, &edits, "../invalid");
+    assert!(failed && diagnostic(&result, "invalid_output"), "{result}");
+    let (failed, result) = deliver(&mut session, 0, &edits, "program");
+    assert!(!failed, "{result}");
+    assert_eq!(count_builds(), before + 1);
+    assert_eq!(result["revision"], 1);
+    assert_eq!(result["changes"]["added"], json!([1, 2, 3, 4]));
+    assert_eq!(result["verified_requirements"], json!([4]));
+    assert_eq!(result["artifact"]["status"], "published");
+    assert_eq!(
+        Command::new(root.join("program")).status().unwrap().code(),
+        Some(42)
+    );
+    let changes = [
+        json!({"op":"replace","id":1,"node":{"kind":"i32","value":43}}),
+        json!({"op":"replace","id":4,"node":requirement(43)}),
+    ];
+    let (failed, result) = deliver(&mut session, 1, &changes, "program");
+    assert!(failed && diagnostic(&result, "output_exists"), "{result}");
+    let (failed, result) = deliver(&mut session, 0, &changes, "racing-output");
+    assert!(failed && diagnostic(&result, "stale_revision"), "{result}");
+    fs::write(root.join("trigger"), b"").unwrap();
+    let (failed, result) = deliver(&mut session, 1, &changes, "racing-output");
+    assert!(!failed, "{result}");
+    assert_eq!(result["revision"], 2);
+    assert_eq!(result["changes"]["updated"], json!([1, 4]));
+    assert_eq!(result["artifact"]["status"], "failed");
+    assert_eq!(
+        result["artifact"]["diagnostics"][0]["code"],
+        "output_exists"
+    );
+    assert_eq!(
+        fs::read(root.join("racing-output")).unwrap(),
+        b"contender\n"
+    );
+    session.close();
+    let mut session = Session::open_as("mcp", &snapshot);
+    initialize(&mut session, "2025-11-25");
+    let (failed, result) = tool(&mut session, "build", json!({"output":"recovered"}));
+    assert!(!failed && result["revision"] == 2, "{result}");
+    assert_eq!(
+        Command::new(root.join("recovered"))
+            .status()
+            .unwrap()
+            .code(),
+        Some(43)
     );
     session.close();
 }

@@ -34,7 +34,7 @@ python3 benchmarks/compare.py --model "$COCTRA_BENCH_MODEL" --repetitions 3
 
 `COCTRA_BENCH_MODEL` には使用する Codex CLI のモデル ID を指定する。`--smoke` はモデルを呼ばずに、採点器が正解と誤答を識別することを確かめる。通常実行には認証済みの Codex CLI、Python 3.9 以降、Rust、Clang を備えた macOS arm64 が必要。C++ は `clang++ -std=c++20 -fwrapv -O2` でコンパイルし、符号付き整数のラップ規則をそろえる。標準出力に JSON レポートを返し、作業ディレクトリは試行後に削除する。[Clang のコンパイルオプション](https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fwrapv)。
 
-非対話試行では、起動時の設定でその試行専用の Coctra サーバーの `apply` だけを事前承認する。承認が必要なままの構成では、Codex が編集をサーバーへ送る前に拒否するため、基盤側の失敗として集計する。[Codex の MCP 承認設定](https://developers.openai.com/codex/mcp/)。
+非対話試行では、Codex の起動時にその試行専用の Coctra サーバーの `apply` を事前承認する。ファイル処理 CLI の試行では `build` と `deliver` も対象に含める。承認が必要なままの構成では、Codex が編集をサーバーへ送る前に拒否するため、基盤側の失敗として集計する。[Codex の MCP 承認設定](https://developers.openai.com/codex/mcp/)。
 
 - **正確性と修正成功率** — 各方式の成果物を独立した採点器でビルドする。負数、ゼロ、仕様のしきい値、整数の上下限を含む共通入力について、戻り値全体を実行ファイル内で期待値と比較する。Coctra の合格には MCP の `apply` による確定も必要。`observed_only_coctra_tools` を記録する版では、CLI が報告したツール呼び出しがすべて Coctra MCP を経由したことも求める。初期と変更後の合格を別々に集計し、初期合格からの変更成功を報告する。変更対象外の入力で初期合格から不合格に転じた件数を回帰とする。
 - **時間と予算** — エージェントの実時間は指定秒数で打ち切る。入出力トークンの合計は終了時に同じ上限と照合し、上限超過を合格件数から除く。レポート形式 4 では時間とトークンの超過を `budget_exhausted` として記録する。エージェント起動、推論、利用量の取得に失敗した試行は、採点済み件数から外して別に数える。

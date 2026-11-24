@@ -23,9 +23,31 @@ pub fn compile(graph: &Graph, output: &Path) -> Outcome<()> {
         .file_name()
         .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
     let destination = directory.join(name);
-    let scratch = tempfile::tempdir_in(directory).map_err(output_failure)?;
-    let binary = build(&program, scratch.path())?;
-    fs::hard_link(binary, destination).map_err(output_failure)
+    StagedBinary::build(&program, Some(&directory))?.publish(&destination)
+}
+
+pub struct StagedBinary {
+    binary: PathBuf,
+    directory: tempfile::TempDir,
+}
+
+impl StagedBinary {
+    fn build(program: &Buildable<'_>, parent: Option<&Path>) -> Outcome<Self> {
+        let directory = match parent {
+            Some(path) => tempfile::tempdir_in(path),
+            None => tempfile::tempdir(),
+        }
+        .map_err(output_failure)?;
+        let binary = build(
+            program,
+            &directory.path().canonicalize().map_err(output_failure)?,
+        )?;
+        Ok(Self { binary, directory })
+    }
+
+    pub fn publish(&self, destination: &Path) -> Outcome<()> {
+        fs::hard_link(&self.binary, destination).map_err(output_failure)
+    }
 }
 
 fn output_failure(error: io::Error) -> Vec<Diagnostic> {
@@ -38,6 +60,22 @@ fn output_failure(error: io::Error) -> Vec<Diagnostic> {
 }
 
 pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
+    Ok(verify_native(graph, None)?.0)
+}
+
+pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
+    let (report, binary) = verify_native(graph, Some(directory))?;
+    let passed = report.passed_requirements()?;
+    Ok((
+        passed,
+        binary.expect("passing executable requirements used a binary"),
+    ))
+}
+
+fn verify_native<'a>(
+    graph: &'a Graph,
+    directory: Option<&Path>,
+) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     for (&id, node) in &graph.nodes {
@@ -63,12 +101,10 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         manual,
     };
     if criteria.is_empty() {
-        return Ok(report);
+        return Ok((report, None));
     }
     let program = Buildable::new(graph)?;
-    let scratch = tempfile::tempdir().map_err(output_failure)?;
-    let root = scratch.path().canonicalize().map_err(output_failure)?;
-    let binary = build(&program, &root)?;
+    let staged = StagedBinary::build(&program, directory)?;
     let mut by_fixture = BTreeMap::new();
     let mut workspaces = Vec::new();
     let legacy_execution =
@@ -83,11 +119,11 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         let index = match by_fixture.entry((inputs, initial_files)) {
             std::collections::btree_map::Entry::Occupied(existing) => *existing.get(),
             std::collections::btree_map::Entry::Vacant(new) => {
-                let work = tempfile::tempdir_in(&root).map_err(run_failure)?;
+                let work = tempfile::tempdir_in(staged.directory.path()).map_err(run_failure)?;
                 for (name, contents) in setup {
                     fs::write(work.path().join(name), contents.bytes()).map_err(run_failure)?;
                 }
-                let execution = run(&binary, inputs, work.path()).map_err(run_failure)?;
+                let execution = run(&staged.binary, inputs, work.path()).map_err(run_failure)?;
                 let index = report.runs.len();
                 report.runs.push(Run { inputs, execution });
                 workspaces.push(work);
@@ -123,7 +159,7 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         report.execution = Some(run.execution);
         report.runs.clear();
     }
-    Ok(report)
+    Ok((report, Some(staged)))
 }
 
 fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {

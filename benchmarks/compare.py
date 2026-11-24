@@ -252,8 +252,12 @@ def build_and_grade(arm, source, directory, binary, cases):
 def record_coctra_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
-    if tool == "apply" and step["status"] == "completed" and type(payload.get("revision")) is int:
+    if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
+        if tool == "deliver":
+            artifact = payload.get("artifact", {})
+            step["artifact_status"] = artifact.get("status")
+            step["diagnostics"].extend(d["code"] for d in artifact.get("diagnostics", []) if "code" in d)
         verified = payload.get("verified_requirements")
         if isinstance(verified, list):
             step["verified_requirement_count"] = len(verified)
@@ -418,7 +422,8 @@ def launch(args, arm, workspace, prompt, *, file_cli=False):
             "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
         ]
         if file_cli:
-            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"']
+            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"',
+                        "-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
     delivery = DELIVERY[arm]
     if file_cli:
         delivery += " Supply the native executable entry. The evaluator compiles the submitted artifact."
@@ -596,7 +601,7 @@ def trial(args, arm, workspace, grades):
             break
         if arm == "coctra":
             applied = any(
-                step["tool"] == "apply" and step["status"] == "completed" and "committed_revision" in step
+                step["tool"] in {"apply", "deliver"} and step["status"] == "completed" and "committed_revision" in step
                 for step in metrics["coctra_trace"]
             )
             metrics["structured_edit"] = applied

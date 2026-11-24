@@ -55,6 +55,9 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
             tool: sum(step.get("result_bytes", 0) for step in trace if step["tool"] == tool)
             for tool in result["mcp_tools"]
         }
+        deliveries = [step.get("artifact_status") for step in trace if step["tool"] == "deliver"]
+        if deliveries:
+            result["artifact_statuses"] = deliveries
         reads = [step for step in trace if step["tool"] in {"overview", "nodes", "describe"}
                  and step["status"] == "completed" and not step["diagnostics"]]
         node_reads = [step for step in reads if step["tool"] == "nodes"]
