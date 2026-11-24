@@ -47,7 +47,7 @@ def run(command, cwd, timeout, input_text=None):
     started = time.perf_counter()
     with subprocess.Popen(
         command, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, start_new_session=True,
+        stderr=subprocess.PIPE, encoding="utf-8", errors="replace", start_new_session=True,
     ) as proc:
         try:
             out, err = proc.communicate(input_text, timeout=timeout)
@@ -57,15 +57,17 @@ def run(command, cwd, timeout, input_text=None):
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.communicate()
-            return None, "", "", time.perf_counter() - started
+            out, err = proc.communicate()
+            return None, out, err, time.perf_counter() - started
 
 
 def submit(binary, graph, requests):
     data = "".join(json.dumps(request) + "\n" for request in requests)
     code, output, _, _ = run([binary, "session", graph], graph.parent, 30, data)
+    if code != 0:
+        raise ValueError("Coctra session did not complete the evaluator operations")
     replies = [json.loads(line) for line in output.splitlines()]
-    if code != 0 or len(replies) != len(requests):
+    if len(replies) != len(requests):
         raise ValueError("Coctra session did not complete the evaluator operations")
     rejected = [reply for reply in replies if not reply.get("ok")]
     if rejected:
@@ -688,7 +690,7 @@ def smoke(binary, directory):
     ])
     rust = directory / "solution.rs"
     rust.write_text("pub fn compute(n: i32) -> i32 { n }\n")
-    valid = True
+    valid = smoke_timeout_capture(directory)
     cpp = directory / "solution.cpp"
     cpp.write_text("#include <cstdint>\nstd::int32_t compute(std::int32_t n) { return n; }\n")
     for arm, program in (("coctra", source), ("rust", rust), ("cpp", cpp)):
@@ -792,6 +794,23 @@ def smoke(binary, directory):
             and regressions(repaired, mismatch, [correct_case], preserve_all=True)
             == [{"function": "application::compute", "args": (5,)}]
         )
+    return valid
+
+
+def smoke_timeout_capture(directory):
+    command = [sys.executable, "-c", (
+        "import json, os, time\n"
+        "tool = {'id':'read', 'type':'mcp_tool_call', 'status':'completed', 'server':'coctra', 'tool':'nodes'}\n"
+        "print(json.dumps({'type':'item.completed', 'item':tool}), flush=True)\n"
+        "os.write(1, b'{\\xe3')\n"
+        "time.sleep(30)\n"
+    )]
+    metrics = codex_metrics(run(command, directory, 2), 350_000)
+    valid = (metrics["failure"] == "timeout" and metrics["tool_calls"] == 1
+             and metrics["coctra_calls"] == 1 and metrics["coctra_trace"][0]["tool"] == "nodes"
+             and metrics["input_tokens"] is None and metrics["within_token_budget"] is None)
+    if not valid:
+        print(f"timeout capture: {metrics}", file=sys.stderr)
     return valid
 
 
