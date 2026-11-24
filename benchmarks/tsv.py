@@ -154,14 +154,12 @@ def grade(executable, workspace, *, task, stage, repetitions=7):
     results, timings = [], []
     for case in cases():
         outcome = case.outcomes(task, stage)
-        folder = workspace / case.name
-        folder.mkdir()
-        result, _ = exercise(executable, folder, case, outcome)
+        with tempfile.TemporaryDirectory(prefix=case.name + "-", dir=workspace) as folder:
+            result, _ = exercise(executable, Path(folder), case, outcome)
         if case.measured and result["passed"]:
-            for index in range(repetitions):
-                folder = workspace / f"{case.name}-{index}"
-                folder.mkdir()
-                repeated, elapsed = exercise(executable, folder, case, outcome)
+            for _ in range(repetitions):
+                with tempfile.TemporaryDirectory(prefix=case.name + "-", dir=workspace) as folder:
+                    repeated, elapsed = exercise(executable, Path(folder), case, outcome)
                 if not repeated["passed"]:
                     result = {**repeated, "failed_during_timing": True}
                     timings.clear()

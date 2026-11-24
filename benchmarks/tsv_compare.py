@@ -212,6 +212,33 @@ def summarize(trials):
     return summary
 
 
+def assess(summary):
+    arms = ("coctra", "rust", "cpp")
+    if any(summary.get(arm, {}).get("completed", 0) < 3 for arm in arms):
+        return {"status": "insufficient_completed_trials", "minimum_completed_per_arm": 3}
+    graph, *baselines = (summary[arm] for arm in arms)
+    all_success = all(graph["completed"] * base["attempted"] >= base["completed"] * graph["attempted"]
+                      for base in baselines)
+    native = {
+        phase: graph["median_native_seconds"][phase] <= min(
+            0.100, 2 * min(base["median_native_seconds"][phase] for base in baselines)
+        ) for phase in tsv.STAGES
+    }
+    input_key, time_key = "median_total_input_tokens", "median_total_seconds"
+    cost = {
+        cheaper: all(graph[cheaper] <= 0.8 * base[cheaper] and graph[other] <= 1.2 * base[other]
+                     for base in baselines)
+        for cheaper, other in ((input_key, time_key), (time_key, input_key))
+    }
+    return {
+        "status": "evaluated", "completion_rate_at_least_each_baseline": all_success,
+        "zero_regressions": graph["regressions"] == 0, "native_performance_within_limits": native,
+        "development_cost_improved": cost,
+        "meets_comparison_thresholds": (all_success and graph["regressions"] == 0
+                                        and all(native.values()) and any(cost.values())),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
@@ -244,9 +271,11 @@ def main():
             for arm in order:
                 phases = trial(args, arm, Path(scratch).resolve() / f"{arm}-{repeat}")
                 trials.append({"arm": arm, "repetition": repeat, "phases": phases})
+    summary = summarize(trials)
     print(json.dumps({"report_format": 1, "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
                       "seconds_limit_per_phase": args.seconds, "token_budget_per_phase": args.token_budget,
-                      "environment": environment, "trials": trials, "summary": summarize(trials)}, indent=2))
+                      "environment": environment, "trials": trials, "summary": summary,
+                      "assessment": assess(summary)}, indent=2))
     return 0
 
 
