@@ -76,7 +76,7 @@ def mixing(e, mode):
     return step, finish
 
 
-def direct_hash(e, step, finish):
+def direct_hash(e, step, finish, word_read):
     # All indices and loop conditions use the ABI's full length. Only the hash
     # contribution of the length is reduced modulo 2^32.
     p1, p2, p3, p4, p5 = map(wrap, (0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D, 0x27D4EB2F, 0x165667B1))
@@ -95,10 +95,14 @@ def direct_hash(e, step, finish):
         at = e.binary("size_add", e.read(offset), size(displacement))
         return e.node("view_byte", view=e.read(data), index=at)
 
-    word = byte_at(0)
-    for position in range(1, 4):
-        shifted = e.binary("multiply", byte_at(position), e.integer(1 << (8 * position)))
-        word = e.binary("add", word, shifted)
+    if word_read:
+        # The two callers check that at least four bytes remain before invoking the helper.
+        word = e.node("view_u32_le", view=e.read(data), index=e.read(offset), on_short=0)
+    else:
+        word = byte_at(0)
+        for position in range(1, 4):
+            shifted = e.binary("multiply", byte_at(position), e.integer(1 << (8 * position)))
+            word = e.binary("add", word, shifted)
     little_endian = e.function("little_endian_word", [data, offset], word)
 
     data = e.node("parameter", name="input", ty="byte_view")
@@ -150,12 +154,12 @@ def direct_hash(e, step, finish):
     e.node("c_export", symbol="XXH32", function=main, signature={"params":["const_bytes","u32"],"returns":"u32"})
 
 
-def core(directory, binary, mode, direct=False):
+def core(directory, binary, mode, direct=False, word_read=False):
     graph = directory / "mix.spg.json"
     e = GraphEdits()
     step, finish = mixing(e, mode)
     if direct:
-        direct_hash(e, step, finish)
+        direct_hash(e, step, finish, word_read)
     else:
         e.node("module", name="mix", functions=[step, finish], exports=[step, finish])
         e.node("c_export", symbol="mix_round", function=step, arity=2)
@@ -259,7 +263,7 @@ def check_upstream_signature(directory, checkout):
     return pointer
 
 
-def exercise(checkout, binary, direct=False):
+def exercise(checkout, binary, direct=False, word_read=False):
     if output("git", "rev-parse", "HEAD", cwd=checkout) != UPSTREAM or output("git", "status", "--porcelain", cwd=checkout):
         raise ValueError("a clean xxHash checkout at the registered revision is required")
     keys = list(itertools.product(LENGTHS, OFFSETS, SEEDS))
@@ -273,7 +277,7 @@ def exercise(checkout, binary, direct=False):
             directory.mkdir()
             lib = directory / LIB
             if direct and mode != "upstream":
-                details = core(directory, binary, mode, direct=True)
+                details = core(directory, binary, mode, direct=True, word_read=word_read)
                 details["upstream_compatible_type"] = check_upstream_signature(directory, checkout)
                 dependencies = output("otool", "-L", lib).splitlines()[2:]
                 if any("libSystem." not in line for line in dependencies):
@@ -309,7 +313,7 @@ def exercise(checkout, binary, direct=False):
                for i, (length, _, _) in enumerate(keys)):
         raise ValueError("large input did not exercise the substituted block mix")
     yield {"upstream_commit": UPSTREAM, "binary_sha256": sha(binary), "adapter_added_bytes": adapter_bytes,
-           **({"implementation":"direct_spg"} if direct else {}),
+           **({"implementation":"word_spg" if word_read else "direct_spg"} if direct else {}),
            "clang": output("clang", "--version").splitlines()[0], "builds": builds}
     for i, (length, offset, seed) in enumerate(keys):
         yield {"length": length, "offset": offset, "seed": seed, **{m: records[m][i] for m in MODES}}
@@ -320,8 +324,9 @@ def main():
     parser.add_argument("--direct", action="store_true", help="compile the entire one-shot XXH32 entry from its SPG")
     parser.add_argument("--xxhash", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--word-read", action="store_true", help="use a checked contiguous read in the direct implementation")
     args = parser.parse_args()
-    for row in exercise(args.xxhash.resolve(), args.binary.resolve(), args.direct):
+    for row in exercise(args.xxhash.resolve(), args.binary.resolve(), args.direct or args.word_read, args.word_read):
         print(json.dumps(row))
 
 

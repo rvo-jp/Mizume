@@ -27,7 +27,12 @@ class ByteViewTests(unittest.TestCase):
             plus_one = e.binary("size_add", e.read(arg), e.node("size", value=1))
             increment = e.node("function", name="next", params=[arg], returns="size",
                                body=e.node("block", statements=[]), result=plus_one)
-            funcs = [byte, length, increment]
+            word_bytes = e.node("parameter", name="bytes", ty="byte_view")
+            word_at = e.node("parameter", name="index", ty="size")
+            word = e.function("word", [word_bytes, word_at],
+                              e.node("view_u32_le", view=e.read(word_bytes), index=e.read(word_at), on_short=-31))
+            e.node("c_export", function=word, symbol="word", signature={"params":["const_bytes","size"],"returns":"u32"})
+            funcs = [byte, length, increment, word]
             e.node("module", name="bytes", functions=funcs, exports=funcs)
             e.node("c_export", function=increment, symbol="next", signature={"params": ["size"], "returns": "size"})
             signature = {"params": ["const_bytes", "size"], "returns": "i32"}
@@ -48,6 +53,7 @@ class ByteViewTests(unittest.TestCase):
 extern int32_t get_byte(const void *, size_t, size_t);
 extern size_t length(const void *, size_t);
 extern size_t next(size_t);
+extern uint32_t word(const void *, size_t, size_t);
 int main(void) {
     unsigned char bytes[] = {0, 128, 255};
     if (next(SIZE_MAX) != 0 || next(UINT32_MAX) != (size_t)UINT32_MAX+1 ||
@@ -55,11 +61,17 @@ int main(void) {
         get_byte(bytes+1,2,1) != 255 || get_byte(bytes,3,1) != 128 ||
         get_byte(bytes,3,2) != 255 || get_byte(bytes,3,3) != -1 ||
         get_byte(bytes,3,SIZE_MAX) != -1 || get_byte(bytes,3,0) != 0) return 1;
+    unsigned char raw[] = {7,1,2,128,255};
+    if (word(raw,5,1) != UINT32_C(0xff800201) || word(raw+1,4,0) != UINT32_C(0xff800201)) return 3;
+    for (size_t n=0; n<=3; ++n)
+        if (word(raw,n,0)!=(uint32_t)-31 || word(raw,5,5-n)!=(uint32_t)-31) return 4;
+    if (word(NULL,0,SIZE_MAX)!=(uint32_t)-31 || word(raw,5,SIZE_MAX-1)!=(uint32_t)-31) return 5;
     size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
     unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
     if (p == MAP_FAILED) return 2;
     p[0]=42; p[high]=231;
-    int ok = length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1;
+    int ok = word(p,n,high-3)==UINT32_C(0xe7000000) && word(p,n,high-2)==(uint32_t)-31 &&
+             length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1;
     return munmap(p,n) || !ok;
 }
 """)

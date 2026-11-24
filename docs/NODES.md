@@ -24,6 +24,7 @@
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
 | 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
 | 式 | `view_len`、`view_byte` | `view`（`byte_view` 式 ID）。長さは `size`。読み取りは `index`（`size` 式 ID）も取り、0～255 の `i32`、範囲外は −1 を返す。 |
+| 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |

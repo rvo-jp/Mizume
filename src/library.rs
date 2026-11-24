@@ -151,6 +151,7 @@ pub(crate) fn emit_library_functions(
             | Node::SizeLowI32 { .. }
             | Node::ViewLen { .. }
             | Node::ViewByte { .. }
+            | Node::ViewU32Le { .. }
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}

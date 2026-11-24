@@ -18,7 +18,25 @@ PROBES = ((0, 0, 0), (1, 3, 0x80000000), (4, 1, 1), (15, 3, 0xffffffff),
           (16, 0, 0), (17, 1, 0x80000000), (65, 3, 0xffffffff))
 
 
-def replay(binary, checkout):
+def word_edit(nodes):
+    helper, = [node for node in nodes.values() if node.get("name") == "little_endian_word"]
+    root = helper["result"]
+    pending, owned = [root], set()
+    while pending:
+        node_id = pending.pop()
+        node = nodes[str(node_id)]
+        children = {"binary": ("left", "right"), "view_byte": ("view", "index"),
+                    "read": (), "size": (), "i32": ()}[node["kind"]]
+        pending.extend(node[k] for k in children)
+        owned.add(node_id)
+    data, offset = [next(i for i in sorted(owned) if nodes[str(i)] == {"kind":"read", "binding":binding})
+                    for binding in helper["params"]]
+    replacement = {"kind":"view_u32_le", "view":data, "index":offset, "on_short":0}
+    removed = sorted(owned - {root, data, offset})
+    return [{"op":"replace","id":root,"node":replacement}, *({"op":"remove","id":i} for i in removed)]
+
+
+def replay(binary, checkout, word_read=False):
     if output("git", "rev-parse", "HEAD", cwd=checkout) != UPSTREAM or output("git", "status", "--porcelain", cwd=checkout):
         raise ValueError("expected the pinned clean xxHash checkout")
     _, *rows = map(json.loads, ORACLE.read_bytes().splitlines())
@@ -120,9 +138,29 @@ def replay(binary, checkout):
         original, restored = json.loads(protected), json.loads(graph.read_bytes())
         if original.pop("revision") + 2 != restored.pop("revision") or original != restored or good != fixed:
             raise ValueError("repair changed additional program state")
+        optimization = {}
+        if word_read:
+            prior = json.loads(graph.read_bytes())
+            edits = word_edit(prior["nodes"])
+            result, receipt = apply(edits, True)
+            if result["isError"]:
+                raise ValueError(receipt)
+            after = json.loads(graph.read_bytes())
+            for edit in edits:
+                node_id = str(edit["id"])
+                if edit["op"] == "remove":
+                    del prior["nodes"][node_id]
+                else:
+                    prior["nodes"][node_id] = edit["node"]
+            prior["revision"] += 1
+            if prior != after or observed(set()) != good:
+                raise ValueError("word read migration changed another node or a saved observation")
+            native["word_read"] = external("word_read", good)
+            optimization = {"word_edits":len(edits), "optimized_sha256":sha(graph)}
+
         return {"binary_sha256":sha(binary), "source_sha256":registered, "oracle_sha256":sha(ORACLE),
                 "probes":PROBES, "protected_requirements":[c["requirement"] for c in good],
-                "upstream_commit":UPSTREAM, "client_sha256":sha(original_client), "external":native,
+                **optimization, "upstream_commit":UPSTREAM, "client_sha256":sha(original_client), "external":native,
                 "rotation_node":count, "rejected_requirements":sorted(rejected_ids),
                 "healthy":good, "fault":bad, "restored":fixed}
 
@@ -131,5 +169,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--xxhash", type=Path, required=True)
+    parser.add_argument("--word-read", action="store_true", help="also migrate the accepted implementation with its retained examples")
     args = parser.parse_args()
-    print(json.dumps(replay(args.binary.resolve(), args.xxhash.resolve())))
+    print(json.dumps(replay(args.binary.resolve(), args.xxhash.resolve(), args.word_read)))

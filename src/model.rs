@@ -358,6 +358,11 @@ pub enum Node {
         view: Id,
         index: Id,
     },
+    ViewU32Le {
+        view: Id,
+        index: Id,
+        on_short: i32,
+    },
     I32 {
         value: i32,
     },
@@ -446,6 +451,7 @@ impl Node {
             Self::Size { .. }
             | Self::SizeLowI32 { .. }
             | Self::ViewByte { .. }
+            | Self::ViewU32Le { .. }
             | Self::ViewLen { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }
@@ -485,7 +491,7 @@ impl Node {
                     visit(statement, Role::Statement);
                 }
             }
-            Self::ViewByte { view, index } => {
+            Self::ViewByte { view, index } | Self::ViewU32Le { view, index, .. } => {
                 visit(*view, Role::Expression);
                 visit(*index, Role::Expression);
             }

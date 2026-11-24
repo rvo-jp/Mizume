@@ -346,6 +346,54 @@ index_{id}:
         .unwrap();
     }
 
+    fn read_view(&mut self, id: Id, view: Id, index: Id, word_fallback: Option<i32>) {
+        let view = self.expression(view);
+        let index = self.expression(index);
+        writeln!(
+            self.body,
+            "  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
+        )
+        .unwrap();
+        if word_fallback.is_some() {
+            // Subtract from the length so an index near SIZE_MAX cannot wrap into bounds.
+            writeln!(self.body, "  %wide_{id} = icmp uge i64 %length_{id}, 4\n  %last_{id} = sub i64 %length_{id}, 4\n  %fits_{id} = icmp ule i64 {index}, %last_{id}\n  %valid_{id} = and i1 %wide_{id}, %fits_{id}").unwrap();
+        } else {
+            writeln!(
+                self.body,
+                "  %valid_{id} = icmp ult i64 {index}, %length_{id}"
+            )
+            .unwrap();
+        }
+        writeln!(
+            self.body,
+            r#"  br i1 %valid_{id}, label %load_{id}, label %absent_{id}
+load_{id}:
+  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
+  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}"#
+        )
+        .unwrap();
+        if word_fallback.is_some() {
+            // The only native target is little-endian; the foreign address may be unaligned.
+            writeln!(
+                self.body,
+                "  %loaded_{id} = load i32, ptr %addr_{id}, align 1"
+            )
+            .unwrap();
+        } else {
+            writeln!(self.body, "  %raw_{id} = load i8, ptr %addr_{id}, align 1\n  %loaded_{id} = zext i8 %raw_{id} to i32").unwrap();
+        }
+        let absent = word_fallback.unwrap_or(-1);
+        writeln!(
+            self.body,
+            r#"  br label %read_done_{id}
+absent_{id}:
+  br label %read_done_{id}
+read_done_{id}:
+  %v_{id} = phi i32 [ %loaded_{id}, %load_{id} ], [ {absent}, %absent_{id} ]"#
+        )
+        .unwrap();
+    }
+
     fn expression(&mut self, id: Id) -> String {
         match &self.graph.nodes[&id] {
             Node::Size { value } => return value.to_string(),
@@ -361,27 +409,12 @@ index_{id}:
                 )
                 .unwrap();
             }
-            Node::ViewByte { view, index } => {
-                let view = self.expression(*view);
-                let index = self.expression(*index);
-                writeln!(
-                    self.body,
-                    r#"  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1
-  %valid_{id} = icmp ult i64 {index}, %length_{id}
-  br i1 %valid_{id}, label %byte_{id}, label %absent_{id}
-byte_{id}:
-  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
-  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
-  %raw_{id} = load i8, ptr %addr_{id}, align 1
-  %unsigned_{id} = zext i8 %raw_{id} to i32
-  br label %read_done_{id}
-absent_{id}:
-  br label %read_done_{id}
-read_done_{id}:
-  %v_{id} = phi i32 [ %unsigned_{id}, %byte_{id} ], [ -1, %absent_{id} ]"#
-                )
-                .unwrap();
-            }
+            Node::ViewByte { view, index } => self.read_view(id, *view, *index, None),
+            Node::ViewU32Le {
+                view,
+                index,
+                on_short,
+            } => self.read_view(id, *view, *index, Some(*on_short)),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::Read { binding } => match self.graph.nodes[binding] {

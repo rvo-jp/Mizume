@@ -845,7 +845,7 @@ impl Checker<'_> {
                 self.expect(*view, Type::ByteView, scope);
                 Some(Type::Size)
             }
-            Node::ViewByte { view, index } => {
+            Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)

@@ -40,7 +40,7 @@ def loaded_library(client, library):
     return sha(library)
 
 
-def measure(checkout, log, direct_binary=None):
+def measure(checkout, log, direct_binary=None, word_read=False):
     commit = CASES["xxHash"][0]
     if (output("git", "rev-parse", "HEAD", cwd=checkout) != commit
             or output("git", "status", "--porcelain", cwd=checkout)):
@@ -56,18 +56,23 @@ def measure(checkout, log, direct_binary=None):
         commands = {mode: (exe, mode) for mode in MODES}
         details = {}
         if direct_binary:
-            directory = root / "direct"
-            directory.mkdir()
-            graph_build = core(directory, direct_binary, "migrated", direct=True)
-            prototype = check_upstream_signature(directory, checkout)
-            copied = Path(shutil.copy2(exe, directory / exe.name))
-            if sha(copied) != sha(exe) or "@rpath/" + LIB not in output("otool", "-L", exe):
-                raise ValueError("expected the same client linked to the upstream library")
-            commands = {"upstream": (exe, "reference"), "coctra": (copied, "reference")}
-            details = {"direct_build": graph_build, "prototype": prototype,
-                       "coctra_sha256": sha(direct_binary), "client_sha256": sha(exe),
-                       "upstream_library_sha256": loaded_library(exe, lib),
-                       "loaded_direct_sha256": loaded_library(copied, directory / LIB)}
+            if "@rpath/" + LIB not in output("otool", "-L", exe):
+                raise ValueError("client must link to the upstream library")
+            commands = {"upstream": (exe, "reference")}
+            details = {"coctra_sha256": sha(direct_binary), "client_sha256": sha(exe),
+                       "upstream_library_sha256": loaded_library(exe, lib)}
+            for mode in (("coctra", "word") if word_read else ("coctra",)):
+                directory = root / mode
+                directory.mkdir()
+                build = core(directory, direct_binary, "migrated", direct=True, word_read=(mode == "word"))
+                prototype = check_upstream_signature(directory, checkout)
+                copied = Path(shutil.copy2(exe, directory / exe.name))
+                if sha(copied) != sha(exe) or prototype != details.get("prototype", prototype):
+                    raise ValueError("expected identical clients and compatible signatures")
+                name = "direct" if mode == "coctra" else mode
+                details.update({name + "_build": build, "prototype":prototype,
+                                "loaded_" + name + "_sha256":loaded_library(copied, directory / LIB)})
+                commands[mode] = (copied, "reference")
         references = {n: int(output(exe, "reference", str(n), str(count)).split()[0])
                       for n, count in SIZES.items()}
         with log.open("x") as stream, tempfile.TemporaryFile(mode="w+") as capture:
@@ -112,6 +117,12 @@ def summary(log):
                 or config["upstream_library_sha256"] == config["loaded_direct_sha256"]
                 or config["prototype"] != "uint32_t (*)(const void *, size_t, uint32_t)"):
             raise ValueError("invalid comparison artifacts")
+    if "word_build" in config:
+        modes = ("upstream", "coctra", "word")
+        old, new = config["direct_build"], config["word_build"]
+        if (config["loaded_word_sha256"] != new["library_sha256"]
+                or new["graph_sha256"] == old["graph_sha256"]):
+            raise ValueError("expected distinct, verified byte and word implementations")
     samples = {(length, mode): [] for length in SIZES for mode in modes}
     for row, (lap, length, mode) in zip(rows, schedule(modes), strict=True):
         if ((row["lap"], row["bytes"], row["mode"], row["calls"], row["hash"])
@@ -132,6 +143,12 @@ def summary(log):
                 row["coctra_over_upstream_" + field] = medians["coctra"][field] / medians["upstream"][field]
             row["within_margin"] = (row["coctra_over_upstream_loop_ns"] <= 1.10
                                     and row["coctra_over_upstream_max_rss_bytes"] <= 1.25)
+            if "word" in medians:
+                for field in ("loop_ns", "max_rss_bytes"):
+                    row["word_over_upstream_" + field] = medians["word"][field] / medians["upstream"][field]
+                row["word_over_coctra_loop_ns"] = medians["word"]["loop_ns"] / medians["coctra"]["loop_ns"]
+                row["word_within_margin"] = (row["word_over_upstream_loop_ns"] <= 1.10
+                                             and row["word_over_upstream_max_rss_bytes"] <= 1.25)
         result.append(row)
     return result
 
@@ -140,14 +157,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--direct-binary", type=Path, help="compare this Coctra build with the upstream library")
+    parser.add_argument("--word-read", action="store_true", help="also measure the explicit four-byte read on the same binary")
     options = parser.add_mutually_exclusive_group(required=True)
     options.add_argument("--xxhash", type=Path, help="pinned upstream checkout")
     options.add_argument("--summarize", action="store_true")
     args = parser.parse_args()
+    if args.word_read and not args.direct_binary:
+        parser.error("--word-read requires --direct-binary")
     if args.direct_binary and not args.xxhash:
         parser.error("--direct-binary requires --xxhash")
     if args.xxhash:
-        measure(args.xxhash.resolve(), args.log, args.direct_binary.resolve() if args.direct_binary else None)
+        measure(args.xxhash.resolve(), args.log, args.direct_binary.resolve() if args.direct_binary else None, args.word_read)
     print(json.dumps(summary(args.log), indent=2))
 
 
