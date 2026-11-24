@@ -58,8 +58,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"edits":{"type":"array","minItems":1,"maxItems":MAX_EDITS,
+            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            json!({"revision":revision,"verify":{"type":"boolean"},"edits":{"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry"]},
                     "id":id,"node":node,"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
@@ -194,6 +194,8 @@ impl Match {
 #[serde(deny_unknown_fields)]
 struct Apply {
     revision: u32,
+    #[serde(default)]
+    verify: bool,
     edits: Vec<Request>,
 }
 
@@ -601,8 +603,13 @@ fn apply(args: Apply, kernel: &mut Kernel) -> Outcome<Value> {
                 }
             }
         }
-        let revision = kernel.commit()?;
-        Ok(json!({"revision":revision,"inserted":inserted}))
+        let mut response = json!({"inserted":inserted});
+        if args.verify {
+            response["verified_requirements"] =
+                json!(native::verify(kernel.draft()?)?.passed_requirements()?);
+        }
+        response["revision"] = json!(kernel.commit()?);
+        Ok(response)
     })();
     if result.is_err() {
         kernel.rollback().expect("failed apply retains its draft");

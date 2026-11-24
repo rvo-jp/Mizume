@@ -1,5 +1,5 @@
 use crate::{
-    check::Buildable,
+    check::{Buildable, Diagnostic},
     kernel::{Outcome, failure},
     lower,
     model::{BYTE_LIMIT, Graph, Id, Input, Node},
@@ -217,6 +217,35 @@ pub struct Verification<'a> {
     runs: Vec<Run<'a>>,
     checks: Vec<Acceptance<'a>>,
     manual: Vec<Id>,
+}
+
+impl Verification<'_> {
+    pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
+        if self.checks.is_empty() {
+            return Err(failure(
+                "no_executable_requirements",
+                None,
+                "add a requirement with an expected exit code",
+            ));
+        }
+        let diagnostics: Vec<_> = self
+            .checks
+            .iter()
+            .filter(|check| !check.passed)
+            .map(|check| {
+                Diagnostic::new(
+                    "acceptance_failed",
+                    check.requirement,
+                    "the native run did not satisfy this requirement",
+                )
+            })
+            .collect();
+        if diagnostics.is_empty() {
+            Ok(self.checks.iter().map(|check| check.requirement).collect())
+        } else {
+            Err(diagnostics)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Serialize)]

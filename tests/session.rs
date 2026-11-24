@@ -601,6 +601,35 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             tool(&mut session, "verify", json!({})).1["checks"][0]["passed"],
             true
         );
+        let edit = json!({"op":"replace","id":3,"node":{"kind":"i32","value":7}});
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[edit]}),
+        );
+        assert!(failed && diagnostic(&result, "acceptance_failed"));
+        assert_eq!(result["diagnostics"][0]["node"], 4);
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[{"op":"remove","id":4}]}),
+        );
+        assert!(failed && diagnostic(&result, "no_executable_requirements"));
+        assert_eq!(fs::read(&path).unwrap(), snapshot);
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[edit,
+                {"op":"replace","id":4,"node":{"kind":"requirement","statement":"Return seven","targets":[1],"exit_code":7}}
+            ]}),
+        );
+        assert!(!failed, "{result}");
+        assert_eq!(result["revision"], 2);
+        assert_eq!(result["verified_requirements"], json!([4]));
+        assert_eq!(
+            tool(&mut session, "verify", json!({})).1["checks"][0]["passed"],
+            true
+        );
     }
     session.close();
 }
