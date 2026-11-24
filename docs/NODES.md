@@ -28,6 +28,6 @@
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |
-| 要求 | `requirement` | `statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `exit_code`（0～255）、任意の `inputs`（入口に渡す整数、真偽値、パス名）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列または 0～255 の整数配列。`expect` の `null` は不存在） |
+| 要求 | `requirement` | `statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `exit_code`（0～255）、任意の `inputs`（入口に渡す整数、真偽値、パス名）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在） |
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスには `input.tsv` のようなファイル名を使う。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。

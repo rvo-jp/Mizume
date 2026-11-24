@@ -90,9 +90,10 @@ fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
     let ty = json!({"type":"string","enum":["i32","bool","path"]});
     let byte_items = json!({"type":"integer","minimum":0,"maximum":u8::MAX});
+    let repeated = json!({"type":"object","properties":{"byte":byte_items,"count":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}},"required":["byte","count"],"additionalProperties":false});
     let files = json!({"type":"object","properties":{
-        "setup":{"type":"object","additionalProperties":{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT}},
-        "expect":{"type":"object","additionalProperties":{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT}}
+        "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
+        "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
     json!({
         "type":"object",
@@ -359,12 +360,12 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         let setup: BTreeMap<_, _> = files
             .setup
             .iter()
-            .map(|(name, value)| (name, value.as_bytes().len()))
+            .map(|(name, value)| (name, value.len()))
             .collect();
         let expect: BTreeMap<_, _> = files
             .expect
             .iter()
-            .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.as_bytes().len())))
+            .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.len())))
             .collect();
         let mut view = json!({"kind":"requirement","statement":statement,"targets":targets,
             "exit_code":exit_code,"file_sizes":{"setup":setup,"expect":expect}});

@@ -491,7 +491,12 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         ("setup", json!(["string", "array"])),
         ("expect", json!(["string", "array", "null"])),
     ] {
-        let contents = &files[field]["additionalProperties"];
+        let options = &files[field]["additionalProperties"]["oneOf"];
+        assert_eq!(
+            options[1]["properties"]["count"]["maximum"],
+            8 * 1024 * 1024
+        );
+        let contents = &options[0];
         assert_eq!(contents["type"], types);
         assert_eq!(
             contents["items"],
@@ -1841,5 +1846,92 @@ fn repeated_array_initializers_execute_once_and_keep_index_bounds() {
         ]}),
     );
     assert!(!failed, "{result}");
+    session.close();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn repeated_file_fixtures_round_trip_and_share_native_runs_by_bytes() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("fixture.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let run = |byte: u8, count: u64| json!({"byte":byte,"count":count});
+    let fixture = |input: Value, expected: Value| {
+        json!({"kind":"requirement","statement":"keep the initial file","targets":[3],
+        "exit_code":0,"files":{"setup":{"a":input},"expect":{"a":expected}}})
+    };
+    let mut edits = vec![
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"main","params":[],"returns":"i32","body":2,"result":1}),
+        ),
+        json!({"op":"set_entry","entry":3}),
+    ];
+    for (input, expected) in [
+        (run(255, 2), json!([255, 255])),
+        (json!([255, 255]), run(255, 2)),
+        (run(5, 0), json!("")),
+        (json!(""), run(8, 0)),
+        (run(128, 8 * 1024 * 1024), run(128, 8 * 1024 * 1024)),
+    ] {
+        edits.push(insert(fixture(input, expected)));
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{result}");
+    assert!(fs::metadata(&path).unwrap().len() < 5000);
+    session.close();
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, report) = tool(&mut session, "verify", json!({}));
+    assert!(
+        !failed && report["runs"].as_array().unwrap().len() == 3,
+        "{report}"
+    );
+    assert!(
+        report["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["passed"] == true)
+    );
+    let (failed, views) = tool(&mut session, "nodes", json!({"ids":[4,5]}));
+    assert!(!failed, "{views}");
+    assert_eq!(
+        views["nodes"][0]["node"]["files"]["setup"]["a"],
+        run(255, 2)
+    );
+    assert_eq!(
+        views["nodes"][1]["node"]["files"]["setup"]["a"],
+        json!([255, 255])
+    );
+    for (bad, code) in [
+        (run(0, 8388609), "fixture_too_large"),
+        (json!({"byte":0,"count":-1}), "invalid_arguments"),
+        (json!({"byte":256,"count":1}), "invalid_arguments"),
+        (json!({"byte":0,"count":1,"extra":1}), "invalid_arguments"),
+    ] {
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[insert(fixture(bad,json!("")))]}),
+        );
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[insert(fixture(run(255,2),run(254,2)))]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "acceptance_failed"),
+        "{result}"
+    );
     session.close();
 }

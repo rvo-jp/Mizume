@@ -3,7 +3,7 @@ use crate::{
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
     kernel::{Outcome, failure},
     lower,
-    model::{BYTE_LIMIT, Graph, Id, Input, Node},
+    model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
     store::parent,
 };
 use serde::Serialize;
@@ -75,18 +75,17 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
     for (requirement, inputs, expected, file_check) in criteria {
         let run_failure = |error: io::Error| failure("run_failed", requirement, error.to_string());
-        let setup = file_check
-            .map(|files| &files.setup)
-            .filter(|setup| !setup.is_empty());
-        let index = match by_fixture.entry((inputs, setup)) {
+        let setup = file_check.into_iter().flat_map(|files| &files.setup);
+        let initial_files: Vec<_> = setup
+            .clone()
+            .map(|(name, value)| (name, value.key()))
+            .collect();
+        let index = match by_fixture.entry((inputs, initial_files)) {
             std::collections::btree_map::Entry::Occupied(existing) => *existing.get(),
             std::collections::btree_map::Entry::Vacant(new) => {
                 let work = tempfile::tempdir_in(&root).map_err(run_failure)?;
-                if let Some(setup) = setup {
-                    for (name, contents) in setup {
-                        fs::write(work.path().join(name), contents.as_bytes())
-                            .map_err(run_failure)?;
-                    }
+                for (name, contents) in setup {
+                    fs::write(work.path().join(name), contents.bytes()).map_err(run_failure)?;
                 }
                 let execution = run(&binary, inputs, work.path()).map_err(run_failure)?;
                 let index = report.runs.len();
@@ -99,8 +98,7 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         if let Some(file_check) = file_check {
             for (name, contents) in &file_check.expect {
                 let path = workspaces[index].path().join(name);
-                let expected = contents.as_ref().map(|value| value.as_bytes());
-                let matched = file_matches(&path, expected).map_err(run_failure)?;
+                let matched = file_matches(&path, contents.as_ref()).map_err(run_failure)?;
                 files.push(VerifiedFile {
                     name,
                     passed: matched,
@@ -128,7 +126,7 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     Ok(report)
 }
 
-fn file_matches(path: &Path, expected: Option<&[u8]>) -> io::Result<bool> {
+fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(expected.is_none()),
@@ -140,7 +138,7 @@ fn file_matches(path: &Path, expected: Option<&[u8]>) -> io::Result<bool> {
     if !metadata.is_file() || metadata.len() != bytes.len() as u64 {
         return Ok(false);
     }
-    Ok(fs::read(path)? == bytes)
+    Ok(bytes.matches(&fs::read(path)?))
 }
 
 fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {

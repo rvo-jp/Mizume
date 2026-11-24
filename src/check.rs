@@ -226,7 +226,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         .setup
                         .values()
                         .chain(files.expect.values().flatten())
-                        .any(|contents| contents.as_bytes().len() > BYTE_LIMIT)
+                        .any(|contents| contents.len() > BYTE_LIMIT)
                     {
                         analysis.error(
                             "fixture_too_large",

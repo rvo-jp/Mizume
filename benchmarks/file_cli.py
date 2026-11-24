@@ -141,17 +141,19 @@ def requirement_failures(graph, verification, required):
     if graph["revision"] != verification["revision"]:
         return {"revision_mismatch": True}
     nodes = [graph["nodes"][str(check["requirement"])] for check in results]
-    tied_to_entry = [node for node in nodes if graph["entry"] in node["targets"]]
+    def comparable(node):
+        if "files" not in node:
+            return node
+        groups = {group: {name: None if content is None else fixture_key(content)
+                          for name, content in entries.items()}
+                  for group, entries in node["files"].items() if entries}
+        return {**node, "files": groups}
+
+    tied_to_entry = [comparable(node) for node in nodes if graph["entry"] in node["targets"]]
     missing = []
     for index, expected in enumerate(required):
-        expected = dict(expected)
-        if "files" in expected:
-            # The kernel serializes valid UTF-8 as text, even when the oracle supplied bytes.
-            expected["files"] = {
-                group: {name: spg_contents(content) for name, content in entries.items()}
-                for group, entries in expected["files"].items() if entries
-            }
-        if not any(all(node.get(field) == value for field, value in expected.items()) for node in tied_to_entry):
+        fields = comparable(expected)
+        if not any(all(node.get(field) == value for field, value in fields.items()) for node in tied_to_entry):
             missing.append(index)
     failures = {}
     if missing:
@@ -162,7 +164,14 @@ def requirement_failures(graph, verification, required):
     return failures
 
 
-def fixture_bytes(content):
+def fixture_key(content):
+    if isinstance(content, dict):
+        if set(content) != {"byte", "count"}:
+            raise ValueError("invalid repeated file contents")
+        byte, count = content["byte"], content["count"]
+        if type(byte) is not int or not 0 <= byte <= 255 or type(count) is not int or not 0 <= count <= MAX_BYTES:
+            raise ValueError("invalid repeated byte or count")
+        return (byte, count) if count else b""
     if isinstance(content, str):
         data = content.encode("utf-8")
     elif isinstance(content, list) and len(content) <= MAX_BYTES and all(type(n) is int for n in content):
@@ -171,17 +180,13 @@ def fixture_bytes(content):
         raise ValueError("invalid file contents")
     if len(data) > MAX_BYTES:
         raise ValueError("file contents exceed the buffer limit")
+    if data and data.count(data[:1]) == len(data):
+        return data[0], len(data)
     return data
 
 
-def spg_contents(content):
-    if content is None or isinstance(content, str):
-        return content
-    data = fixture_bytes(content)
-    try:
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
-        return content
+def fixture_data(key):
+    return bytes([key[0]]) * key[1] if isinstance(key, tuple) else key
 
 
 def fixture_name(value):
@@ -203,7 +208,7 @@ def manifest_case(check):
         entries = files.get(group, {})
         if not isinstance(entries, dict):
             raise ValueError("expected a filename map")
-        pairs = [(fixture_name(name), None if group == "expect" and content is None else fixture_bytes(content))
+        pairs = [(fixture_name(name), None if group == "expect" and content is None else fixture_key(content))
                  for name, content in entries.items()]
         groups.append(tuple(sorted(pairs)))
     return code, tuple(map(fixture_name, inputs)), *groups
@@ -222,7 +227,7 @@ def verify_manifest(manifest, required, executable, workspace):
         with tempfile.TemporaryDirectory(prefix="stored-", dir=workspace) as folder:
             root = Path(folder)
             for name, data in setup:
-                (root / name).write_bytes(data)
+                (root / name).write_bytes(fixture_data(data))
             try:
                 run = subprocess.run([executable, *inputs], cwd=root, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
@@ -230,7 +235,8 @@ def verify_manifest(manifest, required, executable, workspace):
                 return False
             if run.returncode != code:
                 return False
-            for name, data in expect:
+            for name, key in expect:
+                data = fixture_data(key)
                 path = root / name
                 if path.is_symlink():
                     return False

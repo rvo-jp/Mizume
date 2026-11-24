@@ -59,32 +59,86 @@ impl fmt::Display for Input {
 enum FixtureValue {
     Text(String),
     Bytes(Vec<u8>),
+    Repeat(RepeatedByte),
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepeatedByte {
+    byte: u8,
+    count: usize,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(from = "FixtureValue")]
-pub struct FileContents(Vec<u8>);
+pub enum FileContents {
+    Literal(Vec<u8>),
+    Repeat(RepeatedByte),
+}
 
 impl From<FixtureValue> for FileContents {
     fn from(value: FixtureValue) -> Self {
-        Self(match value {
-            FixtureValue::Text(text) => text.into_bytes(),
-            FixtureValue::Bytes(bytes) => bytes,
-        })
+        match value {
+            FixtureValue::Text(text) => Self::Literal(text.into_bytes()),
+            FixtureValue::Bytes(bytes) => Self::Literal(bytes),
+            FixtureValue::Repeat(run) => Self::Repeat(run),
+        }
     }
 }
 
+// Equal initial files share a native verification run across wire encodings.
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+pub enum FixtureKey<'a> {
+    Literal(&'a [u8]),
+    Repeat(u8, usize),
+}
+
 impl FileContents {
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Literal(bytes) => bytes.len(),
+            Self::Repeat(run) => run.count,
+        }
+    }
+
+    pub fn key(&self) -> FixtureKey<'_> {
+        match self {
+            Self::Literal(bytes) => match bytes.split_first() {
+                Some((&byte, rest)) if rest.iter().all(|v| *v == byte) => {
+                    FixtureKey::Repeat(byte, bytes.len())
+                }
+                _ => FixtureKey::Literal(bytes),
+            },
+            Self::Repeat(run) if run.count == 0 => FixtureKey::Literal(&[]),
+            Self::Repeat(run) => FixtureKey::Repeat(run.byte, run.count),
+        }
+    }
+
+    pub fn matches(&self, actual: &[u8]) -> bool {
+        match self {
+            Self::Literal(bytes) => bytes == actual,
+            Self::Repeat(run) => {
+                actual.len() == run.count && actual.iter().all(|value| *value == run.byte)
+            }
+        }
+    }
+
+    pub fn bytes(&self) -> std::borrow::Cow<'_, [u8]> {
+        match self {
+            Self::Literal(bytes) => std::borrow::Cow::Borrowed(bytes),
+            Self::Repeat(run) => std::borrow::Cow::Owned(vec![run.byte; run.count]),
+        }
     }
 }
 
 impl Serialize for FileContents {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match std::str::from_utf8(&self.0) {
-            Ok(text) => serializer.serialize_str(text),
-            Err(_) => serializer.serialize_bytes(&self.0),
+        match self {
+            Self::Repeat(run) => run.serialize(serializer),
+            Self::Literal(bytes) => match std::str::from_utf8(bytes) {
+                Ok(text) => serializer.serialize_str(text),
+                Err(_) => serializer.serialize_bytes(bytes),
+            },
         }
     }
 }
