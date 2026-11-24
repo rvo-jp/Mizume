@@ -3,7 +3,7 @@ import random
 import unittest
 
 from compare import ARTIFACTS
-from migration_report import summarize
+from migration_report import public_edit_observation, summarize
 
 
 def fixture(mode="pilot"):
@@ -29,6 +29,16 @@ def fixture(mode="pilot"):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_public_edit_counts_reads_and_refusals_around_the_successful_receipt(self):
+        failed = {"tool": "apply", "status": "failed", "published_variants": [{"updated_calls": 8}]}
+        trace = [{"tool":"overview"}, failed, {"tool":"apply", "committed_revision": 3},
+                 {"tool":"apply", "committed_revision":4, "published_variants":[{"updated_calls":200}]},
+                 {"tool":"nodes","status":"failed"}, {"tool":"overview"}, {"tool":"verify"}]
+        self.assertIsNone(public_edit_observation(trace[:3]))
+        self.assertEqual(public_edit_observation(trace),
+                         {"revision":4, "updated":[200], "preceding_reads":1, "preceding_refusals":1,
+                          "subsequent_reads":2, "subsequent_refusals":1, "selectors":None})
+
     def test_comparison_rejects_unregistered_model_and_inconsistent_usage(self):
         config, rows = fixture("comparison")
         with self.assertRaisesRegex(ValueError, "registered model"):

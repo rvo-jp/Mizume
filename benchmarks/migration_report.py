@@ -14,6 +14,23 @@ def is_digest(value):
     return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
+def public_edit_observation(trace):
+    """Use completion-event order; concurrent tool requests may already have been in flight."""
+    for index, step in enumerate(trace):
+        if step.get("committed_revision") is None or not step.get("published_variants"):
+            continue
+        reads = {"nodes", "overview"}
+        return {
+            "revision": step["committed_revision"], "updated": [v["updated_calls"] for v in step["published_variants"]],
+            "preceding_reads": sum(s.get("tool") in reads for s in trace[:index]),
+            "preceding_refusals": sum(s.get("status") == "failed" for s in trace[:index]),
+            "subsequent_reads": sum(s.get("tool") in reads for s in trace[index+1:]),
+            "subsequent_refusals": sum(s.get("status") == "failed" for s in trace[index+1:]),
+            "selectors": step.get("variant_selectors"),
+        }
+    return None
+
+
 def summarize(config, rows):
     pilot = config["mode"] == "pilot"
     repetitions = 1 if pilot else 5
@@ -53,6 +70,9 @@ def summarize(config, rows):
                 cursor += 1
                 if (row["arm"], row["repetition"], row["phase"]) != (arm, repetition, phase):
                     raise ValueError("unexpected trial order")
+                if public and arm == "coctra" and phase == "migration":
+                    observed = public_edit_observation(row.get("coctra_trace", []))
+                    summary.setdefault("first_public_edits", []).append({"repetition": repetition, "observation": observed})
                 seed = row["input_sha256"]
                 original = row.get("handoff_sha256") if phase == "recovery" else seed
                 if not is_digest(seed) or original != (starters.setdefault(arm, seed) if prior is None else prior):
