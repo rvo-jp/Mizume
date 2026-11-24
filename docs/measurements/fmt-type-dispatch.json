@@ -1,0 +1,711 @@
+{
+  "cost": {
+    "final_diff_call": 61,
+    "final_diff_input": 2162472,
+    "first_calls": [
+      17,
+      18
+    ],
+    "first_seen_input": 182056,
+    "first_total": 4083324,
+    "guard_proposal_call": 35,
+    "guard_proposal_input": 590303,
+    "later_total": 2317006,
+    "nominal_budget": 1920099
+  },
+  "first": {
+    "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+    "bindings": {
+      "auto": {
+        "reference": {
+          "compile_error": "call to deleted constructor of 'Item'"
+        },
+        "temporary": {
+          "temporary": "[L]"
+        },
+        "twice": {
+          "split_view": "[[['a']], [['b'], ['c']], [['d'], ['e']], [['f']]]"
+        },
+        "wrapped": {
+          "wrapped": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "auto&": {
+        "reference": {
+          "reference": "[L]"
+        },
+        "temporary": {
+          "compile_error": "non-const lvalue reference to type 'invoke_result_t<...>' cannot bind to a temporary of type 'invoke_result_t<...>'"
+        },
+        "twice": {
+          "compile_error": "non-const lvalue reference to type 'invoke_result_t<...>' cannot bind to a temporary of type 'invoke_result_t<...>'"
+        },
+        "wrapped": {
+          "compile_error": "non-const lvalue reference to type 'invoke_result_t<...>' cannot bind to a temporary of type 'invoke_result_t<...>'"
+        }
+      },
+      "auto&&": {
+        "reference": {
+          "reference": "[L]"
+        },
+        "temporary": {
+          "temporary": "[L]"
+        },
+        "twice": {
+          "split_view": "[[['a']], [['b'], ['c']], [['d'], ['e']], [['f']]]"
+        },
+        "wrapped": {
+          "wrapped": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "const auto&": {
+        "reference": {
+          "reference": "[C]"
+        },
+        "temporary": {
+          "temporary": "[C]"
+        },
+        "twice": {
+          "compile_error": "no matching member function for call to 'format'"
+        },
+        "wrapped": {
+          "compile_error": "no matching member function for call to 'format'"
+        }
+      },
+      "fallback": {
+        "reference": {
+          "reference": "[L]"
+        },
+        "temporary": {
+          "temporary": "[R]"
+        },
+        "twice": {
+          "split_view": "[[['a']], [['b'], ['c']], [['d'], ['e']], [['f']]]"
+        },
+        "wrapped": {
+          "wrapped": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "original": {
+        "reference": {
+          "reference": "[L]"
+        },
+        "temporary": {
+          "temporary": "[R]"
+        },
+        "twice": {
+          "compile_error": "no matching member function for call to 'format'"
+        },
+        "wrapped": {
+          "compile_error": "no matching member function for call to 'format'"
+        }
+      }
+    },
+    "clients": {
+      "brackets": {
+        "{:n:n:}": "a, b, c",
+        "{:n:n}": "'a', 'b', 'c'",
+        "{:n}": "['a', 'b'], ['c']",
+        "{}": "[['a', 'b'], ['c']]"
+      },
+      "split": {
+        "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+      },
+      "split_twice": {
+        "compile_error": "no matching member function for call to 'format'"
+      },
+      "wrapped_slice": {
+        "compile_error": "no matching member function for call to 'format'"
+      }
+    },
+    "combined": {
+      "c++20": {
+        "brackets": {
+          "{:n:n:}": "a, b, c",
+          "{:n:n}": "'a', 'b', 'c'",
+          "{:n}": "['a', 'b'], ['c']",
+          "{}": "[['a', 'b'], ['c']]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        },
+        "split_twice": {
+          "split_view": "[[['a']], [['b'], ['c']], [['d'], ['e']], [['f']]]"
+        },
+        "wrapped_slice": {
+          "wrapped": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "c++23": {
+        "brackets": {
+          "{:n:n:}": "a, b, c",
+          "{:n:n}": "'a', 'b', 'c'",
+          "{:n}": "['a', 'b'], ['c']",
+          "{}": "[['a', 'b'], ['c']]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        },
+        "split_twice": {
+          "split_view": "[[['a']], [['b'], ['c']], [['d'], ['e']], [['f']]]"
+        },
+        "wrapped_slice": {
+          "wrapped": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      }
+    },
+    "combined_suites": {
+      "new": {
+        "failed": [],
+        "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+        "required": {
+          "ranges_test.format_vector": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 27
+      },
+      "old": {
+        "failed": [],
+        "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+        "required": {
+          "ranges_test.format_vector": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 27
+      }
+    },
+    "contract": [
+      "12",
+      "22"
+    ],
+    "exact_upstream": true,
+    "minimal": "12",
+    "oracle": {
+      "native_char_range": "['x']",
+      "nested": "[[D]]",
+      "scalar_char_in_shell": "[x]",
+      "{::X}": "[X]",
+      "{:n}": "D",
+      "{}": "[D]"
+    },
+    "request": [
+      "10",
+      "11",
+      "12",
+      "20",
+      "21",
+      "22"
+    ],
+    "results": {
+      "00": {
+        "leaf": {
+          "nested": "[[!]]",
+          "{::X}": "[X]",
+          "{:n}": "!",
+          "{}": "[!]"
+        },
+        "split": {
+          "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+        }
+      },
+      "01": {
+        "leaf": {
+          "nested": "[[!]]",
+          "{::X}": "[X]",
+          "{:n}": "n",
+          "{}": "[!]"
+        },
+        "split": {
+          "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+        }
+      },
+      "02": {
+        "leaf": {
+          "nested": "[[!]]",
+          "{::X}": "[X]",
+          "{:n}": "D",
+          "{}": "[!]"
+        },
+        "split": {
+          "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+        }
+      },
+      "10": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "!",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "11": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "n",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "12": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "D",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "20": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "!",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "21": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "n",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "22": {
+        "leaf": {
+          "nested": "[[D]]",
+          "{::X}": "[X]",
+          "{:n}": "D",
+          "{}": "[D]"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      }
+    },
+    "suite": {
+      "failed": [],
+      "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+      "required": {
+        "ranges_test.format_vector": "passed"
+      },
+      "skipped": [],
+      "status": "passed",
+      "tests": 27
+    }
+  },
+  "later": {
+    "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+    "predicate": "std::is_same<T, Char>",
+    "states": {
+      "base": {
+        "characters": {
+          "{:?s}": {
+            "format_error": true
+          },
+          "{:s}": {
+            "format_error": true
+          },
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": {
+            "format_error": true
+          },
+          "list{:s}": {
+            "format_error": true
+          },
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": {
+            "format_error": true
+          }
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": {
+            "format_error": true
+          },
+          "{:s}": {
+            "format_error": true
+          },
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "early_delegated": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "H\tllo",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "A\t",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[abc, d]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": "\"A\\t\"",
+          "{:s}": "A\t",
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "early_quoted": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "\"H\tllo\"",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "\"A\t\"",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[\"abc\", \"d\"]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": "\"A\\t\"",
+          "{:s}": "\"A\t\"",
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "guard": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "H\tllo",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "A\t",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[abc, d]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "compile_error": "no matching constructor for initialization of 'std::basic_string<char>'"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "guard_loop": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "H\tllo",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "A\t",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[abc, d]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": "\"A\\t\"",
+          "{:s}": "A\t",
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "quoted": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "\"H\tllo\"",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "\"A\t\"",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[\"abc\", \"d\"]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": "\"A\\t\"",
+          "{:s}": "\"A\t\"",
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      },
+      "submitted": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "H\tllo",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "A\t",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "compile_error": "no matching function for call to 'assign'"
+        },
+        "old_string_elements": {
+          "compile_error": "no matching function for call to 'assign'"
+        },
+        "sentinel": {
+          "compile_error": "no matching constructor for initialization of 'std::basic_string<char>'"
+        },
+        "split": {
+          "compile_error": "no viable conversion from 'value_type' (aka 'subrange<__wrap_iter<char *>>') to 'value_type' (aka 'char')"
+        }
+      },
+      "upstream": {
+        "characters": {
+          "{:?s}": "\"H\\tllo\"",
+          "{:s}": "\"H\tllo\"",
+          "{}": "['H', '\\t', 'l', 'l', 'o']"
+        },
+        "domain": {
+          "byte{:?s}": {
+            "format_error": true
+          },
+          "byte{:s}": {
+            "format_error": true
+          },
+          "byte{}": "[65]",
+          "int{:?s}": {
+            "format_error": true
+          },
+          "int{:s}": {
+            "format_error": true
+          },
+          "int{}": "[65]",
+          "list{:?s}": "\"A\\t\"",
+          "list{:s}": "\"A\t\"",
+          "list{}": "['A', '\\t']"
+        },
+        "nested_string": {
+          "nested": "[\"abc\", \"d\"]"
+        },
+        "old_string_elements": {
+          "old": "[\"a\", \"b\", \"c\"]"
+        },
+        "sentinel": {
+          "{:?s}": "\"A\\t\"",
+          "{:s}": "\"A\t\"",
+          "{}": "['A', '\\t']"
+        },
+        "split": {
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+        }
+      }
+    },
+    "suites": {
+      "early_new_quoted": {
+        "failed": [],
+        "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+        "required": {
+          "ranges_test.format_vector": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 34
+      },
+      "new": {
+        "failed": [
+          "ranges_test.format_vector"
+        ],
+        "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+        "required": {
+          "ranges_test.format_vector": "failed"
+        },
+        "skipped": [],
+        "status": "failed",
+        "tests": 34
+      },
+      "new_quoted": {
+        "failed": [],
+        "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+        "required": {
+          "ranges_test.format_vector": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 34
+      },
+      "old": {
+        "failed": [],
+        "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+        "required": {
+          "ranges_test.format_vector": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 34
+      }
+    }
+  },
+  "rust": {
+    "borrowed": "[User(\"borrowed\")]",
+    "char": "A\t",
+    "debug": "\"A\\t\"",
+    "empty": "",
+    "empty_int": {
+      "format_error": true
+    },
+    "filtered": "AB",
+    "int": {
+      "format_error": true
+    },
+    "nested": "[['A', 'B']]",
+    "old_strings": "[\"a\"]",
+    "signed_byte": {
+      "format_error": true
+    }
+  }
+}

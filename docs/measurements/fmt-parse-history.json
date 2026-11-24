@@ -1,0 +1,349 @@
+{
+  "bindings": [
+    {
+      "commit": "e7875ae0fa7634a89ebfe6086f88c1bd746bf77d",
+      "parent": "3eb3aef5753b91d689b496a629b9dc5c4a7cd348",
+      "states": {
+        "fallback": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[R]"
+          },
+          "upstream_example": {
+            "nested_ranges": "[[], [1], [2, 1]]"
+          }
+        },
+        "parent": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[R]"
+          },
+          "upstream_example": {
+            "compile_error": "no matching member function for call to 'format'"
+          }
+        },
+        "upstream": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[L]"
+          },
+          "upstream_example": {
+            "nested_ranges": "[[], [1], [2, 1]]"
+          }
+        }
+      }
+    },
+    {
+      "commit": "fc723fd6c707064cca9ed95cf4526a955e3cd2b7",
+      "parent": "b81761068b5cc346b30a023cc6077d34afba1e01",
+      "states": {
+        "fallback": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[R]"
+          },
+          "upstream_example": {
+            "nested_ranges": "[[], [1], [2, 1]]"
+          }
+        },
+        "parent": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[R]"
+          },
+          "upstream_example": {
+            "compile_error": "no matching member function for call to 'format'"
+          }
+        },
+        "upstream": {
+          "lvalue": {
+            "reference": "[L]"
+          },
+          "prvalue": {
+            "temporary": "[L]"
+          },
+          "upstream_example": {
+            "nested_ranges": "[[], [1], [2, 1]]"
+          }
+        }
+      }
+    }
+  ],
+  "recurrence": {
+    "alternatives": {
+      "0": {
+        "nested": "[[!]]",
+        "{::X}": "[X]",
+        "{:n}": "!",
+        "{}": "[!]"
+      },
+      "1": {
+        "nested": "[[D]]",
+        "{::X}": "[X]",
+        "{:n}": "n",
+        "{}": "[D]"
+      },
+      "2": {
+        "nested": "[[D]]",
+        "{::X}": "[X]",
+        "{:n}": "D",
+        "{}": "[D]"
+      }
+    },
+    "commit": "fae6f7e0816e37f83a28a1c2d913b764f2352796",
+    "expected": {
+      "nested": "[[D]]",
+      "{::X}": "[X]",
+      "{:n}": "D",
+      "{}": "[D]"
+    },
+    "selected": "2",
+    "selected_source_sha256": "e038d9ba58dc5a47c9c2882deef340921ee4093460aad99fc1dd27be3e10fb9b",
+    "suite": {
+      "failed": [],
+      "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+      "required": {
+        "ranges_test.format_vector": "passed"
+      },
+      "skipped": [],
+      "status": "passed",
+      "tests": 27
+    }
+  },
+  "revisions": [
+    {
+      "commit": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+      "observations": {
+        "issue": "[[a], [b, -, c], [d, -, e], [f]]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "66d71a1b351a29189aede96f5e12db826492413d",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    },
+    {
+      "commit": "fae6f7e0816e37f83a28a1c2d913b764f2352796",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "fc96938345e7d1adc0bcd07349db1e39a62f45d5",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "79981a25287d957acede2fb594e1c9c5e7fa101f",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "3e762fdf5c35878e72ea2e8668efe15840e8e240",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "05e3a9233ac1dd0c2d9643e046dbb5f788c39f61",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "581c6292c98f998622f6adf0e6f0f5cb47704269",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "655046d24f2ffeaf44e483412df1c727a273764d",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[!, !]]",
+        "nested/parse": "0",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[!, !]",
+        "vector/parse": "0"
+      }
+    },
+    {
+      "commit": "1741e90dec69ba8004530e837b35caa1e75af690",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    },
+    {
+      "commit": "507c3042d8d86bb80ef381bdc68ee0957a6ec52f",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: !}",
+        "map/parse": "0",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(!, !)",
+        "tuple/parse": "0",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    },
+    {
+      "commit": "76f520835fe8c49d7143d02d193f3f44955ffc01",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: D}",
+        "map/parse": "1",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(D, D)",
+        "tuple/parse": "2",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    },
+    {
+      "commit": "77bfd8499af75c5cff6b42d131b02bfdfbd7d5e0",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: D}",
+        "map/parse": "1",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(D, D)",
+        "tuple/parse": "2",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    },
+    {
+      "commit": "16cec4f5913ef4c5c734290cd0d1eda39cf36bd0",
+      "observations": {
+        "issue": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+        "leaf": "D",
+        "leaf/parse": "1",
+        "map": "{1: D}",
+        "map/parse": "1",
+        "nested": "[[D, D]]",
+        "nested/parse": "1",
+        "tuple": "(D, D)",
+        "tuple/parse": "2",
+        "vector": "[D, D]",
+        "vector/parse": "1"
+      }
+    }
+  ]
+}
