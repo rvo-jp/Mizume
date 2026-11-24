@@ -100,6 +100,11 @@ def summary(log):
         raise ValueError("invalid reference or schedule")
     modes = ("upstream", "coctra") if "direct_build" in config else MODES
     if "direct_build" in config:
+        baseline = DRIVER.parent.parent / "docs/measurements/upstream-byte-boundary-9765039.jsonl"
+        with baseline.open() as source:
+            oracle = json.loads(next(source))["config"]
+        if any(config[key] != oracle[key] for key in ("commit", "driver_sha256", "expected")):
+            raise ValueError("upstream reference differs from the previously measured driver")
         hashes = [config[key] for key in ("coctra_sha256", "client_sha256", "upstream_library_sha256")]
         hashes.extend(config["direct_build"][key] for key in ("graph_sha256", "library_sha256"))
         if (any(len(h) != 64 or any(c not in "0123456789abcdef" for c in h) for h in hashes)
