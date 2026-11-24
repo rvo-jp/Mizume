@@ -1,0 +1,390 @@
+{
+  "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+    "cases": {
+      "sharkdp__bat-2201": {
+        "actions": {
+          "edit": {
+            "calls": 6,
+            "observed_input": 154636
+          },
+          "history": {
+            "calls": 1,
+            "observed_input": 28398
+          },
+          "locate": {
+            "calls": 7,
+            "observed_input": 46282
+          },
+          "overhead": {
+            "calls": 3,
+            "observed_input": 130418
+          },
+          "probe": {
+            "calls": 5,
+            "observed_input": 151825
+          },
+          "run": {
+            "calls": 8,
+            "observed_input": 261748
+          },
+          "source": {
+            "calls": 20,
+            "observed_input": 531354
+          }
+        },
+        "inspected_revisions": [
+          {
+            "call": 28,
+            "command": "git -C /testbed log --oneline -p --all -S \"alias_pager_disable_long_overrides_short\" | head -100",
+            "reachable_from_base": true,
+            "revision": "bfac6fd85c43caf0b24ff1b9c9619d1099360a2c"
+          }
+        ],
+        "remaining": {
+          "checks": 353585,
+          "checks_and_edits": 201766,
+          "edits": 464794,
+          "shared": 696403
+        }
+      },
+      "sharkdp__bat-3108": {
+        "actions": {
+          "edit": {
+            "calls": 15,
+            "observed_input": 751800
+          },
+          "history": {
+            "calls": 33,
+            "observed_input": 1027917
+          },
+          "locate": {
+            "calls": 10,
+            "observed_input": 73399
+          },
+          "overhead": {
+            "calls": 3,
+            "observed_input": 222031
+          },
+          "probe": {
+            "calls": 7,
+            "observed_input": 227024
+          },
+          "run": {
+            "calls": 23,
+            "observed_input": 1172879
+          },
+          "source": {
+            "calls": 39,
+            "observed_input": 1706261
+          }
+        },
+        "inspected_revisions": [
+          {
+            "call": 15,
+            "command": "cd /testbed && git log -p --all -S 'overrides_with(\"paging\")' -- src/bin/bat/clap_app.rs | head -100",
+            "reachable_from_base": false,
+            "revision": "fd6c7637e49d6ff1f7f475943685c1b3aab5c76a"
+          },
+          {
+            "call": 113,
+            "command": "cd /testbed && git show v0.25.0:src/bin/bat/app.rs | sed -n '98,135p'",
+            "reachable_from_base": false,
+            "revision": "25f4f96ea3afb6fe44552f3b38ed8b1540ffa1b3"
+          }
+        ],
+        "remaining": {
+          "checks": 1894255,
+          "checks_and_edits": 1304845,
+          "edits": 2650811,
+          "shared": 3498963
+        }
+      }
+    },
+    "remaining_pair": {
+      "checks": 2247840,
+      "checks_and_edits": 1506611,
+      "edits": 3115605,
+      "shared": 4195366
+    }
+  },
+  "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+    "cases": {
+      "sharkdp__bat-2201": {
+        "actions": {
+          "edit": {
+            "calls": 5,
+            "observed_input": 93300
+          },
+          "locate": {
+            "calls": 2,
+            "observed_input": 7026
+          },
+          "mixed": {
+            "calls": 1,
+            "observed_input": 32150
+          },
+          "overhead": {
+            "calls": 3,
+            "observed_input": 99536
+          },
+          "probe": {
+            "calls": 1,
+            "observed_input": 19057
+          },
+          "run": {
+            "calls": 10,
+            "observed_input": 245649
+          },
+          "source": {
+            "calls": 5,
+            "observed_input": 85044
+          }
+        },
+        "inspected_revisions": [],
+        "remaining": {
+          "checks": 117619,
+          "checks_and_edits": 48831,
+          "edits": 207435,
+          "shared": 322256
+        }
+      },
+      "sharkdp__bat-3108": {
+        "actions": {
+          "edit": {
+            "calls": 2,
+            "observed_input": 50338
+          },
+          "history": {
+            "calls": 8,
+            "observed_input": 125076
+          },
+          "locate": {
+            "calls": 2,
+            "observed_input": 5975
+          },
+          "mixed": {
+            "calls": 4,
+            "observed_input": 78085
+          },
+          "overhead": {
+            "calls": 3,
+            "observed_input": 93082
+          },
+          "probe": {
+            "calls": 2,
+            "observed_input": 41008
+          },
+          "run": {
+            "calls": 5,
+            "observed_input": 134688
+          },
+          "source": {
+            "calls": 7,
+            "observed_input": 174135
+          }
+        },
+        "inspected_revisions": [
+          {
+            "call": 3,
+            "command": "cd /testbed && git log -p --all -S \"overrides_with\" -- src/bin/bat/clap_app.rs | head -100",
+            "reachable_from_base": false,
+            "revision": "fd6c7637e49d6ff1f7f475943685c1b3aab5c76a"
+          },
+          {
+            "call": 6,
+            "command": "cd /testbed && git show c9fd0f3c",
+            "reachable_from_base": false,
+            "revision": "c9fd0f3cf0e042c1c070e01e06bc8249b35a644a"
+          }
+        ],
+        "remaining": {
+          "checks": 259571,
+          "checks_and_edits": 220049,
+          "edits": 353808,
+          "shared": 404670
+        }
+      }
+    },
+    "remaining_pair": {
+      "checks": 377190,
+      "checks_and_edits": 268880,
+      "edits": 561243,
+      "shared": 726926
+    }
+  },
+  "20260213_mini-v2.0.0a0_gemini-3-pro": {
+    "cases": {
+      "sharkdp__bat-2201": {
+        "actions": {
+          "edit": {
+            "calls": 3,
+            "observed_input": 109067
+          },
+          "locate": {
+            "calls": 7,
+            "observed_input": 51418
+          },
+          "overhead": {
+            "calls": 7,
+            "observed_input": 263835
+          },
+          "probe": {
+            "calls": 3,
+            "observed_input": 83701
+          },
+          "run": {
+            "calls": 6,
+            "observed_input": 208888
+          },
+          "source": {
+            "calls": 10,
+            "observed_input": 300458
+          }
+        },
+        "inspected_revisions": [],
+        "remaining": {
+          "checks": 182373,
+          "checks_and_edits": 115067,
+          "edits": 284469,
+          "shared": 378096
+        }
+      },
+      "sharkdp__bat-3108": {
+        "actions": {
+          "edit": {
+            "calls": 2,
+            "observed_input": 87960
+          },
+          "locate": {
+            "calls": 2,
+            "observed_input": 7152
+          },
+          "overhead": {
+            "calls": 7,
+            "observed_input": 291060
+          },
+          "probe": {
+            "calls": 4,
+            "observed_input": 148236
+          },
+          "run": {
+            "calls": 13,
+            "observed_input": 497052
+          },
+          "source": {
+            "calls": 19,
+            "observed_input": 646598
+          }
+        },
+        "inspected_revisions": [],
+        "remaining": {
+          "checks": 422759,
+          "checks_and_edits": 355512,
+          "edits": 1042955,
+          "shared": 1149187
+        }
+      }
+    },
+    "remaining_pair": {
+      "checks": 605132,
+      "checks_and_edits": 470579,
+      "edits": 1327424,
+      "shared": 1527283
+    }
+  },
+  "20260902_mini-v2.4.6_gemini-3-5-flash": {
+    "cases": {
+      "sharkdp__bat-2201": {
+        "actions": {
+          "edit": {
+            "calls": 2,
+            "observed_input": 70331
+          },
+          "locate": {
+            "calls": 4,
+            "observed_input": 11888
+          },
+          "overhead": {
+            "calls": 8,
+            "observed_input": 401017
+          },
+          "probe": {
+            "calls": 2,
+            "observed_input": 84391
+          },
+          "run": {
+            "calls": 11,
+            "observed_input": 373767
+          },
+          "source": {
+            "calls": 34,
+            "observed_input": 977139
+          }
+        },
+        "inspected_revisions": [],
+        "remaining": {
+          "checks": 678454,
+          "checks_and_edits": 618051,
+          "edits": 1158674,
+          "shared": 1240979
+        }
+      },
+      "sharkdp__bat-3108": {
+        "actions": {
+          "edit": {
+            "calls": 3,
+            "observed_input": 152921
+          },
+          "history": {
+            "calls": 2,
+            "observed_input": 34150
+          },
+          "locate": {
+            "calls": 12,
+            "observed_input": 71668
+          },
+          "mixed": {
+            "calls": 1,
+            "observed_input": 59786
+          },
+          "overhead": {
+            "calls": 3,
+            "observed_input": 212143
+          },
+          "probe": {
+            "calls": 3,
+            "observed_input": 169223
+          },
+          "run": {
+            "calls": 13,
+            "observed_input": 476567
+          },
+          "source": {
+            "calls": 18,
+            "observed_input": 681929
+          }
+        },
+        "inspected_revisions": [
+          {
+            "call": 17,
+            "command": "git log --grep=\"2660\" -p -1",
+            "reachable_from_base": true,
+            "revision": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c"
+          }
+        ],
+        "remaining": {
+          "checks": 355048,
+          "checks_and_edits": 278458,
+          "edits": 989958,
+          "shared": 1139496
+        }
+      }
+    },
+    "remaining_pair": {
+      "checks": 1033502,
+      "checks_and_edits": 896509,
+      "edits": 2148632,
+      "shared": 2380475
+    }
+  }
+}

@@ -23,7 +23,7 @@ bat のページ送りでは、二つのリリースでエージェントがフ�
 
 ## 通常のツールで二つの変更に合格した提出
 
-固定した SWE-bench Multilingual のディレクトリにある 14 提出を調べ、同じモデル・エージェント構成で #2201 と #3108 の**両方**に合格した 4 提出を全件採用した。異なるパッチを元の版にそれぞれ適用し、同じ 356 条件とタスク指定の全統合試験を実行した。4 提出とも #2201 の 18 本と #3108 の 29 本にローカルでも合格した。二つの Claude モデルが後続変更に作ったパッチはバイト単位で同一で、この一組は同じネイティブ測定を共有した。 [固定した全提出一覧](https://github.com/SWE-bench/experiments/tree/8fa0575cea71b5258b6cd211ee0a3f42a2f5fa1e/evaluation/multilingual)・[全結果と判別入力](measurements/bat-paging-controls.json)
+固定した SWE-bench Multilingual のディレクトリにある 14 提出を調べ、同じモデル・エージェント構成で #2201 と #3108 の**両方**に合格した 4 提出を全件採用した。異なるパッチを元の版にそれぞれ適用し、同じ 356 条件とタスク指定の全統合試験を実行した。後続課題の 2 履歴には上流修正を実際に読んだ記録がある。初見の開発費を扱う際の条件は下記の履歴照合に示す。4 提出とも #2201 の 18 本と #3108 の 29 本にローカルでも合格した。二つの Claude モデルが後続変更に作ったパッチはバイト単位で同一で、この一組は同じネイティブ測定を共有した。 [固定した全提出一覧](https://github.com/SWE-bench/experiments/tree/8fa0575cea71b5258b6cd211ee0a3f42a2f5fa1e/evaluation/multilingual)・[全結果と判別入力](measurements/bat-paging-controls.json)
 
 | 従来方式で両方に合格したモデル | #2201 の累積入力 | #3108 の累積入力 | 356 条件に合った件数（#2201 / #3108） | 初回を維持し後続だけ無料にした残存比 |
 | --- | ---: | ---: | ---: | ---: |
@@ -51,6 +51,21 @@ bat のページ送りでは、二つのリリースでエージェントがフ�
 
 推計では、その時点までの全呼び出しを無料にし、そこで増えた履歴を後続の全入力から引いた。探索以外の仕事がそこに含まれても全額を免除した。右端は残る各呼び出しに 1,024 入力を戻した感度分析。後続の行動と新たに増える履歴を固定すると、4 組とも 30% を超える。場所が分かることでその後の行動まで変わる効果は別途検証が必要になる。各モデルの二つの実行は独立で、この比率は実際の Coctra の費用や Git の変更費用を表さない。
 
+## 修正箇所が分かった後の仕事と履歴の時点
+
+4 モデル × 2 案件の 439 モデル呼び出しを、記録されたツール操作に基づいて分類した。まず両方式で、前節の 2 箇所を発見するまでの全作業と環境探索・提出専用の往復を無料にする。残った累積入力を各行の分母とした。次に、試験・診断プログラムの作成、ビルド、実行をすべて無料にする場合、製品編集を無料にする場合、その両方を無料にする場合を同じ履歴で試算した。除いた往復による後続コンテキストの増分も除いた。 [呼び出し番号と分類](../benchmarks/provenance/bat_paging_work.py)・[段階別の入力と件数](measurements/bat-paging-work.json)
+
+| モデル | 共通の作業を除いた入力 | 検証を除く | 編集を除く | 検証と編集を除く | 後続の上流修正を読んだ記録 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Claude Haiku 4.5 | 4,195,366 | 53.6% | 74.3% | 35.9% | あり |
+| Claude Opus 4.5 | 726,926 | 51.9% | 77.2% | 37.0% | あり |
+| Gemini 3 Pro | 1,527,283 | 39.6% | 86.9% | 30.8% | 今回の照合では見つからず |
+| Gemini 3.5 Flash | 2,380,475 | 43.4% | 90.3% | 37.7% | 今回の照合では見つからず |
+
+履歴照合では、応答に修正内容が現れたことと、そのコミットに課題の開始版から到達できるかを別々に検査した。#3108 で Opus は 3 回目に将来の削除差分、6 回目にページ送りの条件式を追加する実際の差分を見た。Haiku は 15 回目に削除差分を、113 回目に v0.25.0 の実装を見た。両モデルの合格とネイティブ測定は有効だが、開始版当時の情報だけを使った成功対照からは外す。対して Flash の 17 回目が取得した #2660 は開始版の祖先にあり、通常の開発環境で再利用できる。モデルが事前学習で持つ知識はこの方法では判定できない。 [後続の削除差分](https://github.com/sharkdp/bat/commit/fd6c7637e49d6ff1f7f475943685c1b3aab5c76a)・[後続の条件式](https://github.com/sharkdp/bat/commit/c9fd0f3cf0e042c1c070e01e06bc8249b35a644a)・[利用できた旧変更](https://github.com/sharkdp/bat/commit/e2bf85e749d87459e3fced697af5cd9cc96eeb8c)
+
+残りの 2 モデルは、初回と後続を合わせて製品編集が各 5 回、ソース・既存テスト・作業差分の読み取りが 29 回と 52 回だった。試験コードの作成と同時に実行した往復はまとめて検証に数えた。製品の編集と別のソース調査などを並行した往復は mixed に残した。操作の分類から、内部の仕様判断だけに使った入力を分離することはできない。検証を両対照にも無料で与えて分母を下げると、さらに編集を無料にする方式の残額はそれぞれ 77.8%、86.7%。後の行動を固定した費用推計であり、新たにエージェントを動かした結果ではない。特に 30.8% は 30% に近く、わずかな追加作業の削減でも境をまたぐ。いずれも案件ごとの規則を作る費用を含める前の値である。
+
 ## 継続保守の費用
 
 | 開発用変更列 | 初回の共通対照入力 | 後続の入力 | 後続だけ無料にした場合に残る割合 |
@@ -77,4 +92,7 @@ python3 benchmarks/provenance/bat_paging_controls.py --fetch "$work_dir" > "$wor
 cmp "$work_dir/bat-paging-controls.json" docs/measurements/bat-paging-controls.json
 python3 benchmarks/provenance/bat_paging_discovery.py "$work_dir" > "$work_dir/bat-paging-discovery.json"
 cmp "$work_dir/bat-paging-discovery.json" docs/measurements/bat-paging-discovery.json
+git clone --bare --single-branch --branch v0.25.0 https://github.com/sharkdp/bat.git "$work_dir/bat-history.git"
+python3 benchmarks/provenance/bat_paging_work.py "$work_dir" "$work_dir/bat-history.git" > "$work_dir/bat-paging-work.json"
+cmp "$work_dir/bat-paging-work.json" docs/measurements/bat-paging-work.json
 ```
