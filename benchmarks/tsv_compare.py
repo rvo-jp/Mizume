@@ -54,6 +54,37 @@ def write_policy(arm, source, binary, function, maximum):
         source.with_name(name).write_text(layout % (function, maximum))
 
 
+def provide_initial_intent(contract, arm, source, binary):
+    checks = contract.required_checks("initial")
+    if arm != "coctra":
+        stub = ('mod policy;\nfn main() { compile_error!("implement the entry"); }\n' if arm == "rust"
+                else '#include "policy.hpp"\n#error implement the entry\nint main(int argc, char **argv) {}\n')
+        source.write_text(stub)
+        manifest = source.with_name(file_cli.ACCEPTANCE_FILE)
+        manifest.write_text(json.dumps(checks, indent=2) + "\n")
+        return json.loads(manifest.read_bytes()), {}
+
+    snapshot, = submit(binary, source, [{"op": "inspect"}])
+    first = snapshot["next_id"]
+    entry = first + 4
+    nodes = [{"kind": "parameter", "name": name, "ty": "path"} for name in ("input", "output")]
+    nodes.extend([{"kind": "block", "statements": []}, {"kind": "hole", "ty": "i32"},
+                  {"kind": "function", "name": "main", "params": [first, first + 1], "returns": "i32",
+                   "body": first + 2, "result": first + 3}])
+    for check in checks:
+        statement = (f"{contract.ACTIONS['initial']} For arguments {json.dumps(check['inputs'])}, "
+                     f"require exit code {check['exit_code']} and the specified file state.")
+        nodes.append({"kind": "requirement", "statement": statement, "targets": [entry], "retained": True, **check})
+    *_, saved = submit(binary, source, [{"op": "begin", "revision": snapshot["revision"]},
+                                       *({"op": "insert", "node": node} for node in nodes),
+                                       {"op": "set_entry", "entry": entry}, {"op": "commit"}, {"op": "inspect"}])
+    retained = {key: node for key, node in saved["nodes"].items()
+                if node.get("retained") and saved["entry"] in node["targets"]}
+    persisted = [{k: n[k] for k in ("exit_code", "inputs", "files") if k in n}
+                 for _, n in sorted(retained.items(), key=lambda item: int(item[0]))]
+    return persisted, retained
+
+
 def policy_bytes(arm, source):
     if arm == "coctra":
         nodes = json.loads(source.read_bytes())["nodes"]
@@ -231,6 +262,8 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
     else:
         policy_name, valid_limit, broken_limit = "maximum_amount", 999, 99
         fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
+    provided = getattr(args, "provided_intent", False)
+    retained = {}
     previous_grade = None
     stages = file_cli.STAGES
     if capture_initial is not None:
@@ -252,6 +285,14 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             if accepted is None:
                 write_policy(arm, source, args.binary, policy_name, valid_limit)
                 accepted_policy = policy_bytes(arm, source)
+                if provided:
+                    cases, retained = provide_initial_intent(file_contract, arm, source, args.binary)
+                    expected_cases = file_contract.required_checks("initial")
+                    if list(map(file_cli.manifest_case, cases)) != list(map(file_cli.manifest_case, expected_cases)):
+                        raise ValueError("persisted starter conditions differ from the oracle")
+                    row["provided_initial_checks"] = cases
+                    if arm == "coctra":
+                        row["provided_requirement_ids"] = sorted(map(int, retained))
             else:
                 for name, data in accepted.items():
                     (workspace / name).write_bytes(data)
@@ -280,6 +321,8 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             before_companions = [path.read_bytes() if path.is_file() else b"" for path in paths[1:]]
             print(f"{directory.name} {phase}", file=sys.stderr, flush=True)
             prompt = agent_prompt(args.task, phase, arm)
+            if provided and phase == "initial":
+                prompt += "\nThe starter contains an unfinished entry and the initial acceptance cases. Implement the entry and keep these cases."
             row.update(claude.launch(args, arm, workspace, prompt) if args.agent == "claude"
                        else launch(args, arm, workspace, prompt, file_cli=True))
             if row["failure"]:
@@ -298,6 +341,9 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             if file_contract and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
+                    if retained:
+                        row["unchanged_provided_ids"] = sorted(int(key) for key, node in retained.items()
+                                                              if graph["nodes"].get(key) == node)
                     if args.task == rle_decode.TASK:
                         row["append_repeated_byte_nodes"] = sum(
                             node["kind"] == "append_repeated_byte" for node in graph["nodes"].values()
@@ -414,6 +460,8 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--task", choices=(*tsv.TASKS, *FILE_CONTRACTS), default=tsv.TASKS[0])
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
+    parser.add_argument("--provided-intent", action="store_true",
+                        help="give all arms the initial acceptance cases and an unfinished CLI entry for RLE or histogram")
     parser.add_argument("--capture-repaired-spg", type=Path,
                         help="save the first repaired Coctra graph only if trial one succeeds")
     parser.add_argument("--repetitions", type=int, default=3)
@@ -421,6 +469,8 @@ def main():
     parser.add_argument("--token-budget", type=int, default=350_000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+    if args.provided_intent and args.task not in PROBED_TASKS:
+        parser.error("--provided-intent supports the RLE and histogram protocols")
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
         parser.error("build Coctra or pass --binary")
@@ -444,7 +494,10 @@ def main():
                                capture_repair=capture if arm == "coctra" and repeat == 0 else None)
                 trials.append({"arm": arm, "repetition": repeat, "phases": phases})
     summary = summarize(trials)
-    print(json.dumps({"report_format": 2 if args.task in PROBED_TASKS else 1,
+    protocol = {"report_format": 2 if args.task in PROBED_TASKS else 1}
+    if args.provided_intent:
+        protocol = {"report_format": 3, "initial_conditions": "provided"}
+    print(json.dumps({**protocol,
                       "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
                       "seconds_limit_per_phase": args.seconds, "token_budget_per_phase": args.token_budget,
                       "environment": environment, "trials": trials, "summary": summary,

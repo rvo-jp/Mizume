@@ -305,6 +305,8 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
             last_commit.update(revision=payload["revision"],
                                inserted={item["id"] for item in payload["inserted"]},
                                replaced={edit["id"] for edit in arguments["edits"] if edit.get("op") == "replace"},
+                               retention={edit["id"] for edit in arguments["edits"]
+                                          if edit.get("op") == "set_requirement_retained"},
                                verified=set(verified) if isinstance(verified, list) else None)
         return
     if step["status"] != "completed" or tool not in {"describe", "nodes", "overview"} or not isinstance(arguments, dict):
@@ -338,6 +340,10 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
             "inserted": inserted, "replaced": replaced, "unchanged": len(direct) - inserted - replaced,
             "verified_requirements": len(direct.keys() & verified) if verified is not None else None,
         }
+        retention_only = (direct.keys() & last_commit["retention"]) - last_commit["inserted"] - last_commit["replaced"]
+        if retention_only:
+            step["post_commit_selection"]["retention_edits"] = len(retention_only)
+            step["post_commit_selection"]["unchanged"] -= len(retention_only)
     key = (revision, tool, json.dumps(arguments, sort_keys=True))
     step["repeated_read"] = key in seen
     seen.add(key)

@@ -28,6 +28,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         "within_token_budget", "seconds", "input_tokens", "cached_input_tokens", "output_tokens",
         "tool_calls", "edit_size", "kept_policy", "regressions", "structured_edit", "stored_checks",
         "stored_check_failures", "coctra_calls", "observed_only_coctra_tools", "append_repeated_byte_nodes", "histogram_spg",
+        "provided_initial_checks", "provided_requirement_ids", "unchanged_provided_ids",
     ) if key in row}
     for key in ("build_error", "verification_error"):
         if key in row:
@@ -41,7 +42,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
             raise ValueError("fault probe disagrees with the native evidence")
         result["fault_reproduced"] = probe["passed"]
 
-    if report_format == 2 and task in PROBED_TASKS and phase == "repair" and "kept_policy" in row:
+    if report_format >= 2 and task in PROBED_TASKS and phase == "repair" and "kept_policy" in row:
         probe = row["policy_probe"]
         if file_cli.policy_passed(FILE_CONTRACTS[task], probe, MATCH_EXIT) != row["kept_policy"]:
             raise ValueError("policy verdict disagrees with the native comparison")
@@ -106,11 +107,30 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
     return result
 
 
+def check_provided_starter(task, arm, starter, hashes):
+    expected = FILE_CONTRACTS[task].required_checks("initial")
+    cases = list(map(file_cli.manifest_case, starter["provided_initial_checks"]))
+    if cases != list(map(file_cli.manifest_case, expected)):
+        raise ValueError("starter acceptance conditions differ from the oracle")
+    digest = starter.get("input_sha256")
+    if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+        raise ValueError("invalid starter artifact hash")
+    if hashes.setdefault(arm, digest) != digest:
+        raise ValueError("starter artifacts differ between repetitions")
+    if arm != "coctra":
+        return []
+    ids = starter["provided_requirement_ids"]
+    if (len(ids) != len(expected) or sorted(set(ids)) != ids
+            or any(type(i) is not int or i < 1 for i in ids)):
+        raise ValueError("invalid retained requirement IDs")
+    return ids
+
+
 def publication(report):
     task = report["task"]
-    if (report["report_format"] not in (1, 2) or task not in (*tsv.TASKS, *FILE_CONTRACTS)
-            or (report["report_format"] == 2 and task not in PROBED_TASKS)
-            or (task == histogram.TASK and report["report_format"] != 2)):
+    if (report["report_format"] not in (1, 2, 3) or task not in (*tsv.TASKS, *FILE_CONTRACTS)
+            or (report["report_format"] >= 2 and task not in PROBED_TASKS)
+            or (task == histogram.TASK and report["report_format"] < 2)):
         raise ValueError("unsupported file CLI report")
     cases = [case.name for case in (FILE_CONTRACTS[task].cases() if task in FILE_CONTRACTS else tsv.cases())]
     trials = report["trials"]
@@ -119,14 +139,28 @@ def publication(report):
     summary = summarize(trials)
     if summary != report["summary"] or assess(summary) != report["assessment"]:
         raise ValueError("summary or assessment disagrees with the recorded trials")
+    provided = report["report_format"] == 3
+    if (provided and report.get("initial_conditions") != "provided") or (not provided and "initial_conditions" in report):
+        raise ValueError("starter conditions disagree with the report format")
+    starter_hashes = {}
     stages, sessions = [], set()
     for trial in trials:
         previous = None
         phases = trial["phases"]
         if not phases or set(phases) != set(file_cli.STAGES[:len(phases)]):
             raise ValueError("missing predecessor stage")
+        starter = phases["initial"]
+        if provided:
+            ids = check_provided_starter(task, trial["arm"], starter, starter_hashes)
+        elif "provided_initial_checks" in starter:
+            raise ValueError("a provided starter must use its own report format")
         for phase in file_cli.STAGES[:len(phases)]:
             row = phases[phase]
+            if provided and trial["arm"] == "coctra":
+                observed = row.get("unchanged_provided_ids")
+                if (row["success"] and observed is None) or (observed is not None and (
+                        sorted(set(observed)) != observed or any(type(i) is not int or i not in ids for i in observed))):
+                    raise ValueError("invalid retained requirement observations")
             if previous:
                 if not previous["success"] or row["parent_sha256"] != previous["output_sha256"]:
                     raise ValueError("parent snapshot disagrees with accepted predecessor")
@@ -147,6 +181,8 @@ def publication(report):
             raise ValueError("successful handoff is missing its successor")
     metadata = {key: report[key] for key in ("task", "agent", "model", "seed", "seconds_limit_per_phase",
                                              "token_budget_per_phase", "environment", "summary", "assessment")}
+    if provided:
+        metadata["initial_conditions"] = "provided"
     return {"publication_format": report["report_format"], **metadata, "stages": stages}
 
 
