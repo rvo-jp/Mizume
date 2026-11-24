@@ -1,0 +1,215 @@
+{
+  "approved_pair": [
+    ".",
+    "@"
+  ],
+  "central_alphabet": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    65294
+  ],
+  "flank_contexts": 9216,
+  "profiles": {
+    "word.txt": {
+      "accepted_native": 2,
+      "observed_classes": 2,
+      "questions": [
+        "A:A"
+      ],
+      "predictions": {
+        "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0": [
+          "11"
+        ],
+        "b51d0d5416bac46dcf584f669909d83b4f3d954bf7896edba05bd6e2e50c3e27": [
+          "00"
+        ]
+      },
+      "reference_response": [
+        "11"
+      ],
+      "compatible": [
+        "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0"
+      ],
+      "unique_matches_reference": true
+    },
+    "word_POSIX.txt": {
+      "accepted_native": 8,
+      "observed_classes": 3,
+      "questions": [
+        "0\uff0e0",
+        "A\uff0eA"
+      ],
+      "predictions": {
+        "1ee05f6e18e61b048611985809b5d35963fe140f4a03e30a2dd6378318781170": [
+          "00",
+          "00"
+        ],
+        "329c59fb71896c354560574097e92b75126a63a7bae01fbeb5e87f7d13f6415b": [
+          "00",
+          "00"
+        ],
+        "429374c8c38fb34fe775cb39e5d8a93e12f10c9999d45751cd91aa775494f215": [
+          "00",
+          "00"
+        ],
+        "7ad37b950aafd7ded75cc12f2545fa02897ad22fd97433939ee59167da15722c": [
+          "11",
+          "11"
+        ],
+        "74f051cc74c55826d18de48022056124ce961226ee1bf84275d167921f9fa37d": [
+          "00",
+          "00"
+        ],
+        "4b0be12b5dead1ca5ce39294a00cfa2a77ad7e33754a6f959ead4451419ff86a": [
+          "11",
+          "11"
+        ],
+        "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0": [
+          "00",
+          "11"
+        ],
+        "f4131b775eb7ee62da03ebffc786594154606ccdc91431d3f38a43277659507e": [
+          "00",
+          "11"
+        ]
+      },
+      "reference_response": [
+        "00",
+        "11"
+      ],
+      "compatible": [
+        "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0",
+        "f4131b775eb7ee62da03ebffc786594154606ccdc91431d3f38a43277659507e"
+      ],
+      "unique_matches_reference": false
+    },
+    "word_fi_sv.txt": {
+      "accepted_native": 2,
+      "observed_classes": 2,
+      "questions": [
+        "0.0"
+      ],
+      "predictions": {
+        "e27a176edc74f2af161e4d4c5b90933a8e359c3222304d77c1bae74a4c8a5e46": [
+          "11"
+        ],
+        "b51d0d5416bac46dcf584f669909d83b4f3d954bf7896edba05bd6e2e50c3e27": [
+          "00"
+        ]
+      },
+      "reference_response": [
+        "00"
+      ],
+      "compatible": [
+        "b51d0d5416bac46dcf584f669909d83b4f3d954bf7896edba05bd6e2e50c3e27"
+      ],
+      "unique_matches_reference": true
+    },
+    "word_ja.txt": {
+      "accepted_native": 1,
+      "observed_classes": 1,
+      "questions": [],
+      "predictions": {
+        "125782d40de5e8a232732dda8e9c78761cfab0ef39b1115925fee3b42ab5a2e6": []
+      },
+      "reference_response": [],
+      "compatible": [
+        "125782d40de5e8a232732dda8e9c78761cfab0ef39b1115925fee3b42ab5a2e6"
+      ],
+      "unique_matches_reference": true
+    }
+  }
+}

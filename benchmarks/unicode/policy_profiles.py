@@ -87,7 +87,7 @@ def permitted(old_up, new_up, local, old_default, product_default):
     return dict(sorted(slots.items()))
 
 
-def evaluate(assets, temp, clients, symbols):
+def prepare_profiles(assets, temp, clients, symbols):
     up_old, up_new, old, new = [tree(assets, s) for s in ("up-70", "up-72", "old", "before")]
     old_client, new_client = prepare_clients(assets, temp, clients)
     anchor, other = symbols
@@ -98,20 +98,31 @@ def evaluate(assets, temp, clients, symbols):
         raise ValueError("relation absent from old default product")
     default = up_old["word.txt"].read_text()
     fork = old["word.txt"].read_text()
-    reports, outputs = {}, {}
+    profiles = {}
     for name in sorted(up_old.keys() | up_new.keys() | old.keys() | new.keys()):
         # All four product files exist in the pinned 72.1 parent.
         path = new[name]
-        seed = compiled(new_client, path)
         if name in up_new:
             base = up_old.get(name, up_old["word.txt"]).read_text()
             slots = permitted(base, up_new[name].read_text(), path.read_text(), default, fork)
         else:
             slots = {}
+        profiles[name] = path, slots
+    inventories = {s: sorted(x) for s, x in zip(("up-70", "up-72", "old", "before"),
+                                               (up_old, up_new, old, new))}
+    return new_client, expected, ctx, profiles, inventories
+
+
+def evaluate(assets, temp, clients, symbols):
+    new_client, expected, ctx, profiles, inventories = prepare_profiles(assets, temp, clients, symbols)
+    reports, outputs = {}, {}
+    for name, (path, slots) in profiles.items():
+        seed = compiled(new_client, path)
         trials, winners = search(temp, new_client, path.read_text(), slots, expected, ctx)
         minimal = {rules for _, rules in winners}
         selected = next(iter(minimal)) if len(minimal) == 1 else None
-        reports[name] = dict(old_name=name in old, upstream_72=name in up_new, editable=list(slots),
+        reports[name] = dict(old_name=name in inventories["old"], upstream_72=name in inventories["up-72"],
+                             editable=list(slots),
                              prior_violations=trials[0]["violated_examples"], searched=len(trials),
                              minimum_candidates=[s for s, _ in winners],
                              distinct_minimum_binaries=len(minimal))
@@ -127,7 +138,7 @@ def evaluate(assets, temp, clients, symbols):
     for name, path in actual.items():
         target = compiled(new_client, path)
         seed, chosen, chosen_path, trials = outputs[name]
-        before = name in old
+        before = reports[name]["old_name"]
         report = reports[name]
         report["historical_change"] = seed != target
         for strategy, selected in (("all", chosen), ("existing_names", chosen if before else seed)):
@@ -147,8 +158,7 @@ def evaluate(assets, temp, clients, symbols):
             report["probe_disagreements"] = {s: {"candidate": candidate[seq], "actual": reference[seq]}
                                              for s, seq in zip(cases, seqs) if reference[seq] != candidate[seq]}
     return dict(approved_pair=list(map(chr, symbols)), contexts=len(ctx),
-                inventories={s: sorted(x) for s, x in zip(("up-70", "up-72", "old", "before"),
-                                                         (up_old, up_new, old, new))}, profiles=reports)
+                inventories=inventories, profiles=reports)
 
 
 if __name__ == "__main__":
