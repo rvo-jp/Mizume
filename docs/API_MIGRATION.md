@@ -202,6 +202,8 @@ ID 指定版の公開比較（処理系 `7894194`）で受理されたすべて�
 
 `python3 benchmarks/delegation_prevention.py docs/measurements/public-migration-comparison-codex-7894194.jsonl docs/measurements/migration-sources` で再現できる。
 
+対象 5 提出の移行後 SPG はすべて同一ハッシュだった。故障の編集は条件のない 5 コピーで確定し、旧利用側だけが全 5 入力で失敗した。条件付きの 5 コピーでは確定前に `delegation_mismatch` が返り、確定済みファイルはバイト単位で一致した。条件 1 件の追加でスナップショットは各 280 バイト増加した。既定値 4 への明示的な改訂はすべて確定し、利用側の 50 実行が期待した結果になった。この測定で検証した移行後のプログラム形状と故障種別は各 1 種。契約をエージェントが選んで設定する費用や、多様な将来変更に対する効果は未測定。 [全提出の記録](measurements/public-delegation-prevention-b2bdb94.jsonl)
+
 ### 確定条件を加えた処理系のコスト
 
 6 規模・各条件 9 回、計 108 回すべてで確定した SPG が一致し、参照結果の通常・差し替え試験が通った。最大規模は基準 2,608 ノード、移行対象 200 呼び出し。確定条件を付けると経過時間の中央値は 14.60 ms から 15.07 ms に、CPU 時間は 8.61 ms から 8.92 ms に、最大常駐メモリは 5.08 MiB から 5.05 MiB になった。測定はプロセスの起動・編集・保存を含む。同じホストでエージェント試行も進行しており、小さい差を検証器の排他的な消費量として解釈できない。 [全 108 回の記録](measurements/public-migration-check-cost-24beab7.jsonl)
