@@ -27,7 +27,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         "success", "failure", "session_sha256", "parent_sha256", "input_sha256", "output_sha256",
         "within_token_budget", "seconds", "input_tokens", "cached_input_tokens", "output_tokens",
         "tool_calls", "edit_size", "kept_policy", "regressions", "structured_edit", "stored_checks",
-        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools",
+        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools", "append_repeated_byte_nodes",
     ) if key in row}
     for key in ("build_error", "verification_error"):
         if key in row:

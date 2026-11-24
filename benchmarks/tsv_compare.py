@@ -298,6 +298,10 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             if file_contract and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
+                    if args.task == rle_decode.TASK:
+                        row["append_repeated_byte_nodes"] = sum(
+                            node["kind"] == "append_repeated_byte" for node in graph["nodes"].values()
+                        )
                     failures = file_cli.requirement_failures(graph, verification, file_contract.required_checks(phase))
                     row["stored_checks"] = not failures
                     if failures:
