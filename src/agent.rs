@@ -95,7 +95,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts.",
+            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For failed integer examples, literal_repairs may give single-literal alternatives local to the target. A value is one replacement; a residue/modulus admits multiple values. Confirm intent and use apply with verify:true to recheck all saved examples.",
             json!({}),
             &[],
             true

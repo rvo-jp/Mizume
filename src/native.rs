@@ -1,3 +1,4 @@
+mod literal_repair;
 mod returns;
 
 use crate::{
@@ -140,6 +141,7 @@ fn verify_native<'a>(
         }
     }
 
+    let function_checks = returns::verify(graph, &examples)?;
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
@@ -147,7 +149,8 @@ fn verify_native<'a>(
         checks: Vec::new(),
         manual,
         structural,
-        function_checks: returns::verify(graph, &examples)?,
+        literal_repairs: literal_repair::suggest(graph, &function_checks),
+        function_checks,
     };
     if criteria.is_empty() {
         return Ok((report, None));
@@ -330,6 +333,8 @@ pub struct Verification<'a> {
     structural: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    literal_repairs: Vec<literal_repair::Suggestion>,
 }
 
 impl Verification<'_> {
