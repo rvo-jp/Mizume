@@ -1,16 +1,24 @@
 """Independent native CLI grader for the hexadecimal decoder benchmark."""
 
-import argparse
 from functools import lru_cache
-import json
-from pathlib import Path
-import tempfile
 
-from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, grade as grade_files
+from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, decoder_main, grade as grade_files
 
 
 FILENAMES = ("input.hex", "output.bin")
 TASK = "hex-decode"
+SPEC = "HEX_BENCHMARK.md"
+POLICY_FUNCTION, POLICY_LIMIT = "maximum_nibble", 15
+PROBE_DATA = b"0f"
+ACTIONS = {
+    "initial": "Implement the initial lowercase-only decoder with the supplied starter policy.",
+    "change": "Add uppercase ASCII A through F to the existing decoder. Accept mixed case and preserve all "
+              "other behavior.",
+    "repair": "Repair a regression observed after the handoff. Valid input 0f now exits with 65. Preserve "
+              "uppercase and lowercase decoding and the other requirements.",
+}
+VALIDATION = "Use policy::maximum_nibble() as the maximum decoded value of each input digit (15). "
+
 LOWERCASE = b"0123456789abcdef"
 UPPERCASE = b"ABCDEF"
 INPUT, OUTPUT = FILENAMES
@@ -24,7 +32,6 @@ BASE_CHECKS = (
 UPPERCASE_CHECK = {"exit_code": 0, "inputs": [INPUT, OUTPUT], "files": {
     "setup": {INPUT: "4A6a"}, "expect": {OUTPUT: "Jj"},
 }}
-ACCEPTANCE_FILE = "acceptance.json"
 
 
 def required_checks(stage):
@@ -79,48 +86,5 @@ def grade(executable, workspace, *, stage, repetitions=7):
     return grade_files(executable, workspace, workload(stage), FILENAMES, repetitions)
 
 
-def requirement_failures(graph, verification, stage):
-    results = verification["checks"]
-    if graph["revision"] != verification["revision"]:
-        return {"revision_mismatch": True}
-    nodes = [graph["nodes"][str(check["requirement"])] for check in results]
-    tied_to_entry = [node for node in nodes if graph["entry"] in node["targets"]]
-    missing = []
-    for index, expected in enumerate(required_checks(stage)):
-        if not any(all(node.get(field) == value for field, value in expected.items()) for node in tied_to_entry):
-            missing.append(index)
-    failures = {}
-    if missing:
-        failures["missing_entry_checks"] = missing
-    failed = [check["requirement"] for check in results if not check["passed"]]
-    if failed:
-        failures["failed_requirement_ids"] = failed
-    return failures
-
-
-def stored_manifest(manifest, stage):
-    if not isinstance(manifest, list):
-        return False
-    expected = required_checks(stage)
-    return len(manifest) == len(expected) and (
-        {json.dumps(check, sort_keys=True) for check in manifest}
-        == {json.dumps(check, sort_keys=True) for check in expected}
-    )
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("executable", type=Path)
-    parser.add_argument("--stage", choices=STAGES, default=STAGES[0])
-    args = parser.parse_args()
-    executable = args.executable.resolve()
-    if not executable.is_file():
-        parser.error("executable does not exist")
-    with tempfile.TemporaryDirectory(prefix="coctra-hex-grade-") as workspace:
-        result = grade(executable, Path(workspace), stage=args.stage)
-    print(json.dumps(result, indent=2))
-    return 0 if result["passed"] else 1
-
-
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(decoder_main(FILENAMES, workload, __doc__))

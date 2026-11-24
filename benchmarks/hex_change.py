@@ -8,6 +8,7 @@ import statistics
 import sys
 import tempfile
 
+import file_cli
 import hex_decode
 from compare import ARTIFACTS, ROOT, provenance, submit
 from tsv_compare import artifact_sha256, build, policy_bytes, trial
@@ -23,7 +24,7 @@ def prepare(binary, folder):
         commands.append(op)
     submit(binary, source, commands)
     graph, checks = submit(binary, source, [{"op": "inspect"}, {"op": "verify"}])
-    if hex_decode.requirement_failures(graph, checks, "initial"):
+    if file_cli.requirement_failures(graph, checks, hex_decode.required_checks("initial")):
         raise ValueError("invalid persisted requirements in initial decoder")
     initial = build("coctra", source, binary, folder)
     grade = hex_decode.grade(initial, folder, stage="initial")

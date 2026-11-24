@@ -14,6 +14,7 @@ import tempfile
 import claude
 import file_cli
 import hex_decode
+import rle_decode
 import tsv
 from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, run, submit, version
 
@@ -24,7 +25,7 @@ POLICY = {
             "inline std::int32_t %s() { return %d; }\n}\n"),
 }
 TSV_PROBE = file_cli.Case("max-regression", b"D\t100\n", "existing")
-HEX_PROBE = file_cli.Case("max-regression", b"0f", "existing")
+DECODERS = {decoder.TASK: decoder for decoder in (hex_decode, rle_decode)}
 
 
 def write_policy(arm, source, binary, function, maximum):
@@ -82,17 +83,12 @@ def build(arm, source, binary, directory):
 
 
 def agent_prompt(task, phase, arm):
-    if task == hex_decode.TASK:
-        spec = (ROOT / "docs" / "HEX_BENCHMARK.md").read_text()
+    decoder = DECODERS.get(task)
+    if decoder:
+        spec = (ROOT / "docs" / decoder.SPEC).read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 新規構築・変更・復旧", 1)[0].strip()
-        action = {
-            "initial": "Implement the initial lowercase-only decoder with the supplied starter policy.",
-            "change": "Add uppercase ASCII A through F to the existing decoder. Accept mixed case and preserve all "
-                      "other behavior.",
-            "repair": "Repair a regression observed after the handoff. Valid input 0f now exits with 65. Preserve "
-                      "uppercase and lowercase decoding and the other requirements.",
-        }[phase]
-        validation = "Use policy::maximum_nibble() as the maximum decoded value of each input digit (15). "
+        action = decoder.ACTIONS[phase]
+        validation = decoder.VALIDATION
     else:
         spec = (ROOT / "docs" / "TSV_BENCHMARK.md").read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 独立した採点と試行", 1)[0].strip()
@@ -114,11 +110,11 @@ def agent_prompt(task, phase, arm):
         "rust": "The provided policy is in policy.rs. Use mod policy. Keep the application in solution.rs.",
         "cpp": "The provided policy is in policy.hpp. Include it from solution.cpp."
     }[arm]
-    if task == hex_decode.TASK:
+    if decoder:
         storage = ("Use SPG requirement nodes linked to the entry." if arm == "coctra"
-                   else f"Write them as a JSON array in {hex_decode.ACCEPTANCE_FILE}.")
+                   else f"Write them as a JSON array in {file_cli.ACCEPTANCE_FILE}.")
         delivery += (f" Persist these acceptance cases. {storage} "
-                     f"The exit_code, inputs and any files are {json.dumps(hex_decode.required_checks(phase))}.")
+                     f"The exit_code, inputs and any files are {json.dumps(decoder.required_checks(phase))}.")
     return f"Task variant: {task}. {action}\n{policy}\n{delivery}\n\n{contract}"
 
 
@@ -126,8 +122,8 @@ def artifact_paths(arm, source, task):
     paths = [source]
     if arm != "coctra":
         paths.append(source.with_name(POLICY[arm][0]))
-        if task == hex_decode.TASK:
-            paths.append(source.with_name(hex_decode.ACCEPTANCE_FILE))
+        if task in DECODERS:
+            paths.append(source.with_name(file_cli.ACCEPTANCE_FILE))
     return paths
 
 
@@ -148,9 +144,11 @@ def trial(args, arm, directory, *, change_seed=None):
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
-    if args.task == hex_decode.TASK:
-        policy_name, valid_limit, broken_limit = "maximum_nibble", 15, 14
-        fault, filenames, workload = HEX_PROBE, hex_decode.FILENAMES, hex_decode.workload
+    decoder = DECODERS.get(args.task)
+    if decoder:
+        policy_name, valid_limit, broken_limit = decoder.POLICY_FUNCTION, decoder.POLICY_LIMIT, decoder.POLICY_LIMIT - 1
+        fault = file_cli.Case("max-regression", decoder.PROBE_DATA, "existing")
+        filenames, workload = decoder.FILENAMES, decoder.workload
     else:
         policy_name, valid_limit, broken_limit = "maximum_amount", 999, 99
         fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
@@ -216,20 +214,20 @@ def trial(args, arm, directory, *, change_seed=None):
                 row["build_error"] = str(error)
                 break
             row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7)
-            if args.task == hex_decode.TASK and arm == "coctra":
+            if decoder and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
-                    failures = hex_decode.requirement_failures(graph, verification, phase)
+                    failures = file_cli.requirement_failures(graph, verification, decoder.required_checks(phase))
                     row["stored_checks"] = not failures
                     if failures:
                         row["stored_check_failures"] = failures
                 except ValueError as error:
                     row["stored_checks"] = False
                     row["verification_error"] = str(error)
-            elif args.task == hex_decode.TASK:
+            elif decoder:
                 try:
-                    stored = json.loads(source.with_name(hex_decode.ACCEPTANCE_FILE).read_bytes())
-                    row["stored_checks"] = hex_decode.stored_manifest(stored, phase)
+                    stored = json.loads(source.with_name(file_cli.ACCEPTANCE_FILE).read_bytes())
+                    row["stored_checks"] = file_cli.verify_manifest(stored, decoder.required_checks(phase), executable, grading)
                 except (OSError, ValueError) as error:
                     row["stored_checks"] = False
                     row["verification_error"] = type(error).__name__
@@ -317,7 +315,7 @@ def main():
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--agent", choices=("codex", "claude"), default="codex")
     parser.add_argument("--model", required=True)
-    parser.add_argument("--task", choices=(*tsv.TASKS, hex_decode.TASK), default=tsv.TASKS[0])
+    parser.add_argument("--task", choices=(*tsv.TASKS, *DECODERS), default=tsv.TASKS[0])
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=180)

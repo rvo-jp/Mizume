@@ -1,7 +1,10 @@
 """Run independent native file-processing CLI tests in isolated directories."""
 
+import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import tempfile
@@ -9,6 +12,7 @@ import time
 from typing import Optional
 
 
+ACCEPTANCE_FILE = "acceptance.json"
 MAX_BYTES = 8 * 1024 * 1024
 OUTPUT_BEFORE = b"previous output\n"
 EXIT_USAGE = 64
@@ -120,3 +124,106 @@ def grade(executable, workspace, workload, filenames, repetitions):
         "cases": results, "passed": all(row["passed"] for row in results),
         "native_median_seconds": statistics.median(timings) if timings else None,
     }
+
+
+def requirement_failures(graph, verification, required):
+    results = verification["checks"]
+    if graph["revision"] != verification["revision"]:
+        return {"revision_mismatch": True}
+    nodes = [graph["nodes"][str(check["requirement"])] for check in results]
+    tied_to_entry = [node for node in nodes if graph["entry"] in node["targets"]]
+    missing = []
+    for index, expected in enumerate(required):
+        if not any(all(node.get(field) == value for field, value in expected.items()) for node in tied_to_entry):
+            missing.append(index)
+    failures = {}
+    if missing:
+        failures["missing_entry_checks"] = missing
+    failed = [check["requirement"] for check in results if not check["passed"]]
+    if failed:
+        failures["failed_requirement_ids"] = failed
+    return failures
+
+
+def fixture_bytes(content):
+    if isinstance(content, str):
+        data = content.encode("utf-8")
+    elif isinstance(content, list) and len(content) <= MAX_BYTES and all(type(n) is int for n in content):
+        data = bytes(content)
+    else:
+        raise ValueError("invalid file contents")
+    if len(data) > MAX_BYTES:
+        raise ValueError("file contents exceed the buffer limit")
+    return data
+
+
+def fixture_name(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", value):
+        raise ValueError("invalid fixture filename")
+    return value
+
+
+def manifest_case(check):
+    if not isinstance(check, dict) or set(check) - {"exit_code", "inputs", "files"}:
+        raise ValueError("invalid file acceptance case")
+    code, inputs, files = check.get("exit_code"), check.get("inputs", []), check.get("files", {})
+    if type(code) is not int or not 0 <= code <= 255 or not isinstance(inputs, list):
+        raise ValueError("invalid exit code or path arguments")
+    if not isinstance(files, dict) or set(files) - {"setup", "expect"}:
+        raise ValueError("invalid file expectations")
+    groups = []
+    for group in ("setup", "expect"):
+        entries = files.get(group, {})
+        if not isinstance(entries, dict):
+            raise ValueError("expected a filename map")
+        pairs = [(fixture_name(name), None if group == "expect" and content is None else fixture_bytes(content))
+                 for name, content in entries.items()]
+        groups.append(tuple(sorted(pairs)))
+    return code, tuple(map(fixture_name, inputs)), *groups
+
+
+def verify_manifest(manifest, required, executable, workspace):
+    if not isinstance(manifest, list):
+        return False
+    try:
+        checks = dict.fromkeys(manifest_case(check) for check in manifest)
+        if not all(manifest_case(check) in checks for check in required):
+            return False
+    except (ValueError, OverflowError):
+        return False
+    for code, inputs, setup, expect in checks:
+        with tempfile.TemporaryDirectory(prefix="stored-", dir=workspace) as folder:
+            root = Path(folder)
+            for name, data in setup:
+                (root / name).write_bytes(data)
+            try:
+                run = subprocess.run([executable, *inputs], cwd=root, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
+            except subprocess.TimeoutExpired:
+                return False
+            if run.returncode != code:
+                return False
+            for name, data in expect:
+                path = root / name
+                if path.is_symlink():
+                    return False
+                if data is None:
+                    if path.exists():
+                        return False
+                elif not path.is_file() or path.stat().st_size != len(data) or path.read_bytes() != data:
+                    return False
+    return True
+
+
+def decoder_main(filenames, workload, description):
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("--stage", choices=STAGES, default=STAGES[0])
+    args = parser.parse_args()
+    executable = args.executable.resolve()
+    if not executable.is_file():
+        parser.error("executable does not exist")
+    with tempfile.TemporaryDirectory(prefix="coctra-file-grade-") as workspace:
+        result = grade(executable, Path(workspace), workload(args.stage), filenames, 7)
+    print(json.dumps(result, indent=2))
+    return 0 if result["passed"] else 1
