@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 
 import file_cli
+import hex_change
+import hex_decode
 import rle_decode
 import tsv
 from compare import MATCH_EXIT
-from tsv_compare import DECODERS, assess, summarize
+from tsv_compare import DECODERS, artifact_sha256, assess, summarize
 
 
 def stage_record(row, arm, task, phase, required_cases, budget, report_format=1):
@@ -128,12 +130,56 @@ def publication(report):
     return {"publication_format": report["report_format"], **metadata, "stages": stages}
 
 
+def hex_change_publication(records, snapshot):
+    seed = records[0].get("seed_trial") if records else None
+    config, *rows, verdict = records[1:] if seed is not None else records
+    digest = artifact_sha256([snapshot])
+    if config["input_sha256"] != digest or config["pairs"] < 1:
+        raise ValueError("decoder handoff or pair count does not match")
+    order = [(pair + 1, arm) for pair in range(config["pairs"]) for arm in
+             (("baseline", "candidate") if pair % 2 == 0 else ("candidate", "baseline"))]
+    if [(r["pair"], r["arm"]) for r in rows] != order or verdict["assessment"] != hex_change.assess(rows):
+        raise ValueError("unexpected decoder trial order or verdict")
+    cases = [case.name for case in hex_decode.cases()]
+    sessions = set()
+
+    def checked(row, phase):
+        session = row.get("session_sha256")
+        if session:
+            if session in sessions:
+                raise ValueError("decoder session was reused")
+            sessions.add(session)
+        return stage_record(row, "coctra", hex_decode.TASK, phase, cases, config["token_budget"])
+
+    result = {**config, "seed_nodes": len(json.loads(snapshot.read_bytes())["nodes"])}
+    if seed is not None:
+        if not seed["success"] or seed["output_sha256"] != digest:
+            raise ValueError("starting decoder was not the accepted artifact")
+        result["seed_trial"] = checked(seed, "initial")
+    trials = []
+    for row in rows:
+        if row["input_sha256"] != digest or row["parent_sha256"] != digest:
+            raise ValueError("decoder change used a different handoff")
+        record = checked(row, "change")
+        record.update(arm=row["arm"], pair=row["pair"], trace=[
+            {key: value for key, value in step.items() if key != "tool_error"}
+            for step in row.get("coctra_trace", [])
+        ])
+        trials.append(record)
+    return {**result, "trials": trials, **verdict}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--hex-change-spg", type=Path, help="check a paired decoder JSONL report against its starting graph")
     args = parser.parse_args()
     try:
-        result = publication(json.loads(args.report.read_bytes()))
+        raw = args.report.read_bytes()
+        if args.hex_change_spg:
+            result = hex_change_publication(list(map(json.loads, raw.splitlines())), args.hex_change_spg)
+        else:
+            result = publication(json.loads(raw))
     except (KeyError, TypeError, ValueError) as error:
         parser.exit(1, f"inconsistent report: {error}\n")
     print(json.dumps(result, indent=2))

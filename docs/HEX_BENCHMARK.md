@@ -177,3 +177,9 @@ python3 benchmarks/hex_change.py --baseline "$COCTRA_BASELINE" \
 前の対比較の初期 SPG を再読すると、133 ノードの非整形 JSON マップは 9,598 バイトだった。未収録の ID 129～133 はすべて要求ノードで、ID 132 は大文字を拒否する初期仕様に対応する。従来の件数上限がこの 5 個を省略することを、同じ SPG に対する MCP 応答で確認した。
 
 この固定成果物で、上限 128 ノード・12 KiB の版と、件数にかかわらず同じ 12 KiB に収まる完全な部分木を返す版を比較する。前の対比較と同じモデル、予算、順序、入力 20% 減と時間増加 20% 以内の基準で各 3 回実行する。変更前後の照会と、確定後の直接指定で返ったノードの種別・変更範囲を記録する。この試験は、すでに省略が観測された固定成果物での仮説検証とする。
+
+```sh
+python3 benchmarks/hex_change.py --initial-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json \
+  --baseline "$COCTRA_BASELINE" --candidate "$COCTRA_CANDIDATE" --model "$COCTRA_BENCH_MODEL" > paired.jsonl
+python3 benchmarks/file_report.py paired.jsonl --hex-change-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json
+```
