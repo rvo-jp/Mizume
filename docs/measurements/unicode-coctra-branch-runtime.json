@@ -1,0 +1,654 @@
+{
+  "summary": {
+    "ascii": {
+      "ns": {
+        "medians": {
+          "upstream": 17762000,
+          "coctra": 16332000
+        },
+        "ratio": 0.919491048305371,
+        "passed": true
+      },
+      "rss_bytes": {
+        "medians": {
+          "upstream": 1458176,
+          "coctra": 1474560
+        },
+        "ratio": 1.0112359550561798,
+        "passed": true
+      }
+    },
+    "indic": {
+      "ns": {
+        "medians": {
+          "upstream": 14739000,
+          "coctra": 16594000
+        },
+        "ratio": 1.1258565710021033,
+        "passed": false
+      },
+      "rss_bytes": {
+        "medians": {
+          "upstream": 1474560,
+          "coctra": 1474560
+        },
+        "ratio": 1.0,
+        "passed": true
+      }
+    },
+    "emoji": {
+      "ns": {
+        "medians": {
+          "upstream": 15627000,
+          "coctra": 17576000
+        },
+        "ratio": 1.124720035835413,
+        "passed": false
+      },
+      "rss_bytes": {
+        "medians": {
+          "upstream": 1490944,
+          "coctra": 1474560
+        },
+        "ratio": 0.989010989010989,
+        "passed": true
+      }
+    },
+    "scalar": {
+      "ns": {
+        "medians": {
+          "upstream": 16951000,
+          "coctra": 19054000
+        },
+        "ratio": 1.124063477080998,
+        "passed": false
+      },
+      "rss_bytes": {
+        "medians": {
+          "upstream": 1720320,
+          "coctra": 1474560
+        },
+        "ratio": 0.8571428571428571,
+        "passed": true
+      }
+    }
+  },
+  "records": [
+    {
+      "repetition": 0,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 42456000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 0,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 39957000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 0,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 21256000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 0,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 20547000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 0,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 17319000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 0,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14437000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 0,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16156000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 0,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16349000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 1,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15287000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 1,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16259000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 1,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 18492000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 1,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 17876000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 1,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14957000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 1,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 20434000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 1,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17762000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 1,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 18638000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 2,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16660000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 2,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 17312000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 2,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17988000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 2,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14682000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 2,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 19114000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 2,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 17055000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 2,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 18314000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 2,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 16082000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 3,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 19054000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 3,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14481000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 3,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16636000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 3,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17556000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 3,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 17477000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 3,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16768000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 3,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 16698000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 3,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15499000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 4,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15793000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 4,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16492000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 4,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 18687000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 4,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14972000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 4,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 17517000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 4,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16256000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 4,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 16855000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 4,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17551000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 5,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17418000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 5,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14739000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 5,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 17576000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 5,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16264000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 5,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 17206000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 5,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16469000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 5,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 18885000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 5,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15627000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 6,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 14401000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 6,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16332000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 6,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 16951000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 6,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 17550000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 6,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15395000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 6,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 17792000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 6,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16416000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 6,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 20801000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 7,
+      "workload": "ascii",
+      "arm": "upstream",
+      "ns": 18572000,
+      "rss_bytes": 1458176,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 7,
+      "workload": "emoji",
+      "arm": "upstream",
+      "ns": 15629000,
+      "rss_bytes": 1490944,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 7,
+      "workload": "indic",
+      "arm": "coctra",
+      "ns": 16594000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 7,
+      "workload": "indic",
+      "arm": "upstream",
+      "ns": 15142000,
+      "rss_bytes": 1474560,
+      "breaks": 1048320,
+      "trace": "3554101718344028197"
+    },
+    {
+      "repetition": 7,
+      "workload": "ascii",
+      "arm": "coctra",
+      "ns": 16405000,
+      "rss_bytes": 1474560,
+      "breaks": 2096896,
+      "trace": "2470843247186734629"
+    },
+    {
+      "repetition": 7,
+      "workload": "scalar",
+      "arm": "upstream",
+      "ns": 16673000,
+      "rss_bytes": 1720320,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    },
+    {
+      "repetition": 7,
+      "workload": "emoji",
+      "arm": "coctra",
+      "ns": 17840000,
+      "rss_bytes": 1474560,
+      "breaks": 898560,
+      "trace": "4430532369321784101"
+    },
+    {
+      "repetition": 7,
+      "workload": "scalar",
+      "arm": "coctra",
+      "ns": 18974000,
+      "rss_bytes": 1474560,
+      "breaks": 2090240,
+      "trace": "4237577134527326245"
+    }
+  ]
+}

@@ -13,6 +13,16 @@ from specification import Specification, assignment_mask
 from state_diff import BoundaryStream, I32, Release, compare
 
 
+def build_bridge(binary, candidate, spec, oldest):
+    path, _, _ = build(binary, candidate, spec, compile_rules(spec))
+    so = candidate / "libutf8proc.dylib"
+    subprocess.run(["clang", "-std=c17", "-O2", "-dynamiclib", "-I", oldest,
+                    f'-DUNICODE_RELEASE="{spec.version}"', Path(__file__).with_name("bridge.c"), path,
+                    "-Wl,-rpath,@loader_path", "-Wl,-install_name,@rpath/libutf8proc.dylib",
+                    "-o", so], check=True)
+    return path, so
+
+
 def evaluate(binary, assets, repo, root, unassigned_other):
     client = None
     for i, details in enumerate(RELEASES):
@@ -24,12 +34,7 @@ def evaluate(binary, assets, repo, root, unassigned_other):
         candidate = root / ("coctra-" + ucd)
         candidate.mkdir()
         spec = Specification(assets, ucd, unassigned_other=unassigned_other)
-        path, _, _ = build(binary, candidate, spec, compile_rules(spec))
-        so = candidate / "libutf8proc.dylib"
-        subprocess.run(["clang", "-std=c17", "-O2", "-dynamiclib", "-I", oldest,
-                        f'-DUNICODE_RELEASE="{ucd}"', Path(__file__).with_name("bridge.c"), path,
-                        "-Wl,-rpath,@loader_path", "-Wl,-install_name,@rpath/libutf8proc.dylib",
-                        "-o", so], check=True)
+        path, so = build_bridge(binary, candidate, spec, oldest)
         native = ctypes.CDLL(str(so))
         rules = NativeRules(native, spec.classes)
         native.utf8proc_version.restype = ctypes.c_char_p
