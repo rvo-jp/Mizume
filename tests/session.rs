@@ -242,6 +242,38 @@ fn scope_and_containment_are_checked_independently() {
 }
 
 #[test]
+fn containment_error_reports_the_broken_edge_before_detached_descendants() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("sample.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let original_result = session.insert(json!({"kind":"i32","value":0}));
+    let body = empty_block(&mut session);
+    let main = entry(&mut session, body.clone(), original_result.clone());
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":main,"node":{
+        "kind":"function","name":"entry","params":[],"body":body,"returns":"i32","result":body
+    }}));
+    let result = session.ask(json!({"op":"commit"}));
+    let diagnostics = result["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0]["code"], "wrong_child_kind");
+    assert_eq!(diagnostics[0]["node"], main);
+
+    let new_result = session.insert(json!({"kind":"i32","value":1}));
+    session.ok(json!({"op":"replace","id":main,"node":{
+        "kind":"function","name":"entry","params":[],"body":body,"returns":"i32","result":new_result
+    }}));
+    let result = session.ask(json!({"op":"commit"}));
+    let diagnostics = result["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0]["code"], "detached_node");
+    assert_eq!(diagnostics[0]["node"], original_result);
+    assert_eq!(session.ok(json!({"op":"inspect"}))["revision"], 1);
+    session.close();
+}
+
+#[test]
 fn load_rejects_duplicate_ids_and_inconsistent_metadata() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

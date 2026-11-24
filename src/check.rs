@@ -321,6 +321,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             _ => {}
         }
     }
+    let before_traversal = analysis.diagnostics.len();
     while let Some((id, depth)) = pending.pop() {
         if !seen.insert(id) {
             analysis.error(
@@ -348,8 +349,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             None => analysis.error("missing_child", id, format!("child {child} does not exist")),
         });
     }
-    for &id in graph.nodes.keys().filter(|id| !seen.contains(id)) {
-        analysis.error("detached_node", id, "node is not contained by a function");
+    // Reachability is meaningful only after containment edges pass validation.
+    if analysis.diagnostics.len() == before_traversal {
+        for &id in graph.nodes.keys().filter(|id| !seen.contains(id)) {
+            analysis.error("detached_node", id, "node is not contained by a function");
+        }
     }
 }
 
