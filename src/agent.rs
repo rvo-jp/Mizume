@@ -18,6 +18,7 @@ const MAX_NODES: usize = 32;
 const MAX_SUBTREES: usize = 8;
 const SUBTREE_PAGE: usize = 64;
 const MAX_SUBTREE_PAGE: usize = 128;
+const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
 const NODE_GUIDE: &str = include_str!("../docs/NODES.md");
 
@@ -33,8 +34,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get the revision, entry, and module, function, or requirement roots. Set include_node_guide:true to also read the node shapes in this call. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id,"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and roots. For existing programs set include_nodes:true to read their bodies and requirements in this call (up to 128 nodes / 12 KiB over this page). Set include_node_guide:true if you need new node shapes. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -136,6 +137,8 @@ fn tool(
 struct Overview {
     #[serde(default)]
     include_node_guide: bool,
+    #[serde(default)]
+    include_nodes: bool,
     after: Option<Id>,
     module: Option<Id>,
     #[serde(default)]
@@ -283,13 +286,44 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         Some((id, summary))
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
+    let included = args.include_nodes.then(|| overview_nodes(graph, &roots));
     let roots: Vec<_> = roots.into_iter().map(|(_, root)| root).collect();
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"roots":roots,"next_after":next});
+    if let Some(nodes) = included {
+        match nodes {
+            Ok(nodes) => result["nodes"] = nodes,
+            Err(reason) => result["nodes_omitted"] = json!(reason),
+        }
+    }
     if args.include_node_guide {
         result["node_guide"] = json!(NODE_GUIDE.trim());
     }
     Ok(result)
+}
+
+// A complete containment forest for this page, or a reason to request a narrower scope.
+fn overview_nodes(graph: &Graph, roots: &[(Id, Value)]) -> Result<Value, &'static str> {
+    let mut pending: Vec<_> = roots.iter().map(|(id, _)| *id).collect();
+    let mut nodes = BTreeMap::new();
+    while let Some(id) = pending.pop() {
+        let node = &graph.nodes[&id];
+        nodes.insert(id, node);
+        node.children(|child, _| {
+            if pending.len() + nodes.len() <= MAX_SUBTREE_PAGE {
+                pending.push(child);
+            }
+        });
+        if pending.len() + nodes.len() > MAX_SUBTREE_PAGE {
+            return Err("node_limit");
+        }
+    }
+    // Serialize into a bounded slice: a single requirement can hold a multi-MiB fixture.
+    let mut bytes = [0; OVERVIEW_NODE_BYTES];
+    let mut buffer = &mut bytes[..];
+    serde_json::to_writer(&mut buffer, &nodes).map_err(|_| "byte_limit")?;
+    let used = OVERVIEW_NODE_BYTES - buffer.len();
+    Ok(serde_json::from_slice(&bytes[..used]).expect("serialized SPG nodes are valid JSON"))
 }
 
 fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {

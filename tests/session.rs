@@ -955,6 +955,71 @@ fn mcp_queries_use_stable_bounded_pages() {
         )
         .0
     );
+    let filtered = tool(
+        &mut session,
+        "overview",
+        json!({"include_nodes":true,"names":["caller_0"]}),
+    )
+    .1;
+    let selected = filtered["nodes"].as_object().unwrap();
+    assert_eq!(selected.len(), 3);
+    for item in caller["subtree"]["nodes"].as_array().unwrap() {
+        assert_eq!(selected[&item["id"].to_string()], item["node"]);
+    }
+    let page = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+    assert_eq!(page["nodes"].as_object().unwrap().len(), 126);
+    let last = tool(
+        &mut session,
+        "overview",
+        json!({"include_nodes":true,"after":page["next_after"]}),
+    )
+    .1;
+    assert_eq!(last["nodes"].as_object().unwrap().len(), 6);
+
+    for offset in 0..2 {
+        let id = 133 + offset * 2;
+        statements.push(id);
+        let edits = json!([
+            {"op":"replace","id":2,"node":{"kind":"block","statements":statements}},
+            insert(json!({"kind":"let","name":format!("extra_{offset}"),"ty":"i32","value":id+1})),
+            insert(json!({"kind":"i32","value":0}))
+        ]);
+        assert!(
+            !tool(
+                &mut session,
+                "apply",
+                json!({"revision":1+offset,"edits":edits})
+            )
+            .0
+        );
+        let result = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+        if offset == 0 {
+            assert_eq!(result["nodes"].as_object().unwrap().len(), 128);
+        } else {
+            assert_eq!(result["nodes_omitted"], "node_limit");
+            assert!(result.get("nodes").is_none());
+            assert_eq!(result["roots"], page["roots"]);
+        }
+    }
+    let large_requirement =
+        insert(json!({"kind":"requirement","targets":[1],"statement":"x".repeat(12*1024)}));
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":3,"edits":[large_requirement]})
+        )
+        .0
+    );
+    let last = tool(
+        &mut session,
+        "overview",
+        json!({"after":66,"include_nodes":true}),
+    )
+    .1;
+    assert_eq!(last["roots"].as_array().unwrap().len(), 1);
+    assert_eq!(last["nodes_omitted"], "byte_limit");
+    assert!(last.get("nodes").is_none());
     session.close();
 }
 

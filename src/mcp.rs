@@ -116,7 +116,7 @@ fn dispatch(
                 "protocolVersion":version,
                 "serverInfo":{"name":"coctra","version":env!("CARGO_PKG_VERSION")},
                 "capabilities":{"tools":{}},
-                "instructions":"Start with overview. Include the node guide there if you need node shapes, and pass names for known functions. Use observed node shapes for local replacements. Apply edits to the observed revision."
+                "instructions":"Start with overview. For maintenance use include_nodes:true to inspect this page of existing code and requirements in one call; pass names to narrow the scope to known functions. If nodes_omitted is returned, use nodes for smaller subtrees. Include the node guide if you need new node shapes. Use observed node shapes for local replacements. Apply edits to the observed revision."
             }))
         }
         "initialize" => Err(INVALID_PARAMS),
