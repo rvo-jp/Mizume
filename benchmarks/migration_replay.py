@@ -74,6 +74,48 @@ def restore(directory, key, workspace):
         target.write_bytes(data)
 
 
+def check_receipts(trace, base, submitted):
+    """Corroborate receipt fields only when their exact revision was archived."""
+    observations = []
+    for step in trace:
+        if "verified_migration" not in step:
+            continue
+        receipt = step["verified_migration"]
+        keys = ("base_revision", "legacy", "variant", "checked_base_nodes", "migrated_calls", "preserved_calls")
+        if (any(type(receipt.get(key)) is not int or receipt[key] < 0 for key in keys)
+                or step.get("committed_revision") != receipt["base_revision"] + 1
+                or not base["revision"] <= receipt["base_revision"] < submitted["revision"]
+                or receipt["legacy"] == receipt["variant"]):
+            raise ValueError("invalid public migration receipt")
+        base_matches = base["revision"] == receipt["base_revision"]
+        final_matches = submitted["revision"] == step["committed_revision"]
+        legacy, variant = receipt["legacy"], receipt["variant"]
+        if base_matches:
+            old = base["nodes"]
+            calls = {key for key, node in old.items() if node["kind"] == "call" and node["function"] == legacy}
+            if (old.get(str(legacy), {}).get("kind") != "function" or str(variant) in old
+                    or receipt["checked_base_nodes"] != len(old)
+                    or len(calls) != receipt["migrated_calls"] + receipt["preserved_calls"]):
+                raise ValueError("migration receipt differs from the archived base")
+        if final_matches:
+            nodes = submitted["nodes"]
+            wrapper = nodes.get(str(legacy), {})
+            delegate = nodes.get(str(wrapper.get("result")), {})
+            if (wrapper.get("kind") != "function" or nodes.get(str(variant), {}).get("kind") != "function"
+                    or delegate.get("kind") != "call" or delegate["function"] != variant):
+                raise ValueError("receipt delegation differs from the submitted revision")
+            if base_matches:
+                observed = [nodes.get(key, {}) for key in calls]
+                moved = sum(n.get("kind") == "call" and n.get("function") == variant for n in observed)
+                kept = sum(n.get("kind") == "call" and n.get("function") == legacy for n in observed)
+                if (moved, kept) != (receipt["migrated_calls"], receipt["preserved_calls"]):
+                    raise ValueError("receipt site counts differ from archived revisions")
+        observations.append({"receipt": receipt, "base_snapshot_matched": base_matches,
+                             "committed_snapshot_matched": final_matches,
+                             "original_call_counts_checked": base_matches and final_matches})
+    return observations
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
@@ -112,6 +154,16 @@ def main():
                     if row["fault_checks"] != fault:
                         raise ValueError("replayed fault disagrees with the original observations")
                     evidence["fault_checks"] = fault
+            trace = row.get("coctra_trace", [])
+            if (scenario == "public" and arm == "coctra" and phase == "migration" and row.get("passed")
+                    and any("verified_migration" in step for step in trace)):
+                with tempfile.TemporaryDirectory(prefix="migration-receipts-") as temp:
+                    graphs = []
+                    for label, sha in (("base", row["input_sha256"]), ("submitted", key)):
+                        workspace = Path(temp) / label
+                        restore(directory, sha, workspace)
+                        graphs.append(json.loads((workspace / ARTIFACTS[arm]).read_bytes()))
+                    evidence["migration_receipts"] = check_receipts(trace, *graphs)
             if key is None:
                 evidence["status"] = "no_recorded_submission"
             else:

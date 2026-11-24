@@ -7,11 +7,33 @@ import unittest
 import zipfile
 
 from api_migration import ROOT, write_project
-from migration_replay import archive, restore, source_directory
+from migration_replay import archive, check_receipts, restore, source_directory
 from migration_trials import sources
 
 
 class SourceArchiveTests(unittest.TestCase):
+    def test_receipt_revision_and_call_counts_use_exact_snapshots(self):
+        base = {"revision": 2, "nodes": {"7": {"kind": "function"},
+                "20": {"kind": "call", "function": 7}, "30": {"kind": "call", "function": 7}}}
+        submitted = {"revision": 3, "nodes": {**base["nodes"], "7": {"kind": "function", "result": 50},
+                     "45": {"kind": "function"}, "50": {"kind": "call", "function": 45},
+                     "20": {"kind": "call", "function": 45}}}
+        receipt = {"base_revision": 2, "legacy": 7, "variant": 45, "checked_base_nodes": 3,
+                   "migrated_calls": 1, "preserved_calls": 1}
+        step = {"committed_revision": 3, "verified_migration": receipt}
+        self.assertTrue(check_receipts([step], base, submitted)[0]["original_call_counts_checked"])
+        changed = {**step, "verified_migration": {**receipt, "migrated_calls": 2, "preserved_calls": 0}}
+        with self.assertRaisesRegex(ValueError, "site counts"):
+            check_receipts([changed], base, submitted)
+        with self.assertRaisesRegex(ValueError, "archived base"):
+            check_receipts([{**step, "verified_migration": {**receipt, "checked_base_nodes": 4}}], base, submitted)
+        with self.assertRaisesRegex(ValueError, "invalid public"):
+            check_receipts([step], base, {**submitted, "revision": 2})
+        evidence, = check_receipts([step], base, {"revision": 4, "nodes": {}})
+        self.assertTrue(evidence["base_snapshot_matched"])
+        self.assertFalse(evidence["committed_snapshot_matched"])
+        self.assertFalse(evidence["original_call_counts_checked"])
+
     def test_integrity_before_restoration(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
