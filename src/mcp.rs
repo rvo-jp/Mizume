@@ -116,7 +116,9 @@ fn dispatch(
                 "protocolVersion":version,
                 "serverInfo":{"name":"coctra","version":env!("CARGO_PKG_VERSION")},
                 "capabilities":{"tools":{}},
-                "instructions":"Start with overview. For a change to known functions pass names and include_nodes:true to read only their definitions. For a call argument migration, apply with call_policy checks all call sites without fetching each caller. On overflow check partial.nodes if present for the complete roots in partial.roots, then request only the missing subtrees you need. Include the node guide if you need new node shapes. Use observed node shapes for local replacements. Apply edits to the observed revision."
+                "instructions":format!(
+                    "The graph opened at revision {} with next_id {}. Use that revision for the first edit when the request identifies the change. After a commit use the returned revision. Use overview to locate unfamiliar definitions and verify to run saved examples. For targeted reads select names or subtrees.",
+                    kernel.committed().revision, kernel.committed().next_id)
             }))
         }
         "initialize" => Err(INVALID_PARAMS),

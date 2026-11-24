@@ -24,6 +24,8 @@ coctra call demo.spg.json apply - < edits.json
 
 最後の引数は JSON オブジェクト、または標準入力から 1 オブジェクトを読む `-`。`edits.json` には MCP の `apply` と同じ `revision` と `edits` を指定する。1 回ごとに Kernel がプロジェクトを開き、終了するとロックを解放する。成功時は終了 0、操作失敗時は標準出力に `diagnostics` を返して終了 1。確定後に発行先で衝突する `deliver` の結果は MCP と同様に `artifact.status` で確認する。
 
+MCP の `initialize` 応答の `instructions` に、接続時点の `revision` と最初の挿入に割り当てる `next_id` が入る。変更の対象と意味が既知なら、その値で最初の編集を送れる。接続中に確定した後は確定応答の新しいリビジョンを使う。クライアントが初期案内をモデルに渡さない場合や、対象の確認が必要な場合は `overview` で取得できる。 [MCP の初期応答仕様](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)
+
 ## MCP ツール
 
 | ツール | 用途 |

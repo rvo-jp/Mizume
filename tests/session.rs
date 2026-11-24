@@ -474,6 +474,27 @@ fn insert(node: Value) -> Value {
 }
 
 #[test]
+fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("project.spg.json");
+    for (revision, next_id) in [(0, 1), (1, 2)] {
+        let mut session = Session::open_as("mcp", &path);
+        let init = initialize(&mut session, "2025-11-25");
+        let instructions = init["result"]["instructions"].as_str().unwrap();
+        assert!(instructions.contains(&format!("revision {revision} with next_id {next_id}.")));
+        let edit = json!({"revision":revision, "edits":[insert(json!({
+            "kind":"module", "name":format!("module_{next_id}"),"functions":[],"exports":[]}))]});
+        let (error, receipt) = tool(&mut session, "apply", edit.clone());
+        assert!(!error, "{receipt}");
+        assert_eq!(receipt["revision"], revision + 1);
+        assert_eq!(receipt["inserted"][0]["id"], next_id);
+        let (failed, response) = tool(&mut session, "apply", edit);
+        assert!(failed && diagnostic(&response, "stale_revision"));
+        session.close();
+    }
+}
+
+#[test]
 fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
