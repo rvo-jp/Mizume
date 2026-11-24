@@ -24,6 +24,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "d87c4467fcbee49c7ac85ff40e7b838899bfb35947fc0c81451d3834dee95721",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -48,6 +49,13 @@
       "passed_cases": 24,
       "native_median_seconds": 0.011402834032196552,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 3338,
+        "build": 231,
+        "describe": 3342,
+        "nodes": 3012,
+        "overview": 808
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -68,6 +76,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "928e327ee4904ae3a745b0b81121dcd4c204c46ed74681f262e28f74e8b3652f",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -94,6 +103,13 @@
       "passed_cases": 24,
       "native_median_seconds": 0.012141125043854117,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 511,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 16597,
+        "overview": 942
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -114,6 +130,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "012101a13b8a0024b6fb7db729439a618e328235a868a07d8b5efadc4febcca9",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -141,6 +158,13 @@
       "native_median_seconds": 0.011476291983854026,
       "failed_cases": [],
       "fault_reproduced": true,
+      "mcp_result_bytes": {
+        "apply": 174,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 15530,
+        "overview": 980
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -161,6 +185,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "9db5c500038c37d82e95ea798c4b843d236f41e6b08c0d9cf6cd8e79267eea2a",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -185,6 +210,13 @@
       "passed_cases": 24,
       "native_median_seconds": 0.011860250029712915,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 3410,
+        "build": 231,
+        "describe": 3342,
+        "nodes": 2234,
+        "overview": 909
+      },
       "mcp_tools": {
         "describe": 1,
         "overview": 2,
@@ -205,6 +237,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "2c1721fb7aa550d843b94a82ae144ebde86dd64cc44d2ee49ffcdbd36bb8420f",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -231,6 +264,13 @@
       "passed_cases": 24,
       "native_median_seconds": 0.01235949998954311,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 531,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 15923,
+        "overview": 1086
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -251,6 +291,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "3977f91c0ff4f48f47456962da54964b05e4c31a98ccc981399ca26e57732a02",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -278,6 +319,14 @@
       "native_median_seconds": 0.01415112498216331,
       "failed_cases": [],
       "fault_reproduced": true,
+      "mcp_result_bytes": {
+        "apply": 194,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 14597,
+        "overview": 993,
+        "verify": 2102
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -299,6 +348,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "53610182df54a43d4cf666a3a974f946fa2d875eef6c9cee0c4516a05ef5983d",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -323,6 +373,13 @@
       "passed_cases": 24,
       "native_median_seconds": 0.012031957972794771,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 3878,
+        "build": 231,
+        "describe": 3342,
+        "nodes": 512,
+        "overview": 922
+      },
       "mcp_tools": {
         "describe": 1,
         "overview": 2,
@@ -344,6 +401,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "7c33646f7105e2cfd47a41f0533385184548b006f43ce7e59961b05db82140d2",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -370,6 +428,14 @@
       "passed_cases": 24,
       "native_median_seconds": 0.012600874993950129,
       "failed_cases": [],
+      "mcp_result_bytes": {
+        "apply": 577,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 13924,
+        "overview": 1056,
+        "verify": 1886
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
@@ -391,6 +457,7 @@
     {
       "success": true,
       "failure": null,
+      "session_sha256": "da2bc87a586dbddae26a76f767797671a6d973165eac4f0c437e81669ed708ad",
       "within_token_budget": true,
       "stored_checks": true,
       "kept_policy": true,
@@ -418,6 +485,14 @@
       "native_median_seconds": 0.012324874987825751,
       "failed_cases": [],
       "fault_reproduced": true,
+      "mcp_result_bytes": {
+        "apply": 190,
+        "build": 230,
+        "describe": 3342,
+        "nodes": 16296,
+        "overview": 1094,
+        "verify": 1889
+      },
       "mcp_tools": {
         "overview": 2,
         "describe": 1,
