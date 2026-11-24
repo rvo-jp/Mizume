@@ -107,7 +107,7 @@ def distinguishing_cases(candidates):
                           for row, names in classes.items()])
 
 
-def run(root, fetch):
+def submission_scores(root, keys, fetch):
     url = "https://api.github.com/repos/SWE-bench/experiments/contents/evaluation/multilingual?ref=" + INDEX_REV
     entries = json.loads(record(root / "public-multilingual-index.json", url, fetch))
     scores = {}
@@ -115,7 +115,12 @@ def run(root, fetch):
         url = (f"https://raw.githubusercontent.com/SWE-bench/experiments/{INDEX_REV}/evaluation/multilingual/"
                f"{run}/per_instance_details.json")
         data = json.loads(record(root / f"details-{run}.json", url, fetch))
-        scores[run] = {key: {field: data[key][field] for field in ("resolved", "api_calls")} for key in KEYS}
+        scores[run] = {key: {field: data[key][field] for field in ("resolved", "api_calls")} for key in keys}
+    return scores
+
+
+def run(root, fetch):
+    scores = submission_scores(root, KEYS, fetch)
     winners = {name for name, row in scores.items() if all(r["resolved"] for r in row.values())}
     if winners != HASHES.keys():
         raise ValueError("selected runs differ from the frozen cohort")

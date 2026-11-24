@@ -1,0 +1,441 @@
+{
+  "catalog": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 116,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 90,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 31,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 60,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_claude-4-5-sonnet": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 99,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 92,
+        "resolved": true
+      }
+    },
+    "20260213_mini-v2.0.0a0_claude-4-6-opus": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 56,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 54,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_deepseek-3-2": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 101,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 154,
+        "resolved": true
+      }
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-flash": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 88,
+        "resolved": true
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 64,
+        "resolved": true
+      }
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 81,
+        "resolved": true
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 63,
+        "resolved": true
+      }
+    },
+    "20260213_mini-v2.0.0a0_glm-5": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 192,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 121,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_gpt-5-2-high": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 45,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 91,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_gpt-5-mini": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 19,
+        "resolved": true
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 83,
+        "resolved": false
+      }
+    },
+    "20260213_mini-v2.0.0a0_kimi-k2-5": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 80,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 132,
+        "resolved": false
+      }
+    },
+    "20260216_mini-v2.0.0a0_minimax-2-5": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 123,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 139,
+        "resolved": false
+      }
+    },
+    "20260220_mini-v2.0.0_gpt-5-2-codex": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 56,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 101,
+        "resolved": false
+      }
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "fmtlib__fmt-3158": {
+        "api_calls": 84,
+        "resolved": false
+      },
+      "fmtlib__fmt-3863": {
+        "api_calls": 79,
+        "resolved": false
+      }
+    }
+  },
+  "index_revision": "8fa0575cea71b5258b6cd211ee0a3f42a2f5fa1e",
+  "references": {
+    "3158": {
+      "base": {
+        "headers": {
+          "core.h": "7cc114c38bd75bf9ab844952a59ea0777ff50dbd3cf5dce131579c5da857a5c6",
+          "ranges.h": "91818bdf139aad4163a7cb8d58e0c3fb1fd1f20043a85e15440c52a813faea67"
+        },
+        "observations": {
+          "c++23": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "[a, b], [c]",
+              "{}": "[[a, b], [c]]"
+            },
+            "split": {
+              "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          }
+        },
+        "revision": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759"
+      },
+      "merge": {
+        "headers": {
+          "core.h": "7cc114c38bd75bf9ab844952a59ea0777ff50dbd3cf5dce131579c5da857a5c6",
+          "ranges.h": "3280c85aab6be16f0f49a730f4807c40ad0fdf31770e4d47a7bf8e4f9c5c21fa"
+        },
+        "observations": {
+          "c++23": {
+            "brackets": {
+              "{:n:n:}": "a, b, c",
+              "{:n:n}": "'a', 'b', 'c'",
+              "{:n}": "['a', 'b'], ['c']",
+              "{}": "[['a', 'b'], ['c']]"
+            },
+            "split": {
+              "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+            },
+            "split_twice": {
+              "compile_error": "no matching member function for call to 'format'"
+            },
+            "wrapped_slice": {
+              "compile_error": "no matching member function for call to 'format'"
+            }
+          }
+        },
+        "revision": "66d71a1b351a29189aede96f5e12db826492413d"
+      }
+    },
+    "3863": {
+      "base": {
+        "headers": {
+          "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+          "ranges.h": "1ee688e552394ea8698d0ba1e3b5113c2b648108e73cca7c284a0628ab6096cf"
+        },
+        "observations": {
+          "c++23": {
+            "characters": {
+              "{:?s}": {
+                "format_error": true
+              },
+              "{:s}": {
+                "format_error": true
+              },
+              "{}": "['H', '\\t', 'l', 'l', 'o']"
+            },
+            "nested_string": {
+              "nested": {
+                "format_error": true
+              }
+            },
+            "old_string_elements": {
+              "old": "[\"a\", \"b\", \"c\"]"
+            },
+            "split": {
+              "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+            }
+          }
+        },
+        "revision": "dfe5b12c08dfa803fe5a275b380991df25f4b52d"
+      },
+      "merge": {
+        "headers": {
+          "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+          "ranges.h": "ec74b4e20242c450eefe53f768a200f4cb878bdfe46d5bcf9030968bb7663660"
+        },
+        "observations": {
+          "c++23": {
+            "characters": {
+              "{:?s}": "\"H\\tllo\"",
+              "{:s}": "\"H\tllo\"",
+              "{}": "['H', '\\t', 'l', 'l', 'o']"
+            },
+            "nested_string": {
+              "nested": "[\"abc\", \"d\"]"
+            },
+            "old_string_elements": {
+              "old": "[\"a\", \"b\", \"c\"]"
+            },
+            "split": {
+              "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]"
+            }
+          }
+        },
+        "revision": "0861db500f8d4aeb2bc5ab86561a3fb6da233ba9"
+      }
+    }
+  },
+  "results": {
+    "20260213_mini-v2.0.0a0_gemini-3-flash": {
+      "model": "gemini-3-flash-preview",
+      "tasks": {
+        "3158": {
+          "build": {
+            "build_failed": true,
+            "linked": false,
+            "target": "ranges-test",
+            "test_executed": true
+          },
+          "calls": 88,
+          "graded_passes": {
+            "FAIL_TO_PASS": 1,
+            "PASS_TO_PASS": 24
+          },
+          "input": 4917211,
+          "log_sha256": "87fc74737890b9874a595461909bf3fc0b284fa6ea22ab79d17243012b415c10",
+          "native": {
+            "headers": {
+              "core.h": "b449223ee80f5148f586be53e016d9282b0cfa293fee03f622c5a72fd25a2566",
+              "ranges.h": "a11226576fb1008f36d7cfe83490b9da9d22196a97d564aace8483829a222746"
+            },
+            "observations": {
+              "c++23": {
+                "brackets": {
+                  "{:n:n:}": "a, b, c",
+                  "{:n:n}": "'a', 'b', 'c'",
+                  "{:n}": "[a, b], [c]",
+                  "{}": "[[a, b], [c]]"
+                },
+                "split": {
+                  "split_view": "[[a], [b, -, c], [d, -, e], [f]]"
+                },
+                "split_twice": {
+                  "compile_error": "no matching member function for call to 'format'"
+                },
+                "wrapped_slice": {
+                  "compile_error": "no matching member function for call to 'format'"
+                }
+              }
+            },
+            "revision": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759"
+          },
+          "report_sha256": "e582ebf2ea746be3612868972418a7eed4a13899a1d48cea5e9588867ca283fc",
+          "sha256": "1af791a8c6ed9a5e9c1951a3aa30deac1848d265e4d556db5739dce3ea692937"
+        },
+        "3863": {
+          "build": {
+            "build_failed": true,
+            "linked": false,
+            "target": "ranges-test",
+            "test_executed": true
+          },
+          "calls": 64,
+          "graded_passes": {
+            "FAIL_TO_PASS": 1,
+            "PASS_TO_PASS": 33
+          },
+          "input": 2434314,
+          "log_sha256": "36cc0a27e8a61cace7a78fc07b774b6d8463af625dc67994fc3aeec69bef171d",
+          "native": {
+            "headers": {
+              "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+              "ranges.h": "b4c6f1b6027d66a45b6078fc1bf91c53d9ecf6b0ef37530987efbf9c7a8472a4"
+            },
+            "observations": {
+              "c++23": {
+                "characters": {
+                  "{:?s}": "\"H\\tllo\"",
+                  "{:s}": "H\tllo",
+                  "{}": "['H', '\\t', 'l', 'l', 'o']"
+                },
+                "nested_string": {
+                  "compile_error": "cannot convert 'const std::vector<char>' to 'char' without a conversion operator"
+                },
+                "old_string_elements": {
+                  "compile_error": "no matching conversion for static_cast from 'const std::string' to 'char'"
+                },
+                "split": {
+                  "compile_error": "no matching conversion for static_cast from 'value_type' (aka 'subrange<__wrap_iter<char *>>') to 'char'"
+                }
+              }
+            },
+            "revision": "dfe5b12c08dfa803fe5a275b380991df25f4b52d"
+          },
+          "report_sha256": "d0527d3e73244c10a3f9bd4798db4e81f4b0b9e0e3abf759b11bbc32a58baa8c",
+          "sha256": "55df610ab4e9c1c4cc1b2980d37f8016dd1c29f8b3bc15ba93bfe4e5449e6d15"
+        }
+      }
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "model": "gemini-3-pro-preview",
+      "tasks": {
+        "3158": {
+          "build": {
+            "build_failed": true,
+            "linked": false,
+            "target": "ranges-test",
+            "test_executed": true
+          },
+          "calls": 81,
+          "graded_passes": {
+            "FAIL_TO_PASS": 1,
+            "PASS_TO_PASS": 24
+          },
+          "input": 4083324,
+          "log_sha256": "5a215603a6e6846a31d2c86acea67f94e730ba097a1582cc1f2e309c741d009a",
+          "native": {
+            "headers": {
+              "core.h": "7cc114c38bd75bf9ab844952a59ea0777ff50dbd3cf5dce131579c5da857a5c6",
+              "ranges.h": "7ce693528165c5910e5f84586c6417fe7d1d51215cd372a95c040eb59d316c94"
+            },
+            "observations": {
+              "c++23": {
+                "brackets": {
+                  "{:n:n:}": "a, b, c",
+                  "{:n:n}": "'a', 'b', 'c'",
+                  "{:n}": "[a, b], [c]",
+                  "{}": "[[a, b], [c]]"
+                },
+                "split": {
+                  "compile_error": "no matching function for call to 'range_begin'"
+                },
+                "split_twice": {
+                  "compile_error": "no matching function for call to 'range_begin'"
+                },
+                "wrapped_slice": {
+                  "compile_error": "no matching function for call to 'range_begin'"
+                }
+              }
+            },
+            "revision": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759"
+          },
+          "report_sha256": "e582ebf2ea746be3612868972418a7eed4a13899a1d48cea5e9588867ca283fc",
+          "sha256": "373eecc2f3008bf80810b724358ba94301fbc7dab9bf6dcf13d6cdf22aab812b"
+        },
+        "3863": {
+          "build": {
+            "build_failed": true,
+            "linked": false,
+            "target": "ranges-test",
+            "test_executed": true
+          },
+          "calls": 63,
+          "graded_passes": {
+            "FAIL_TO_PASS": 1,
+            "PASS_TO_PASS": 33
+          },
+          "input": 2317006,
+          "log_sha256": "23d2f3d6d60d0991997c5ff929379078af35bfa899c14e359a8f2852bd9b17db",
+          "native": {
+            "headers": {
+              "core.h": "b2b6692145b11c7c2774db106078c97575a47d18e80c7783c68566475325ebb4",
+              "ranges.h": "049889eae6a14a88707fdecdac896c5859cbfae4dc1178a6eb4d46019a8b8994"
+            },
+            "observations": {
+              "c++23": {
+                "characters": {
+                  "{:?s}": "\"H\\tllo\"",
+                  "{:s}": "H\tllo",
+                  "{}": "['H', '\\t', 'l', 'l', 'o']"
+                },
+                "nested_string": {
+                  "compile_error": "no matching function for call to 'assign'"
+                },
+                "old_string_elements": {
+                  "compile_error": "no matching function for call to 'assign'"
+                },
+                "split": {
+                  "compile_error": "no viable conversion from 'value_type' (aka 'subrange<__wrap_iter<char *>>') to 'value_type' (aka 'char')"
+                }
+              }
+            },
+            "revision": "dfe5b12c08dfa803fe5a275b380991df25f4b52d"
+          },
+          "report_sha256": "d0527d3e73244c10a3f9bd4798db4e81f4b0b9e0e3abf759b11bbc32a58baa8c",
+          "sha256": "566731fc9de03333f03413a86695cb071b9ed5dedcb8f8d90dd5b47525ebdd77"
+        }
+      }
+    }
+  }
+}

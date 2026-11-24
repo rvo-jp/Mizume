@@ -23,7 +23,13 @@
       "prefix_input": 62369,
       "public_pass": false,
       "report_sha256": "7ee50a45690da620b6f9d262a951b579f4d775b0a9944085e41b82bb24bfb4e4",
-      "shared_control": 117657
+      "shared_control": 117657,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "printf-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-2310": {
       "compiler_codes": [],
@@ -50,7 +56,13 @@
       "prefix_input": 421065,
       "public_pass": false,
       "report_sha256": "0dd48bd08db882a19ecaa663f184c3fd10cba2e58855783f84c3609f48830878",
-      "shared_control": 528496
+      "shared_control": 528496,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "format-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-2317": {
       "compiler_codes": [],
@@ -71,7 +83,13 @@
       "prefix_input": 226779,
       "public_pass": true,
       "report_sha256": "a85e7b32a02190ab0f4a5c8488d6a0b6f88fd0a8ba7cc79b43ac2a23790e8f9f",
-      "shared_control": 333829
+      "shared_control": 333829,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "format-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-2457": {
       "compiler_codes": [],
@@ -92,7 +110,13 @@
       "prefix_input": 404423,
       "public_pass": true,
       "report_sha256": "35157f5816cec0260c0db1c83af8e6b1aa5d9f85b16bfd3a8e7ef6a751d5ae6d",
-      "shared_control": 1141114
+      "shared_control": 1141114,
+      "test_build": {
+        "build_failed": true,
+        "linked": false,
+        "target": "ranges-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3158": {
       "compiler_codes": [],
@@ -120,7 +144,13 @@
       "prefix_input": 706446,
       "public_pass": false,
       "report_sha256": "ab7b2605782f2705721d80d3752b3aa3809e2e34015b7282879759d9a0c8a823",
-      "shared_control": 1806701
+      "shared_control": 1806701,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "ranges-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3248": {
       "compiler_codes": [],
@@ -141,7 +171,13 @@
       "prefix_input": 18746,
       "public_pass": true,
       "report_sha256": "fe1faa4c770ac6613775ca13e6062568f5210c3fb428e900143ab61e5e1fcf4e",
-      "shared_control": 34652
+      "shared_control": 34652,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "format-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3272": {
       "compiler_codes": [],
@@ -162,7 +198,13 @@
       "prefix_input": 654552,
       "public_pass": true,
       "report_sha256": "15979ba9fbf83dcda1f981066171d9b437bf288f031445e101803e5ed20e11b6",
-      "shared_control": 4061384
+      "shared_control": 4061384,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "xchar-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3729": {
       "compiler_codes": [],
@@ -183,7 +225,13 @@
       "prefix_input": 336510,
       "public_pass": true,
       "report_sha256": "b753005b5b24396b5e117a0a0afb230050903e2eaf4d5a23bc06464617242193",
-      "shared_control": 611034
+      "shared_control": 611034,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "std-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3750": {
       "compiler_codes": [],
@@ -208,7 +256,13 @@
       "prefix_input": 200256,
       "public_pass": false,
       "report_sha256": "99bcb3ffdd614c7b704c9dc2c40120b1643c980535d8822942841fe3b2857475",
-      "shared_control": 300345
+      "shared_control": 300345,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "format-test",
+        "test_executed": true
+      }
     },
     "fmtlib__fmt-3863": {
       "exit_status": "LimitsExceeded",
@@ -235,7 +289,13 @@
       "prefix_input": 27113,
       "public_pass": true,
       "report_sha256": "7f5a7b33b50c6df2edc6033a1086f743c1a67f61dec3937d4edfff9753a0a424",
-      "shared_control": 41645
+      "shared_control": 41645,
+      "test_build": {
+        "build_failed": false,
+        "linked": true,
+        "target": "format-test",
+        "test_executed": true
+      }
     },
     "sharkdp__bat-1892": {
       "compiler_codes": [
@@ -459,6 +519,7 @@
   },
   "projects": {
     "bat": {
+      "max_residual_basis_points": 384,
       "n": 8,
       "pre_edit_median": 189185.0,
       "pre_edit_ratio": 0.34894101285761453,
@@ -473,6 +534,7 @@
       "zero_cost_ratio": 0.2800279986498675
     },
     "fmt": {
+      "max_residual_basis_points": 274,
       "n": 11,
       "pre_edit_median": 336510,
       "pre_edit_ratio": 0.6367314038327632,
@@ -480,11 +542,12 @@
       "shared_median": 528496,
       "zero_cost_cases": [
         "fmtlib__fmt-1683",
+        "fmtlib__fmt-2457",
         "fmtlib__fmt-3158",
         "fmtlib__fmt-3863"
       ],
-      "zero_cost_median": 300345,
-      "zero_cost_ratio": 0.5683013684114923
+      "zero_cost_median": 41645,
+      "zero_cost_ratio": 0.07879908267990675
     }
   }
 }

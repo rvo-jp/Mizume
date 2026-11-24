@@ -53,6 +53,21 @@ def failure_origins(root, task, names):
     return result
 
 
+def fmt_test_build(log):
+    # These public logs run one CMake target followed by one matching CTest.
+    match, = re.finditer(r"^\+ cmake --build .* --target ([\w-]+)$", log, re.M)
+    target = match[1]
+    test, = re.finditer(r"^\+ ctest .* -R "+re.escape(target)+r"$", log, re.M)
+    build = log[match.end():test.start()]
+    ran = re.search(r"^\d+: Test command: /testbed/build/bin/"+re.escape(target)+r"$", log[test.end():], re.M)
+    linked = re.search(r"Linking CXX executable (?:\S*/)?"+re.escape(target)+r"$", build, re.M)
+    done = re.search(r"Built target "+re.escape(target)+r"$", build, re.M)
+    failed = re.search(r"^gmake: \*\*\* .* Error \d+$", build, re.M)
+    if not ran or not (bool(failed) ^ bool(done)):
+        raise ValueError("inconclusive public build/execution record: "+target)
+    return dict(target=target, build_failed=bool(failed), linked=bool(linked), test_executed=True)
+
+
 def audit(root, task, public):
     key = task["instance_id"]
     raw = (root / (key + ".traj.json")).read_bytes()
@@ -80,6 +95,7 @@ def audit(root, task, public):
     if task["repo"] == "sharkdp/bat":
         observed = {n: s == "ok" for n, s in re.findall(r"^test (\w+) \.\.\. (ok|FAILED)$", log, re.M)}
     else:
+        record["test_build"] = fmt_test_build(log)
         observed = {n: s == "OK" for s, n in re.findall(r"\[\s+(OK|FAILED)\s+\] ([\w./]+) \(\d+ ms\)", log)}
     codes = sorted(set(re.findall(r"^error\[(E\d+)\]", log, re.M)))
     failed_names = []
@@ -107,7 +123,12 @@ def summarize(cases, selected):
     baseline = median(r["shared_control"] for r in cases.values())
     free = median(0 if k in selected else r["shared_control"] for k,r in cases.items())
     prefix = median(r["prefix_input"] for r in cases.values())
-    return dict(n=len(cases), public_pass=sum(r["public_pass"] for r in cases.values()),
+    # Basis points of each eligible case that can remain if all other costs stay fixed.
+    def meets_target(basis_points):
+        scaled = [r["shared_control"] * (basis_points if k in selected else 10000) for k,r in cases.items()]
+        return 10 * median(scaled) <= 3 * 10000 * baseline
+    max_residual = next((i for i in range(10000, -1, -1) if meets_target(i)), None)
+    return dict(max_residual_basis_points=max_residual, n=len(cases), public_pass=sum(r["public_pass"] for r in cases.values()),
                 zero_cost_cases=sorted(selected), shared_median=baseline,
                 zero_cost_median=free, zero_cost_ratio=free/baseline,
                 pre_edit_median=prefix, pre_edit_ratio=prefix/baseline)
@@ -125,7 +146,7 @@ def main():
             task = row["row"]
             key = task["instance_id"]
             cases[key] = audit(root, task, index[key])
-        selected = {k for k,r in cases.items() if r.get("compiler_codes") or
+        selected = {k for k,r in cases.items() if r.get("compiler_codes") or r.get("test_build", {}).get("build_failed") or
                     "unchanged" in r.get("failed_test_bodies", {}).values()}
         # No Linux submission for this case. Native replay verified the failure
         # in the exact old string-elements client (independently archived).
