@@ -90,8 +90,13 @@ def check_receipts(trace, base, submitted):
         base_matches = base["revision"] == receipt["base_revision"]
         final_matches = submitted["revision"] == step["committed_revision"]
         legacy, variant = receipt["legacy"], receipt["variant"]
+        retained = receipt.get("retained_requirement")
+        if "retained_requirement" in receipt and (type(retained) is not int or retained < 1):
+            raise ValueError("invalid retained requirement ID")
         if base_matches:
             old = base["nodes"]
+            if retained is not None and str(retained) in old:
+                raise ValueError("retained migration requirement already present in base")
             calls = {key for key, node in old.items() if node["kind"] == "call" and node["function"] == legacy}
             if (old.get(str(legacy), {}).get("kind") != "function" or str(variant) in old
                     or receipt["checked_base_nodes"] != len(old)
@@ -104,6 +109,17 @@ def check_receipts(trace, base, submitted):
             if (wrapper.get("kind") != "function" or nodes.get(str(variant), {}).get("kind") != "function"
                     or delegate.get("kind") != "call" or delegate["function"] != variant):
                 raise ValueError("receipt delegation differs from the submitted revision")
+            if retained is not None:
+                condition = nodes.get(str(retained), {})
+                spec = condition.get("delegation", {})
+                args = delegate.get("args", [])
+                constant = nodes.get(str(args[-1]), {}) if args else {}
+                value = spec.get("default")
+                if (condition.get("kind") != "requirement" or condition.get("retained") is not True
+                        or condition.get("targets") != [legacy] or spec.get("function") != variant
+                        or type(value) not in (int, bool) or type(constant.get("value")) is not type(value)
+                        or constant["value"] != value or constant.get("kind") != ("bool" if type(value) is bool else "i32")):
+                    raise ValueError("retained forwarding contract differs from the submitted revision")
             if base_matches:
                 observed = [nodes.get(key, {}) for key in calls]
                 moved = sum(n.get("kind") == "call" and n.get("function") == variant for n in observed)

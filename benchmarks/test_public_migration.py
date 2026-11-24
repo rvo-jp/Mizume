@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from migration_replay import check_receipts
 from public_migration import (ARTIFACTS, ROOT, GraphEdits, InjectionUnavailable, all_pass, check, function,
                               inject_in_copy, inspect_solution, make_public, replace, run, verify_fault)
 
@@ -41,6 +42,45 @@ class PublicContractTests(unittest.TestCase):
             self.assertTrue(all_pass(check("coctra", root, self.binary, 200, 200, True, bindings)))
             inject_in_copy("coctra", root, self.binary)
             self.assertEqual(verify_fault("coctra", root, self.binary, 200, 200, bindings)["legacy"], [False]*5)
+
+    def test_protected_wrapper_keeps_its_contract_during_external_substitution(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp)
+            bindings = make_public("coctra", project, self.binary, 200, 200, False)
+            source = project / ARTIFACTS["coctra"]
+            starter, _ = inspect_solution(self.binary, source)
+            edit = {"op": "introduce_variant", "function": {"module": "rates", "name": "fee"},
+                    "literal": {"value": 3}, "name": "delta", "variant": "fee_with_delta",
+                    "caller_modules": ["routes"], "retain_delegation": "Existing external clients keep the default fee."}
+            code, output, err, _ = run([self.binary, "call", source, "apply",
+                                        json.dumps({"revision": starter["revision"], "edits": [edit]})], project, 10)
+            self.assertEqual(code, 0, err)
+            receipt = json.loads(output)["verified_migration"]
+            self.assertEqual(receipt["migrated_calls"], 200)
+            graph, _ = inspect_solution(self.binary, source)
+            guard = graph["nodes"][str(receipt["retained_requirement"])]
+            self.assertEqual(guard["delegation"], {"function": receipt["variant"], "default": 3})
+            check_receipts([{"committed_revision": graph["revision"], "verified_migration": receipt}], starter, graph)
+            wrong = {**receipt, "retained_requirement": receipt["variant"]}
+            with self.assertRaisesRegex(ValueError, "retained forwarding"):
+                check_receipts([{"committed_revision": graph["revision"], "verified_migration": wrong}], starter, graph)
+            submitted = source.read_bytes()
+            self.assertTrue(all_pass(check("coctra", project, self.binary, 200, 200, True, bindings)))
+            self.assertEqual(source.read_bytes(), submitted)
+
+            # A route through the protected wrapper is behaviorally correct in the ordinary client.
+            # Substitution must still expose the unintended dependency.
+            nodes = graph["nodes"]
+            caller = bindings["routes", "route_0199"]
+            site = nodes[str(caller)]["result"]
+            first, second = nodes[str(site)]["args"]
+            changes = GraphEdits(graph["revision"], graph["next_id"])
+            replace(changes, site, {"kind": "call", "function": receipt["legacy"], "args": [first]})
+            changes.requests.append({"op": "remove", "id": second})
+            changes.commit(self.binary, source)
+            outcomes = check("coctra", project, self.binary, 200, 200, True, bindings)
+            self.assertTrue(all(all(v) for v in outcomes["ordinary"].values()))
+            self.assertEqual(outcomes["substitute_old"]["routes"], [False] * 5)
 
     def test_old_client_only_breaks_and_an_indirect_route_is_detected(self):
         for arm in ARTIFACTS:

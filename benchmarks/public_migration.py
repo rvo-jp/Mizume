@@ -110,11 +110,22 @@ def replace_boundary(arm, root, binary, variant):
         target = function(names, "rates", name)
         original = graph["nodes"][str(target)]
         edits = GraphEdits(graph["revision"], graph["next_id"])
-        # Preserve the old containment tree under a private name in its own module.
+        # Keep the submitted implementation in the same module while the test double occupies its binding.
         retired = edits.node(**{**original, "name": f"retired_{edits.next_id}"})
         (identifier, rates), = [(int(i), v) for i, v in graph["nodes"].items()
                                 if v["kind"] == "module" and v["name"] == "rates"]
-        replace(edits, identifier, {**rates, "functions": [*rates["functions"], retired]})
+        exports = rates["exports"]
+        for key, node in graph["nodes"].items():
+            if node.get("delegation") is None or target not in node["targets"]:
+                continue
+            # Forwarding contracts describe the submitted implementation. Check that same body
+            # in the disposable copy; ordinary clients and routes still call the original binding.
+            guard = int(key)
+            if node.get("retained"):
+                edits.requests.append({"op": "set_requirement_retained", "id": guard, "retained": False})
+            replace(edits, guard, {**node, "targets": [retired if i == target else i for i in node["targets"]]})
+            exports = [*rates["exports"], retired]
+        replace(edits, identifier, {**rates, "functions": [*rates["functions"], retired], "exports": exports})
         args = edits.parameters(("n", "delta") if new else ("n",))
         value = (edits.binary("subtract", edits.read(args[1]), edits.read(args[0])) if new
                  else edits.binary("add", edits.read(args[0]), edits.integer(11)))

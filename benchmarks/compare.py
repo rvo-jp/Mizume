@@ -314,7 +314,8 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         migration = payload.get("verified_migration")
         if isinstance(migration, dict):
             step["verified_migration"] = {key: migration[key] for key in (
-                "base_revision", "legacy", "variant", "migrated_calls", "preserved_calls", "checked_base_nodes"
+                "base_revision", "legacy", "variant", "migrated_calls", "preserved_calls", "checked_base_nodes",
+                "retained_requirement"
             ) if type(migration.get(key)) is int}
         if type(payload.get("checked_calls")) is int:
             step["checked_calls"] = payload["checked_calls"]
