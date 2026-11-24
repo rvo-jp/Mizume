@@ -2586,3 +2586,77 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
         true
     );
 }
+
+#[test]
+fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let left = temp.path().join("rpc.spg.json");
+    let right = temp.path().join("shell.spg.json");
+    let shell = |name: &str, args: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_coctra"))
+            .arg("call")
+            .arg(&right)
+            .args([name, args])
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        )
+    };
+    let edit = json!({"revision":0,"edits":[{"op":"insert","node":{"kind":"block","statements":[]}},
+        {"op":"insert","node":{"kind":"i32","value":7}},{"op":"insert","node":{
+            "kind":"function","name":"fee","params":[],"body":1,"result":2,"returns":"i32"}}]});
+    let mut rpc_project = Session::open_as("mcp", &left);
+    initialize(&mut rpc_project, "2025-06-18");
+    let catalog = rpc(&mut rpc_project, "tools/list", json!({}))["result"]["tools"].clone();
+    let cli_catalog = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        .arg("tools")
+        .output()
+        .unwrap();
+    assert_eq!(
+        catalog,
+        serde_json::from_slice::<Value>(&cli_catalog.stdout).unwrap()
+    );
+    // Sessions lock their parent directory. Release the server before each independent call.
+    rpc_project.close();
+    for (name, args, success) in [
+        ("apply", edit.clone(), true),
+        ("overview", json!({"names":["fee"]}), true),
+        ("apply", edit, false),
+    ] {
+        let mut mcp = Session::open_as("mcp", &left);
+        initialize(&mut mcp, "2025-06-18");
+        let (error, expected) = tool(&mut mcp, name, args.clone());
+        mcp.close();
+        assert_eq!(!error, success);
+        assert_eq!(shell(name, &args.to_string()), (success, expected));
+    }
+    assert_eq!(fs::read(&left).unwrap(), fs::read(&right).unwrap());
+    for args in ["[]", "{", "{} {}"] {
+        let (ok, body) = shell("overview", args);
+        assert!(!ok && diagnostic(&body, "invalid_arguments"));
+    }
+    let (ok, body) = shell("undefined_tool", "{}");
+    assert!(!ok && diagnostic(&body, "unknown_tool"));
+    let mut process = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        .arg("call")
+        .arg(&right)
+        .args(["overview", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    process
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"names":["fee"]}"#)
+        .unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        shell("overview", r#"{"names":["fee"]}"#).1
+    );
+}

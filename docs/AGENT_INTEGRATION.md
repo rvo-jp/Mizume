@@ -13,6 +13,17 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 同じ親ディレクトリのプロジェクトを別のクライアントで操作するときは、先に使用中のセッションを終了する。[Codex の接続手順](https://developers.openai.com/codex/mcp/)、[Claude Code の接続手順](https://code.claude.com/docs/en/mcp)。
 
+## シェルから同じ構造操作を呼ぶ
+
+標準シェルを持つエージェントは 1 コマンドにつき 1 操作を実行できる。道具名、引数スキーマ、成功時の JSON 本体は MCP と共通。道具の一覧とスキーマは `coctra tools` で取得する。
+
+```sh
+coctra call demo.spg.json overview '{"names":["fee"]}'
+coctra call demo.spg.json apply - < edits.json
+```
+
+最後の引数は JSON オブジェクト、または標準入力から 1 オブジェクトを読む `-`。`edits.json` には MCP の `apply` と同じ `revision` と `edits` を指定する。1 回ごとに Kernel がプロジェクトを開き、終了するとロックを解放する。成功時は終了 0、操作失敗時は標準出力に `diagnostics` を返して終了 1。確定後に発行先で衝突する `deliver` の結果は MCP と同様に `artifact.status` で確認する。
+
 ## MCP ツール
 
 | ツール | 用途 |
