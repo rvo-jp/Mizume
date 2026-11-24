@@ -348,6 +348,8 @@ def launch(args, arm, workspace, prompt, *, file_cli=False):
             "-c", "mcp_servers.coctra.required=true",
             "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
         ]
+        if file_cli:
+            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"']
     delivery = DELIVERY[arm]
     if file_cli:
         delivery += " Supply the native executable entry. The evaluator compiles the submitted artifact."
