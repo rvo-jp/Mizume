@@ -485,6 +485,20 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["required"],
         json!(["kind"])
     );
+    let files = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["properties"]
+        ["files"]["properties"];
+    for (field, types) in [
+        ("setup", json!(["string", "array"])),
+        ("expect", json!(["string", "array", "null"])),
+    ] {
+        let contents = &files[field]["additionalProperties"];
+        assert_eq!(contents["type"], types);
+        assert_eq!(
+            contents["items"],
+            json!({"type":"integer","minimum":0,"maximum":255})
+        );
+        assert_eq!(contents["maxItems"], 8 * 1024 * 1024);
+    }
     assert_eq!(
         tools
             .iter()

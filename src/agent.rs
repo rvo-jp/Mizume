@@ -1,7 +1,7 @@
 use crate::{
     check::MAX_DEPTH,
     kernel::{Kernel, Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{BYTE_LIMIT, Graph, Id, Node},
     native,
     protocol::{Request, execute},
 };
@@ -88,9 +88,10 @@ pub fn tools() -> Value {
 fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
     let ty = json!({"type":"string","enum":["i32","bool","path"]});
+    let byte_items = json!({"type":"integer","minimum":0,"maximum":u8::MAX});
     let files = json!({"type":"object","properties":{
-        "setup":{"type":"object","additionalProperties":{"type":"string"}},
-        "expect":{"type":"object","additionalProperties":{"type":["string","null"]}}
+        "setup":{"type":"object","additionalProperties":{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT}},
+        "expect":{"type":"object","additionalProperties":{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT}}
     },"additionalProperties":false});
     json!({
         "type":"object",
