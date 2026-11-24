@@ -4,7 +4,7 @@ use crate::model::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_DEPTH: usize = 128;
+pub(crate) const MAX_DEPTH: usize = 128;
 
 fn fixture_name(name: &str) -> bool {
     let mut bytes = name.bytes();

@@ -685,6 +685,39 @@ fn mcp_queries_use_stable_bounded_pages() {
     expected.extend_from_slice(second["subtree"]["nodes"].as_array().unwrap());
     assert_eq!(full["subtree"]["nodes"], json!(expected));
     assert_eq!(full["subtree"]["next_after"], Value::Null);
+    let (failed, preview) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"max_depth":1,"subtree_limit":2}),
+    );
+    assert!(!failed, "{preview}");
+    assert_eq!(preview["subtree"]["nodes"], json!(expected[..2]));
+    assert_eq!(preview["subtree"]["next_after"], 2);
+    let (failed, continuation) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"max_depth":1,"subtree_limit":2,"after":2}),
+    );
+    assert!(!failed, "{continuation}");
+    assert_eq!(continuation["subtree"]["nodes"], json!(expected[2..3]));
+    assert_eq!(continuation["subtree"]["next_after"], Value::Null);
+    let (failed, scoped) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"max_depth":0},{"root":4,"max_depth":1}],"incoming_to":1}),
+    );
+    assert!(!failed, "{scoped}");
+    assert_eq!(scoped["subtrees"][0]["nodes"], json!(expected[..1]));
+    assert_eq!(scoped["subtrees"][0]["next_after"], Value::Null);
+    assert_eq!(scoped["subtrees"][1]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(scoped["incoming"]["target"], 1);
+    assert!(tool(&mut session, "nodes", json!({"ids":[1],"max_depth":0})).0);
+    let (failed, excessive) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"max_depth":129}]}),
+    );
+    assert!(failed && diagnostic(&excessive, "invalid_subtree_depth"));
     let (failed, batch) = tool(
         &mut session,
         "nodes",
