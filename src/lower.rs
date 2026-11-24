@@ -18,6 +18,7 @@ pub(crate) fn functions<'a>(
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
 ) {
+    module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let mut uses_arrays = false;
     let mut uses_buffers = false;
     for (id, node) in nodes {
@@ -383,11 +384,21 @@ index_{id}:
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);
-                let right = self.expression(*right);
+                let mut right = self.expression(*right);
                 let instruction = match op {
                     Operator::Add => "add",
                     Operator::Subtract => "sub",
                     Operator::Multiply => "mul",
+                    Operator::BitXor => "xor",
+                    Operator::LogicalShiftRight => {
+                        writeln!(self.body, "  %shift_{id} = and i32 {right}, 31").unwrap();
+                        right = format!("%shift_{id}");
+                        "lshr"
+                    }
+                    Operator::RotateLeft => {
+                        writeln!(self.body, "  %v_{id} = call i32 @llvm.fshl.i32(i32 {left}, i32 {left}, i32 {right})").unwrap();
+                        return format!("%v_{id}");
+                    }
                     Operator::LessThan => "icmp slt",
                     Operator::Equal => "icmp eq",
                     Operator::And => "and",

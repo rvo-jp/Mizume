@@ -149,3 +149,36 @@ class NativeLibraryTests(unittest.TestCase):
             failure = self.call(graph, "build", artifact="dylib", output="next.dylib")
             self.assertEqual(failure["diagnostics"][0]["code"], "unfilled_hole")
             self.assertFalse((root / "next.dylib").exists())
+
+class WordOperationsTests(unittest.TestCase):
+    def test_full_width_results_with_variable_and_negative_counts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp)
+            binary = ROOT / "target/release/coctra"
+            graph = project / ARTIFACTS["coctra"]
+            edits = GraphEdits()
+            values = [-2147483648, -1, 0, 0x13579bdf]
+            counts = [-2147483648, -33, -1, 0, 1, 31, 32, 33, 2147483647]
+            mask = 2**32 - 1
+            targets = []
+            for operator in ("bit_xor", "rotate_left", "logical_shift_right"):
+                left, right = edits.parameters(("bits", "count"))
+                target = edits.function(operator, [left, right], edits.binary(operator, edits.read(left), edits.read(right)))
+                targets.append(target)
+                for value in values:
+                    word = value & mask
+                    for count in counts:
+                        n = count % 32
+                        if operator == "bit_xor":
+                            answer = word ^ (count & mask)
+                        elif operator == "rotate_left":
+                            answer = ((word << n) | (word >> (32-n))) & mask
+                        else:
+                            answer = word >> n
+                        edits.node("requirement", statement="word result", targets=[target], inputs=[value, count],
+                                   expected_result=answer if answer < 2**31 else answer - 2**32)
+            edits.node("module", name="bits", functions=targets, exports=targets)
+            edits.commit(binary, graph)
+            report, = submit(binary, graph, [{"op":"verify"}])
+            self.assertEqual(len(report["function_checks"]), len(targets)*len(values)*len(counts))
+            self.assertTrue(all(c["passed"] for c in report["function_checks"]))

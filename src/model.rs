@@ -189,6 +189,9 @@ pub enum Operator {
     Add,
     Subtract,
     Multiply,
+    BitXor,
+    LogicalShiftRight,
+    RotateLeft,
     LessThan,
     Equal,
     And,
@@ -198,7 +201,12 @@ pub enum Operator {
 impl Operator {
     pub fn result(self) -> Type {
         match self {
-            Self::Add | Self::Subtract | Self::Multiply => Type::I32,
+            Self::Add
+            | Self::Subtract
+            | Self::Multiply
+            | Self::BitXor
+            | Self::LogicalShiftRight
+            | Self::RotateLeft => Type::I32,
             Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
         }
     }

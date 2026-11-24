@@ -126,7 +126,7 @@ fn node_schema(id: &Value) -> Value {
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
-            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
+            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},

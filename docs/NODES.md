@@ -26,7 +26,7 @@
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
-| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`and` と `or` の両オペランドは `bool` |
+| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |
 | 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`。各対象が指定の公開関数に全引数と末尾の整数／真偽値を渡すことを確定時に検証）、任意の `expected_result`（公開関数 1 個の戻り値、整数または真偽値）または `exit_code`（0～255）、任意の `inputs`（入口に渡す整数、真偽値、パス名）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在） |
