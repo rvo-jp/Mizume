@@ -304,6 +304,11 @@ def coctra_call(tool, status, arguments):
 def record_coctra_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
+    if tool == "verify" and isinstance(payload.get("function_checks"), list):
+        checks = payload["function_checks"]
+        if all(isinstance(c, dict) and type(c.get("passed")) is bool for c in checks):
+            step["function_check_count"] = len(checks)
+            step["failed_function_checks"] = sum(not c["passed"] for c in checks)
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
         migration = payload.get("verified_migration")

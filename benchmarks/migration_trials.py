@@ -39,6 +39,14 @@ def public_prompt(arm, phase):
             f"existing client behavior. Keep the library free of an executable entry. {layout[arm]}")
 
 
+def migration_delivery(args, arm, tool, public):
+    return "Use only the configured Coctra MCP tools and commit the graph." if arm == "coctra" else (
+        f"Use any local editor, compiler, batch script or refactoring tool. A language server is available "
+        f"at {args.rust_analyzer if arm == 'rust' else args.clangd}. The optional Python tool {tool} "
+        "supports references, rename and codeAction. Use --help for its arguments. Preserve the public "
+        f"route and reserve functions and the {'public' if public else 'internal'} rates component.")
+
+
 def trial(args, arm, repetition, tool, sessions):
     accepted = None
     public = args.scenario == "public"
@@ -84,11 +92,7 @@ def trial(args, arm, repetition, tool, sessions):
             initial_hash = archive(args.sources, before)
             setup_seconds = time.monotonic() - start
             prompt = public_prompt(arm, phase) if public else internal_prompt(args.callers, phase)
-            delivery = "Use only the configured Coctra MCP tools and commit the graph." if arm == "coctra" else (
-                f"Use any local editor, compiler, batch script or refactoring tool. A language server is available "
-                f"at {args.rust_analyzer if arm == 'rust' else args.clangd}. The optional Python tool {tool} "
-                "supports references, rename and codeAction. Use --help for its arguments. Preserve the public "
-                f"route and reserve functions and the {'public' if public else 'internal'} rates component.")
+            delivery = migration_delivery(args, arm, tool, public)
             print(f"trial {repetition} {arm} {phase}", flush=True)
             row = launch(args, arm, workspace, prompt, delivery=delivery, observe_commands=True)
             # Raw error text may include workspace paths. Keep structured diagnostic codes.
