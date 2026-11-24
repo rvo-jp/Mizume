@@ -264,6 +264,8 @@ def coctra_call(tool, status, arguments):
             for index, edit in enumerate(arguments["edits"]):
                 if isinstance(edit, dict) and edit.get("op") == "repair_literal":
                     step["requested_literal_repair"] = True
+                if isinstance(edit, dict) and edit.get("op") == "change_call_argument":
+                    step.setdefault("requested_call_argument_edits", []).append(index)
                 if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
                     continue
                 function = edit.get("function")
@@ -342,6 +344,12 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         last_commit.clear()
         if payload.get("refactorings"):
             step["propagated_calls"] = sum(item["updated_calls"] for item in payload["refactorings"])
+            fields = ("edit", "caller", "callee", "parameter", "updated_calls")
+            changes = [{k: item[k] for k in fields} for item in payload["refactorings"]
+                       if item.get("edit") in step.get("requested_call_argument_edits", ())
+                       and all(type(item.get(k)) is int for k in fields)]
+            if changes:
+                step["call_argument_changes"] = changes
             variants = [{"variant": item["variant"], "updated_calls": item["updated_calls"]}
                         for item in payload["refactorings"] if "variant" in item]
             if variants:

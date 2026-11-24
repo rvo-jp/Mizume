@@ -41,17 +41,18 @@ pub fn tools() -> Value {
         "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
         "exceptions":{"type":"array","maxItems":MAX_EXCEPTIONS,"items":{"type":"object","required":["caller","value"],
         "additionalProperties":false,"properties":{"caller":id,"value":literal}}}}});
-    let module_ref = json!({"oneOf":[id,{"type":"string"}]});
+    let id_or_name = json!({"oneOf":[id,{"type":"string"}]});
     let public_function = json!({"oneOf":[id,{"type":"object","required":["module","name"],
-        "properties":{"module":module_ref,"name":{"type":"string"}},"additionalProperties":false}]});
+        "properties":{"module":id_or_name,"name":{"type":"string"}},"additionalProperties":false}]});
     let migration = json!({"type":"object","additionalProperties":false,"required":["function","literal","name","variant","caller_modules"],
         "properties":{"function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},
-            "caller_modules":{"type":"array","items":module_ref,"uniqueItems":true}}});
+            "caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true}}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter","introduce_variant","repair_literal"]},
-                    "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":module_ref,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
-                },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}}],"additionalProperties":false}});
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter","introduce_variant","change_call_argument","repair_literal"]},
+                    "caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
+                    "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},{"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}}],"additionalProperties":false}});
     json!([
         tool(
             "overview",
@@ -81,7 +82,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true to run saved exit-code or function-result examples. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Set verify:true to run saved exit-code or function-result examples. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
@@ -815,13 +816,14 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                     | Request::SetEntry { .. }
                     | Request::SetRequirementRetained { .. }
                     | Request::ExtractParameter { .. }
+                    | Request::ChangeCallArgument(_)
                     | Request::IntroduceVariant(_)
             )
         {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, extract_parameter, introduce_variant, or repair_literal as the sole edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, extract_parameter, introduce_variant, change_call_argument, or repair_literal as the sole edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -845,11 +847,9 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                         response = result;
                         continue;
                     }
-                    if let Some(parameter) = result.get("parameter") {
-                        let mut summary = json!({"edit":index,"parameter":parameter,"updated_calls":result["updated_calls"]});
-                        if let Some(variant) = result.get("variant") {
-                            summary["variant"] = variant.clone();
-                        }
+                    if result.get("updated_calls").is_some() {
+                        let mut summary = result.clone();
+                        summary["edit"] = json!(index);
                         refactorings.push(summary);
                     }
                     if let Some(id) = result.get("id") {

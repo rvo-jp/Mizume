@@ -1,10 +1,12 @@
 mod audit;
+mod call_argument;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
     model::{Delegation, Graph, Id, Literal, Node, Type},
 };
 pub(crate) use audit::MigrationReceipt;
+pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 use serde::Deserialize;
 use std::{
     cell::LazyCell,
@@ -164,7 +166,7 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
 
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
-pub(crate) enum ModuleSelection {
+pub(crate) enum IdOrName {
     Id(Id),
     Name(String),
 }
@@ -173,10 +175,7 @@ pub(crate) enum ModuleSelection {
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum PublicFunction {
     Id(Id),
-    Named {
-        module: ModuleSelection,
-        name: String,
-    },
+    Named { module: IdOrName, name: String },
 }
 
 fn unique_named(
@@ -209,7 +208,7 @@ fn unique_named(
 fn public_targets(
     graph: &Graph,
     function: &PublicFunction,
-    caller_modules: &[ModuleSelection],
+    caller_modules: &[IdOrName],
 ) -> Outcome<(Id, BTreeSet<Id>)> {
     // With stable IDs the existing path needs no display-name index.
     let named_modules = LazyCell::new(|| {
@@ -221,8 +220,8 @@ fn public_targets(
         }
         names
     });
-    let resolve_module = |selection: &ModuleSelection, invalid: &'static str| match selection {
-        ModuleSelection::Name(name) => unique_named(
+    let resolve_module = |selection: &IdOrName, invalid: &'static str| match selection {
+        IdOrName::Name(name) => unique_named(
             named_modules
                 .get(name.as_str())
                 .into_iter()
@@ -232,10 +231,8 @@ fn public_targets(
             name,
             None,
         ),
-        ModuleSelection::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => {
-            Ok(*id)
-        }
-        ModuleSelection::Id(id) => Err(failure(invalid, *id, "expected an existing module ID")),
+        IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
+        IdOrName::Id(id) => Err(failure(invalid, *id, "expected an existing module ID")),
     };
     let function = match function {
         PublicFunction::Id(id) => *id,
@@ -275,7 +272,7 @@ pub(crate) struct PublicMigration {
     literal: LiteralSelection,
     name: String,
     variant: String,
-    caller_modules: Vec<ModuleSelection>,
+    caller_modules: Vec<IdOrName>,
     retain_delegation: Option<String>,
 }
 

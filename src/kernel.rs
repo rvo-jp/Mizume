@@ -3,7 +3,10 @@ use crate::{
     check::{CheckMode, analyze},
     diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Node},
-    refactor::{LiteralSelection, MigrationReceipt, PublicMigration},
+    refactor::{
+        CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
+        PublicMigration,
+    },
     store::{Store, load_snapshot},
 };
 use serde::Serialize;
@@ -157,6 +160,13 @@ impl Kernel {
 
     pub fn repair_literal(&mut self) -> Outcome<(crate::native::Applied, Vec<Id>)> {
         crate::native::repair_literal(self.draft_mut()?)
+    }
+
+    pub fn change_call_argument(
+        &mut self,
+        change: CallArgumentChange,
+    ) -> Outcome<CallArgumentReceipt> {
+        change.apply(self.draft_mut()?)
     }
 
     pub fn extract_parameter(

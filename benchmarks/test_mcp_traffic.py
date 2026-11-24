@@ -8,6 +8,16 @@ from compare import codex_metrics, coctra_call, record_coctra_result
 
 
 class McpTrafficTests(unittest.TestCase):
+    def test_caller_policy_receipt_stays_separate_from_other_refactorings(self):
+        args = {"edits":[{"op":"extract_parameter"},{"op":"change_call_argument","caller":"private"}]}
+        step = coctra_call("apply", "completed", args)
+        change = {"edit":1,"caller":4,"callee":5,"parameter":7,"updated_calls":2}
+        record_coctra_result(step, args, {"revision":3,"refactorings":[{"edit":0,"parameter":5,"updated_calls":3},
+                            {**change,"name":"private"}]}, set(), {})
+        self.assertEqual(step["requested_call_argument_edits"], [1])
+        self.assertEqual(step["call_argument_changes"], [change])
+        self.assertNotIn("private", str(step))
+
     def test_requested_revision_tracks_only_valid_edit_arguments(self):
         for name in ("apply", "deliver"):
             self.assertEqual(coctra_call(name, "failed", {"revision":0})["requested_revision"], 0)
