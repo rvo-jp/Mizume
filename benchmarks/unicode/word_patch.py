@@ -71,7 +71,7 @@ def check_repair(assets, root, version, ucd):
     return report
 
 
-def evaluate(assets, version, digest, rule_digest, ucd, root, repair):
+def transferred_rules(assets, version, rule_digest, root):
     old_file = assets / "icu-70-1-word.txt"
     new_file = assets / f"icu-{version.replace('.', '-')}-word.txt"
     chromium = assets / "chromium-word.txt"
@@ -94,6 +94,11 @@ def evaluate(assets, version, digest, rule_digest, ucd, root, repair):
     subprocess.run(["git", "apply", "--unidiff-zero", "-"], cwd=root, input=delta.encode(), check=True)
     check_transfer(old, down, new, target.read_bytes())
 
+    return new_file, target, direct.returncode == 0, merge.returncode == 0
+
+
+def evaluate(assets, version, digest, rule_digest, ucd, root, repair):
+    new_file, target, direct, merge = transferred_rules(assets, version, rule_digest, root)
     build_cpp(assets, version, digest, root)
     cases = {a + x + b for a, x, b in product("a1１@", [".", "．", ":", "：", "·", ".\u0301"], "b2２@")}
     cases.update(["a.b.c", "i.e.", "a@b", "a:b", "ab", "1２", "１２", "１．２", "１.２"])
@@ -109,7 +114,7 @@ def evaluate(assets, version, digest, rule_digest, ucd, root, repair):
     for key in ("1.2", "１．２"):
         if probes[key] != ["00", "00"]:
             raise ValueError("numeric grouping lost")
-    report = dict(icu=version, direct_patch=direct.returncode == 0, three_way=merge.returncode == 0,
+    report = dict(icu=version, direct_patch=direct, three_way=merge,
                 zero_context_exact=True, merged_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
                 native_cases=len(seqs), differing_cases=sum(left[s] != right[s] for s in seqs),
                 upstream_then_tailored=probes)

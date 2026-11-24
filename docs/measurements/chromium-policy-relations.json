@@ -1,0 +1,78 @@
+{
+  "symbols": 95,
+  "contexts": 9216,
+  "distinct_inputs": 866495,
+  "anchors": {
+    ".": 2704
+  },
+  "predictions_sha256": "32eb6acaaf92fb465ae46f34df2485670e7ed491cd3ebf3edc1659891d6dba6a",
+  "upstream_changes": {
+    ":": 2704,
+    "@": 2704
+  },
+  "warnings": {
+    "simple": [
+      {
+        "middle": ":",
+        "contexts": 2704,
+        "witness": {
+          "input": "A:A",
+          "old": "00",
+          "new": "11"
+        }
+      },
+      {
+        "middle": "@",
+        "contexts": 2704,
+        "witness": {
+          "input": "A@A",
+          "old": "11",
+          "new": "00"
+        }
+      }
+    ],
+    "pairs": [
+      {
+        "anchor": ".",
+        "other": "@",
+        "contexts": 2704,
+        "witnesses": [
+          {
+            "input": "A.A",
+            "old": "11",
+            "new": "11"
+          },
+          {
+            "input": "A@A",
+            "old": "11",
+            "new": "00"
+          }
+        ]
+      }
+    ]
+  },
+  "historical_grade": {
+    "distinct_changed_inputs": 20203,
+    "changed_in_anchor_scope": 2704,
+    "simple_covered": 2704,
+    "pair_covered": 2704,
+    "simple": [
+      {
+        "middle": ":",
+        "changed_in_repair": 0
+      },
+      {
+        "middle": "@",
+        "changed_in_repair": 2704
+      }
+    ],
+    "pairs": [
+      {
+        "anchor": ".",
+        "other": "@",
+        "restored": 2704,
+        "total": 2704
+      }
+    ]
+  }
+}
