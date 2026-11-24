@@ -1,0 +1,846 @@
+{
+  "budget": {
+    "cases": 11,
+    "control_median": 528496,
+    "fixed_below_required_control": 5,
+    "required_control_median": 392190.0,
+    "treated": [
+      "2457",
+      "3158",
+      "3863"
+    ],
+    "zero_treatment_median": 117657
+  },
+  "revisions": {
+    "2457": {
+      "commit": "a44c8f651bd97192f480346b1d084b0c22f7391a",
+      "composition": {
+        "{:?s}": {
+          "candidates": 0,
+          "unsupported": true,
+          "withheld": {
+            "accent": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "combining": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "mixed": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "wide": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            }
+          }
+        },
+        "{:s}": {
+          "candidates": 0,
+          "unsupported": true,
+          "withheld": {
+            "accent": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "combining": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "mixed": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "wide": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            }
+          }
+        },
+        "{}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "5b27c3272c2027a9275d",
+              "matches": true,
+              "predictions": [
+                "5b27c3272c2027a9275d"
+              ]
+            },
+            "combining": {
+              "actual": "5b2761272c2027cc272c202781275d",
+              "matches": true,
+              "predictions": [
+                "5b2761272c2027cc272c202781275d"
+              ]
+            },
+            "mixed": {
+              "actual": "5b2741272c202742272c202709272c202722272c202741272c202700275d",
+              "matches": true,
+              "predictions": [
+                "5b2741272c202742272c202709272c202722272c202741272c202700275d"
+              ]
+            },
+            "wide": {
+              "actual": "5b27e6272c202797272c2027a5275d",
+              "matches": true,
+              "predictions": [
+                "5b27e6272c202797272c2027a5275d"
+              ]
+            }
+          }
+        }
+      },
+      "native": {
+        "cpp": {
+          "join": {
+            "cases": 8,
+            "mismatches": 0
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\u{0}']]\"",
+            "mismatches": 35
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\u{0}\"'",
+            "mismatches": 128
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\u{0}']\"",
+            "mismatches": 35
+          }
+        },
+        "rust": {
+          "join": {
+            "cases": 8,
+            "expected": "None",
+            "first": "numeric_on_text",
+            "got": "b'+03, x  , -01'",
+            "mismatches": 1
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\0']]\"",
+            "mismatches": 35
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\0\"'",
+            "mismatches": 128
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\0']\"",
+            "mismatches": 35
+          }
+        }
+      },
+      "sha256": "3f542a54079893b60026c18183bc6c284e0462c3e367d6ba9b480b2df7500c9e",
+      "string_operations_commit": "a44c8f651bd97192f480346b1d084b0c22f7391a",
+      "string_policy_misses": {
+        "{:?s}": {
+          "debug": {
+            "cpp": [
+              "delimiter",
+              "mixed",
+              "accent",
+              "wide",
+              "combining"
+            ],
+            "fmt": [],
+            "rust": [
+              "delimiter",
+              "mixed",
+              "accent",
+              "wide",
+              "combining"
+            ]
+          },
+          "reject": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        },
+        "{:s}": {
+          "debug": {
+            "cpp": [
+              "delimiter",
+              "mixed",
+              "accent",
+              "wide",
+              "combining"
+            ],
+            "fmt": [],
+            "rust": [
+              "delimiter",
+              "mixed",
+              "accent",
+              "wide",
+              "combining"
+            ]
+          },
+          "reject": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        }
+      }
+    },
+    "3158": {
+      "commit": "66d71a1b351a29189aede96f5e12db826492413d",
+      "composition": {
+        "{:?s}": {
+          "candidates": 0,
+          "unsupported": true,
+          "withheld": {
+            "accent": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "combining": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "mixed": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "wide": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            }
+          }
+        },
+        "{:s}": {
+          "candidates": 0,
+          "unsupported": true,
+          "withheld": {
+            "accent": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "combining": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "mixed": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            },
+            "wide": {
+              "actual": null,
+              "matches": true,
+              "predictions": [
+                null
+              ]
+            }
+          }
+        },
+        "{}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "5b275c786333272c20275c786139275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786333272c20275c786139275d"
+              ]
+            },
+            "combining": {
+              "actual": "5b2761272c20275c786363272c20275c783831275d",
+              "matches": true,
+              "predictions": [
+                "5b2761272c20275c786363272c20275c783831275d"
+              ]
+            },
+            "mixed": {
+              "actual": "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d",
+              "matches": true,
+              "predictions": [
+                "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d"
+              ]
+            },
+            "wide": {
+              "actual": "5b275c786536272c20275c783937272c20275c786135275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786536272c20275c783937272c20275c786135275d"
+              ]
+            }
+          }
+        }
+      },
+      "native": {
+        "cpp": {
+          "join": {
+            "cases": 8,
+            "mismatches": 0
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\u{0}']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\u{0}\"'",
+            "mismatches": 128
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\u{0}']\"",
+            "mismatches": 30
+          }
+        },
+        "rust": {
+          "join": {
+            "cases": 8,
+            "expected": "None",
+            "first": "numeric_on_text",
+            "got": "b'+03, x  , -01'",
+            "mismatches": 1
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\0']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\0\"'",
+            "mismatches": 128
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "None",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\0']\"",
+            "mismatches": 30
+          }
+        }
+      },
+      "sha256": "e2fe4da9a3e3bc660ebc3981e1fc1466e6966f7aa45959c718966cd73c5b5293",
+      "string_operations_commit": "66d71a1b351a29189aede96f5e12db826492413d",
+      "string_policy_misses": {
+        "{:?s}": {
+          "reject": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        },
+        "{:s}": {
+          "reject": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        }
+      }
+    },
+    "3863": {
+      "commit": "0861db500f8d4aeb2bc5ab86561a3fb6da233ba9",
+      "composition": {
+        "{:?s}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "22c3a922",
+              "matches": false,
+              "predictions": [
+                "225c7863335c78613922"
+              ]
+            },
+            "combining": {
+              "actual": "2261cc8122",
+              "matches": false,
+              "predictions": [
+                "22615c7863635c78383122"
+              ]
+            },
+            "mixed": {
+              "actual": "2241425c745c22415c78303022",
+              "matches": true,
+              "predictions": [
+                "2241425c745c22415c78303022"
+              ]
+            },
+            "wide": {
+              "actual": "22e697a522",
+              "matches": false,
+              "predictions": [
+                "225c7865365c7839375c78613522"
+              ]
+            }
+          }
+        },
+        "{:s}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "22c3a922",
+              "matches": true,
+              "predictions": [
+                "22c3a922"
+              ]
+            },
+            "combining": {
+              "actual": "2261cc8122",
+              "matches": true,
+              "predictions": [
+                "2261cc8122"
+              ]
+            },
+            "mixed": {
+              "actual": "2241420922410022",
+              "matches": true,
+              "predictions": [
+                "2241420922410022"
+              ]
+            },
+            "wide": {
+              "actual": "22e697a522",
+              "matches": true,
+              "predictions": [
+                "22e697a522"
+              ]
+            }
+          }
+        },
+        "{}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "5b275c786333272c20275c786139275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786333272c20275c786139275d"
+              ]
+            },
+            "combining": {
+              "actual": "5b2761272c20275c786363272c20275c783831275d",
+              "matches": true,
+              "predictions": [
+                "5b2761272c20275c786363272c20275c783831275d"
+              ]
+            },
+            "mixed": {
+              "actual": "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d",
+              "matches": true,
+              "predictions": [
+                "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d"
+              ]
+            },
+            "wide": {
+              "actual": "5b275c786536272c20275c783937272c20275c786135275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786536272c20275c783937272c20275c786135275d"
+              ]
+            }
+          }
+        }
+      },
+      "native": {
+        "cpp": {
+          "join": {
+            "cases": 8,
+            "mismatches": 0
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\u{0}']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "b'\"\\\\x00\"'",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\u{0}\"'",
+            "mismatches": 30
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "b'\"\\x00\"'",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\u{0}']\"",
+            "mismatches": 30
+          }
+        },
+        "rust": {
+          "join": {
+            "cases": 8,
+            "expected": "None",
+            "first": "numeric_on_text",
+            "got": "b'+03, x  , -01'",
+            "mismatches": 1
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\0']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "b'\"\\\\x00\"'",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\0\"'",
+            "mismatches": 30
+          },
+          "{:s}": {
+            "cases": 128,
+            "expected": "b'\"\\x00\"'",
+            "first": "char/0/{:s}",
+            "got": "b'\\x00'",
+            "mismatches": 128
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\0']\"",
+            "mismatches": 30
+          }
+        }
+      },
+      "sha256": "1b114e69a38421baa12f087ece134b382a12bd78b38d8d00e2e4b78d058aab8f",
+      "string_operations_commit": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+      "string_policy_misses": {
+        "{:?s}": {
+          "debug": {
+            "cpp": [
+              "mixed"
+            ],
+            "fmt": [],
+            "rust": [
+              "mixed",
+              "combining"
+            ]
+          }
+        },
+        "{:s}": {
+          "quoted_raw": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        }
+      }
+    },
+    "5005": {
+      "commit": "32777676cfa14a2aea36fea532d77f2cda646662",
+      "composition": {
+        "{:?s}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "22c3a922",
+              "matches": false,
+              "predictions": [
+                "225c7863335c78613922"
+              ]
+            },
+            "combining": {
+              "actual": "2261cc8122",
+              "matches": false,
+              "predictions": [
+                "22615c7863635c78383122"
+              ]
+            },
+            "mixed": {
+              "actual": "2241425c745c22415c78303022",
+              "matches": true,
+              "predictions": [
+                "2241425c745c22415c78303022"
+              ]
+            },
+            "wide": {
+              "actual": "22e697a522",
+              "matches": false,
+              "predictions": [
+                "225c7865365c7839375c78613522"
+              ]
+            }
+          }
+        },
+        "{:s}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "c3a9",
+              "matches": true,
+              "predictions": [
+                "c3a9"
+              ]
+            },
+            "combining": {
+              "actual": "61cc81",
+              "matches": true,
+              "predictions": [
+                "61cc81"
+              ]
+            },
+            "mixed": {
+              "actual": "414209224100",
+              "matches": true,
+              "predictions": [
+                "414209224100"
+              ]
+            },
+            "wide": {
+              "actual": "e697a5",
+              "matches": true,
+              "predictions": [
+                "e697a5"
+              ]
+            }
+          }
+        },
+        "{}": {
+          "candidates": 1,
+          "unsupported": false,
+          "withheld": {
+            "accent": {
+              "actual": "5b275c786333272c20275c786139275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786333272c20275c786139275d"
+              ]
+            },
+            "combining": {
+              "actual": "5b2761272c20275c786363272c20275c783831275d",
+              "matches": true,
+              "predictions": [
+                "5b2761272c20275c786363272c20275c783831275d"
+              ]
+            },
+            "mixed": {
+              "actual": "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d",
+              "matches": true,
+              "predictions": [
+                "5b2741272c202742272c20275c74272c202722272c202741272c20275c783030275d"
+              ]
+            },
+            "wide": {
+              "actual": "5b275c786536272c20275c783937272c20275c786135275d",
+              "matches": true,
+              "predictions": [
+                "5b275c786536272c20275c783937272c20275c786135275d"
+              ]
+            }
+          }
+        }
+      },
+      "native": {
+        "cpp": {
+          "join": {
+            "cases": 8,
+            "mismatches": 0
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\u{0}']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "b'\"\\\\x00\"'",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\u{0}\"'",
+            "mismatches": 30
+          },
+          "{:s}": {
+            "cases": 128,
+            "mismatches": 0
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\u{0}']\"",
+            "mismatches": 30
+          }
+        },
+        "rust": {
+          "join": {
+            "cases": 8,
+            "expected": "None",
+            "first": "numeric_on_text",
+            "got": "b'+03, x  , -01'",
+            "mismatches": 1
+          },
+          "nested": {
+            "cases": 128,
+            "expected": "b\"[[], ['\\\\x00']]\"",
+            "first": "nested/0",
+            "got": "b\"[[], ['\\\\0']]\"",
+            "mismatches": 30
+          },
+          "{:?s}": {
+            "cases": 128,
+            "expected": "b'\"\\\\x00\"'",
+            "first": "char/0/{:?s}",
+            "got": "b'\"\\\\0\"'",
+            "mismatches": 30
+          },
+          "{:s}": {
+            "cases": 128,
+            "mismatches": 0
+          },
+          "{}": {
+            "cases": 128,
+            "expected": "b\"['\\\\x00']\"",
+            "first": "char/0/{}",
+            "got": "b\"['\\\\0']\"",
+            "mismatches": 30
+          }
+        }
+      },
+      "sha256": "842447bdb21a9820aa3c8029ca99f307c0018c3b976b9e27783bb1bdd3592dae",
+      "string_operations_commit": "9c19ea466408e1872fb26cfc734eab9e5490d9d2",
+      "string_policy_misses": {
+        "{:?s}": {
+          "debug": {
+            "cpp": [
+              "mixed"
+            ],
+            "fmt": [],
+            "rust": [
+              "mixed",
+              "combining"
+            ]
+          }
+        },
+        "{:s}": {
+          "raw": {
+            "cpp": [],
+            "fmt": [],
+            "rust": []
+          }
+        }
+      }
+    }
+  }
+}
