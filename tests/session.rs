@@ -964,7 +964,7 @@ fn mcp_queries_use_stable_bounded_pages() {
 }
 
 #[test]
-fn mcp_overview_keeps_complete_subtrees_within_node_and_byte_budgets() {
+fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
     let mut session = Session::open_as("mcp", &path);
@@ -1009,30 +1009,13 @@ fn mcp_overview_keeps_complete_subtrees_within_node_and_byte_budgets() {
             .0
         );
         let result = tool(&mut session, "overview", json!({"include_nodes":true})).1;
-        if offset == 0 {
-            assert_eq!(result["nodes"].as_object().unwrap().len(), 128);
-        } else {
-            assert_eq!(result["nodes_omitted"], "node_limit");
-            assert!(result.get("nodes").is_none());
-            assert_eq!(result["roots"], page["roots"]);
-            let partial = &result["partial"];
-            let roots: Vec<_> = page["roots"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .take(19)
-                .map(|root| root["id"].clone())
-                .collect();
-            assert_eq!(partial["roots"], json!(roots));
-            let nodes = partial["nodes"].as_object().unwrap();
-            assert_eq!(nodes.len(), 127);
-            for id in [58, 59, 60] {
-                assert!(!nodes.contains_key(&id.to_string()));
-            }
-            let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            for (id, node) in nodes {
-                assert_eq!(node, &saved["nodes"][id]);
-            }
+        let nodes = result["nodes"].as_object().unwrap();
+        assert_eq!(nodes.len(), 128 + offset * 2);
+        assert!(result.get("nodes_omitted").is_none());
+        assert_eq!(result["roots"], page["roots"]);
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for (id, node) in nodes {
+            assert_eq!(node, &saved["nodes"][id]);
         }
     }
     let large_requirement =
@@ -1100,6 +1083,24 @@ fn mcp_overview_keeps_complete_subtrees_within_node_and_byte_budgets() {
             assert_eq!(result["partial"]["nodes"], json!({"137":big}));
         }
     }
+    let large_local = json!({"kind":"let","name":"x".repeat(12*1024),"ty":"i32","value":134});
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":7,"edits":[
+                {"op":"replace","id":133,"node":large_local}
+            ]})
+        )
+        .0
+    );
+    let overflow = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+    assert_eq!(overflow["nodes_omitted"], "byte_limit");
+    let skipped = &overflow["partial"];
+    assert_eq!(skipped["roots"].as_array().unwrap().len(), 19);
+    assert!(!skipped["roots"].as_array().unwrap().contains(&json!(1)));
+    assert_eq!(skipped["nodes"].as_object().unwrap().len(), 57);
+    assert!(skipped["nodes"].get("133").is_none());
     session.close();
 }
 

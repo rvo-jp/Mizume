@@ -34,7 +34,7 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 `incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
 
-`overview` に `include_nodes: true` を指定すると、現在のページのルートと包含子孫を ID ごとの `nodes` マップで一括取得できる。関数名やモジュールで絞り込むと表示された関数が起点になる。呼び出し先や要求から実装への参照はたどらない。128 ノードまたはマップの非整形 JSON が 12 KiB を超えると、ルート一覧に `nodes_omitted`（`node_limit` または `byte_limit`）を添える。件数・サイズの枠に収まる部分木があれば、`partial.roots` にそのルート ID を、`partial.nodes` に当該部分木の全ノードを返す。ページの ID 順に各ルートを試し、収まらない部分木を飛ばして後続を調べる。未収録の関数は名前で絞るか `nodes` の部分木照会で取得する。
+`overview` に `include_nodes: true` を指定すると、現在のページのルートと包含子孫を ID ごとの `nodes` マップで一括取得できる。関数名やモジュールで絞り込むと表示された関数が起点になる。呼び出し先や要求から実装への参照はたどらない。マップの非整形 JSON が 12 KiB を超えると、ルート一覧に `nodes_omitted: "byte_limit"` を添える。残りのバイト数に収まる部分木があれば、`partial.roots` にそのルート ID を、`partial.nodes` に当該部分木の全ノードを返す。ページの ID 順に各ルートを試し、収まらない部分木を飛ばして後続を調べる。未収録の関数は名前で絞るか `nodes` の部分木照会で取得する。
 
 `overview` に `include_node_guide: true` を指定すると、`node_guide` に `describe` と同じノードの型とフィールドの説明が付く。初めて扱う種類のノードを作る際に、リビジョンと説明を一度に取得できる。
 

@@ -5,7 +5,7 @@ use crate::{
     native,
     protocol::{Request, execute},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -34,7 +34,7 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get revision, entry, and roots. For existing programs set include_nodes:true to read their bodies and requirements in this call (up to 128 nodes / 12 KiB over this page). If nodes_omitted is set, partial contains the complete roots that fit; fetch other roots by name or subtree. Set include_node_guide:true if you need new node shapes. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            "Get revision, entry, and roots. For existing programs set include_nodes:true to read their bodies and requirements in this call (up to 12 KiB of node data over this page). If nodes_omitted is set, partial contains the complete roots that fit; fetch other roots by name or subtree. Set include_node_guide:true if you need new node shapes. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
             json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
@@ -302,23 +302,20 @@ fn include_overview_nodes(graph: &Graph, roots: &[(Id, Value)], result: &mut Val
     let mut nodes = Map::new();
     let mut included = Vec::new();
     let mut remaining_bytes = OVERVIEW_NODE_BYTES - 2; // exclude the outer braces
-    let mut omitted = None;
+    let mut omitted = false;
     for &(root, _) in roots {
         let separator = usize::from(!nodes.is_empty());
         let byte_limit = remaining_bytes + 2 - separator;
-        match bounded_root(graph, root, MAX_SUBTREE_PAGE - nodes.len(), byte_limit) {
-            Ok((mut subtree, bytes)) => {
-                remaining_bytes -= bytes - 2 + separator;
-                nodes.append(&mut subtree);
-                included.push(root);
-            }
-            Err(reason) => {
-                omitted.get_or_insert(reason);
-            }
+        if let Some((mut subtree, bytes)) = bounded_root(graph, root, byte_limit) {
+            remaining_bytes -= bytes - 2 + separator;
+            nodes.append(&mut subtree);
+            included.push(root);
+        } else {
+            omitted = true;
         }
     }
-    if let Some(reason) = omitted {
-        result["nodes_omitted"] = json!(reason);
+    if omitted {
+        result["nodes_omitted"] = json!("byte_limit");
         if !included.is_empty() {
             result["partial"] = json!({"roots":included, "nodes":nodes});
         }
@@ -327,34 +324,23 @@ fn include_overview_nodes(graph: &Graph, roots: &[(Id, Value)], result: &mut Val
     }
 }
 
-fn bounded_root(
-    graph: &Graph,
-    root: Id,
-    node_limit: usize,
-    byte_limit: usize,
-) -> Result<(Map<String, Value>, usize), &'static str> {
-    let mut pending = vec![root];
-    let mut nodes = BTreeMap::new();
-    while let Some(id) = pending.pop() {
-        let node = &graph.nodes[&id];
-        nodes.insert(id, node);
-        node.children(|child, _| {
-            if pending.len() + nodes.len() <= node_limit {
-                pending.push(child);
-            }
-        });
-        if pending.len() + nodes.len() > node_limit {
-            return Err("node_limit");
-        }
-    }
-    // Serialize into a bounded slice: a single requirement can hold a multi-MiB fixture.
+fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<String, Value>, usize)> {
     let mut bytes = [0; OVERVIEW_NODE_BYTES];
     let mut buffer = &mut bytes[..byte_limit];
-    serde_json::to_writer(&mut buffer, &nodes).map_err(|_| "byte_limit")?;
+    let mut serializer = serde_json::Serializer::new(&mut buffer);
+    let mut map = serializer.serialize_map(None).ok()?;
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        let node = &graph.nodes[&id];
+        // Serialize before queuing children. Their IDs are already part of the bounded output.
+        map.serialize_entry(&id, node).ok()?;
+        node.children(|child, _| pending.push(child));
+    }
+    map.end().ok()?;
     let used = byte_limit - buffer.len();
     let subtree =
         serde_json::from_slice(&bytes[..used]).expect("serialized SPG nodes are valid JSON");
-    Ok((subtree, used))
+    Some((subtree, used))
 }
 
 fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
