@@ -57,6 +57,30 @@ def compiled(root, path):
     return binary
 
 
+def search(temp, new_client, local, slots, expected, scope):
+    # Refuse a changed fixture that would silently turn this replay into a large search.
+    if len(slots) > 8:
+        raise ValueError("enumeration budget exceeded")
+    trials, accepted = [], []
+    for n in range(len(slots) + 1):
+        for selected in combinations(slots, n):
+            path = temp / "candidate.txt"
+            path.write_text(rewrite(local, slots, selected))
+            rules = compiled(new_client, path)
+            actual = collect(new_client, 1, path, expected)
+            mismatches = sum(actual[m][i] != expected[m][i] for m in expected for i in scope)
+            trials.append(dict(revert=selected, violated_examples=mismatches,
+                               compiled_sha256=hashlib.sha256(rules).hexdigest()))
+            if mismatches == 0:
+                accepted.append((selected, rules))
+    if accepted:
+        minimum = min(len(selected) for selected, _ in accepted)
+        winners = [(selected, rules) for selected, rules in accepted if len(selected) == minimum]
+    else:
+        winners = []
+    return trials, winners
+
+
 def run(assets, temp, clients, anchor, other):
     old_client, new_client = prepare_clients(assets, temp, clients)
     old_file = assets / "icu-70-1-word.txt"
@@ -72,26 +96,7 @@ def run(assets, temp, clients, anchor, other):
         raise ValueError("chosen characters did not share the previous product behavior")
     local = local_file.read_text()
     slots = choices(old, new_file.read_text(), local)
-    # Refuse a changed fixture that would silently turn this replay into a large search.
-    if len(slots) > 8:
-        raise ValueError("enumeration budget exceeded")
-    trials, accepted = [], []
-    for n in range(len(slots) + 1):
-        for selected in combinations(slots, n):
-            path = temp / "candidate.txt"
-            path.write_text(rewrite(local, slots, selected))
-            rules = compiled(new_client, path)
-            actual = collect(new_client, 1, path, symbols)
-            mismatches = sum(actual[m][i] != expected[m][i] for m in symbols for i in scope)
-            trials.append(dict(revert=selected, violated_examples=mismatches,
-                               compiled_sha256=hashlib.sha256(rules).hexdigest()))
-            if mismatches == 0:
-                accepted.append((selected, rules))
-    if accepted:
-        minimum = min(len(selected) for selected, _ in accepted)
-        winners = [(selected, rules) for selected, rules in accepted if len(selected) == minimum]
-    else:
-        winners = []
+    trials, winners = search(temp, new_client, local, slots, expected, scope)
     # Only now open the actual fix, for external scoring.
     target = assets / "chromium-after-word.txt"
     pinned(target, REPAIR["word"][1])
