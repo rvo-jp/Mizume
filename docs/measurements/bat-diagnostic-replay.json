@@ -1,0 +1,84 @@
+{
+  "base": {
+    "existing_mapping": [
+      "JSON",
+      "JSON",
+      "Python"
+    ]
+  },
+  "base_commit": "59d4cfb75c1a17a26b2b38956ee08d8c53f04e04",
+  "candidate": {
+    "config_matches_json": {
+      "": true,
+      ".first": true,
+      ".second": true,
+      ".unknown": false
+    },
+    "existing_mapping": [
+      "JSON",
+      "JSON",
+      "Python"
+    ],
+    "integration_test": "passed",
+    "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474",
+    "lookup": {
+      "first_after_second": [
+        "JSON",
+        "undetected",
+        "JSON"
+      ],
+      "first_initial": [
+        "JSON",
+        "JSON",
+        "undetected"
+      ],
+      "second": [
+        "JSON",
+        "undetected",
+        "JSON"
+      ]
+    }
+  },
+  "suggestion": {
+    "applicability": "HasPlaceholders",
+    "byte_range": [
+      2258,
+      2258
+    ],
+    "code": "E0283",
+    "path": "src/bin/bat/app.rs",
+    "replacement": ": Vec<_>"
+  },
+  "upstream": {
+    "config_matches_json": {
+      "": true,
+      ".first": true,
+      ".second": true,
+      ".unknown": false
+    },
+    "existing_mapping": [
+      "JSON",
+      "JSON",
+      "Python"
+    ],
+    "integration_test": "passed",
+    "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474",
+    "lookup": {
+      "first_after_second": [
+        "JSON",
+        "JSON",
+        "undetected"
+      ],
+      "first_initial": [
+        "JSON",
+        "JSON",
+        "undetected"
+      ],
+      "second": [
+        "JSON",
+        "undetected",
+        "JSON"
+      ]
+    }
+  }
+}
