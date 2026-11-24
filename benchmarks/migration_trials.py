@@ -1,7 +1,6 @@
 """Run matched Codex maintenance handoffs for one API migration scale and retain stage evidence."""
 
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import random
@@ -11,6 +10,7 @@ import time
 
 from api_migration import grade, write_project
 from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, version
+from migration_replay import archive, digest, source_directory
 
 
 def sources(root, arm):
@@ -21,16 +21,9 @@ def sources(root, arm):
                  and not {"target", ".git", ".cache"}.intersection(p.relative_to(root).parts)
                  and (p.suffix in {".rs", ".cpp", ".hpp", ".h", ".cc", ".cxx"}
                       or p.name in {"Cargo.toml", "Cargo.lock"})]
+    if any(path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) for path in paths):
+        raise ValueError("benchmark sources must be regular files inside the trial workspace")
     return {str(path.relative_to(root)): path.read_bytes() for path in sorted(paths)}
-
-
-def digest(files):
-    h = hashlib.sha256()
-    for name, data in sorted(files.items()):
-        for part in (name.encode(), data):
-            h.update(len(part).to_bytes(8, "big"))
-            h.update(part)
-    return h.hexdigest()
 
 
 def trial(args, arm, repetition, tool, sessions):
@@ -53,6 +46,7 @@ def trial(args, arm, repetition, tool, sessions):
             if accepted is not None and digest(before) != digest(accepted):
                 raise ValueError("handoff differs from accepted source")
             setup_seconds = time.monotonic() - start
+            initial_hash = archive(args.sources, before)
             task = ("Change the existing internal fee(n) API to fee(n, delta), returning n + delta. "
                     "All existing routes must keep passing their original adjusted n, and explicitly pass 3 as delta."
                     if phase == "uniform" else
@@ -71,7 +65,7 @@ def trial(args, arm, repetition, tool, sessions):
             # Raw error text may include workspace paths. Keep structured diagnostic codes.
             for step in row["coctra_trace"]:
                 step.pop("tool_error", None)
-            row.update(arm=arm, repetition=repetition, phase=phase, input_sha256=digest(before),
+            row.update(arm=arm, repetition=repetition, phase=phase, input_sha256=initial_hash,
                        setup_seconds=setup_seconds, peak_context_tokens=None)
             session = row.get("session_sha256")
             if session and session in sessions:
@@ -82,7 +76,7 @@ def trial(args, arm, repetition, tool, sessions):
                 start = time.monotonic()
                 try:
                     after = sources(workspace, arm)
-                    row["output_sha256"] = digest(after)
+                    row["output_sha256"] = archive(args.sources, after)
                     row["edit_size"] = {name: edit_size(arm, before.get(name, b""), after.get(name, b""))
                                         for name in sorted(before.keys() | after.keys())
                                         if before.get(name) != after.get(name)}
@@ -121,6 +115,8 @@ def main():
         parser.error("both language servers must be executable")
     repetitions = 1 if args.pilot else 5
     with args.output.open("x") as report, tempfile.TemporaryDirectory(prefix="migration-tools-") as temp:
+        args.sources = source_directory(args.output)
+        args.sources.mkdir(exist_ok=True)
         tool = Path(temp) / "lsp_query.py"
         shutil.copyfile(ROOT / "benchmarks/lsp_query.py", tool)
         config = {"mode": "pilot" if args.pilot else "comparison", "callers": args.callers, "unrelated": args.unrelated,
