@@ -8,6 +8,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 int main(int argc, char **argv) {
@@ -21,15 +22,25 @@ int main(int argc, char **argv) {
               << unsigned(ucd[1]) << "." << unsigned(ucd[2]) << "\n";
     UErrorCode status = U_ZERO_ERROR;
     std::unique_ptr<icu::BreakIterator> breaks;
+    const bool binary = argc == 3 && std::string(argv[2]) == "--binary-rules";
     if (argc == 1) {
         breaks.reset(icu::BreakIterator::createCharacterInstance(icu::Locale::getRoot(), status));
-    } else if (argc == 2) {
+    } else if (argc == 2 || binary) {
         std::ifstream file(argv[1], std::ios::binary);
         if (!file) return 2;
         std::string rules((std::istreambuf_iterator<char>(file)), {});
         UParseError error{};
-        breaks = std::make_unique<icu::RuleBasedBreakIterator>(
+        auto compiled = std::make_unique<icu::RuleBasedBreakIterator>(
             icu::UnicodeString::fromUTF8(rules), error, status);
+        if (U_FAILURE(status)) return 2;
+        if (binary) {
+            uint32_t size = 0;
+            const uint8_t *bytes = compiled->getBinaryRules(size);
+            if (!bytes || !size) return 2;
+            std::cout.write(reinterpret_cast<const char *>(bytes), size);
+            return std::cout ? 0 : 4;
+        }
+        breaks = std::move(compiled);
     } else {
         return 2;
     }

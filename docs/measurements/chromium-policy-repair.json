@@ -1,0 +1,47 @@
+{
+  "approved_pair": [
+    ".",
+    "@"
+  ],
+  "contexts": 2704,
+  "trials": [
+    {
+      "revert": [],
+      "violated_examples": 2704,
+      "compiled_sha256": "a2e054ef4d2fb90f27dffd769e1f6a1137713b0d3a01066daab0b6f93f31add6"
+    },
+    {
+      "revert": [
+        "$ALetter"
+      ],
+      "violated_examples": 0,
+      "compiled_sha256": "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0"
+    },
+    {
+      "revert": [
+        "$MidLetter"
+      ],
+      "violated_examples": 2704,
+      "compiled_sha256": "7a02cf82b7bfadcf2df60f275ca5c0291e33ee54477874a42579be779996af60"
+    },
+    {
+      "revert": [
+        "$ALetter",
+        "$MidLetter"
+      ],
+      "violated_examples": 0,
+      "compiled_sha256": "b51d0d5416bac46dcf584f669909d83b4f3d954bf7896edba05bd6e2e50c3e27"
+    }
+  ],
+  "minimum_candidates": [
+    [
+      "$ALetter"
+    ]
+  ],
+  "distinct_minimum_binaries": 1,
+  "reference_bytes": 22480,
+  "reference_sha256": "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0",
+  "matches_reference": [
+    true
+  ]
+}

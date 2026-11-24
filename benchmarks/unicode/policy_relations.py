@@ -19,11 +19,11 @@ def case(mid, context):
     return (*left, mid, *right)
 
 
-def collect(client_dir, release, rules):
+def collect(client_dir, release, rules, symbols=SYMBOLS):
     version = CPP[release][0]
     rows = {}
     # Stream one bounded row through the version-matched ICU process at a time.
-    for mid in SYMBOLS:
+    for mid in symbols:
         samples = [case(mid, i) for i in range(len(CONTEXTS))]
         answers = run_client(client_dir / "client", client_dir, version, RELEASES[release][1],
                              samples, {"ICU_DATA": str(client_dir)}, [rules])
@@ -97,19 +97,23 @@ def grade(anchors, changed, pairs, new, fixed):
                 pairs=pair_scores)
 
 
-def run(assets, temp, clients):
+def prepare_clients(assets, temp, clients):
     if clients is None:
         clients = temp / "clients"
         for version, digest in CPP[:2]:
             root = clients / version
             root.mkdir(parents=True)
             build_cpp(assets, version, digest, root)
+    return [clients / version for version, _ in CPP[:2]]
+
+
+def run(assets, temp, clients):
+    old_client, new_client = prepare_clients(assets, temp, clients)
     base_file = assets / "icu-70-1-word.txt"
     old_file = assets / "chromium-word.txt"
     pinned(base_file, UPSTREAM[0])
     pinned(old_file, DOWNSTREAM)
     upstream_file, new_file, _, _ = transferred_rules(assets, CPP[1][0], UPSTREAM[1], temp)
-    old_client, new_client = [clients / version for version, _ in CPP[:2]]
     base = collect(old_client, 0, base_file)
     old = collect(old_client, 0, old_file)
     new = collect(new_client, 1, new_file)
