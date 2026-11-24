@@ -50,26 +50,6 @@ pub(crate) struct CallPolicy {
     exceptions: Vec<CallerException>,
 }
 
-// Both revisions have passed structural validation. Traverse containment only,
-// keeping the enclosing function even for calls nested in another call's arguments.
-fn call_sites(graph: &Graph, target: Id) -> BTreeMap<Id, Id> {
-    let mut sites = BTreeMap::new();
-    let mut pending = Vec::new();
-    for (&caller, node) in &graph.nodes {
-        if let Node::Function { body, result, .. } = node {
-            pending.extend([*body, *result]);
-            while let Some(id) = pending.pop() {
-                let node = &graph.nodes[&id];
-                if matches!(node, Node::Call { function, .. } if *function == target) {
-                    sites.insert(id, caller);
-                }
-                node.children(|child, _| pending.push(child));
-            }
-        }
-    }
-    sites
-}
-
 impl CallPolicy {
     pub(crate) fn check(&self, base: &Graph, candidate: &Graph) -> Outcome<usize> {
         let Some(Node::Function { params, .. }) = candidate.nodes.get(&self.function) else {
@@ -104,7 +84,7 @@ impl CallPolicy {
             ));
         }
 
-        let previous = call_sites(base, self.function);
+        let previous = base.call_sites(self.function);
         if previous.is_empty() {
             return Err(failure(
                 "no_prior_calls",
@@ -112,7 +92,7 @@ impl CallPolicy {
                 "the base revision must contain calls to this function",
             ));
         }
-        let current = call_sites(candidate, self.function);
+        let current = candidate.call_sites(self.function);
         if previous != current {
             let changed = previous
                 .iter()

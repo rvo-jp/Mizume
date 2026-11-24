@@ -11,6 +11,7 @@ mod mcp;
 mod model;
 mod native;
 mod protocol;
+mod refactor;
 mod store;
 
 use std::{env, io, path::Path, process::ExitCode};

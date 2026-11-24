@@ -1,0 +1,250 @@
+use crate::{
+    check::{CheckMode, analyze},
+    kernel::{Outcome, failure, insert_node},
+    model::{Graph, Id, Node, Type},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn validate(graph: &Graph) -> Outcome<()> {
+    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(diagnostics)
+    }
+}
+
+/// Lift one pure constant into a parameter, preserving every existing call.
+pub fn extract_parameter(
+    graph: &mut Graph,
+    function: Id,
+    literal: Id,
+    name: String,
+) -> Outcome<(Id, usize)> {
+    validate(graph)?;
+    let Some(Node::Function { .. }) = graph.nodes.get(&function) else {
+        return Err(failure("expected_function", function, "select a function"));
+    };
+    if graph.entry == Some(function)
+        || graph
+            .function_memberships()
+            .get(&function)
+            .is_some_and(|m| m.exported)
+    {
+        return Err(failure(
+            "external_signature",
+            function,
+            "choose how to migrate the entry or exported API before changing its signature",
+        ));
+    }
+    lift(graph, function, literal, name)
+}
+
+fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(Id, usize)> {
+    let (value, ty) = match graph.nodes.get(&literal) {
+        Some(n @ Node::I32 { .. }) => (n.clone(), Type::I32),
+        Some(n @ Node::Bool { .. }) => (n.clone(), Type::Bool),
+        _ => {
+            return Err(failure(
+                "expected_literal",
+                literal,
+                "select an i32 or bool literal",
+            ));
+        }
+    };
+    if name.trim().is_empty() {
+        return Err(failure("empty_name", function, "provide a parameter name"));
+    }
+    let mut subtree = vec![function];
+    loop {
+        match subtree.pop() {
+            Some(id) if id == literal => break,
+            Some(id) => graph.nodes[&id].children(|child, _| subtree.push(child)),
+            None => {
+                return Err(failure(
+                    "literal_outside_function",
+                    literal,
+                    "select a literal inside the specified function",
+                ));
+            }
+        }
+    }
+    let calls: Vec<_> = graph
+        .nodes
+        .iter()
+        .filter_map(|(&id, node)| {
+            matches!(node, Node::Call { function: target, .. } if *target == function).then_some(id)
+        })
+        .collect();
+    // Reserve every ID before the first write, including for the interactive draft API.
+    let next = u32::try_from(calls.len())
+        .ok()
+        .and_then(|n| graph.next_id.checked_add(n))
+        .and_then(|n| n.checked_add(1))
+        .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
+    let parameter = Id(graph.next_id);
+    graph.nodes.insert(parameter, Node::Parameter { name, ty });
+    let Some(Node::Function { params, .. }) = graph.nodes.get_mut(&function) else {
+        unreachable!()
+    };
+    params.push(parameter);
+    graph
+        .nodes
+        .insert(literal, Node::Read { binding: parameter });
+    for (&call, id) in calls.iter().zip(parameter.0 + 1..next) {
+        graph.nodes.insert(Id(id), value.clone());
+        let Some(Node::Call { args, .. }) = graph.nodes.get_mut(&call) else {
+            unreachable!()
+        };
+        args.push(Id(id));
+    }
+    graph.next_id = next;
+    Ok((parameter, calls.len()))
+}
+
+/// Publish a parameterized implementation while preserving the existing public entry.
+pub fn introduce_variant(
+    graph: &mut Graph,
+    function: Id,
+    literal: Id,
+    name: String,
+    variant: String,
+    caller_modules: Vec<Id>,
+) -> Outcome<(Id, Id, usize)> {
+    validate(graph)?;
+    let Some(Node::Function {
+        name: legacy_name,
+        params,
+        body,
+        returns,
+        result,
+    }) = graph.nodes.get(&function)
+    else {
+        return Err(failure(
+            "expected_function",
+            function,
+            "select the public function to preserve",
+        ));
+    };
+    let memberships = graph.function_memberships();
+    let Some(owner) = memberships.get(&function).filter(|m| m.exported) else {
+        return Err(failure(
+            "expected_export",
+            function,
+            "select a function exported by a module",
+        ));
+    };
+    let Node::Module { functions, .. } = &graph.nodes[&owner.module] else {
+        unreachable!()
+    };
+    if variant.trim().is_empty()
+        || functions
+            .iter()
+            .any(|id| matches!(&graph.nodes[id], Node::Function { name, .. } if *name == variant))
+    {
+        return Err(failure(
+            "invalid_variant_name",
+            owner.module,
+            "use a nonempty, unused function name in this module",
+        ));
+    }
+    if params
+        .iter()
+        .any(|id| matches!(&graph.nodes[id], Node::Parameter { name: n, .. } if *n == name))
+    {
+        return Err(failure(
+            "duplicate_parameter",
+            function,
+            "choose a fresh parameter name",
+        ));
+    }
+    let mut selected = BTreeSet::new();
+    for module in caller_modules {
+        if !matches!(graph.nodes.get(&module), Some(Node::Module { .. }))
+            || !selected.insert(module)
+        {
+            return Err(failure(
+                "invalid_caller_module",
+                module,
+                "list distinct existing caller modules",
+            ));
+        }
+    }
+    let sites = graph.call_sites(function);
+    // Work privately, including ID allocation, so refusal also preserves a partially edited session draft.
+    let mut candidate = graph.clone();
+    let mut bindings = BTreeMap::new();
+    let mut new_params = Vec::with_capacity(params.len());
+    let mut forwarded = Vec::with_capacity(params.len());
+    for &param in params {
+        let fresh = insert_node(&mut candidate, graph.nodes[&param].clone())?;
+        bindings.insert(param, fresh);
+        new_params.push(fresh);
+    }
+    // Scalar parameters are immutable. Reads are their only legal use as a binding.
+    for node in candidate.nodes.values_mut() {
+        if let Node::Read { binding } = node
+            && let Some(fresh) = bindings.get(binding)
+        {
+            *binding = *fresh;
+        }
+    }
+    let api = insert_node(
+        &mut candidate,
+        Node::Function {
+            name: variant,
+            params: new_params,
+            body: *body,
+            result: *result,
+            returns: *returns,
+        },
+    )?;
+    for &param in params {
+        forwarded.push(insert_node(&mut candidate, Node::Read { binding: param })?);
+    }
+    let wrapper_body = insert_node(&mut candidate, Node::Block { statements: vec![] })?;
+    let wrapper_result = insert_node(
+        &mut candidate,
+        Node::Call {
+            function: api,
+            args: forwarded,
+        },
+    )?;
+    candidate.nodes.insert(
+        function,
+        Node::Function {
+            name: legacy_name.clone(),
+            params: params.clone(),
+            body: wrapper_body,
+            result: wrapper_result,
+            returns: *returns,
+        },
+    );
+    let Node::Module {
+        functions, exports, ..
+    } = candidate.nodes.get_mut(&owner.module).unwrap()
+    else {
+        unreachable!()
+    };
+    functions.push(api);
+    exports.push(api);
+    for (site, caller) in sites {
+        if memberships
+            .get(&caller)
+            .is_some_and(|m| selected.contains(&m.module))
+        {
+            let Some(Node::Call {
+                function: target, ..
+            }) = candidate.nodes.get_mut(&site)
+            else {
+                unreachable!()
+            };
+            *target = api;
+        }
+    }
+    // Only the new wrapper and the explicitly migrated calls can refer to the fresh function ID.
+    let (parameter, calls) = lift(&mut candidate, api, literal, name)?;
+    validate(&candidate)?;
+    *graph = candidate;
+    Ok((api, parameter, calls - 1))
+}

@@ -304,6 +304,10 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         last_commit.clear()
         if payload.get("refactorings"):
             step["propagated_calls"] = sum(item["updated_calls"] for item in payload["refactorings"])
+            variants = [{"variant": item["variant"], "updated_calls": item["updated_calls"]}
+                        for item in payload["refactorings"] if "variant" in item]
+            if variants:
+                step["published_variants"] = variants
             # A compact apply result deliberately omits the IDs of propagated edits.
             changes = payload.get("changes")
             if changes is not None:

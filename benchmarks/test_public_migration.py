@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 import unittest
@@ -9,6 +10,37 @@ from public_migration import (ARTIFACTS, ROOT, GraphEdits, InjectionUnavailable,
 
 class PublicContractTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
+
+    def test_one_kernel_edit_preserves_the_public_contract_at_scale(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bindings = make_public("coctra", root, self.binary, 200, 200, False)
+            source = root / ARTIFACTS["coctra"]
+            graph, _ = inspect_solution(self.binary, source)
+            nodes = graph["nodes"]
+            fee = bindings["rates", "fee"]
+            literal = nodes[str(nodes[str(fee)]["result"])]["right"]
+            routes, = [int(i) for i,n in nodes.items() if n["kind"] == "module" and n["name"] == "routes"]
+            edit = {"op":"introduce_variant", "function":fee, "literal":literal, "name":"delta",
+                    "variant":"fee_with_delta", "caller_modules":[routes]}
+            requests = [
+                {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{"protocolVersion":"2025-06-18",
+                 "capabilities":{}, "clientInfo":{"name":"public-contract-check","version":"1"}}},
+                {"jsonrpc":"2.0", "method":"notifications/initialized"},
+                {"jsonrpc":"2.0", "id":2, "method":"tools/call", "params":{"name":"apply",
+                 "arguments":{"revision":graph["revision"], "edits":[edit]}}},
+            ]
+            code, out, err, _ = run([self.binary, "mcp", source], root, 30,
+                                     "".join(json.dumps(request) + "\n" for request in requests))
+            self.assertEqual(code, 0, err)
+            response = json.loads(out.splitlines()[-1])["result"]
+            self.assertFalse(response["isError"], response)
+            receipt = json.loads(response["content"][0]["text"])
+            self.assertEqual(receipt["revision"], graph["revision"] + 1)
+            self.assertEqual(receipt["refactorings"][0]["updated_calls"], 200)
+            self.assertTrue(all_pass(check("coctra", root, self.binary, 200, 200, True, bindings)))
+            inject_in_copy("coctra", root, self.binary)
+            self.assertEqual(verify_fault("coctra", root, self.binary, 200, 200, bindings)["legacy"], [False]*5)
 
     def test_old_client_only_breaks_and_an_indirect_route_is_detected(self):
         for arm in ARTIFACTS:

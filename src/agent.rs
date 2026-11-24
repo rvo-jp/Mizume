@@ -41,8 +41,8 @@ pub fn tools() -> Value {
         "additionalProperties":false,"properties":{"caller":id,"value":literal}}}}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter"]},
-                    "function":id,"literal":id,"name":{"type":"string"},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter","introduce_variant"]},
+                    "function":id,"literal":id,"name":{"type":"string"},"variant":{"type":"string"},"caller_modules":{"type":"array","items":id,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"additionalProperties":false}});
     json!([
         tool(
@@ -73,7 +73,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy}),
             &["revision", "edits"],
             false
@@ -773,11 +773,12 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 | Request::SetEntry { .. }
                 | Request::SetRequirementRetained { .. }
                 | Request::ExtractParameter { .. }
+                | Request::IntroduceVariant { .. }
         ) {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, or extract_parameter",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, extract_parameter, or introduce_variant",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -791,7 +792,11 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             match execute(edit, kernel) {
                 Ok(result) => {
                     if let Some(parameter) = result.get("parameter") {
-                        refactorings.push(json!({"edit":index,"parameter":parameter,"updated_calls":result["updated_calls"]}));
+                        let mut summary = json!({"edit":index,"parameter":parameter,"updated_calls":result["updated_calls"]});
+                        if let Some(variant) = result.get("variant") {
+                            summary["variant"] = variant.clone();
+                        }
+                        refactorings.push(summary);
                     }
                     if let Some(id) = result.get("id") {
                         inserted.push(json!({"edit":index,"id":id}));

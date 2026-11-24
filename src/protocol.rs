@@ -46,6 +46,13 @@ pub(crate) enum Request {
         literal: Id,
         name: String,
     },
+    IntroduceVariant {
+        function: Id,
+        literal: Id,
+        name: String,
+        variant: String,
+        caller_modules: Vec<Id>,
+    },
     SetEntry {
         entry: EntrySelection,
     },
@@ -147,6 +154,19 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (parameter, updated_calls) = kernel.extract_parameter(function, literal, name)?;
             return Ok(json!({ "parameter":parameter, "updated_calls":updated_calls }));
+        }
+        Request::IntroduceVariant {
+            function,
+            literal,
+            name,
+            variant,
+            caller_modules,
+        } => {
+            let (variant, parameter, updated_calls) =
+                kernel.introduce_variant(function, literal, name, variant, caller_modules)?;
+            return Ok(
+                json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
+            );
         }
         Request::SetEntry { entry } => {
             let entry = match entry {

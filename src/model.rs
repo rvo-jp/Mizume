@@ -441,6 +441,25 @@ pub struct Graph {
 }
 
 impl Graph {
+    /// Enumerate direct calls in a structurally validated graph, keyed by call ID.
+    pub fn call_sites(&self, target: Id) -> BTreeMap<Id, Id> {
+        let mut sites = BTreeMap::new();
+        let mut pending = Vec::new();
+        for (&caller, node) in &self.nodes {
+            if let Node::Function { body, result, .. } = node {
+                pending.extend([*body, *result]);
+                while let Some(id) = pending.pop() {
+                    let node = &self.nodes[&id];
+                    if matches!(node, Node::Call { function, .. } if *function == target) {
+                        sites.insert(id, caller);
+                    }
+                    node.children(|child, _| pending.push(child));
+                }
+            }
+        }
+        sites
+    }
+
     pub fn function_memberships(&self) -> BTreeMap<Id, Membership> {
         let mut memberships = BTreeMap::new();
         for (&module, node) in &self.nodes {
