@@ -23,3 +23,24 @@ python3 benchmarks/tsv_compare.py --binary "$COCTRA_FROZEN_BINARY" --task frame-
 ```
 
 採点器の事前検証には、スライスをレコード長で分割する独立の Rust 試験プログラムを使った。三段階とも 19/19 件と保存条件 3・4・4 件に合格し、ポリシー差し替え試験も通った。上限を 239 にした故障版では `maximum_payload` だけが失敗した。この検証の時間とトークンはエージェント比較の集計外とする。
+
+## 構造編集例の再現
+
+[構造操作の記録](../examples/frame-filter.jsonl) は公開ポリシーを作成し、レコード境界を検査する入口と要求を SPG に追加する。仕様変更では種別の条件を拡張し、元の入口と 3 件の要求を保ったまま、新しい受け入れ条件を追加する。
+
+処理系 `eaee7f5` で、ポリシー作成・初期実装・仕様変更・故障注入・復旧を独立した 5 つの MCP 接続で実行した。初期・変更・復旧の各版は独立採点 19/19 件と、保存条件 3・4・4 件に合格した。故障版だけが `maximum_payload` で失敗し、復旧後は公開関数の 32 ビットの戻り値と上限差し替え試験にも合格した。正常な 3 版はそれぞれ、書き込み制限下で元の出力を保持する追加検査に合格した。同じ操作を JSON Lines で再生した最終 SPG と MCP の最終 SPG はバイト単位で一致した（SHA-256 `ef0e069ca82d5d192b230ecc8c6b9dddcfce133b9fb9fdce98d6481da230f05f`）。参照例は三方式比較のスターターに含めない。 [書き込み失敗の検査](EVALUATION.md#書き込み途中の失敗と出力保持)
+
+リポジトリのルートで以下を実行する。
+
+```sh
+cargo build --release --locked
+repo="$PWD"
+work=$(mktemp -d)
+(
+  cd "$work" || exit 1
+  "$repo/target/release/coctra" session records.spg.json < "$repo/examples/frame-filter.jsonl" || exit 1
+  for stage in initial change repair; do
+    python3 "$repo/benchmarks/frame_filter.py" "./$stage" --stage "$stage" --audit-output-writes || exit 1
+  done
+)
+```
