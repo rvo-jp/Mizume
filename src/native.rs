@@ -1,5 +1,6 @@
 mod literal_repair;
 mod returns;
+pub(crate) use literal_repair::{Applied, repair_literal};
 
 use crate::{
     check::Buildable,

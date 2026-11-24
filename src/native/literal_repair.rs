@@ -1,6 +1,7 @@
 //! Fit a change to one integer literal to the native observations of one function.
 //! In this fragment every result changes by a fixed multiple of the literal change.
 use super::returns::Check;
+use crate::kernel::{Outcome, failure};
 use crate::model::{Graph, Id, Literal, Node, Operator, Type};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -182,6 +183,86 @@ pub(super) fn suggest(graph: &Graph, checks: &[Check]) -> Vec<Suggestion> {
         }
     }
     reports
+}
+
+#[derive(Serialize)]
+pub(crate) struct Applied {
+    function: Id,
+    literal: Id,
+    previous: i32,
+    value: i32,
+    checked_examples: usize,
+}
+
+pub(crate) fn repair_literal(graph: &mut Graph) -> Outcome<(Applied, Vec<Id>)> {
+    let report = super::verify(graph)?;
+    let mut failures = report.function_checks.iter().filter(|check| !check.passed);
+    let function = failures
+        .next()
+        .ok_or_else(|| {
+            failure(
+                "no_failing_function_example",
+                None,
+                "an integer function example must fail to select a literal repair",
+            )
+        })?
+        .result
+        .function;
+    if failures.any(|check| check.result.function != function) {
+        return Err(failure(
+            "ambiguous_literal_repair",
+            function,
+            "several public functions have failing examples; inspect verify before choosing an edit",
+        ));
+    }
+    let [group] = report.literal_repairs.as_slice() else {
+        return Err(failure(
+            "no_literal_repair",
+            function,
+            "no supported local one-literal repair fits all target examples",
+        ));
+    };
+    let [
+        Site {
+            literal,
+            current,
+            choice: Choice::Unique { value },
+        },
+    ] = group.alternatives.as_slice()
+    else {
+        return Err(failure(
+            "ambiguous_literal_repair",
+            function,
+            "more than one location or value fits the target examples; inspect verify",
+        ));
+    };
+    let applied = Applied {
+        function,
+        literal: *literal,
+        previous: *current,
+        value: *value,
+        checked_examples: group.checked_examples,
+    };
+    drop(report);
+    // Only this scalar changes. Restore the exact draft if any native or structural check refuses it.
+    graph.nodes.insert(
+        applied.literal,
+        Node::I32 {
+            value: applied.value,
+        },
+    );
+    match super::verify(graph).and_then(|report| report.passed_requirements()) {
+        Ok(passed) => Ok((applied, passed)),
+        Err(errors) => {
+            graph.nodes.insert(
+                applied.literal,
+                Node::I32 {
+                    value: applied.previous,
+                },
+            );
+            Err(errors)
+        }
+    }
 }
 
 #[cfg(test)]

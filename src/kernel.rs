@@ -149,6 +149,10 @@ impl Kernel {
         Ok(())
     }
 
+    pub fn repair_literal(&mut self) -> Outcome<(crate::native::Applied, Vec<Id>)> {
+        crate::native::repair_literal(self.draft_mut()?)
+    }
+
     pub fn extract_parameter(
         &mut self,
         function: Id,

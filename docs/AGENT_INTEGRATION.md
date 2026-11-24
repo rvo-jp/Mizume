@@ -54,7 +54,7 @@ coctra call demo.spg.json apply - < edits.json
 
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
 
-`apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained`、`extract_parameter`、`introduce_variant` と共通。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+`apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained`、`extract_parameter`、`introduce_variant`、`repair_literal` と共通。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
 既存公開関数を保ち、新しい引数付き API を公開する場合は `introduce_variant` で呼び出し元モジュールを指定する。 [互換性を保つ引数化](PROTOCOL.md#公開関数の互換性を保つ引数化)
 

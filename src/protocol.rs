@@ -48,6 +48,7 @@ pub(crate) enum Request {
         name: String,
     },
     IntroduceVariant(PublicMigration),
+    RepairLiteral {},
     SetEntry {
         entry: EntrySelection,
     },
@@ -152,6 +153,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (parameter, updated_calls) = kernel.extract_parameter(function, literal, name)?;
             return Ok(json!({ "parameter":parameter, "updated_calls":updated_calls }));
+        }
+        Request::RepairLiteral {} => {
+            let (change, verified) = kernel.repair_literal()?;
+            return Ok(json!({"literal_repair":change, "verified_requirements":verified}));
         }
         Request::IntroduceVariant(spec) => {
             let (variant, parameter, updated_calls) = kernel.introduce_variant(spec)?;
