@@ -161,6 +161,8 @@ pub enum Node {
         name: String,
         ty: Type,
         elements: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repeat: Option<u32>,
     },
     StoreElement {
         array: Id,

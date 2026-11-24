@@ -12,7 +12,7 @@
 | ブロック | `block` | `statements`（ID 配列） |
 | 文 | `let` | `name`、`ty`、`value`（式 ID） |
 | 文 | `set` | `binding`（局所変数 ID）、`value`（式 ID） |
-| 文 | `array` | `name`、`ty`（要素の型）、`elements`（初期化式 ID 配列） |
+| 文 | `array` | `name`、`ty`（要素の型）、`elements`（初期化式 ID 配列）。任意の `repeat`（0～2,147,483,647）を指定すると、式を 1 個だけ渡し、その値で全要素を初期化する。 |
 | 文 | `store_element` | `array`（配列宣言 ID）、`index`、`value`（式 ID） |
 | 文 | `byte_buffer` | `name`、任意の `source`（`path` 式 ID。省略時は空バッファ） |
 | 文 | `append_byte`、`append_i32` | `buffer`（バッファ宣言 ID）、`value`（`i32` 式 ID。1 バイトまたは十進文字列を追記） |

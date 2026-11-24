@@ -106,6 +106,7 @@ fn node_schema(id: &Value) -> Value {
             "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids, "elements":ids,
             "body":id, "result":id, "binding":id, "condition":id, "array":id, "index":id,
             "buffer":id, "source":id, "path":id, "count":id,
+            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
             "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},

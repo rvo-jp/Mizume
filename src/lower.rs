@@ -107,8 +107,10 @@ impl Function<'_> {
                     self.store(binding, value, ty);
                 }
                 Node::Array {
-                    ty, ref elements, ..
-                } => self.declare_array(id, ty, elements),
+                    ref elements,
+                    repeat,
+                    ..
+                } => self.declare_array(id, elements, repeat),
                 Node::StoreElement {
                     array,
                     index,
@@ -204,15 +206,23 @@ impl Function<'_> {
     }
 
     fn array_layout(&self, id: Id) -> (&'static str, usize) {
-        let Node::Array { ty, elements, .. } = &self.graph.nodes[&id] else {
+        let Node::Array {
+            ty,
+            elements,
+            repeat,
+            ..
+        } = &self.graph.nodes[&id]
+        else {
             unreachable!("array bindings were validated")
         };
-        (llvm_type(*ty), elements.len())
+        (
+            llvm_type(*ty),
+            repeat.map_or(elements.len(), |count| count as usize),
+        )
     }
 
-    fn declare_array(&mut self, id: Id, ty: Type, elements: &[Id]) {
-        let ty = llvm_type(ty);
-        let length = elements.len();
+    fn declare_array(&mut self, id: Id, elements: &[Id], repeat: Option<u32>) {
+        let (ty, length) = self.array_layout(id);
         let allocation = length.max(1);
         self.arrays.push(id);
         // The slot belongs to this function activation. A declaration reached
@@ -240,6 +250,27 @@ initialize_{id}:
   %data_{id} = load ptr, ptr %array_{id}"#
         )
         .unwrap();
+        if repeat.is_some() {
+            let value = self.expression(elements[0]);
+            if length > 0 {
+                writeln!(
+                    self.body,
+                    r#"  br label %fill_start_{id}
+fill_start_{id}:
+  br label %fill_{id}
+fill_{id}:
+  %at_{id} = phi i64 [ 0, %fill_start_{id} ], [ %next_{id}, %fill_{id} ]
+  %cell_{id} = getelementptr inbounds {ty}, ptr %data_{id}, i64 %at_{id}
+  store {ty} {value}, ptr %cell_{id}
+  %next_{id} = add nuw i64 %at_{id}, 1
+  %filled_{id} = icmp eq i64 %next_{id}, {length}
+  br i1 %filled_{id}, label %fill_done_{id}, label %fill_{id}
+fill_done_{id}:"#
+                )
+                .unwrap();
+            }
+            return;
+        }
         for (index, &element) in elements.iter().enumerate() {
             let value = self.expression(element);
             writeln!(

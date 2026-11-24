@@ -489,7 +489,12 @@ impl Checker<'_> {
                         self.expression(*value, scope);
                     }
                 },
-                Node::Array { name, ty, elements } => {
+                Node::Array {
+                    name,
+                    ty,
+                    elements,
+                    repeat,
+                } => {
                     self.name(statement, name);
                     if *ty == Type::Path {
                         self.analysis.error(
@@ -498,7 +503,15 @@ impl Checker<'_> {
                             "array elements must be i32 or bool",
                         );
                     }
-                    if i32::try_from(elements.len()).is_err() {
+                    if repeat.is_some() && elements.len() != 1 {
+                        self.analysis.error(
+                            "invalid_repeat_initializer",
+                            statement,
+                            "a repeated array needs exactly one initializer expression",
+                        );
+                    }
+                    if i32::try_from(repeat.map_or(elements.len(), |count| count as usize)).is_err()
+                    {
                         self.analysis.error(
                             "array_too_long",
                             statement,

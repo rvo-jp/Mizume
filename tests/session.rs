@@ -1711,3 +1711,97 @@ fn repeated_byte_appends_check_the_value_count_and_remaining_capacity() {
         assert_eq!(fs::read_dir(&work).unwrap().count(), 2);
     }
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn repeated_array_initializers_execute_once_and_keep_index_bounds() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("repeat.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    // Each invocation of the initializer appends one marker to its fixture.
+    let nodes = [
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"log","source":2}),
+        json!({"kind":"i32","value":65}),
+        json!({"kind":"append_byte","buffer":3,"value":4}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"save_bytes","buffer":3,"path":6}),
+        json!({"kind":"block","statements":[3,5,7]}),
+        json!({"kind":"i32","value":257}),
+        json!({"kind":"function","name":"initialize","params":[1],"body":8,"returns":"i32","result":9}),
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":11}),
+        json!({"kind":"call","function":10,"args":[12]}),
+        json!({"kind":"array","name":"values","ty":"i32","elements":[13],"repeat":4}),
+        json!({"kind":"parameter","name":"index","ty":"i32"}),
+        json!({"kind":"read","binding":15}),
+        json!({"kind":"load_element","array":14,"index":16}),
+        json!({"kind":"i32","value":257}),
+        json!({"kind":"binary","op":"equal","left":17,"right":18}),
+        json!({"kind":"block","statements":[14,23,28]}),
+        json!({"kind":"function","name":"main","params":[11,15],"body":20,"returns":"i32","result":29}),
+        json!({"kind":"i32","value":2}),
+        json!({"kind":"let","name":"status","ty":"i32","value":22}),
+        json!({"kind":"i32","value":1}),
+        json!({"kind":"set","binding":23,"value":24}),
+        json!({"kind":"block","statements":[25]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"if","condition":19,"then_block":26,"else_block":27}),
+        json!({"kind":"read","binding":23}),
+    ];
+    let mut edits: Vec<_> = nodes.into_iter().map(insert).collect();
+    edits.push(json!({"op":"set_entry","entry":21}));
+    let requirement = |index, code| {
+        json!({"kind":"requirement","statement":"Evaluate once and check index",
+        "targets":[21],"inputs":["log",index],"exit_code":code,"files":{"setup":{"log":""},"expect":{"log":"A"}}})
+    };
+    for (index, code) in [(0, 1), (3, 1), (4, 65), (-1, 65)] {
+        edits.push(insert(requirement(index, code)));
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{result}");
+    let array = |elements: Value, count: u32| json!({"kind":"array","name":"values","ty":"i32","elements":elements,"repeat":count});
+    for (bad, code) in [
+        (array(json!([13]), 2147483648), "array_too_long"),
+        (array(json!([]), 4), "invalid_repeat_initializer"),
+    ] {
+        let mut edits = vec![json!({"op":"replace","id":14,"node":bad})];
+        // Preserve containment integrity so the checker reaches the initializer arity check.
+        if bad["elements"] == json!([]) {
+            for id in [12, 13] {
+                edits.push(json!({"op":"remove","id":id}));
+            }
+        }
+        let (failed, result) = tool(&mut session, "apply", json!({"revision":1,"edits":edits}));
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":14,"node":array(json!([13]),0)},
+            {"op":"replace","id":30,"node":requirement(0,65)},{"op":"replace","id":31,"node":requirement(3,65)}
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"replace","id":9,"node":{"kind":"bool","value":true}},
+            {"op":"replace","id":10,"node":{"kind":"function","name":"initialize","params":[1],"body":8,"returns":"bool","result":9}},
+            {"op":"replace","id":14,"node":{"kind":"array","name":"values","ty":"bool","elements":[13],"repeat":4}},
+            {"op":"replace","id":18,"node":{"kind":"bool","value":true}},
+            {"op":"replace","id":19,"node":{"kind":"binary","op":"and","left":17,"right":18}},
+            {"op":"replace","id":30,"node":requirement(0,1)},{"op":"replace","id":31,"node":requirement(3,1)}
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    session.close();
+}
