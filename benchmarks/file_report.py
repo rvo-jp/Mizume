@@ -6,11 +6,13 @@ import json
 from pathlib import Path
 
 import file_cli
+import rle_decode
 import tsv
+from compare import MATCH_EXIT
 from tsv_compare import DECODERS, assess, summarize
 
 
-def stage_record(row, arm, task, phase, required_cases, budget):
+def stage_record(row, arm, task, phase, required_cases, budget, report_format=1):
     grade = row.get("grade", {})
     cases = grade.get("cases", [])
     passed = sum(case["passed"] for case in cases)
@@ -36,6 +38,13 @@ def stage_record(row, arm, task, phase, required_cases, budget):
         if file_cli.case_passed(probe) != probe["passed"]:
             raise ValueError("fault probe disagrees with the native evidence")
         result["fault_reproduced"] = probe["passed"]
+
+    if report_format == 2 and task == rle_decode.TASK and phase == "repair" and "kept_policy" in row:
+        probe = row["policy_probe"]
+        if rle_decode.policy_passed(probe, MATCH_EXIT) != row["kept_policy"]:
+            raise ValueError("policy verdict disagrees with the native comparison")
+        result["policy_probe"] = probe
+        result["policy_representation_preserved"] = row["policy_representation_preserved"]
 
     if arm == "coctra":
         trace = row.get("coctra_trace", [])
@@ -75,7 +84,8 @@ def stage_record(row, arm, task, phase, required_cases, budget):
 
 def publication(report):
     task = report["task"]
-    if report["report_format"] != 1 or task not in (*tsv.TASKS, *DECODERS):
+    if (report["report_format"] not in (1, 2) or task not in (*tsv.TASKS, *DECODERS)
+            or (report["report_format"] == 2 and task != rle_decode.TASK)):
         raise ValueError("unsupported file CLI report")
     cases = [case.name for case in (DECODERS[task].cases() if task in DECODERS else tsv.cases())]
     trials = report["trials"]
@@ -104,14 +114,15 @@ def publication(report):
                 if session in sessions:
                     raise ValueError("an agent session was reused")
                 sessions.add(session)
-            record = stage_record(row, trial["arm"], task, phase, cases, report["token_budget_per_phase"])
+            record = stage_record(row, trial["arm"], task, phase, cases, report["token_budget_per_phase"],
+                                  report["report_format"])
             stages.append(dict(arm=trial["arm"], trial=trial["repetition"] + 1, phase=phase, **record))
             previous = row
         if previous["success"] and "repair" not in phases:
             raise ValueError("successful handoff is missing its successor")
     metadata = {key: report[key] for key in ("task", "agent", "model", "seed", "seconds_limit_per_phase",
                                              "token_budget_per_phase", "environment", "summary", "assessment")}
-    return {"publication_format": 1, **metadata, "stages": stages}
+    return {"publication_format": report["report_format"], **metadata, "stages": stages}
 
 
 def main():

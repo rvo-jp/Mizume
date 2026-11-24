@@ -17,7 +17,9 @@ import file_cli
 import hex_decode
 import rle_decode
 import tsv
-from compare import ARTIFACTS, ROOT, edit_size, launch, provenance, run, submit, version
+from compare import (ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT, ROOT, build_case, edit_size,
+                     inspect_solution, launch, provenance, run, submit, version)
+from workloads import Case as FunctionCase
 
 
 POLICY = {
@@ -83,6 +85,79 @@ def build(arm, source, binary, directory):
     return executable
 
 
+def rle_policy_return(arm, source, binary, directory):
+    function = rle_decode.POLICY_FUNCTION
+    if arm == "coctra":
+        case = FunctionCase(f"policy::{function}", (), rle_decode.POLICY_LIMIT)
+        return build_case(arm, source, case, directory / "caller", binary, inspect_solution(binary, source))
+    policy = source.with_name(POLICY[arm][0])
+    (directory / policy.name).write_bytes(policy.read_bytes())
+    caller = directory / ARTIFACTS[arm]
+    if arm == "rust":
+        caller.write_text(f"mod policy; fn main() {{ let f: fn() -> i32 = policy::{function}; "
+                          f"std::process::exit(if f() == {rle_decode.POLICY_LIMIT} {{ {MATCH_EXIT} }} "
+                          f"else {{ {MISMATCH_EXIT} }}); }}")
+    else:
+        caller.write_text(f'#include <cstdint>\n#include "policy.hpp"\n'
+                          f"int main() {{ std::int32_t (*f)() = policy::{function}; "
+                          f"return f() == {rle_decode.POLICY_LIMIT} ? {MATCH_EXIT} : {MISMATCH_EXIT}; }}")
+    return build(arm, caller, binary, directory)
+
+
+def substitute_rle_limit(arm, source, binary, limit):
+    function = rle_decode.POLICY_FUNCTION
+    if arm != "coctra":
+        write_policy(arm, source, binary, function, limit)
+        return
+    graph, functions = inspect_solution(binary, source)
+    target, = functions.get(("policy", function), [])
+    module_id, module = next((int(k), n) for k, n in graph["nodes"].items()
+                             if n["kind"] == "module" and target in n["functions"])
+    if target not in module["exports"]:
+        raise ValueError("RLE policy is private")
+    original = graph["nodes"][str(target)]
+    if original["params"] or original["returns"] != "i32":
+        raise ValueError("unexpected RLE policy signature")
+    # Keep the original subtree in its module. The exported ID and every caller stay intact.
+    saved = graph["next_id"]
+    edits = [
+        {"op": "insert", "node": {**original, "name": f"original_policy_{saved}"}},
+        {"op": "insert", "node": {"kind": "block", "statements": []}},
+        {"op": "insert", "node": {"kind": "i32", "value": limit}},
+        {"op": "replace", "id": target, "node": {**original, "body": saved + 1, "result": saved + 2}},
+        {"op": "replace", "id": module_id, "node": {**module, "functions": [*module["functions"], saved]}},
+    ]
+    submit(binary, source, [{"op": "begin", "revision": graph["revision"]}, *edits, {"op": "commit"}])
+
+
+def rle_repair_probe(arm, source, binary, executable, directory):
+    result = {"return_exit": None, "cases": []}
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        root = Path(tmp)
+        try:
+            caller = rle_policy_return(arm, source, binary, root)
+            result["return_exit"], _, _, _ = run([caller], root, 2)
+        except (OSError, ValueError):
+            result["return_build_failed"] = True
+        for limit in (rle_decode.POLICY_LIMIT, rle_decode.PROBE_LIMIT):
+            if limit == rle_decode.PROBE_LIMIT:
+                alternate = root / "alternate"
+                alternate.mkdir()
+                copy = alternate / source.name
+                copy.write_bytes(source.read_bytes())
+                try:
+                    substitute_rle_limit(arm, copy, binary, limit)
+                    executable = build(arm, copy, binary, alternate)
+                except (OSError, ValueError):
+                    result["substitution_failed"] = True
+                    break
+            for case, expected in rle_decode.policy_cases(limit):
+                with tempfile.TemporaryDirectory(dir=root) as work:
+                    row, _ = file_cli.exercise(executable, Path(work), case, expected, rle_decode.FILENAMES)
+                result["cases"].append(row)
+    return result
+
+
 def agent_prompt(task, phase, arm):
     decoder = DECODERS.get(task)
     if decoder:
@@ -141,7 +216,7 @@ def artifact_sha256(paths):
     return digest.hexdigest()
 
 
-def trial(args, arm, directory, *, change_seed=None, capture_initial=None):
+def trial(args, arm, directory, *, change_seed=None, capture_initial=None, capture_repair=None):
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
@@ -236,6 +311,10 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None):
                     row["verification_error"] = type(error).__name__
             after_policy = policy_bytes(arm, source)
             row["kept_policy"] = same_policy(arm, accepted_policy, after_policy)
+            if decoder is rle_decode and phase == "repair":
+                row["policy_representation_preserved"] = row["kept_policy"]
+                row["policy_probe"] = rle_repair_probe(arm, source, args.binary, executable, grading)
+                row["kept_policy"] = rle_decode.policy_passed(row["policy_probe"], MATCH_EXIT)
             row["output_sha256"] = artifact_sha256(paths)
             if before is not None:
                 row["edit_size"] = edit_size(arm, before, source.read_bytes())
@@ -256,11 +335,12 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None):
                               and (arm != "coctra" or row["observed_only_coctra_tools"]))
             if not row["success"]:
                 break
-            if capture_initial is not None:
-                with tempfile.NamedTemporaryFile(dir=capture_initial.parent) as snapshot:
+            capture = {"initial": capture_initial, "repair": capture_repair}.get(phase)
+            if capture is not None:
+                with tempfile.NamedTemporaryFile(dir=capture.parent) as snapshot:
                     snapshot.write(source.read_bytes())
                     snapshot.flush()
-                    os.link(snapshot.name, capture_initial)
+                    os.link(snapshot.name, capture)
             previous_grade = row["grade"]
             accepted = {path.name: path.read_bytes() for path in paths}
     return phases
@@ -325,6 +405,8 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--task", choices=(*tsv.TASKS, *DECODERS), default=tsv.TASKS[0])
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
+    parser.add_argument("--capture-repaired-spg", type=Path,
+                        help="save the first repaired Coctra graph only if trial one succeeds")
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--token-budget", type=int, default=350_000)
@@ -336,6 +418,9 @@ def main():
     if min(args.repetitions, args.seconds, args.token_budget) < 1:
         parser.error("repetitions, seconds, and token budget must be positive")
     arms = list(dict.fromkeys(args.arm or ARTIFACTS))
+    capture = args.capture_repaired_spg
+    if capture and ("coctra" not in arms or capture.exists() or not capture.parent.is_dir()):
+        parser.error("--capture-repaired-spg needs the Coctra arm and a new path in an existing directory")
     randomizer = random.Random(args.seed)
     trials = []
     environment = provenance(args)
@@ -346,10 +431,12 @@ def main():
             order = arms[:]
             randomizer.shuffle(order)
             for arm in order:
-                phases = trial(args, arm, Path(scratch).resolve() / f"{arm}-{repeat}")
+                phases = trial(args, arm, Path(scratch).resolve() / f"{arm}-{repeat}",
+                               capture_repair=capture if arm == "coctra" and repeat == 0 else None)
                 trials.append({"arm": arm, "repetition": repeat, "phases": phases})
     summary = summarize(trials)
-    print(json.dumps({"report_format": 1, "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
+    print(json.dumps({"report_format": 2 if args.task == rle_decode.TASK else 1,
+                      "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
                       "seconds_limit_per_phase": args.seconds, "token_budget_per_phase": args.token_budget,
                       "environment": environment, "trials": trials, "summary": summary,
                       "assessment": assess(summary)}, indent=2))

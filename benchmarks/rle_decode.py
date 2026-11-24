@@ -2,12 +2,13 @@
 
 from functools import lru_cache
 
-from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, decoder_main
+from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, case_passed, decoder_main
 
 TASK = "rle-decode"
 SPEC = "RLE_BENCHMARK.md"
 INPUT, OUTPUT = FILENAMES = ("input.rle", "output.bin")
 POLICY_FUNCTION, POLICY_LIMIT = "maximum_count_byte", 255
+PROBE_LIMIT = 17
 PROBE_DATA = bytes([255, 128])
 ACTIONS = {
     "initial": "Implement the initial run-length decoder. Reject zero count bytes.",
@@ -15,6 +16,21 @@ ACTIONS = {
     "repair": "Repair a handoff regression. Input bytes [255,128] now exit with 65. Preserve zero-count expansion.",
 }
 VALIDATION = "Use policy::maximum_count_byte() as the maximum encoded count byte (255). "
+
+
+def policy_cases(limit):
+    for count in (PROBE_LIMIT, PROBE_LIMIT + 1):
+        case = Case(f"limit_{limit}_count_{count}", bytes([count, 128]), "existing")
+        yield case, case.outcome(bytes([128]) * count if count <= limit else None)
+
+
+def policy_passed(probe, match_exit):
+    outcomes = [item for limit in (POLICY_LIMIT, PROBE_LIMIT) for item in policy_cases(limit)]
+    rows = probe["cases"]
+    return (probe["return_exit"] == match_exit and not probe.get("return_build_failed")
+            and not probe.get("substitution_failed") and len(rows) == len(outcomes)
+            and all(row["name"] == case.name and row["passed"] and row.get("expected_exit") == expected[0]
+                    and case_passed(row) for row, (case, expected) in zip(rows, outcomes)))
 
 
 def required_checks(stage):
