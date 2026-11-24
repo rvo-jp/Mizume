@@ -102,3 +102,7 @@ class PublicContractTests(unittest.TestCase):
             with self.assertRaises(InjectionUnavailable):
                 inject_in_copy("rust", root, self.binary)
             self.assertEqual(legacy.read_bytes(), original)
+            original = b"/// The fee is 3.\r\n/// Keep this 3.\r\npub fn fee(n:i32)->i32 { fee_with_delta(n,3) }\r\n"
+            legacy.write_bytes(original)
+            inject_in_copy("rust", root, self.binary)
+            self.assertEqual(legacy.read_bytes(), original.replace(b"(n,3)", b"(n,-3)"))
