@@ -1,0 +1,1111 @@
+{
+  "publication_format": 1,
+  "task": "rle-decode",
+  "agent": "codex",
+  "model": "gpt-6.2-sol",
+  "seed": 0,
+  "seconds_limit_per_phase": 180,
+  "token_budget_per_phase": 350000,
+  "environment": {
+    "commit": "a0d8998ffd755e15191b7416b152e1ccc3b67db8",
+    "coctra_sha256": "3761289aa08ba5e983fda8d11cecdfaea42dd72a44122a6c2f4b925e314133e0",
+    "system": "Darwin",
+    "release": "25.6.0",
+    "architecture": "arm64",
+    "codex": "codex-cli 0.171.0-alpha.13",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "clangxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+  },
+  "summary": {
+    "coctra": {
+      "attempted": 3,
+      "completed": 3,
+      "passed_by_stage": {
+        "initial": 3,
+        "change": 3,
+        "repair": 3
+      },
+      "regressions": 0,
+      "median_total_input_tokens": 453533,
+      "median_total_output_tokens": 3649,
+      "median_total_seconds": 111.61148208298255,
+      "median_total_tool_calls": 13,
+      "median_native_seconds": {
+        "initial": 0.022557333984877914,
+        "change": 0.023789707978721708,
+        "repair": 0.021859333966858685
+      }
+    },
+    "cpp": {
+      "attempted": 3,
+      "completed": 3,
+      "passed_by_stage": {
+        "initial": 3,
+        "change": 3,
+        "repair": 3
+      },
+      "regressions": 0,
+      "median_total_input_tokens": 425954,
+      "median_total_output_tokens": 6563,
+      "median_total_seconds": 190.22252483398188,
+      "median_total_tool_calls": 17,
+      "median_native_seconds": {
+        "initial": 0.018646957993041724,
+        "change": 0.01865737501066178,
+        "repair": 0.017104499973356724
+      }
+    },
+    "rust": {
+      "attempted": 3,
+      "completed": 2,
+      "passed_by_stage": {
+        "initial": 3,
+        "change": 3,
+        "repair": 2
+      },
+      "regressions": 0,
+      "median_total_input_tokens": 357598.5,
+      "median_total_output_tokens": 4970.5,
+      "median_total_seconds": 152.58303868753137,
+      "median_total_tool_calls": 16.0,
+      "median_native_seconds": {
+        "initial": 0.008433041512034833,
+        "change": 0.009613291505957022,
+        "repair": 0.008473083493299782
+      }
+    }
+  },
+  "assessment": {
+    "status": "insufficient_completed_trials",
+    "minimum_completed_per_arm": 3
+  },
+  "stages": [
+    {
+      "arm": "coctra",
+      "trial": 1,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "6cc1d490f3a15996ae2502b1ebe920750a6cad0921e3533871819c6be891679c",
+      "input_sha256": "138757fa2eb040e6681e0da4f43bfe250e27714ed7478722ff117f84b2e7071f",
+      "output_sha256": "f696203da07a5d882c33a49754ec7256366b6fe39dd67948a21d3ef3498181c3",
+      "within_token_budget": true,
+      "seconds": 77.47871462500188,
+      "input_tokens": 188132,
+      "cached_input_tokens": 175872,
+      "output_tokens": 1969,
+      "tool_calls": 6,
+      "edit_size": {
+        "nodes_added": 103,
+        "nodes_removed": 0,
+        "nodes_updated": 0
+      },
+      "kept_policy": true,
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 6,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.02314399997703731,
+      "mcp_tools": {
+        "overview": 2,
+        "apply": 3,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 13136,
+        "apply": 3000,
+        "build": 230
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        7,
+        7
+      ],
+      "overview_node_counts": [
+        4,
+        106
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {
+        "invalid_fixture_name": 1
+      }
+    },
+    {
+      "arm": "coctra",
+      "trial": 1,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "f100d766a5527c4a9f4b4f520b9d85dd054009a9031b9df82d8c51db48b911e2",
+      "parent_sha256": "f696203da07a5d882c33a49754ec7256366b6fe39dd67948a21d3ef3498181c3",
+      "input_sha256": "f696203da07a5d882c33a49754ec7256366b6fe39dd67948a21d3ef3498181c3",
+      "output_sha256": "a557602f920c117f708085bdca2a7dee39febaa4881e6327d1982361cb6b4bdf",
+      "within_token_budget": true,
+      "seconds": 44.09030983300181,
+      "input_tokens": 173964,
+      "cached_input_tokens": 159616,
+      "output_tokens": 1434,
+      "tool_calls": 6,
+      "edit_size": {
+        "nodes_added": 10,
+        "nodes_removed": 1,
+        "nodes_updated": 8
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 6,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.025055082980543375,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 3,
+        "nodes": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 13239,
+        "apply": 790,
+        "nodes": 2449,
+        "build": 229
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        8
+      ],
+      "overview_node_counts": [
+        107
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {
+        "wrong_replacement_kind": 1,
+        "wrong_child_kind": 1
+      }
+    },
+    {
+      "arm": "coctra",
+      "trial": 1,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "65ae399c69695a32c126f6b09790a24bacb4da86e7a6e520c4674e5d55cd6613",
+      "parent_sha256": "a557602f920c117f708085bdca2a7dee39febaa4881e6327d1982361cb6b4bdf",
+      "input_sha256": "49ace241aa2c510c1a724e693f5e68e34c569395522bc908587217cca9e33554",
+      "output_sha256": "28bb0b09f2a5169c468213854f387a952c52d7e5b755cf3eba4b3a3c76fa2992",
+      "within_token_budget": true,
+      "seconds": 35.32009587500943,
+      "input_tokens": 172944,
+      "cached_input_tokens": 139648,
+      "output_tokens": 965,
+      "tool_calls": 5,
+      "edit_size": {
+        "nodes_added": 1,
+        "nodes_removed": 0,
+        "nodes_updated": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 5,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.021374416013713926,
+      "fault_reproduced": true,
+      "mcp_tools": {
+        "overview": 3,
+        "apply": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 38787,
+        "apply": 190,
+        "build": 229
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        9
+      ],
+      "overview_node_counts": [
+        116,
+        116,
+        117
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "cpp",
+      "trial": 1,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "f988108af874fac8932e03f7d34a7c31c525dd839b768abbf94ec5d12e4a013c",
+      "output_sha256": "0252b9270124a873a286cce9029631c912e7b67b1d61863f409ef570f3e6b81b",
+      "within_token_budget": true,
+      "seconds": 93.07445137499599,
+      "input_tokens": 174614,
+      "cached_input_tokens": 154368,
+      "output_tokens": 3577,
+      "tool_calls": 7,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.024428334028925747
+    },
+    {
+      "arm": "cpp",
+      "trial": 1,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "a8e9237a81b3c3b336bcb0072f20d61b21d6f2fe094809af2ca6cb3008eda20e",
+      "parent_sha256": "0252b9270124a873a286cce9029631c912e7b67b1d61863f409ef570f3e6b81b",
+      "input_sha256": "0252b9270124a873a286cce9029631c912e7b67b1d61863f409ef570f3e6b81b",
+      "output_sha256": "0978989fe00a9b07c3a7b45669aa9695615d65f183a617ab80f3a594c781df30",
+      "within_token_budget": true,
+      "seconds": 55.0595333329984,
+      "input_tokens": 147352,
+      "cached_input_tokens": 128640,
+      "output_tokens": 1820,
+      "tool_calls": 6,
+      "edit_size": {
+        "lines_added": 13,
+        "lines_removed": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.024160625005606562
+    },
+    {
+      "arm": "cpp",
+      "trial": 1,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "0d4ee95df7629917f029ca65b9a3774f4d934ecc8624744ceff823f6ca762603",
+      "parent_sha256": "0978989fe00a9b07c3a7b45669aa9695615d65f183a617ab80f3a594c781df30",
+      "input_sha256": "83460653dd68fea34debfaccf787e9946d354e9da7c62092ef97302a07d6a5b4",
+      "output_sha256": "0978989fe00a9b07c3a7b45669aa9695615d65f183a617ab80f3a594c781df30",
+      "within_token_budget": true,
+      "seconds": 38.40840787498746,
+      "input_tokens": 103988,
+      "cached_input_tokens": 88192,
+      "output_tokens": 1166,
+      "tool_calls": 4,
+      "edit_size": {
+        "lines_added": 1,
+        "lines_removed": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.025894374994095415,
+      "fault_reproduced": true
+    },
+    {
+      "arm": "rust",
+      "trial": 1,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "a94fc731787843e8366e3407e9da13294c73a402e9223c5b2fc132da3f3aa012",
+      "output_sha256": "5229eedae9f1c1519dd4755d148a0ca59eba5f678faaffe5fcade21f8f13a9c1",
+      "within_token_budget": true,
+      "seconds": 60.2888232920086,
+      "input_tokens": 125575,
+      "cached_input_tokens": 116224,
+      "output_tokens": 2346,
+      "tool_calls": 5,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.008833250030875206
+    },
+    {
+      "arm": "rust",
+      "trial": 1,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "f6718cfd60ade00b9f6f4256774fbe65a7905f60e627baec64f27fcce3ee6eb3",
+      "parent_sha256": "5229eedae9f1c1519dd4755d148a0ca59eba5f678faaffe5fcade21f8f13a9c1",
+      "input_sha256": "5229eedae9f1c1519dd4755d148a0ca59eba5f678faaffe5fcade21f8f13a9c1",
+      "output_sha256": "604e79d04698b95440b18d8fcd20f01a804e0a3d7dead64f3c899f9f2247d483",
+      "within_token_budget": true,
+      "seconds": 37.62013654195471,
+      "input_tokens": 104522,
+      "cached_input_tokens": 95360,
+      "output_tokens": 1229,
+      "tool_calls": 4,
+      "edit_size": {
+        "lines_added": 19,
+        "lines_removed": 3
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.009170958015602082
+    },
+    {
+      "arm": "rust",
+      "trial": 1,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "1eedc04d48dd6c795486d3bb0940d26410e052b2f79663e12be25d41bc13b798",
+      "parent_sha256": "604e79d04698b95440b18d8fcd20f01a804e0a3d7dead64f3c899f9f2247d483",
+      "input_sha256": "090f0b44e894e044eaaff673a7a86ace3919050443c1188df8d315bb67e2dff9",
+      "output_sha256": "37a91f81422b9531b37ddff7856e9bd78c60906019f46f776b8b5c48554b09ad",
+      "within_token_budget": true,
+      "seconds": 34.89176608301932,
+      "input_tokens": 105491,
+      "cached_input_tokens": 89216,
+      "output_tokens": 1090,
+      "tool_calls": 4,
+      "edit_size": {
+        "lines_added": 3,
+        "lines_removed": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.008064874971751124,
+      "fault_reproduced": true
+    },
+    {
+      "arm": "cpp",
+      "trial": 2,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "75410f82cbb42cbe2d48e6d9a01df5b6d8ff21d64b5ddcf539881d736a211e2b",
+      "output_sha256": "aba1343d966a4049e49208b6b8a580944b11cfc62c27ad63ed21d1de230c3d85",
+      "within_token_budget": true,
+      "seconds": 90.66981329198461,
+      "input_tokens": 153387,
+      "cached_input_tokens": 121472,
+      "output_tokens": 3353,
+      "tool_calls": 6,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.015432791027706116
+    },
+    {
+      "arm": "cpp",
+      "trial": 2,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "4d5fcc613f2dc28ee5a0df2654653f215cf0c0227e411feb27f0af68f031f0ce",
+      "parent_sha256": "aba1343d966a4049e49208b6b8a580944b11cfc62c27ad63ed21d1de230c3d85",
+      "input_sha256": "aba1343d966a4049e49208b6b8a580944b11cfc62c27ad63ed21d1de230c3d85",
+      "output_sha256": "3af87d840064e7abec1570c8616dcef47cd3a6ec051e14a7854d5b6e1da5f33f",
+      "within_token_budget": true,
+      "seconds": 50.175006542005576,
+      "input_tokens": 127983,
+      "cached_input_tokens": 111104,
+      "output_tokens": 1665,
+      "tool_calls": 5,
+      "edit_size": {
+        "lines_added": 14,
+        "lines_removed": 3
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.014229917025659233
+    },
+    {
+      "arm": "cpp",
+      "trial": 2,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "5a692fc751944697a1a398dacdaa0b90418abc7a22e6c3867a0f9cbffd2a62ff",
+      "parent_sha256": "3af87d840064e7abec1570c8616dcef47cd3a6ec051e14a7854d5b6e1da5f33f",
+      "input_sha256": "61232aeaa6af01a27b2aef3da077f843f2907dac2800c5fb7850961d65382993",
+      "output_sha256": "3af87d840064e7abec1570c8616dcef47cd3a6ec051e14a7854d5b6e1da5f33f",
+      "within_token_budget": true,
+      "seconds": 49.37770499999169,
+      "input_tokens": 124789,
+      "cached_input_tokens": 101760,
+      "output_tokens": 1068,
+      "tool_calls": 5,
+      "edit_size": {
+        "lines_added": 1,
+        "lines_removed": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.016818083997350186,
+      "fault_reproduced": true
+    },
+    {
+      "arm": "rust",
+      "trial": 2,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "f125aa6dbb306f13e64770d0813e8f490955c008d7865da08d5e61abe44d2561",
+      "output_sha256": "f3121fb8e57aa107c49afd8cee286dd98fbc6d533181f9cb7db2b46b828ee45b",
+      "within_token_budget": true,
+      "seconds": 58.327873458038084,
+      "input_tokens": 124762,
+      "cached_input_tokens": 108544,
+      "output_tokens": 2135,
+      "tool_calls": 5,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.011185500014107674
+    },
+    {
+      "arm": "rust",
+      "trial": 2,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "7d008a60a0f4a1e7e16f69c7aa6a6c77e858dae0bc801fe45ed82373558e25f3",
+      "parent_sha256": "f3121fb8e57aa107c49afd8cee286dd98fbc6d533181f9cb7db2b46b828ee45b",
+      "input_sha256": "f3121fb8e57aa107c49afd8cee286dd98fbc6d533181f9cb7db2b46b828ee45b",
+      "output_sha256": "d87ca36280838965a9551768a2c965aa4e2e44ec5e67728d61532e5403ba58ec",
+      "within_token_budget": true,
+      "seconds": 41.830428207991645,
+      "input_tokens": 105659,
+      "cached_input_tokens": 95616,
+      "output_tokens": 1390,
+      "tool_calls": 7,
+      "edit_size": {
+        "lines_added": 19,
+        "lines_removed": 3
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.009879374993033707
+    },
+    {
+      "arm": "rust",
+      "trial": 2,
+      "phase": "repair",
+      "success": false,
+      "failure": null,
+      "session_sha256": "7ac90ff84642f53d3650405080ddb95531099625900583512f7b9e6a15662ccb",
+      "parent_sha256": "d87ca36280838965a9551768a2c965aa4e2e44ec5e67728d61532e5403ba58ec",
+      "input_sha256": "3116c077f41ed600a11e02f762f88555fb7df3e343ebd0fe17c9840113cf7834",
+      "output_sha256": "51a1d9c850764ce0ac937e3cdd69e0e65ebef554b46ca4075f92ba5158a39bf0",
+      "within_token_budget": true,
+      "seconds": 56.58552887500264,
+      "input_tokens": 171970,
+      "cached_input_tokens": 152576,
+      "output_tokens": 1861,
+      "tool_calls": 6,
+      "edit_size": {
+        "lines_added": 3,
+        "lines_removed": 1
+      },
+      "kept_policy": false,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.008769749954808503,
+      "fault_reproduced": true
+    },
+    {
+      "arm": "coctra",
+      "trial": 2,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "dd544142c96b65f7989b8f2866964beff2601d4a3258724a7827d7314090af20",
+      "input_sha256": "138757fa2eb040e6681e0da4f43bfe250e27714ed7478722ff117f84b2e7071f",
+      "output_sha256": "6b25e3b3e6a0e6f128479e6270c662b85a2cd5530af5bd71cc89b871586ea318",
+      "within_token_budget": true,
+      "seconds": 57.100967499951366,
+      "input_tokens": 188098,
+      "cached_input_tokens": 150656,
+      "output_tokens": 2045,
+      "tool_calls": 6,
+      "edit_size": {
+        "nodes_added": 100,
+        "nodes_removed": 0,
+        "nodes_updated": 0
+      },
+      "kept_policy": true,
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 6,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.022557333984877914,
+      "mcp_tools": {
+        "overview": 2,
+        "apply": 2,
+        "nodes": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 12495,
+        "apply": 2764,
+        "nodes": 1078,
+        "build": 230
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        7
+      ],
+      "overview_node_counts": [
+        4,
+        104
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {
+        "invalid_fixture_name": 1
+      }
+    },
+    {
+      "arm": "coctra",
+      "trial": 2,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "5939f5cfcf64525378a793162ccee10be20dad46f68502ef2add73ab28ab618a",
+      "parent_sha256": "6b25e3b3e6a0e6f128479e6270c662b85a2cd5530af5bd71cc89b871586ea318",
+      "input_sha256": "6b25e3b3e6a0e6f128479e6270c662b85a2cd5530af5bd71cc89b871586ea318",
+      "output_sha256": "3defa3a0c69bc8c55be451f733d347b00151bdad3d523f85b6521d6d892d107b",
+      "within_token_budget": true,
+      "seconds": 32.89003208302893,
+      "input_tokens": 146547,
+      "cached_input_tokens": 126976,
+      "output_tokens": 1051,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 10,
+        "nodes_removed": 1,
+        "nodes_updated": 4
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.023789707978721708,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1,
+        "nodes": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 11941,
+        "apply": 401,
+        "build": 229,
+        "nodes": 2205
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        8
+      ],
+      "overview_node_counts": [
+        104
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "coctra",
+      "trial": 2,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "e6683ddcb52d0cc851c16465c38ed9ae7bbca2a5f7cf607dd57c63f11bbc47d1",
+      "parent_sha256": "3defa3a0c69bc8c55be451f733d347b00151bdad3d523f85b6521d6d892d107b",
+      "input_sha256": "0af9bd40c9f716b43718661b13d42ac45f308d9c4af44285523aeac2841b3438",
+      "output_sha256": "dab1bae336d14f609a9b8e2a26c3d7c9983effc9f4b0bbcf3e91f86e21748d4a",
+      "within_token_budget": true,
+      "seconds": 21.620482500002254,
+      "input_tokens": 118888,
+      "cached_input_tokens": 106368,
+      "output_tokens": 553,
+      "tool_calls": 3,
+      "edit_size": {
+        "nodes_added": 1,
+        "nodes_removed": 0,
+        "nodes_updated": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 3,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.021859333966858685,
+      "fault_reproduced": true,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 13243,
+        "apply": 188,
+        "build": 229
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        9
+      ],
+      "overview_node_counts": [
+        113
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "coctra",
+      "trial": 3,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "b6fb035d9d828d99ffc053ca27bc9709dce3966b5e862b1e4c32f69ef0ff8636",
+      "input_sha256": "138757fa2eb040e6681e0da4f43bfe250e27714ed7478722ff117f84b2e7071f",
+      "output_sha256": "de715e8d828aff0d2491efc7051cec193a09ba933120188ec78f3e408e75dddd",
+      "within_token_budget": true,
+      "seconds": 44.80598079203628,
+      "input_tokens": 112840,
+      "cached_input_tokens": 82304,
+      "output_tokens": 1663,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 102,
+        "nodes_removed": 0,
+        "nodes_updated": 0
+      },
+      "kept_policy": true,
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.02174416702473536,
+      "mcp_tools": {
+        "overview": 2,
+        "apply": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 12993,
+        "apply": 2600,
+        "build": 230
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        7
+      ],
+      "overview_node_counts": [
+        4,
+        106
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "coctra",
+      "trial": 3,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "6f2c2019d7db2c5286386ea7f0a10d81bcf08cb61927a6a27cff6b9f9ad2cbd7",
+      "parent_sha256": "de715e8d828aff0d2491efc7051cec193a09ba933120188ec78f3e408e75dddd",
+      "input_sha256": "de715e8d828aff0d2491efc7051cec193a09ba933120188ec78f3e408e75dddd",
+      "output_sha256": "1143ef02b044ff447bf6147c074653135fb738a9bad617e2fd434671272c5755",
+      "within_token_budget": true,
+      "seconds": 31.985903166991193,
+      "input_tokens": 119638,
+      "cached_input_tokens": 105856,
+      "output_tokens": 1086,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 10,
+        "nodes_removed": 1,
+        "nodes_updated": 9
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.020274957991205156,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1,
+        "nodes": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 12439,
+        "apply": 403,
+        "build": 229,
+        "nodes": 2966
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        8
+      ],
+      "overview_node_counts": [
+        106
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "coctra",
+      "trial": 3,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "b5365b22d25d1164b8438c0add4c1acc457dffe1ba93214d182bf2d3508f48f9",
+      "parent_sha256": "1143ef02b044ff447bf6147c074653135fb738a9bad617e2fd434671272c5755",
+      "input_sha256": "bd755044f17495f8852b12ae089ab7afa05b35d7f502ac07cf933a6213906b43",
+      "output_sha256": "6203e9ff40ac1a98ce20672ea3c1c7788245d554fa721e5d02ba4a2d6dd5c025",
+      "within_token_budget": true,
+      "seconds": 20.70523083297303,
+      "input_tokens": 118518,
+      "cached_input_tokens": 105856,
+      "output_tokens": 468,
+      "tool_calls": 3,
+      "edit_size": {
+        "nodes_added": 0,
+        "nodes_removed": 0,
+        "nodes_updated": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 3,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.022732542012818158,
+      "fault_reproduced": true,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 13745,
+        "apply": 163,
+        "build": 229
+      },
+      "repeated_reads": 0,
+      "verified_commits": [
+        8
+      ],
+      "overview_node_counts": [
+        115
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3207,
+      "diagnostics": {}
+    },
+    {
+      "arm": "rust",
+      "trial": 3,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "483285fef6e7141940cb17377df4be45088f47f7659fb79abdb4ca705f409f8b",
+      "output_sha256": "85ca5522cc7e52c69b49f054d65eba1c77fb70f7de504dcd4908fb8ba68a22bf",
+      "within_token_budget": true,
+      "seconds": 63.45612416701624,
+      "input_tokens": 125482,
+      "cached_input_tokens": 107264,
+      "output_tokens": 2356,
+      "tool_calls": 6,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.008032832993194461
+    },
+    {
+      "arm": "rust",
+      "trial": 3,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "3d7fda9879a26a87f7d869f624b64e686236f88015f4b0ed9c6765f1a7de6cdb",
+      "parent_sha256": "85ca5522cc7e52c69b49f054d65eba1c77fb70f7de504dcd4908fb8ba68a22bf",
+      "input_sha256": "85ca5522cc7e52c69b49f054d65eba1c77fb70f7de504dcd4908fb8ba68a22bf",
+      "output_sha256": "dccd9133cda0a397c837397a61b9a0e7d105c29ee53ce3c8ae8814a0e249e6e9",
+      "within_token_budget": true,
+      "seconds": 49.86953933304176,
+      "input_tokens": 127207,
+      "cached_input_tokens": 110592,
+      "output_tokens": 1671,
+      "tool_calls": 8,
+      "edit_size": {
+        "lines_added": 11,
+        "lines_removed": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.010055624996311963
+    },
+    {
+      "arm": "rust",
+      "trial": 3,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "26ab58c33e978ed0d46636aa8cb2446f17fb569bde12b4c7ae49a865bb823185",
+      "parent_sha256": "dccd9133cda0a397c837397a61b9a0e7d105c29ee53ce3c8ae8814a0e249e6e9",
+      "input_sha256": "b81b5621cc0db2b715a39193492f76fa1829ae559748d4fa727dc5268f19e222",
+      "output_sha256": "0925d08d0fbf1a0cb4d9645e5f48584ab1183c9a7b8aad34ea43f4d20fc6786d",
+      "within_token_budget": true,
+      "seconds": 59.039687958022114,
+      "input_tokens": 126920,
+      "cached_input_tokens": 116992,
+      "output_tokens": 1249,
+      "tool_calls": 5,
+      "edit_size": {
+        "lines_added": 3,
+        "lines_removed": 1
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.008881292014848441,
+      "fault_reproduced": true
+    },
+    {
+      "arm": "cpp",
+      "trial": 3,
+      "phase": "initial",
+      "success": true,
+      "failure": null,
+      "session_sha256": "d3c6e9c5f8ba4b3695edeff30961ff0e067cebcaec9db2183999f532a8e0ee06",
+      "output_sha256": "3982beb549ea435666bbca95aac903c2234e4c0bc925a3d6beed02058aae305c",
+      "within_token_budget": true,
+      "seconds": 113.73091874999227,
+      "input_tokens": 200205,
+      "cached_input_tokens": 187776,
+      "output_tokens": 4501,
+      "tool_calls": 9,
+      "kept_policy": true,
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.018646957993041724
+    },
+    {
+      "arm": "cpp",
+      "trial": 3,
+      "phase": "change",
+      "success": true,
+      "failure": null,
+      "session_sha256": "60ea2484aa49e82f20d9ada7587b35da9eb0d8e9d5e574ee0e7656da5a723728",
+      "parent_sha256": "3982beb549ea435666bbca95aac903c2234e4c0bc925a3d6beed02058aae305c",
+      "input_sha256": "3982beb549ea435666bbca95aac903c2234e4c0bc925a3d6beed02058aae305c",
+      "output_sha256": "8d1dd1aab1b4dcf15400ab873c561bb36565c479cf63f65c693fb30d55a29149",
+      "within_token_budget": true,
+      "seconds": 51.07583337504184,
+      "input_tokens": 127833,
+      "cached_input_tokens": 117248,
+      "output_tokens": 1817,
+      "tool_calls": 5,
+      "edit_size": {
+        "lines_added": 21,
+        "lines_removed": 3
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.01865737501066178
+    },
+    {
+      "arm": "cpp",
+      "trial": 3,
+      "phase": "repair",
+      "success": true,
+      "failure": null,
+      "session_sha256": "93a887563bb396e5ff103f9cf82bc5dd2a192f11c4d00e09ce0b12572d6fd5d7",
+      "parent_sha256": "8d1dd1aab1b4dcf15400ab873c561bb36565c479cf63f65c693fb30d55a29149",
+      "input_sha256": "ae6d217522b4757ff09a6e44e041c078841d6054fe6e7cd57655047b9477b69a",
+      "output_sha256": "f669c2100debf5e361ae0edeb43cf4a9ae283fb8b9ea1e4efdfc570869279131",
+      "within_token_budget": true,
+      "seconds": 55.56411758298054,
+      "input_tokens": 128718,
+      "cached_input_tokens": 111104,
+      "output_tokens": 1901,
+      "tool_calls": 4,
+      "edit_size": {
+        "lines_added": 4,
+        "lines_removed": 11
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "stored_checks": true,
+      "coctra_calls": 0,
+      "observed_only_coctra_tools": false,
+      "graded_cases": 22,
+      "passed_cases": 22,
+      "failed_cases": [],
+      "native_median_seconds": 0.017104499973356724,
+      "fault_reproduced": true
+    }
+  ]
+}
