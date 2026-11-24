@@ -34,6 +34,23 @@ fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool 
         && graph.nodes.get(last).and_then(|node| expected.default.matches(node)) == Some(true)
 }
 
+fn signature_matches(
+    graph: &Graph,
+    function: Id,
+    result: Type,
+    inputs: impl ExactSizeIterator<Item = Type>,
+) -> bool {
+    let Some(Node::Function {
+        params, returns, ..
+    }) = graph.nodes.get(&function)
+    else {
+        return false;
+    };
+    *returns == result && params.len() == inputs.len() && params.iter().zip(inputs).all(|(id, expected)| {
+        matches!(graph.nodes.get(id), Some(Node::Parameter { ty, .. }) if *ty == expected)
+    })
+}
+
 fn fixture_name(name: &str) -> bool {
     let mut bytes = name.bytes();
     name.len() <= 128
@@ -227,23 +244,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
-                let compatible = graph.nodes.get(function).is_some_and(|node| {
-                    let Node::Function {
-                        params,
-                        returns: Type::I32,
-                        ..
-                    } = node
-                    else {
-                        return false;
-                    };
-                    params.len() == *arity as usize
-                        && params.iter().all(|id| {
-                            matches!(
-                                graph.nodes.get(id),
-                                Some(Node::Parameter { ty: Type::I32, .. })
-                            )
-                        })
-                });
+                let compatible = signature_matches(
+                    graph,
+                    *function,
+                    Type::I32,
+                    std::iter::repeat_n(Type::I32, *arity as usize),
+                );
                 if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",
@@ -266,6 +272,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 statement,
                 targets,
                 delegation,
+                expected_result,
                 exit_code,
                 inputs,
                 files,
@@ -292,6 +299,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             expected: spec.clone(),
                         });
                         analysis.diagnostics.push(diagnostic);
+                    }
+                }
+                if let Some(expected) = expected_result {
+                    let compatible = matches!(targets.as_slice(), [function]
+                        if memberships.get(function).is_some_and(|m| m.exported)
+                            && inputs.iter().all(|input| input.ty() != Type::Path)
+                            && signature_matches(graph, *function, expected.ty(), inputs.iter().map(Input::ty)));
+                    if !compatible || exit_code.is_some() || files.is_some() {
+                        analysis.error("invalid_function_example", id,
+                            "expected_result needs one module export, matching scalar inputs and result, and no exit_code or files");
                     }
                 }
                 if *retained
@@ -354,11 +371,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "requirement needs text and targets",
                     );
                 }
-                if exit_code.is_none() && !inputs.is_empty() {
+                if exit_code.is_none() && expected_result.is_none() && !inputs.is_empty() {
                     analysis.error(
                         "unused_requirement_inputs",
                         id,
-                        "inputs require an exit-code expectation",
+                        "inputs require an expected exit code or function result",
                     );
                 } else if exit_code.is_some()
                     && let Some(types) = &entry_types

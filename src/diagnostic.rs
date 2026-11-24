@@ -1,4 +1,4 @@
-use crate::model::{Delegation, Id, Type};
+use crate::model::{Delegation, Id, Literal, Type};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -19,6 +19,8 @@ pub struct Diagnostic {
     pub call_policy: Option<PolicyEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<DelegationEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub function_result: Option<FunctionResult>,
 }
 
 impl Diagnostic {
@@ -37,6 +39,7 @@ impl Diagnostic {
             fixture: None,
             call_policy: None,
             delegation: None,
+            function_result: None,
         }
     }
 }
@@ -74,6 +77,14 @@ pub struct FixtureName {
 pub struct TypeMismatch {
     pub expected: Type,
     pub actual: Type,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct FunctionResult {
+    pub function: Id,
+    pub expected: Literal,
+    pub actual: Option<Literal>,
+    pub execution: Execution,
 }
 
 #[derive(Debug, Serialize)]

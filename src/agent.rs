@@ -81,7 +81,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true only when executable requirements exist. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. Set verify:true to run saved exit-code or function-result examples. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
@@ -95,14 +95,14 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run the persisted exit-code and file expectations against the committed revision. Read checks[].passed for outcomes. An empty checks array means no automated checks were run.",
+            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts.",
             json!({}),
             &[],
             true
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify executable requirements, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
+            "Apply ordered edits, verify all native conditions including at least one executable exit-code requirement, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits", "output"],
             false
@@ -128,6 +128,7 @@ fn node_schema(id: &Value) -> Value {
             "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
+            "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},
             "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
             "files":files,
@@ -455,6 +456,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             exit_code,
             files: Some(files),
             delegation,
+            ..
         } = node
     {
         let setup: BTreeMap<_, _> = files

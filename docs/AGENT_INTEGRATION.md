@@ -33,7 +33,7 @@ coctra call demo.spg.json apply - < edits.json
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。 |
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `{"artifact":"dylib","output":"libbilling.dylib"}` で動的ライブラリを生成できる。 |
-| `verify` | 保存済みの自動受け入れ条件を確定版で実行し、`checks[].passed` を返す。`checks` が空ならネイティブ試験は 0 件。保存した委譲条件の成立は `structural` の要求 ID に示す。 |
+| `verify` | 保存済みの自動受け入れ条件を確定版で実行し、`checks[].passed` を返す。`function_checks` は公開関数の戻り値を検査した結果。ネイティブ試験の件数は両配列の合計（省略時は 0）。保存した委譲条件の成立は `structural` の要求 ID に示す。 |
 | `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルを指定名で発行する。 |
 
 一覧は ID 昇順で、包含部分木は既定で最大 64 件、ルートや参照元は最大 20 件ずつ返す。応答の `next_after` を次の問い合わせの `after` に送る。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
@@ -64,9 +64,9 @@ coctra call demo.spg.json apply - < edits.json
 
 保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)
 
-`apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` を返し、作業版をロールバックする。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
+`apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返し、作業版をロールバックする。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 
-`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。実行可能な保存条件が少なくとも 1 件あり、すべて合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した実行ファイルがある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
+`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。発行する実行ファイルに対する終了コード条件が少なくとも 1 件あり、関数の戻り値を含む全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した実行ファイルがある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
 
 SPG の保存と実行ファイルの発行はこの順で行う。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。この場合は同じリビジョンを `build` で新しい名前に発行できる。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 

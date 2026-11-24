@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure},
     lower,
-    model::{Graph, Node},
+    model::{Graph, Id, Node},
 };
 use std::{collections::BTreeSet, fmt::Write};
 
@@ -44,6 +44,16 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
+    emit_scalar_functions(graph, pending, &mut module)?;
+    Ok(module)
+}
+
+/// The graph has passed type and structure checks; only reachable scalar code is emitted.
+pub(crate) fn emit_scalar_functions(
+    graph: &Graph,
+    mut pending: Vec<Id>,
+    module: &mut String,
+) -> Outcome<()> {
     let mut seen = BTreeSet::new();
     let mut functions = BTreeSet::new();
     while let Some(id) = pending.pop() {
@@ -60,7 +70,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
                 return Err(failure(
                     "unfilled_hole",
                     id,
-                    "fill the reachable hole before building the library",
+                    "fill the reachable hole before native generation",
                 ));
             }
             Node::Parameter { .. }
@@ -77,7 +87,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
                 return Err(failure(
                     "unsupported_library_effect",
                     id,
-                    "the C library boundary supports scalar computation; allocation and file effects require a host failure contract",
+                    "scalar computation is required here; allocation and file effects require a host failure contract",
                 ));
             }
         }
@@ -86,7 +96,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
     lower::functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),
-        &mut module,
+        module,
     );
-    Ok(module)
+    Ok(())
 }

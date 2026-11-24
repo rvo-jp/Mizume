@@ -1,0 +1,129 @@
+//! Native examples for public scalar functions, independent of the executable entry.
+use super::{execute, link, output_failure};
+use crate::{
+    check::{CheckMode, analyze},
+    diagnostic::{Execution, FunctionResult},
+    kernel::{Outcome, failure},
+    library::emit_scalar_functions,
+    lower::llvm_type,
+    model::{Graph, Id, Input, Literal, Type},
+};
+use serde::Serialize;
+use std::{collections::BTreeMap, fmt::Write, fs};
+
+pub(super) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
+
+#[derive(Serialize)]
+pub(super) struct Check {
+    pub requirement: Id,
+    pub passed: bool,
+    #[serde(flatten)]
+    pub result: FunctionResult,
+}
+
+pub(super) fn verify(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Vec<Check>> {
+    if examples.is_empty() {
+        return Ok(Vec::new());
+    }
+    // apply(verify=true) may hand us an unvalidated draft with missing targets or a broken body.
+    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
+    }
+    let cases: BTreeMap<_, _> = examples
+        .iter()
+        .map(|(_, targets, inputs, expected)| ((targets[0], *inputs), expected.ty()))
+        .collect();
+
+    let mut ir = String::new();
+    emit_scalar_functions(graph, cases.keys().map(|(id, _)| *id).collect(), &mut ir)?;
+    ir.push_str(
+        r#"
+@fmt = private constant [4 x i8] c"%d\0A\00"
+declare i32 @printf(ptr, ...)
+declare i64 @strtol(ptr, ptr, i32)
+define i32 @main(i32 %argc, ptr %argv) {
+entry:
+  %valid = icmp eq i32 %argc, 2
+  br i1 %valid, label %dispatch, label %invalid
+dispatch:
+  %slot = getelementptr ptr, ptr %argv, i64 1
+  %arg = load ptr, ptr %slot
+  %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
+  switch i64 %case, label %invalid [
+"#,
+    );
+    for index in 0..cases.len() {
+        writeln!(ir, "    i64 {index}, label %case{index}").unwrap();
+    }
+    ir.push_str("  ]\ninvalid:\n  ret i32 1\n");
+    for (index, ((function, inputs), ty)) in cases.iter().enumerate() {
+        let args = inputs
+            .iter()
+            .map(|input| format!("{} {input}", llvm_type(input.ty())))
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(
+            ir,
+            "case{index}:\n  %r{index} = call {} @coctra.fn.{function}({args})",
+            llvm_type(*ty)
+        )
+        .unwrap();
+        let value = if *ty == Type::Bool {
+            writeln!(ir, "  %b{index} = zext i1 %r{index} to i32").unwrap();
+            format!("%b{index}")
+        } else {
+            format!("%r{index}")
+        };
+        writeln!(
+            ir,
+            "  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value})\n  ret i32 0"
+        )
+        .unwrap();
+    }
+    ir.push_str("}\n");
+    let directory = tempfile::tempdir().map_err(output_failure)?;
+    let path = directory.path().canonicalize().map_err(output_failure)?;
+    let binary = link(ir, false, None, &path)?;
+    let capture = path.join("result");
+    let mut results = BTreeMap::new();
+    for (index, (key, ty)) in cases.into_iter().enumerate() {
+        let output = fs::File::create(&capture).map_err(output_failure)?;
+        let execution = execute(&binary, [index.to_string()], &path, output.into())
+            .map_err(|error| failure("run_failed", key.0, error.to_string()))?;
+        let actual = if matches!(execution, Execution::Exited { code: 0 }) {
+            let text = fs::read_to_string(&capture).map_err(output_failure)?;
+            match (ty, text.trim().parse::<i32>()) {
+                (Type::I32, Ok(v)) => Some(Literal::Integer(v)),
+                (Type::Bool, Ok(v @ (0 | 1))) => Some(Literal::Boolean(v == 1)),
+                _ => {
+                    return Err(failure(
+                        "invalid_native_result",
+                        key.0,
+                        "expected a scalar result from the test driver",
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        results.insert(key, (actual, execution));
+    }
+    Ok(examples
+        .iter()
+        .map(|&(requirement, targets, inputs, expected)| {
+            let function = targets[0];
+            let (actual, execution) = results[&(function, inputs)];
+            Check {
+                requirement,
+                passed: actual == Some(expected),
+                result: FunctionResult {
+                    function,
+                    expected,
+                    actual,
+                    execution,
+                },
+            }
+        })
+        .collect())
+}

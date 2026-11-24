@@ -1,3 +1,5 @@
+mod returns;
+
 use crate::{
     check::Buildable,
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
@@ -86,10 +88,14 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
 pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
     let (report, binary) = verify_native(graph, Some(directory))?;
     let passed = report.passed_requirements()?;
-    Ok((
-        passed,
-        binary.expect("passing executable requirements used a binary"),
-    ))
+    let binary = binary.ok_or_else(|| {
+        failure(
+            "no_executable_requirements",
+            None,
+            "deliver needs an exit-code requirement that exercises the emitted executable",
+        )
+    })?;
+    Ok((passed, binary))
 }
 
 fn verify_native<'a>(
@@ -99,6 +105,7 @@ fn verify_native<'a>(
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
+    let mut examples = Vec::new();
     for (&id, node) in &graph.nodes {
         if matches!(
             node,
@@ -117,6 +124,14 @@ fn verify_native<'a>(
                 ..
             } => criteria.push((id, inputs.as_slice(), *code, files.as_ref())),
             Node::Requirement {
+                expected_result: Some(expected),
+                inputs,
+                targets,
+                ..
+            } => {
+                examples.push((id, targets.as_slice(), inputs.as_slice(), *expected));
+            }
+            Node::Requirement {
                 exit_code: None,
                 delegation: None,
                 ..
@@ -132,6 +147,7 @@ fn verify_native<'a>(
         checks: Vec::new(),
         manual,
         structural,
+        function_checks: returns::verify(graph, &examples)?,
     };
     if criteria.is_empty() {
         return Ok((report, None));
@@ -264,11 +280,25 @@ fn link(module: String, files: bool, dylib: Option<&str>, directory: &Path) -> O
 }
 
 fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Execution> {
+    execute(
+        binary,
+        inputs.iter().map(ToString::to_string),
+        directory,
+        Stdio::null(),
+    )
+}
+
+fn execute(
+    binary: &Path,
+    args: impl IntoIterator<Item = String>,
+    directory: &Path,
+    stdout: Stdio,
+) -> io::Result<Execution> {
     let mut child = Command::new(binary)
         .current_dir(directory)
-        .args(inputs.iter().map(ToString::to_string))
+        .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(stdout)
         .stderr(Stdio::null())
         .spawn()?;
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -298,18 +328,20 @@ pub struct Verification<'a> {
     manual: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     structural: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    function_checks: Vec<returns::Check>,
 }
 
 impl Verification<'_> {
     pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
-        if self.checks.is_empty() {
+        if self.checks.is_empty() && self.function_checks.is_empty() {
             return Err(failure(
                 "no_executable_requirements",
                 None,
-                "add a requirement with an expected exit code",
+                "add a requirement with an expected exit code or function result",
             ));
         }
-        let diagnostics: Vec<_> = self
+        let mut diagnostics: Vec<_> = self
             .checks
             .iter()
             .filter(|check| !check.passed)
@@ -338,8 +370,26 @@ impl Verification<'_> {
                 diagnostic
             })
             .collect();
+        for check in &self.function_checks {
+            if !check.passed {
+                let mut diagnostic = Diagnostic::new(
+                    "function_example_failed",
+                    check.requirement,
+                    "the native call did not return the required value",
+                );
+                diagnostic.function_result = Some(check.result);
+                diagnostics.push(diagnostic);
+            }
+        }
         if diagnostics.is_empty() {
-            Ok(self.checks.iter().map(|check| check.requirement).collect())
+            let mut ids: Vec<_> = self
+                .checks
+                .iter()
+                .map(|check| check.requirement)
+                .chain(self.function_checks.iter().map(|check| check.requirement))
+                .collect();
+            ids.sort_unstable();
+            Ok(ids)
         } else {
             Err(diagnostics)
         }

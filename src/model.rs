@@ -332,6 +332,8 @@ pub enum Node {
         delegation: Option<Delegation>,
         statement: String,
         targets: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        expected_result: Option<Literal>,
         exit_code: Option<u8>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         inputs: Vec<Input>,
