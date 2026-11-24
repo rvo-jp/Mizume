@@ -1632,3 +1632,81 @@ fn native_tally_initializes_arrays_and_checks_element_access() {
     );
     session.close();
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn repeated_byte_appends_check_the_value_count_and_remaining_capacity() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("repeat.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let nodes = [
+        json!({"kind":"parameter","name":"input","ty":"path"}),
+        json!({"kind":"parameter","name":"output","ty":"path"}),
+        json!({"kind":"parameter","name":"value","ty":"i32"}),
+        json!({"kind":"parameter","name":"count","ty":"i32"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"destination","source":5}),
+        json!({"kind":"read","binding":3}),
+        json!({"kind":"read","binding":4}),
+        json!({"kind":"append_repeated_byte","buffer":6,"value":7,"count":8}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"save_bytes","buffer":6,"path":10}),
+        json!({"kind":"block","statements":[6,9,11]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"repeat","params":[1,2,3,4],"returns":"i32","body":12,"result":13}),
+    ];
+    let mut edits: Vec<_> = nodes
+        .into_iter()
+        .map(|node| json!({"op":"insert","node":node}))
+        .collect();
+    edits.push(json!({"op":"set_entry","entry":14}));
+    let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{result}");
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":8,"node":{"kind":"bool","value":true}}
+        ]}),
+    );
+    assert!(failed && diagnostic(&result, "type_mismatch"), "{result}");
+    let (failed, result) = tool(&mut session, "build", json!({"output":"program"}));
+    assert!(!failed, "{result}");
+    session.close();
+    let work = temp.path().join("work");
+    fs::create_dir(&work).unwrap();
+    let limit = 8 * 1024 * 1024;
+    for (prefix, value, count, success) in [
+        (&b""[..], 0, 0, true),
+        (&b"x"[..], 255, 3, true),
+        (b"x", 128, limit - 1, true),
+        (b"x", 128, limit, false),
+        (b"", 1, -1, false),
+        (b"", 1, i32::MAX, false),
+        (b"", 256, 0, false),
+        (b"", -1, 1, false),
+    ] {
+        fs::write(work.join("in"), prefix).unwrap();
+        fs::write(work.join("out"), b"prior output").unwrap();
+        let code = Command::new(temp.path().join("program"))
+            .current_dir(&work)
+            .args(["in", "out", &value.to_string(), &count.to_string()])
+            .status()
+            .unwrap()
+            .code();
+        assert_eq!(code, Some(if success { 0 } else { 65 }));
+        let bytes = fs::read(work.join("out")).unwrap();
+        if success {
+            assert_eq!(bytes.len(), prefix.len() + count as usize);
+            assert!(
+                bytes.starts_with(prefix)
+                    && bytes[prefix.len()..].iter().all(|&b| b == value as u8)
+            );
+        } else {
+            assert_eq!(bytes, b"prior output");
+        }
+        assert_eq!(fs::read(work.join("in")).unwrap(), prefix);
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 2);
+    }
+}

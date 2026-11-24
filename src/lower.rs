@@ -63,6 +63,7 @@ pub fn llvm(program: &Buildable<'_>) -> String {
             "declare i32 @coctra_bytes_len(ptr)\n",
             "declare i32 @coctra_bytes_at(ptr, i32)\n",
             "declare void @coctra_bytes_append(ptr, i32)\n",
+            "declare void @coctra_bytes_repeat(ptr, i32, i32)\n",
             "declare void @coctra_bytes_append_i32(ptr, i32)\n",
             "declare void @coctra_bytes_save(ptr, ptr)\n",
         ));
@@ -131,6 +132,19 @@ impl Function<'_> {
                         "  call void @{operation}(ptr %bytes_{id}, i32 {value})"
                     )
                     .unwrap();
+                }
+                Node::AppendRepeatedByte {
+                    buffer,
+                    value,
+                    count,
+                } => {
+                    let value = self.expression(value);
+                    let count = self.expression(count);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @coctra_bytes_repeat(ptr %bytes_{id}, i32 {value}, i32 {count})"
+                    ).unwrap();
                 }
                 Node::SaveBytes { buffer, path } => {
                     let path = self.expression(path);

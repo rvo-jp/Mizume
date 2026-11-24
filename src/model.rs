@@ -176,6 +176,11 @@ pub enum Node {
         buffer: Id,
         value: Id,
     },
+    AppendRepeatedByte {
+        buffer: Id,
+        value: Id,
+        count: Id,
+    },
     AppendI32 {
         buffer: Id,
         value: Id,
@@ -263,6 +268,7 @@ impl Node {
             | Self::StoreElement { .. }
             | Self::ByteBuffer { .. }
             | Self::AppendByte { .. }
+            | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
             | Self::SaveBytes { .. }
             | Self::If { .. }
@@ -318,6 +324,10 @@ impl Node {
             }
             Self::AppendByte { value, .. } | Self::AppendI32 { value, .. } => {
                 visit(*value, Role::Expression);
+            }
+            Self::AppendRepeatedByte { value, count, .. } => {
+                visit(*value, Role::Expression);
+                visit(*count, Role::Expression);
             }
             Self::SaveBytes { path, .. } => visit(*path, Role::Expression),
             Self::StoreElement { index, value, .. } => {

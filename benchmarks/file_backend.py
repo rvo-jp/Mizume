@@ -19,6 +19,19 @@ def order(pair):
     return ("baseline", "candidate") if pair % 2 == 0 else ("candidate", "baseline")
 
 
+def timed_executables(folder, executables, filenames, workload):
+    timings = {arm: [] for arm in executables}
+    [(case, expected)] = [item for item in workload if item[0].measured]
+    for pair in range(16):
+        for arm in order(pair):
+            with tempfile.TemporaryDirectory(dir=folder) as tmp:
+                row, elapsed = file_cli.exercise(executables[arm], Path(tmp), case, expected, filenames)
+            if not row["passed"]:
+                raise ValueError(f"{arm} failed timed run {pair}")
+            timings[arm].append(1000 * elapsed)
+    return timings
+
+
 def compare(folder, binaries, example, filenames, workload):
     source = folder / "program.spg.json"
     commands = map(json.loads, (ROOT / "examples" / example).read_text().splitlines())
@@ -41,14 +54,9 @@ def compare(folder, binaries, example, filenames, workload):
             raise ValueError(f"{arm} failed native or persisted checks")
         results[arm].update(native_cases=len(grade["cases"]), persisted_checks=len(checks),
                             executable_bytes=executable.stat().st_size)
-    [(case, expected)] = [item for item in workload if item[0].measured]
-    for pair in range(16):
-        for arm in order(pair):
-            with tempfile.TemporaryDirectory(dir=folder) as tmp:
-                row, elapsed = file_cli.exercise(executables[arm], Path(tmp), case, expected, filenames)
-            if not row["passed"]:
-                raise ValueError(f"{arm} failed timed run {pair}")
-            results[arm]["run_ms"].append(1000 * elapsed)
+    timings = timed_executables(folder, executables, filenames, workload)
+    for arm, measurements in timings.items():
+        results[arm]["run_ms"] = measurements
     for arm in results.values():
         arm["median_build_ms"] = statistics.median(arm["build_ms"])
         arm["median_run_ms"] = statistics.median(arm["run_ms"])

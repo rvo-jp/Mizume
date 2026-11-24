@@ -16,6 +16,7 @@
 | 文 | `store_element` | `array`（配列宣言 ID）、`index`、`value`（式 ID） |
 | 文 | `byte_buffer` | `name`、任意の `source`（`path` 式 ID。省略時は空バッファ） |
 | 文 | `append_byte`、`append_i32` | `buffer`（バッファ宣言 ID）、`value`（`i32` 式 ID。1 バイトまたは十進文字列を追記） |
+| 文 | `append_repeated_byte` | `buffer`（バッファ宣言 ID）、`value`、`count`（`i32` 式 ID）。値と回数を順に 1 回ずつ評価し、同じバイトを回数分追記する。値は 0～255、回数は非負。範囲外や追記後の 8 MiB 超過は終了コード 65。回数 0 でも値を検査する。 |
 | 文 | `save_bytes` | `buffer`（バッファ宣言 ID）、`path`（出力先の式 ID） |
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |

@@ -535,6 +535,15 @@ impl Checker<'_> {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*value, Type::I32, scope);
                 }
+                Node::AppendRepeatedByte {
+                    buffer,
+                    value,
+                    count,
+                } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*value, Type::I32, scope);
+                    self.expect(*count, Type::I32, scope);
+                }
                 Node::SaveBytes { buffer, path } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*path, Type::Path, scope);

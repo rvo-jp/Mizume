@@ -24,7 +24,7 @@ void coctra_bytes_drop(struct bytes *buffer) {
     }
 }
 
-static int extend(struct bytes *buffer, const void *data, size_t count) {
+static int reserve_extra(struct bytes *buffer, size_t count) {
     if (count > byte_limit - buffer->len) {
         return bad_data;
     }
@@ -41,11 +41,16 @@ static int extend(struct bytes *buffer, const void *data, size_t count) {
         buffer->data = allocation;
         buffer->capacity = capacity;
     }
-    if (count != 0) {
-        memcpy(buffer->data + buffer->len, data, count);
-        buffer->len = size;
-    }
     return 0;
+}
+
+static int extend(struct bytes *buffer, const void *data, size_t count) {
+    int status = reserve_extra(buffer, count);
+    if (status == 0 && count != 0) {
+        memcpy(buffer->data + buffer->len, data, count);
+        buffer->len += count;
+    }
+    return status;
 }
 
 static int read_file(struct bytes *buffer, const char *path) {
@@ -110,6 +115,21 @@ void coctra_bytes_append(struct bytes *buffer, int32_t value) {
     if (status != 0) {
         _Exit(status);
     }
+}
+
+void coctra_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
+    if (value < 0 || value > UINT8_MAX || count < 0) {
+        _Exit(bad_data);
+    }
+    if (count == 0) {
+        return;
+    }
+    int status = reserve_extra(buffer, (size_t)count);
+    if (status != 0) {
+        _Exit(status);
+    }
+    memset(buffer->data + buffer->len, value, (size_t)count);
+    buffer->len += (size_t)count;
 }
 
 void coctra_bytes_append_i32(struct bytes *buffer, int32_t value) {

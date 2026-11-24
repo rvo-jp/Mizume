@@ -101,11 +101,11 @@ fn node_schema(id: &Value) -> Value {
         "properties":{
             "kind":{"type":"string","enum":["module","function","parameter","block","let","set","if",
                 "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
-                "byte_buffer","byte_len","byte_at","append_byte","append_i32","save_bytes"]},
+                "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids, "elements":ids,
             "body":id, "result":id, "binding":id, "condition":id, "array":id, "index":id,
-            "buffer":id, "source":id, "path":id,
+            "buffer":id, "source":id, "path":id, "count":id,
             "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
             "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
@@ -591,6 +591,7 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         }
         Node::ByteAt { buffer, .. }
         | Node::ByteLen { buffer }
+        | Node::AppendRepeatedByte { buffer, .. }
         | Node::AppendByte { buffer, .. }
         | Node::AppendI32 { buffer, .. }
         | Node::SaveBytes { buffer, .. }
