@@ -2,7 +2,7 @@ mod audit;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Literal, Node, Type},
+    model::{Delegation, Graph, Id, Literal, Node, Type},
 };
 pub(crate) use audit::MigrationReceipt;
 use serde::Deserialize;
@@ -276,6 +276,15 @@ pub(crate) struct PublicMigration {
     name: String,
     variant: String,
     caller_modules: Vec<ModuleSelection>,
+    retain_delegation: Option<String>,
+}
+
+fn selected_value(literal: &Node) -> Literal {
+    match literal {
+        Node::I32 { value } => Literal::Integer(*value),
+        Node::Bool { value } => Literal::Boolean(*value),
+        _ => unreachable!("resolved scalar literal"),
+    }
 }
 
 /// Publish a parameterized implementation while preserving the existing public entry.
@@ -289,6 +298,7 @@ pub fn introduce_variant(
         name,
         variant,
         caller_modules,
+        retain_delegation,
     } = migration;
     validate(graph)?;
     let (function, selected) = public_targets(graph, &function, &caller_modules)?;
@@ -413,6 +423,24 @@ pub fn introduce_variant(
     }
     // Only the new wrapper and the explicitly migrated calls can refer to the fresh function ID.
     let (parameter, calls) = lift(&mut candidate, api, literal, name)?;
+    if let Some(statement) = retain_delegation {
+        insert_node(
+            &mut candidate,
+            Node::Requirement {
+                statement,
+                retained: true,
+                targets: vec![function],
+                delegation: Some(Delegation {
+                    function: api,
+                    default: selected_value(&graph.nodes[&literal]),
+                }),
+                expected_result: None,
+                exit_code: None,
+                inputs: Vec::new(),
+                files: None,
+            },
+        )?;
+    }
     validate(&candidate)?;
     *graph = candidate;
     Ok((api, parameter, calls - 1))

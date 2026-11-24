@@ -17,6 +17,8 @@ pub(crate) struct MigrationReceipt {
     migrated_calls: usize,
     preserved_calls: usize,
     checked_base_nodes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retained_requirement: Option<Id>,
 }
 
 fn mismatch(id: Id, detail: &'static str) -> Failure {
@@ -135,11 +137,7 @@ impl PublicMigration {
         };
         let literal = self.literal.clone().resolve(base, legacy)?;
         let default = &base.nodes[&literal];
-        let value = match default {
-            Node::I32 { value } => Literal::Integer(*value),
-            Node::Bool { value } => Literal::Boolean(*value),
-            _ => unreachable!(),
-        };
+        let value = super::selected_value(default);
         let variant = exported_variant(base, final_graph, owner.module, &self.variant)?;
         let mut check = Comparison {
             base,
@@ -254,14 +252,48 @@ impl PublicMigration {
                 ));
             }
         }
-        // Every base node and every distinct allowed addition has already been located.
-        if final_graph.nodes.len() - base.nodes.len() != check.fresh.len() {
-            let extra = final_graph
-                .nodes
-                .keys()
-                .find(|id| !base.nodes.contains_key(id) && !check.fresh.contains(id))
-                .expect("an unmatched node remains");
-            return Err(mismatch(*extra, "unexpected additional node"));
+        // The only allowed extra root is the requested persistent forwarding contract.
+        let mut extra = final_graph
+            .nodes
+            .iter()
+            .filter(|(id, _)| !base.nodes.contains_key(id) && !check.fresh.contains(id));
+        let retained_requirement = if let Some(expected) = &self.retain_delegation {
+            match extra.next() {
+                Some((
+                    &id,
+                    Node::Requirement {
+                        retained: true,
+                        statement,
+                        targets,
+                        delegation: Some(spec),
+                        expected_result: None,
+                        exit_code: None,
+                        inputs,
+                        files: None,
+                    },
+                )) if statement == expected
+                    && targets.as_slice() == [legacy]
+                    && inputs.is_empty()
+                    && spec.function == variant
+                    && spec.default == value =>
+                {
+                    Some(id)
+                }
+                _ => {
+                    return Err(mismatch(
+                        legacy,
+                        "missing or changed retained forwarding requirement",
+                    ));
+                }
+            }
+        } else {
+            None
+        };
+        if final_graph.nodes.len()
+            != base.nodes.len() + check.fresh.len() + usize::from(retained_requirement.is_some())
+        {
+            let (&id, _) = extra.next().expect("an unmatched node remains");
+            return Err(mismatch(id, "unexpected additional node"));
         }
         Ok(MigrationReceipt {
             base_revision: base.revision,
@@ -271,6 +303,7 @@ impl PublicMigration {
             migrated_calls,
             preserved_calls: sites.len() - migrated_calls,
             checked_base_nodes: base.nodes.len(),
+            retained_requirement,
         })
     }
 }

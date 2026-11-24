@@ -2857,3 +2857,76 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
         shell("overview", r#"{"names":["fee"]}"#).1
     );
 }
+
+#[test]
+fn public_migration_can_retain_a_checked_default_in_the_same_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flags.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let value = seed.insert(json!({"kind":"bool","value":false}));
+    let body = empty_block(&mut seed);
+    let old = seed.insert(json!({"kind":"function","name":"enabled","params":[],"body":body,"returns":"bool","result":value}));
+    seed.insert(json!({"kind":"module","name":"flags","functions":[old],"exports":[old]}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let mut edit = json!({"op":"introduce_variant","function":{"module":"flags","name":"enabled"},
+        "literal":{"value":false},"name":"flag","variant":"choose","caller_modules":[]});
+    let statement = "Existing callers use the disabled default";
+    let mut guard = edit.clone();
+    guard.as_object_mut().unwrap().remove("op");
+    guard["retain_delegation"] = json!(statement);
+    // A valid wrapper alone does not satisfy an explicit persistence request.
+    let (_, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[edit],"public_migration":guard}),
+    );
+    assert!(diagnostic(&result, "public_migration_mismatch"));
+    edit["retain_delegation"] = json!("  ");
+    let (_, result) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[edit]}));
+    assert!(diagnostic(&result, "invalid_requirement"));
+    edit["retain_delegation"] = json!("A different contract statement");
+    let (_, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[edit],"public_migration":guard}),
+    );
+    assert!(diagnostic(&result, "public_migration_mismatch"));
+    edit["retain_delegation"] = json!(statement);
+    let (failed, result) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[edit]}));
+    assert!(!failed, "{result}");
+    let receipt = &result["verified_migration"];
+    let requirement = receipt["retained_requirement"].as_u64().unwrap();
+    assert_eq!(receipt["default"], false);
+    assert_eq!(receipt["migrated_calls"], 0);
+    mcp.close();
+
+    let mut next = Session::open(&path);
+    let graph = next.ok(json!({"op":"inspect"}));
+    assert_eq!(
+        graph["nodes"][requirement.to_string()],
+        json!({"kind":"requirement","statement":statement,
+        "targets":[old],"retained":true,"delegation":{"function":receipt["variant"],"default":false},"exit_code":null})
+    );
+    assert_eq!(
+        next.ok(json!({"op":"verify"}))["structural"],
+        json!([requirement])
+    );
+    next.ok(json!({"op":"begin","revision":2}));
+    assert!(diagnostic(
+        &next.ask(json!({"op":"remove","id":requirement})),
+        "retained_requirement"
+    ));
+    let call = &graph["nodes"][old.to_string()]["result"];
+    let literal = &graph["nodes"][call.to_string()]["args"][0];
+    next.ok(json!({"op":"replace","id":literal,"node":{"kind":"bool","value":true}}));
+    assert!(diagnostic(
+        &next.ask(json!({"op":"commit"})),
+        "delegation_mismatch"
+    ));
+    assert_eq!(next.ok(json!({"op":"inspect"})), graph);
+}
