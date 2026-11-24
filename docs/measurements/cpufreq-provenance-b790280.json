@@ -1,0 +1,50 @@
+{
+  "files": 90,
+  "function_definitions": 1251,
+  "scope": [
+    "__resolve_freq",
+    "cpufreq_frequency_table_target",
+    "cpufreq_is_in_limits",
+    "cpufreq_table_find_index_c",
+    "cpufreq_table_find_index_h",
+    "cpufreq_table_find_index_l",
+    "cpufreq_table_index_unsorted"
+  ],
+  "direct_stores": {
+    "__resolve_freq": [
+      [
+        547,
+        "cached_resolved_idx"
+      ],
+      [
+        548,
+        "cached_target_freq"
+      ]
+    ]
+  },
+  "preserved_wrappers": [
+    "cpufreq_table_find_index_c",
+    "cpufreq_table_find_index_h",
+    "cpufreq_table_find_index_l"
+  ],
+  "boundary_calls": 10,
+  "always_current": 7,
+  "original_bounds": 10,
+  "same_clang_ir": {
+    "target_alias": true,
+    "receiver_alias": true,
+    "different_target": false,
+    "missing_cache_store": false
+  },
+  "target_alias_bounds": 8,
+  "receiver_alias_scope": [],
+  "lost_functions": [
+    "__resolve_freq",
+    "cpufreq_frequency_table_target",
+    "cpufreq_is_in_limits",
+    "cpufreq_table_find_index_c",
+    "cpufreq_table_find_index_h",
+    "cpufreq_table_find_index_l",
+    "cpufreq_table_index_unsorted"
+  ]
+}
