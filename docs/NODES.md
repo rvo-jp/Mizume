@@ -1,12 +1,12 @@
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
-| C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（引数の個数）。引数と戻り値はすべて `i32`。 |
+| C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。引数の `const_bytes` は C のポインタと長さを 1 個の `byte_view` に束ねる。 |
 | モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |
 | 関数 | `function` | `name`、`params`（ID 配列）、`body`（ブロック ID）、`returns`（型）、`result`（式 ID） |
 | パラメータ | `parameter` | `name`、`ty` |
@@ -22,11 +22,13 @@
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
+| 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
+| 式 | `view_len`、`view_byte` | `view`（`byte_view` 式 ID）。長さは `size`。読み取りは `index`（`size` 式 ID）も取り、0～255 の `i32`、範囲外は −1 を返す。 |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
-| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`and` と `or` の両オペランドは `bool` |
+| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |
 | 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`。各対象が指定の公開関数に全引数と末尾の整数／真偽値を渡すことを確定時に検証）、任意の `expected_result`（公開関数 1 個の戻り値、整数または真偽値）に任意の `substitute`（検証時にだけ適用する `{"function":ID,"replacement":ID}`）を指定可能。または `exit_code`（0～255）、任意の `inputs`（入口に渡す整数、真偽値、パス名）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在） |

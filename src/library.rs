@@ -1,9 +1,9 @@
-//! Explicit C entry points. Only scalar computation can cross this initial library boundary.
+//! Explicit C entry points on the macOS arm64 target.
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure},
     lower,
-    model::{Graph, Id, Node, Substitution},
+    model::{CAbiType, Graph, Id, Node, Substitution},
 };
 use std::{collections::BTreeSet, fmt::Write};
 
@@ -27,13 +27,26 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             symbol,
             function,
             arity,
+            signature,
         } = node
         {
-            let params = (0..*arity)
-                .map(|i| format!("i32 %p{i}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            writeln!(module, "define i32 @{symbol}({params}) {{\nentry:\n  %r = call i32 @coctra.fn.{function}({params})\n  ret i32 %r\n}}").unwrap();
+            match (arity, signature) {
+                (Some(n), None) => emit_c_export(
+                    &mut module,
+                    symbol,
+                    *function,
+                    std::iter::repeat_n(CAbiType::I32, *n as usize),
+                    CAbiType::I32,
+                ),
+                (None, Some(sig)) => emit_c_export(
+                    &mut module,
+                    symbol,
+                    *function,
+                    sig.params.iter().copied(),
+                    sig.returns,
+                ),
+                _ => unreachable!("validated C export"),
+            }
             pending.push(*function);
         }
     }
@@ -44,12 +57,37 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
-    emit_scalar_functions(graph, pending, None, &mut module)?;
+    emit_library_functions(graph, pending, None, &mut module)?;
     Ok(module)
 }
 
-/// The graph has passed type and structure checks; only reachable scalar code is emitted.
-pub(crate) fn emit_scalar_functions(
+fn emit_c_export(
+    module: &mut String,
+    symbol: &str,
+    function: Id,
+    parameters: impl Iterator<Item = CAbiType>,
+    result: CAbiType,
+) {
+    let mut params = Vec::new();
+    let mut args = Vec::new();
+    let mut setup = String::new();
+    for (i, param) in parameters.enumerate() {
+        if param == CAbiType::ConstBytes {
+            params.extend([format!("ptr %p{i}"), format!("i64 %len{i}")]);
+            writeln!(setup, "  %ptr{i} = insertvalue {{ ptr, i64 }} poison, ptr %p{i}, 0\n  %view{i} = insertvalue {{ ptr, i64 }} %ptr{i}, i64 %len{i}, 1").unwrap();
+            args.push(format!("{{ ptr, i64 }} %view{i}"));
+        } else {
+            let operand = format!("{} %p{i}", lower::llvm_type(param.graph_type()));
+            params.push(operand.clone());
+            args.push(operand);
+        }
+    }
+    let ty = lower::llvm_type(result.graph_type());
+    writeln!(module, "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {ty} @coctra.fn.{function}({})\n  ret {ty} %r\n}}", params.join(", "), args.join(", ")).unwrap();
+}
+
+/// The graph has passed type and structure checks; only reachable library expressions and statements are emitted.
+pub(crate) fn emit_library_functions(
     graph: &Graph,
     mut pending: Vec<Id>,
     substitute: Option<Substitution>,
@@ -109,6 +147,10 @@ pub(crate) fn emit_scalar_functions(
             | Node::If { .. }
             | Node::While { .. }
             | Node::I32 { .. }
+            | Node::Size { .. }
+            | Node::SizeLowI32 { .. }
+            | Node::ViewLen { .. }
+            | Node::ViewByte { .. }
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}
@@ -116,7 +158,7 @@ pub(crate) fn emit_scalar_functions(
                 return Err(failure(
                     "unsupported_library_effect",
                     id,
-                    "scalar computation is required here; allocation and file effects require a host failure contract",
+                    "allocation and file effects require a host failure contract",
                 ));
             }
         }

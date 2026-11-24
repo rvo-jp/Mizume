@@ -90,6 +90,8 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
         Type::I32 => "i32",
         Type::Bool => "i1",
         Type::Path => "ptr",
+        Type::Size => "i64",
+        Type::ByteView => "{ ptr, i64 }",
     }
 }
 
@@ -346,6 +348,40 @@ index_{id}:
 
     fn expression(&mut self, id: Id) -> String {
         match &self.graph.nodes[&id] {
+            Node::Size { value } => return value.to_string(),
+            Node::SizeLowI32 { value } => {
+                let size = self.expression(*value);
+                writeln!(self.body, "  %v_{id} = trunc i64 {size} to i32").unwrap();
+            }
+            Node::ViewLen { view } => {
+                let view = self.expression(*view);
+                writeln!(
+                    self.body,
+                    "  %v_{id} = extractvalue {{ ptr, i64 }} {view}, 1"
+                )
+                .unwrap();
+            }
+            Node::ViewByte { view, index } => {
+                let view = self.expression(*view);
+                let index = self.expression(*index);
+                writeln!(
+                    self.body,
+                    r#"  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1
+  %valid_{id} = icmp ult i64 {index}, %length_{id}
+  br i1 %valid_{id}, label %byte_{id}, label %absent_{id}
+byte_{id}:
+  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
+  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
+  %raw_{id} = load i8, ptr %addr_{id}, align 1
+  %unsigned_{id} = zext i8 %raw_{id} to i32
+  br label %read_done_{id}
+absent_{id}:
+  br label %read_done_{id}
+read_done_{id}:
+  %v_{id} = phi i32 [ %unsigned_{id}, %byte_{id} ], [ -1, %absent_{id} ]"#
+                )
+                .unwrap();
+            }
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::Read { binding } => match self.graph.nodes[binding] {
@@ -386,8 +422,9 @@ index_{id}:
                 let left = self.expression(*left);
                 let mut right = self.expression(*right);
                 let instruction = match op {
-                    Operator::Add => "add",
-                    Operator::Subtract => "sub",
+                    Operator::SizeAdd | Operator::Add => "add",
+                    Operator::SizeSubtract | Operator::Subtract => "sub",
+                    Operator::SizeLessThan => "icmp ult",
                     Operator::Multiply => "mul",
                     Operator::BitXor => "xor",
                     Operator::LogicalShiftRight => {

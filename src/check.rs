@@ -61,11 +61,11 @@ fn same_scalar_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
     let types = params
         .iter()
         .map(|p| match graph.nodes.get(p) {
-            Some(Node::Parameter { ty, .. }) if *ty != Type::Path => Some(*ty),
+            Some(Node::Parameter { ty, .. }) if matches!(ty, Type::I32 | Type::Bool) => Some(*ty),
             _ => None,
         })
         .collect::<Option<Vec<_>>>();
-    *returns != Type::Path
+    matches!(returns, Type::I32 | Type::Bool)
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
 }
 
@@ -210,7 +210,11 @@ fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
     params
         .iter()
         .map(|id| match graph.nodes.get(id) {
-            Some(Node::Parameter { ty, .. }) => Some(*ty),
+            Some(Node::Parameter { ty, .. })
+                if matches!(ty, Type::I32 | Type::Bool | Type::Path) =>
+            {
+                Some(*ty)
+            }
             _ => None,
         })
         .collect()
@@ -257,22 +261,34 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 symbol,
                 function,
                 arity,
+                signature,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
-                let compatible = signature_matches(
-                    graph,
-                    *function,
-                    Type::I32,
-                    std::iter::repeat_n(Type::I32, *arity as usize),
-                );
+                let compatible = match (arity, signature) {
+                    (Some(n), None) => signature_matches(
+                        graph,
+                        *function,
+                        Type::I32,
+                        std::iter::repeat_n(Type::I32, *n as usize),
+                    ),
+                    (None, Some(sig)) if sig.returns.graph_type() != Type::ByteView => {
+                        signature_matches(
+                            graph,
+                            *function,
+                            sig.returns.graph_type(),
+                            sig.params.iter().map(|p| p.graph_type()),
+                        )
+                    }
+                    _ => false,
+                };
                 if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",
                         id,
-                        "expected an exported module function with the declared number of i32 parameters and i32 result",
+                        "provide exactly one arity or signature matching a module export with a scalar C result",
                     );
                 }
             }
@@ -537,9 +553,7 @@ struct Checker<'a> {
 
 #[derive(Default)]
 struct FunctionCandidates {
-    integers: Vec<Id>,
-    booleans: Vec<Id>,
-    paths: Vec<Id>,
+    by_type: BTreeMap<Type, Vec<Id>>,
 }
 
 impl FunctionCandidates {
@@ -547,22 +561,14 @@ impl FunctionCandidates {
         let mut candidates = Self::default();
         for (&id, node) in &graph.nodes {
             if let Node::Function { returns, .. } = node {
-                match returns {
-                    Type::I32 => candidates.integers.push(id),
-                    Type::Bool => candidates.booleans.push(id),
-                    Type::Path => candidates.paths.push(id),
-                }
+                candidates.by_type.entry(*returns).or_default().push(id);
             }
         }
         candidates
     }
 
     fn returning(&self, ty: Type) -> &[Id] {
-        match ty {
-            Type::I32 => &self.integers,
-            Type::Bool => &self.booleans,
-            Type::Path => &self.paths,
-        }
+        self.by_type.get(&ty).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -578,6 +584,13 @@ impl Checker<'_> {
             } = node
             {
                 self.name(id, name);
+                if *returns == Type::ByteView {
+                    self.analysis.error(
+                        "escaping_byte_view",
+                        id,
+                        "a borrowed byte view cannot be returned",
+                    );
+                }
                 let mut scope = Scope::new(self.memberships.get(&id).map(|member| member.module));
                 for &param in params {
                     let Node::Parameter { name, ty } = &self.graph.nodes[&param] else {
@@ -654,7 +667,7 @@ impl Checker<'_> {
                     repeat,
                 } => {
                     self.name(statement, name);
-                    if *ty == Type::Path {
+                    if !matches!(ty, Type::I32 | Type::Bool) {
                         self.analysis.error(
                             "invalid_array_type",
                             statement,
@@ -805,6 +818,20 @@ impl Checker<'_> {
 
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
+            Node::Size { .. } => Some(Type::Size),
+            Node::SizeLowI32 { value } => {
+                self.expect(*value, Type::Size, scope);
+                Some(Type::I32)
+            }
+            Node::ViewLen { view } => {
+                self.expect(*view, Type::ByteView, scope);
+                Some(Type::Size)
+            }
+            Node::ViewByte { view, index } => {
+                self.expect(*view, Type::ByteView, scope);
+                self.expect(*index, Type::Size, scope);
+                Some(Type::I32)
+            }
             Node::I32 { .. } => Some(Type::I32),
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {

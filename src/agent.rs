@@ -89,7 +89,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "build",
-            "Build the committed revision as an executable, or choose artifact:dylib for C int32_t exports declared with c_export nodes. Use a new filename in the project directory.",
+            "Build the committed revision as an executable, or choose artifact:dylib for typed C exports declared with c_export nodes. Use a new filename in the project directory.",
             json!({"output":output,"artifact":{"enum":["executable","dylib"]}}),
             &["output"],
             false
@@ -113,7 +113,7 @@ pub fn tools() -> Value {
 
 fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
-    let ty = json!({"type":"string","enum":["i32","bool","path"]});
+    let ty = json!({"type":"string","enum":["i32","bool","path","size","byte_view"]});
     let byte_items = json!({"type":"integer","minimum":0,"maximum":u8::MAX});
     let repeated = json!({"type":"object","properties":{"byte":byte_items,"count":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}},"required":["byte","count"],"additionalProperties":false});
     let files = json!({"type":"object","properties":{
@@ -121,14 +121,17 @@ fn node_schema(id: &Value) -> Value {
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
     let kinds = json!({"type":"string","enum":["c_export","module","function","parameter","block","let","set","if",
-                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
+                "while","i32","bool","size","size_low_i32","view_len","view_byte","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
                 "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},
+            "signature":{"type":"object","properties":{
+                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes"]}},
+                "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
-            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or"]},
-            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
+            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_less_than"]},
+            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":u64::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},
             "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
@@ -158,6 +161,7 @@ fn node_schema(id: &Value) -> Value {
         "array",
         "index",
         "buffer",
+        "view",
         "source",
         "path",
         "count",
@@ -384,7 +388,11 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 }
                 value
             }
-            Node::CExport { symbol, function, arity } if roots_only => json!({"id":id,"kind":"c_export","symbol":symbol,"function":function,"arity":arity}),
+            Node::CExport { .. } if roots_only => {
+                let mut value = json!(node);
+                value["id"] = json!(id);
+                value
+            } ,
             Node::Module { name, functions, exports } if roots_only => json!({
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()

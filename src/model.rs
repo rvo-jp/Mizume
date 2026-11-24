@@ -18,12 +18,40 @@ impl fmt::Display for Id {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
     Bool,
     Path,
+    Size,
+    ByteView,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CAbiType {
+    I32,
+    U32,
+    Size,
+    ConstBytes,
+}
+
+impl CAbiType {
+    pub fn graph_type(self) -> Type {
+        match self {
+            Self::I32 | Self::U32 => Type::I32,
+            Self::Size => Type::Size,
+            Self::ConstBytes => Type::ByteView,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CSignature {
+    pub params: Vec<CAbiType>,
+    pub returns: CAbiType,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -200,6 +228,9 @@ pub enum Operator {
     BitXor,
     LogicalShiftRight,
     RotateLeft,
+    SizeAdd,
+    SizeSubtract,
+    SizeLessThan,
     LessThan,
     Equal,
     And,
@@ -215,13 +246,15 @@ impl Operator {
             | Self::BitXor
             | Self::LogicalShiftRight
             | Self::RotateLeft => Type::I32,
-            Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
+            Self::SizeAdd | Self::SizeSubtract => Type::Size,
+            Self::SizeLessThan | Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
         }
     }
 
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
+            Self::SizeAdd | Self::SizeSubtract | Self::SizeLessThan => Type::Size,
             _ => Type::I32,
         }
     }
@@ -233,7 +266,10 @@ pub enum Node {
     CExport {
         symbol: String,
         function: Id,
-        arity: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arity: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signature: Option<CSignature>,
     },
     Module {
         name: String,
@@ -305,6 +341,19 @@ pub enum Node {
     While {
         condition: Id,
         body: Id,
+    },
+    Size {
+        value: u64,
+    },
+    SizeLowI32 {
+        value: Id,
+    },
+    ViewLen {
+        view: Id,
+    },
+    ViewByte {
+        view: Id,
+        index: Id,
     },
     I32 {
         value: i32,
@@ -391,7 +440,11 @@ impl Node {
             | Self::SaveBytes { .. }
             | Self::If { .. }
             | Self::While { .. } => Role::Statement,
-            Self::I32 { .. }
+            Self::Size { .. }
+            | Self::SizeLowI32 { .. }
+            | Self::ViewByte { .. }
+            | Self::ViewLen { .. }
+            | Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
             | Self::LoadElement { .. }
@@ -429,7 +482,14 @@ impl Node {
                     visit(statement, Role::Statement);
                 }
             }
-            Self::Let { value, .. } | Self::Set { value, .. } => visit(*value, Role::Expression),
+            Self::ViewByte { view, index } => {
+                visit(*view, Role::Expression);
+                visit(*index, Role::Expression);
+            }
+            Self::ViewLen { view } => visit(*view, Role::Expression),
+            Self::SizeLowI32 { value } | Self::Let { value, .. } | Self::Set { value, .. } => {
+                visit(*value, Role::Expression)
+            }
             Self::Array { elements, .. } => {
                 for &element in elements {
                     visit(element, Role::Expression);
@@ -478,6 +538,7 @@ impl Node {
                 }
             }
             Self::Parameter { .. }
+            | Self::Size { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }

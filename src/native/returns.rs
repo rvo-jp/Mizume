@@ -4,7 +4,7 @@ use crate::{
     check::{CheckMode, analyze},
     diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
-    library::emit_scalar_functions,
+    library::emit_library_functions,
     lower::llvm_type,
     model::{Graph, Id, Input, Literal, Substitution, Type},
 };
@@ -52,7 +52,7 @@ fn run_group(
         .collect();
 
     let mut ir = String::new();
-    emit_scalar_functions(
+    emit_library_functions(
         graph,
         cases.keys().map(|(id, _)| *id).collect(),
         substitute,
