@@ -1,0 +1,206 @@
+"""Run one unchanged XXH32 C consumer with two mixing functions migrated to a Coctra library."""
+import argparse
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import shutil
+import tempfile
+
+from api_migration import GraphEdits, ROOT, submit
+from public_migration import wrap
+from upstream_abi import CASES, output
+
+UPSTREAM = CASES["xxHash"][0]
+LENGTHS = (*range(34), 63, 64, 65, 255, 4096, 1048576)
+OFFSETS = (0, 1, 3)
+SEEDS = (0, 1, 0x80000000, 0xffffffff)
+MODES = ("upstream", "migrated", "change_round", "change_avalanche")
+LIB = "libxxhash.dylib"
+CORE = "libmix.dylib"
+SYMBOLS = {"mix_round", "mix_avalanche"}
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# The two mixing functions below implement the upstream xxHash library algorithm.
+# xxHash Library
+# Copyright (c) 2012-2020 Yann Collet
+# All rights reserved.
+#
+# BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)
+#
+# Redistribution and use in source and binary forms, with or without modification,
+# are permitted provided that the following conditions are met:
+#
+# * Redistributions of source code must retain the above copyright notice, this
+#   list of conditions and the following disclaimer.
+#
+# * Redistributions in binary form must reproduce the above copyright notice, this
+#   list of conditions and the following disclaimer in the documentation and/or
+#   other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+# ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+# WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+# DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+# ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+# (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+# LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+# ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+# (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+# SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+def core(directory, binary, mode):
+    graph = directory / "mix.spg.json"
+    e = GraphEdits()
+    p1, p2, p3 = map(wrap, (0x9E3779B1, 0x85EBCA77, 0xC2B2AE3D))
+
+    acc, word = e.parameters(("acc", "word"))
+    summed = e.binary("add", e.read(acc), e.binary("multiply", e.read(word), e.integer(p2)))
+    result = e.binary("multiply", e.binary("rotate_left", summed, e.integer(13)), e.integer(p1))
+    if mode == "change_round":
+        result = e.binary("bit_xor", result, e.integer(1))
+    step = e.function("round", [acc, word], result)
+
+    bits, = e.parameters(("bits",))
+    h = e.node("let", name="hash", ty="i32", value=e.read(bits))
+    statements = [h]
+    for shift, factor in ((15, p2), (13, p3)):
+        mixed = e.binary("bit_xor", e.read(h), e.binary("logical_shift_right", e.read(h), e.integer(shift)))
+        statements.append(e.node("set", binding=h, value=e.binary("multiply", mixed, e.integer(factor))))
+    final = e.binary("bit_xor", e.read(h), e.binary("logical_shift_right", e.read(h), e.integer(16)))
+    if mode == "change_avalanche":
+        final = e.binary("bit_xor", final, e.integer(1))
+    finish = e.node("function", name="avalanche", params=[bits], body=e.node("block", statements=statements),
+                    returns="i32", result=final)
+    e.node("module", name="mix", functions=[step, finish], exports=[step, finish])
+    e.node("c_export", symbol="mix_round", function=step, arity=2)
+    e.node("c_export", symbol="mix_avalanche", function=finish, arity=1)
+    e.commit(binary, graph)
+    lib = directory / CORE
+    submit(binary, graph, [{"op":"compile", "artifact":"dylib", "output":str(lib)}])
+    symbols = set(output("nm", "-gjU", lib).splitlines())
+    if symbols != {"_" + s for s in SYMBOLS}:
+        raise ValueError("unexpected native Coctra exports")
+    return {"graph_sha256": sha(graph), "nodes": len(json.loads(graph.read_bytes())["nodes"]), "library_sha256": sha(lib)}
+
+
+def adapter(header):
+    declarations = """#include <stdint.h>
+#include <string.h>
+extern int32_t mix_round(int32_t, int32_t);
+extern int32_t mix_avalanche(int32_t);
+static int32_t mix_bits(uint32_t value) {
+    int32_t result;
+    memcpy(&result, &value, sizeof result);
+    return result;
+}
+
+"""
+    added = len(declarations.encode())
+    for name, args, call in (("round", "xxh_u32 acc, xxh_u32 input", "mix_round(mix_bits(acc), mix_bits(input))"),
+                             ("avalanche", "xxh_u32 h32", "mix_avalanche(mix_bits(h32))")):
+        signature = f"static xxh_u32 XXH32_{name}({args})\n"
+        if header.count(signature) != 1:
+            raise ValueError("pinned upstream definition not found")
+        pos = header.index(signature)
+        start = pos + len(signature)
+        if not header.startswith("{\n", start):
+            raise ValueError("expected function definition")
+        end = header.index("\n}", start) + 2
+        body = "{\n    return (xxh_u32)" + call + ";\n}"
+        header = header[:pos] + (declarations if name == "round" else "") + signature + body + header[end:]
+        added += len(body.encode())
+    return header, added
+
+
+def consumer_source():
+    def array(items):
+        return ", ".join(map(str, items))
+    return """#include "xxhash.h"
+#include <inttypes.h>
+#include <stdio.h>
+int main(void) {
+    static unsigned char bytes[1048576 + 3];
+    const size_t lengths[] = {LENGTHS};
+    const size_t offsets[] = {OFFSETS};
+    const uint32_t seeds[] = {SEEDS};
+    for (size_t i = 0; i < sizeof bytes; ++i) bytes[i] = (unsigned char)(131*i + i/251);
+    for (size_t l = 0; l < sizeof lengths/sizeof *lengths; ++l)
+        for (size_t o = 0; o < sizeof offsets/sizeof *offsets; ++o)
+            for (size_t s = 0; s < sizeof seeds/sizeof *seeds; ++s) {
+                uint32_t result = XXH32(bytes + offsets[o], lengths[l], seeds[s]);
+                printf("%zu %zu %" PRIu32 " %" PRIu32 "\\n", lengths[l], offsets[o], seeds[s], result);
+            }
+    return 0;
+}
+""".replace("LENGTHS", array(LENGTHS)).replace("OFFSETS", array(OFFSETS)).replace("SEEDS", array(SEEDS))
+
+
+def exercise(checkout, binary):
+    if output("git", "rev-parse", "HEAD", cwd=checkout) != UPSTREAM or output("git", "status", "--porcelain", cwd=checkout):
+        raise ValueError("a clean xxHash checkout at the registered revision is required")
+    keys = list(itertools.product(LENGTHS, OFFSETS, SEEDS))
+    records, builds = {}, {}
+    header = (checkout / "xxhash.h").read_text()
+    patched, adapter_bytes = adapter(header)
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        for mode in MODES:
+            directory = root / mode
+            directory.mkdir()
+            lib = directory / LIB
+            implementation = directory / "xxhash.c"
+            shutil.copyfile(checkout / "xxhash.c", implementation)
+            (directory / "xxhash.h").write_text(header if mode == "upstream" else patched)
+            links = [] if mode == "upstream" else [directory / CORE, "-Wl,-rpath,@loader_path"]
+            details = {} if mode == "upstream" else core(directory, binary, mode)
+            output("clang", "-std=c17", "-O2", "-dynamiclib", implementation, *links,
+                   "-Wl,-install_name,@rpath/" + LIB, "-o", lib)
+            client = directory / "client"
+            if mode == "upstream":
+                src = root / "client.c"
+                src.write_text(consumer_source())
+                output("clang", "-std=c17", "-O2", "-Werror", "-I", checkout, src, lib, "-Wl,-rpath,@loader_path", "-o", client)
+                if "@rpath/" + LIB not in output("otool", "-L", client):
+                    raise ValueError("consumer is not linked to the expected public library")
+            else:
+                shutil.copy2(root / "upstream/client", client)
+                imports = set(output("nm", "-uj", lib).splitlines())
+                if not {"_" + s for s in SYMBOLS} <= imports or "@rpath/" + CORE not in output("otool", "-L", lib):
+                    raise ValueError("upstream adapter did not link both Coctra entry points")
+            if sha(client) != sha(root / "upstream/client"):
+                raise ValueError("old consumer differs between runs")
+            readings = [tuple(map(int, line.split())) for line in output(client).splitlines()]
+            if [r[:3] for r in readings] != keys or any(len(r) != 4 or not 0 <= r[3] < 2**32 for r in readings):
+                raise ValueError("incomplete input coverage or invalid hash")
+            records[mode] = [r[3] for r in readings]
+            builds[mode] = {**details, "entry_library_sha256": sha(lib), "client_sha256": sha(client)}
+    if records["migrated"] != records["upstream"]:
+        raise ValueError("migrated hash differs from the upstream implementation")
+    for i, (length, _, _) in enumerate(keys):
+        value = records["upstream"][i]
+        if records["change_avalanche"][i] != (value ^ 1) or (length < 16 and records["change_round"][i] != value):
+            raise ValueError("consumer observations do not track the supplied mixing functions")
+    if not any(length >= 16 and records["change_round"][i] != records["upstream"][i]
+               for i, (length, _, _) in enumerate(keys)):
+        raise ValueError("large input did not exercise the substituted block mix")
+    yield {"upstream_commit": UPSTREAM, "binary_sha256": sha(binary), "adapter_added_bytes": adapter_bytes,
+           "clang": output("clang", "--version").splitlines()[0], "builds": builds}
+    for i, (length, offset, seed) in enumerate(keys):
+        yield {"length": length, "offset": offset, "seed": seed, **{m: records[m][i] for m in MODES}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--xxhash", type=Path, required=True)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    args = parser.parse_args()
+    for row in exercise(args.xxhash.resolve(), args.binary.resolve()):
+        print(json.dumps(row))
+
+
+if __name__ == "__main__":
+    main()
