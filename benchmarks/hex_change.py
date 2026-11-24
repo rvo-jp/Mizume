@@ -4,11 +4,12 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import statistics
 import sys
 import tempfile
 
 import hex_decode
-from compare import ARTIFACTS, ROOT, submit, version
+from compare import ARTIFACTS, ROOT, provenance, submit
 from tsv_compare import artifact_sha256, build, policy_bytes, trial
 
 
@@ -31,6 +32,33 @@ def prepare(binary, folder):
     return artifact_sha256([source]), ({source.name: source.read_bytes()}, policy_bytes("coctra", source), grade)
 
 
+def assess(rows):
+    summaries = {}
+    for arm in ("baseline", "candidate"):
+        trials = [row for row in rows if row["arm"] == arm]
+        passed = [row for row in trials if row["success"]]
+        summary = {"attempted": len(trials), "passed": len(passed)}
+        if passed:
+            for metric in ("input_tokens", "output_tokens", "tool_calls", "seconds"):
+                summary[metric] = statistics.median(row[metric] for row in passed)
+        summaries[arm] = summary
+    pairs = {row["pair"] for row in rows}
+    expected = {(arm, pair) for arm in summaries for pair in pairs}
+    result = {"summary": summaries, "status": "insufficient_pairs"}
+    if len(pairs) < 3 or len(expected) != len(rows) or expected != {(r["arm"], r["pair"]) for r in rows}:
+        return result
+    if not all(row["success"] for row in rows):
+        return {**result, "status": "evaluated", "meets_change_thresholds": False}
+    sessions = {row.get("session_sha256") for row in rows}
+    if None in sessions or len(sessions) != len(rows):
+        return {**result, "status": "unverified_independent_sessions"}
+    old, new = summaries["baseline"], summaries["candidate"]
+    result.update(status="evaluated", meets_change_thresholds=(
+        new["input_tokens"] <= 0.8 * old["input_tokens"] and new["seconds"] <= 1.2 * old["seconds"]
+    ))
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arm in ("baseline", "candidate"):
@@ -44,15 +72,17 @@ def main():
     if min(args.pairs, args.seconds, args.token_budget) < 1:
         parser.error("pairs and budgets must be positive")
     args.task, args.agent = hex_decode.TASK, "codex"
+    args.binary = args.candidate
     versions = {arm: getattr(args, arm) for arm in ("baseline", "candidate")}
     with tempfile.TemporaryDirectory(prefix="coctra-hex-change-") as scratch:
         folder = Path(scratch)
         seed_hash, seed = prepare(args.baseline, folder)
         print(json.dumps({
-            "model": args.model, "codex": version([args.codex, "--version"]), "pairs": args.pairs,
+            "model": args.model, "environment": provenance(args), "pairs": args.pairs,
             "seconds": args.seconds, "token_budget": args.token_budget, "input_sha256": seed_hash,
             "versions": {arm: hashlib.sha256(binary.read_bytes()).hexdigest() for arm, binary in versions.items()},
         }), flush=True)
+        rows = []
         for pair in range(args.pairs):
             for arm in (list(versions) if pair % 2 == 0 else list(reversed(versions))):
                 print(f"pair {pair + 1} {arm}", file=sys.stderr, flush=True)
@@ -60,7 +90,10 @@ def main():
                 row = trial(args, "coctra", folder / f"{pair}-{arm}", change_seed=seed)["change"]
                 if row["input_sha256"] != seed_hash:
                     raise ValueError("trial did not receive the accepted handoff")
-                print(json.dumps({"pair": pair + 1, "arm": arm, **row}), flush=True)
+                row.update(pair=pair + 1, arm=arm)
+                rows.append(row)
+                print(json.dumps(row), flush=True)
+        print(json.dumps({"assessment": assess(rows)}), flush=True)
 
 
 if __name__ == "__main__":
