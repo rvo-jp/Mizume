@@ -2067,3 +2067,121 @@ exec /usr/bin/clang "$@"
     );
     session.close();
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn retained_file_intent_survives_a_hole_and_separate_implementation_session() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let snapshot = temp.path().join("copy.spg.json");
+    let mut author = Session::open_as("mcp", &snapshot);
+    initialize(&mut author, "2025-11-25");
+    let requirement = json!({"kind":"requirement","statement":"Copy both bytes to the destination",
+        "retained":true,"targets":[5],"exit_code":0,"inputs":["in","out"],
+        "files":{"setup":{"in":[0,255]},"expect":{"out":[0,255],"in":[0,255]}}});
+    let seed = [
+        insert(json!({"kind":"parameter","name":"input","ty":"path"})),
+        insert(json!({"kind":"parameter","name":"output","ty":"path"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"hole","ty":"i32"})),
+        insert(
+            json!({"kind":"function","name":"copy","params":[1,2],"body":3,"returns":"i32","result":4}),
+        ),
+        json!({"op":"set_entry","entry":5}),
+        insert(requirement.clone()),
+    ];
+    let (failed, result) = tool(&mut author, "apply", json!({"revision":0,"edits":seed}));
+    assert!(!failed && result["revision"] == 1, "{result}");
+    let (failed, _) = tool(&mut author, "build", json!({"output":"unfinished"}));
+    assert!(failed);
+    author.close();
+
+    let saved = fs::read(&snapshot).unwrap();
+    let mut implementer = Session::open_as("mcp", &snapshot);
+    initialize(&mut implementer, "2025-11-25");
+    let (_, overview) = tool(&mut implementer, "overview", json!({}));
+    assert!(
+        overview["roots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["id"] == 6 && r["retained"] == true)
+    );
+    let (_, view) = tool(
+        &mut implementer,
+        "nodes",
+        json!({"ids":[6],"file_sizes_only":true}),
+    );
+    assert_eq!(view["nodes"][0]["node"]["retained"], true);
+    let mut weakened = requirement.clone();
+    weakened["files"]["expect"] = json!({});
+    for (edit, code) in [
+        (
+            json!({"op":"replace","id":6,"node":weakened}),
+            "retained_requirement",
+        ),
+        (json!({"op":"remove","id":6}), "retained_requirement"),
+        (
+            json!({"op":"set_entry","entry":null}),
+            "retained_entry_required",
+        ),
+        (
+            json!({"op":"set_requirement_retained","id":5,"retained":false}),
+            "expected_requirement",
+        ),
+    ] {
+        let (failed, result) = tool(
+            &mut implementer,
+            "apply",
+            json!({"revision":1,"edits":[edit]}),
+        );
+        assert!(failed && diagnostic(&result, code), "{result}");
+        assert_eq!(fs::read(&snapshot).unwrap(), saved);
+    }
+    let (failed, result) = tool(
+        &mut implementer,
+        "deliver",
+        json!({"revision":1,"output":"copy","edits":[
+            {"op":"replace","id":4,"node":{"kind":"i32","value":0}},
+            {"op":"insert","node":{"kind":"read","binding":1}},
+            {"op":"insert","node":{"kind":"byte_buffer","name":"data","source":7}},
+            {"op":"insert","node":{"kind":"read","binding":2}},
+            {"op":"insert","node":{"kind":"save_bytes","buffer":8,"path":9}},
+            {"op":"replace","id":3,"node":{"kind":"block","statements":[8,10]}}
+        ]}),
+    );
+    assert!(
+        !failed && result["artifact"]["status"] == "published",
+        "{result}"
+    );
+    assert_eq!(result["verified_requirements"], json!([6]));
+    implementer.close();
+    let mut maintainer = Session::open(&snapshot);
+    assert_eq!(
+        maintainer.ok(json!({"op":"inspect","node":6}))["node"],
+        requirement
+    );
+    maintainer.ok(json!({"op":"begin","revision":2}));
+    assert_eq!(
+        maintainer.ask(json!({"op":"remove","id":6}))["diagnostics"][0]["code"],
+        "retained_requirement"
+    );
+    maintainer.ok(json!({"op":"set_requirement_retained","id":6,"retained":false}));
+    let mut amended = requirement;
+    amended["statement"] =
+        json!("Copy the input, preserving the previous output on a read failure");
+    amended["files"]["setup"] = json!({"out":"previous"});
+    amended["files"]["expect"] = json!({"out":"previous","in":null});
+    amended["exit_code"] = json!(74);
+    maintainer.ok(json!({"op":"replace","id":6,"node":amended}));
+    maintainer.ok(json!({"op":"commit"}));
+    assert_eq!(
+        maintainer.ok(json!({"op":"verify"}))["checks"][0]["passed"],
+        true
+    );
+    assert_eq!(
+        maintainer.ok(json!({"op":"inspect","node":6}))["node"]["retained"],
+        true
+    );
+    maintainer.close();
+}

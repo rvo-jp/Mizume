@@ -36,6 +36,10 @@ pub(crate) enum Request {
     Remove {
         id: Id,
     },
+    SetRequirementRetained {
+        id: Id,
+        retained: bool,
+    },
     SetEntry {
         entry: EntrySelection,
     },
@@ -125,6 +129,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Insert { node } => return Ok(json!({ "id": kernel.insert(node)? })),
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
+        Request::SetRequirementRetained { id, retained } => {
+            kernel.set_requirement_retained(id, retained)?
+        }
         Request::SetEntry { entry } => {
             let entry = match entry {
                 EntrySelection::Function(id) => Some(id),

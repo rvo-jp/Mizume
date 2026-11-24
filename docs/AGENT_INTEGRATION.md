@@ -43,7 +43,9 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
 
-`apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+`apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
+
+保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)
 
 `apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` を返し、作業版をロールバックする。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 

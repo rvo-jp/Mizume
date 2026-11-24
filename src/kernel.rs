@@ -100,26 +100,53 @@ impl Kernel {
     }
 
     pub fn replace(&mut self, id: Id, node: Node) -> Outcome<()> {
-        match self.draft_mut()?.nodes.entry(id) {
-            Entry::Occupied(mut entry) if entry.get().role() == node.role() => {
-                entry.insert(node);
-                Ok(())
-            }
-            Entry::Occupied(_) => Err(failure(
+        let old = self
+            .draft_mut()?
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| missing_node(id))?;
+        if old.role() != node.role() {
+            return Err(failure(
                 "wrong_replacement_kind",
                 id,
                 "replacement must have the same node role",
-            )),
+            ));
+        }
+        if matches!(old, Node::Requirement { retained: true, .. }) && *old != node {
+            return Err(retained_requirement(id));
+        }
+        *old = node;
+        Ok(())
+    }
+
+    pub fn remove(&mut self, id: Id) -> Outcome<()> {
+        match self.draft_mut()?.nodes.entry(id) {
+            Entry::Occupied(entry)
+                if matches!(entry.get(), Node::Requirement { retained: true, .. }) =>
+            {
+                Err(retained_requirement(id))
+            }
+            Entry::Occupied(entry) => {
+                entry.remove();
+                Ok(())
+            }
             Entry::Vacant(_) => Err(missing_node(id)),
         }
     }
 
-    pub fn remove(&mut self, id: Id) -> Outcome<()> {
-        self.draft_mut()?
-            .nodes
-            .remove(&id)
-            .ok_or_else(|| missing_node(id))?;
-        Ok(())
+    pub fn set_requirement_retained(&mut self, id: Id, value: bool) -> Outcome<()> {
+        match self.draft_mut()?.nodes.get_mut(&id) {
+            Some(Node::Requirement { retained, .. }) => {
+                *retained = value;
+                Ok(())
+            }
+            Some(_) => Err(failure(
+                "expected_requirement",
+                id,
+                "select a requirement node",
+            )),
+            None => Err(missing_node(id)),
+        }
     }
 
     pub fn set_entry(&mut self, entry: Option<Id>) -> Outcome<()> {
@@ -169,6 +196,14 @@ impl Kernel {
 
 fn no_transaction() -> Failure {
     failure("no_transaction", None, "begin a transaction first")
+}
+
+fn retained_requirement(id: Id) -> Failure {
+    failure(
+        "retained_requirement",
+        id,
+        "use set_requirement_retained with retained:false before revising this requirement",
+    )
 }
 
 fn missing_node(id: Id) -> Failure {

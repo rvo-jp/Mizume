@@ -204,10 +204,11 @@ def build_case(arm, source, case, directory, binary, solution):
         entry = insert("function", name="grader", params=parameters, body=body, returns="i32", result=result)
         # The grader has its own entry signature and cases. Strip application
         # acceptance criteria only in the scratch snapshot.
-        requests.extend(
-            {"op": "remove", "id": int(identifier)}
-            for identifier, node in snapshot["nodes"].items() if node["kind"] == "requirement"
-        )
+        for identifier, node in snapshot["nodes"].items():
+            if node["kind"] == "requirement":
+                if node.get("retained"):
+                    requests.append({"op": "set_requirement_retained", "id": int(identifier), "retained": False})
+                requests.append({"op": "remove", "id": int(identifier)})
         submit(binary, graph, requests + [
             {"op": "set_entry", "entry": entry},
             {"op": "commit"},

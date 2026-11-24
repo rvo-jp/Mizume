@@ -185,6 +185,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
             Node::Requirement {
+                retained,
                 statement,
                 targets,
                 exit_code,
@@ -192,6 +193,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 files,
             } => {
                 seen.insert(id);
+                if *retained
+                    && exit_code.is_some()
+                    && !graph.entry.is_some_and(|entry| targets.contains(&entry))
+                {
+                    analysis.error(
+                        "retained_entry_required",
+                        id,
+                        "a retained executable requirement must target the selected entry",
+                    );
+                }
                 if inputs
                     .iter()
                     .any(|input| matches!(input, Input::Path(name) if !fixture_name(name)))

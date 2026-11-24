@@ -14,6 +14,7 @@
 | `insert` | `node` | 新しい `id` を割り当てる。 |
 | `replace` | `id`、`node` | ID を保持して置換する。同じ役割のノードを指定する。 |
 | `remove` | `id` | 指定したノードを削除する。 |
+| `set_requirement_retained` | `id`, `retained` | 要求の保持を設定・解除する。 |
 | `set_entry` | `entry` | 関数 ID を指定する。解除は `null`。 |
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
 | `commit` | なし | 作業版を検証して保存し、新しい `revision` を返す。 |

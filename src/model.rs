@@ -290,6 +290,8 @@ pub enum Node {
         ty: Type,
     },
     Requirement {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        retained: bool,
         statement: String,
         targets: Vec<Id>,
         exit_code: Option<u8>,

@@ -35,8 +35,8 @@ pub fn tools() -> Value {
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry"]},
-                    "id":id,"node":node,"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]},
+                    "id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"additionalProperties":false}});
     json!([
         tool(
@@ -67,7 +67,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits}),
             &["revision", "edits"],
             false
@@ -105,27 +105,55 @@ fn node_schema(id: &Value) -> Value {
         "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
+    let kinds = json!({"type":"string","enum":["module","function","parameter","block","let","set","if",
+                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
+                "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
+    let mut fields = json!({
+            "kind":kinds,
+            "name":{"type":"string"}, "ty":ty, "returns":ty,
+            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
+            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
+            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
+            "statement":{"type":"string"},"retained":{"type":"boolean"},
+            "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
+            "files":files,
+            "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
+    });
+    for name in [
+        "params",
+        "statements",
+        "args",
+        "targets",
+        "functions",
+        "exports",
+        "elements",
+    ] {
+        fields[name] = ids.clone();
+    }
+    for name in [
+        "body",
+        "result",
+        "binding",
+        "condition",
+        "array",
+        "index",
+        "buffer",
+        "source",
+        "path",
+        "count",
+        "then_block",
+        "else_block",
+        "left",
+        "right",
+        "function",
+    ] {
+        fields[name] = id.clone();
+    }
     json!({
         "type":"object",
         "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
         "required":["kind"],
-        "properties":{
-            "kind":{"type":"string","enum":["module","function","parameter","block","let","set","if",
-                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
-                "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]},
-            "name":{"type":"string"}, "ty":ty, "returns":ty,
-            "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids, "elements":ids,
-            "body":id, "result":id, "binding":id, "condition":id, "array":id, "index":id,
-            "buffer":id, "source":id, "path":id, "count":id,
-            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
-            "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
-            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
-            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
-            "statement":{"type":"string"},
-            "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
-            "files":files,
-            "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
-        },
+        "properties":fields,
         "additionalProperties":false
     })
 }
@@ -327,7 +355,11 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()
             }),
-            Node::Requirement { .. } if roots_only => json!({"id":id,"kind":"requirement"}),
+            Node::Requirement { retained, .. } if roots_only => {
+                let mut summary = json!({"id":id,"kind":"requirement"});
+                if *retained { summary["retained"] = json!(true); }
+                summary
+            },
             _ => return None,
         };
         Some((id, summary))
@@ -393,6 +425,7 @@ fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<Strin
 fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     if file_sizes_only
         && let Node::Requirement {
+            retained,
             statement,
             targets,
             inputs,
@@ -412,6 +445,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             .collect();
         let mut view = json!({"kind":"requirement","statement":statement,"targets":targets,
             "exit_code":exit_code,"file_sizes":{"setup":setup,"expect":expect}});
+        if *retained {
+            view["retained"] = json!(true);
+        }
         if !inputs.is_empty() {
             view["inputs"] = json!(inputs);
         }
@@ -726,11 +762,12 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 | Request::Replace { .. }
                 | Request::Remove { .. }
                 | Request::SetEntry { .. }
+                | Request::SetRequirementRetained { .. }
         ) {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, or set_entry",
+                "expected insert, replace, remove, set_entry, or set_requirement_retained",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
