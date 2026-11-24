@@ -1,5 +1,6 @@
 mod audit;
 mod call_argument;
+pub(crate) mod merge;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
@@ -277,11 +278,7 @@ pub(crate) struct PublicMigration {
 }
 
 fn selected_value(literal: &Node) -> Literal {
-    match literal {
-        Node::I32 { value } => Literal::Integer(*value),
-        Node::Bool { value } => Literal::Boolean(*value),
-        _ => unreachable!("resolved scalar literal"),
-    }
+    Literal::from_node(literal).expect("resolved scalar literal")
 }
 
 /// Publish a parameterized implementation while preserving the existing public entry.

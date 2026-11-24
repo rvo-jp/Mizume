@@ -124,6 +124,15 @@ impl Analysis {
     }
 }
 
+pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
+    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(diagnostics)
+    }
+}
+
 pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     let mut analysis = Analysis::default();
     let memberships = graph.function_memberships();

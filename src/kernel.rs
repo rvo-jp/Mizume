@@ -1,6 +1,6 @@
 use crate::{
     call_policy::CallPolicy,
-    check::{CheckMode, analyze},
+    check::validate,
     diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Node},
     refactor::{
@@ -42,10 +42,7 @@ impl Kernel {
         let committed = store
             .load()
             .map_err(|error| failure("load_failed", None, error.to_string()))?;
-        let diagnostics = analyze(&committed, CheckMode::Validate).diagnostics;
-        if !diagnostics.is_empty() {
-            return Err(diagnostics);
-        }
+        validate(&committed)?;
         Ok(Self {
             store,
             committed,
@@ -167,18 +164,33 @@ impl Kernel {
         name: &str,
     ) -> Outcome<(crate::native::snapshot_repair::Repair, Vec<Id>)> {
         self.draft()?;
+        let reference = self.neighbor_snapshot(name, "invalid_repair_reference")?;
+        crate::native::snapshot_repair::repair(self.draft_mut()?, &reference)
+    }
+
+    pub fn merge_literals(
+        &mut self,
+        base: &str,
+        incoming: &str,
+    ) -> Outcome<(crate::refactor::merge::Merge, Vec<Id>)> {
+        self.draft()?;
+        let base = self.neighbor_snapshot(base, "invalid_merge_reference")?;
+        let incoming = self.neighbor_snapshot(incoming, "invalid_merge_reference")?;
+        crate::refactor::merge::merge(self.draft_mut()?, &base, &incoming)
+    }
+
+    fn neighbor_snapshot(&self, name: &str, invalid_code: &'static str) -> Outcome<Graph> {
         if !name.ends_with(".spg.json")
             || Path::new(name).file_name().and_then(|s| s.to_str()) != Some(name)
         {
             return Err(failure(
-                "invalid_repair_reference",
+                invalid_code,
                 None,
                 "use a .spg.json filename in the project directory",
             ));
         }
-        let reference = load_snapshot(&self.directory().join(name))
-            .map_err(|err| failure("load_failed", None, err.to_string()))?;
-        crate::native::snapshot_repair::repair(self.draft_mut()?, &reference)
+        load_snapshot(&self.directory().join(name))
+            .map_err(|err| failure("load_failed", None, err.to_string()))
     }
 
     pub fn change_call_argument(
@@ -206,10 +218,7 @@ impl Kernel {
             Some(path) => {
                 let base = load_snapshot(path)
                     .map_err(|error| failure("load_failed", None, error.to_string()))?;
-                let diagnostics = analyze(&base, CheckMode::Validate).diagnostics;
-                if !diagnostics.is_empty() {
-                    return Err(diagnostics);
-                }
+                validate(&base)?;
                 Ok(Diff::between(&base, &self.committed))
             }
             None => Ok(Diff::between(&self.committed, self.draft()?)),
@@ -222,10 +231,7 @@ impl Kernel {
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
         let draft = self.draft()?;
-        let diagnostics = analyze(draft, CheckMode::Validate).diagnostics;
-        if !diagnostics.is_empty() {
-            return Err(diagnostics);
-        }
+        validate(draft)?;
         let checked_calls = policy
             .map(|p| p.check(&self.committed, draft))
             .transpose()?;

@@ -77,6 +77,14 @@ pub struct Substitution {
 }
 
 impl Literal {
+    pub fn from_node(node: &Node) -> Option<Self> {
+        match node {
+            Node::I32 { value } => Some(Self::Integer(*value)),
+            Node::Bool { value } => Some(Self::Boolean(*value)),
+            _ => None,
+        }
+    }
+
     pub fn ty(self) -> Type {
         match self {
             Self::Integer(_) => Type::I32,

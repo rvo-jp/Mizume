@@ -1,7 +1,7 @@
 //! Trial single expression changes against the current contracts. The reference file is read once.
 use super::{Execution, returns, verify};
 use crate::{
-    check::{CheckMode, analyze},
+    check::validate,
     diagnostic::{Diagnostic, DistinguishingExample},
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node, Role, Substitution, Type},
@@ -45,15 +45,6 @@ fn children(node: &Node) -> Vec<Id> {
     let mut ids = Vec::new();
     node.children(|id, _| ids.push(id));
     ids
-}
-
-fn validate(graph: &Graph) -> Outcome<()> {
-    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
-    if diagnostics.is_empty() {
-        Ok(())
-    } else {
-        Err(diagnostics)
-    }
 }
 
 // Probe at most one failed public API, two passing restorations and four input tuples.
