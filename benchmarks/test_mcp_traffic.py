@@ -4,7 +4,7 @@ import unittest
 
 import claude
 import file_report
-from compare import codex_metrics
+from compare import codex_metrics, coctra_call
 
 
 class McpTrafficTests(unittest.TestCase):
@@ -33,6 +33,16 @@ class McpTrafficTests(unittest.TestCase):
                 "argument_bytes_observations": 2, "text_bytes": len(body.encode("utf-8")),
                 "text_bytes_observations": 1, "edit_counts": [1, 1]})
             self.assertNotIn("仕様", json.dumps(published, ensure_ascii=False))
+
+    def test_public_variant_records_selection_method_without_display_names(self):
+        edits = [{"op": "insert"}, {"op": "introduce_variant", "function": {"module": "pricing", "name": "fee"},
+                  "literal": {"value": False}, "caller_modules": ["consumer", 3]},
+                 {"op": "introduce_variant", "function": 3, "literal": 4, "caller_modules": [5]}]
+        observed = coctra_call("apply", "completed", {"edits": edits})["variant_selectors"]
+        self.assertEqual(observed, [
+            {"edit": 1, "qualified_function": True, "owner_by_name": True, "literal_by_value": True, "named_caller_modules": 1},
+            {"edit": 2, "qualified_function": False, "owner_by_name": False, "literal_by_value": False, "named_caller_modules": 0},
+        ])
 
     def test_historical_trace_keeps_traffic_unobserved(self):
         row = {"success": False, "coctra_trace": [{"tool": "apply", "status": "failed", "diagnostics": []}]}

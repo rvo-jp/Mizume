@@ -65,8 +65,10 @@ Kernel は変更前・変更後のグラフで対象関数への全呼び出し�
 `introduce_variant` は、モジュールが公開している関数内の `i32` または `bool` 定数を引数に取る新しい関数を同じモジュールに公開する。既存関数の ID・名前・仮引数の ID と型・戻り値型・公開状態・入口指定を保持する。旧関数は元の引数と定数を渡して新関数に委譲する。
 
 ```json
-{"op":"introduce_variant","function":6,"literal":2,"name":"delta","variant":"fee_with_delta","caller_modules":[2808]}
+{"op":"introduce_variant","function":{"module":"rates","name":"fee"},"literal":{"value":3},"name":"delta","variant":"fee_with_delta","caller_modules":["routes"]}
 ```
+
+`function` は既存の関数 ID、またはモジュールと関数名の組。モジュールの指定には ID と完全一致する表示名が使える。名前解決はその編集時点の作業版で行い、対象関数を選んだモジュールの全所属関数から探す。該当しなければ `name_not_found`、同じ範囲に同名が複数あれば `ambiguous_name` と 2 件の `name_candidate` を返す。入力した名前と ID が同じ呼び出し側モジュールを重複指定しても拒否する。参照と保存形式は従来どおり安定 ID を使う。
 
 `function` と `literal` は対象関数とその内部の定数の ID。`name` は追加引数名、`variant` は同じモジュールで未使用の関数名。`caller_modules` は直接移行する呼び出し元モジュールの ID を列挙する。空なら既存クライアントをすべて旧関数経由に保つ。指定モジュールの各呼び出しは ID と既存引数の順序を保ち、新関数に従来の定数も渡す。選択範囲外のモジュールとトップレベルからの呼び出しは旧関数を呼び続ける。再帰呼び出しにも元の所属モジュールによる同じ選択規則が適用される。自動移行した呼び出しは常に従来値を渡す。
 

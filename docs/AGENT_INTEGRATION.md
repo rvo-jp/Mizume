@@ -58,6 +58,8 @@ coctra call demo.spg.json apply - < edits.json
 
 既存公開関数を保ち、新しい引数付き API を公開する場合は `introduce_variant` で呼び出し元モジュールを指定する。 [互換性を保つ引数化](PROTOCOL.md#公開関数の互換性を保つ引数化)
 
+公開関数を残す移行は `introduce_variant` にモジュール名・関数名・定数値・呼び出し側モジュール名を指定できる。リビジョンが分かれば対象 ID の照会を省ける。 [指定例](PROTOCOL.md#公開関数の互換性を保つ引数化)
+
 ライブラリの API 変更では、対象名を `overview.names` で指定し、`apply.call_policy` で既存の全呼び出しに対する引数の定数条件を確定時に照合できる。 [指定形式と保証範囲](PROTOCOL.md#呼び出し時の引数条件)
 
 保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)

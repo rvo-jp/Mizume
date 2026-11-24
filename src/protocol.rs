@@ -4,7 +4,7 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native,
-    refactor::LiteralSelection,
+    refactor::{LiteralSelection, ModuleSelection, PublicFunction},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,11 +48,11 @@ pub(crate) enum Request {
         name: String,
     },
     IntroduceVariant {
-        function: Id,
+        function: PublicFunction,
         literal: LiteralSelection,
         name: String,
         variant: String,
-        caller_modules: Vec<Id>,
+        caller_modules: Vec<ModuleSelection>,
     },
     SetEntry {
         entry: EntrySelection,

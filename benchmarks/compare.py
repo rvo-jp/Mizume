@@ -257,6 +257,20 @@ def coctra_call(tool, status, arguments):
         step["argument_bytes"] = len(json.dumps(arguments, separators=(",", ":"), ensure_ascii=True))
         if tool in {"apply", "deliver"} and isinstance(arguments.get("edits"), list):
             step["edit_count"] = len(arguments["edits"])
+            selectors = []
+            for index, edit in enumerate(arguments["edits"]):
+                if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
+                    continue
+                function = edit.get("function")
+                literal = edit.get("literal")
+                modules = edit.get("caller_modules")
+                selectors.append({"edit": index, "qualified_function": isinstance(function, dict),
+                                  "owner_by_name": isinstance(function, dict) and isinstance(function.get("module"), str),
+                                  "literal_by_value": isinstance(literal, dict) and "value" in literal,
+                                  "named_caller_modules": sum(isinstance(m, str) for m in modules)
+                                      if isinstance(modules, list) else None})
+            if selectors:
+                step["variant_selectors"] = selectors
         if step["tool"] == "overview":
             step["filtered_by_name"] = bool(arguments.get("names"))
             step["has_cursor"] = arguments.get("after") is not None

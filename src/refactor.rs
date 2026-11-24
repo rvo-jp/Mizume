@@ -4,7 +4,10 @@ use crate::{
     model::{Graph, Id, Literal, Node, Type},
 };
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cell::LazyCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -157,16 +160,123 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
     Ok((parameter, calls.len()))
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ModuleSelection {
+    Id(Id),
+    Name(String),
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(crate) enum PublicFunction {
+    Id(Id),
+    Named {
+        module: ModuleSelection,
+        name: String,
+    },
+}
+
+fn unique_named(
+    mut ids: impl Iterator<Item = Id>,
+    kind: &str,
+    name: &str,
+    scope: Option<Id>,
+) -> Outcome<Id> {
+    let first = ids.next().ok_or_else(|| {
+        failure(
+            "name_not_found",
+            scope,
+            format!("no {kind} matching {:.80} in the selected scope", name),
+        )
+    })?;
+    if let Some(second) = ids.next() {
+        let mut diagnostics = failure(
+            "ambiguous_name",
+            scope,
+            format!("multiple {kind} matches; select one by ID"),
+        );
+        for id in [first, second] {
+            diagnostics.extend(failure("name_candidate", id, format!("matching {kind}")));
+        }
+        return Err(diagnostics);
+    }
+    Ok(first)
+}
+
+fn public_targets(
+    graph: &Graph,
+    function: PublicFunction,
+    caller_modules: &[ModuleSelection],
+) -> Outcome<(Id, BTreeSet<Id>)> {
+    // With stable IDs the existing path needs no display-name index.
+    let named_modules = LazyCell::new(|| {
+        let mut names: BTreeMap<&str, Vec<Id>> = BTreeMap::new();
+        for (&id, node) in &graph.nodes {
+            if let Node::Module { name, .. } = node {
+                names.entry(name).or_default().push(id);
+            }
+        }
+        names
+    });
+    let resolve_module = |selection: &ModuleSelection, invalid: &'static str| match selection {
+        ModuleSelection::Name(name) => unique_named(
+            named_modules
+                .get(name.as_str())
+                .into_iter()
+                .flatten()
+                .copied(),
+            "module",
+            name,
+            None,
+        ),
+        ModuleSelection::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => {
+            Ok(*id)
+        }
+        ModuleSelection::Id(id) => Err(failure(invalid, *id, "expected an existing module ID")),
+    };
+    let function = match function {
+        PublicFunction::Id(id) => id,
+        PublicFunction::Named { module, name } => {
+            let id = resolve_module(&module, "invalid_module")?;
+            let Node::Module { functions, .. } = &graph.nodes[&id] else {
+                unreachable!()
+            };
+            unique_named(
+                functions.iter().copied().filter(
+                    |f| matches!(&graph.nodes[f], Node::Function { name: n, .. } if *n == name),
+                ),
+                "function",
+                &name,
+                Some(id),
+            )?
+        }
+    };
+    let mut selected = BTreeSet::new();
+    for selector in caller_modules {
+        let module = resolve_module(selector, "invalid_caller_module")?;
+        if !selected.insert(module) {
+            return Err(failure(
+                "invalid_caller_module",
+                module,
+                "list distinct existing caller modules",
+            ));
+        }
+    }
+    Ok((function, selected))
+}
+
 /// Publish a parameterized implementation while preserving the existing public entry.
 pub fn introduce_variant(
     graph: &mut Graph,
-    function: Id,
+    function: PublicFunction,
     literal: LiteralSelection,
     name: String,
     variant: String,
-    caller_modules: Vec<Id>,
+    caller_modules: Vec<ModuleSelection>,
 ) -> Outcome<(Id, Id, usize)> {
     validate(graph)?;
+    let (function, selected) = public_targets(graph, function, &caller_modules)?;
     let Some(Node::Function {
         name: legacy_name,
         params,
@@ -212,18 +322,6 @@ pub fn introduce_variant(
             function,
             "choose a fresh parameter name",
         ));
-    }
-    let mut selected = BTreeSet::new();
-    for module in caller_modules {
-        if !matches!(graph.nodes.get(&module), Some(Node::Module { .. }))
-            || !selected.insert(module)
-        {
-            return Err(failure(
-                "invalid_caller_module",
-                module,
-                "list distinct existing caller modules",
-            ));
-        }
     }
     let literal = literal.resolve(graph, function)?;
     let sites = graph.call_sites(function);

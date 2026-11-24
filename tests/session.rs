@@ -2546,6 +2546,61 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
     }
     let mut by_value = edit.clone();
     by_value["literal"] = json!({"value":3});
+    by_value["function"] = json!({"module":"rates","name":"fee"});
+    by_value["caller_modules"] = json!(["managed"]);
+    for (field, value, code) in [
+        (
+            "function",
+            json!({"module":"missing","name":"fee"}),
+            "name_not_found",
+        ),
+        (
+            "function",
+            json!({"module":rates,"name":"missing"}),
+            "name_not_found",
+        ),
+        (
+            "function",
+            json!({"module":fee,"name":"fee"}),
+            "invalid_module",
+        ),
+        ("caller_modules", json!(["Managed"]), "name_not_found"),
+        (
+            "caller_modules",
+            json!([modules[0], "managed"]),
+            "invalid_caller_module",
+        ),
+    ] {
+        let mut invalid = by_value.clone();
+        invalid[field] = value;
+        assert!(diagnostic(&seed.ask(invalid), code));
+        assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), draft);
+    }
+    let shadow = seed.insert(json!({"kind":"module","name":"rates","functions":[],"exports":[]}));
+    let refused = seed.ask(by_value.clone());
+    assert!(diagnostic(&refused, "ambiguous_name"));
+    let candidates: Vec<_> = refused["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "name_candidate")
+        .map(|d| &d["node"])
+        .collect();
+    assert_eq!(candidates, [&rates, &shadow]);
+    let mut disambiguated = by_value.clone();
+    disambiguated["function"]["module"] = rates.clone();
+    seed.ok(disambiguated);
+    seed.ok(json!({"op":"rollback"}));
+    seed.ok(json!({"op":"begin","revision":1}));
+    let other = &draft["nodes"][modules[0].to_string()]["functions"][0];
+    let mut homonym = draft["nodes"][other.to_string()].clone();
+    homonym["name"] = json!("fee");
+    seed.ok(json!({"op":"replace","id":other,"node":homonym}));
+    seed.ok(json!({"op":"replace","id":modules[0],"node":{"kind":"module","name":"managed","functions":[],"exports":[]}}));
+    seed.ok(json!({"op":"replace","id":rates,"node":{"kind":"module","name":"rates","functions":[fee,other],"exports":[fee]}}));
+    assert!(diagnostic(&seed.ask(by_value.clone()), "ambiguous_name"));
+    seed.ok(json!({"op":"rollback"}));
+    seed.ok(json!({"op":"begin","revision":1}));
     seed.ok(json!({"op":"replace","id":read,"node":{"kind":"i32","value":3}}));
     let ambiguous = seed.ok(json!({"op":"inspect","view":"draft"}));
     let refused = seed.ask(by_value.clone());

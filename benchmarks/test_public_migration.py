@@ -17,11 +17,8 @@ class PublicContractTests(unittest.TestCase):
             bindings = make_public("coctra", root, self.binary, 200, 200, False)
             source = root / ARTIFACTS["coctra"]
             graph, _ = inspect_solution(self.binary, source)
-            nodes = graph["nodes"]
-            fee = bindings["rates", "fee"]
-            routes, = [int(i) for i,n in nodes.items() if n["kind"] == "module" and n["name"] == "routes"]
-            edit = {"op":"introduce_variant", "function":fee, "literal":{"value":3}, "name":"delta",
-                    "variant":"fee_with_delta", "caller_modules":[routes]}
+            edit = {"op":"introduce_variant", "function":{"module":"rates", "name":"fee"},
+                    "literal":{"value":3}, "name":"delta", "variant":"fee_with_delta", "caller_modules":["routes"]}
             requests = [
                 {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{"protocolVersion":"2025-06-18",
                  "capabilities":{}, "clientInfo":{"name":"public-contract-check","version":"1"}}},

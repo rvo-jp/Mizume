@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     diagnostic::Diagnostic,
     model::{Graph, Id, Node},
-    refactor::LiteralSelection,
+    refactor::{LiteralSelection, ModuleSelection, PublicFunction},
     store::{Store, load_snapshot},
 };
 use serde::Serialize;
@@ -160,11 +160,11 @@ impl Kernel {
 
     pub fn introduce_variant(
         &mut self,
-        function: Id,
+        function: PublicFunction,
         literal: LiteralSelection,
         name: String,
         variant: String,
-        caller_modules: Vec<Id>,
+        caller_modules: Vec<ModuleSelection>,
     ) -> Outcome<(Id, Id, usize)> {
         crate::refactor::introduce_variant(
             self.draft_mut()?,
