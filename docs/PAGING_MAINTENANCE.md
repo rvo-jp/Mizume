@@ -38,6 +38,19 @@ bat のページ送りでは、二つのリリースでエージェントがフ�
 
 #2201 の合格提出は 356 条件上で 3 種類の挙動を示した。パイプで `--paging=always -pp`、端末で `--no-pager --paging=auto` の二つを試すとすべて区別できる。一つの照会で全候補を区別する入力は今回の集合になかった。#3108 では端末で `-pp --paging=auto` を一度実行すれば足りた。Claude 2 提出と Gemini 3 Pro はページャーを起動せず、Gemini 3.5 Flash は起動した。どちらの結果にも当時の採点に合格した通常の Rust 実装がある。この一点が製品判断として残り、それ以外の 347 条件についてこれら 4 提出は一致する。
 
+## 変更箇所が開始時に分かった場合の費用
+
+両案件の旧版から、ページ送りを決める式と `--plain` の宣言を一行ずつ取り出した。上の成功履歴全 8 件で、各行が初めてツール応答に現れた時点を照合した。表の呼び出し番号は、両方の行が揃うまでに行ったモデル呼び出し数。通常の Rust 環境のファイル読み取り、検索、履歴比較で到達できた。 [照合した行・コマンド・費用](measurements/bat-paging-discovery.json)
+
+| モデル | 初回 / 後続の呼び出し番号 | 両案件の累積入力 | 探索完了までを無料にした残額 | 元の入力に対する割合 | 1,024 トークンの説明を残す場合 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Claude Haiku 4.5 | 7 / 10 | 6,485,972 | 4,480,400 | 69.1% | 71.7% |
+| Claude Opus 4.5 | 2 / 2 | 1,284,149 | 877,403 | 68.3% | 72.8% |
+| Gemini 3 Pro | 7 / 2 | 2,695,425 | 2,009,121 | 74.5% | 77.3% |
+| Gemini 3.5 Flash | 4 / 12 | 3,776,920 | 2,985,626 | 79.0% | 81.8% |
+
+推計では、その時点までの全呼び出しを無料にし、そこで増えた履歴を後続の全入力から引いた。探索以外の仕事がそこに含まれても全額を免除した。右端は残る各呼び出しに 1,024 入力を戻した感度分析。後続の行動と新たに増える履歴を固定すると、4 組とも 30% を超える。場所が分かることでその後の行動まで変わる効果は別途検証が必要になる。各モデルの二つの実行は独立で、この比率は実際の Coctra の費用や Git の変更費用を表さない。
+
 ## 継続保守の費用
 
 | 開発用変更列 | 初回の共通対照入力 | 後続の入力 | 後続だけ無料にした場合に残る割合 |
@@ -62,4 +75,6 @@ python3 benchmarks/provenance/bat_paging.py "$work_dir" > "$work_dir/bat-paging.
 cmp "$work_dir/bat-paging.json" docs/measurements/bat-paging.json
 python3 benchmarks/provenance/bat_paging_controls.py --fetch "$work_dir" > "$work_dir/bat-paging-controls.json"
 cmp "$work_dir/bat-paging-controls.json" docs/measurements/bat-paging-controls.json
+python3 benchmarks/provenance/bat_paging_discovery.py "$work_dir" > "$work_dir/bat-paging-discovery.json"
+cmp "$work_dir/bat-paging-discovery.json" docs/measurements/bat-paging-discovery.json
 ```

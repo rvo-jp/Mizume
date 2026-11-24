@@ -1,0 +1,170 @@
+{
+  "old_source_lines": {
+    "sharkdp__bat-2201": {
+      "src/bin/bat/app.rs": "let paging_mode = match self.matches.value_of(\"paging\") {",
+      "src/bin/bat/clap_app.rs": "Arg::with_name(\"plain\")"
+    },
+    "sharkdp__bat-3108": {
+      "src/bin/bat/app.rs": "let paging_mode = match self.matches.get_one::<String>(\"paging\").map(|s| s.as_str()) {",
+      "src/bin/bat/clap_app.rs": "Arg::new(\"plain\")"
+    }
+  },
+  "pairs": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+      "actual": 6485972,
+      "empty_summary": 4480400,
+      "stages": {
+        "sharkdp__bat-2201": {
+          "calls": 50,
+          "empty_summary_input": 794968,
+          "input": 1304661,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 5,
+              "command": "cat /testbed/src/bin/bat/app.rs"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 7,
+              "command": "grep -n \"paging\\|no-paging\\|plain\\|-P\\|-pp\" /testbed/src/bin/bat/clap_app.rs | head -40"
+            }
+          },
+          "tail_calls": 43
+        },
+        "sharkdp__bat-3108": {
+          "calls": 130,
+          "empty_summary_input": 3685432,
+          "input": 5181311,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 6,
+              "command": "cat /testbed/src/bin/bat/app.rs"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 10,
+              "command": "cd /testbed && git diff v0.23.0..v0.24.0 src/bin/bat/clap_app.rs | head -300"
+            }
+          },
+          "tail_calls": 120
+        }
+      },
+      "surviving_calls": 163
+    },
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+      "actual": 1284149,
+      "empty_summary": 877403,
+      "stages": {
+        "sharkdp__bat-2201": {
+          "calls": 27,
+          "empty_summary_input": 400936,
+          "input": 581762,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 2,
+              "command": "cat /testbed/src/bin/bat/app.rs"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 2,
+              "command": "cat /testbed/src/bin/bat/clap_app.rs"
+            }
+          },
+          "tail_calls": 25
+        },
+        "sharkdp__bat-3108": {
+          "calls": 33,
+          "empty_summary_input": 476467,
+          "input": 702387,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 2,
+              "command": "cat /testbed/src/bin/bat/app.rs"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 2,
+              "command": "cat /testbed/src/bin/bat/clap_app.rs"
+            }
+          },
+          "tail_calls": 31
+        }
+      },
+      "surviving_calls": 56
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "actual": 2695425,
+      "empty_summary": 2009121,
+      "stages": {
+        "sharkdp__bat-2201": {
+          "calls": 36,
+          "empty_summary_input": 556150,
+          "input": 1017367,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 6,
+              "command": "cat src/bin/bat/app.rs"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 7,
+              "command": "cat src/bin/bat/clap_app.rs"
+            }
+          },
+          "tail_calls": 29
+        },
+        "sharkdp__bat-3108": {
+          "calls": 47,
+          "empty_summary_input": 1452971,
+          "input": 1678058,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 2,
+              "command": "grep -rnE \"paging|plain\" src | head -n 20"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 2,
+              "command": "grep -rnE \"paging|plain\" src | head -n 20"
+            }
+          },
+          "tail_calls": 45
+        }
+      },
+      "surviving_calls": 74
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "actual": 3776920,
+      "empty_summary": 2985626,
+      "stages": {
+        "sharkdp__bat-2201": {
+          "calls": 61,
+          "empty_summary_input": 1666618,
+          "input": 1918533,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 3,
+              "command": "grep -rn \"paging\" src/bin/bat/"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 4,
+              "command": "git grep -n -C 10 \"paging\" src/bin/bat/clap_app.rs"
+            }
+          },
+          "tail_calls": 57
+        },
+        "sharkdp__bat-3108": {
+          "calls": 55,
+          "empty_summary_input": 1319008,
+          "input": 1858387,
+          "seen": {
+            "src/bin/bat/app.rs": {
+              "after_call": 3,
+              "command": "grep -rn -i \"paging\" src/"
+            },
+            "src/bin/bat/clap_app.rs": {
+              "after_call": 12,
+              "command": "grep -rn \"plain\" src/bin/bat/clap_app.rs"
+            }
+          },
+          "tail_calls": 43
+        }
+      },
+      "surviving_calls": 100
+    }
+  }
+}
