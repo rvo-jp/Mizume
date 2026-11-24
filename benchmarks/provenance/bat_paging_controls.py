@@ -79,15 +79,9 @@ def replay(root, task, scores, fetch):
     return results
 
 
-def distinguishing_cases(candidates):
-    # A test distinguishes a pair if their actual output differs. Identical
-    # outputs over the entire probe domain form one observational class.
-    classes = {}
-    for name, record in sorted(candidates.items()):
-        classes.setdefault(record["native"]["observations"], []).append(name)
-    rows = list(classes)
+def distinguishing_indices(rows, cases):
+    """Fewest fixed inputs that distinguish every pair of distinct observed rows."""
     pairs = set(combinations(range(len(rows)), 2))
-    cases = scenarios()
     partitions = {}
     for i, (word, split, tty) in enumerate(cases):
         apart = frozenset((a, b) for a, b in pairs if rows[a][i] != rows[b][i])
@@ -97,12 +91,20 @@ def distinguishing_cases(candidates):
     for size in range(len(rows)):
         for group in combinations(sorted(partitions, key=partitions.get), size):
             if set().union(*group) == pairs:
-                indices = [partitions[g][-1] for g in group]
-                return dict(probes=[dict(index=i, args=cases[i][0], config_prefix=cases[i][1],
-                                         tty=cases[i][2]) for i in indices],
-                            outcomes=[dict(runs=classes[row], outputs=[int(row[i]) for i in indices])
-                                      for row in rows])
+                return [partitions[g][-1] for g in group]
     raise ValueError("could not distinguish observed classes")
+
+
+def distinguishing_cases(candidates):
+    classes = {}
+    for name, record in sorted(candidates.items()):
+        classes.setdefault(record["native"]["observations"], []).append(name)
+    cases = scenarios()
+    indices = distinguishing_indices(list(classes), cases)
+    return dict(probes=[dict(index=i, args=cases[i][0], config_prefix=cases[i][1],
+                             tty=cases[i][2]) for i in indices],
+                outcomes=[dict(runs=names, outputs=[int(row[i]) for i in indices])
+                          for row, names in classes.items()])
 
 
 def run(root, fetch):

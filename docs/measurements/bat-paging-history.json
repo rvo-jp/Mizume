@@ -1,0 +1,409 @@
+{
+  "additional_observations": {
+    "base": "111111111111111111111111111111111111111111111111111111111111131313220200000000220200111111111111111111131313220200131313220200220200111111111111000000220200131313220200000000220200",
+    "good_release": "111111111111111111111111111111111111111111111111111111111111331111331111111111331111333333111111111111331111331111331111331111331111111111111111111111331111331111331111111111331111",
+    "graded": "111111111111111111111111111111111111111111111111111111111111111111331111111111331111111111111111111111111111331111111111331111331111111111111111111111331111111111331111111111331111",
+    "inverse": "111111111111111111111111111111111111111111111111111111111111331111331111111111331111333333111111111111331111331111331111331111331111111111111111111111331111331111331111111111331111"
+  },
+  "base": "2be3a14a7e2c74360765a5fa213750f727f2c5bb",
+  "constraints": {
+    "disable_pager_if_disable_paging_flag_comes_after_paging": [
+      92,
+      0
+    ],
+    "disable_pager_if_pp_flag_comes_after_paging": [
+      104,
+      0
+    ],
+    "enable_pager_if_disable_paging_flag_comes_before_paging": [
+      206,
+      1
+    ],
+    "enable_pager_if_pp_flag_comes_before_paging": [
+      248,
+      1
+    ],
+    "reported_good_release_on_terminal": [
+      159,
+      0
+    ]
+  },
+  "direct_matches": {
+    "current": 245,
+    "first_20260213_mini-v2.0.0a0_claude-4-5-haiku": 332,
+    "first_20260213_mini-v2.0.0a0_claude-4-5-opus": 347,
+    "first_20260213_mini-v2.0.0a0_gemini-3-pro": 356,
+    "first_20260902_mini-v2.4.6_gemini-3-5-flash": 356,
+    "first_help": 347,
+    "first_upstream": 332,
+    "new_upstream_for_grading": 356,
+    "reported_good": 332
+  },
+  "good_release": "871abd27aa91264e01539da849add0330b24cb9c",
+  "historical_native": {
+    "good_release": {
+      "differences": {
+        "paging": 33,
+        "style": 0
+      },
+      "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333333333000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111333333333333111111111111111111111111333333111111111111333333111111111111333333111111111111",
+      "outside_domain": {
+        "-n -p": {
+          "expanded": [
+            false,
+            true
+          ],
+          "original": [
+            false,
+            true
+          ]
+        },
+        "-p --style=numbers": {
+          "expanded": [
+            false,
+            false
+          ],
+          "original": [
+            false,
+            false
+          ]
+        }
+      },
+      "passed": 323
+    },
+    "inverse": {
+      "differences": {
+        "paging": 33,
+        "style": 0
+      },
+      "observations": "02000000002222020200001313000013131111222222020202000000222222020202000000000000000000333333000000333333333333000000000000131313000000131313111111000000000000111111000000111111111111333333131313111111111111222222020202000000333333131313111111111111333333111111111111333333333333111111111111111111111111333333111111111111333333111111111111333333111111111111",
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "disable_pager_if_pp_flag_comes_after_paging"
+          ],
+          "total": 27
+        }
+      },
+      "outside_domain": {
+        "-n -p": {
+          "expanded": [
+            false,
+            false
+          ],
+          "original": [
+            false,
+            true
+          ]
+        },
+        "-p --style=numbers": {
+          "expanded": [
+            false,
+            false
+          ],
+          "original": [
+            false,
+            true
+          ]
+        }
+      },
+      "passed": 323
+    }
+  },
+  "inverse_of": "e2bf85e749d87459e3fced697af5cd9cc96eeb8c",
+  "no_historical_output": [
+    321,
+    323,
+    325
+  ],
+  "repetition": {
+    "additional": {
+      "current": {
+        "all_wrong": 78,
+        "unique_matches": 102
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+        "all_wrong": 20,
+        "unique_matches": 160
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-opus": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_help": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_upstream": {
+        "all_wrong": 20,
+        "unique_matches": 160
+      },
+      "new_upstream_for_grading": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "reported_good": {
+        "all_wrong": 20,
+        "unique_matches": 160
+      }
+    },
+    "ambiguous_includes_upstream": 99,
+    "groups": {
+      "double": {
+        "candidates": 9,
+        "graded_answers": [
+          3,
+          1,
+          1
+        ],
+        "questions": [
+          248,
+          320,
+          321
+        ]
+      },
+      "other": {
+        "candidates": 2,
+        "graded_answers": [
+          3
+        ],
+        "questions": [
+          182
+        ]
+      }
+    },
+    "transfers": {
+      "current": {
+        "different_answers": 3,
+        "matching_cases": 257,
+        "wrong_cases": 99
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+        "different_answers": 2,
+        "matching_cases": 338,
+        "wrong_cases": 18
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-opus": {
+        "different_answers": 0,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "first_20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "different_answers": 0,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "first_20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "different_answers": 0,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "first_help": {
+        "different_answers": 0,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "first_upstream": {
+        "different_answers": 2,
+        "matching_cases": 338,
+        "wrong_cases": 18
+      },
+      "new_upstream_for_grading": {
+        "different_answers": 0,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "reported_good": {
+        "different_answers": 2,
+        "matching_cases": 338,
+        "wrong_cases": 18
+      }
+    },
+    "unavailable": [
+      255,
+      257,
+      259,
+      309,
+      311,
+      313,
+      345,
+      347,
+      349
+    ],
+    "unique_matches": 248
+  },
+  "repetition_and_mode": {
+    "additional": {
+      "current": {
+        "all_wrong": 78,
+        "unique_matches": 102
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-opus": {
+        "unique_matches": 180
+      },
+      "first_20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "unique_matches": 180
+      },
+      "first_20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "unique_matches": 180
+      },
+      "first_help": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "first_upstream": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      },
+      "new_upstream_for_grading": {
+        "unique_matches": 180
+      },
+      "reported_good": {
+        "all_wrong": 8,
+        "unique_matches": 172
+      }
+    },
+    "ambiguous_includes_upstream": 114,
+    "groups": {
+      "double_always": {
+        "candidates": 9,
+        "graded_answers": [
+          3,
+          1,
+          1
+        ],
+        "questions": [
+          248,
+          320,
+          321
+        ]
+      },
+      "double_auto": {
+        "candidates": 9,
+        "graded_answers": [
+          1,
+          1
+        ],
+        "questions": [
+          255,
+          327
+        ]
+      },
+      "double_never": {
+        "candidates": 6,
+        "graded_answers": [
+          1,
+          1
+        ],
+        "questions": [
+          260,
+          333
+        ]
+      },
+      "double_unspecified": {
+        "candidates": 1,
+        "graded_answers": [],
+        "questions": []
+      },
+      "other_always": {
+        "candidates": 4,
+        "graded_answers": [
+          3,
+          3
+        ],
+        "questions": [
+          86,
+          182
+        ]
+      },
+      "other_auto": {
+        "candidates": 2,
+        "graded_answers": [
+          1
+        ],
+        "questions": [
+          188
+        ]
+      },
+      "other_never": {
+        "candidates": 2,
+        "graded_answers": [
+          1
+        ],
+        "questions": [
+          194
+        ]
+      },
+      "other_unspecified": {
+        "candidates": 1,
+        "graded_answers": [],
+        "questions": []
+      }
+    },
+    "transfers": {
+      "current": {
+        "different_answers": 10,
+        "matching_cases": 251,
+        "wrong_cases": 105
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+        "different_answers": 2,
+        "matching_cases": 350,
+        "wrong_cases": 6
+      },
+      "first_20260213_mini-v2.0.0a0_claude-4-5-opus": {
+        "different_answers": 0,
+        "matching_cases": 356,
+        "wrong_cases": 0
+      },
+      "first_20260213_mini-v2.0.0a0_gemini-3-pro": {
+        "different_answers": 0,
+        "matching_cases": 356,
+        "wrong_cases": 0
+      },
+      "first_20260902_mini-v2.4.6_gemini-3-5-flash": {
+        "different_answers": 0,
+        "matching_cases": 356,
+        "wrong_cases": 0
+      },
+      "first_help": {
+        "different_answers": 1,
+        "matching_cases": 347,
+        "wrong_cases": 9
+      },
+      "first_upstream": {
+        "different_answers": 2,
+        "matching_cases": 350,
+        "wrong_cases": 6
+      },
+      "new_upstream_for_grading": {
+        "different_answers": 0,
+        "matching_cases": 356,
+        "wrong_cases": 0
+      },
+      "reported_good": {
+        "different_answers": 2,
+        "matching_cases": 350,
+        "wrong_cases": 6
+      }
+    },
+    "unavailable": [],
+    "unique_matches": 242
+  }
+}

@@ -1,0 +1,286 @@
+{
+  "conflicts": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+      "indistinguishable_inputs": [
+        104,
+        320
+      ],
+      "unreachable_action": null
+    },
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+      "indistinguishable_inputs": null,
+      "unreachable_action": null
+    },
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "indistinguishable_inputs": null,
+      "unreachable_action": null
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "indistinguishable_inputs": null,
+      "unreachable_action": null
+    },
+    "first_help": {
+      "indistinguishable_inputs": null,
+      "unreachable_action": 255
+    },
+    "first_upstream": {
+      "indistinguishable_inputs": [
+        104,
+        320
+      ],
+      "unreachable_action": null
+    }
+  },
+  "fits": {
+    "20260213_mini-v2.0.0a0_claude-4-5-haiku": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": [
+          [
+            320,
+            1
+          ],
+          [
+            321,
+            1
+          ]
+        ]
+      }
+    ],
+    "20260213_mini-v2.0.0a0_claude-4-5-opus": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": []
+      }
+    ],
+    "20260213_mini-v2.0.0a0_gemini-3-pro": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": []
+      }
+    ],
+    "20260902_mini-v2.4.6_gemini-3-5-flash": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": []
+      }
+    ],
+    "first_help": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": [
+          [
+            255,
+            1
+          ]
+        ]
+      }
+    ],
+    "first_upstream": [
+      {
+        "guards": [
+          [
+            "double_or_more",
+            "after"
+          ]
+        ],
+        "revisions": [
+          [
+            320,
+            1
+          ],
+          [
+            321,
+            1
+          ]
+        ]
+      }
+    ]
+  },
+  "native": {
+    "double_or_more + after": {
+      "additional_mismatches": [],
+      "official": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "total": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "total": 27
+        }
+      },
+      "upstream_mismatches": []
+    }
+  },
+  "questions": [
+    248,
+    320,
+    321,
+    255,
+    327,
+    260,
+    333,
+    86,
+    182,
+    188,
+    194
+  ],
+  "signals": {
+    "86": [
+      3,
+      [
+        "after",
+        "always",
+        "single_or_more"
+      ]
+    ],
+    "92": [
+      0,
+      [
+        "auto",
+        "before"
+      ]
+    ],
+    "104": [
+      3,
+      [
+        "after",
+        "always",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "159": [
+      1,
+      [
+        "after",
+        "never",
+        "single_or_more"
+      ]
+    ],
+    "182": [
+      3,
+      [
+        "always",
+        "before",
+        "single_or_more"
+      ]
+    ],
+    "188": [
+      1,
+      [
+        "auto",
+        "before",
+        "single_or_more"
+      ]
+    ],
+    "194": [
+      1,
+      [
+        "before",
+        "never",
+        "single_or_more"
+      ]
+    ],
+    "206": [
+      2,
+      [
+        "after",
+        "always"
+      ]
+    ],
+    "248": [
+      3,
+      [
+        "always",
+        "before",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "255": [
+      1,
+      [
+        "auto",
+        "before",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "260": [
+      1,
+      [
+        "before",
+        "double_or_more",
+        "never",
+        "single_or_more"
+      ]
+    ],
+    "320": [
+      3,
+      [
+        "after",
+        "always",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "321": [
+      3,
+      [
+        "after",
+        "always",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "327": [
+      1,
+      [
+        "after",
+        "auto",
+        "double_or_more",
+        "single_or_more"
+      ]
+    ],
+    "333": [
+      1,
+      [
+        "after",
+        "double_or_more",
+        "never",
+        "single_or_more"
+      ]
+    ]
+  },
+  "without_argument_order": [
+    104,
+    248
+  ]
+}

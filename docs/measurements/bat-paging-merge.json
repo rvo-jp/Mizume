@@ -1,0 +1,39 @@
+{
+  "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+    "conflicted_hunks": {
+      "src/bin/bat/clap_app.rs": 2
+    },
+    "direct_additional_matches": 166,
+    "exact_apply": false
+  },
+  "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+    "conflicted_hunks": {
+      "src/bin/bat/app.rs": 1
+    },
+    "direct_additional_matches": 180,
+    "exact_apply": false
+  },
+  "20260213_mini-v2.0.0a0_gemini-3-pro": {
+    "conflicted_hunks": {
+      "src/bin/bat/app.rs": 2,
+      "src/bin/bat/clap_app.rs": 2
+    },
+    "direct_additional_matches": 180,
+    "exact_apply": false
+  },
+  "20260902_mini-v2.4.6_gemini-3-5-flash": {
+    "conflicted_hunks": {
+      "src/bin/bat/app.rs": 3,
+      "src/bin/bat/clap_app.rs": 2
+    },
+    "direct_additional_matches": 180,
+    "exact_apply": false
+  },
+  "first_upstream": {
+    "conflicted_hunks": {
+      "src/bin/bat/clap_app.rs": 1
+    },
+    "direct_additional_matches": 166,
+    "exact_apply": false
+  }
+}
