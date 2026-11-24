@@ -40,6 +40,11 @@ pub(crate) enum Request {
         id: Id,
         retained: bool,
     },
+    ExtractParameter {
+        function: Id,
+        literal: Id,
+        name: String,
+    },
     SetEntry {
         entry: EntrySelection,
     },
@@ -131,6 +136,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Remove { id } => kernel.remove(id)?,
         Request::SetRequirementRetained { id, retained } => {
             kernel.set_requirement_retained(id, retained)?
+        }
+        Request::ExtractParameter {
+            function,
+            literal,
+            name,
+        } => {
+            let (parameter, updated_calls) = kernel.extract_parameter(function, literal, name)?;
+            return Ok(json!({ "parameter":parameter, "updated_calls":updated_calls }));
         }
         Request::SetEntry { entry } => {
             let entry = match entry {

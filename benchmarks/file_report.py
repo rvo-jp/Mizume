@@ -85,6 +85,9 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
             result["post_commit_selections"] = selections
         result["verified_commits"] = [step["verified_requirement_count"] for step in trace
                                       if "verified_requirement_count" in step]
+        propagated = [step["propagated_calls"] for step in trace if "propagated_calls" in step]
+        if propagated:
+            result["propagated_calls_per_commit"] = propagated
         result["overview_node_counts"] = [step["overview_node_count"] for step in trace
                                           if "overview_node_count" in step]
         result["partial_node_counts"] = [step["partial_node_count"] for step in trace if "partial_node_count" in step]

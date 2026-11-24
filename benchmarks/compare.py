@@ -300,6 +300,15 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         if isinstance(verified, list):
             step["verified_requirement_count"] = len(verified)
         last_commit.clear()
+        if payload.get("refactorings"):
+            step["propagated_calls"] = sum(item["updated_calls"] for item in payload["refactorings"])
+            # A compact apply result deliberately omits the IDs of propagated edits.
+            changes = payload.get("changes")
+            if changes is not None:
+                last_commit.update(revision=payload["revision"], inserted=set(changes["added"]),
+                                   replaced=set(changes["updated"]), retention=set(),
+                                   verified=set(verified) if isinstance(verified, list) else None)
+            return
         if (isinstance(arguments, dict) and isinstance(arguments.get("edits"), list)
                 and isinstance(payload.get("inserted"), list)):
             last_commit.update(revision=payload["revision"],

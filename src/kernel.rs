@@ -1,7 +1,7 @@
 use crate::{
     check::{CheckMode, analyze},
     diagnostic::Diagnostic,
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Node, Type},
     store::{Store, load_snapshot},
 };
 use serde::Serialize;
@@ -152,6 +152,95 @@ impl Kernel {
     pub fn set_entry(&mut self, entry: Option<Id>) -> Outcome<()> {
         self.draft_mut()?.entry = entry;
         Ok(())
+    }
+
+    /// Lift one pure constant into a parameter, preserving every existing call.
+    pub fn extract_parameter(
+        &mut self,
+        function: Id,
+        literal: Id,
+        name: String,
+    ) -> Outcome<(Id, usize)> {
+        let graph = self.draft_mut()?;
+        let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
+        }
+        let Some(Node::Function { .. }) = graph.nodes.get(&function) else {
+            return Err(failure("expected_function", function, "select a function"));
+        };
+        if graph.entry == Some(function)
+            || graph
+                .function_memberships()
+                .get(&function)
+                .is_some_and(|m| m.exported)
+        {
+            return Err(failure(
+                "external_signature",
+                function,
+                "choose how to migrate the entry or exported API before changing its signature",
+            ));
+        }
+        let (value, ty) = match graph.nodes.get(&literal) {
+            Some(n @ Node::I32 { .. }) => (n.clone(), Type::I32),
+            Some(n @ Node::Bool { .. }) => (n.clone(), Type::Bool),
+            _ => {
+                return Err(failure(
+                    "expected_literal",
+                    literal,
+                    "select an i32 or bool literal",
+                ));
+            }
+        };
+        if name.trim().is_empty() {
+            return Err(failure("empty_name", function, "provide a parameter name"));
+        }
+        let mut subtree = vec![function];
+        loop {
+            match subtree.pop() {
+                Some(id) if id == literal => break,
+                Some(id) => graph.nodes[&id].children(|child, _| subtree.push(child)),
+                None => {
+                    return Err(failure(
+                        "literal_outside_function",
+                        literal,
+                        "select a literal inside the specified function",
+                    ));
+                }
+            }
+        }
+        let calls: Vec<_> = graph
+            .nodes
+            .iter()
+            .filter_map(|(&id, node)| {
+                matches!(node, Node::Call { function: target, .. } if *target == function)
+                    .then_some(id)
+            })
+            .collect();
+        // Reserve every ID before the first write, including for the interactive draft API.
+        let next = u32::try_from(calls.len())
+            .ok()
+            .and_then(|n| graph.next_id.checked_add(n))
+            .and_then(|n| n.checked_add(1))
+            .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
+        let parameter = Id(graph.next_id);
+        graph.nodes.insert(parameter, Node::Parameter { name, ty });
+        let Some(Node::Function { params, .. }) = graph.nodes.get_mut(&function) else {
+            unreachable!()
+        };
+        params.push(parameter);
+        graph
+            .nodes
+            .insert(literal, Node::Read { binding: parameter });
+        for (&call, id) in calls.iter().zip(parameter.0 + 1..next) {
+            graph.nodes.insert(Id(id), value.clone());
+            let Some(Node::Call { args, .. }) = graph.nodes.get_mut(&call) else {
+                unreachable!()
+            };
+            args.push(Id(id));
+        }
+        graph.next_id = next;
+        Ok((parameter, calls.len()))
     }
 
     pub fn diff(&self, base: Option<&Path>) -> Outcome<Diff> {

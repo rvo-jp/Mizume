@@ -35,8 +35,8 @@ pub fn tools() -> Value {
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]},
-                    "id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","extract_parameter"]},
+                    "function":id,"literal":id,"name":{"type":"string"},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"additionalProperties":false}});
     json!([
         tool(
@@ -67,7 +67,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}. Inserts assign consecutive IDs from overview.next_id and allow forward references. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. Set verify:true to run all executable requirements before commit and return verified_requirements. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits}),
             &["revision", "edits"],
             false
@@ -763,11 +763,12 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 | Request::Remove { .. }
                 | Request::SetEntry { .. }
                 | Request::SetRequirementRetained { .. }
+                | Request::ExtractParameter { .. }
         ) {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, or set_requirement_retained",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, or extract_parameter",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -776,9 +777,13 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
     kernel.begin(args.revision)?;
     let result = (|| {
         let mut inserted = Vec::new();
+        let mut refactorings = Vec::new();
         for (index, edit) in args.edits.into_iter().enumerate() {
             match execute(edit, kernel) {
                 Ok(result) => {
+                    if let Some(parameter) = result.get("parameter") {
+                        refactorings.push(json!({"edit":index,"parameter":parameter,"updated_calls":result["updated_calls"]}));
+                    }
                     if let Some(id) = result.get("id") {
                         inserted.push(json!({"edit":index,"id":id}));
                     }
@@ -792,6 +797,9 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             }
         }
         let mut response = json!({"inserted":inserted});
+        if !refactorings.is_empty() {
+            response["refactorings"] = json!(refactorings);
+        }
         let binary = if let Some(path) = output {
             let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
             response["verified_requirements"] = json!(passed);
