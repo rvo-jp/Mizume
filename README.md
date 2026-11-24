@@ -6,7 +6,7 @@
 
 Coctra は、モジュール、関数、型付き変数、局所配列、バイトバッファ、分岐、ループを扱います。JSON Lines の操作で型付き Hole、トランザクション、構造差分、診断を利用でき、macOS arm64 向けにファイル入出力のあるネイティブ実行ファイルを生成できます。実装に結びつく要求と、実行時入力・終了コード・出力ファイルの受け入れ条件を SPG に保存できます。
 
-Codex CLI や Claude Code からは [MCP 接続手順](docs/AGENT_INTEGRATION.md) に従って利用できます。
+Codex CLI では、標準 MCP を通じてファイル処理 CLI を新規構築し、別セッションで仕様変更と回帰修正を行うところまで実測しました。Claude Code は MCP サーバーへの接続を確認済みで、認証後の構築・保守の比較は未実施です。 [接続手順](docs/AGENT_INTEGRATION.md)・[Codex の三方式比較](docs/RLE_BENCHMARK.md#公開ポリシー契約での再計測)
 
 ## 再現
 
