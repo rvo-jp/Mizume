@@ -1,0 +1,136 @@
+{"config": {"report_sha256": "2b4be5d949a6fe287c1ca04e238ca6269fab03c4fde79f5726bf7e1f718063b3", "environment": {"commit": "49c980dc443b105fa4575745162ddb3a53f9629f", "coctra_sha256": "4722ddfa1e1b340da5dd8af342b996e3e4e6a2f2c9b9b8cb8941fb353f20c0ae", "system": "Darwin", "release": "25.6.0", "architecture": "arm64", "codex": "codex-cli 0.171.0-alpha.13", "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)", "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)", "clangxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)"}, "seed": 17, "callers": 200, "unrelated": 200, "rounds": 131072, "expected": 2057043985, "shuffle_seed": 0, "warmups": 1, "timed_runs": 7}}
+{"arm": "coctra", "repetition": 1, "source_sha256": "1df85126b45e860caeeeff230f62fc20aa2406a6484e4573ca63940df9e608aa", "checks": [0, 0, 1], "executable_sha256": "bbe91af912d7d41066fd7e1c04988a54a823367dd4c318c7dd840333fbe3f834"}
+{"arm": "coctra", "repetition": 2, "source_sha256": "1df85126b45e860caeeeff230f62fc20aa2406a6484e4573ca63940df9e608aa", "checks": [0, 0, 1], "executable_sha256": "bbe91af912d7d41066fd7e1c04988a54a823367dd4c318c7dd840333fbe3f834"}
+{"arm": "coctra", "repetition": 3, "source_sha256": "1df85126b45e860caeeeff230f62fc20aa2406a6484e4573ca63940df9e608aa", "checks": [0, 0, 1], "executable_sha256": "bbe91af912d7d41066fd7e1c04988a54a823367dd4c318c7dd840333fbe3f834"}
+{"arm": "coctra", "repetition": 4, "source_sha256": "1df85126b45e860caeeeff230f62fc20aa2406a6484e4573ca63940df9e608aa", "checks": [0, 0, 1], "executable_sha256": "bbe91af912d7d41066fd7e1c04988a54a823367dd4c318c7dd840333fbe3f834"}
+{"arm": "coctra", "repetition": 5, "source_sha256": "1df85126b45e860caeeeff230f62fc20aa2406a6484e4573ca63940df9e608aa", "checks": [0, 0, 1], "executable_sha256": "bbe91af912d7d41066fd7e1c04988a54a823367dd4c318c7dd840333fbe3f834"}
+{"arm": "cpp", "repetition": 1, "source_sha256": "02361ccda7cfce98b4f33790f272b54f8135c941724f227a88cab9a694f71bd2", "checks": [0, 0, 1], "executable_sha256": "6588eb0d15e77f76b1152c718380d3261c45ed78b77c123263f3ed1255d77d6d"}
+{"arm": "cpp", "repetition": 2, "source_sha256": "bcc48bcc106b306418e79ffe7e2fb34d6f35342fbe0b42570480db6370510db0", "checks": [0, 0, 1], "executable_sha256": "6588eb0d15e77f76b1152c718380d3261c45ed78b77c123263f3ed1255d77d6d"}
+{"arm": "cpp", "repetition": 3, "source_sha256": "8d2e19f330c58952dec408f834d946efe312a8c2e2cc2a80f7b56f63b3360f4c", "checks": [0, 0, 1], "executable_sha256": "6588eb0d15e77f76b1152c718380d3261c45ed78b77c123263f3ed1255d77d6d"}
+{"arm": "cpp", "repetition": 4, "source_sha256": "bcc48bcc106b306418e79ffe7e2fb34d6f35342fbe0b42570480db6370510db0", "checks": [0, 0, 1], "executable_sha256": "6588eb0d15e77f76b1152c718380d3261c45ed78b77c123263f3ed1255d77d6d"}
+{"arm": "cpp", "repetition": 5, "source_sha256": "2fb4dd4619361e90f8fd15d4aef1a7e0664143b20a201f8dc03282748910a013", "checks": [0, 0, 1], "executable_sha256": "6588eb0d15e77f76b1152c718380d3261c45ed78b77c123263f3ed1255d77d6d"}
+{"arm": "rust", "repetition": 1, "source_sha256": "d48146b3b28a5dfec2035d92037d73c0292e39d206e95acad16f8189d7275c86", "checks": [0, 0, 1], "executable_sha256": "773f1ad81fdba45b124419016f13663e558e9bb6e456e0f6131f40849c26a6ee"}
+{"arm": "rust", "repetition": 2, "source_sha256": "4cc23b1e43be4d0e6a872c4879d8b43b5b05ad60b75b84f84445a50c5d9c0eab", "checks": [0, 0, 1], "executable_sha256": "494eaea2526a8056914b72f5901f240eee399c38844de28916c88c8592c8b988"}
+{"arm": "rust", "repetition": 3, "source_sha256": "8c76cdf1f73589fabe6b463bce73bae672ad9904d61f5bc2f95a45422182d06d", "checks": [0, 0, 1], "executable_sha256": "d18fe1ad59385c40bde6b96ab60f6d3fc8d0c8b801de973bf8766a10ac7717b8"}
+{"arm": "rust", "repetition": 4, "source_sha256": "3d90c18f58cac6cd68955a17cf23f343472cc835c967b15b8716467d3632f152", "checks": [0, 0, 1], "executable_sha256": "1a154989253b6bd0d821d17820634941bdf4ca3d59c66c2a83ef5966197aec96"}
+{"arm": "rust", "repetition": 5, "source_sha256": "876e25a59d9b9b739104e2e02b7ceb15b960c177eeb0e0689f3df038ec5e1bec", "checks": [0, 0, 1], "executable_sha256": "e3c74fe6145008281563b0dd4c05a24b5bb04c5609ff98116201114b23a7e17e"}
+{"arm": "coctra", "repetition": 2, "lap": 0, "exit": 0, "wall_ns": 68853417, "user_seconds": 0.064234, "system_seconds": 0.001248, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 0, "exit": 0, "wall_ns": 46790958, "user_seconds": 0.044059999999999995, "system_seconds": 0.0012779999999999998, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 5, "lap": 0, "exit": 0, "wall_ns": 45172792, "user_seconds": 0.042983, "system_seconds": 0.001001, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 1, "lap": 0, "exit": 0, "wall_ns": 45120500, "user_seconds": 0.042928, "system_seconds": 0.0009559999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 0, "exit": 0, "wall_ns": 45158208, "user_seconds": 0.043214999999999996, "system_seconds": 0.000945, "max_rss_bytes": 1441792}
+{"arm": "coctra", "repetition": 3, "lap": 0, "exit": 0, "wall_ns": 46075583, "user_seconds": 0.042998999999999996, "system_seconds": 0.001133, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 4, "lap": 0, "exit": 0, "wall_ns": 45505250, "user_seconds": 0.043126, "system_seconds": 0.001122, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 0, "exit": 0, "wall_ns": 45312459, "user_seconds": 0.042977999999999995, "system_seconds": 0.001041, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 0, "exit": 0, "wall_ns": 44973958, "user_seconds": 0.042873, "system_seconds": 0.0009649999999999999, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 5, "lap": 0, "exit": 0, "wall_ns": 45063834, "user_seconds": 0.042952, "system_seconds": 0.001006, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 0, "exit": 0, "wall_ns": 45183542, "user_seconds": 0.042957999999999996, "system_seconds": 0.001, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 0, "exit": 0, "wall_ns": 45370584, "user_seconds": 0.043283999999999996, "system_seconds": 0.000957, "max_rss_bytes": 1425408}
+{"arm": "rust", "repetition": 3, "lap": 0, "exit": 0, "wall_ns": 45146541, "user_seconds": 0.043213999999999995, "system_seconds": 0.000917, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 2, "lap": 0, "exit": 0, "wall_ns": 44993833, "user_seconds": 0.042907, "system_seconds": 0.0009599999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 4, "lap": 0, "exit": 0, "wall_ns": 44958834, "user_seconds": 0.043168, "system_seconds": 0.00085, "max_rss_bytes": 1409024}
+{"arm": "coctra", "repetition": 4, "lap": 1, "exit": 0, "wall_ns": 44757375, "user_seconds": 0.042894999999999996, "system_seconds": 0.0009019999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 1, "exit": 0, "wall_ns": 45015542, "user_seconds": 0.043153, "system_seconds": 0.000878, "max_rss_bytes": 1425408}
+{"arm": "rust", "repetition": 1, "lap": 1, "exit": 0, "wall_ns": 44938833, "user_seconds": 0.043137999999999996, "system_seconds": 0.0008399999999999999, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 2, "lap": 1, "exit": 0, "wall_ns": 44524708, "user_seconds": 0.04288, "system_seconds": 0.000793, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 1, "lap": 1, "exit": 0, "wall_ns": 44879709, "user_seconds": 0.042949, "system_seconds": 0.000946, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 1, "exit": 0, "wall_ns": 44675167, "user_seconds": 0.042896, "system_seconds": 0.0008219999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 1, "exit": 0, "wall_ns": 45001708, "user_seconds": 0.042977, "system_seconds": 0.0009729999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 1, "exit": 0, "wall_ns": 44888583, "user_seconds": 0.043162, "system_seconds": 0.000842, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 3, "lap": 1, "exit": 0, "wall_ns": 44808417, "user_seconds": 0.043157999999999995, "system_seconds": 0.00078, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 5, "lap": 1, "exit": 0, "wall_ns": 44765292, "user_seconds": 0.042949, "system_seconds": 0.000881, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 1, "exit": 0, "wall_ns": 44660083, "user_seconds": 0.042876, "system_seconds": 0.0008619999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 4, "lap": 1, "exit": 0, "wall_ns": 44940958, "user_seconds": 0.043216, "system_seconds": 0.0008129999999999999, "max_rss_bytes": 1409024}
+{"arm": "coctra", "repetition": 5, "lap": 1, "exit": 0, "wall_ns": 45032583, "user_seconds": 0.043079, "system_seconds": 0.0009119999999999999, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 1, "exit": 0, "wall_ns": 45358708, "user_seconds": 0.043376, "system_seconds": 0.000928, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 1, "exit": 0, "wall_ns": 44891167, "user_seconds": 0.042998999999999996, "system_seconds": 0.000931, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 2, "exit": 0, "wall_ns": 44541417, "user_seconds": 0.042822, "system_seconds": 0.0007999999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 4, "lap": 2, "exit": 0, "wall_ns": 45012791, "user_seconds": 0.043233, "system_seconds": 0.000808, "max_rss_bytes": 1409024}
+{"arm": "rust", "repetition": 3, "lap": 2, "exit": 0, "wall_ns": 45276875, "user_seconds": 0.043245, "system_seconds": 0.000939, "max_rss_bytes": 1425408}
+{"arm": "coctra", "repetition": 1, "lap": 2, "exit": 0, "wall_ns": 44955084, "user_seconds": 0.04297, "system_seconds": 0.000944, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 2, "exit": 0, "wall_ns": 44920375, "user_seconds": 0.042919, "system_seconds": 0.000959, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 5, "lap": 2, "exit": 0, "wall_ns": 44468541, "user_seconds": 0.042796, "system_seconds": 0.0008129999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 2, "exit": 0, "wall_ns": 45003917, "user_seconds": 0.043196, "system_seconds": 0.000928, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 3, "lap": 2, "exit": 0, "wall_ns": 45021166, "user_seconds": 0.043071, "system_seconds": 0.0009689999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 2, "exit": 0, "wall_ns": 44701791, "user_seconds": 0.042921, "system_seconds": 0.000861, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 4, "lap": 2, "exit": 0, "wall_ns": 45599292, "user_seconds": 0.043308, "system_seconds": 0.0009329999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 2, "exit": 0, "wall_ns": 45331875, "user_seconds": 0.043303999999999995, "system_seconds": 0.0009519999999999999, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 5, "lap": 2, "exit": 0, "wall_ns": 44766541, "user_seconds": 0.04291, "system_seconds": 0.0009019999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 2, "exit": 0, "wall_ns": 45096959, "user_seconds": 0.04322, "system_seconds": 0.000883, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 2, "lap": 2, "exit": 0, "wall_ns": 45039917, "user_seconds": 0.042995, "system_seconds": 0.0009649999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 1, "lap": 2, "exit": 0, "wall_ns": 44731250, "user_seconds": 0.042922999999999996, "system_seconds": 0.0008579999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 3, "lap": 3, "exit": 0, "wall_ns": 45136750, "user_seconds": 0.043197, "system_seconds": 0.000908, "max_rss_bytes": 1425408}
+{"arm": "coctra", "repetition": 5, "lap": 3, "exit": 0, "wall_ns": 45002667, "user_seconds": 0.042936999999999996, "system_seconds": 0.0009519999999999999, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 4, "lap": 3, "exit": 0, "wall_ns": 44767250, "user_seconds": 0.042892, "system_seconds": 0.000851, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 5, "lap": 3, "exit": 0, "wall_ns": 44823917, "user_seconds": 0.042977999999999995, "system_seconds": 0.000886, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 3, "exit": 0, "wall_ns": 44850041, "user_seconds": 0.043016, "system_seconds": 0.000857, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 3, "exit": 0, "wall_ns": 44812958, "user_seconds": 0.042978999999999996, "system_seconds": 0.0008629999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 3, "exit": 0, "wall_ns": 45080833, "user_seconds": 0.043233999999999995, "system_seconds": 0.000887, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 1, "lap": 3, "exit": 0, "wall_ns": 44588958, "user_seconds": 0.042893, "system_seconds": 0.000798, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 3, "exit": 0, "wall_ns": 44861583, "user_seconds": 0.042989, "system_seconds": 0.000877, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 3, "exit": 0, "wall_ns": 45889458, "user_seconds": 0.043587, "system_seconds": 0.001013, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 3, "exit": 0, "wall_ns": 45536625, "user_seconds": 0.043509, "system_seconds": 0.0009429999999999999, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 4, "lap": 3, "exit": 0, "wall_ns": 45117375, "user_seconds": 0.043226999999999995, "system_seconds": 0.000945, "max_rss_bytes": 1409024}
+{"arm": "cpp", "repetition": 2, "lap": 3, "exit": 0, "wall_ns": 44425500, "user_seconds": 0.042845999999999995, "system_seconds": 0.000768, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 3, "exit": 0, "wall_ns": 44850833, "user_seconds": 0.043150999999999995, "system_seconds": 0.0008039999999999999, "max_rss_bytes": 1441792}
+{"arm": "coctra", "repetition": 2, "lap": 3, "exit": 0, "wall_ns": 44623458, "user_seconds": 0.042867999999999996, "system_seconds": 0.0008939999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 2, "lap": 4, "exit": 0, "wall_ns": 45046709, "user_seconds": 0.042935, "system_seconds": 0.0009699999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 4, "exit": 0, "wall_ns": 44844959, "user_seconds": 0.043143999999999995, "system_seconds": 0.000816, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 1, "lap": 4, "exit": 0, "wall_ns": 44838750, "user_seconds": 0.043151999999999996, "system_seconds": 0.000801, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 4, "lap": 4, "exit": 0, "wall_ns": 44998584, "user_seconds": 0.043178, "system_seconds": 0.000846, "max_rss_bytes": 1409024}
+{"arm": "coctra", "repetition": 1, "lap": 4, "exit": 0, "wall_ns": 44725084, "user_seconds": 0.042907, "system_seconds": 0.0008169999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 4, "exit": 0, "wall_ns": 45219416, "user_seconds": 0.043258, "system_seconds": 0.000874, "max_rss_bytes": 1425408}
+{"arm": "coctra", "repetition": 5, "lap": 4, "exit": 0, "wall_ns": 44710250, "user_seconds": 0.042851, "system_seconds": 0.0008619999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 1, "lap": 4, "exit": 0, "wall_ns": 44592417, "user_seconds": 0.042903, "system_seconds": 0.00077, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 5, "lap": 4, "exit": 0, "wall_ns": 44788084, "user_seconds": 0.042956, "system_seconds": 0.000857, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 4, "exit": 0, "wall_ns": 44764834, "user_seconds": 0.042905, "system_seconds": 0.0008719999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 4, "exit": 0, "wall_ns": 44988541, "user_seconds": 0.042956, "system_seconds": 0.000979, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 4, "exit": 0, "wall_ns": 44842750, "user_seconds": 0.042995, "system_seconds": 0.000882, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 4, "exit": 0, "wall_ns": 44669459, "user_seconds": 0.042908999999999996, "system_seconds": 0.000834, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 3, "lap": 4, "exit": 0, "wall_ns": 45281541, "user_seconds": 0.043237, "system_seconds": 0.000948, "max_rss_bytes": 1425408}
+{"arm": "coctra", "repetition": 4, "lap": 4, "exit": 0, "wall_ns": 44639542, "user_seconds": 0.042853999999999996, "system_seconds": 0.000793, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 5, "exit": 0, "wall_ns": 44652000, "user_seconds": 0.042904, "system_seconds": 0.0008309999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 5, "exit": 0, "wall_ns": 45155834, "user_seconds": 0.043244, "system_seconds": 0.0009239999999999999, "max_rss_bytes": 1425408}
+{"arm": "rust", "repetition": 4, "lap": 5, "exit": 0, "wall_ns": 45082166, "user_seconds": 0.043282, "system_seconds": 0.000923, "max_rss_bytes": 1409024}
+{"arm": "cpp", "repetition": 2, "lap": 5, "exit": 0, "wall_ns": 44994958, "user_seconds": 0.042978999999999996, "system_seconds": 0.0009419999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 5, "exit": 0, "wall_ns": 44565333, "user_seconds": 0.042871, "system_seconds": 0.000823, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 5, "exit": 0, "wall_ns": 44566959, "user_seconds": 0.042856, "system_seconds": 0.0008439999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 5, "lap": 5, "exit": 0, "wall_ns": 44598917, "user_seconds": 0.042878, "system_seconds": 0.000823, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 5, "lap": 5, "exit": 0, "wall_ns": 44512542, "user_seconds": 0.042824999999999995, "system_seconds": 0.000812, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 5, "exit": 0, "wall_ns": 45463000, "user_seconds": 0.043663, "system_seconds": 0.00085, "max_rss_bytes": 1441792}
+{"arm": "coctra", "repetition": 4, "lap": 5, "exit": 0, "wall_ns": 44822708, "user_seconds": 0.042935, "system_seconds": 0.00086, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 3, "lap": 5, "exit": 0, "wall_ns": 45280750, "user_seconds": 0.04324, "system_seconds": 0.00094, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 1, "lap": 5, "exit": 0, "wall_ns": 44669666, "user_seconds": 0.042926, "system_seconds": 0.000811, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 5, "exit": 0, "wall_ns": 44792292, "user_seconds": 0.042936999999999996, "system_seconds": 0.000855, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 5, "exit": 0, "wall_ns": 44782584, "user_seconds": 0.042913, "system_seconds": 0.000881, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 5, "exit": 0, "wall_ns": 44978417, "user_seconds": 0.043219, "system_seconds": 0.000897, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 3, "lap": 6, "exit": 0, "wall_ns": 45303875, "user_seconds": 0.04328, "system_seconds": 0.00104, "max_rss_bytes": 1425408}
+{"arm": "rust", "repetition": 2, "lap": 6, "exit": 0, "wall_ns": 45041833, "user_seconds": 0.043209, "system_seconds": 0.000859, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 1, "lap": 6, "exit": 0, "wall_ns": 44695833, "user_seconds": 0.042926, "system_seconds": 0.0008669999999999999, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 4, "lap": 6, "exit": 0, "wall_ns": 44724875, "user_seconds": 0.042950999999999996, "system_seconds": 0.000821, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 6, "exit": 0, "wall_ns": 44671875, "user_seconds": 0.042936999999999996, "system_seconds": 0.000771, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 2, "lap": 6, "exit": 0, "wall_ns": 45212125, "user_seconds": 0.043036, "system_seconds": 0.0009559999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 6, "exit": 0, "wall_ns": 44997917, "user_seconds": 0.04321, "system_seconds": 0.000842, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 3, "lap": 6, "exit": 0, "wall_ns": 44634500, "user_seconds": 0.042914999999999995, "system_seconds": 0.0008449999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 5, "lap": 6, "exit": 0, "wall_ns": 45160542, "user_seconds": 0.043234999999999996, "system_seconds": 0.000878, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 5, "lap": 6, "exit": 0, "wall_ns": 44760417, "user_seconds": 0.042933, "system_seconds": 0.000877, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 6, "exit": 0, "wall_ns": 45281625, "user_seconds": 0.043066, "system_seconds": 0.0010739999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 4, "lap": 6, "exit": 0, "wall_ns": 45040250, "user_seconds": 0.043217, "system_seconds": 0.000857, "max_rss_bytes": 1409024}
+{"arm": "coctra", "repetition": 4, "lap": 6, "exit": 0, "wall_ns": 44573916, "user_seconds": 0.042855, "system_seconds": 0.00083, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 6, "exit": 0, "wall_ns": 44415917, "user_seconds": 0.042803, "system_seconds": 0.000793, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 5, "lap": 6, "exit": 0, "wall_ns": 44550000, "user_seconds": 0.042831, "system_seconds": 0.000848, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 1, "lap": 7, "exit": 0, "wall_ns": 44636417, "user_seconds": 0.042851, "system_seconds": 0.000839, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 1, "lap": 7, "exit": 0, "wall_ns": 44571375, "user_seconds": 0.042873, "system_seconds": 0.000842, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 3, "lap": 7, "exit": 0, "wall_ns": 44477000, "user_seconds": 0.04281, "system_seconds": 0.000798, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 3, "lap": 7, "exit": 0, "wall_ns": 44731375, "user_seconds": 0.042926, "system_seconds": 0.000846, "max_rss_bytes": 1310720}
+{"arm": "cpp", "repetition": 5, "lap": 7, "exit": 0, "wall_ns": 44827042, "user_seconds": 0.042991, "system_seconds": 0.000895, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 2, "lap": 7, "exit": 0, "wall_ns": 44937125, "user_seconds": 0.042896, "system_seconds": 0.0009519999999999999, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 4, "lap": 7, "exit": 0, "wall_ns": 44904458, "user_seconds": 0.043167, "system_seconds": 0.000815, "max_rss_bytes": 1409024}
+{"arm": "coctra", "repetition": 4, "lap": 7, "exit": 0, "wall_ns": 44671083, "user_seconds": 0.042901999999999996, "system_seconds": 0.0008539999999999999, "max_rss_bytes": 1310720}
+{"arm": "coctra", "repetition": 5, "lap": 7, "exit": 0, "wall_ns": 44783834, "user_seconds": 0.042891, "system_seconds": 0.0011489999999999998, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 3, "lap": 7, "exit": 0, "wall_ns": 45121083, "user_seconds": 0.043218, "system_seconds": 0.0008629999999999999, "max_rss_bytes": 1425408}
+{"arm": "cpp", "repetition": 2, "lap": 7, "exit": 0, "wall_ns": 44990083, "user_seconds": 0.042954, "system_seconds": 0.000945, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 1, "lap": 7, "exit": 0, "wall_ns": 45072125, "user_seconds": 0.043268, "system_seconds": 0.0008449999999999999, "max_rss_bytes": 1441792}
+{"arm": "cpp", "repetition": 4, "lap": 7, "exit": 0, "wall_ns": 44796000, "user_seconds": 0.042967, "system_seconds": 0.000864, "max_rss_bytes": 1310720}
+{"arm": "rust", "repetition": 2, "lap": 7, "exit": 0, "wall_ns": 45046458, "user_seconds": 0.043182, "system_seconds": 0.000878, "max_rss_bytes": 1441792}
+{"arm": "rust", "repetition": 5, "lap": 7, "exit": 0, "wall_ns": 44875167, "user_seconds": 0.043109999999999996, "system_seconds": 0.000838, "max_rss_bytes": 1425408}
