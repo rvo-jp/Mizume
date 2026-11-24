@@ -4,6 +4,7 @@ import argparse
 from functools import partial
 import hashlib
 import json
+import os
 from pathlib import Path
 import random
 import re
@@ -140,7 +141,7 @@ def artifact_sha256(paths):
     return digest.hexdigest()
 
 
-def trial(args, arm, directory, *, change_seed=None):
+def trial(args, arm, directory, *, change_seed=None, capture_initial=None):
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
@@ -154,7 +155,9 @@ def trial(args, arm, directory, *, change_seed=None):
         fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
     previous_grade = None
     stages = file_cli.STAGES
-    if change_seed is not None:
+    if capture_initial is not None:
+        stages = ("initial",)
+    elif change_seed is not None:
         accepted, accepted_policy, previous_grade = change_seed
         stages = ("change",)
     for phase in stages:
@@ -253,6 +256,11 @@ def trial(args, arm, directory, *, change_seed=None):
                               and (arm != "coctra" or row["observed_only_coctra_tools"]))
             if not row["success"]:
                 break
+            if capture_initial is not None:
+                with tempfile.NamedTemporaryFile(dir=capture_initial.parent) as snapshot:
+                    snapshot.write(source.read_bytes())
+                    snapshot.flush()
+                    os.link(snapshot.name, capture_initial)
             previous_grade = row["grade"]
             accepted = {path.name: path.read_bytes() for path in paths}
     return phases

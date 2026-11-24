@@ -14,15 +14,18 @@ from compare import ARTIFACTS, ROOT, provenance, submit
 from tsv_compare import artifact_sha256, build, policy_bytes, trial
 
 
-def prepare(binary, folder):
+def prepare(binary, folder, snapshot=None):
     source = folder / ARTIFACTS["coctra"]
-    commands = []
-    for line in (ROOT / "examples/hex.jsonl").read_text().splitlines():
-        op = json.loads(line)
-        if op["op"] == "verify":
-            break
-        commands.append(op)
-    submit(binary, source, commands)
+    if snapshot is not None:
+        source.write_bytes(snapshot.read_bytes())
+    else:
+        commands = []
+        for line in (ROOT / "examples/hex.jsonl").read_text().splitlines():
+            op = json.loads(line)
+            if op["op"] == "verify":
+                break
+            commands.append(op)
+        submit(binary, source, commands)
     graph, checks = submit(binary, source, [{"op": "inspect"}, {"op": "verify"}])
     if file_cli.requirement_failures(graph, checks, hex_decode.required_checks("initial")):
         raise ValueError("invalid persisted requirements in initial decoder")
@@ -64,6 +67,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arm in ("baseline", "candidate"):
         parser.add_argument("--" + arm, type=lambda path: Path(path).resolve(), required=True)
+    seed_options = parser.add_mutually_exclusive_group()
+    seed_options.add_argument("--initial-spg", type=Path, help="use an existing accepted decoder handoff")
+    seed_options.add_argument("--capture-initial", type=Path,
+                              help="build with the baseline once and save the accepted initial SPG to a new path")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model", required=True)
     parser.add_argument("--pairs", type=int, default=3)
@@ -72,12 +79,22 @@ def main():
     args = parser.parse_args()
     if min(args.pairs, args.seconds, args.token_budget) < 1:
         parser.error("pairs and budgets must be positive")
+    if args.capture_initial is not None and (args.capture_initial.exists() or not args.capture_initial.parent.is_dir()):
+        parser.error("--capture-initial needs an unused filename in an existing directory")
     args.task, args.agent = hex_decode.TASK, "codex"
-    args.binary = args.candidate
     versions = {arm: getattr(args, arm) for arm in ("baseline", "candidate")}
     with tempfile.TemporaryDirectory(prefix="coctra-hex-change-") as scratch:
         folder = Path(scratch)
-        seed_hash, seed = prepare(args.baseline, folder)
+        snapshot = args.initial_spg
+        if args.capture_initial is not None:
+            args.binary = args.baseline
+            initial = trial(args, "coctra", folder / "capture", capture_initial=args.capture_initial)["initial"]
+            print(json.dumps({"seed_trial": initial}), flush=True)
+            if not initial["success"]:
+                parser.exit(1, "baseline agent did not produce an accepted initial decoder\n")
+            snapshot = args.capture_initial
+        args.binary = args.candidate
+        seed_hash, seed = prepare(args.baseline, folder, snapshot)
         print(json.dumps({
             "model": args.model, "environment": provenance(args), "pairs": args.pairs,
             "seconds": args.seconds, "token_budget": args.token_budget, "input_sha256": seed_hash,
