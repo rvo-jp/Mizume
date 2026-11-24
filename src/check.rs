@@ -859,6 +859,10 @@ impl Checker<'_> {
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
             }
+            Node::I32Table { index, .. } => {
+                self.expect(*index, Type::I32, scope);
+                Some(Type::I32)
+            }
             Node::I32 { .. } => Some(Type::I32),
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {

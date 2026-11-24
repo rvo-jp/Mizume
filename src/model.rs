@@ -374,6 +374,11 @@ pub enum Node {
     I32 {
         value: i32,
     },
+    I32Table {
+        index: Id,
+        values: Vec<i32>,
+        default: i32,
+    },
     Bool {
         value: bool,
     },
@@ -464,6 +469,7 @@ impl Node {
             | Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }
+            | Self::I32Table { .. }
             | Self::LoadElement { .. }
             | Self::ArrayLen { .. }
             | Self::ByteAt { .. }
@@ -529,9 +535,9 @@ impl Node {
                 visit(*index, Role::Expression);
                 visit(*value, Role::Expression);
             }
-            Self::LoadElement { index, .. } | Self::ByteAt { index, .. } => {
-                visit(*index, Role::Expression)
-            }
+            Self::I32Table { index, .. }
+            | Self::LoadElement { index, .. }
+            | Self::ByteAt { index, .. } => visit(*index, Role::Expression),
             Self::If {
                 condition,
                 then_block,

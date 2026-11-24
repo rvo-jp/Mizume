@@ -2979,3 +2979,70 @@ fn public_migration_can_retain_a_checked_default_in_the_same_commit() {
     ));
     assert_eq!(next.ok(json!({"op":"inspect"})), graph);
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("table.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let at = session.insert(json!({"kind":"parameter","name":"at","ty":"i32"}));
+    let shift = session.insert(json!({"kind":"parameter","name":"shift","ty":"i32"}));
+    let index = session.insert(json!({"kind":"bool","value":true}));
+    let table = session.insert(
+        json!({"kind":"i32_table","index":index,"values":[i32::MIN,i32::MAX],"default":-71}),
+    );
+    let bits = session.insert(json!({"kind":"read","binding":shift}));
+    let result = session
+        .insert(json!({"kind":"binary","op":"logical_shift_right","left":table,"right":bits}));
+    let body = empty_block(&mut session);
+    let main = session.insert(json!({"kind":"function","name":"probe","params":[at,shift],"body":body,"returns":"i32","result":result}));
+    session.ok(json!({"op":"set_entry","entry":main}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "type_mismatch"
+    ));
+    session.ok(json!({"op":"replace","id":index,"node":{"kind":"read","binding":at}}));
+    session.ok(json!({"op":"commit"}));
+    let full = temp.path().join("full");
+    session.ok(json!({"op":"compile","output":full}));
+    for (at, value) in [
+        (i32::MIN, -71),
+        (-1, -71),
+        (0, i32::MIN),
+        (1, i32::MAX),
+        (2, -71),
+        (i32::MAX, -71),
+    ] {
+        for bits in [0, 8, 16, 24] {
+            assert_eq!(
+                Command::new(&full)
+                    .args([at.to_string(), bits.to_string()])
+                    .status()
+                    .unwrap()
+                    .code(),
+                Some((value >> bits) & 255)
+            );
+        }
+    }
+    session.ok(json!({"op":"begin","revision":1}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let array = session.insert(json!({"kind":"array","name":"one","ty":"i32","elements":[zero]}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[array]}}));
+    let load = session.insert(json!({"kind":"load_element","array":array,"index":index}));
+    session.ok(json!({"op":"replace","id":table,"node":{"kind":"i32_table","index":load,"values":[],"default":31}}));
+    session.ok(json!({"op":"commit"}));
+    let empty = temp.path().join("empty");
+    session.ok(json!({"op":"compile","output":empty}));
+    for (at, status) in [("0", 31), ("1", 65)] {
+        assert_eq!(
+            Command::new(&empty)
+                .args([at, "0"])
+                .status()
+                .unwrap()
+                .code(),
+            Some(status)
+        );
+    }
+}

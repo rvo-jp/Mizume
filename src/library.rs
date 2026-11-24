@@ -147,6 +147,7 @@ pub(crate) fn emit_library_functions(
             | Node::If { .. }
             | Node::While { .. }
             | Node::I32 { .. }
+            | Node::I32Table { .. }
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::ViewLen { .. }

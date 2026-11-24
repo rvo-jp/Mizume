@@ -32,6 +32,7 @@ pub(crate) fn functions<'a>(
         {
             let mut function = Function {
                 graph,
+                constants: String::new(),
                 allocas: String::new(),
                 body: String::new(),
                 arrays: Vec::new(),
@@ -41,6 +42,7 @@ pub(crate) fn functions<'a>(
             function.block(*body);
             let result = function.expression(*result);
             function.finish(*returns, &result);
+            module.push_str(&function.constants);
             uses_arrays |= !function.arrays.is_empty();
             uses_buffers |= !function.buffers.is_empty();
             write!(
@@ -97,6 +99,7 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
 
 struct Function<'a> {
     graph: &'a Graph,
+    constants: String,
     allocas: String,
     body: String,
     arrays: Vec<Id>,
@@ -394,6 +397,39 @@ read_done_{id}:
         .unwrap();
     }
 
+    fn immutable_lookup(&mut self, id: Id, index: Id, values: &[i32], default: i32) -> String {
+        let index = self.expression(index);
+        if values.is_empty() {
+            return default.to_string();
+        }
+        let len = values.len();
+        let size = len + 1;
+        write!(
+            self.constants,
+            "@coctra.table.{id} = private unnamed_addr constant [{size} x i32] ["
+        )
+        .unwrap();
+        for value in values {
+            write!(self.constants, "i32 {value}, ").unwrap();
+        }
+        writeln!(self.constants, "i32 {default}]").unwrap();
+        // Sign extension followed by unsigned comparison also rejects negative indices.
+        writeln!(self.body, "  %index_{id} = sext i32 {index} to i64").unwrap();
+        writeln!(
+            self.body,
+            "  %inside_{id} = icmp ult i64 %index_{id}, {len}"
+        )
+        .unwrap();
+        writeln!(
+            self.body,
+            "  %safe_{id} = select i1 %inside_{id}, i64 %index_{id}, i64 {len}"
+        )
+        .unwrap();
+        writeln!(self.body, "  %table_ptr_{id} = getelementptr inbounds [{size} x i32], ptr @coctra.table.{id}, i64 0, i64 %safe_{id}").unwrap();
+        writeln!(self.body, "  %v_{id} = load i32, ptr %table_ptr_{id}").unwrap();
+        format!("%v_{id}")
+    }
+
     fn expression(&mut self, id: Id) -> String {
         match &self.graph.nodes[&id] {
             Node::Size { value } => return value.to_string(),
@@ -415,6 +451,11 @@ read_done_{id}:
                 index,
                 on_short,
             } => self.read_view(id, *view, *index, Some(*on_short)),
+            Node::I32Table {
+                index,
+                values,
+                default,
+            } => return self.immutable_lookup(id, *index, values, *default),
             Node::I32 { value } => return value.to_string(),
             Node::Bool { value } => return value.to_string(),
             Node::Read { binding } => match self.graph.nodes[binding] {

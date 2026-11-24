@@ -26,6 +26,7 @@
 | 式 | `view_len`、`view_byte` | `view`（`byte_view` 式 ID）。長さは `size`。読み取りは `index`（`size` 式 ID）も取り、0～255 の `i32`、範囲外は −1 を返す。 |
 | 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
+| 式 | `i32_table` | `index`（`i32` 式 ID）を一度評価し、0 始まりの不変な `values`（`i32` リテラル列）を引く。負数、末尾以降、空表では `default`（`i32` リテラル）を返す。 |
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
