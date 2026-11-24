@@ -164,8 +164,12 @@ impl Kernel {
         name: &str,
     ) -> Outcome<(crate::native::snapshot_repair::Repair, Vec<Id>)> {
         self.draft()?;
-        let reference = self.neighbor_snapshot(name, "invalid_repair_reference")?;
+        let reference = self.repair_reference(name)?;
         crate::native::snapshot_repair::repair(self.draft_mut()?, &reference)
+    }
+
+    pub(crate) fn repair_reference(&self, name: &str) -> Outcome<Graph> {
+        self.neighbor_snapshot(name, "invalid_repair_reference")
     }
 
     pub fn merge_literals(

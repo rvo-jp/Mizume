@@ -1,5 +1,5 @@
 //! Trial single expression changes against the current contracts. The reference file is read once.
-use super::{Execution, returns, verify};
+use super::{Execution, Verification, returns, verify};
 use crate::{
     check::validate,
     diagnostic::{Diagnostic, DistinguishingExample},
@@ -14,7 +14,7 @@ const MAX_TRIALS: usize = 8;
 #[derive(Serialize)]
 pub(crate) struct Repair {
     reference_revision: u32,
-    node: Id,
+    pub(crate) node: Id,
     candidates: usize,
     native_trials: usize,
 }
@@ -113,6 +113,21 @@ fn distinguish(
 }
 
 pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, Vec<Id>)> {
+    validate(graph)?;
+    let (repair, passed) = propose(graph, reference, None)?;
+    graph
+        .nodes
+        .insert(repair.node, reference.nodes[&repair.node].clone());
+    Ok((repair, passed))
+}
+
+/// Only trial copies receive candidate edits. A caller that has already verified
+/// this graph can reuse its observations for candidate selection.
+pub(crate) fn propose(
+    graph: &Graph,
+    reference: &Graph,
+    report: Option<&Verification<'_>>,
+) -> Outcome<(Repair, Vec<Id>)> {
     if reference.revision >= graph.revision || reference.next_id > graph.next_id {
         return Err(failure(
             "invalid_repair_reference",
@@ -120,9 +135,15 @@ pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, V
             "supply an earlier snapshot of this project",
         ));
     }
-    validate(graph)?;
     validate(reference)?;
-    let current = verify(graph)?;
+    let fresh;
+    let current = match report {
+        Some(report) => report,
+        None => {
+            fresh = verify(graph)?;
+            &fresh
+        }
+    };
     let mut roots = BTreeMap::new();
     for check in current.function_checks.iter().filter(|c| !c.passed) {
         let id = check.requirement;
@@ -246,7 +267,6 @@ pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, V
             ),
         ));
     };
-    graph.nodes.insert(id, reference.nodes[&id].clone());
     Ok((
         Repair {
             reference_revision: reference.revision,

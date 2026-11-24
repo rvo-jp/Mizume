@@ -114,6 +114,40 @@ class SnapshotRepairTests(unittest.TestCase):
         self.assertEqual(self.repair()["snapshot_repair"]["node"], expr)
         self.assertEqual(old, self.reference.read_bytes())
 
+    def test_verified_preview_survives_reference_change_and_rejects_stale_edits(self):
+        e = self.e
+        expr = e.binary("subtract", e.integer(7), e.integer(3))
+        fn = e.function("difference", [], expr)
+        self.save([fn], fn, 4)
+        op = json.loads(self.reference.read_bytes())["nodes"][str(expr)]
+        self.apply([{"op":"replace","id":expr,"node":{**op,"op":"add"}}])
+        broken, prior = self.graph.read_bytes(), self.reference.read_bytes()
+        result, preview = call(self.binary,self.graph,"verify",{"reference":self.reference.name})
+        self.assertFalse(result["isError"])
+        self.assertFalse(preview["function_checks"][0]["passed"])
+        self.assertEqual(preview["verified_candidate_requirements"], [self.req])
+        self.assertEqual(preview["snapshot_repair"]["native_trials"], 1)
+        action = preview["suggested_call"]
+        self.assertEqual(action, {"tool":"apply","arguments":{"revision":2,"verify":True,
+                              "edits":[{"op":"replace","id":expr,"node":op}]}})
+        self.assertEqual((self.graph.read_bytes(),self.reference.read_bytes()), (broken,prior))
+        self.reference.write_bytes(broken)
+        _, invalid = call(self.binary,self.graph,"verify",{"reference":self.reference.name})
+        self.assertNotIn("suggested_call",invalid)
+        self.assertEqual(invalid["snapshot_diagnostics"][0]["code"],"invalid_repair_reference")
+        _, receipt = call(self.binary,self.graph,action["tool"],action["arguments"])
+        self.assertEqual(receipt["verified_requirements"],[self.req])
+        accepted = self.graph.read_bytes()
+        result, reply = call(self.binary,self.graph,action["tool"],action["arguments"])
+        self.assertTrue(result["isError"])
+        self.assertEqual(reply["diagnostics"][0]["code"],"stale_revision")
+        self.reference.write_bytes(prior)
+        _, healthy = call(self.binary,self.graph,"verify",{"reference":self.reference.name})
+        self.assertTrue(healthy["function_checks"][0]["passed"])
+        self.assertNotIn("suggested_call",healthy)
+        self.assertEqual(healthy["snapshot_diagnostics"][0]["code"],"no_failing_function_example")
+        self.assertEqual(accepted,self.graph.read_bytes())
+
     def test_requires_unchanged_failing_example(self):
         e = self.e
         value = e.integer(7)
@@ -146,6 +180,10 @@ class SnapshotRepairTests(unittest.TestCase):
         self.assertEqual([(d["code"],d["node"]) for d in errors],
                          [("ambiguous_snapshot_repair",flag) for flag in flags])
         self.assertEqual(self.graph.read_bytes(), broken)
+        _, preview = call(self.binary,self.graph,"verify",{"reference":self.reference.name})
+        self.assertNotIn("suggested_call",preview)
+        self.assertEqual(preview["snapshot_diagnostics"],[{k:v for k,v in d.items() if k!="edit"} for d in errors])
+        self.assertEqual(self.graph.read_bytes(),broken)
         probes = [d["distinguishing_example"] for d in errors]
         inputs = probes[0]["inputs"]
         self.assertEqual({p["function"] for p in probes}, {check})

@@ -1,0 +1,92 @@
+{
+  "binary_sha256": "1beaea4ec244cbe1723da7303f823508fbd2bf0b4beaadcaf9f37c58a8ffa2be",
+  "input_sha256": "6a83e46b95666ad45b2b57aa75fed90fe697a64583b3c770fa6a07193cd3df0c",
+  "output_sha256": "1393c62bc6ccf48c1049cf68027c191ecef7fec739fc37fb2dc64edb98ab2372",
+  "client_sha256": "395d3740046c3595daa396c3cdcc95adcebb412b536a5be6644b6dfd52acb271",
+  "failed_requirements": [
+    232,
+    233,
+    234,
+    243
+  ],
+  "snapshot_repair": {
+    "candidates": 1,
+    "native_trials": 1,
+    "node": 8,
+    "reference_revision": 2
+  },
+  "suggested_call": {
+    "arguments": {
+      "edits": [
+        {
+          "id": 8,
+          "node": {
+            "kind": "i32",
+            "value": 13
+          },
+          "op": "replace"
+        }
+      ],
+      "revision": 4,
+      "verify": true
+    },
+    "tool": "apply"
+  },
+  "receipt": {
+    "inserted": [],
+    "revision": 5,
+    "verified_requirements": [
+      228,
+      229,
+      230,
+      231,
+      232,
+      233,
+      234,
+      242,
+      243
+    ]
+  },
+  "query_process": {
+    "wall_ns": 1252881667,
+    "user_seconds": 0.252125,
+    "system_seconds": 0.143591,
+    "max_rss_bytes": 40108032
+  },
+  "apply_process": {
+    "wall_ns": 332652917,
+    "user_seconds": 0.096397,
+    "system_seconds": 0.051243,
+    "max_rss_bytes": 39469056
+  },
+  "healthy_diagnostics": [
+    {
+      "code": "no_failing_function_example",
+      "message": "expected a failing saved function example"
+    }
+  ],
+  "ordinary": {
+    "original": {
+      "cases": 480,
+      "failures": 0,
+      "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+    },
+    "unseeded": {
+      "cases": 120,
+      "failures": 0,
+      "results_sha256": "9304396769aeaaceef1339a0a78ad0f17b6ea0e3e3741610bad8b4765d2b9f6e"
+    }
+  },
+  "word_probe": {
+    "original": {
+      "cases": 480,
+      "failures": 0,
+      "results_sha256": "f9b7b58865f5638b702fe0f0b318a2dacc75b245220f7a2d8bb6f8566fec7c07"
+    },
+    "unseeded": {
+      "cases": 120,
+      "failures": 0,
+      "results_sha256": "bfe42eb807ed64d414bddae0a07d8f68f58d0bcbfbf4a7df5afe1b24c4152f94"
+    }
+  }
+}

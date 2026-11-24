@@ -760,3 +760,7 @@ Coctra の成功した編集は一つずつ新しい MCP プロセスでも再�
 | 1 MiB | 4.353 | 4.351 | 7.344 | 7.342 |
 
 次の実験用の開始プロジェクトは `python3 benchmarks/xxhash_handoff.py ARM DIRECTORY --binary COCTRA --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate` で作成する。旧ライブラリのビルド結果を除いた後、Coctra 新旧では保存例と両スナップショットが元の試行と一致した。復旧後に通常のファイル名で両 API をビルドできた。Rust・C++ の開始ハッシュは元の試行と一致した。登録済み比較の再現用ランナー `xxhash_trials.py` は旧ビルド結果を含む元の開始状態を生成する。 [4 条件の開始ハッシュ](measurements/xxhash-clean-starts.jsonl)
+
+### 合格履歴を指定した検証から XXH32 を修正する
+
+公開した旧開始ファイルからビルド済みライブラリを除き、先に登録したクリーン版のハッシュと照合した。現在版の 9 例中 4 例が失敗する状態で、合格履歴を指定して読み取り専用の検証を行った。Kernel は 1 候補を試し、現在版を保持したまま 9 例に合格する具体的な置換を返した。別の MCP 接続で応答どおりに適用すると 9 例が再び合格し、通常・読み取り差し替えそれぞれで旧 API の 480 入力と新 API の 120 入力が独立の期待値に一致した。復旧済みの状態には置換を返さなかった。所要時間は固定クライアントの新規プロセスでの一観測で、エージェントの開発費用は下記の別試行で測る。再現コマンドは `python3 benchmarks/xxhash_preview.py --xxhash CHECKOUTS/xxHash`。 [応答・プロセス計測・外部検査](measurements/xxhash-historical-preview.json)

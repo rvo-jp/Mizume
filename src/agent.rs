@@ -96,8 +96,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Use substitute:{function,replacement} on a return example to exercise a caller against a test implementation with the same scalar signature. Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For a unique local integer repair, suggested_call gives the revision-bound apply request. If it matches the intended change, submit it to check every saved native condition and commit. The receipt lists verified_requirements. For other integer alternatives inspect literal_repairs.",
-            json!({}),
+            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Use substitute:{function,replacement} on a return example to exercise a caller against a test implementation with the same scalar signature. Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For a unique local integer repair, suggested_call gives the revision-bound apply request. If it matches the intended change, submit it to check every saved native condition and commit. The receipt lists verified_requirements. With an earlier passing snapshot, supply reference:filename.spg.json to test historical restorations. A unique passing edit is returned in suggested_call, alternatives in snapshot_diagnostics.",
+            json!({"reference":{"type":"string"}}),
             &[],
             true
         ),
@@ -296,6 +296,12 @@ struct Deliver {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Verify {
+    reference: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Empty {}
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
@@ -332,18 +338,38 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             )
         }),
         "build" => with_args(args, |args| build(args, kernel)),
-        "verify" => with_args(args, |_: Empty| {
-            let graph = kernel.committed();
-            let report = native::verify(graph)?;
-            let mut response = json!(report);
-            if report.has_unique_literal_repair() {
-                response["suggested_call"] = json!({"tool":"apply",
-                    "arguments":{"revision":graph.revision,"edits":[{"op":"repair_literal"}]}});
-            }
-            Ok(response)
+        "verify" => with_args(args, |args: Verify| {
+            verify(kernel, args.reference.as_deref())
         }),
         _ => return None,
     })
+}
+
+fn verify(kernel: &Kernel, reference: Option<&str>) -> Outcome<Value> {
+    let graph = kernel.committed();
+    let report = native::verify(graph)?;
+    let mut response = json!(&report);
+    if let Some(name) = reference {
+        let proposal = kernel.repair_reference(name).and_then(|prior| {
+            let (repair, verified) =
+                native::snapshot_repair::propose(graph, &prior, Some(&report))?;
+            let edit = json!({"op":"replace","id":repair.node,"node":prior.nodes[&repair.node]});
+            Ok((repair, verified, edit))
+        });
+        match proposal {
+            Ok((repair, verified, edit)) => {
+                response["snapshot_repair"] = json!(repair);
+                response["verified_candidate_requirements"] = json!(verified);
+                response["suggested_call"] = json!({"tool":"apply",
+                    "arguments":{"revision":graph.revision,"verify":true,"edits":[edit]}});
+            }
+            Err(diagnostics) => response["snapshot_diagnostics"] = json!(diagnostics),
+        }
+    } else if report.has_unique_literal_repair() {
+        response["suggested_call"] = json!({"tool":"apply",
+            "arguments":{"revision":graph.revision,"edits":[{"op":"repair_literal"}]}});
+    }
+    Ok(response)
 }
 
 fn with_args<T: serde::de::DeserializeOwned>(
