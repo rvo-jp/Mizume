@@ -135,6 +135,7 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
 
 static int descriptors;
 static int fail_stream;
+static int short_write;
 
 static int track_open(const char *path, int flags) {
     int fd = open(path, flags);
@@ -157,6 +158,9 @@ static int track_close_stream(FILE *file) {
     --descriptors;
     return fclose(file);
 }
+static size_t track_write(const void *data, size_t size, size_t count, FILE *file) {
+    return fwrite(data, size, short_write && count > 0 ? count - 1 : count, file);
+}
 static _Noreturn void track_exit(int status) {
     assert(descriptors == 0);
     _Exit(status);
@@ -167,6 +171,7 @@ static _Noreturn void track_exit(int status) {
 #define fdopen track_stream
 #define close track_close
 #define fclose track_close_stream
+#define fwrite track_write
 #define _Exit track_exit
 "#,
             include_str!("../file_runtime.c"),
@@ -181,6 +186,7 @@ int main(int argc, char **argv) {
         assert(descriptors == 0);
     }
     fail_stream = strcmp(argv[1], "write_failure") == 0;
+    short_write = strcmp(argv[1], "short_write") == 0;
     coctra_bytes_save(buffer, "output");
     assert(descriptors == 0);
     coctra_bytes_drop(buffer);
@@ -206,7 +212,12 @@ int main(int argc, char **argv) {
     let run = dir.path().join("work");
     fs::create_dir(&run).unwrap();
     fs::write(run.join("input"), b"contents").unwrap();
-    for (phase, expected) in [("success", 0), ("read_failure", 74), ("write_failure", 74)] {
+    for (phase, expected) in [
+        ("success", 0),
+        ("read_failure", 74),
+        ("write_failure", 74),
+        ("short_write", 74),
+    ] {
         assert_eq!(
             Command::new(&binary)
                 .arg(phase)
