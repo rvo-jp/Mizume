@@ -1,0 +1,56 @@
+{
+  "profile": "word_POSIX.txt",
+  "distinct_scalars": 1112064,
+  "representatives": [
+    0,
+    10,
+    11,
+    13,
+    32,
+    34,
+    39,
+    44,
+    48,
+    65,
+    95,
+    169,
+    173,
+    183,
+    1488,
+    3585,
+    3633,
+    8205,
+    8216,
+    8505,
+    11904,
+    12294,
+    12295,
+    12337,
+    12353,
+    44032,
+    65109,
+    94180,
+    127462
+  ],
+  "tested": 25259,
+  "candidate_hashes": [
+    "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0",
+    "f4131b775eb7ee62da03ebffc786594154606ccdc91431d3f38a43277659507e"
+  ],
+  "witness": {
+    "codepoints": [
+      65,
+      65109,
+      65
+    ],
+    "predictions": [
+      "11",
+      "00"
+    ],
+    "reference_response": "11",
+    "compatible": [
+      "5da9119f8a8a5adf6ead40fcb83f0b84e876349f214c48655597f388d4d6a8f0"
+    ],
+    "unique_matches_reference": true
+  }
+}
