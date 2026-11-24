@@ -87,4 +87,15 @@ class PublicationTests(unittest.TestCase):
         unavailable.pop("fault_checks")
         unavailable.pop("output_sha256")
         result = summarize(config, [rows[0], unavailable, *rows[2:]])
-        self.assertEqual(result["summary"][unavailable["arm"]]["completed"], 0)
+        arm = result["summary"][unavailable["arm"]]
+        self.assertEqual(arm["completed"], 0)
+        self.assertEqual(arm["phase_costs"]["recovery"], {
+            "stages_recorded": 1, "accepted": 0, "setup_failures": 1, "observed_input_tokens_all_attempts": 0,
+            "missing_input_usage": 0, "median_accepted": None})
+        migration = arm["phase_costs"]["migration"]
+        self.assertEqual(migration["median_accepted"]["input_tokens"], rows[0]["input_tokens"])
+        self.assertIsNone(migration["median_accepted"]["cached_input_tokens"])
+        timeout = {**rows[1], "agent_status": None, "failure": "timeout", "passed": False, "checks": None,
+                   "input_tokens": None, "output_tokens": None, "within_token_budget": None}
+        recovery = summarize(config, [rows[0], timeout, *rows[2:]])["summary"][timeout["arm"]]["phase_costs"]["recovery"]
+        self.assertEqual((recovery["missing_input_usage"], recovery["setup_failures"]), (1, 0))

@@ -133,7 +133,22 @@ def summarize(config, rows):
                 summary["completed_costs"].append(costs)
     if cursor != len(rows):
         raise ValueError("unexpected extra stages")
-    for arm in summaries.values():
+    for name, arm in summaries.items():
+        arm["phase_costs"] = {}
+        for phase in phases:
+            records = [r for r in rows if (r["arm"], r["phase"]) == (name, phase)]
+            accepted = [r for r in records if r["passed"]]
+            medians = {}
+            for metric in ("input_tokens", "cached_input_tokens", "output_tokens", "seconds", "tool_calls"):
+                values = [r.get(metric) for r in accepted]
+                medians[metric] = statistics.median(values) if values and None not in values else None
+            arm["phase_costs"][phase] = {
+                "stages_recorded": len(records), "accepted": len(accepted),
+                "setup_failures": sum(r["failure"] in ("injection_unavailable", "fault_check_failed") for r in records),
+                "observed_input_tokens_all_attempts": sum(r["input_tokens"] or 0 for r in records),
+                "missing_input_usage": sum(r["input_tokens"] is None for r in records),
+                "median_accepted": medians if accepted else None,
+            }
         completed = arm.pop("completed_costs")
         arm["median_complete"] = {key: statistics.median(t[key] for t in completed)
                                   for key in completed[0]} if completed else None
