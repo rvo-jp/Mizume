@@ -85,3 +85,9 @@ SQLite 対照に必要だった元注文が残っていない場合を次の候�
 既存集計表を変更したのはこのうち 6 本。既存の複数の集計値から過去値を復元する移行、または二履歴で復元不能と判定する移行は、固定範囲で 0 本だった。例えば active_visitors の実際のインポーターは外部レポートの activeUsers を読む。ここから「旧値からの復元に開発者が時間を費やした」とは推定できない。共通の MigrationUtils はクラスタ配置をシステム表から照会する。運用担当者による再インポート、別ディレクトリの運用スクリプト、削除済みの移行、各コミットでの検討時間は集計の範囲外。 [列追加](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/priv/ingest_repo/migrations/20240419133926_add_active_visitors_to_imported_pages.exs)・[インポーター](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/lib/plausible/imported/google_analytics4.ex#L198)・[クラスタ照会](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/lib/plausible/migration_utils.ex)
 
 分母は上記コミットで `git ls-files priv | rg '/migrations/[0-9].*\.(exs|sql)$'`、候補の照合は `rg -il 'imported_' priv/ingest_repo/migrations` と両方の移行一覧・外部呼び出しの精査で再現できる。この対象では再開条件を満たさなかった。件数を増やす目的で同じ課題のエージェント試験を行う根拠はない。
+
+### スキーマ移行の外に残る仕事
+
+探索中に別のディレクトリで見つけた SiteImports は、過去のインポートの終了日を、複数の ClickHouse 表の最終日から照合して PostgreSQL の管理情報を直す。旧形式ではインポート ID の解釈が異なり、行がない場合、実測終了日が記録より早い場合・等しい場合・遅い場合で取る方針が違う。これは事前登録した 185 本の分母外にある実例で、過去の加算カウンターを復元する作業とも異なる。集計計算は既存の SQL の MAX と UNION で記述できる。残る仕事は、読み取り元が変わり得る状況で、旧・新のメタデータのどれをいつ直してよいかを決め、一貫した状態で再開できるようにすること。[上流の実装](https://github.com/plausible/analytics/blob/5881f1c1bf9fca587c669c8b33967c846d4ba2a4/lib/plausible/data_migration/site_imports.ex)
+
+ここから引き継ぐ仮説は、データの導出式と、更新を許す条件・参照した入力の版を一緒に保持すれば、書き込み途中で中断しても再開方法を Kernel が決められる、というもの。対象の旧・新版が同じデータベースにある場合は、通常の一トランザクションと条件付き更新が有力な対照になる。別々のストアが必要という要件を人工的に加えず、実例の読み取り境界・書き込み境界と現行のトランザクションで残る判断を先に確認する。これは探索から得た次の候補で、外部アプリでの障害発生・頻度や Coctra の費用優位を示す結果には数えない。
