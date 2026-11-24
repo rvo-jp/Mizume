@@ -70,28 +70,39 @@ def check_consumers(directory, original, oracle, data, expect_fault, unseeded=Tr
     return report
 
 
+def edit_graph(binary, graph, edits, verify=True):
+    revision = json.loads(graph.read_bytes())["revision"]
+    result, receipt = call(binary,graph,"apply",{"revision":revision,"edits":edits,"verify":verify})
+    if result["isError"]:
+        raise ValueError(receipt)
+    return receipt
+
+
+def approved_graph(root, binary, oracle, registered):
+    core(root,binary,"migrated",direct=True)
+    graph = root / "mix.spg.json"
+    if sha(graph) != registered:
+        raise ValueError("unexpected initial SPG")
+    target, count, examples = example_edits(graph,oracle)
+    edit_graph(binary,graph,examples)
+    baseline = root / "passing.spg.json"
+    shutil.copyfile(graph, baseline)
+    edit_graph(binary,graph,add_unseeded(graph,target,oracle))
+    return graph, baseline, count
+
+
+def inject_graph_fault(binary, graph, count):
+    edit_graph(binary,graph,[{"op":"replace","id":count,"node":{"kind":"i32","value":14}}],verify=False)
+
+
 def run_history(binary, checkout):
     if output("git","rev-parse","HEAD",cwd=checkout) != UPSTREAM or output("git","status","--porcelain",cwd=checkout):
         raise ValueError("expected the registered clean xxHash checkout")
     oracle, registered = reference_data()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
-        core(root,binary,"migrated",direct=True)
-        graph = root / "mix.spg.json"
-        if sha(graph) != registered:
-            raise ValueError("unexpected initial SPG")
-        target, count, examples = example_edits(graph,oracle)
-        def apply(edits, verify=True):
-            revision = json.loads(graph.read_bytes())["revision"]
-            result, receipt = call(binary,graph,"apply",{"revision":revision,"edits":edits,"verify":verify})
-            if result["isError"]:
-                raise ValueError(receipt)
-            return receipt
-        apply(examples)
-        baseline = root / "passing.spg.json"
-        shutil.copyfile(graph, baseline)
+        graph, baseline, count = approved_graph(root,binary,oracle,registered)
         baseline_hash = sha(baseline)
-        apply(add_unseeded(graph,target,oracle))
         approved = json.loads(graph.read_bytes())
         upstream = root / "upstream"
         upstream.mkdir()
@@ -102,7 +113,7 @@ def run_history(binary, checkout):
             raise ValueError("upstream differs from registered examples")
         data = ctypes.create_string_buffer(bytes((131*i+i//251)%256 for i in range(1048576+3)))
         stages = {"approved":external(graph,binary,"approved",client,oracle,data)}
-        apply([{"op":"replace","id":count,"node":{"kind":"i32","value":14}}], verify=False)
+        inject_graph_fault(binary,graph,count)
         stages["fault"] = external(graph,binary,"fault",client,oracle,data)
         current = json.loads(graph.read_bytes())
         old = json.loads(baseline.read_bytes())

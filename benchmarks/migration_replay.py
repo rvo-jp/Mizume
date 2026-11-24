@@ -68,6 +68,10 @@ def restore(directory, key, workspace):
             files[name] = saved.read(item)
     if digest(files) != key:
         raise ValueError("archived source disagrees with the recorded digest")
+    write_sources(workspace, files)
+
+
+def write_sources(workspace, files):
     for name, data in files.items():
         target = workspace / name
         target.parent.mkdir(parents=True, exist_ok=True)

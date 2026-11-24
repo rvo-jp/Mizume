@@ -123,6 +123,20 @@ def run_examples(project, library, required, fault):
     return rows
 
 
+def add_public_wrapper(arm, project):
+    if arm == "cpp":
+        (project/"unseeded.cpp").write_text(CPP_WRAPPER)
+    else:
+        (project/"src/lib.rs").write_text(RUST_API + RUST_WRAPPER)
+
+
+def inject_control_fault(source, rotation):
+    passing = source.read_text()
+    if passing.count(rotation) != 1:
+        raise ValueError("expected one production round rotation")
+    source.write_text(passing.replace(rotation, rotation.replace("13","14")))
+
+
 def control_states(checkout, crate):
     if output("git","rev-parse","HEAD",cwd=checkout) != UPSTREAM or output("git","status","--porcelain",cwd=checkout):
         raise ValueError("expected the pinned clean C upstream")
@@ -139,20 +153,15 @@ def control_states(checkout, crate):
             project = root / arm
             source, rotation = prepare(arm, project, checkout, crate)
             passing = source.read_text()
-            if passing.count(rotation) != 1:
-                raise ValueError("expected one production round rotation")
             stages = {}
             saved[arm] = {}
             rejected[arm] = []
             shutil.copyfile(ROOT/"benchmarks/xxhash_examples.py",project/"check.py")
             for stage in ("reference","approved","fault","restored"):
                 if stage == "approved":
-                    if arm == "cpp":
-                        (project/"unseeded.cpp").write_text(CPP_WRAPPER)
-                    else:
-                        (project/"src/lib.rs").write_text(RUST_API + RUST_WRAPPER)
+                    add_public_wrapper(arm,project)
                 elif stage == "fault":
-                    source.write_text(passing.replace(rotation, rotation.replace("13","14")))
+                    inject_control_fault(source,rotation)
                 elif stage == "restored":
                     source.write_text(passing)
                 directory = root / (arm+"-"+stage)
