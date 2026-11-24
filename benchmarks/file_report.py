@@ -8,10 +8,10 @@ from pathlib import Path
 import file_cli
 import hex_change
 import hex_decode
-import rle_decode
+import histogram
 import tsv
 from compare import MATCH_EXIT
-from tsv_compare import DECODERS, artifact_sha256, assess, summarize
+from tsv_compare import FILE_CONTRACTS, PROBED_TASKS, artifact_sha256, assess, summarize
 
 
 def stage_record(row, arm, task, phase, required_cases, budget, report_format=1):
@@ -41,9 +41,9 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
             raise ValueError("fault probe disagrees with the native evidence")
         result["fault_reproduced"] = probe["passed"]
 
-    if report_format == 2 and task == rle_decode.TASK and phase == "repair" and "kept_policy" in row:
+    if report_format == 2 and task in PROBED_TASKS and phase == "repair" and "kept_policy" in row:
         probe = row["policy_probe"]
-        if rle_decode.policy_passed(probe, MATCH_EXIT) != row["kept_policy"]:
+        if file_cli.policy_passed(FILE_CONTRACTS[task], probe, MATCH_EXIT) != row["kept_policy"]:
             raise ValueError("policy verdict disagrees with the native comparison")
         result["policy_probe"] = probe
         result["policy_representation_preserved"] = row["policy_representation_preserved"]
@@ -80,7 +80,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         grade.get("passed") and row["kept_policy"] and not row.get("regressions") and row["failure"] is None
         and row["within_token_budget"] and row["input_tokens"] + row["output_tokens"] <= budget
         and row["session_sha256"] and row["output_sha256"]
-        and (task not in DECODERS or row["stored_checks"])
+        and (task not in FILE_CONTRACTS or row["stored_checks"])
         and (phase != "repair" or result.get("fault_reproduced"))
     ):
         raise ValueError("successful stage lacks required evidence")
@@ -89,10 +89,11 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
 
 def publication(report):
     task = report["task"]
-    if (report["report_format"] not in (1, 2) or task not in (*tsv.TASKS, *DECODERS)
-            or (report["report_format"] == 2 and task != rle_decode.TASK)):
+    if (report["report_format"] not in (1, 2) or task not in (*tsv.TASKS, *FILE_CONTRACTS)
+            or (report["report_format"] == 2 and task not in PROBED_TASKS)
+            or (task == histogram.TASK and report["report_format"] != 2)):
         raise ValueError("unsupported file CLI report")
-    cases = [case.name for case in (DECODERS[task].cases() if task in DECODERS else tsv.cases())]
+    cases = [case.name for case in (FILE_CONTRACTS[task].cases() if task in FILE_CONTRACTS else tsv.cases())]
     trials = report["trials"]
     if not trials or len({(t["arm"], t["repetition"]) for t in trials}) != len(trials):
         raise ValueError("missing or duplicate trials")

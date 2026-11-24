@@ -15,6 +15,7 @@ import tempfile
 import claude
 import file_cli
 import hex_decode
+import histogram
 import rle_decode
 import tsv
 from compare import (ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT, ROOT, build_case, edit_size,
@@ -28,7 +29,8 @@ POLICY = {
             "inline std::int32_t %s() { return %d; }\n}\n"),
 }
 TSV_PROBE = file_cli.Case("max-regression", b"D\t100\n", "existing")
-DECODERS = {decoder.TASK: decoder for decoder in (hex_decode, rle_decode)}
+FILE_CONTRACTS = {contract.TASK: contract for contract in (hex_decode, rle_decode, histogram)}
+PROBED_TASKS = (rle_decode.TASK, histogram.TASK)
 
 
 def write_policy(arm, source, binary, function, maximum):
@@ -85,27 +87,27 @@ def build(arm, source, binary, directory):
     return executable
 
 
-def rle_policy_return(arm, source, binary, directory):
-    function = rle_decode.POLICY_FUNCTION
+def policy_return(contract, arm, source, binary, directory):
+    function = contract.POLICY_FUNCTION
     if arm == "coctra":
-        case = FunctionCase(f"policy::{function}", (), rle_decode.POLICY_LIMIT)
+        case = FunctionCase(f"policy::{function}", (), contract.POLICY_LIMIT)
         return build_case(arm, source, case, directory / "caller", binary, inspect_solution(binary, source))
     policy = source.with_name(POLICY[arm][0])
     (directory / policy.name).write_bytes(policy.read_bytes())
     caller = directory / ARTIFACTS[arm]
     if arm == "rust":
         caller.write_text(f"mod policy; fn main() {{ let f: fn() -> i32 = policy::{function}; "
-                          f"std::process::exit(if f() == {rle_decode.POLICY_LIMIT} {{ {MATCH_EXIT} }} "
+                          f"std::process::exit(if f() == {contract.POLICY_LIMIT} {{ {MATCH_EXIT} }} "
                           f"else {{ {MISMATCH_EXIT} }}); }}")
     else:
         caller.write_text(f'#include <cstdint>\n#include "policy.hpp"\n'
                           f"int main() {{ std::int32_t (*f)() = policy::{function}; "
-                          f"return f() == {rle_decode.POLICY_LIMIT} ? {MATCH_EXIT} : {MISMATCH_EXIT}; }}")
+                          f"return f() == {contract.POLICY_LIMIT} ? {MATCH_EXIT} : {MISMATCH_EXIT}; }}")
     return build(arm, caller, binary, directory)
 
 
-def substitute_rle_limit(arm, source, binary, limit):
-    function = rle_decode.POLICY_FUNCTION
+def substitute_limit(contract, arm, source, binary, limit):
+    function = contract.POLICY_FUNCTION
     if arm != "coctra":
         write_policy(arm, source, binary, function, limit)
         return
@@ -114,10 +116,10 @@ def substitute_rle_limit(arm, source, binary, limit):
     module_id, module = next((int(k), n) for k, n in graph["nodes"].items()
                              if n["kind"] == "module" and target in n["functions"])
     if target not in module["exports"]:
-        raise ValueError("RLE policy is private")
+        raise ValueError("policy is private")
     original = graph["nodes"][str(target)]
     if original["params"] or original["returns"] != "i32":
-        raise ValueError("unexpected RLE policy signature")
+        raise ValueError("unexpected policy signature")
     # Keep the original subtree in its module. The exported ID and every caller stay intact.
     saved = graph["next_id"]
     edits = [
@@ -130,41 +132,41 @@ def substitute_rle_limit(arm, source, binary, limit):
     submit(binary, source, [{"op": "begin", "revision": graph["revision"]}, *edits, {"op": "commit"}])
 
 
-def rle_repair_probe(arm, source, binary, executable, directory):
+def repair_policy_probe(contract, arm, source, binary, executable, directory):
     result = {"return_exit": None, "cases": []}
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         root = Path(tmp)
         try:
-            caller = rle_policy_return(arm, source, binary, root)
+            caller = policy_return(contract, arm, source, binary, root)
             result["return_exit"], _, _, _ = run([caller], root, 2)
         except (OSError, ValueError):
             result["return_build_failed"] = True
-        for limit in (rle_decode.POLICY_LIMIT, rle_decode.PROBE_LIMIT):
-            if limit == rle_decode.PROBE_LIMIT:
+        for limit in (contract.POLICY_LIMIT, contract.PROBE_LIMIT):
+            if limit == contract.PROBE_LIMIT:
                 alternate = root / "alternate"
                 alternate.mkdir()
                 copy = alternate / source.name
                 copy.write_bytes(source.read_bytes())
                 try:
-                    substitute_rle_limit(arm, copy, binary, limit)
+                    substitute_limit(contract, arm, copy, binary, limit)
                     executable = build(arm, copy, binary, alternate)
                 except (OSError, ValueError):
                     result["substitution_failed"] = True
                     break
-            for case, expected in rle_decode.policy_cases(limit):
+            for case, expected in contract.policy_cases(limit):
                 with tempfile.TemporaryDirectory(dir=root) as work:
-                    row, _ = file_cli.exercise(executable, Path(work), case, expected, rle_decode.FILENAMES)
+                    row, _ = file_cli.exercise(executable, Path(work), case, expected, contract.FILENAMES)
                 result["cases"].append(row)
     return result
 
 
 def agent_prompt(task, phase, arm):
-    decoder = DECODERS.get(task)
-    if decoder:
-        spec = (ROOT / "docs" / decoder.SPEC).read_text()
+    file_contract = FILE_CONTRACTS.get(task)
+    if file_contract:
+        spec = (ROOT / "docs" / file_contract.SPEC).read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 新規構築・変更・復旧", 1)[0].strip()
-        action = decoder.ACTIONS[phase]
-        validation = decoder.VALIDATION
+        action = file_contract.ACTIONS[phase]
+        validation = file_contract.VALIDATION
     else:
         spec = (ROOT / "docs" / "TSV_BENCHMARK.md").read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 独立した採点と試行", 1)[0].strip()
@@ -186,11 +188,11 @@ def agent_prompt(task, phase, arm):
         "rust": "The provided policy is in policy.rs. Use mod policy. Keep the application in solution.rs.",
         "cpp": "The provided policy is in policy.hpp. Include it from solution.cpp."
     }[arm]
-    if decoder:
+    if file_contract:
         storage = ("Use SPG requirement nodes linked to the entry." if arm == "coctra"
                    else f"Write them as a JSON array in {file_cli.ACCEPTANCE_FILE}.")
         delivery += (f" Persist these acceptance cases. {storage} "
-                     f"The exit_code, inputs and any files are {json.dumps(decoder.required_checks(phase))}.")
+                     f"The exit_code, inputs and any files are {json.dumps(file_contract.required_checks(phase))}.")
     return f"Task variant: {task}. {action}\n{policy}\n{delivery}\n\n{contract}"
 
 
@@ -198,7 +200,7 @@ def artifact_paths(arm, source, task):
     paths = [source]
     if arm != "coctra":
         paths.append(source.with_name(POLICY[arm][0]))
-        if task in DECODERS:
+        if task in FILE_CONTRACTS:
             paths.append(source.with_name(file_cli.ACCEPTANCE_FILE))
     return paths
 
@@ -220,11 +222,12 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
     directory.mkdir()
     phases = {}
     accepted, accepted_policy = None, None
-    decoder = DECODERS.get(args.task)
-    if decoder:
-        policy_name, valid_limit, broken_limit = decoder.POLICY_FUNCTION, decoder.POLICY_LIMIT, decoder.POLICY_LIMIT - 1
-        fault = file_cli.Case("max-regression", decoder.PROBE_DATA, "existing")
-        filenames, workload = decoder.FILENAMES, decoder.workload
+    file_contract = FILE_CONTRACTS.get(args.task)
+    if file_contract:
+        policy_name, valid_limit = file_contract.POLICY_FUNCTION, file_contract.POLICY_LIMIT
+        broken_limit = valid_limit - 1
+        fault = file_cli.Case("max-regression", file_contract.PROBE_DATA, "existing")
+        filenames, workload = file_contract.FILENAMES, file_contract.workload
     else:
         policy_name, valid_limit, broken_limit = "maximum_amount", 999, 99
         fault, filenames, workload = TSV_PROBE, tsv.FILENAMES, partial(tsv.workload, args.task)
@@ -292,29 +295,29 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                 row["build_error"] = str(error)
                 break
             row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7)
-            if decoder and arm == "coctra":
+            if file_contract and arm == "coctra":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
-                    failures = file_cli.requirement_failures(graph, verification, decoder.required_checks(phase))
+                    failures = file_cli.requirement_failures(graph, verification, file_contract.required_checks(phase))
                     row["stored_checks"] = not failures
                     if failures:
                         row["stored_check_failures"] = failures
                 except ValueError as error:
                     row["stored_checks"] = False
                     row["verification_error"] = str(error)
-            elif decoder:
+            elif file_contract:
                 try:
                     stored = json.loads(source.with_name(file_cli.ACCEPTANCE_FILE).read_bytes())
-                    row["stored_checks"] = file_cli.verify_manifest(stored, decoder.required_checks(phase), executable, grading)
+                    row["stored_checks"] = file_cli.verify_manifest(stored, file_contract.required_checks(phase), executable, grading)
                 except (OSError, ValueError) as error:
                     row["stored_checks"] = False
                     row["verification_error"] = type(error).__name__
             after_policy = policy_bytes(arm, source)
             row["kept_policy"] = same_policy(arm, accepted_policy, after_policy)
-            if decoder is rle_decode and phase == "repair":
+            if args.task in PROBED_TASKS and phase == "repair":
                 row["policy_representation_preserved"] = row["kept_policy"]
-                row["policy_probe"] = rle_repair_probe(arm, source, args.binary, executable, grading)
-                row["kept_policy"] = rle_decode.policy_passed(row["policy_probe"], MATCH_EXIT)
+                row["policy_probe"] = repair_policy_probe(file_contract, arm, source, args.binary, executable, grading)
+                row["kept_policy"] = file_cli.policy_passed(file_contract, row["policy_probe"], MATCH_EXIT)
             row["output_sha256"] = artifact_sha256(paths)
             if before is not None:
                 row["edit_size"] = edit_size(arm, before, source.read_bytes())
@@ -403,7 +406,7 @@ def main():
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--agent", choices=("codex", "claude"), default="codex")
     parser.add_argument("--model", required=True)
-    parser.add_argument("--task", choices=(*tsv.TASKS, *DECODERS), default=tsv.TASKS[0])
+    parser.add_argument("--task", choices=(*tsv.TASKS, *FILE_CONTRACTS), default=tsv.TASKS[0])
     parser.add_argument("--arm", choices=ARTIFACTS, action="append", help="run selected comparison arms")
     parser.add_argument("--capture-repaired-spg", type=Path,
                         help="save the first repaired Coctra graph only if trial one succeeds")
@@ -435,7 +438,7 @@ def main():
                                capture_repair=capture if arm == "coctra" and repeat == 0 else None)
                 trials.append({"arm": arm, "repetition": repeat, "phases": phases})
     summary = summarize(trials)
-    print(json.dumps({"report_format": 2 if args.task == rle_decode.TASK else 1,
+    print(json.dumps({"report_format": 2 if args.task in PROBED_TASKS else 1,
                       "task": args.task, "agent": args.agent, "model": args.model, "seed": args.seed,
                       "seconds_limit_per_phase": args.seconds, "token_budget_per_phase": args.token_budget,
                       "environment": environment, "trials": trials, "summary": summary,

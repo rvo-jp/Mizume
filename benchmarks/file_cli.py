@@ -105,6 +105,16 @@ def exercise(executable, directory, case, outcome, filenames):
     return row, elapsed
 
 
+def policy_passed(contract, probe, match_exit):
+    outcomes = [item for limit in (contract.POLICY_LIMIT, contract.PROBE_LIMIT)
+                for item in contract.policy_cases(limit)]
+    rows = probe["cases"]
+    return (probe["return_exit"] == match_exit and not probe.get("return_build_failed")
+            and not probe.get("substitution_failed") and len(rows) == len(outcomes)
+            and all(row["name"] == case.name and row["passed"] and row.get("expected_exit") == expected[0]
+                    and case_passed(row) for row, (case, expected) in zip(rows, outcomes)))
+
+
 def grade(executable, workspace, workload, filenames, repetitions):
     results, timings = [], []
     for case, outcome in workload:
@@ -232,7 +242,7 @@ def verify_manifest(manifest, required, executable, workspace):
     return True
 
 
-def decoder_main(filenames, workload, description):
+def grader_main(filenames, workload, description):
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("executable", type=Path)
     parser.add_argument("--stage", choices=STAGES, default=STAGES[0])

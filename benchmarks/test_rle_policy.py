@@ -6,8 +6,9 @@ import tempfile
 import unittest
 
 from compare import ARTIFACTS, MATCH_EXIT, MISMATCH_EXIT, ROOT, run, submit
+import file_cli
 import rle_decode
-from tsv_compare import build, rle_policy_return, rle_repair_probe, write_policy
+from tsv_compare import build, policy_return, repair_policy_probe, write_policy
 
 
 class RepairPolicyTests(unittest.TestCase):
@@ -22,7 +23,7 @@ class RepairPolicyTests(unittest.TestCase):
                     write_policy(arm, source, self.binary, rle_decode.POLICY_FUNCTION, value)
                     caller_dir = root / "caller"
                     caller_dir.mkdir()
-                    exe = rle_policy_return(arm, source, self.binary, caller_dir)
+                    exe = policy_return(rle_decode, arm, source, self.binary, caller_dir)
                     self.assertEqual(run([exe], caller_dir, 2)[0], code)
 
     def test_spg_rewritten_policy_and_bypassed_policy(self):
@@ -56,10 +57,10 @@ class RepairPolicyTests(unittest.TestCase):
                 grading = root / str(bypass)
                 grading.mkdir()
                 exe = build("coctra", source, self.binary, grading)
-                result = rle_repair_probe("coctra", source, self.binary, exe, grading)
+                result = repair_policy_probe(rle_decode, "coctra", source, self.binary, exe, grading)
                 self.assertEqual(result["return_exit"], MATCH_EXIT)
                 self.assertEqual([r["passed"] for r in result["cases"]], [True, True, True, not bypass])
-                self.assertEqual(rle_decode.policy_passed(result, MATCH_EXIT), not bypass)
+                self.assertEqual(file_cli.policy_passed(rle_decode, result, MATCH_EXIT), not bypass)
                 self.assertEqual(source.read_bytes(), before)
 
 

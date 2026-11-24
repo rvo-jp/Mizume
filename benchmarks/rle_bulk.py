@@ -11,7 +11,7 @@ import file_cli
 import rle_decode
 from compare import ARTIFACTS, MATCH_EXIT, ROOT, BuildError, edit_size, launch, provenance, submit
 from file_backend import timed_executables
-from tsv_compare import build, rle_repair_probe
+from tsv_compare import build, repair_policy_probe
 
 
 PROMPT = (
@@ -46,13 +46,13 @@ def measure(binary, folder, sources):
         exe = build("coctra", path, binary, grading)
         executables[arm] = exe
         grade = file_cli.grade(exe, grading, workload, rle_decode.FILENAMES, 0)
-        policy = rle_repair_probe("coctra", path, binary, exe, grading)
+        policy = repair_policy_probe(rle_decode, "coctra", path, binary, exe, grading)
         requirements = {k: n for k, n in graph["nodes"].items() if n["kind"] == "requirement"}
         if arm == "baseline":
             old_requirements, initial_entry = requirements, graph["entry"]
         repeated = sum(n["kind"] == "append_repeated_byte" for n in graph["nodes"].values())
         failures = file_cli.requirement_failures(graph, verification, rle_decode.required_checks("repair"))
-        passed = (grade["passed"] and not failures and rle_decode.policy_passed(policy, MATCH_EXIT)
+        passed = (grade["passed"] and not failures and file_cli.policy_passed(rle_decode, policy, MATCH_EXIT)
                   and graph["entry"] == initial_entry and (repeated > 0) == (arm == "candidate")
                   and all(requirements.get(k) == n for k, n in old_requirements.items()))
         results[arm] = dict(passed=passed, spg_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),

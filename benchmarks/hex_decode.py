@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, decoder_main, grade as grade_files
+from file_cli import Case, EXIT_DATA, EXIT_USAGE, MAX_BYTES, OUTPUT_BEFORE, STAGES, grader_main, grade as grade_files
 
 
 FILENAMES = ("input.hex", "output.bin")
@@ -87,4 +87,4 @@ def grade(executable, workspace, *, stage, repetitions=7):
 
 
 if __name__ == "__main__":
-    raise SystemExit(decoder_main(FILENAMES, workload, __doc__))
+    raise SystemExit(grader_main(FILENAMES, workload, __doc__))
