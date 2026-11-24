@@ -10,6 +10,7 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     let mut module = String::new();
     entry::emit(&mut module, program);
     let mut uses_arrays = false;
+    let mut uses_buffers = false;
     for (&id, node) in &graph.nodes {
         if let Node::Function {
             params,
@@ -24,12 +25,14 @@ pub fn llvm(program: &Buildable<'_>) -> String {
                 allocas: String::new(),
                 body: String::new(),
                 arrays: Vec::new(),
+                buffers: Vec::new(),
                 checks_bounds: false,
             };
             function.block(*body);
             let result = function.expression(*result);
             function.finish(*returns, &result);
             uses_arrays |= !function.arrays.is_empty();
+            uses_buffers |= !function.buffers.is_empty();
             write!(module, "define internal {} @fn_{id}(", llvm_type(*returns)).unwrap();
             for (index, param) in params.iter().enumerate() {
                 if index > 0 {
@@ -53,6 +56,17 @@ pub fn llvm(program: &Buildable<'_>) -> String {
             "declare ptr @malloc(i64)\ndeclare void @free(ptr)\ndeclare void @_Exit(i32) noreturn\n",
         );
     }
+    if uses_buffers {
+        module.push_str(concat!(
+            "declare ptr @coctra_bytes_new(ptr, ptr)\n",
+            "declare void @coctra_bytes_drop(ptr)\n",
+            "declare i32 @coctra_bytes_len(ptr)\n",
+            "declare i32 @coctra_bytes_at(ptr, i32)\n",
+            "declare void @coctra_bytes_append(ptr, i32)\n",
+            "declare void @coctra_bytes_append_i32(ptr, i32)\n",
+            "declare void @coctra_bytes_save(ptr, ptr)\n",
+        ));
+    }
     module
 }
 
@@ -60,6 +74,7 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
     match ty {
         Type::I32 => "i32",
         Type::Bool => "i1",
+        Type::Path => "ptr",
     }
 }
 
@@ -68,6 +83,7 @@ struct Function<'a> {
     allocas: String,
     body: String,
     arrays: Vec<Id>,
+    buffers: Vec<Id>,
     checks_bounds: bool,
 }
 
@@ -101,6 +117,30 @@ impl Function<'_> {
                     let value = self.expression(value);
                     writeln!(self.body, "  store {ty} {value}, ptr %element_{id}").unwrap();
                 }
+                Node::ByteBuffer { source, .. } => self.declare_buffer(id, source),
+                Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
+                    let operation = if matches!(self.graph.nodes[&id], Node::AppendByte { .. }) {
+                        "coctra_bytes_append"
+                    } else {
+                        "coctra_bytes_append_i32"
+                    };
+                    let value = self.expression(value);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @{operation}(ptr %bytes_{id}, i32 {value})"
+                    )
+                    .unwrap();
+                }
+                Node::SaveBytes { buffer, path } => {
+                    let path = self.expression(path);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @coctra_bytes_save(ptr %bytes_{id}, ptr {path})"
+                    )
+                    .unwrap();
+                }
                 Node::If {
                     condition,
                     then_block,
@@ -131,6 +171,22 @@ impl Function<'_> {
                 _ => unreachable!("containment was validated"),
             }
         }
+    }
+
+    fn declare_buffer(&mut self, id: Id, source: Option<Id>) {
+        self.buffers.push(id);
+        writeln!(
+            self.allocas,
+            "  %buffer_{id} = alloca ptr\n  store ptr null, ptr %buffer_{id}"
+        )
+        .unwrap();
+        let source = source.map_or_else(|| "null".to_owned(), |path| self.expression(path));
+        self.load_buffer(id, id);
+        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+    }
+
+    fn load_buffer(&mut self, id: Id, buffer: Id) {
+        writeln!(self.body, "  %bytes_{id} = load ptr, ptr %buffer_{buffer}").unwrap();
     }
 
     fn array_layout(&self, id: Id) -> (&'static str, usize) {
@@ -198,6 +254,9 @@ index_{id}:
     }
 
     fn finish(&mut self, returns: Type, result: &str) {
+        for buffer in &self.buffers {
+            writeln!(self.body, "  %drop_bytes_{buffer} = load ptr, ptr %buffer_{buffer}\n  call void @coctra_bytes_drop(ptr %drop_bytes_{buffer})").unwrap();
+        }
         for array in &self.arrays {
             writeln!(
                 self.body,
@@ -247,6 +306,23 @@ index_{id}:
                 writeln!(self.body, "  %v_{id} = load {ty}, ptr %element_{id}").unwrap();
             }
             Node::ArrayLen { array } => return self.array_layout(*array).1.to_string(),
+            Node::ByteLen { buffer } => {
+                self.load_buffer(id, *buffer);
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call i32 @coctra_bytes_len(ptr %bytes_{id})"
+                )
+                .unwrap();
+            }
+            Node::ByteAt { buffer, index } => {
+                let index = self.expression(*index);
+                self.load_buffer(id, *buffer);
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call i32 @coctra_bytes_at(ptr %bytes_{id}, i32 {index})"
+                )
+                .unwrap();
+            }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);
                 let right = self.expression(*right);
@@ -256,8 +332,15 @@ index_{id}:
                     Operator::Multiply => "mul",
                     Operator::LessThan => "icmp slt",
                     Operator::Equal => "icmp eq",
+                    Operator::And => "and",
+                    Operator::Or => "or",
                 };
-                writeln!(self.body, "  %v_{id} = {instruction} i32 {left}, {right}").unwrap();
+                writeln!(
+                    self.body,
+                    "  %v_{id} = {instruction} {} {left}, {right}",
+                    llvm_type(op.operand())
+                )
+                .unwrap();
             }
             Node::Call { function, args } => {
                 let Node::Function {

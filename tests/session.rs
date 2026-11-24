@@ -1000,6 +1000,134 @@ fn typed_entry_and_stored_inputs_use_the_native_argument_boundary() {
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
+fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("files.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        insert(json!({"kind":"parameter","name":"input","ty":"path"})),
+        insert(json!({"kind":"parameter","name":"output","ty":"path"})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"byte_buffer","name":"payload","source":3})),
+        insert(json!({"kind":"byte_buffer","name":"report"})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"byte_at","buffer":4,"index":6})),
+        insert(json!({"kind":"append_byte","buffer":5,"value":7})),
+        insert(json!({"kind":"byte_len","buffer":4})),
+        insert(json!({"kind":"append_i32","buffer":5,"value":9})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(json!({"kind":"save_bytes","buffer":5,"path":11})),
+        insert(json!({"kind":"block","statements":[4,5,8,10,12]})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(
+            json!({"kind":"function","name":"report","params":[1,2],"body":13,"result":14,"returns":"i32"}),
+        ),
+        json!({"op":"set_entry","entry":15}),
+    ];
+    for (label, exit, setup, expect) in [
+        (
+            "success",
+            0,
+            json!({"in":"abc"}),
+            json!({"out":"a3","in":"abc"}),
+        ),
+        ("wrong bytes", 0, json!({"in":"abc"}), json!({"out":"a4"})),
+        ("other fixture", 0, json!({"in":"xy"}), json!({"out":"x2"})),
+        (
+            "bounds failure",
+            65,
+            json!({"in":"","out":"previous"}),
+            json!({"out":"previous"}),
+        ),
+        ("read failure", 74, json!({}), json!({"out":null})),
+    ] {
+        edits.push(insert(json!({
+            "kind":"requirement","statement":label,"targets":[15],"exit_code":exit,
+            "inputs":["in","out"],"files":{"setup":setup,"expect":expect}
+        })));
+    }
+    let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{committed}");
+    for (id, node, code) in [
+        (
+            7,
+            json!({"kind":"byte_at","buffer":1,"index":6}),
+            "expected_byte_buffer",
+        ),
+        (
+            16,
+            json!({"kind":"requirement","statement":"external path","targets":[15],"exit_code":0,"inputs":["../in","out"]}),
+            "invalid_fixture_name",
+        ),
+        (
+            16,
+            json!({"kind":"requirement","statement":"external fixture","targets":[15],"exit_code":0,"inputs":["in","out"],"files":{"setup":{"../in":"x"}}}),
+            "invalid_fixture_name",
+        ),
+    ] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"replace","id":id,"node":node}
+            ]}),
+        );
+        assert!(failed && diagnostic(&rejected, code), "{rejected}");
+    }
+    let (failed, report) = tool(&mut session, "verify", json!({}));
+    assert!(!failed, "{report}");
+    assert_eq!(report["revision"], 1);
+    assert_eq!(report["runs"].as_array().unwrap().len(), 4);
+    let checks = report["checks"].as_array().unwrap();
+    assert_eq!(
+        checks
+            .iter()
+            .map(|check| check["passed"].as_bool().unwrap())
+            .collect::<Vec<_>>(),
+        [true, false, true, true, true]
+    );
+    assert_eq!(checks[0]["run"], checks[1]["run"]);
+    assert_ne!(checks[0]["run"], checks[2]["run"]);
+    assert_eq!(checks[1]["files"], json!([{"name":"out","passed":false}]));
+
+    let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
+    assert!(!failed, "{built}");
+    let directory = temp.path().join("work");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("input with spaces"), "xy").unwrap();
+    fs::create_dir(directory.join("destination")).unwrap();
+    fs::write(directory.join("destination/sentinel"), "keep").unwrap();
+    for (input, output, code) in [
+        ("input with spaces", "output with spaces", 0),
+        ("input with spaces", "destination", 74),
+        ("destination", "output with spaces", 74),
+    ] {
+        assert_eq!(
+            Command::new(temp.path().join("program"))
+                .args([input, output])
+                .current_dir(&directory)
+                .status()
+                .unwrap()
+                .code(),
+            Some(code)
+        );
+    }
+    assert_eq!(
+        fs::read(directory.join("output with spaces")).unwrap(),
+        b"x2"
+    );
+    assert_eq!(
+        fs::read(directory.join("destination/sentinel")).unwrap(),
+        b"keep"
+    );
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 3);
+    session.close();
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
 fn native_tally_initializes_arrays_and_checks_element_access() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

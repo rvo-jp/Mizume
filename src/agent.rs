@@ -69,7 +69,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run the persisted exit-code requirements against the committed revision. Read checks[].passed for the outcomes. An empty checks array means no automated checks were run.",
+            "Run the persisted exit-code and file expectations against the committed revision. Read checks[].passed for outcomes. An empty checks array means no automated checks were run.",
             json!({}),
             &[],
             true
@@ -79,22 +79,29 @@ pub fn tools() -> Value {
 
 fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
-    let ty = json!({"type":"string","enum":["i32","bool"]});
+    let ty = json!({"type":"string","enum":["i32","bool","path"]});
+    let files = json!({"type":"object","properties":{
+        "setup":{"type":"object","additionalProperties":{"type":"string"}},
+        "expect":{"type":"object","additionalProperties":{"type":["string","null"]}}
+    },"additionalProperties":false});
     json!({
         "type":"object",
         "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
         "required":["kind"],
         "properties":{
             "kind":{"type":"string","enum":["module","function","parameter","block","let","set","if",
-                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement"]},
+                "while","i32","bool","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
+                "byte_buffer","byte_len","byte_at","append_byte","append_i32","save_bytes"]},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "params":ids, "statements":ids, "args":ids, "targets":ids, "functions":ids, "exports":ids, "elements":ids,
             "body":id, "result":id, "binding":id, "condition":id, "array":id, "index":id,
+            "buffer":id, "source":id, "path":id,
             "then_block":id, "else_block":id, "left":id, "right":id, "function":id,
-            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal"]},
+            "op":{"type":"string","enum":["add","subtract","multiply","less_than","equal","and","or"]},
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},
-            "inputs":{"type":"array","items":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}},
+            "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
+            "files":files,
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
         },
         "additionalProperties":false
@@ -394,6 +401,15 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         | Node::StoreElement { array, .. }
         | Node::ArrayLen { array }
             if *array == target =>
+        {
+            return Some("binding");
+        }
+        Node::ByteAt { buffer, .. }
+        | Node::ByteLen { buffer }
+        | Node::AppendByte { buffer, .. }
+        | Node::AppendI32 { buffer, .. }
+        | Node::SaveBytes { buffer, .. }
+            if *buffer == target =>
         {
             return Some("binding");
         }

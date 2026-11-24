@@ -2,7 +2,7 @@ use crate::{
     check::Buildable,
     kernel::{Outcome, failure},
     lower,
-    model::{Graph, Id, Input, Node},
+    model::{BYTE_LIMIT, Graph, Id, Input, Node},
     store::parent,
 };
 use serde::Serialize;
@@ -44,8 +44,9 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
             Node::Requirement {
                 exit_code: Some(code),
                 inputs,
+                files,
                 ..
-            } => criteria.push((id, inputs.as_slice(), *code)),
+            } => criteria.push((id, inputs.as_slice(), *code, files.as_ref())),
             Node::Requirement {
                 exit_code: None, ..
             } => manual.push(id),
@@ -65,35 +66,77 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     }
     let program = Buildable::new(graph)?;
     let scratch = tempfile::tempdir().map_err(output_failure)?;
-    let binary = build(&program, scratch.path())?;
-    let mut by_inputs = BTreeMap::new();
-    for (requirement, inputs, expected) in criteria {
-        let index = match by_inputs.entry(inputs) {
+    let root = scratch.path().canonicalize().map_err(output_failure)?;
+    let binary = build(&program, &root)?;
+    let mut by_fixture = BTreeMap::new();
+    let mut workspaces = Vec::new();
+    let uses_files = criteria.iter().any(|(_, _, _, files)| files.is_some());
+    for (requirement, inputs, expected, file_check) in criteria {
+        let run_failure = |error: io::Error| failure("run_failed", requirement, error.to_string());
+        let setup = file_check
+            .map(|files| &files.setup)
+            .filter(|setup| !setup.is_empty());
+        let index = match by_fixture.entry((inputs, setup)) {
             std::collections::btree_map::Entry::Occupied(existing) => *existing.get(),
             std::collections::btree_map::Entry::Vacant(new) => {
-                let execution = run(&binary, inputs)
-                    .map_err(|error| failure("run_failed", requirement, error.to_string()))?;
+                let work = tempfile::tempdir_in(&root).map_err(run_failure)?;
+                if let Some(setup) = setup {
+                    for (name, text) in setup {
+                        fs::write(work.path().join(name), text).map_err(run_failure)?;
+                    }
+                }
+                let execution = run(&binary, inputs, work.path()).map_err(run_failure)?;
                 let index = report.runs.len();
                 report.runs.push(Run { inputs, execution });
+                workspaces.push(work);
                 *new.insert(index)
             }
         };
+        let mut files = Vec::new();
+        if let Some(file_check) = file_check {
+            for (name, text) in &file_check.expect {
+                let path = workspaces[index].path().join(name);
+                let matched = file_matches(&path, text.as_deref()).map_err(run_failure)?;
+                files.push(VerifiedFile {
+                    name,
+                    passed: matched,
+                });
+            }
+        }
         let passed = matches!(report.runs[index].execution,
-            Execution::Exited { code } if code == i32::from(expected));
+            Execution::Exited { code } if code == i32::from(expected))
+            && files.iter().all(|file| file.passed);
         report.checks.push(Acceptance {
             requirement,
             expected,
             passed,
-            run: (!inputs.is_empty()).then_some(index),
+            run: (uses_files || !inputs.is_empty()).then_some(index),
+            files,
         });
     }
-    if let [run] = report.runs.as_slice()
+    if !uses_files
+        && let [run] = report.runs.as_slice()
         && run.inputs.is_empty()
     {
         report.execution = Some(run.execution);
         report.runs.clear();
     }
     Ok(report)
+}
+
+fn file_matches(path: &Path, expected: Option<&str>) -> io::Result<bool> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(expected.is_none()),
+        Err(error) => return Err(error),
+    };
+    let Some(text) = expected else {
+        return Ok(false);
+    };
+    if !metadata.is_file() || metadata.len() != text.len() as u64 {
+        return Ok(false);
+    }
+    Ok(fs::read(path)? == text.as_bytes())
 }
 
 fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
@@ -107,11 +150,26 @@ fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
     let ir = directory.join("program.ll");
     let binary = directory.join("program");
     fs::write(&ir, lower::llvm(program)).map_err(output_failure)?;
-    let compilation = Command::new("clang")
+    let mut command = Command::new("clang");
+    command
         .args(["-x", "ir", "-O2", "-Wno-override-module"])
         .arg(&ir)
         .arg("-o")
-        .arg(&binary)
+        .arg(&binary);
+    if program
+        .graph()
+        .nodes
+        .values()
+        .any(|node| matches!(node, Node::ByteBuffer { .. }))
+    {
+        let runtime = directory.join("file_runtime.c");
+        fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
+        command
+            .args(["-x", "c"])
+            .arg(format!("-DCOCTRA_BYTE_LIMIT={BYTE_LIMIT}"))
+            .arg(runtime);
+    }
+    let compilation = command
         .output()
         .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
     if compilation.status.success() {
@@ -125,8 +183,9 @@ fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
     }
 }
 
-fn run(binary: &Path, inputs: &[Input]) -> io::Result<Execution> {
+fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Execution> {
     let mut child = Command::new(binary)
+        .current_dir(directory)
         .args(inputs.iter().map(ToString::to_string))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -155,7 +214,7 @@ pub struct Verification<'a> {
     execution: Option<Execution>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     runs: Vec<Run<'a>>,
-    checks: Vec<Acceptance>,
+    checks: Vec<Acceptance<'a>>,
     manual: Vec<Id>,
 }
 
@@ -174,10 +233,18 @@ struct Run<'a> {
 }
 
 #[derive(Serialize)]
-struct Acceptance {
+struct Acceptance<'a> {
     requirement: Id,
     expected: u8,
     passed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     run: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    files: Vec<VerifiedFile<'a>>,
+}
+
+#[derive(Serialize)]
+struct VerifiedFile<'a> {
+    name: &'a str,
+    passed: bool,
 }

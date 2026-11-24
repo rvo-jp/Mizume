@@ -115,3 +115,108 @@ __attribute__((destructor)) static void check_allocations(void) {
         Some(66)
     );
 }
+
+#[test]
+fn file_runtime_releases_descriptors_on_success_and_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("tracked.c");
+    let binary = dir.path().join("tracked");
+    fs::write(
+        &source,
+        concat!(
+            r#"
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int descriptors;
+static int fail_stream;
+
+static int track_open(const char *path, int flags) {
+    int fd = open(path, flags);
+    if (fd >= 0) ++descriptors;
+    return fd;
+}
+static int track_temporary(char *path) {
+    int fd = mkstemp(path);
+    if (fd >= 0) ++descriptors;
+    return fd;
+}
+static FILE *track_stream(int fd, const char *mode) {
+    return fail_stream ? NULL : fdopen(fd, mode);
+}
+static int track_close(int fd) {
+    --descriptors;
+    return close(fd);
+}
+static int track_close_stream(FILE *file) {
+    --descriptors;
+    return fclose(file);
+}
+static _Noreturn void track_exit(int status) {
+    assert(descriptors == 0);
+    _Exit(status);
+}
+
+#define open track_open
+#define mkstemp track_temporary
+#define fdopen track_stream
+#define close track_close
+#define fclose track_close_stream
+#define _Exit track_exit
+"#,
+            include_str!("../file_runtime.c"),
+            r#"
+
+int main(int argc, char **argv) {
+    assert(argc == 2);
+    fail_stream = strcmp(argv[1], "read_failure") == 0;
+    struct bytes *buffer = NULL;
+    for (int i = 0; i != 1024; ++i) {
+        buffer = coctra_bytes_new(buffer, "input");
+        assert(descriptors == 0);
+    }
+    fail_stream = strcmp(argv[1], "write_failure") == 0;
+    coctra_bytes_save(buffer, "output");
+    assert(descriptors == 0);
+    coctra_bytes_drop(buffer);
+    return 0;
+}
+"#,
+        ),
+    )
+    .unwrap();
+    let compilation = Command::new("clang")
+        .args(["-std=c17", "-Wall", "-Wextra", "-Werror"])
+        .arg(format!("-DCOCTRA_BYTE_LIMIT={}", crate::model::BYTE_LIMIT))
+        .arg(&source)
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(
+        compilation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compilation.stderr)
+    );
+    let run = dir.path().join("work");
+    fs::create_dir(&run).unwrap();
+    fs::write(run.join("input"), b"contents").unwrap();
+    for (phase, expected) in [("success", 0), ("read_failure", 74), ("write_failure", 74)] {
+        assert_eq!(
+            Command::new(&binary)
+                .arg(phase)
+                .current_dir(&run)
+                .status()
+                .unwrap()
+                .code(),
+            Some(expected)
+        );
+        assert_eq!(fs::read(run.join("output")).unwrap(), b"contents");
+        assert_eq!(fs::read_dir(&run).unwrap().count(), 2);
+    }
+}

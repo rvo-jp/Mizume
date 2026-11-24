@@ -5,6 +5,7 @@ use std::{
 };
 
 pub const FORMAT: u32 = 1;
+pub const BYTE_LIMIT: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
@@ -21,20 +22,23 @@ impl fmt::Display for Id {
 pub enum Type {
     I32,
     Bool,
+    Path,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged)]
 pub enum Input {
     I32(i32),
     Bool(bool),
+    Path(String),
 }
 
 impl Input {
-    pub fn ty(self) -> Type {
+    pub fn ty(&self) -> Type {
         match self {
             Self::I32(_) => Type::I32,
             Self::Bool(_) => Type::Bool,
+            Self::Path(_) => Type::Path,
         }
     }
 }
@@ -44,8 +48,18 @@ impl fmt::Display for Input {
         match self {
             Self::I32(value) => value.fmt(f),
             Self::Bool(value) => value.fmt(f),
+            Self::Path(value) => value.fmt(f),
         }
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileCheck {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub setup: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub expect: BTreeMap<String, Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -56,13 +70,22 @@ pub enum Operator {
     Multiply,
     LessThan,
     Equal,
+    And,
+    Or,
 }
 
 impl Operator {
     pub fn result(self) -> Type {
         match self {
             Self::Add | Self::Subtract | Self::Multiply => Type::I32,
-            Self::LessThan | Self::Equal => Type::Bool,
+            Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
+        }
+    }
+
+    pub fn operand(self) -> Type {
+        match self {
+            Self::And | Self::Or => Type::Bool,
+            _ => Type::I32,
         }
     }
 }
@@ -108,6 +131,23 @@ pub enum Node {
         index: Id,
         value: Id,
     },
+    ByteBuffer {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<Id>,
+    },
+    AppendByte {
+        buffer: Id,
+        value: Id,
+    },
+    AppendI32 {
+        buffer: Id,
+        value: Id,
+    },
+    SaveBytes {
+        buffer: Id,
+        path: Id,
+    },
     If {
         condition: Id,
         then_block: Id,
@@ -133,6 +173,13 @@ pub enum Node {
     ArrayLen {
         array: Id,
     },
+    ByteAt {
+        buffer: Id,
+        index: Id,
+    },
+    ByteLen {
+        buffer: Id,
+    },
     Binary {
         op: Operator,
         left: Id,
@@ -151,6 +198,8 @@ pub enum Node {
         exit_code: Option<u8>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         inputs: Vec<Input>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<FileCheck>,
     },
 }
 
@@ -176,6 +225,10 @@ impl Node {
             | Self::Set { .. }
             | Self::Array { .. }
             | Self::StoreElement { .. }
+            | Self::ByteBuffer { .. }
+            | Self::AppendByte { .. }
+            | Self::AppendI32 { .. }
+            | Self::SaveBytes { .. }
             | Self::If { .. }
             | Self::While { .. } => Role::Statement,
             Self::I32 { .. }
@@ -183,6 +236,8 @@ impl Node {
             | Self::Read { .. }
             | Self::LoadElement { .. }
             | Self::ArrayLen { .. }
+            | Self::ByteAt { .. }
+            | Self::ByteLen { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::Hole { .. } => Role::Expression,
@@ -220,11 +275,22 @@ impl Node {
                     visit(element, Role::Expression);
                 }
             }
+            Self::ByteBuffer { source, .. } => {
+                if let Some(source) = source {
+                    visit(*source, Role::Expression);
+                }
+            }
+            Self::AppendByte { value, .. } | Self::AppendI32 { value, .. } => {
+                visit(*value, Role::Expression);
+            }
+            Self::SaveBytes { path, .. } => visit(*path, Role::Expression),
             Self::StoreElement { index, value, .. } => {
                 visit(*index, Role::Expression);
                 visit(*value, Role::Expression);
             }
-            Self::LoadElement { index, .. } => visit(*index, Role::Expression),
+            Self::LoadElement { index, .. } | Self::ByteAt { index, .. } => {
+                visit(*index, Role::Expression)
+            }
             Self::If {
                 condition,
                 then_block,
@@ -252,6 +318,7 @@ impl Node {
             | Self::Bool { .. }
             | Self::Read { .. }
             | Self::ArrayLen { .. }
+            | Self::ByteLen { .. }
             | Self::Hole { .. }
             | Self::Requirement { .. } => {}
         }

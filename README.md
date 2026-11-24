@@ -4,7 +4,7 @@
 
 自然言語で伝えた要求をもとに、LLM とコンパイラが協働してプログラムを構築する開発基盤です。プログラムは意味グラフ（SPG）として保存され、Construction Kernel の構造操作を通じて編集されます。
 
-Coctra は、モジュール、関数、型付き変数、局所配列、分岐、ループを扱います。JSON Lines の操作で型付き Hole、トランザクション、構造差分、診断を利用でき、macOS arm64 で確定版からネイティブ実行ファイルを生成できます。要求の本文、実装へのリンク、実行時入力と終了コードの受け入れ条件を SPG に保存できます。
+Coctra は、モジュール、関数、型付き変数、局所配列、バイトバッファ、分岐、ループを扱います。JSON Lines の操作で型付き Hole、トランザクション、構造差分、診断を利用でき、macOS arm64 向けにファイル入出力のあるネイティブ実行ファイルを生成できます。実装に結びつく要求と、実行時入力・終了コード・出力ファイルの受け入れ条件を SPG に保存できます。
 
 Codex CLI や Claude Code からは [MCP 接続手順](docs/AGENT_INTEGRATION.md) に従って利用できます。
 
@@ -41,6 +41,23 @@ demo_dir="$(mktemp -d)"
 ```
 
 保存済みの 6 入力が `verify` で検証され、上の直接実行は終了コード 21 を返します。
+
+### TSV ファイルの集計
+
+[TSV 集計の構造操作](examples/tsv.jsonl) は、可変長のファイルを読み取り、区分ごとの集計結果を出力ファイルに発行します。構造操作で作成したグラフを保存し、正常・異常経路の 4 条件を `verify` で確認します。
+
+```sh
+(
+  cd "$demo_dir" || exit 1
+  "$repo/target/debug/coctra" session aggregate.spg.json < "$repo/examples/tsv.jsonl"
+  printf 'A\t4\nB\t5\nA\t3\n' > input.tsv
+  ./aggregate input.tsv output.tsv
+  cat output.tsv
+  python3 "$repo/benchmarks/tsv.py" ./aggregate --task tsv-sum --stage change
+)
+```
+
+`output.tsv` には `A` が 7、`B` が 5、`C` と `D` が 0 の 4 行が出力されます。 [比較仕様](docs/TSV_BENCHMARK.md)
 
 ## 文書
 

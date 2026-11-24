@@ -29,10 +29,6 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     for (index, &ty) in types.iter().enumerate() {
         let argv_index = index + 1;
         let llvm_ty = llvm_type(ty);
-        let parser = match ty {
-            Type::I32 => "coctra_arg_i32",
-            Type::Bool => "coctra_arg_bool",
-        };
         let next = if argv_index == types.len() {
             String::from("invoke")
         } else {
@@ -40,7 +36,21 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         };
         writeln!(
             ir,
-            "read_{index}:\n  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}\n  %pair_{index} = call {{ i1, {llvm_ty} }} @{parser}(ptr %text_{index})\n  %ok_{index} = extractvalue {{ i1, {llvm_ty} }} %pair_{index}, 0\n  %argument_{index} = extractvalue {{ i1, {llvm_ty} }} %pair_{index}, 1\n  br i1 %ok_{index}, label %{next}, label %invalid"
+            "read_{index}:\n  %slot_{index} = getelementptr ptr, ptr %argv, i64 {argv_index}\n  %text_{index} = load ptr, ptr %slot_{index}"
+        )
+        .unwrap();
+        let parser = match ty {
+            Type::I32 => "coctra_arg_i32",
+            Type::Bool => "coctra_arg_bool",
+            Type::Path => {
+                writeln!(ir, "  br label %{next}").unwrap();
+                operands.push(format!("ptr %text_{index}"));
+                continue;
+            }
+        };
+        writeln!(
+            ir,
+            "  %pair_{index} = call {{ i1, {llvm_ty} }} @{parser}(ptr %text_{index})\n  %ok_{index} = extractvalue {{ i1, {llvm_ty} }} %pair_{index}, 0\n  %argument_{index} = extractvalue {{ i1, {llvm_ty} }} %pair_{index}, 1\n  br i1 %ok_{index}, label %{next}, label %invalid"
         )
         .unwrap();
         operands.push(format!("{llvm_ty} %argument_{index}"));

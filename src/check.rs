@@ -1,8 +1,17 @@
-use crate::model::{FORMAT, Graph, Id, Membership, Node, Role, Type};
+use crate::model::{BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_DEPTH: usize = 128;
+
+fn fixture_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    name.len() <= 128
+        && bytes
+            .next()
+            .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
 
 #[derive(Debug, Serialize)]
 pub struct Diagnostic {
@@ -211,8 +220,52 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 targets,
                 exit_code,
                 inputs,
+                files,
             } => {
                 seen.insert(id);
+                if inputs
+                    .iter()
+                    .any(|input| matches!(input, Input::Path(name) if !fixture_name(name)))
+                {
+                    analysis.error(
+                        "invalid_fixture_name",
+                        id,
+                        "path inputs must be simple names in the verification workspace",
+                    );
+                }
+                if let Some(files) = files {
+                    if exit_code.is_none() {
+                        analysis.error(
+                            "unused_requirement_files",
+                            id,
+                            "file fixtures require an exit-code expectation",
+                        );
+                    }
+                    if files
+                        .setup
+                        .keys()
+                        .chain(files.expect.keys())
+                        .any(|name| !fixture_name(name))
+                    {
+                        analysis.error(
+                            "invalid_fixture_name",
+                            id,
+                            "file fixtures must be simple names in the verification workspace",
+                        );
+                    }
+                    if files
+                        .setup
+                        .values()
+                        .chain(files.expect.values().flatten())
+                        .any(|text| text.len() > BYTE_LIMIT)
+                    {
+                        analysis.error(
+                            "fixture_too_large",
+                            id,
+                            "file fixture text must fit in the byte buffer limit",
+                        );
+                    }
+                }
                 if statement.trim().is_empty() || targets.is_empty() {
                     analysis.error(
                         "invalid_requirement",
@@ -322,6 +375,7 @@ fn module_exports(id: Id, name: &str, functions: &[Id], exports: &[Id], analysis
 enum Binding {
     Scalar { ty: Type, mutable: bool },
     Array { ty: Type },
+    Bytes,
 }
 
 struct Scope {
@@ -351,6 +405,7 @@ struct Checker<'a> {
 struct FunctionCandidates {
     integers: Vec<Id>,
     booleans: Vec<Id>,
+    paths: Vec<Id>,
 }
 
 impl FunctionCandidates {
@@ -361,6 +416,7 @@ impl FunctionCandidates {
                 match returns {
                     Type::I32 => candidates.integers.push(id),
                     Type::Bool => candidates.booleans.push(id),
+                    Type::Path => candidates.paths.push(id),
                 }
             }
         }
@@ -371,6 +427,7 @@ impl FunctionCandidates {
         match ty {
             Type::I32 => &self.integers,
             Type::Bool => &self.booleans,
+            Type::Path => &self.paths,
         }
     }
 }
@@ -443,11 +500,11 @@ impl Checker<'_> {
                         }
                         self.expect(*value, *ty, scope);
                     }
-                    Some(Binding::Array { .. }) => {
+                    Some(_) => {
                         self.analysis.error(
                             "expected_scalar_binding",
                             statement,
-                            format!("binding {binding} is an array"),
+                            format!("binding {binding} is not a scalar"),
                         );
                         self.expression(*value, scope);
                     }
@@ -458,6 +515,13 @@ impl Checker<'_> {
                 },
                 Node::Array { name, ty, elements } => {
                     self.name(statement, name);
+                    if *ty == Type::Path {
+                        self.analysis.error(
+                            "invalid_array_type",
+                            statement,
+                            "array elements must be i32 or bool",
+                        );
+                    }
                     if i32::try_from(elements.len()).is_err() {
                         self.analysis.error(
                             "array_too_long",
@@ -482,6 +546,22 @@ impl Checker<'_> {
                     } else {
                         self.expression(*value, scope);
                     }
+                }
+                Node::ByteBuffer { name, source } => {
+                    self.name(statement, name);
+                    if let Some(source) = source {
+                        self.expect(*source, Type::Path, scope);
+                    }
+                    scope.bindings.insert(statement, Binding::Bytes);
+                    scope.locals.push(statement);
+                }
+                Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*value, Type::I32, scope);
+                }
+                Node::SaveBytes { buffer, path } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*path, Type::Path, scope);
                 }
                 Node::If {
                     condition,
@@ -520,16 +600,34 @@ impl Checker<'_> {
     fn array_element_type(&mut self, at: Id, array: Id, scope: &Scope) -> Option<Type> {
         match scope.bindings.get(&array) {
             Some(Binding::Array { ty }) => Some(*ty),
-            Some(Binding::Scalar { .. }) => {
+            Some(_) => {
                 self.analysis.error(
                     "expected_array_binding",
                     at,
-                    format!("binding {array} is a scalar"),
+                    format!("binding {array} is not an array"),
                 );
                 None
             }
             None => {
                 self.out_of_scope(at, array);
+                None
+            }
+        }
+    }
+
+    fn expect_buffer(&mut self, at: Id, buffer: Id, scope: &Scope) -> Option<Type> {
+        match scope.bindings.get(&buffer) {
+            Some(Binding::Bytes) => Some(Type::I32),
+            Some(_) => {
+                self.analysis.error(
+                    "expected_byte_buffer",
+                    at,
+                    format!("binding {buffer} is not a byte buffer"),
+                );
+                None
+            }
+            None => {
+                self.out_of_scope(at, buffer);
                 None
             }
         }
@@ -555,11 +653,11 @@ impl Checker<'_> {
             Node::Bool { .. } => Some(Type::Bool),
             Node::Read { binding } => match scope.bindings.get(binding) {
                 Some(Binding::Scalar { ty, .. }) => Some(*ty),
-                Some(Binding::Array { .. }) => {
+                Some(_) => {
                     self.analysis.error(
                         "expected_scalar_binding",
                         id,
-                        format!("binding {binding} is an array"),
+                        format!("binding {binding} is not a scalar"),
                     );
                     None
                 }
@@ -575,9 +673,14 @@ impl Checker<'_> {
             Node::ArrayLen { array } => self
                 .array_element_type(id, *array, scope)
                 .map(|_| Type::I32),
+            Node::ByteAt { buffer, index } => {
+                self.expect(*index, Type::I32, scope);
+                self.expect_buffer(id, *buffer, scope)
+            }
+            Node::ByteLen { buffer } => self.expect_buffer(id, *buffer, scope),
             Node::Binary { op, left, right } => {
-                self.expect(*left, Type::I32, scope);
-                self.expect(*right, Type::I32, scope);
+                self.expect(*left, op.operand(), scope);
+                self.expect(*right, op.operand(), scope);
                 Some(op.result())
             }
             Node::Call { function, args } => self.call(id, *function, args, scope),
