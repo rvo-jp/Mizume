@@ -1,0 +1,1132 @@
+{
+  "daily_paths_equal": true,
+  "different_from_actual_merge": {
+    "fixed": [],
+    "parent": [
+      "drivers/clk/mediatek/clk-mux.c"
+    ]
+  },
+  "different_from_daily": [
+    "drivers/clk/clk.c"
+  ],
+  "files": 42,
+  "inputs": {
+    "base": "4056632a7ee7220858a868842aaea1601d5b3561857ebf75d80739099f5eed1a",
+    "board": "73eb65d852068c4e453866b9206502b3e7344061c2979b27bc9a75d8b278c9d6",
+    "daily": "3037a2f04e3f6d0c88db6c6207201a6b9b988d8c08a6aa9de23530898683d14d",
+    "fixed": "0181fd1264634505fd19ce714f07b67ffe62ad66ad56ec9b84eb965618d720a8",
+    "join": "d2f08598cdacd80de01bdb5a21411128c192494d7245a1296dd3d4e86988982c",
+    "parent": "5039ed95defea3f08dd0aca18346ee094fa58e5668f550e4091c106e963ea392",
+    "range_after": "eb81076c7cb7a7dfd0a0ff60958a5f7a4cb153989182ca5c4c2662d238491989",
+    "range_before": "eff5eb5be1e54ebd46cbb4ab53ae5eaa9d0776e683ba49cb0e1f151f82757910"
+  },
+  "negative_control": {
+    "changed_shared_nodes_on_reported_route": {
+      "8192": [],
+      "8195": [
+        "top_mfg_core_tmp"
+      ]
+    },
+    "novel": {
+      "8192": {
+        "compared_gates": 303,
+        "new_for_chip": {},
+        "new_for_gate": {}
+      },
+      "8195": {
+        "compared_gates": 472,
+        "new_for_chip": {},
+        "new_for_gate": {}
+      }
+    }
+  },
+  "novel": {
+    "daily": {
+      "8192": {
+        "compared_gates": 303,
+        "new_for_chip": {},
+        "new_for_gate": {}
+      },
+      "8195": {
+        "compared_gates": 472,
+        "new_for_chip": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:no_determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ]
+        },
+        "new_for_gate": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:no_determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ],
+          "vdo1_dpi1_hdmi": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "outside_selected_tables"
+            ]
+          ]
+        }
+      }
+    },
+    "join": {
+      "8192": {
+        "compared_gates": 303,
+        "new_for_chip": {},
+        "new_for_gate": {}
+      },
+      "8195": {
+        "compared_gates": 472,
+        "new_for_chip": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ]
+        },
+        "new_for_gate": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ],
+          "vdo1_dpi1_hdmi": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "outside_selected_tables"
+            ]
+          ]
+        }
+      }
+    },
+    "pre_fix_replay": {
+      "8192": {
+        "compared_gates": 303,
+        "new_for_chip": {},
+        "new_for_gate": {}
+      },
+      "8195": {
+        "compared_gates": 472,
+        "new_for_chip": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:no_determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ]
+        },
+        "new_for_gate": {
+          "mfg_bg3d": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "mediatek_mux:no_determine",
+              "outside_selected_tables"
+            ],
+            [
+              "parent_context",
+              "gate:no_determine",
+              "generic_mux:determine",
+              "pll"
+            ]
+          ],
+          "vdo1_dpi1_hdmi": [
+            [
+              "parent_context",
+              "gate:no_determine",
+              "outside_selected_tables"
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "snapshots": {
+    "base": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 471,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "top_mfg_core_tmp"
+              ]
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2",
+                "univpll_d6",
+                "univpll_d7"
+              ]
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            },
+            "univpll_d7": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": false
+    },
+    "board": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2"
+              ]
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": false
+    },
+    "daily": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2"
+              ]
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": true
+    },
+    "fixed": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 0
+        },
+        "8195": {
+          "gates": 471,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "top_mfg_core_tmp"
+              ]
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2",
+                "univpll_d6",
+                "univpll_d7"
+              ]
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            },
+            "univpll_d7": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 0
+        }
+      },
+      "forward_in_parent_context": true
+    },
+    "join": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 0
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": "mtk_clk_mux_determine_rate",
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2"
+              ]
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 0
+        }
+      },
+      "forward_in_parent_context": true
+    },
+    "parent": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 471,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "top_mfg_core_tmp"
+              ]
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2",
+                "univpll_d6",
+                "univpll_d7"
+              ]
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            },
+            "univpll_d7": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": true
+    },
+    "pre_fix_replay": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2"
+              ]
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": true
+    },
+    "range_after": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2"
+              ]
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": false
+    },
+    "range_before": {
+      "chips": {
+        "8192": {
+          "gates": 303,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_pll_sel"
+              ]
+            },
+            "mfg_pll_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_clr_set_upd_ops",
+              "parents": [
+                "mfg_ref_sel",
+                "mfgpll"
+              ]
+            },
+            "mfg_ref_sel": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "clk26m",
+                "univpll_d6",
+                "mainpll_d5_d2"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_clr_set_upd_ops": 1,
+            "mtk_mux_gate_clr_set_upd_ops": 58
+          },
+          "without_vendor_callback": 59
+        },
+        "8195": {
+          "gates": 472,
+          "route": {
+            "clk26m": {
+              "kind": "outside_selected_tables"
+            },
+            "mainpll_d5_d2": {
+              "kind": "outside_selected_tables"
+            },
+            "mfg_bg3d": {
+              "determine_rate": null,
+              "kind": "gate",
+              "ops": "mtk_clk_gate_ops_setclr",
+              "parents": [
+                "mfg_ck_fast_ref"
+              ]
+            },
+            "mfg_ck_fast_ref": {
+              "determine_rate": "clk_mux_determine_rate",
+              "kind": "generic_mux",
+              "ops": "clk_mux_ops",
+              "parents": [
+                "top_mfg_core_tmp",
+                "mfgpll"
+              ]
+            },
+            "mfgpll": {
+              "determine_rate": "unexamined",
+              "kind": "pll",
+              "ops": null,
+              "parents": []
+            },
+            "top_mfg_core_tmp": {
+              "determine_rate": null,
+              "kind": "mediatek_mux",
+              "ops": "mtk_mux_gate_clr_set_upd_ops",
+              "parents": [
+                "clk26m",
+                "mainpll_d5_d2",
+                "univpll_d6",
+                "univpll_d7"
+              ]
+            },
+            "univpll_d6": {
+              "kind": "outside_selected_tables"
+            },
+            "univpll_d7": {
+              "kind": "outside_selected_tables"
+            }
+          },
+          "vendor_mux_tables": {
+            "mtk_mux_gate_clr_set_upd_ops": 116
+          },
+          "without_vendor_callback": 116
+        }
+      },
+      "forward_in_parent_context": false
+    }
+  }
+}
