@@ -1,4 +1,4 @@
-//! Native examples for public scalar functions, independent of the executable entry.
+//! Native return examples for public library functions, independent of the executable entry.
 use super::{execute, link, output_failure};
 use crate::{
     check::{CheckMode, analyze},
@@ -58,6 +58,28 @@ fn run_group(
         substitute,
         &mut ir,
     )?;
+    let mut buffers = BTreeMap::new();
+    for (_, inputs) in cases.keys() {
+        for input in *inputs {
+            if let Input::Bytes(bytes) = input
+                && !bytes.is_empty()
+                && !buffers.contains_key(bytes.as_slice())
+            {
+                let index = buffers.len();
+                write!(
+                    ir,
+                    "@fixture.{index} = private unnamed_addr constant [{} x i8] c\"",
+                    bytes.len()
+                )
+                .unwrap();
+                for byte in bytes {
+                    write!(ir, "\\{byte:02X}").unwrap();
+                }
+                ir.push_str("\"\n");
+                buffers.insert(bytes.as_slice(), index);
+            }
+        }
+    }
     ir.push_str(
         r#"
 @fmt = private constant [4 x i8] c"%d\0A\00"
@@ -81,7 +103,20 @@ dispatch:
     for (index, ((function, inputs), ty)) in cases.iter().enumerate() {
         let args = inputs
             .iter()
-            .map(|input| format!("{} {input}", llvm_type(input.ty())))
+            .map(|input| match input {
+                Input::I32(n) => format!("i32 {n}"),
+                Input::Bool(b) => format!("i1 {b}"),
+                Input::Size { size } => format!("i64 {size}"),
+                Input::Bytes(bytes) if bytes.is_empty() => {
+                    "{ ptr, i64 } zeroinitializer".to_owned()
+                }
+                Input::Bytes(bytes) => format!(
+                    "{{ ptr, i64 }} {{ ptr @fixture.{}, i64 {} }}",
+                    buffers[bytes.as_slice()],
+                    bytes.len()
+                ),
+                Input::Path(_) => unreachable!("validated library example"),
+            })
             .collect::<Vec<_>>()
             .join(", ");
         writeln!(

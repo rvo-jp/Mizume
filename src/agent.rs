@@ -134,7 +134,10 @@ fn node_schema(id: &Value) -> Value {
             "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":u64::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},
-            "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
+            "inputs":{"type":"array","items":{"oneOf":[
+                {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
+                {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
+                {"type":"object","properties":{"size":{"type":"integer","minimum":0,"maximum":u64::MAX}},"required":["size"],"additionalProperties":false}]}},
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},

@@ -51,7 +51,7 @@ fn signature_matches(
     })
 }
 
-fn same_scalar_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
+fn same_example_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
     let Some(Node::Function {
         params, returns, ..
     }) = graph.nodes.get(&original)
@@ -61,11 +61,11 @@ fn same_scalar_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
     let types = params
         .iter()
         .map(|p| match graph.nodes.get(p) {
-            Some(Node::Parameter { ty, .. }) if matches!(ty, Type::I32 | Type::Bool) => Some(*ty),
+            Some(Node::Parameter { ty, .. }) if *ty != Type::Path => Some(*ty),
             _ => None,
         })
         .collect::<Option<Vec<_>>>();
-    matches!(returns, Type::I32 | Type::Bool)
+    matches!(returns, Type::I32 | Type::Bool | Type::Size)
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
 }
 
@@ -343,7 +343,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             && signature_matches(graph, *function, expected.ty(), inputs.iter().map(Input::ty)));
                     if !compatible || exit_code.is_some() || files.is_some() {
                         analysis.error("invalid_function_example", id,
-                            "expected_result needs one module export, matching scalar inputs and result, and no exit_code or files");
+                            "expected_result needs one module export, matching library inputs and a scalar result, and no exit_code or files");
                     }
                 }
                 if let Some(spec) = substitute
@@ -351,10 +351,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         || spec.function == spec.replacement
                         || targets.contains(&spec.function)
                         || !memberships.get(&spec.function).is_some_and(|m| m.exported)
-                        || !same_scalar_signature(graph, spec.function, spec.replacement))
+                        || !same_example_signature(graph, spec.function, spec.replacement))
                 {
                     analysis.error("invalid_example_substitution", id,
-                            "a return example may substitute one public dependency with a distinct function of the same scalar signature");
+                            "a return example may substitute one public dependency with a distinct function of the same library signature");
                 }
                 if *retained
                     && exit_code.is_some()
@@ -367,6 +367,24 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 for (index, input) in inputs.iter().enumerate() {
+                    if matches!(input, Input::Bytes(_) | Input::Size { .. })
+                        && expected_result.is_none()
+                    {
+                        analysis.error(
+                            "invalid_library_input",
+                            id,
+                            "byte and size inputs require a function return example",
+                        );
+                        break;
+                    }
+                    if matches!(input, Input::Bytes(bytes) if bytes.len() > BYTE_LIMIT) {
+                        analysis.error(
+                            "fixture_too_large",
+                            id,
+                            "an example byte view exceeds the fixture limit",
+                        );
+                        break;
+                    }
                     if let Input::Path(name) = input
                         && !fixture_name(name)
                     {

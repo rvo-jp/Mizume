@@ -93,3 +93,50 @@ int main(void) {
                 code, out, _, _ = run([self.binary,"call",graph,"apply",json.dumps(args)],root,30)
                 self.assertIn(expected, [d["code"] for d in json.loads(out)["diagnostics"]], (code, out))
                 self.assertEqual(original, graph.read_bytes())
+
+    def test_reopened_native_examples_and_dependency_substitution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            graph = Path(tmp).resolve() / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            def reader(name, adjustment):
+                data = e.node("parameter", name="bytes", ty="byte_view")
+                offset = e.node("parameter", name="offset", ty="size")
+                result = e.node("view_byte", view=e.read(data), index=e.read(offset))
+                if adjustment:
+                    result = e.binary("add", result, e.integer(adjustment))
+                return e.function(name, [data, offset], result)
+
+            get = reader("get", 0)
+            changed = reader("substitute", 1)
+            data = e.node("parameter", name="input", ty="byte_view")
+            offset = e.node("parameter", name="offset", ty="size")
+            client = e.function("client", [data, offset], e.node("call", function=get, args=[e.read(data), e.read(offset)]))
+            e.node("module", name="library", functions=[get, changed, client], exports=[get, client])
+            # Include zero, high-bit bytes, quote and backslash in the same immutable fixture.
+            values = [0, 255, 34, 92, 128]
+            cases = (([], 0, -1), (values, 1, 255), (values, 3, 92), (values, 2**64-1, -1))
+            for fixture, index, expected in cases:
+                for substituted in (False, True):
+                    options = {"substitute": {"function": get, "replacement": changed}} if substituted else {}
+                    e.node("requirement", statement="Observe a checked binary input", targets=[client],
+                           inputs=[fixture, {"size": index}], expected_result=expected + int(substituted), **options)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            result, report = call(self.binary, graph, "verify", {})
+            self.assertFalse(result["isError"], report)
+            self.assertEqual(len(report["function_checks"]), 2 * len(cases))
+            self.assertTrue(all(c["passed"] for c in report["function_checks"]))
+
+            for inputs in ((values, 1), (values, {"size": 1, "ignored": 2}), ([256], {"size": 1})):
+                requirement = {"kind":"requirement", "statement":"Bad fixture", "targets":[client],
+                               "inputs":inputs, "expected_result":255}
+                result, _ = call(self.binary, graph, "apply", {"revision":1,"edits":[{"op":"insert","node":requirement}]})
+                self.assertTrue(result["isError"])
+                self.assertEqual(original, graph.read_bytes())
+
+            exit_only = {"kind":"requirement", "statement":"Wrong domain", "targets":[client],
+                         "inputs":[values], "exit_code":64}
+            result, payload = call(self.binary, graph, "apply", {"revision":1,"edits":[{"op":"insert","node":exit_only}]})
+            self.assertTrue(result["isError"])
+            self.assertIn("invalid_library_input", [e["code"] for e in payload["diagnostics"]])
+            self.assertEqual(original, graph.read_bytes())

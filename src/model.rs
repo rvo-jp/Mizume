@@ -94,11 +94,13 @@ impl Literal {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum Input {
     I32(i32),
     Bool(bool),
     Path(String),
+    Bytes(Vec<u8>),
+    Size { size: u64 },
 }
 
 impl Input {
@@ -107,16 +109,17 @@ impl Input {
             Self::I32(_) => Type::I32,
             Self::Bool(_) => Type::Bool,
             Self::Path(_) => Type::Path,
+            Self::Bytes(_) => Type::ByteView,
+            Self::Size { .. } => Type::Size,
         }
     }
-}
 
-impl fmt::Display for Input {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    pub fn cli_argument(&self) -> Option<String> {
         match self {
-            Self::I32(value) => value.fmt(f),
-            Self::Bool(value) => value.fmt(f),
-            Self::Path(value) => value.fmt(f),
+            Self::I32(n) => Some(n.to_string()),
+            Self::Bool(b) => Some(b.to_string()),
+            Self::Path(path) => Some(path.clone()),
+            Self::Bytes(_) | Self::Size { .. } => None,
         }
     }
 }

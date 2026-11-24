@@ -290,12 +290,14 @@ fn link(module: String, files: bool, dylib: Option<&str>, directory: &Path) -> O
 }
 
 fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Execution> {
-    execute(
-        binary,
-        inputs.iter().map(ToString::to_string),
-        directory,
-        Stdio::null(),
-    )
+    let args = inputs
+        .iter()
+        .map(Input::cli_argument)
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
+        })?;
+    execute(binary, args, directory, Stdio::null())
 }
 
 fn execute(

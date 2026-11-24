@@ -221,6 +221,24 @@ int main(void) {
 """.replace("LENGTHS", array(LENGTHS)).replace("OFFSETS", array(OFFSETS)).replace("SEEDS", array(SEEDS))
 
 
+def link_original_client(directory, checkout, lib):
+    src = directory / "client.c"
+    client = directory / "client"
+    src.write_text(consumer_source())
+    output("clang", "-std=c17", "-O2", "-Werror", "-I", checkout, src, lib, "-Wl,-rpath,@loader_path", "-o", client)
+    if "@rpath/" + LIB not in output("otool", "-L", client):
+        raise ValueError("consumer is not linked to the expected public library")
+    return client
+
+
+def read_client(client):
+    readings = [tuple(map(int, line.split())) for line in output(client).splitlines()]
+    if ([r[:3] for r in readings] != list(itertools.product(LENGTHS, OFFSETS, SEEDS))
+            or any(len(r) != 4 or not 0 <= r[3] < 2**32 for r in readings)):
+        raise ValueError("incomplete input coverage or invalid hash")
+    return {r[:3]: r[3] for r in readings}
+
+
 def check_upstream_signature(directory, checkout):
     graph = json.loads((directory / "mix.spg.json").read_bytes())
     decl, = [node for node in graph["nodes"].values() if node["kind"] == "c_export"]
@@ -270,11 +288,7 @@ def exercise(checkout, binary, direct=False):
                        "-Wl,-install_name,@rpath/" + LIB, "-o", lib)
             client = directory / "client"
             if mode == "upstream":
-                src = root / "client.c"
-                src.write_text(consumer_source())
-                output("clang", "-std=c17", "-O2", "-Werror", "-I", checkout, src, lib, "-Wl,-rpath,@loader_path", "-o", client)
-                if "@rpath/" + LIB not in output("otool", "-L", client):
-                    raise ValueError("consumer is not linked to the expected public library")
+                link_original_client(directory, checkout, lib)
             else:
                 shutil.copy2(root / "upstream/client", client)
                 if not direct:
@@ -283,10 +297,7 @@ def exercise(checkout, binary, direct=False):
                         raise ValueError("upstream adapter did not link both Coctra entry points")
             if sha(client) != sha(root / "upstream/client"):
                 raise ValueError("old consumer differs between runs")
-            readings = [tuple(map(int, line.split())) for line in output(client).splitlines()]
-            if [r[:3] for r in readings] != keys or any(len(r) != 4 or not 0 <= r[3] < 2**32 for r in readings):
-                raise ValueError("incomplete input coverage or invalid hash")
-            records[mode] = [r[3] for r in readings]
+            records[mode] = list(read_client(client).values())
             builds[mode] = {**details, "entry_library_sha256": sha(lib), "client_sha256": sha(client)}
     if records["migrated"] != records["upstream"]:
         raise ValueError("migrated hash differs from the upstream implementation")
