@@ -19,7 +19,7 @@
 | `commit` | なし | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
 | `compile` | `output` | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
-| `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力のある実行では `runs` を含む。 |
+| `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含構造が不整合な場合は構造診断を先に返す。
 

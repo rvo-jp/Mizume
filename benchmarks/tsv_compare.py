@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import re
 import statistics
 import sys
 import tempfile
@@ -50,6 +51,15 @@ def policy_bytes(arm, source):
     name, _ = POLICY[arm]
     path = source.with_name(name)
     return path.read_bytes() if path.is_file() else None
+
+
+def same_policy(arm, before, after):
+    if arm == "coctra" or before is None or after is None:
+        return before == after
+    # The supplied text policy contains only declarations and an integer literal.
+    # Treat formatting and comments as irrelevant, as they are for the SPG.
+    trivia = rb"/\*.*?\*/|//[^\n]*|\s+"
+    return re.sub(trivia, b"", before, flags=re.DOTALL) == re.sub(trivia, b"", after, flags=re.DOTALL)
 
 
 def build(arm, source, binary, directory):
@@ -167,7 +177,7 @@ def trial(args, arm, directory):
                 break
             row["grade"] = tsv.grade(executable, grading, task=args.task, stage=phase)
             after_policy = policy_bytes(arm, source)
-            row["kept_policy"] = after_policy == accepted_policy
+            row["kept_policy"] = same_policy(arm, accepted_policy, after_policy)
             row["output_sha256"] = artifact_sha256(arm, source)
             if before is not None:
                 row["edit_size"] = edit_size(arm, before, source.read_bytes())
