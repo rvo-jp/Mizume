@@ -40,19 +40,26 @@ def external(graph, binary, stage, original, oracle, data):
     directory.mkdir()
     library = directory / LIB
     submit(binary, graph, [{"op":"compile", "artifact":"dylib", "output":str(library)}])
+    return check_consumers(directory, original, oracle, data, stage == "fault")
+
+
+def check_consumers(directory, original, oracle, data, expect_fault, unseeded=True):
+    library = directory / LIB
     client = Path(shutil.copy2(original, directory / "client"))
     if sha(client) != sha(original):
         raise ValueError("the pre-migration consumer changed")
     public = read_client(client)
-    lib = ctypes.CDLL(str(library))
-    default = lib.XXH32_unseeded
-    default.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
-    default.restype = ctypes.c_uint32
-    extra = {(n,o,0): default(ctypes.byref(data,o), n) for n,o,seed in public if seed == 0}
+    observations = {"original":public}
+    if unseeded:
+        lib = ctypes.CDLL(str(library))
+        default = lib.XXH32_unseeded
+        default.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+        default.restype = ctypes.c_uint32
+        observations["unseeded"] = {(n,o,0): default(ctypes.byref(data,o), n) for n,o,seed in public if seed == 0}
     report = {}
-    for name, readings in (("original",public), ("unseeded",extra)):
+    for name, readings in observations.items():
         failures = {key for key,bits in readings.items() if wrap(bits) != oracle[key]}
-        if (any(key[0] < 16 for key in failures) or bool(failures) != (stage == "fault")
+        if (any(key[0] < 16 for key in failures) or bool(failures) != expect_fault
                 or any(bits != public[key] for key,bits in readings.items())):
             raise ValueError("external consumers disagree about the specified change")
         packed = b"".join(bits.to_bytes(4, "big") for bits in readings.values())

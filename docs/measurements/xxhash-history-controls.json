@@ -1,0 +1,100 @@
+{
+  "upstream": "94e5f23e736f2bb67ebdf90727353e65344f9fc0",
+  "rust_crate": "xxhash-rust-0.8.15",
+  "crate_sha256": "fdd20c5420375476fbd4394763288da7eb0cc0b8c11deed431a91562af7335d3",
+  "client_sha256": "395d3740046c3595daa396c3cdcc95adcebb412b536a5be6644b6dfd52acb271",
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "states": {
+    "rust": {
+      "reference": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        }
+      },
+      "approved": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 0,
+          "results_sha256": "9304396769aeaaceef1339a0a78ad0f17b6ea0e3e3741610bad8b4765d2b9f6e"
+        }
+      },
+      "fault": {
+        "original": {
+          "cases": 480,
+          "failures": 288,
+          "results_sha256": "a52a9fbf62b5150683f13b484ed38397d53a9e7b9e0d38b3623a8deaf2fc2fb7"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 72,
+          "results_sha256": "9570dfb6afeaed88804acabdb661f71fe374464b5421ab3192ff9379338f777e"
+        }
+      },
+      "restored": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 0,
+          "results_sha256": "9304396769aeaaceef1339a0a78ad0f17b6ea0e3e3741610bad8b4765d2b9f6e"
+        }
+      }
+    },
+    "cpp": {
+      "reference": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        }
+      },
+      "approved": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 0,
+          "results_sha256": "9304396769aeaaceef1339a0a78ad0f17b6ea0e3e3741610bad8b4765d2b9f6e"
+        }
+      },
+      "fault": {
+        "original": {
+          "cases": 480,
+          "failures": 288,
+          "results_sha256": "a52a9fbf62b5150683f13b484ed38397d53a9e7b9e0d38b3623a8deaf2fc2fb7"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 72,
+          "results_sha256": "9570dfb6afeaed88804acabdb661f71fe374464b5421ab3192ff9379338f777e"
+        }
+      },
+      "restored": {
+        "original": {
+          "cases": 480,
+          "failures": 0,
+          "results_sha256": "88b2da309af289399b336c3c52adbdc2bf145ea2bee265c1a247f17300ca091b"
+        },
+        "unseeded": {
+          "cases": 120,
+          "failures": 0,
+          "results_sha256": "9304396769aeaaceef1339a0a78ad0f17b6ea0e3e3741610bad8b4765d2b9f6e"
+        }
+      }
+    }
+  }
+}
