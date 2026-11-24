@@ -52,6 +52,7 @@ def stage_record(row, arm, task, phase, required_cases, budget):
                                       if "verified_requirement_count" in step]
         result["overview_node_counts"] = [step["overview_node_count"] for step in trace
                                           if "overview_node_count" in step]
+        result["partial_node_counts"] = [step["partial_node_count"] for step in trace if "partial_node_count" in step]
         result["overview_omissions"] = dict(Counter(step["nodes_omitted"] for step in trace if "nodes_omitted" in step))
         result["guide_deliveries"] = dict(Counter(step["tool"] for step in trace if "node_guide_bytes" in step))
         result["guide_text_bytes"] = sum(step.get("node_guide_bytes", 0) for step in trace)

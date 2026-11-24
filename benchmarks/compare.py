@@ -263,6 +263,11 @@ def record_coctra_result(step, arguments, payload, seen):
         step["overview_node_count"] = len(payload["nodes"])
     if tool == "overview" and "nodes_omitted" in payload:
         step["nodes_omitted"] = payload["nodes_omitted"]
+        partial = payload.get("partial", {})
+        if (isinstance(partial, dict) and isinstance(partial.get("nodes"), dict)
+                and isinstance(partial.get("roots"), list)):
+            step["partial_node_count"] = len(partial["nodes"])
+            step["partial_root_count"] = len(partial["roots"])
     guide = payload.get("nodes") if tool == "describe" else payload.get("node_guide")
     if isinstance(guide, str):
         step["node_guide_bytes"] = len(guide.encode("utf-8"))

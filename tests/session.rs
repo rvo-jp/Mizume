@@ -662,12 +662,7 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     session.close();
 }
 
-#[test]
-fn mcp_queries_use_stable_bounded_pages() {
-    let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("sample.spg.json");
-    let mut session = Session::open_as("mcp", &path);
-    initialize(&mut session, "2025-11-25");
+fn create_paged_graph(session: &mut Session) -> Vec<usize> {
     let mut edits = vec![
         insert(
             json!({"kind":"function","name":"callee","params":[],"body":2,"returns":"i32","result":3}),
@@ -693,8 +688,18 @@ fn mcp_queries_use_stable_bounded_pages() {
         ]);
     }
     edits.push(json!({"op":"replace","id":2,"node":{"kind":"block","statements":statements}}));
-    let built = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    let built = tool(session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!built.0, "{built:?}");
+    statements
+}
+
+#[test]
+fn mcp_queries_use_stable_bounded_pages() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    create_paged_graph(&mut session);
     let found = tool(
         &mut session,
         "overview",
@@ -955,6 +960,17 @@ fn mcp_queries_use_stable_bounded_pages() {
         )
         .0
     );
+    session.close();
+}
+
+#[test]
+fn mcp_overview_keeps_complete_subtrees_within_node_and_byte_budgets() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut statements = create_paged_graph(&mut session);
+    let caller = tool(&mut session, "nodes", json!({"subtree":4})).1;
     let filtered = tool(
         &mut session,
         "overview",
@@ -999,6 +1015,24 @@ fn mcp_queries_use_stable_bounded_pages() {
             assert_eq!(result["nodes_omitted"], "node_limit");
             assert!(result.get("nodes").is_none());
             assert_eq!(result["roots"], page["roots"]);
+            let partial = &result["partial"];
+            let roots: Vec<_> = page["roots"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .take(19)
+                .map(|root| root["id"].clone())
+                .collect();
+            assert_eq!(partial["roots"], json!(roots));
+            let nodes = partial["nodes"].as_object().unwrap();
+            assert_eq!(nodes.len(), 127);
+            for id in [58, 59, 60] {
+                assert!(!nodes.contains_key(&id.to_string()));
+            }
+            let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            for (id, node) in nodes {
+                assert_eq!(node, &saved["nodes"][id]);
+            }
         }
     }
     let large_requirement =
@@ -1019,7 +1053,53 @@ fn mcp_queries_use_stable_bounded_pages() {
     .1;
     assert_eq!(last["roots"].as_array().unwrap().len(), 1);
     assert_eq!(last["nodes_omitted"], "byte_limit");
-    assert!(last.get("nodes").is_none());
+    assert!(last.get("nodes").is_none() && last.get("partial").is_none());
+    let small = json!({"kind":"requirement","statement":"small","targets":[1]});
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":4,"edits":[insert(small)]})
+        )
+        .0
+    );
+    let query = json!({"after":66,"include_nodes":true});
+    let overflow = tool(&mut session, "overview", query.clone()).1;
+    assert_eq!(overflow["nodes_omitted"], "byte_limit");
+    assert_eq!(overflow["partial"]["roots"], json!([138]));
+    let snapshot: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let small = &snapshot["nodes"]["138"];
+    assert_eq!(overflow["partial"]["nodes"], json!({"138":small}));
+    let mut big = snapshot["nodes"]["137"].clone();
+    big["statement"] = json!("x");
+    let extra = 12 * 1024
+        - serde_json::to_vec(&json!({"137":big, "138":small}))
+            .unwrap()
+            .len();
+    for offset in 0..2 {
+        big["statement"] = json!("x".repeat(1 + extra + offset));
+        assert!(
+            !tool(
+                &mut session,
+                "apply",
+                json!({"revision":5+offset,"edits":[
+                    {"op":"replace","id":137,"node":big}
+                ]})
+            )
+            .0
+        );
+        let result = tool(&mut session, "overview", query.clone()).1;
+        if offset == 0 {
+            assert_eq!(
+                serde_json::to_vec(&result["nodes"]).unwrap().len(),
+                12 * 1024
+            );
+            assert!(result.get("partial").is_none());
+        } else {
+            assert_eq!(result["nodes_omitted"], "byte_limit");
+            assert_eq!(result["partial"]["nodes"], json!({"137":big}));
+        }
+    }
     session.close();
 }
 
