@@ -49,3 +49,9 @@ work=$(mktemp -d)
 python3 benchmarks/tsv_compare.py --task byte-histogram --agent codex --model "$COCTRA_BENCH_MODEL"
 python3 benchmarks/tsv_compare.py --task byte-histogram --agent claude --model "$COCTRA_CLAUDE_MODEL"
 ```
+
+## 引き継いだ境界条件の照会量
+
+Codex の最初の復旧版には、上限ちょうどと 1 バイト超過の入力を保存した要求がある。2 件の入力はそれぞれ 1,048,576 バイトと 1,048,577 バイトで、全バイトが 0x80。SPG 全体は 35,682,932 バイトだった。 [復旧時の SPG（gzip）](measurements/histogram-codex-0-repair.spg.json.gz)
+
+この SPG を展開し、MCP の `nodes` に `{"ids":[367,368]}` を送ると応答本文は 8,389,304 バイト、同じ照会に `"file_sizes_only":true` を加えると 666 バイトだった。計測範囲は `content[0].text` の UTF-8 バイト数。照会前後の SPG の SHA-256 は `18ccedfc7ac3103dd04f551290868f7cb82ba65ed486c1b02e22ee678d96f904` で一致し、`verify` で実行した保存条件 9 件に合格した。エージェントがこの照会を選ぶ頻度と開発コストへの効果は別途測定する。

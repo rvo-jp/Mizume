@@ -41,13 +41,13 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact integer or boolean literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
+            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact integer or boolean literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. For requirement metadata without fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "max_depth":depth,"matching":matching,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
+                "file_sizes_only":{"type":"boolean"},"incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
             &[],
             true
         ),
@@ -159,6 +159,8 @@ struct Nodes {
     incoming_to: Option<Id>,
     #[serde(default)]
     incoming_context: bool,
+    #[serde(default)]
+    file_sizes_only: bool,
     after: Option<Id>,
 }
 
@@ -344,6 +346,42 @@ fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<Strin
     Some((subtree, used))
 }
 
+fn node_view(node: &Node, file_sizes_only: bool) -> Value {
+    if file_sizes_only
+        && let Node::Requirement {
+            statement,
+            targets,
+            inputs,
+            exit_code,
+            files: Some(files),
+        } = node
+    {
+        let setup: BTreeMap<_, _> = files
+            .setup
+            .iter()
+            .map(|(name, value)| (name, value.as_bytes().len()))
+            .collect();
+        let expect: BTreeMap<_, _> = files
+            .expect
+            .iter()
+            .map(|(name, value)| (name, value.as_ref().map(|bytes| bytes.as_bytes().len())))
+            .collect();
+        let mut view = json!({"kind":"requirement","statement":statement,"targets":targets,
+            "exit_code":exit_code,"file_sizes":{"setup":setup,"expect":expect}});
+        if !inputs.is_empty() {
+            view["inputs"] = json!(inputs);
+        }
+        return view;
+    }
+    json!(node)
+}
+
+fn node_row(id: Id, node: &Node, file_sizes_only: bool) -> Value {
+    let mut row = json!({"id":id});
+    row["node"] = node_view(node, file_sizes_only);
+    row
+}
+
 fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     if args.ids.len() > MAX_NODES {
         return Err(failure(
@@ -418,7 +456,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     };
     let mut selected = Vec::with_capacity(args.ids.len());
     for id in args.ids {
-        selected.push(json!({"id":id,"node":read(id)?}));
+        selected.push(node_row(id, read(id)?, args.file_sizes_only));
     }
     let mut incoming = None;
     if let Some(target) = args.incoming_to {
@@ -449,12 +487,10 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             .map(|(id, kind)| {
                 let mut source = json!({"id":id,"kind":kind});
                 if args.incoming_context {
-                    source["node"] = json!(graph.nodes[&id]);
-                    source["parent"] = json!(
-                        parents
-                            .get(&id)
-                            .map(|&parent| { json!({"id":parent,"node":graph.nodes[&parent]}) })
-                    );
+                    source["node"] = node_view(&graph.nodes[&id], args.file_sizes_only);
+                    source["parent"] = json!(parents.get(&id).map(|&parent| {
+                        node_row(parent, &graph.nodes[&parent], args.file_sizes_only)
+                    }));
                 }
                 source
             })
@@ -470,7 +506,13 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             matching: args.matching,
         };
         let items = subtree_items(graph, &query, subtree_budget)?;
-        Some(subtree_page(graph, &query, items, subtree_budget))
+        Some(subtree_page(
+            graph,
+            &query,
+            items,
+            subtree_budget,
+            args.file_sizes_only,
+        ))
     } else {
         None
     };
@@ -489,7 +531,13 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
         };
         let mut pages = Vec::with_capacity(queries.len());
         for ((query, items), limit) in queries.iter().zip(selections).zip(limits) {
-            pages.push(subtree_page(graph, query, items, limit));
+            pages.push(subtree_page(
+                graph,
+                query,
+                items,
+                limit,
+                args.file_sizes_only,
+            ));
         }
         result["subtrees"] = json!(pages);
     }
@@ -548,15 +596,17 @@ fn subtree_page(
     query: &Subtree,
     contained: Vec<SubtreeItem>,
     page_size: usize,
+    file_sizes_only: bool,
 ) -> Value {
     let next = (contained.len() > page_size).then(|| contained[page_size - 1].id);
     let nodes: Vec<_> = contained
         .into_iter()
         .take(page_size)
         .map(|SubtreeItem { id, parent }| {
-            let mut row = json!({"id":id,"node":graph.nodes[&id]});
+            let mut row = node_row(id, &graph.nodes[&id], file_sizes_only);
             if query.matching.is_some() {
-                row["parent"] = json!(parent.map(|id| json!({"id":id,"node":graph.nodes[&id]})));
+                row["parent"] =
+                    json!(parent.map(|id| node_row(id, &graph.nodes[&id], file_sizes_only)));
             }
             row
         })

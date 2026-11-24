@@ -1416,6 +1416,44 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
     }
     let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{committed}");
+    let (failed, views) = tool(
+        &mut session,
+        "nodes",
+        json!({
+            "ids":[19,20,21,23],"subtrees":[{"root":23}],"incoming_to":15,"incoming_context":true,"file_sizes_only":true
+        }),
+    );
+    assert!(!failed, "{views}");
+    let selected = &views["nodes"];
+    assert_eq!(selected[0]["node"]["file_sizes"]["setup"]["in"], 0);
+    assert_eq!(
+        selected[1]["node"]["file_sizes"]["expect"],
+        json!({"out":null})
+    );
+    assert!(selected[2]["node"].get("file_sizes").is_none());
+    let binary_requirement = &selected[3]["node"];
+    assert!(binary_requirement.get("files").is_none());
+    assert_eq!(
+        binary_requirement["file_sizes"],
+        json!({"setup":{"in":2},"expect":{"out":2}})
+    );
+    assert_eq!(
+        views["subtrees"][0]["nodes"][0]["node"],
+        *binary_requirement
+    );
+    let source = views["incoming"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == 23)
+        .unwrap();
+    assert_eq!(source["node"], *binary_requirement);
+    let (failed, full) = tool(&mut session, "nodes", json!({"subtree":23}));
+    assert!(!failed, "{full}");
+    assert_eq!(
+        full["subtree"]["nodes"][0]["node"]["files"]["setup"]["in"],
+        json!([255, 0])
+    );
     for (id, node, code) in [
         (
             7,
