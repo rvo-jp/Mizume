@@ -1,0 +1,1244 @@
+{
+  "first": {
+    "actions": [
+      "PagingMode::Always",
+      "PagingMode::Never",
+      "PagingMode::QuitIfOneScreen"
+    ],
+    "api": [
+      [
+        "index_of",
+        "optional"
+      ],
+      [
+        "indices_of",
+        "iterator"
+      ],
+      [
+        "occurrences_of",
+        "scalar"
+      ]
+    ],
+    "crate": "clap@2.34.0",
+    "fields": [
+      [
+        "index_of",
+        "no-paging"
+      ],
+      [
+        "index_of",
+        "paging"
+      ],
+      [
+        "index_of",
+        "plain"
+      ],
+      [
+        "indices_of/next",
+        "no-paging"
+      ],
+      [
+        "indices_of/last",
+        "no-paging"
+      ],
+      [
+        "indices_of/next",
+        "paging"
+      ],
+      [
+        "indices_of/last",
+        "paging"
+      ],
+      [
+        "indices_of/next",
+        "plain"
+      ],
+      [
+        "indices_of/last",
+        "plain"
+      ],
+      [
+        "occurrences_of",
+        "plain"
+      ]
+    ],
+    "keys": [
+      "no-paging",
+      "paging",
+      "plain"
+    ],
+    "native": {
+      "let paging_mode = if (self.matches.index_of(\"no-paging\").map(|v| v as u64)) > (self.matches.index_of(\"paging\").map(|v| v as u64)) || (Some(self.matches.occurrences_of(\"plain\") as u64)) >= Some(2) { PagingMode::Never } else { paging_mode };": {
+        "correct": 305,
+        "official": {
+          "FAIL_TO_PASS": {
+            "failed": [],
+            "total": 1
+          },
+          "PASS_TO_PASS": {
+            "failed": [],
+            "total": 17
+          }
+        },
+        "sources": [
+          "issue"
+        ],
+        "total": 356
+      }
+    },
+    "receiver": "ArgMatches",
+    "results": {
+      "issue": {
+        "shifted": {
+          "count": 30,
+          "example": [
+            "PagingMode::Never",
+            "any",
+            [
+              "index_of(no-paging) > index_of(paging)",
+              "index_of(plain) >= 11"
+            ]
+          ],
+          "validation": {
+            "best": 323,
+            "candidates": 30,
+            "first_difference": 23,
+            "matches_all": 0,
+            "outputs": 5,
+            "worst": 265
+          }
+        },
+        "unchanged": {
+          "count": 60,
+          "example": [
+            "PagingMode::Never",
+            "any",
+            [
+              "index_of(no-paging) >= 11",
+              "index_of(plain) >= 11"
+            ]
+          ],
+          "validation": {
+            "best": 323,
+            "candidates": 60,
+            "first_difference": 23,
+            "matches_all": 0,
+            "outputs": 5,
+            "worst": 265
+          }
+        },
+        "witnesses": {
+          "old_numeric_collision": {
+            "cases": [
+              [
+                [
+                  "--paging=always"
+                ],
+                0,
+                false
+              ],
+              [
+                [
+                  "--paging=always",
+                  "-P"
+                ],
+                1,
+                false
+              ]
+            ],
+            "separating_observers": [
+              "index_of",
+              "indices_of/last",
+              "indices_of/next"
+            ]
+          },
+          "unreachable": null
+        }
+      }
+    },
+    "shifted": 12,
+    "site": [
+      "src/bin/bat/app.rs",
+      "paging_mode"
+    ],
+    "training": 4
+  },
+  "follow": [
+    {
+      "removed": [],
+      "result": {
+        "actions": [
+          "PagingMode::Always",
+          "PagingMode::Never",
+          "PagingMode::QuitIfOneScreen"
+        ],
+        "api": [
+          [
+            "get_count",
+            "scalar"
+          ],
+          [
+            "index_of",
+            "optional"
+          ],
+          [
+            "indices_of",
+            "iterator"
+          ]
+        ],
+        "crate": "clap_builder@4.4.12",
+        "fields": [
+          [
+            "get_count",
+            "plain"
+          ],
+          [
+            "index_of",
+            "paging"
+          ],
+          [
+            "index_of",
+            "plain"
+          ],
+          [
+            "indices_of/next",
+            "paging"
+          ],
+          [
+            "indices_of/last",
+            "paging"
+          ],
+          [
+            "indices_of/next",
+            "plain"
+          ],
+          [
+            "indices_of/last",
+            "plain"
+          ]
+        ],
+        "keys": [
+          "paging",
+          "plain"
+        ],
+        "native": {},
+        "receiver": "ArgMatches",
+        "results": {
+          "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_gemini-3-pro": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260902_mini-v2.4.6_gemini-3-5-flash": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "earlier_upstream": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          }
+        },
+        "shifted": 45,
+        "site": [
+          "src/bin/bat/app.rs",
+          "paging_mode"
+        ],
+        "training": 15
+      }
+    },
+    {
+      "removed": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ]
+      ],
+      "result": {
+        "actions": [
+          "PagingMode::Always",
+          "PagingMode::Never",
+          "PagingMode::QuitIfOneScreen"
+        ],
+        "api": [
+          [
+            "get_count",
+            "scalar"
+          ],
+          [
+            "index_of",
+            "optional"
+          ],
+          [
+            "indices_of",
+            "iterator"
+          ]
+        ],
+        "crate": "clap_builder@4.4.12",
+        "fields": [
+          [
+            "get_count",
+            "plain"
+          ],
+          [
+            "index_of",
+            "paging"
+          ],
+          [
+            "index_of",
+            "plain"
+          ],
+          [
+            "indices_of/next",
+            "paging"
+          ],
+          [
+            "indices_of/last",
+            "paging"
+          ],
+          [
+            "indices_of/next",
+            "plain"
+          ],
+          [
+            "indices_of/last",
+            "plain"
+          ]
+        ],
+        "keys": [
+          "paging",
+          "plain"
+        ],
+        "native": {},
+        "receiver": "ArgMatches",
+        "results": {
+          "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_gemini-3-pro": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260902_mini-v2.4.6_gemini-3-5-flash": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "earlier_upstream": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          }
+        },
+        "shifted": 45,
+        "site": [
+          "src/bin/bat/app.rs",
+          "paging_mode"
+        ],
+        "training": 15
+      }
+    },
+    {
+      "removed": [
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "result": {
+        "actions": [
+          "PagingMode::Always",
+          "PagingMode::Never",
+          "PagingMode::QuitIfOneScreen"
+        ],
+        "api": [
+          [
+            "get_count",
+            "scalar"
+          ],
+          [
+            "index_of",
+            "optional"
+          ],
+          [
+            "indices_of",
+            "iterator"
+          ]
+        ],
+        "crate": "clap_builder@4.4.12",
+        "fields": [
+          [
+            "get_count",
+            "plain"
+          ],
+          [
+            "index_of",
+            "paging"
+          ],
+          [
+            "index_of",
+            "plain"
+          ],
+          [
+            "indices_of/next",
+            "paging"
+          ],
+          [
+            "indices_of/last",
+            "paging"
+          ],
+          [
+            "indices_of/next",
+            "plain"
+          ],
+          [
+            "indices_of/last",
+            "plain"
+          ]
+        ],
+        "keys": [
+          "paging",
+          "plain"
+        ],
+        "native": {},
+        "receiver": "ArgMatches",
+        "results": {
+          "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260213_mini-v2.0.0a0_gemini-3-pro": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "20260902_mini-v2.4.6_gemini-3-5-flash": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          },
+          "earlier_upstream": {
+            "shifted": {
+              "count": 0,
+              "example": null
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null
+            },
+            "witnesses": {
+              "old_numeric_collision": null,
+              "unreachable": {
+                "actual": {
+                  "PagingMode::Always": 2,
+                  "PagingMode::Never": 0,
+                  "PagingMode::QuitIfOneScreen": 2,
+                  "original": 2
+                },
+                "case": [
+                  [
+                    "--plain",
+                    "--paging=always"
+                  ],
+                  0,
+                  false
+                ],
+                "expected": 3,
+                "mask": 3
+              }
+            }
+          }
+        },
+        "shifted": 45,
+        "site": [
+          "src/bin/bat/app.rs",
+          "paging_mode"
+        ],
+        "training": 15
+      }
+    },
+    {
+      "removed": [
+        [
+          "paging",
+          "overrides_with",
+          "plain"
+        ],
+        [
+          "plain",
+          "overrides_with",
+          "paging"
+        ]
+      ],
+      "result": {
+        "actions": [
+          "PagingMode::Always",
+          "PagingMode::Never",
+          "PagingMode::QuitIfOneScreen"
+        ],
+        "api": [
+          [
+            "get_count",
+            "scalar"
+          ],
+          [
+            "index_of",
+            "optional"
+          ],
+          [
+            "indices_of",
+            "iterator"
+          ]
+        ],
+        "crate": "clap_builder@4.4.12",
+        "fields": [
+          [
+            "get_count",
+            "plain"
+          ],
+          [
+            "index_of",
+            "paging"
+          ],
+          [
+            "index_of",
+            "plain"
+          ],
+          [
+            "indices_of/next",
+            "paging"
+          ],
+          [
+            "indices_of/last",
+            "paging"
+          ],
+          [
+            "indices_of/next",
+            "plain"
+          ],
+          [
+            "indices_of/last",
+            "plain"
+          ]
+        ],
+        "keys": [
+          "paging",
+          "plain"
+        ],
+        "native": {
+          "let paging_mode = if (Some(self.matches.get_count(\"plain\") as u64)) >= Some(2) && (self.matches.index_of(\"plain\").map(|v| v as u64)) > (self.matches.index_of(\"paging\").map(|v| v as u64)) { PagingMode::Never } else { paging_mode };": {
+            "correct": 536,
+            "official": {
+              "FAIL_TO_PASS": {
+                "failed": [],
+                "total": 2
+              },
+              "PASS_TO_PASS": {
+                "failed": [],
+                "total": 27
+              }
+            },
+            "sources": [
+              "20260213_mini-v2.0.0a0_claude-4-5-opus",
+              "20260213_mini-v2.0.0a0_gemini-3-pro",
+              "20260902_mini-v2.4.6_gemini-3-5-flash"
+            ],
+            "total": 536
+          }
+        },
+        "receiver": "ArgMatches",
+        "results": {
+          "20260213_mini-v2.0.0a0_claude-4-5-haiku": {
+            "shifted": {
+              "count": 0,
+              "example": null,
+              "validation": {
+                "candidates": 0
+              }
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null,
+              "validation": {
+                "candidates": 0
+              }
+            },
+            "witnesses": {
+              "old_numeric_collision": {
+                "cases": [
+                  [
+                    [
+                      "--paging=always",
+                      "-pp"
+                    ],
+                    0,
+                    false
+                  ],
+                  [
+                    [
+                      "-pp",
+                      "--paging=always"
+                    ],
+                    0,
+                    false
+                  ]
+                ],
+                "separating_observers": [
+                  "index_of",
+                  "indices_of/last",
+                  "indices_of/next"
+                ]
+              },
+              "unreachable": null
+            }
+          },
+          "20260213_mini-v2.0.0a0_claude-4-5-opus": {
+            "shifted": {
+              "count": 3,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 2",
+                  "index_of(plain) > index_of(paging)"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 3,
+                "first_difference": null,
+                "matches_all": 3,
+                "outputs": 1,
+                "worst": 536
+              }
+            },
+            "unchanged": {
+              "count": 12,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 1",
+                  "index_of(plain) >= 14"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 12,
+                "first_difference": 108,
+                "matches_all": 3,
+                "outputs": 3,
+                "worst": 518
+              }
+            },
+            "witnesses": {
+              "old_numeric_collision": {
+                "cases": [
+                  [
+                    [
+                      "--paging=always",
+                      "-pp"
+                    ],
+                    0,
+                    false
+                  ],
+                  [
+                    [
+                      "-pp",
+                      "--paging=always"
+                    ],
+                    0,
+                    false
+                  ]
+                ],
+                "separating_observers": [
+                  "index_of",
+                  "indices_of/last",
+                  "indices_of/next"
+                ]
+              },
+              "unreachable": null
+            }
+          },
+          "20260213_mini-v2.0.0a0_gemini-3-pro": {
+            "shifted": {
+              "count": 3,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 2",
+                  "index_of(plain) > index_of(paging)"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 3,
+                "first_difference": null,
+                "matches_all": 3,
+                "outputs": 1,
+                "worst": 536
+              }
+            },
+            "unchanged": {
+              "count": 12,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 1",
+                  "index_of(plain) >= 14"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 12,
+                "first_difference": 108,
+                "matches_all": 3,
+                "outputs": 3,
+                "worst": 518
+              }
+            },
+            "witnesses": {
+              "old_numeric_collision": {
+                "cases": [
+                  [
+                    [
+                      "--paging=always",
+                      "-pp"
+                    ],
+                    0,
+                    false
+                  ],
+                  [
+                    [
+                      "-pp",
+                      "--paging=always"
+                    ],
+                    0,
+                    false
+                  ]
+                ],
+                "separating_observers": [
+                  "index_of",
+                  "indices_of/last",
+                  "indices_of/next"
+                ]
+              },
+              "unreachable": null
+            }
+          },
+          "20260902_mini-v2.4.6_gemini-3-5-flash": {
+            "shifted": {
+              "count": 3,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 2",
+                  "index_of(plain) > index_of(paging)"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 3,
+                "first_difference": null,
+                "matches_all": 3,
+                "outputs": 1,
+                "worst": 536
+              }
+            },
+            "unchanged": {
+              "count": 12,
+              "example": [
+                "PagingMode::Never",
+                "all",
+                [
+                  "get_count(plain) >= 1",
+                  "index_of(plain) >= 14"
+                ]
+              ],
+              "validation": {
+                "best": 536,
+                "candidates": 12,
+                "first_difference": 108,
+                "matches_all": 3,
+                "outputs": 3,
+                "worst": 518
+              }
+            },
+            "witnesses": {
+              "old_numeric_collision": {
+                "cases": [
+                  [
+                    [
+                      "--paging=always",
+                      "-pp"
+                    ],
+                    0,
+                    false
+                  ],
+                  [
+                    [
+                      "-pp",
+                      "--paging=always"
+                    ],
+                    0,
+                    false
+                  ]
+                ],
+                "separating_observers": [
+                  "index_of",
+                  "indices_of/last",
+                  "indices_of/next"
+                ]
+              },
+              "unreachable": null
+            }
+          },
+          "earlier_upstream": {
+            "shifted": {
+              "count": 0,
+              "example": null,
+              "validation": {
+                "candidates": 0
+              }
+            },
+            "unchanged": {
+              "count": 0,
+              "example": null,
+              "validation": {
+                "candidates": 0
+              }
+            },
+            "witnesses": {
+              "old_numeric_collision": {
+                "cases": [
+                  [
+                    [
+                      "--paging=always",
+                      "-pp"
+                    ],
+                    0,
+                    false
+                  ],
+                  [
+                    [
+                      "-pp",
+                      "--paging=always"
+                    ],
+                    0,
+                    false
+                  ]
+                ],
+                "separating_observers": [
+                  "index_of",
+                  "indices_of/last",
+                  "indices_of/next"
+                ]
+              },
+              "unreachable": null
+            }
+          }
+        },
+        "shifted": 45,
+        "site": [
+          "src/bin/bat/app.rs",
+          "paging_mode"
+        ],
+        "training": 15
+      }
+    }
+  ]
+}
