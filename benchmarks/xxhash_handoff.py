@@ -9,7 +9,7 @@ from upstream_abi import output
 from xxhash_contracts import reference_data
 from xxhash_history import approved_graph, inject_graph_fault
 from xxhash_history_controls import add_public_wrapper, inject_control_fault, prepare, saved_examples
-from xxhash_migration import UPSTREAM
+from xxhash_migration import LIB, UPSTREAM
 
 
 def reference_commit(project):
@@ -20,13 +20,16 @@ def reference_commit(project):
            "commit","--quiet","-m","Passing compatibility release",cwd=project)
 
 
-def prepare_handoff(arm, project, binary, checkout, crate):
+def prepare_handoff(arm, project, binary, checkout, crate, *, keep_reference_library=False):
     if project.exists():
         raise ValueError("choose a new directory")
     oracle, registered = reference_data()
     if arm == "coctra":
         project.mkdir()
         graph, _, count = approved_graph(project,binary,oracle,registered)
+        # approved_graph builds the older seeded API while validating the reference.
+        if not keep_reference_library:
+            (project/LIB).unlink()
         graph = graph.rename(project/"solution.spg.json")
         shutil.copyfile(ROOT/"benchmarks/xxhash_graph_history.py",project/"history.py")
         inject_graph_fault(binary,graph,count)

@@ -130,7 +130,7 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         project = root/"project"
-        prepare_handoff(arm,project,binary,args.xxhash,args.crate)
+        prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=True)
         before = files(project)
         initial = archive(archives,before)
         if initial != calibration[condition]["input_sha256"]:
@@ -211,7 +211,7 @@ def grade_fixture(args, condition, client, root):
     arm = "coctra" if condition in BINARIES else condition
     binary = args.before if condition=="before" else args.after
     project = root/"project"
-    prepare_handoff(arm,project,binary,args.xxhash,args.crate)
+    prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=True)
     initial = files(project)
     good = initial.copy()
     if arm=="coctra":

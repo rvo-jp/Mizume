@@ -754,3 +754,5 @@ Coctra の成功した編集は一つずつ新しい MCP プロセスでも再�
 | 32 B | 2.612 | 2.612 | 4.624 | 4.881 |
 | 4 KiB | 4.384 | 4.383 | 7.431 | 7.436 |
 | 1 MiB | 4.353 | 4.351 | 7.344 | 7.342 |
+
+次の実験用の開始プロジェクトは `python3 benchmarks/xxhash_handoff.py ARM DIRECTORY --binary COCTRA --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate` で作成する。旧ライブラリのビルド結果を除いた後、Coctra 新旧では保存例と両スナップショットが元の試行と一致した。復旧後に通常のファイル名で両 API をビルドできた。Rust・C++ の開始ハッシュは元の試行と一致した。登録済み比較の再現用ランナー `xxhash_trials.py` は旧ビルド結果を含む元の開始状態を生成する。 [4 条件の開始ハッシュ](measurements/xxhash-clean-starts.jsonl)
