@@ -300,6 +300,8 @@ def codex_metrics(result, token_budget):
                             step["subtree_depths"] = depths
                     step["subtree_limit"] = arguments.get("subtree_limit")
                     step["requested_incoming"] = arguments.get("incoming_to") is not None
+                    if arguments.get("incoming_context") is True:
+                        step["incoming_context"] = True
                     step["has_cursor"] = arguments.get("after") is not None
             if isinstance(response, dict):
                 step["result_bytes"] = len(json.dumps(response, ensure_ascii=False).encode())

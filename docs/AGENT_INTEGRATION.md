@@ -30,6 +30,8 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 `subtree` と併せて `max_depth` を指定するか、`subtrees` の各要素に `max_depth` を指定すると、その深さまでの包含ノードを取得する。ルートは深さ 0。関数を深さ 2 で取得すると、本体直下の宣言や分岐の ID が分かる。関係するブロックを別のルートとして掘り下げられる。値の範囲は 0 から 128。ページ送りでは同じルートと深さを指定する。
 
+`incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
+
 `overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
 
 `apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry` と共通。挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。

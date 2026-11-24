@@ -8,7 +8,7 @@ use crate::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     ops::Bound::{Excluded, Unbounded},
 };
 
@@ -35,13 +35,13 @@ pub fn tools() -> Value {
         ),
         tool(
             "nodes",
-            "Read selected nodes by ID. Set subtree to a function or block ID. Use max_depth:2 to preview its immediate structure, then read the referenced blocks that matter. Use subtrees [{root, after?, max_depth?}] for several bodies. Pass subtree_limit:128 for up to 128 nodes in one response. A batch can include incoming_to for references to one node. Use each next_after to continue.",
+            "Read selected nodes by ID. Set subtree to a function or block ID. Use max_depth:2 to find local declarations or blocks without reading a whole function. To trace a binding, pass its ID as incoming_to with incoming_context:true to get reads and writes with their containing nodes. Use subtrees [{root, after?, max_depth?}] for several bodies, and subtree_limit:128 for up to 128 subtree nodes. Use each next_after to continue.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "max_depth":depth,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "incoming_to":id,"after":id}),
+                "incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
             &[],
             true
         ),
@@ -144,6 +144,8 @@ struct Nodes {
     subtrees: Option<Vec<Subtree>>,
     subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
+    #[serde(default)]
+    incoming_context: bool,
     after: Option<Id>,
 }
 
@@ -273,6 +275,13 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             "max_depth requires subtree at the top level",
         ));
     }
+    if args.incoming_context && args.incoming_to.is_none() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "incoming_context requires incoming_to",
+        ));
+    }
     let paged = args.incoming_to.is_some() || args.subtree.is_some();
     if !paged && (args.after.is_some() || (args.ids.is_empty() && args.subtrees.is_none())) {
         return Err(failure(
@@ -330,9 +339,34 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             .take(PAGE + 1)
             .collect();
         let next = page(&mut neighbors);
+        let parents = if args.incoming_context && !neighbors.is_empty() {
+            let sources: BTreeSet<_> = neighbors.iter().map(|(id, _)| *id).collect();
+            let mut parents = BTreeMap::new();
+            for (&id, node) in &graph.nodes {
+                node.children(|child, _| {
+                    if sources.contains(&child) {
+                        parents.insert(child, id);
+                    }
+                });
+            }
+            parents
+        } else {
+            BTreeMap::new()
+        };
         let sources: Vec<_> = neighbors
             .into_iter()
-            .map(|(id, kind)| json!({"id":id,"kind":kind}))
+            .map(|(id, kind)| {
+                let mut source = json!({"id":id,"kind":kind});
+                if args.incoming_context {
+                    source["node"] = json!(graph.nodes[&id]);
+                    source["parent"] = json!(
+                        parents
+                            .get(&id)
+                            .map(|&parent| { json!({"id":parent,"node":graph.nodes[&parent]}) })
+                    );
+                }
+                source
+            })
             .collect();
         incoming = Some(json!({"target":target,"sources":sources,"next_after":next}));
     }

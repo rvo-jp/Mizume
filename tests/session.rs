@@ -563,6 +563,25 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         selected["incoming"]["sources"],
         json!([{"id":1,"kind":"containment"},{"id":4,"kind":"requirement"}])
     );
+    let (failed, contextual) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":3,"incoming_context":true}),
+    );
+    assert!(!failed, "{contextual}");
+    let sources = contextual["incoming"]["sources"].as_array().unwrap();
+    assert_eq!(sources[0]["node"]["kind"], "function");
+    assert_eq!(sources[0]["parent"], Value::Null);
+    assert_eq!(sources[1]["node"]["kind"], "requirement");
+    assert_eq!(sources[1]["parent"], Value::Null);
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"ids":[3],"incoming_context":true})
+        )
+        .0
+    );
     let rejected = tool(&mut session, "build", json!({"output":"../outside"}));
     assert!(rejected.0 && diagnostic(&rejected.1, "invalid_output"));
 
@@ -802,6 +821,20 @@ fn mcp_queries_use_stable_bounded_pages() {
         json!([{"id":66,"kind":"call"}])
     );
     assert!(continuation["incoming"]["next_after"].is_null());
+    let (failed, contextual) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":1,"after":63,"incoming_context":true}),
+    );
+    assert!(!failed, "{contextual}");
+    let source = &contextual["incoming"]["sources"][0];
+    assert_eq!(source["id"], 66);
+    assert_eq!(
+        source["node"],
+        json!({"kind":"call","function":1,"args":[]})
+    );
+    assert_eq!(source["parent"]["id"], 64);
+    assert_eq!(source["parent"]["node"]["result"], 66);
     assert!(tool(&mut session, "nodes", json!({"subtrees":[] })).0);
     assert!(
         tool(
