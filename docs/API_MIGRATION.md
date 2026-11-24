@@ -325,6 +325,8 @@ C++ の第 4 反復は予算内に旧関数の既定値を直し、通常利用�
 
 再生コマンドは `python3 benchmarks/dependency_examples.py --binary COCTRA`。末尾に `prepare NEW_DIRECTORY --arm cpp --repetition 4 --stage recovery` を付けると、上の不合格提出に公開例を加えたプロジェクトを復元できる。プロジェクト内で Rust・C++ は `python3 tests/check_dependencies.py`、Coctra は `coctra call solution.spg.json verify '{}'` で例を再実行する。
 
+上記の 16 例を保持して一操作で復旧できるかを、Coctra の全 15 状態で別に検査する。故障時は確定前の失敗が旧 API に限られ、既定値 1 個の修復後はリビジョンを除いて受理済みの移行版と同じ SPG に戻り、全 16 例と独立の通常・差し替え利用側を通ることを求める。健全な移行・復旧提出には同じ操作を送り、変更の拒否とファイルの保持を照合する。エージェント試行の成績には加算しない。
+
 ### 確定条件を加えた処理系のコスト
 
 6 規模・各条件 9 回、計 108 回すべてで確定した SPG が一致し、参照結果の通常・差し替え試験が通った。最大規模は基準 2,608 ノード、移行対象 200 呼び出し。確定条件を付けると経過時間の中央値は 14.60 ms から 15.07 ms に、CPU 時間は 8.61 ms から 8.92 ms に、最大常駐メモリは 5.08 MiB から 5.05 MiB になった。測定はプロセスの起動・編集・保存を含む。同じホストでエージェント試行も進行しており、小さい差を検証器の排他的な消費量として解釈できない。 [全 108 回の記録](measurements/public-migration-check-cost-24beab7.jsonl)

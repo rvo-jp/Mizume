@@ -82,6 +82,41 @@ class LiteralRepairTests(unittest.TestCase):
             self.assertEqual(len(receipt["verified_requirements"]), 1)
             self.assertNotIn("literal_repairs", self.verify())
 
+    def test_dependency_examples_distinguish_two_valid_ordinary_repairs(self):
+        e = self.edit
+        first, second = e.parameters(("first", "second"))
+        add = e.function("sum", [first, second], e.binary("add", e.read(first), e.read(second)))
+        a, b = e.parameters(("a", "b"))
+        diff = e.function("difference", [a, b], e.binary("subtract", e.read(b), e.read(a)))
+        a, b = e.parameters(("a", "b"))
+        left = e.function("keep_first", [a, b], e.read(a))
+        x, y = e.integer(4), e.integer(-3)
+        client = e.function("client", [], e.node("call", function=add, args=[x, y]))
+        self.save([add, diff, left, client], [(client, [], 7)])
+        report = self.verify()
+        self.assertEqual([c["literal"] for c in report["literal_repairs"][0]["alternatives"]], [x, y])
+        snapshot = json.loads(self.graph.read_bytes())
+        for stub, wanted in ((diff, -1), (left, 4), (diff, 0)):
+            e = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            e.node("requirement", statement="Test dependency", targets=[client], inputs=[], expected_result=wanted,
+                   substitute={"function":add, "replacement":stub})
+            e.commit(self.binary, self.graph)
+            report = self.verify()
+            before = self.graph.read_bytes()
+            applied = self.repair(report["revision"])
+            if wanted == 0:
+                self.assertNotIn("literal_repairs", report)
+                self.assertEqual(applied["diagnostics"][0]["code"], "no_literal_repair")
+                self.assertEqual(before, self.graph.read_bytes())
+            else:
+                # Both a failing alternative and a passing alternative with zero sensitivity to y
+                # can distinguish y from x. All normal and substituted native tests must still pass.
+                self.assertEqual(applied["literal_repair"], {"function":client, "literal":y, "previous":-3,
+                                                            "value":3, "checked_examples":2})
+                self.assertEqual(len(applied["verified_requirements"]), 2)
+                self.assertTrue(all(c["passed"] for c in self.verify()["function_checks"]))
+            self.graph.write_text(json.dumps(snapshot))
+
     def test_even_coefficient_preserves_the_full_solution_set(self):
         e = self.edit
         n, = e.parameters(("n",))

@@ -2,7 +2,7 @@
 //! In this fragment every result changes by a fixed multiple of the literal change.
 use super::returns::Check;
 use crate::kernel::{Outcome, failure};
-use crate::model::{Graph, Id, Literal, Node, Operator, Type};
+use crate::model::{Graph, Id, Literal, Node, Operator, Substitution, Type};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -35,11 +35,35 @@ enum Choice {
     Congruence { residue: u32, modulus: u64 },
 }
 
+impl Choice {
+    const ANY: Self = Self::Congruence {
+        residue: 0,
+        modulus: 1,
+    };
+
+    fn residue_and_modulus(&self) -> (u64, u64) {
+        match *self {
+            Self::Unique { value } => (u64::from(value as u32), 1u64 << 32),
+            Self::Congruence { residue, modulus } => (u64::from(residue), modulus),
+        }
+    }
+
+    fn intersect(self, other: Self) -> Option<Self> {
+        let (a, m) = self.residue_and_modulus();
+        let (b, n) = other.residue_and_modulus();
+        // Every modulus divides 2^32. Compatible classes intersect in the more restrictive one.
+        (a % m.min(n) == b % m.min(n)).then_some(if m >= n { self } else { other })
+    }
+}
+
 // Solve k * (x - current) = difference modulo 2^32. An even k can admit
 // several distinct replacements. Keep the entire residue class in the response.
 fn solve(current: i32, k: u32, difference: u32) -> Option<Choice> {
     let shift = k.trailing_zeros();
-    if k == 0 || difference.trailing_zeros() < shift {
+    if k == 0 {
+        return (difference == 0).then_some(Choice::ANY);
+    }
+    if difference.trailing_zeros() < shift {
         return None;
     }
     let odd = k >> shift;
@@ -80,6 +104,7 @@ fn weights(
     graph: &Graph,
     id: Id,
     local: bool,
+    substitute: Option<Substitution>,
     bindings: &BTreeMap<Id, Weights>,
     depth: usize,
     visits: &mut usize,
@@ -88,7 +113,7 @@ fn weights(
         return None;
     }
     *visits = visits.checked_sub(1)?;
-    let mut child = |id| weights(graph, id, local, bindings, depth + 1, visits);
+    let mut child = |id| weights(graph, id, local, substitute, bindings, depth + 1, visits);
     match &graph.nodes[&id] {
         Node::I32 { .. } if local => Some(BTreeMap::from([(id, 1)])),
         Node::I32 { .. } => Some(Weights::new()),
@@ -109,7 +134,10 @@ fn weights(
             (sum.len() <= MAX_SITES).then_some(sum)
         }
         Node::Call { function, args } => {
-            let (expression, params) = result(graph, *function)?;
+            let target = substitute
+                .filter(|s| s.function == *function)
+                .map_or(*function, |s| s.replacement);
+            let (expression, params) = result(graph, target)?;
             let mut actuals = BTreeMap::new();
             for (&param, &arg) in params.iter().zip(args) {
                 let value = child(arg)?;
@@ -117,72 +145,112 @@ fn weights(
                     actuals.insert(param, value);
                 }
             }
-            weights(graph, expression, false, &actuals, depth + 1, visits)
+            weights(
+                graph,
+                expression,
+                false,
+                substitute,
+                &actuals,
+                depth + 1,
+                visits,
+            )
         }
         _ => None,
     }
+}
+
+#[derive(Default)]
+struct Observations {
+    count: usize,
+    differences: BTreeMap<Option<Substitution>, Option<u32>>,
+}
+
+fn fit(
+    graph: &Graph,
+    function: Id,
+    observations: Observations,
+    visits: &mut usize,
+) -> Option<Suggestion> {
+    let (expression, _) = result(graph, function)?;
+    if !observations
+        .differences
+        .values()
+        .any(|delta| delta.is_some_and(|d| d != 0))
+    {
+        return None;
+    }
+    let mut constraints = Vec::new();
+    for (substitute, difference) in observations.differences {
+        let difference = difference?;
+        let coefficients = weights(
+            graph,
+            expression,
+            true,
+            substitute,
+            &BTreeMap::new(),
+            0,
+            visits,
+        )?;
+        constraints.push((difference, coefficients));
+    }
+    // A location that cannot change this failing result cannot fix the target.
+    let (_, failed) = constraints
+        .iter()
+        .find(|(difference, _)| *difference != 0)?;
+    let alternatives: Vec<_> = failed
+        .keys()
+        .filter_map(|&literal| {
+            let Node::I32 { value: current } = graph.nodes[&literal] else {
+                unreachable!("weights refer to local integer literals")
+            };
+            let choice = constraints
+                .iter()
+                .try_fold(Choice::ANY, |known, (delta, weights)| {
+                    let k = weights.get(&literal).copied().unwrap_or(0);
+                    known.intersect(solve(current, k, *delta)?)
+                })?;
+            Some(Site {
+                literal,
+                current,
+                choice,
+            })
+        })
+        .collect();
+    (!alternatives.is_empty()).then_some(Suggestion {
+        function,
+        checked_examples: observations.count,
+        alternatives,
+    })
 }
 
 pub(super) fn suggest(graph: &Graph, checks: &[Check]) -> Vec<Suggestion> {
     if checks.iter().all(|check| check.passed) {
         return Vec::new();
     }
-    // Include passing examples of the same target: preserving one rules out any nonzero shift.
-    let mut groups = BTreeMap::new();
+    let mut groups = BTreeMap::<Id, Observations>::new();
     for check in checks {
         let observation = check.result;
-        // The weights below are for the production call graph. A substituted example
-        // of this target precludes a candidate derived from that ordinary graph.
-        let difference = match (
-            observation.substitute,
-            observation.expected,
-            observation.actual,
-        ) {
-            (None, Literal::Integer(wanted), Some(Literal::Integer(actual))) => {
+        let difference = match (observation.expected, observation.actual) {
+            (Literal::Integer(wanted), Some(Literal::Integer(actual))) => {
                 Some(wanted.wrapping_sub(actual) as u32)
             }
             _ => None,
         };
-        let (count, agreed) = groups
-            .entry(observation.function)
-            .or_insert((0, difference));
-        *count += 1;
+        let group = groups.entry(observation.function).or_default();
+        group.count += 1;
+        let agreed = group
+            .differences
+            .entry(observation.substitute)
+            .or_insert(difference);
         if *agreed != difference {
             *agreed = None;
         }
     }
     let mut reports = Vec::new();
     let mut visits = MAX_VISITS;
-    for (function, (count, difference)) in groups {
-        let Some(delta) = difference.filter(|d| *d != 0) else {
-            continue;
-        };
-        let Some((expression, _)) = result(graph, function) else {
-            continue;
-        };
-        if let Some(coefficients) =
-            weights(graph, expression, true, &BTreeMap::new(), 0, &mut visits)
-        {
-            let alternatives: Vec<_> = coefficients
-                .into_iter()
-                .filter_map(|(literal, k)| {
-                    let Node::I32 { value } = graph.nodes[&literal] else {
-                        unreachable!()
-                    };
-                    Some(Site {
-                        literal,
-                        current: value,
-                        choice: solve(value, k, delta)?,
-                    })
-                })
-                .collect();
-            if !alternatives.is_empty() {
-                reports.push(Suggestion {
-                    function,
-                    checked_examples: count,
-                    alternatives,
-                });
-            }
+    for (function, observations) in groups {
+        if let Some(report) = fit(graph, function, observations, &mut visits) {
+            reports.push(report);
         }
         if visits == 0 || reports.len() == MAX_REPORTS {
             break;
@@ -274,6 +342,34 @@ pub(crate) fn repair_literal(graph: &mut Graph) -> Outcome<(Applied, Vec<Id>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_modular_constraints_match_exhaustive_low_bits() {
+        let old = -3;
+        for (k, m) in [(0u32, 2u32), (2, 4), (4, 2), (8, 8), (3, 2)] {
+            for (delta, second) in [(0u32, 0u32), (4, 8), (4, 4), (8, 4), (3, 2), (16, 16)] {
+                let combined = solve(old, k << 24, delta << 24)
+                    .and_then(|one| one.intersect(solve(old, m << 24, second << 24)?));
+                for x in 0..256u32 {
+                    let change = x.wrapping_sub(old as u32);
+                    let valid = change.wrapping_mul(k) % 256 == delta
+                        && change.wrapping_mul(m) % 256 == second;
+                    let reported = combined.as_ref().is_some_and(|c| {
+                        let (residue, modulus) = c.residue_and_modulus();
+                        u64::from(x) % modulus == residue
+                    });
+                    assert_eq!(valid, reported);
+                }
+            }
+        }
+        assert_eq!(
+            Choice::Unique { value: -1 }.intersect(Choice::Congruence {
+                residue: 2_147_483_647,
+                modulus: 1 << 31
+            }),
+            Some(Choice::Unique { value: -1 })
+        );
+    }
 
     #[test]
     fn modular_solutions_match_independent_low_bit_enumeration() {
