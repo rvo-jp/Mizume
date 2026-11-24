@@ -248,8 +248,15 @@ def build_and_grade(arm, source, directory, binary, cases):
     }
 
 
-def record_read(step, arguments, payload, seen):
+def record_coctra_result(step, arguments, payload, seen):
     tool = step["tool"]
+    step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
+    if tool == "apply" and step["status"] == "completed" and type(payload.get("revision")) is int:
+        step["committed_revision"] = payload["revision"]
+        verified = payload.get("verified_requirements")
+        if isinstance(verified, list):
+            step["verified_requirement_count"] = len(verified)
+        return
     if step["status"] != "completed" or tool not in {"describe", "nodes", "overview"} or not isinstance(arguments, dict):
         return
     revision = payload.get("revision")
@@ -337,12 +344,7 @@ def codex_metrics(result, token_budget):
                         except (KeyError, json.JSONDecodeError):
                             continue
                         if isinstance(payload, dict):
-                            record_read(step, arguments, payload, seen_reads)
-                            step["diagnostics"].extend(
-                                d["code"] for d in payload.get("diagnostics", []) if "code" in d
-                            )
-                            if step["tool"] == "apply" and isinstance(payload.get("revision"), int):
-                                step["committed_revision"] = payload["revision"]
+                            record_coctra_result(step, arguments, payload, seen_reads)
             if isinstance(item.get("error"), dict):
                 step["tool_error"] = str(item["error"].get("message", ""))[:1024]
             coctra_trace.append(step)

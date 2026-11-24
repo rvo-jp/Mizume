@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from compare import ARTIFACTS, DELIVERY, record_read, run
+from compare import ARTIFACTS, DELIVERY, record_coctra_result, run
 
 
 def metrics(execution, token_budget):
@@ -44,10 +44,7 @@ def metrics(execution, token_budget):
             except json.JSONDecodeError:
                 continue
             if isinstance(payload, dict):
-                record_read(step, call.get("input"), payload, seen_reads)
-                step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
-                if step["tool"] == "apply" and isinstance(payload.get("revision"), int):
-                    step["committed_revision"] = payload["revision"]
+                record_coctra_result(step, call.get("input"), payload, seen_reads)
         trace.append(step)
     usage = final.get("usage", {})
     direct, output = usage.get("input_tokens"), usage.get("output_tokens")
