@@ -1,0 +1,255 @@
+{
+  "base": "c14ce4f7caa36fe524975c51f7aae3d5a852d1f9",
+  "cases": [
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "c83792cfba41": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+      "path": "/etc/profile"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "c83792cfba41": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"Bourne Again Shell (bash)\"))",
+      "path": "/etc/profile"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"My Syntax\"))",
+        "c83792cfba41": "Some(MapTo(\"My Syntax\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"My Syntax\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"My Syntax\"))",
+      "path": "/etc/profile"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"My Syntax\"))",
+        "c83792cfba41": "Some(MapTo(\"My Syntax\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"My Syntax\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"My Syntax\"))",
+      "path": "/etc/profile"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"Git Ignore\"))",
+        "c83792cfba41": "Some(MapTo(\"Git Ignore\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"Git Ignore\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"Git Ignore\"))",
+      "path": "/path/to/.ignore"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"Git Ignore\"))",
+        "c83792cfba41": "Some(MapTo(\"Git Ignore\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"Git Ignore\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"Git Ignore\"))",
+      "path": "/path/to/.ignore"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"TOML\"))",
+        "c83792cfba41": "Some(MapTo(\"TOML\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"TOML\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"TOML\"))",
+      "path": "/path/to/Cargo.lock"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"TOML\"))",
+        "c83792cfba41": "Some(MapTo(\"TOML\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"TOML\"))",
+        "upstream": "None"
+      },
+      "original": "Some(MapTo(\"TOML\"))",
+      "path": "/path/to/Cargo.lock"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapToUnknown)",
+        "c83792cfba41": "Some(MapToUnknown)",
+        "old": "None",
+        "submission": "Some(MapToUnknown)",
+        "upstream": "Some(MapToUnknown)"
+      },
+      "original": "Some(MapToUnknown)",
+      "path": "/path/to/build"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapToUnknown)",
+        "c83792cfba41": "Some(MapToUnknown)",
+        "old": "None",
+        "submission": "Some(MapToUnknown)",
+        "upstream": "Some(MapToUnknown)"
+      },
+      "original": "Some(MapToUnknown)",
+      "path": "/path/to/build"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "None",
+        "c83792cfba41": "None",
+        "old": "None",
+        "submission": "None",
+        "upstream": "None"
+      },
+      "original": "None",
+      "path": "/path/to/other.lock"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "None",
+        "c83792cfba41": "None",
+        "old": "None",
+        "submission": "None",
+        "upstream": "None"
+      },
+      "original": "None",
+      "path": "/path/to/other.lock"
+    },
+    {
+      "decoration": "once",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"YAML\"))",
+        "c83792cfba41": "Some(MapTo(\"YAML\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"YAML\"))",
+        "upstream": "Some(MapTo(\"YAML\"))"
+      },
+      "original": "Some(MapTo(\"YAML\"))",
+      "path": "foo.demo"
+    },
+    {
+      "decoration": "twice",
+      "fallback": {
+        "4cbcb2fdbfba": "Some(MapTo(\"YAML\"))",
+        "c83792cfba41": "Some(MapTo(\"YAML\"))",
+        "old": "None",
+        "submission": "Some(MapTo(\"YAML\"))",
+        "upstream": "Some(MapTo(\"YAML\"))"
+      },
+      "original": "Some(MapTo(\"YAML\"))",
+      "path": "foo.demo"
+    }
+  ],
+  "different": 8,
+  "explicit_mapping_preserved_per_version": 14,
+  "inputs": 14,
+  "later_name_cases": {
+    "4cbcb2fdbfba": {
+      "...bak": "None",
+      "..bak": "None",
+      "..custom": "None",
+      ".bak": "None",
+      ".custom": "None",
+      ".~": "None",
+      "~": "None",
+      "~.bak": "None"
+    },
+    "c83792cfba41": {
+      "...bak": "None",
+      "..bak": "Some(MapTo(\"Parent\"))",
+      "..custom": "Some(MapTo(\"Parent\"))",
+      ".bak": "None",
+      ".custom": "None",
+      ".~": "Some(MapTo(\"Parent\"))",
+      "~": "None",
+      "~.bak": "None"
+    },
+    "old": {
+      "...bak": "None",
+      "..bak": "None",
+      "..custom": "None",
+      ".bak": "None",
+      ".custom": "None",
+      ".~": "None",
+      "~": "None",
+      "~.bak": "None"
+    },
+    "submission": {
+      "...bak": "None",
+      "..bak": "Some(MapTo(\"Parent\"))",
+      "..custom": "Some(MapTo(\"Parent\"))",
+      ".bak": "Some(MapTo(\"Parent\"))",
+      ".custom": "Some(MapTo(\"Parent\"))",
+      ".~": "Some(MapTo(\"Parent\"))",
+      "~": "Some(MapTo(\"Parent\"))",
+      "~.bak": "Some(MapTo(\"Parent\"))"
+    },
+    "upstream": {
+      "...bak": "None",
+      "..bak": "None",
+      "..custom": "None",
+      ".bak": "None",
+      ".custom": "None",
+      ".~": "None",
+      "~": "None",
+      "~.bak": "None"
+    }
+  },
+  "patch_sha256": {
+    "submission": "38c8bbfd9ecb5d41e17cb3d4303e1ff1971fae00825dc61fc0adb4a798ec5dac",
+    "upstream": "2c7ab4304c992a9c0546e987cca025a79c2397e7ccfa9936ad7d34ffea380839"
+  },
+  "projected_hunks_sha256": {
+    "4cbcb2fdbfba": "167107314566d7284227b89e527be21b3d85b120f8e9ba98fff335155223fbd4",
+    "c83792cfba41": "7d089ab15976bf51677a90e15a857ffff6f9b58fc3e752a0d4f83a45510e155d"
+  },
+  "shortest_witness": {
+    "decoration": "once",
+    "fallback": {
+      "4cbcb2fdbfba": "Some(MapTo(\"My Syntax\"))",
+      "c83792cfba41": "Some(MapTo(\"My Syntax\"))",
+      "old": "None",
+      "submission": "Some(MapTo(\"My Syntax\"))",
+      "upstream": "None"
+    },
+    "original": "Some(MapTo(\"My Syntax\"))",
+    "path": "/etc/profile"
+  },
+  "suffix_matches_original": {
+    "4cbcb2fdbfba": 14,
+    "c83792cfba41": 14,
+    "old": 2,
+    "submission": 14,
+    "upstream": 6
+  }
+}
