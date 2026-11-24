@@ -1,5 +1,6 @@
 """Check that native file acceptance cases use byte-equivalent serialized fixtures."""
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -26,6 +27,39 @@ class FileRequirementTests(unittest.TestCase):
                     {"byte": 0, "count": file_cli.MAX_BYTES + 1}, {"byte": 0, "count": 1, "other": 0}]:
             with self.assertRaises(ValueError):
                 file_cli.manifest_case(check(bad))
+
+    def test_missing_entry_check_explains_only_nearest_verified_candidate(self):
+        expected = {"inputs": ["in"], "exit_code": 0, "files": {"setup": {"in": {"byte": 128, "count": 1048576}},
+                    "expect": {"out": "AB", "keep": None}}}
+        candidate = {**expected, "files": {**expected["files"], "expect": {"out": "BA", "keep": ""}}}
+        nodes = {6: {**expected, "targets": [2]}, 7: {**candidate, "targets": [1]},
+                 8: {**candidate, "targets": [1]}, 9: {"exit_code": 64, "targets": [1]}}
+        graph = {"revision": 1, "entry": 1, "nodes": {str(i): n for i, n in nodes.items()}}
+        verified = {"revision": 1, "checks": [{"requirement": i, "passed": i != 8} for i in reversed(nodes)]}
+        result = file_cli.requirement_failures(graph, verified, [expected])
+        self.assertEqual(result["missing_entry_checks"], [0])
+        self.assertEqual(result["failed_requirement_ids"], [8])
+        closest = result["missing_entry_details"][0]["closest_entry_check"]
+        self.assertEqual(closest, {"requirement": 7, "difference_count": 2, "differences": [
+            {"field": "files.expect", "name": "keep", "difference": "changed", "expected_bytes": None, "stored_bytes": 0},
+            {"field": "files.expect", "name": "out", "difference": "changed", "expected_bytes": 2, "stored_bytes": 2},
+        ]})
+        graph["entry"] = 3
+        self.assertIsNone(file_cli.requirement_failures(graph, verified, [expected])
+                          ["missing_entry_details"][0]["closest_entry_check"])
+
+    def test_missing_entry_evidence_bounds_filenames_and_omits_file_bodies(self):
+        candidate = {"targets": [1], "files": {"expect": {f"fixture{i}": "private contents" for i in range(16)}}}
+        graph = {"revision": 1, "entry": 1, "nodes": {"2": candidate}}
+        verified = {"revision": 1, "checks": [{"requirement": 2, "passed": True}]}
+        result = file_cli.requirement_failures(graph, verified, [{"files": {"expect": {"absent": None}}}])
+        closest = result["missing_entry_details"][0]["closest_entry_check"]
+        self.assertEqual(closest["difference_count"], 17)
+        self.assertEqual(len(closest["differences"]), 8)
+        self.assertEqual(closest["differences"][0], {"field": "files.expect", "name": "absent",
+                         "difference": "missing", "expected_bytes": None})
+        self.assertEqual(closest["differences"][1]["difference"], "extra")
+        self.assertNotIn("private contents", json.dumps(result))
 
     def test_byte_array_oracle_matches_persisted_utf8(self):
         binary = ROOT / "target/release/coctra"

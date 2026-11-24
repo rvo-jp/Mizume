@@ -136,28 +136,75 @@ def grade(executable, workspace, workload, filenames, repetitions):
     }
 
 
+def comparable_requirement(node):
+    if "files" not in node:
+        return node
+    groups = {group: {name: None if content is None else fixture_key(content)
+                      for name, content in entries.items()}
+              for group, entries in node["files"].items() if entries}
+    return {**node, "files": groups}
+
+
+def requirement_differences(expected, candidate):
+    for field, value in expected.items():
+        if candidate.get(field) == value:
+            continue
+        if field != "files" or (not value and field not in candidate):
+            yield {"field": field, "difference": "changed" if field in candidate else "missing"}
+            continue
+        for group in ("setup", "expect"):
+            wanted, stored = value.get(group, {}), candidate.get(field, {}).get(group, {})
+            for name in sorted(wanted.keys() | stored.keys()):
+                if name not in stored:
+                    difference = "missing"
+                elif name not in wanted:
+                    difference = "extra"
+                elif wanted[name] == stored[name]:
+                    continue
+                else:
+                    difference = "changed"
+                item = {"field": f"files.{group}", "name": name, "difference": difference}
+                for label, entries in (("expected_bytes", wanted), ("stored_bytes", stored)):
+                    if name in entries:
+                        key = entries[name]
+                        if isinstance(key, tuple):
+                            item[label] = key[1]
+                        else:
+                            item[label] = None if key is None else len(key)
+                yield item
+
+
 def requirement_failures(graph, verification, required):
     results = verification["checks"]
     if graph["revision"] != verification["revision"]:
         return {"revision_mismatch": True}
-    nodes = [graph["nodes"][str(check["requirement"])] for check in results]
-    def comparable(node):
-        if "files" not in node:
-            return node
-        groups = {group: {name: None if content is None else fixture_key(content)
-                          for name, content in entries.items()}
-                  for group, entries in node["files"].items() if entries}
-        return {**node, "files": groups}
+    tied_to_entry = []
+    for check in results:
+        node_id = check["requirement"]
+        node = graph["nodes"][str(node_id)]
+        if graph["entry"] in node["targets"]:
+            tied_to_entry.append((node_id, comparable_requirement(node)))
 
-    tied_to_entry = [comparable(node) for node in nodes if graph["entry"] in node["targets"]]
-    missing = []
+    details = []
     for index, expected in enumerate(required):
-        fields = comparable(expected)
-        if not any(all(node.get(field) == value for field, value in fields.items()) for node in tied_to_entry):
-            missing.append(index)
+        fields = comparable_requirement(expected)
+        if any(all(node.get(field) == value for field, value in fields.items()) for _, node in tied_to_entry):
+            continue
+        closest = None
+        for node_id, node in tied_to_entry:
+            sample = []
+            count = 0
+            for change in requirement_differences(fields, node):
+                count += 1
+                if len(sample) < 8:
+                    sample.append(change)
+            if closest is None or (count, node_id) < (closest["difference_count"], closest["requirement"]):
+                closest = {"requirement": node_id, "difference_count": count, "differences": sample}
+        details.append({"required_index": index, "closest_entry_check": closest})
     failures = {}
-    if missing:
-        failures["missing_entry_checks"] = missing
+    if details:
+        failures["missing_entry_checks"] = [row["required_index"] for row in details]
+        failures["missing_entry_details"] = details
     failed = [check["requirement"] for check in results if not check["passed"]]
     if failed:
         failures["failed_requirement_ids"] = failed
