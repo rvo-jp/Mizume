@@ -1,0 +1,490 @@
+{
+  "cases": {
+    "fmtlib__fmt-1683": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "PrintfTest.ZeroFlag": "unchanged"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "PrintfTest.ZeroFlag"
+          ],
+          "passed": 41
+        }
+      },
+      "observed_tests": 43,
+      "output_sha256": "89ae11c4a0984a4162fe06c85e1876aaaecafd31ac618d05b2016461b07da63e",
+      "prefix_input": 62369,
+      "public_pass": false,
+      "report_sha256": "7ee50a45690da620b6f9d262a951b579f4d775b0a9944085e41b82bb24bfb4e4",
+      "shared_control": 117657
+    },
+    "fmtlib__fmt-2310": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "format_test.format_infinity": "modified",
+        "format_test.format_nan": "modified"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "format_test.format_infinity",
+            "format_test.format_nan"
+          ],
+          "passed": 0
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 102
+        }
+      },
+      "observed_tests": 104,
+      "output_sha256": "0557a3581333c529f349511b55fc83223e14803e513e73b410c2aecdd2ddae33",
+      "prefix_input": 421065,
+      "public_pass": false,
+      "report_sha256": "0dd48bd08db882a19ecaa663f184c3fd10cba2e58855783f84c3609f48830878",
+      "shared_control": 528496
+    },
+    "fmtlib__fmt-2317": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 103
+        }
+      },
+      "observed_tests": 104,
+      "output_sha256": "4deaf82c307cc215f18b8b6a0e02cb4199e0955132a2106fa394cf8b6e2947fd",
+      "prefix_input": 226779,
+      "public_pass": true,
+      "report_sha256": "a85e7b32a02190ab0f4a5c8488d6a0b6f88fd0a8ba7cc79b43ac2a23790e8f9f",
+      "shared_control": 333829
+    },
+    "fmtlib__fmt-2457": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 18
+        }
+      },
+      "observed_tests": 19,
+      "output_sha256": "5268c653ae3f660e3b21880cce55ca21851e8129ca091b925e66b1bd236b26b0",
+      "prefix_input": 404423,
+      "public_pass": true,
+      "report_sha256": "35157f5816cec0260c0db1c83af8e6b1aa5d9f85b16bfd3a8e7ef6a751d5ae6d",
+      "shared_control": 1141114
+    },
+    "fmtlib__fmt-3158": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "ranges_test.format_vector": "modified",
+        "ranges_test.path_like": "unchanged"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "ranges_test.format_vector"
+          ],
+          "passed": 0
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "ranges_test.path_like"
+          ],
+          "passed": 23
+        }
+      },
+      "observed_tests": 25,
+      "output_sha256": "f093fea6b8279707675340a55ff46458a23eae33c86f198bf11327493de89c39",
+      "prefix_input": 706446,
+      "public_pass": false,
+      "report_sha256": "ab7b2605782f2705721d80d3752b3aa3809e2e34015b7282879759d9a0c8a823",
+      "shared_control": 1806701
+    },
+    "fmtlib__fmt-3248": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 2
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 115
+        }
+      },
+      "observed_tests": 117,
+      "output_sha256": "6201191457c501e31f95948cf2a62e7f00a3411e09cbcd0f6c76148ece6b8286",
+      "prefix_input": 18746,
+      "public_pass": true,
+      "report_sha256": "fe1faa4c770ac6613775ca13e6062568f5210c3fb428e900143ab61e5e1fcf4e",
+      "shared_control": 34652
+    },
+    "fmtlib__fmt-3272": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 34
+        }
+      },
+      "observed_tests": 35,
+      "output_sha256": "672a18cb6b803e20167a86c6f9e90b08cea58b2fb75683ceb2693e17ee6fa792",
+      "prefix_input": 654552,
+      "public_pass": true,
+      "report_sha256": "15979ba9fbf83dcda1f981066171d9b437bf288f031445e101803e5ed20e11b6",
+      "shared_control": 4061384
+    },
+    "fmtlib__fmt-3729": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 12
+        }
+      },
+      "observed_tests": 13,
+      "output_sha256": "9f7c01315515bd0db1dedf1c85d191c9c145eaa9ff2c94ebdb7e79d0a65d96ab",
+      "prefix_input": 336510,
+      "public_pass": true,
+      "report_sha256": "b753005b5b24396b5e117a0a0afb230050903e2eaf4d5a23bc06464617242193",
+      "shared_control": 611034
+    },
+    "fmtlib__fmt-3750": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "format_test.format_locale": "added"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "format_test.format_locale"
+          ],
+          "passed": 0
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 119
+        }
+      },
+      "observed_tests": 120,
+      "output_sha256": "856475d8ea35cadc23c8607ada95b9099fd14ff93d3fe96fe01fcc8f4ceaf9e2",
+      "prefix_input": 200256,
+      "public_pass": false,
+      "report_sha256": "99bcb3ffdd614c7b704c9dc2c40120b1643c980535d8822942841fe3b2857475",
+      "shared_control": 300345
+    },
+    "fmtlib__fmt-3863": {
+      "exit_status": "LimitsExceeded",
+      "prefix_input": 4089774,
+      "public_pass": false,
+      "shared_control": 5785040
+    },
+    "fmtlib__fmt-3901": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 122
+        }
+      },
+      "observed_tests": 123,
+      "output_sha256": "4ca33815035e459627d0d9188e87760ffc131d9525d247ce7ce163011a454916",
+      "prefix_input": 27113,
+      "public_pass": true,
+      "report_sha256": "7f5a7b33b50c6df2edc6033a1086f743c1a67f61dec3937d4edfff9753a0a424",
+      "shared_control": 41645
+    },
+    "sharkdp__bat-1892": {
+      "compiler_codes": [
+        "E0283"
+      ],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "ignored_suffix_arg": "added"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "ignored_suffix_arg"
+          ],
+          "passed": 0
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 0
+        }
+      },
+      "observed_tests": 0,
+      "output_sha256": "299f857bc515f9ecefee332e1dbd88aeba43a7f5cfecbda1595b62560adcb29c",
+      "prefix_input": 666749,
+      "public_pass": false,
+      "report_sha256": "fbb7237df57342a0fe4a45f198bb81c8356b59e9f9a67e15fc5c7bdb6424ee4c",
+      "shared_control": 1676267
+    },
+    "sharkdp__bat-2201": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "alias_pager_disable_long_overrides_short": "unchanged"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "alias_pager_disable_long_overrides_short"
+          ],
+          "passed": 16
+        }
+      },
+      "observed_tests": 18,
+      "output_sha256": "9cccd1cad6abc513e69f52162e3552b54ca46fa94384ce729ef559689514a6a1",
+      "prefix_input": 214411,
+      "public_pass": false,
+      "report_sha256": "a78a31072cb7d997508b73286cb8cae8bd90f8860ae05a299de0350e2a546fd5",
+      "shared_control": 376904
+    },
+    "sharkdp__bat-2260": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 3
+        }
+      },
+      "observed_tests": 4,
+      "output_sha256": "d73a61deb38ad3189018d5759143403fc38d40bc07bbfb812e3dbe0ea40a801b",
+      "prefix_input": 91099,
+      "public_pass": true,
+      "report_sha256": "3bfd2ebcc61560d596757e0eb4c275078b8cf81025e13ff5ebd091719fed2549",
+      "shared_control": 194774
+    },
+    "sharkdp__bat-2393": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 2
+        }
+      },
+      "observed_tests": 3,
+      "output_sha256": "45a45b4a31fb13ac7b36777b46b58540ff8f1cb579d097b9f08cfffe1353736b",
+      "prefix_input": 105645,
+      "public_pass": true,
+      "report_sha256": "f7c3bda1cfaeb164e3c40a6bf0540654f10410d2126fa702c224aaaa598748c1",
+      "shared_control": 370152
+    },
+    "sharkdp__bat-2650": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "highlighting_independant_from_map_syntax_case": "added"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "highlighting_independant_from_map_syntax_case"
+          ],
+          "passed": 0
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        }
+      },
+      "observed_tests": 2,
+      "output_sha256": "34aa645708b41e7a15126dee21d052874364940f29c9f67728edd31cef5e7aac",
+      "prefix_input": 75488,
+      "public_pass": false,
+      "report_sha256": "9926861ee90e7e21f4040ba0022393f44b173aae12d0d1da81915037b2e956cf",
+      "shared_control": 108871
+    },
+    "sharkdp__bat-2835": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 12
+        }
+      },
+      "observed_tests": 13,
+      "output_sha256": "0a452eb188e09784c7df479043dc051d50d7d9e845685a2c62d74984a9f62c15",
+      "prefix_input": 223011,
+      "public_pass": true,
+      "report_sha256": "2792138bbcfab87653286baf5184a9c7c5cdd401f79927d5a4e3bf43fa7d8d40",
+      "shared_control": 707434
+    },
+    "sharkdp__bat-3108": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {
+        "alias_pager_disable_long_overrides_short": "unchanged",
+        "enable_pager_if_disable_paging_flag_comes_before_paging": "unchanged",
+        "enable_pager_if_pp_flag_comes_before_paging": "unchanged",
+        "env_var_bat_pager_value_bat": "unchanged",
+        "env_var_bat_paging": "unchanged",
+        "pager_arg_override_env_noconfig": "unchanged",
+        "pager_arg_override_env_withconfig": "unchanged",
+        "pager_basic": "unchanged",
+        "pager_basic_arg": "unchanged",
+        "pager_env_bat_pager_override_config": "unchanged",
+        "pager_env_pager_nooverride_config": "unchanged",
+        "pager_failed_to_parse": "unchanged",
+        "pager_most_from_bat_pager_env_var": "unchanged",
+        "pager_most_from_pager_arg": "unchanged",
+        "pager_overwrite": "unchanged",
+        "pager_value_bat": "unchanged",
+        "simple_plain_does_not_override_paging": "added"
+      },
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [
+            "simple_plain_does_not_override_paging"
+          ],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [
+            "alias_pager_disable_long_overrides_short",
+            "enable_pager_if_disable_paging_flag_comes_before_paging",
+            "enable_pager_if_pp_flag_comes_before_paging",
+            "env_var_bat_pager_value_bat",
+            "env_var_bat_paging",
+            "pager_arg_override_env_noconfig",
+            "pager_arg_override_env_withconfig",
+            "pager_basic",
+            "pager_basic_arg",
+            "pager_env_bat_pager_override_config",
+            "pager_env_pager_nooverride_config",
+            "pager_failed_to_parse",
+            "pager_most_from_bat_pager_env_var",
+            "pager_most_from_pager_arg",
+            "pager_overwrite",
+            "pager_value_bat"
+          ],
+          "passed": 11
+        }
+      },
+      "observed_tests": 29,
+      "output_sha256": "f5542fd33a27e3fe39a1f3f3540f35ddf02b2045f744d5092c6f88ed81f2a2d8",
+      "prefix_input": 1255741,
+      "public_pass": false,
+      "report_sha256": "c8f9a3e19024f03673e8e3321b347b8979fc8ccfc7fb79d635a92c21e23df54c",
+      "shared_control": 3391872
+    },
+    "sharkdp__bat-562": {
+      "compiler_codes": [],
+      "exit_status": "Submitted",
+      "failed_test_bodies": {},
+      "groups": {
+        "FAIL_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        },
+        "PASS_TO_PASS": {
+          "failed": [],
+          "passed": 1
+        }
+      },
+      "observed_tests": 2,
+      "output_sha256": "2f7a1fed068209c0e7f7f0f72353a3c9a84ddcbe2b551a276deb21dbc0fe9465",
+      "prefix_input": 163959,
+      "public_pass": true,
+      "report_sha256": "577d0da4318312a719271591b858a5bb8f874a3eb26f9ad009470828cbd912b6",
+      "shared_control": 990621
+    }
+  },
+  "projects": {
+    "bat": {
+      "n": 8,
+      "pre_edit_median": 189185.0,
+      "pre_edit_ratio": 0.34894101285761453,
+      "public_pass": 4,
+      "shared_median": 542169.0,
+      "zero_cost_cases": [
+        "sharkdp__bat-1892",
+        "sharkdp__bat-2201",
+        "sharkdp__bat-3108"
+      ],
+      "zero_cost_median": 151822.5,
+      "zero_cost_ratio": 0.2800279986498675
+    },
+    "fmt": {
+      "n": 11,
+      "pre_edit_median": 336510,
+      "pre_edit_ratio": 0.6367314038327632,
+      "public_pass": 6,
+      "shared_median": 528496,
+      "zero_cost_cases": [
+        "fmtlib__fmt-1683",
+        "fmtlib__fmt-3158",
+        "fmtlib__fmt-3863"
+      ],
+      "zero_cost_median": 300345,
+      "zero_cost_ratio": 0.5683013684114923
+    }
+  }
+}

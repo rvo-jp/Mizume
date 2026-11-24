@@ -1,0 +1,840 @@
+{
+  "fmtlib__fmt-1683": {
+    "base": "981b517ccf2d91bf3bf52c518ac43710b57b5e17",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": false,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "PrintfTest.MinusFlag"
+          ],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 43
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 43
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [
+            "PrintfTest.ZeroFlag"
+          ],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "passed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 43
+        },
+        "old": {
+          "failed": [
+            "PrintfTest.ZeroFlag"
+          ],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "passed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 43
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 43
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "9caf04e773d601a0aa7568ab0ebfa56f267bfc797fd1013a57e410e5d4a7d59d",
+          "required": {
+            "PrintfTest.MinusFlag": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 43
+        }
+      }
+    },
+    "target": "printf-test"
+  },
+  "fmtlib__fmt-2310": {
+    "base": "7612f18dc8e0112e64e0845a1ebe9da6cfb8a123",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": false,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "format_test.format_infinity",
+            "format_test.format_nan"
+          ],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "failed",
+            "format_test.format_nan": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "passed",
+            "format_test.format_nan": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [
+            "format_test.format_infinity",
+            "format_test.format_nan"
+          ],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "failed",
+            "format_test.format_nan": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "passed",
+            "format_test.format_nan": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "passed",
+            "format_test.format_nan": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_infinity": "passed",
+            "format_test.format_nan": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      }
+    },
+    "target": "format-test"
+  },
+  "fmtlib__fmt-2317": {
+    "base": "ece4b4b33a96db77beccca3957505e689cbc4279",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "format_test.format_double"
+          ],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "20717aa0418b126a08f17960a3beecefd8d6f21e7c2bff7638a143a4f1f24de1",
+          "required": {
+            "format_test.format_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 112
+        }
+      }
+    },
+    "target": "format-test"
+  },
+  "fmtlib__fmt-2457": {
+    "base": "4b8bda25c05d9f959ffed9a0580f0ded623177e5",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "ranges_test.join_tuple"
+          ],
+          "names_sha256": "ab05d8f63e1bc09c47c3cf7998dc7ab7277fdf2f65097fb84950d3e1ffb51f3e",
+          "required": {
+            "ranges_test.join_tuple": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 20
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "ab05d8f63e1bc09c47c3cf7998dc7ab7277fdf2f65097fb84950d3e1ffb51f3e",
+          "required": {
+            "ranges_test.join_tuple": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 20
+        }
+      },
+      "candidate": {
+        "new": {
+          "diagnostic": "static assertion failed due to requirement '0UL < sizeof...(_Types)': tuple_element index out of range",
+          "status": "build_error"
+        },
+        "old": {
+          "diagnostic": "static assertion failed due to requirement '0UL < sizeof...(_Types)': tuple_element index out of range",
+          "status": "build_error"
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "ab05d8f63e1bc09c47c3cf7998dc7ab7277fdf2f65097fb84950d3e1ffb51f3e",
+          "required": {
+            "ranges_test.join_tuple": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 20
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "ab05d8f63e1bc09c47c3cf7998dc7ab7277fdf2f65097fb84950d3e1ffb51f3e",
+          "required": {
+            "ranges_test.join_tuple": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 20
+        }
+      }
+    },
+    "target": "ranges-test"
+  },
+  "fmtlib__fmt-3158": {
+    "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": false,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "ranges_test.format_vector"
+          ],
+          "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+          "required": {
+            "ranges_test.format_vector": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 27
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 27
+        }
+      },
+      "candidate": {
+        "new": {
+          "diagnostic": "linker command failed with exit code 1 (use -v to see invocation)",
+          "status": "build_error"
+        },
+        "old": {
+          "diagnostic": "linker command failed with exit code 1 (use -v to see invocation)",
+          "status": "build_error"
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 27
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "40c93aa582e45f9c0da3b632aa231dcb294b0a687a4dc8b0491e5d17e951c106",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 27
+        }
+      }
+    },
+    "target": "ranges-test"
+  },
+  "fmtlib__fmt-3248": {
+    "base": "840ec8569ddb304345f082bb82d733742f431504",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "format_test.width",
+            "format_test.zero_flag_and_align"
+          ],
+          "names_sha256": "1f6faef29a0c867523482ee8ca79a4ee0e8b0d8950db14297bc547457f870e8d",
+          "required": {
+            "format_test.width": "failed",
+            "format_test.zero_flag_and_align": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 118
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "5067e3c0e9d7591fd1dad2856bb33f8a660e197b2ab1cb54adb11611879dca0d",
+          "required": {
+            "format_test.width": "passed",
+            "format_test.zero_flag_and_align": "absent"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 117
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [],
+          "names_sha256": "1f6faef29a0c867523482ee8ca79a4ee0e8b0d8950db14297bc547457f870e8d",
+          "required": {
+            "format_test.width": "passed",
+            "format_test.zero_flag_and_align": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 118
+        },
+        "old": {
+          "failed": [
+            "format_test.width"
+          ],
+          "names_sha256": "5067e3c0e9d7591fd1dad2856bb33f8a660e197b2ab1cb54adb11611879dca0d",
+          "required": {
+            "format_test.width": "failed",
+            "format_test.zero_flag_and_align": "absent"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 117
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "1f6faef29a0c867523482ee8ca79a4ee0e8b0d8950db14297bc547457f870e8d",
+          "required": {
+            "format_test.width": "passed",
+            "format_test.zero_flag_and_align": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 118
+        },
+        "old": {
+          "failed": [
+            "format_test.width"
+          ],
+          "names_sha256": "5067e3c0e9d7591fd1dad2856bb33f8a660e197b2ab1cb54adb11611879dca0d",
+          "required": {
+            "format_test.width": "failed",
+            "format_test.zero_flag_and_align": "absent"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 117
+        }
+      }
+    },
+    "target": "format-test"
+  },
+  "fmtlib__fmt-3272": {
+    "base": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "locale_test.localized_double"
+          ],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 35
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 35
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 35
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 35
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 35
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+          "required": {
+            "locale_test.localized_double": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 35
+        }
+      }
+    },
+    "target": "xchar-test"
+  },
+  "fmtlib__fmt-3729": {
+    "base": "5cfd28d476c6859617878f951931b8ce7d36b9df",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "std_test.path"
+          ],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 13
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 13
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 13
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 13
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 13
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "ea728a7607426185e1fdef13a6e6e8349f60c7e76a22bf2e305280de4ac3c79a",
+          "required": {
+            "std_test.path": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 13
+        }
+      }
+    },
+    "target": "std-test"
+  },
+  "fmtlib__fmt-3750": {
+    "base": "5471a2426c432503bdadeab0c03df387bea97463",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": false,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "format_test.format_locale"
+          ],
+          "names_sha256": "2c367f5a4ece47f6a22a3a7d19a5c59163752deb8fe98855b5f132ccff0b13b9",
+          "required": {
+            "format_test.format_locale": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 121
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "50935a7ee40386fa34c794ba1679b6eec0d232081fda546e9d67594a86c93722",
+          "required": {
+            "format_test.format_locale": "absent"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 120
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [
+            "format_test.format_locale"
+          ],
+          "names_sha256": "2c367f5a4ece47f6a22a3a7d19a5c59163752deb8fe98855b5f132ccff0b13b9",
+          "required": {
+            "format_test.format_locale": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 121
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "50935a7ee40386fa34c794ba1679b6eec0d232081fda546e9d67594a86c93722",
+          "required": {
+            "format_test.format_locale": "absent"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 120
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "2c367f5a4ece47f6a22a3a7d19a5c59163752deb8fe98855b5f132ccff0b13b9",
+          "required": {
+            "format_test.format_locale": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 121
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "50935a7ee40386fa34c794ba1679b6eec0d232081fda546e9d67594a86c93722",
+          "required": {
+            "format_test.format_locale": "absent"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 120
+        }
+      }
+    },
+    "target": "format-test"
+  },
+  "fmtlib__fmt-3863": {
+    "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+    "cxx_standard": 17,
+    "exit_status": "LimitsExceeded",
+    "public_pass": false,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "ranges_test.format_vector"
+          ],
+          "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+          "required": {
+            "ranges_test.format_vector": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 34
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 34
+        }
+      },
+      "candidate": {
+        "new": {
+          "diagnostic": "static_cast from 'const int *' to 'char' is not allowed",
+          "status": "build_error"
+        },
+        "old": {
+          "diagnostic": "static_cast from 'const int *' to 'char' is not allowed",
+          "status": "build_error"
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 34
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "9b0dc602b86d92f1f99a2dbe9d07ff78f3022a945e5b45be279545a5e2b01306",
+          "required": {
+            "ranges_test.format_vector": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 34
+        }
+      }
+    },
+    "target": "ranges-test"
+  },
+  "fmtlib__fmt-3901": {
+    "base": "365c3fbd258fb3df69007fc7a22c0472dd31dcbb",
+    "cxx_standard": 17,
+    "exit_status": "Submitted",
+    "public_pass": true,
+    "states": {
+      "base": {
+        "new": {
+          "failed": [
+            "format_test.group_digits_view"
+          ],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "failed"
+          },
+          "skipped": [],
+          "status": "failed",
+          "tests": 124
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 124
+        }
+      },
+      "candidate": {
+        "new": {
+          "failed": [],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 124
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 124
+        }
+      },
+      "upstream": {
+        "new": {
+          "failed": [],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 124
+        },
+        "old": {
+          "failed": [],
+          "names_sha256": "8e1716a300d12b6ccbb795de5699424f7d68be6d6c842a19bbdfef7833f6edd2",
+          "required": {
+            "format_test.group_digits_view": "passed"
+          },
+          "skipped": [],
+          "status": "passed",
+          "tests": 124
+        }
+      }
+    },
+    "target": "format-test"
+  }
+}

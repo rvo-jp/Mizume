@@ -54,6 +54,37 @@ bat では、既知のバックアップ接尾辞を取り除く機能の導入�
 
 この変更列では、Kernel に移せる仕事は、旧テストの設定に新しい入力変換を適用し、選択が分かれる具体例だけを報告すること。同じ Rust テストを使った短い検査器でも実現できた。新たに必要な関係や適用境界を安価に得る仕組みには、まだ両対照比 30% の根拠がない。
 
+## 通常の CI が編集直後に返せる証拠
+
+公開試行 19 件のうち、提出された 18 件の Linux 採点について、公開レポートのテスト名と実行ログ中の合否を照合した。不合格名は変更前のソースと採点パッチ適用後の関数本体にも照合した。未提出の fmt #3863 は復元した作業版の別試験に限って数える。 [テスト別の証拠と費用計算](measurements/maintenance-ci.json)・[公開元の採点記録の仕様](https://github.com/SWE-bench/experiments#-viewing-logs-trajectories)
+
+| 失敗を識別する証拠 | bat（8 件） | fmt（11 件） |
+| --- | --- | --- |
+| コンパイラ、または従来から存在したテスト本体の失敗 | #1892 はバイナリの型推論エラーでテストを開始できず、#2201 と #3108 は既存のページング試験に失敗 | #1683 と #3158 は既存の試験に失敗。未提出 #3863 は macOS で既存利用側をコンパイルできず |
+| 公開ログで失敗を観測した本体が追加・改訂されたものだけ | #2650（大文字・小文字を含むマッピング） | #2310（無限大と NaN）、#3750（ロケール） |
+| 公開採点合格 | 4 | 6 |
+
+「既存」は関数本体のバイト列が同じだったことを表す。共有フィクスチャや実行環境を含めて旧版を丸ごと再試験した件数ではない。#1892 の追加試験は採点表で失敗に数えられたが、実行ログにあるのは `E0283` で、期待出力の相違は観測されていない。追加・改訂された試験だけが失敗することも、仕様が曖昧だった証拠にはならない。
+
+bat #2201 の提出は、新しい順序 `--paging=always -P` を満たし、逆順の `-P --paging=always` に対する旧テストに失敗した。#3108 の提出では後者が再び失敗し、ほかにも変更前から存在した 15 本のテストが失敗した。二つのリリースで同じ判断を守るための具体例は、既に通常のテストとして保存されていた。 [最初の公開ログ](https://swe-bench-submissions.s3.amazonaws.com/multilingual/20260220_mini-v2.0.0_gpt-5-2-codex/logs/sharkdp__bat-2201/test_output.txt)・[後続変更の公開ログ](https://swe-bench-submissions.s3.amazonaws.com/multilingual/20260220_mini-v2.0.0_gpt-5-2-codex/logs/sharkdp__bat-3108/test_output.txt)
+
+費用について二つの反実仮想を調べた。いずれも各案件の累積入力から求めた開発用コホートの中央値で、同じ課題を別言語に移植した比較ではない。
+
+| 仮定 | bat の共通対照推計比 | fmt の共通対照推計比 |
+| --- | ---: | ---: |
+| 上表の最初の行の 3 件を、発見から正しい修正・提出まですべて無料にし、ほかを固定 | 28.0% | 56.8% |
+| 全件で最初の編集試行または再現用プログラム作成の直前から全作業を無料にし、そこまでの調査を保存 | 34.9% | 63.7% |
+
+最初の仮定では、対照の通常 CI が回帰を指摘できる利益をまだ対照に還元していない。bat での理想値 151,822.5 が 30% 以下になるには対照中央値が 506,075 以上必要で、現在の推計 542,169 が 6.7% 下がるだけで余裕は消える。二つ目の仮定では、過去のツール不足による調査往復を除いても、編集前だけで目標を超えた。検証の自動化を主な費用差とする反復には進まない。製品に正当な例外がある場合、通常の検証で得る証拠を両方式に渡した後に残る探索と判断が次の研究対象になる。
+
+### 旧テストをそのまま確定条件にすると何が起きるか
+
+fmt 全 11 件で、公開評価が指定した Google Test ターゲットを macOS arm64 上で再ビルドした。変更前・提出候補（未提出の 1 件は復元版）・上流修正のそれぞれに、変更前のテストと採点パッチ適用後のテストを組み合わせた 66 条件で、毎回空のビルドディレクトリを使った。元のプログラムは旧テストで 11/11 合格し、新テストで 0/11。上流修正はそれぞれ 10/11、11/11 だった。対象は各案件に関連するターゲットであり、全構成の CI の合格率は測っていない。 [全 66 条件のテスト数、失敗名、ビルド診断](measurements/fmt-suite-replay.json)
+
+- #1683 の提出は新しい左寄せの要求を満たしたが、変更前のゼロ埋め試験に失敗した。#2310 と #3750 の提出は旧テストに合格し、新しい無限大・NaN とロケールの期待値に失敗した。
+- #3248 の正当な上流修正は旧テストで拒否された。`{:>06.0f}` で 0.00884311 を表示する同一入力について、旧版は六つのゼロ、新版は空白五つとゼロを要求する。テスト名を保存するだけでは、維持すべき性質と意図的に改訂された期待値を区別できない。
+- #2457 の提出は公開環境で合格したが、この環境では旧ターゲットも空タプルの型を実体化するときにビルドできなかった。単一の正しい出力や一つの環境の採点を、そのまま利用可能な全構成の互換性へ拡張できない。
+
 ## 再現
 
 Python 3.10 以降の標準ライブラリを使う。ローカル作業用ディレクトリに以下の公開データを配置する。シェル履歴や公開エージェントの操作を実行する必要はない。
@@ -61,13 +92,20 @@ Python 3.10 以降の標準ライブラリを使う。ローカル作業用デ�
 1. 提出メタデータと同じディレクトリの `per_instance_details.json` を `index.json` として保存する。Git blob は `fece531be02c08279751eb95f06eec7bad58a9e9`。対象 19 件の ID は入力測定 JSON に収録している。
 2. 各 ID の記録を `https://swe-bench-submissions.s3.amazonaws.com/multilingual/20260220_mini-v2.0.0_gpt-5-2-codex/trajs/{id}/{id}.traj.json` から `{id}.traj.json` に保存する。
 3. 上記データセットの test 分割で `repo` が `sharkdp/bat` と `fmtlib/fmt` の全行を取得する。Hugging Face datasets-server の `filter` の応答形式で、それぞれ `bat-tasks.json`、`fmt-tasks.json` とする。各行の `repo` と `base_commit` で `https://codeload.github.com/{repo}/tar.gz/{base_commit}` を取り、`{base_commit}.tar.gz` として保存する。
+4. 提出済み 18 件について、手順 2 と同じ S3 提出ディレクトリの `logs/{id}/report.json` と `logs/{id}/test_output.txt` を、それぞれ `{id}.report.json` と `{id}.test_output.txt` に保存する。
 
 ```sh
 python3 benchmarks/provenance/maintenance_traces.py "$work_dir" > "$work_dir/traces.json"
 cmp "$work_dir/traces.json" docs/measurements/maintenance-traces-gpt52.json
 python3 benchmarks/provenance/maintenance_search.py "$work_dir" > "$work_dir/search.json"
 cmp "$work_dir/search.json" docs/measurements/maintenance-search-gpt52.json
+python3 benchmarks/provenance/maintenance_ci.py "$work_dir" > "$work_dir/ci.json"
+cmp "$work_dir/ci.json" docs/measurements/maintenance-ci.json
+python3 benchmarks/provenance/fmt_suite_replay.py "$work_dir" > "$work_dir/suites.json"
+cmp "$work_dir/suites.json" docs/measurements/fmt-suite-replay.json
 ```
+
+fmt の再ビルドは Apple Clang 21、libc++、CMake 3.28.3、C++17 を用いた。#1683 では古い試験用の標準提案ヘッダー `test/format` を一時ツリーで名前変更した。これが SDK の `<format>` より先に見つかると、対象の printf 試験に入る前に Google Test のリンクが多重定義で失敗する。六条件すべてに同じ設定を適用した。
 
 マッピング試験には Rust/Cargo と Git も使用する。二つの上流コミットの GitHub API 応答を追加で取得する。初回の `--fetch` は旧 Cargo.lock に含まれる依存を取得し、コンパイルと試験はオフラインで行う。比較用の作業ディレクトリは終了時に消去する。
 
