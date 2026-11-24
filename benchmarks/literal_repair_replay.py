@@ -1,0 +1,90 @@
+"""Replay one requested repair on each published 200/200 handoff, including healthy controls."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+
+from api_migration import ARTIFACTS, ROOT, run, submit
+from migration_replay import digest, restore, sources
+from migration_transport import rpc_request
+from public_migration import grade_public
+from recovery_examples import ORIGIN, ORIGIN_SHA256, SOURCE_DIR, examples, install
+from recovery_trials import AUDIT, AUDIT_SHA256
+
+
+def replay(row, binary, cases, reference):
+    stage = row["stage"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        restore(SOURCE_DIR, row["source_sha256"], root)
+        identities = install("coctra", root, binary, cases)
+        if digest(sources(root, "coctra")) != row["with_examples_sha256"]:
+            raise ValueError("treatment differs from published native examples")
+        source = root / ARTIFACTS["coctra"]
+        before = source.read_bytes()
+        snapshot = json.loads(before)
+        args = {"revision": snapshot["revision"], "edits": [{"op": "repair_literal"}]}
+        code, out, _, _ = run([binary, "mcp", source], root, 30, rpc_request("apply", args).decode())
+        init, reply = map(json.loads, out.splitlines())
+        if code != 0 or init["id"] != 1 or reply["id"] != 2:
+            raise ValueError("incomplete MCP exchange")
+        result = reply["result"]
+        part, = result["content"]
+        response = json.loads(part["text"])
+        evidence = {k: row[k] for k in ("repetition", "stage", "source_sha256", "with_examples_sha256")}
+        after = source.read_bytes()
+        if stage != "fault":
+            errors = [d["code"] for d in response["diagnostics"]]
+            if result.get("isError") is not True or errors != ["no_failing_function_example"] or before != after:
+                raise ValueError("already accepted graph was changed or rejected for the wrong reason")
+            return {**evidence, "diagnostics": errors, "unchanged": True}, snapshot
+        if result.get("isError") is not False:
+            raise ValueError("repair refused on known faulty handoff")
+        receipt = response["literal_repair"]
+        legacy = identities[0][1]
+        body = snapshot["nodes"][str(legacy)]["result"]
+        literal = snapshot["nodes"][str(body)]["args"][-1]
+        if receipt != {"function": legacy, "literal": literal, "previous": -3, "value": 3, "checked_examples": 2}:
+            raise ValueError("repair receipt does not name the injected fault")
+        verified = [i for i, _ in identities]
+        final = json.loads(after)
+        if (response["revision"] != snapshot["revision"] + 1 or final["revision"] != response["revision"]
+                or response["verified_requirements"] != verified
+                or final != {**reference, "revision": final["revision"]}):
+            raise ValueError("repair differs from the prior accepted graph or its six conditions")
+        checked, = submit(binary, source, [{"op": "verify"}])
+        if [c["actual"] for c in checked["function_checks"]] != [c[-1] for c in cases]:
+            raise ValueError("restored native results differ from the public examples")
+        checks = grade_public("coctra", root, binary, 200, 200, "recovery")
+        if len(checks) != 12 or any(values != [True] * 5 for values in checks.values()):
+            raise ValueError("independent clients rejected the repair")
+        return {**evidence, "output_sha256": digest(sources(root, "coctra")), "repair": receipt,
+                "verified_requirements": verified, "matches_accepted_except_revision": True,
+                "actual": [c["actual"] for c in checked["function_checks"]], "external_checks": checks}, final
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    audit = AUDIT.read_bytes()
+    if hashlib.sha256(audit).hexdigest() != AUDIT_SHA256 or hashlib.sha256(ORIGIN.read_bytes()).hexdigest() != ORIGIN_SHA256:
+        raise ValueError("registered source or treatment audit changed")
+    _, *rows = map(json.loads, audit.splitlines())
+    cases = examples(200, 200)
+    print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "audit_sha256": AUDIT_SHA256,
+                      "origin_sha256": ORIGIN_SHA256}))
+    states = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "coctra"}
+    for repetition in range(1, 6):
+        reference = None
+        for stage in ("migration", "fault", "recovery"):
+            record, graph = replay(states[repetition, stage], binary, cases, reference)
+            if stage == "migration":
+                reference = graph
+            print(json.dumps(record), flush=True)
+
+
+if __name__ == "__main__":
+    main()
