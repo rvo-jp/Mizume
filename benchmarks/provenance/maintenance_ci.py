@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 
-from maintenance_traces import projected_cost
+from maintenance_traces import missing_tool_calls, projected_cost
 
 MEASUREMENTS = Path(__file__).resolve().parents[2] / "docs/measurements"
 
@@ -60,17 +60,11 @@ def audit(root, task, public):
         raise ValueError("unexpected agent trace")
     trace = json.loads(raw)
     turns = [m for m in trace["messages"] if m.get("usage")]
-    replies = {m["call_id"]: m["extra"]["raw_output"] for m in trace["messages"] if m.get("type") == "function_call_output"}
     boundary = public["inspection_calls"]
     # Stop just before the first patch attempt or driver creation. Grant the
     # entire rest of the solution, its verification and submission at zero cost.
     prompts = [t["usage"]["input_tokens"] for t in turns[:boundary]]
-    missing = set()
-    for i, t in enumerate(turns[:boundary]):
-        actions = t["extra"]["actions"]
-        if len(actions) == 1 and re.fullmatch(r"bash: line 1: (rg|apply_patch|python): command not found\s*",
-                                             replies.get(actions[0]["tool_call_id"], "")):
-            missing.add(i)
+    missing = missing_tool_calls(turns[:boundary], trace["messages"])
     record = dict(exit_status=trace["info"]["exit_status"], public_pass=public["resolved"],
                   prefix_input=projected_cost(prompts, missing), shared_control=public["shared_control"])
     if record["exit_status"] != "Submitted":

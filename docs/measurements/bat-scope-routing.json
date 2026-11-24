@@ -1,0 +1,330 @@
+{
+  "cost_screen": {
+    "cases": {
+      "sharkdp__bat-1892": {
+        "files": {
+          "control": 1309608,
+          "free_tail": 442890,
+          "removed_calls": [
+            4,
+            13,
+            14,
+            16,
+            19,
+            20,
+            21,
+            28
+          ]
+        },
+        "files_and_names": {
+          "control": 1204600,
+          "free_tail": 374962,
+          "removed_calls": [
+            4,
+            12,
+            13,
+            14,
+            15,
+            16,
+            19,
+            20,
+            21,
+            22,
+            26,
+            28
+          ]
+        },
+        "including_cli_files": {
+          "control": 737721,
+          "free_tail": 143091,
+          "removed_calls": [
+            4,
+            5,
+            9,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            26,
+            28,
+            31,
+            32,
+            33,
+            34,
+            35
+          ]
+        }
+      },
+      "sharkdp__bat-2260": {
+        "files": {
+          "control": 107603,
+          "free_tail": 34240,
+          "removed_calls": [
+            7,
+            8,
+            9,
+            11,
+            12,
+            13
+          ]
+        },
+        "files_and_names": {
+          "control": 95211,
+          "free_tail": 24020,
+          "removed_calls": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13
+          ]
+        },
+        "including_cli_files": {
+          "control": 65816,
+          "free_tail": 10081,
+          "removed_calls": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            15
+          ]
+        }
+      }
+    },
+    "cohort": {
+      "both_changes_free": 373528.0,
+      "control": 542169.0,
+      "n": 8
+    },
+    "totals": {
+      "files": {
+        "control": 1417211,
+        "free_tail": 477130,
+        "remaining_budget": -51967
+      },
+      "files_and_names": {
+        "control": 1299811,
+        "free_tail": 398982,
+        "remaining_budget": -9039
+      },
+      "including_cli_files": {
+        "control": 803537,
+        "free_tail": 153172,
+        "remaining_budget": 87889
+      }
+    }
+  },
+  "minimum_distinguishing_lookups": [
+    [
+      "a0m1",
+      "a1m0"
+    ],
+    [
+      "a0m1",
+      "a1m1"
+    ],
+    [
+      "a1m0",
+      "a1m1"
+    ]
+  ],
+  "states": {
+    "sharkdp__bat-1892/generated_assets": {
+      "config_matches_json": {
+        "": true,
+        ".first": true,
+        ".second": true,
+        ".unknown": false
+      },
+      "explicit_mapping": {
+        "a0m0": false,
+        "a0m1": false,
+        "a1m0": false,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": true,
+        "a1m0": false,
+        "a1m1": false
+      },
+      "integration_tests_passed": [
+        "ignored_suffix_arg"
+      ],
+      "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474",
+      "routing_rounds": [
+        [
+          {
+            "argument": "&self.scope_suffixes",
+            "callee": "try_with_stripped_suffix",
+            "caller": "get_syntax_for_file_name"
+          },
+          {
+            "argument": "&self.scope_suffixes",
+            "callee": "try_with_stripped_suffix",
+            "caller": "get_syntax_for_file_extension"
+          }
+        ]
+      ]
+    },
+    "sharkdp__bat-1892/generated_mapping": {
+      "config_matches_json": {
+        "": true,
+        ".first": true,
+        ".second": true,
+        ".unknown": false
+      },
+      "explicit_mapping": {
+        "a0m0": false,
+        "a0m1": false,
+        "a1m0": false,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "integration_tests_passed": [
+        "ignored_suffix_arg"
+      ],
+      "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474",
+      "routing_rounds": [
+        [
+          {
+            "argument": "scope_arg",
+            "callee": "try_with_stripped_suffix",
+            "caller": "get_syntax_for_file_name"
+          },
+          {
+            "argument": "scope_arg",
+            "callee": "try_with_stripped_suffix",
+            "caller": "get_syntax_for_file_extension"
+          }
+        ],
+        [
+          {
+            "argument": "&mapping.scope_suffixes",
+            "callee": "get_syntax_for_file_name",
+            "caller": "get_syntax_for_path"
+          },
+          {
+            "argument": "&mapping.scope_suffixes",
+            "callee": "get_syntax_for_file_extension",
+            "caller": "get_syntax_for_path"
+          },
+          {
+            "argument": "scope_arg",
+            "callee": "get_syntax_for_file_name",
+            "caller": "get_syntax_for_file_name"
+          },
+          {
+            "argument": "scope_arg",
+            "callee": "get_syntax_for_file_extension",
+            "caller": "get_syntax_for_file_extension"
+          }
+        ]
+      ]
+    },
+    "sharkdp__bat-1892/submission": {
+      "config_matches_json": {
+        "": true,
+        ".first": true,
+        ".second": true,
+        ".unknown": false
+      },
+      "explicit_mapping": {
+        "a0m0": false,
+        "a0m1": false,
+        "a1m0": false,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": true,
+        "a1m0": true,
+        "a1m1": true
+      },
+      "integration_tests_passed": [
+        "ignored_suffix_arg"
+      ],
+      "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474"
+    },
+    "sharkdp__bat-1892/upstream": {
+      "config_matches_json": {
+        "": true,
+        ".first": true,
+        ".second": true,
+        ".unknown": false
+      },
+      "explicit_mapping": {
+        "a0m0": false,
+        "a0m1": false,
+        "a1m0": false,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "integration_tests_passed": [
+        "ignored_suffix_arg"
+      ],
+      "json_sha256": "9ad6b923cddee12fbf8b666eb502476ad7927b0a92bdb2dff05a0e0645b16474"
+    },
+    "sharkdp__bat-2260/submission": {
+      "explicit_mapping": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "integration_tests_passed": [
+        "map_syntax_and_ignored_suffix_work_together"
+      ]
+    },
+    "sharkdp__bat-2260/upstream": {
+      "explicit_mapping": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "extension": {
+        "a0m0": true,
+        "a0m1": false,
+        "a1m0": true,
+        "a1m1": false
+      },
+      "integration_tests_passed": [
+        "map_syntax_and_ignored_suffix_work_together"
+      ]
+    }
+  }
+}

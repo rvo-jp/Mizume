@@ -33,6 +33,20 @@ def is_export(command):
     return bool(re.fullmatch(r"git diff -- (?:[\w./-]+ )+> patch.txt", command))
 
 
+def missing_tool_calls(turns, messages):
+    replies = {m["call_id"]: m["extra"]["raw_output"] for m in messages if m.get("type") == "function_call_output"}
+    missing = {}
+    for i, turn in enumerate(turns):
+        group = turn["extra"]["actions"]
+        if len(group) == 1:
+            action = group[0]
+            output = replies.get(action["tool_call_id"], "")
+            match = re.fullmatch(r"bash: line 1: (rg|apply_patch|python): command not found\s*", output)
+            if match and action["command"].split()[:1] == [match[1]]:
+                missing[i] = match[1]
+    return missing
+
+
 def inspect(path, metadata):
     data = path.read_bytes()
     trace = json.loads(data)
@@ -44,7 +58,6 @@ def inspect(path, metadata):
     if any(m["model"] != "gpt-5.2-codex" for m in turns):
         raise ValueError("different model")
     actions = [t["extra"]["actions"] for t in turns]
-    replies = {m["call_id"]: m["extra"] for m in messages if m.get("type") == "function_call_output"}
     commands = [[action["command"] for action in group] for group in actions]
     # On this frozen cohort the first patch attempt or creation of the standalone
     # C++ driver ends initial inspection. Guard against a different trace layout.
@@ -54,18 +67,7 @@ def inspect(path, metadata):
         if not group or any(not re.match(r"^(ls|rg|grep|sed -n|head|nl|env|cat) ", c.strip() + " ")
                             or "\n" in c or " > " in c for c in group):
             raise ValueError(f"review inspection boundary: {path.name}")
-    missing = set()
-    missing_tools = Counter()
-    for i, group in enumerate(actions):
-        if len(group) != 1:
-            continue
-        r = replies.get(group[0]["tool_call_id"])
-        if not r:
-            continue
-        match = re.fullmatch(r"bash: line 1: (rg|apply_patch|python): command not found\s*", r["raw_output"])
-        if match and group[0]["command"].split()[0] == match[1]:
-            missing.add(i)
-            missing_tools[match[1]] += 1
+    missing = missing_tool_calls(turns, messages)
     export = set()
     if trace["info"]["exit_status"] == "Submitted":
         start = next(i for i, group in enumerate(commands) if any(
@@ -77,7 +79,7 @@ def inspect(path, metadata):
                 raise ValueError("additional work during export")
         export.update(range(start, len(turns)))
     prompts = [t["usage"]["input_tokens"] for t in turns]
-    shared = missing | export
+    shared = set(missing) | export
     reference = projected_cost(prompts, shared)
     both = shared | set(range(boundary))
     tail = len(turns) - len(both)
@@ -88,7 +90,7 @@ def inspect(path, metadata):
     return dict(id=trace["instance_id"], sha256=hashlib.sha256(data).hexdigest(),
                 resolved=metadata["resolved"], calls=len(turns), input=sum(prompts),
                 cached=sum(t["usage"]["input_tokens_details"]["cached_tokens"] for t in turns),
-                inspection_calls=boundary, missing_tools=dict(missing_tools),
+                inspection_calls=boundary, missing_tools=dict(Counter(missing.values())),
                 export_calls=len(export), tail_calls=tail, first_input=prompts[0], shared_control=reference,
                 empty_capsule=empty, max_capsule_tokens=(3*reference - 10*empty)//(10*tail))
 

@@ -94,12 +94,7 @@ def repair(project):
                 path=span["file_name"], byte_range=[start, end], replacement=span["suggested_replacement"])
 
 
-def grade(project, task, implementation):
-    patch(project, task["test_patch"])
-    test = cargo(project, "test", "--test", "integration_tests", "ignored_suffix_arg", "--", "--exact")
-    ensure(test)
-    if "test ignored_suffix_arg ... ok" not in test.stdout:
-        raise ValueError("the requested integration test did not run")
+def check_config_file(project):
     # Exercise the configuration-file interface in the actual issue, including two
     # repeated values, rather than relying only on the CLI flag in the added test.
     with tempfile.TemporaryDirectory() as tmp:
@@ -117,13 +112,22 @@ def grade(project, task, implementation):
                                                       cwd=tmp, env=env)
     if outputs[""] == outputs[".unknown"]:
         raise ValueError("fixture cannot distinguish JSON from plain text")
+    return dict(config_matches_json={k: v == outputs[""] for k, v in outputs.items()},
+                json_sha256=hashlib.sha256(outputs[""]).hexdigest())
+
+
+def grade(project, task, implementation):
+    patch(project, task["test_patch"])
+    test = cargo(project, "test", "--test", "integration_tests", "ignored_suffix_arg", "--", "--exact")
+    ensure(test)
+    if "test ignored_suffix_arg ... ok" not in test.stdout:
+        raise ValueError("the requested integration test did not run")
     config_op = ('mapping.insert_ignored_suffix(suffix);' if implementation == "upstream"
                  else 'bat::assets::set_custom_ignored_suffixes([suffix]);')
     values = example(project, "configuration_scope", PROBE.replace("CONFIGURE", config_op))
     if len(values) != 9 or any(values[i] != "JSON" for i in (0, 3, 6)):
         raise ValueError(f"unexpected lookup fixture: {values}")
-    return dict(integration_test="passed", config_matches_json={k: v == outputs[""] for k,v in outputs.items()},
-                json_sha256=hashlib.sha256(outputs[""]).hexdigest(),
+    return dict(integration_test="passed", **check_config_file(project),
                 lookup=dict(first_initial=values[:3], first_after_second=values[3:6], second=values[6:]))
 
 
