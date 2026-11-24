@@ -1,0 +1,894 @@
+{
+  "model": "gpt-6.2-sol",
+  "environment": {
+    "commit": "101bbd09f7161fd5f96a8070e0d488cff917750c",
+    "coctra_sha256": "6ab205ca90e3d4064341208dbaa1cc9e88b573f28f7c024e938fada49508f57b",
+    "system": "Darwin",
+    "release": "25.6.0",
+    "architecture": "arm64",
+    "codex": "codex-cli 0.171.0-alpha.13",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "clangxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+  },
+  "pairs": 3,
+  "seconds": 180,
+  "token_budget": 350000,
+  "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+  "versions": {
+    "baseline": "bf5ab345de58622492b04462ab2eef4511cef981a62ca54f078bc6ac8d62785a",
+    "candidate": "6ab205ca90e3d4064341208dbaa1cc9e88b573f28f7c024e938fada49508f57b"
+  },
+  "seed_nodes": 133,
+  "trials": [
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "cd380e5ad42c065b6e9c735f89dedb9dcc78fceca233349d9b36190a7d0d7261",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "33bbffd3980784aa81bcf4ca830010eb8d69a3ee21c76a81cfa06705c338011f",
+      "within_token_budget": true,
+      "seconds": 31.25538350001443,
+      "input_tokens": 122725,
+      "cached_input_tokens": 108160,
+      "output_tokens": 970,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 12,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.018716791993938386,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1,
+        "nodes": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 15711,
+        "apply": 460,
+        "build": 231,
+        "nodes": 1550
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 48,
+          "argument_bytes_observations": 1,
+          "text_bytes": 13928,
+          "text_bytes_observations": 1
+        },
+        "apply": {
+          "argument_bytes": 1466,
+          "argument_bytes_observations": 1,
+          "text_bytes": 335,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            14
+          ]
+        },
+        "build": {
+          "argument_bytes": 20,
+          "argument_bytes_observations": 1,
+          "text_bytes": 154,
+          "text_bytes_observations": 1
+        },
+        "nodes": {
+          "argument_bytes": 39,
+          "argument_bytes_observations": 1,
+          "text_bytes": 1265,
+          "text_bytes_observations": 1
+        }
+      },
+      "file_size_reads": 0,
+      "repeated_reads": 0,
+      "post_commit_selections": [
+        {
+          "revision": 3,
+          "unique_ids": 10,
+          "kinds": {
+            "i32": 1,
+            "block": 2,
+            "function": 2,
+            "module": 1,
+            "call": 1,
+            "requirement": 3
+          },
+          "inserted": 2,
+          "replaced": 2,
+          "unchanged": 6,
+          "verified_requirements": 3
+        }
+      ],
+      "verified_commits": [
+        10
+      ],
+      "overview_node_counts": [
+        133
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "baseline",
+      "pair": 1,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 1466,
+          "edit_count": 14,
+          "result_bytes": 460,
+          "text_bytes": 335,
+          "committed_revision": 3,
+          "verified_requirement_count": 10
+        },
+        {
+          "tool": "build",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 20,
+          "result_bytes": 231,
+          "text_bytes": 154
+        },
+        {
+          "tool": "nodes",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 39,
+          "file_sizes_only": false,
+          "id_count": 10,
+          "requested_subtree": false,
+          "subtree_count": 0,
+          "subtree_limit": null,
+          "requested_incoming": false,
+          "has_cursor": false,
+          "result_bytes": 1550,
+          "text_bytes": 1265,
+          "post_commit_selection": {
+            "revision": 3,
+            "unique_ids": 10,
+            "kinds": {
+              "i32": 1,
+              "block": 2,
+              "function": 2,
+              "module": 1,
+              "call": 1,
+              "requirement": 3
+            },
+            "inserted": 2,
+            "replaced": 2,
+            "unchanged": 6,
+            "verified_requirements": 3
+          },
+          "repeated_read": false
+        }
+      ]
+    },
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "55271712ae94fb9ae12231c2544c6a9151c6bcf3100daecebaf30e89260fa5a6",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "83175155a95f2bc36a21cc83e1202277120de1c19e19a1db9edb5e1e158d74b5",
+      "within_token_budget": true,
+      "seconds": 51.96120920899557,
+      "input_tokens": 183913,
+      "cached_input_tokens": 167296,
+      "output_tokens": 1845,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 12,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.019601874984800816,
+      "mcp_tools": {
+        "overview": 3,
+        "deliver": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 41813,
+        "deliver": 755
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 92,
+          "argument_bytes_observations": 3,
+          "text_bytes": 36200,
+          "text_bytes_observations": 3
+        },
+        "deliver": {
+          "argument_bytes": 1528,
+          "argument_bytes_observations": 1,
+          "text_bytes": 612,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            14
+          ]
+        }
+      },
+      "artifact_statuses": [
+        "published"
+      ],
+      "repeated_reads": 1,
+      "verified_commits": [
+        10
+      ],
+      "overview_node_counts": [
+        133,
+        145,
+        145
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "candidate",
+      "pair": 1,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "deliver",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 1528,
+          "edit_count": 14,
+          "result_bytes": 755,
+          "text_bytes": 612,
+          "committed_revision": 3,
+          "artifact_status": "published",
+          "verified_requirement_count": 10
+        },
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 22,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 13051,
+          "text_bytes": 11136,
+          "overview_node_count": 145,
+          "repeated_read": false
+        },
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 22,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 13051,
+          "text_bytes": 11136,
+          "overview_node_count": 145,
+          "repeated_read": true
+        }
+      ]
+    },
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "db58e2bd673e76d6cae703e9aceb9b907f2f8f39f612af977e77c9c33fea06ef",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "a909f7912bef07518e74f17c22af1e597b64ed4d40eb1bbd5ce825c2623551d8",
+      "within_token_budget": true,
+      "seconds": 40.91574608400697,
+      "input_tokens": 125565,
+      "cached_input_tokens": 102272,
+      "output_tokens": 1268,
+      "tool_calls": 2,
+      "edit_size": {
+        "nodes_added": 11,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 2,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.0188202079734765,
+      "mcp_tools": {
+        "overview": 1,
+        "deliver": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 15711,
+        "deliver": 722
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 48,
+          "argument_bytes_observations": 1,
+          "text_bytes": 13928,
+          "text_bytes_observations": 1
+        },
+        "deliver": {
+          "argument_bytes": 3191,
+          "argument_bytes_observations": 1,
+          "text_bytes": 583,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            13
+          ]
+        }
+      },
+      "artifact_statuses": [
+        "published"
+      ],
+      "repeated_reads": 0,
+      "verified_commits": [
+        9
+      ],
+      "overview_node_counts": [
+        133
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "candidate",
+      "pair": 2,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "deliver",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 3191,
+          "edit_count": 13,
+          "result_bytes": 722,
+          "text_bytes": 583,
+          "committed_revision": 3,
+          "artifact_status": "published",
+          "verified_requirement_count": 9
+        }
+      ]
+    },
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "907b78cad3fedf9b59f43c6c4f5d5f65dd48534281aa600e2141297416a2b7d5",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "98eea2b14cc2446e71208dd344e9e2325a062f12288be386dfd67d31c39052fb",
+      "within_token_budget": true,
+      "seconds": 30.44696158298757,
+      "input_tokens": 150930,
+      "cached_input_tokens": 122368,
+      "output_tokens": 814,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 15,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.02179541700752452,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1,
+        "nodes": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 15711,
+        "apply": 531,
+        "build": 231,
+        "nodes": 2195
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 48,
+          "argument_bytes_observations": 1,
+          "text_bytes": 13928,
+          "text_bytes_observations": 1
+        },
+        "apply": {
+          "argument_bytes": 1506,
+          "argument_bytes_observations": 1,
+          "text_bytes": 394,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            17
+          ]
+        },
+        "build": {
+          "argument_bytes": 20,
+          "argument_bytes_observations": 1,
+          "text_bytes": 154,
+          "text_bytes_observations": 1
+        },
+        "nodes": {
+          "argument_bytes": 78,
+          "argument_bytes_observations": 1,
+          "text_bytes": 1782,
+          "text_bytes_observations": 1
+        }
+      },
+      "file_size_reads": 0,
+      "repeated_reads": 0,
+      "post_commit_selections": [
+        {
+          "revision": 3,
+          "unique_ids": 22,
+          "kinds": {
+            "i32": 1,
+            "block": 2,
+            "function": 3,
+            "module": 1,
+            "if": 5,
+            "binary": 3,
+            "call": 3,
+            "read": 2,
+            "save_bytes": 1,
+            "requirement": 1
+          },
+          "inserted": 4,
+          "replaced": 1,
+          "unchanged": 17,
+          "verified_requirements": 1
+        }
+      ],
+      "verified_commits": [
+        9
+      ],
+      "overview_node_counts": [
+        133
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "baseline",
+      "pair": 2,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 1506,
+          "edit_count": 17,
+          "result_bytes": 531,
+          "text_bytes": 394,
+          "committed_revision": 3,
+          "verified_requirement_count": 9
+        },
+        {
+          "tool": "build",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 20,
+          "result_bytes": 231,
+          "text_bytes": 154
+        },
+        {
+          "tool": "nodes",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 78,
+          "file_sizes_only": false,
+          "id_count": 22,
+          "requested_subtree": false,
+          "subtree_count": 0,
+          "subtree_limit": null,
+          "requested_incoming": false,
+          "has_cursor": false,
+          "result_bytes": 2195,
+          "text_bytes": 1782,
+          "post_commit_selection": {
+            "revision": 3,
+            "unique_ids": 22,
+            "kinds": {
+              "i32": 1,
+              "block": 2,
+              "function": 3,
+              "module": 1,
+              "if": 5,
+              "binary": 3,
+              "call": 3,
+              "read": 2,
+              "save_bytes": 1,
+              "requirement": 1
+            },
+            "inserted": 4,
+            "replaced": 1,
+            "unchanged": 17,
+            "verified_requirements": 1
+          },
+          "repeated_read": false
+        }
+      ]
+    },
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "4b27b418cf9c7f6f4b79e9be97b7dc37c9163d4c3281c3f1af3be9864ac205df",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "12ba16bd63bcf78b7153a0a4482f03af06041450773c592f719d06eea5e85321",
+      "within_token_budget": true,
+      "seconds": 45.87026491598226,
+      "input_tokens": 179996,
+      "cached_input_tokens": 137600,
+      "output_tokens": 1531,
+      "tool_calls": 4,
+      "edit_size": {
+        "nodes_added": 11,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 4,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.01909029099624604,
+      "mcp_tools": {
+        "overview": 1,
+        "apply": 1,
+        "build": 1,
+        "nodes": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 15711,
+        "apply": 431,
+        "build": 231,
+        "nodes": 2020
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 48,
+          "argument_bytes_observations": 1,
+          "text_bytes": 13928,
+          "text_bytes_observations": 1
+        },
+        "apply": {
+          "argument_bytes": 1220,
+          "argument_bytes_observations": 1,
+          "text_bytes": 310,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            13
+          ]
+        },
+        "build": {
+          "argument_bytes": 20,
+          "argument_bytes_observations": 1,
+          "text_bytes": 154,
+          "text_bytes_observations": 1
+        },
+        "nodes": {
+          "argument_bytes": 44,
+          "argument_bytes_observations": 1,
+          "text_bytes": 1680,
+          "text_bytes_observations": 1
+        }
+      },
+      "file_size_reads": 0,
+      "repeated_reads": 0,
+      "post_commit_selections": [
+        {
+          "revision": 3,
+          "unique_ids": 11,
+          "kinds": {
+            "i32": 1,
+            "block": 1,
+            "function": 2,
+            "module": 1,
+            "call": 1,
+            "requirement": 5
+          },
+          "inserted": 1,
+          "replaced": 1,
+          "unchanged": 9,
+          "verified_requirements": 5
+        }
+      ],
+      "verified_commits": [
+        9
+      ],
+      "overview_node_counts": [
+        133
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "baseline",
+      "pair": 3,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "apply",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 1220,
+          "edit_count": 13,
+          "result_bytes": 431,
+          "text_bytes": 310,
+          "committed_revision": 3,
+          "verified_requirement_count": 9
+        },
+        {
+          "tool": "build",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 20,
+          "result_bytes": 231,
+          "text_bytes": 154
+        },
+        {
+          "tool": "nodes",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 44,
+          "file_sizes_only": false,
+          "id_count": 11,
+          "requested_subtree": false,
+          "subtree_count": 0,
+          "subtree_limit": null,
+          "requested_incoming": false,
+          "has_cursor": false,
+          "result_bytes": 2020,
+          "text_bytes": 1680,
+          "post_commit_selection": {
+            "revision": 3,
+            "unique_ids": 11,
+            "kinds": {
+              "i32": 1,
+              "block": 1,
+              "function": 2,
+              "module": 1,
+              "call": 1,
+              "requirement": 5
+            },
+            "inserted": 1,
+            "replaced": 1,
+            "unchanged": 9,
+            "verified_requirements": 5
+          },
+          "repeated_read": false
+        }
+      ]
+    },
+    {
+      "success": true,
+      "failure": null,
+      "session_sha256": "6c1b0e3088f467ac7059bf9726d88d7f67807494180f8a1f5bb9ffbdf8d1ff16",
+      "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
+      "output_sha256": "1bdd0fd15a9a08118d870a46ff0351d72ef7cfcfa1be5141fdd79ffb11b690b7",
+      "within_token_budget": true,
+      "seconds": 30.277723166975193,
+      "input_tokens": 125338,
+      "cached_input_tokens": 110208,
+      "output_tokens": 852,
+      "tool_calls": 2,
+      "edit_size": {
+        "nodes_added": 12,
+        "nodes_removed": 0,
+        "nodes_updated": 2
+      },
+      "kept_policy": true,
+      "regressions": [],
+      "structured_edit": true,
+      "stored_checks": true,
+      "coctra_calls": 2,
+      "observed_only_coctra_tools": true,
+      "graded_cases": 24,
+      "passed_cases": 24,
+      "failed_cases": [],
+      "native_median_seconds": 0.018753540993202478,
+      "mcp_tools": {
+        "overview": 1,
+        "deliver": 1
+      },
+      "mcp_result_bytes": {
+        "overview": 15711,
+        "deliver": 755
+      },
+      "mcp_traffic": {
+        "overview": {
+          "argument_bytes": 48,
+          "argument_bytes_observations": 1,
+          "text_bytes": 13928,
+          "text_bytes_observations": 1
+        },
+        "deliver": {
+          "argument_bytes": 1551,
+          "argument_bytes_observations": 1,
+          "text_bytes": 612,
+          "text_bytes_observations": 1,
+          "edit_counts": [
+            14
+          ]
+        }
+      },
+      "artifact_statuses": [
+        "published"
+      ],
+      "repeated_reads": 0,
+      "verified_commits": [
+        10
+      ],
+      "overview_node_counts": [
+        133
+      ],
+      "partial_node_counts": [],
+      "overview_omissions": {},
+      "guide_deliveries": {
+        "overview": 1
+      },
+      "guide_text_bytes": 3775,
+      "diagnostics": {},
+      "arm": "candidate",
+      "pair": 3,
+      "trace": [
+        {
+          "tool": "overview",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 48,
+          "filtered_by_name": false,
+          "has_cursor": false,
+          "result_bytes": 15711,
+          "text_bytes": 13928,
+          "overview_node_count": 133,
+          "node_guide_bytes": 3775,
+          "repeated_read": false
+        },
+        {
+          "tool": "deliver",
+          "status": "completed",
+          "diagnostics": [],
+          "argument_bytes": 1551,
+          "edit_count": 14,
+          "result_bytes": 755,
+          "text_bytes": 612,
+          "committed_revision": 3,
+          "artifact_status": "published",
+          "verified_requirement_count": 10
+        }
+      ]
+    }
+  ],
+  "assessment": {
+    "summary": {
+      "baseline": {
+        "attempted": 3,
+        "passed": 3,
+        "input_tokens": 150930,
+        "output_tokens": 970,
+        "tool_calls": 4,
+        "seconds": 31.25538350001443
+      },
+      "candidate": {
+        "attempted": 3,
+        "passed": 3,
+        "input_tokens": 125565,
+        "output_tokens": 1268,
+        "tool_calls": 2,
+        "seconds": 40.91574608400697
+      }
+    },
+    "status": "evaluated",
+    "meets_change_thresholds": false
+  }
+}
