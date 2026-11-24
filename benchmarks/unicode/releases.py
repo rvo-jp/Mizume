@@ -64,9 +64,9 @@ def build_client(root, oldest):
     return client
 
 
-def run_client(client, project, version, ucd, sequences):
+def run_client(client, project, version, ucd, sequences, extra_env=None):
     payload = "".join(f"{len(seq)} " + " ".join(map(str, seq)) + "\n" for seq in sequences)
-    env = {**os.environ, "DYLD_LIBRARY_PATH": str(project)}
+    env = {**os.environ, "DYLD_LIBRARY_PATH": str(project), **(extra_env or {})}
     lines = subprocess.check_output([client], env=env, input=payload, text=True).splitlines()
     if lines[0] != f"{version} {ucd}":
         raise ValueError(f"wrong loaded library: {lines[0]}")

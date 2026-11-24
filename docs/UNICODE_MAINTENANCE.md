@@ -47,3 +47,48 @@ python3 benchmarks/unicode/releases.py utf8proc.git ucd
 中央の移行の最短例は U+0915 U+094D U+0915。最初と最後の移行では旧版が次版の公式適合列に全件合格したのに、例えば U+0020 U+0CF3、U+0020 U+0897 でそれぞれ境界が消えた。全 5 本の最短例の境界列を、取得アダプターを使わない旧 C 利用側で独立に再生した。遷移数は実際の文書内の発生頻度を表さない。これで区別できるのは挙動が変わる場所で、変更が仕様に沿っているかは版を固定した独立の仕様側から照合する必要がある。
 
 最初の比較で「前後の公式 CI に通ったので移行は完了」という判断を 2 例で反証した。変更を自動承認するには、追加の事例を個別に当てる作業をエージェントに依頼する費用と、独立の規則を機械が使える形で調達・更新する費用を区別する。次は既存の規則コンパイラと既存言語のライブラリがこの差をどこまで埋められるかを測る。
+
+## 規則本文から独立して判定する
+
+`benchmarks/unicode/specification.py` は固定した UAX #29 の HTML から GB1〜GB999 の行・順序・判断を取り込み、UCD の書記素属性・絵文字属性・15.1 以降の InCB を使って各境界で最初に適用された規則を返す。Unicode 14.0、15.0、15.1、16.0 の改訂番号は順に 39、41、43、45。同じ読み取り器で 15・15・16・16 規則を取得し、各版の公式適合列の不一致は 0。これは研究用の文字列接頭部照合で、エージェントによる規則の手入力を要しない。未対応の新しい記法・属性・版には読み取り器の再検証が必要になる。 [Unicode 15.0 の既定規則](https://www.unicode.org/reports/tr29/tr29-41.html#Grapheme_Cluster_Boundary_Rules)・[15.1 の既定規則](https://www.unicode.org/reports/tr29/tr29-43.html#Grapheme_Cluster_Boundary_Rules)・[規則名つきの実測](measurements/unicode-rule-oracle.json)
+
+同じ列を、実際の Rust クレートの拡張書記素イテレーターと C++ ICU4C のルートロケールの文字境界イテレーターに渡した。クライアント側では返された UTF-8 バイト位置と UTF-16 コード単位位置をそれぞれスカラー間の境界に合わせた。ICU は配布ソースから common を静的リンクし、同じ配布物のデータファイルを使った。両方式とも実行時に公称 Unicode 版を照合した。
+
+| Unicode | Rust の版 | 公式列で不一致 | 5 反例で規則本文と不一致 | ICU の版 | 公式列で不一致 | 5 反例で規則本文と不一致 |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| 14.0 | 1.9.0 | 0/602 | 0 | 70.1 | 0/602 | 1 |
+| 15.0 | 1.10.1 | 0/602 | 0 | 72.1 | 0/602 | 1 |
+| 15.1 | 1.11.0 | 7/1,187 | 1 | 74.2 | 0/1,187 | 0 |
+| 16.0 | 1.12.0 | 0/1,093 | 0 | 76.1 | 0/1,093 | 0 |
+
+U+0915 U+094D U+0915 の最後の境界は 15.0 では GB999 による分割、15.1 では GB9c による結合だった。旧 ICU のルート規則はこの条件で早くから結合を行い、Rust の 1.11.0 は分割を続けた。言語やライブラリの一般的な正しさはこの比較から判定できない。製品が UAX の既定規則を契約にしたとき、どの版・入力・利用方法で相違が生じるかを示す。Rust 側には実際に生成器・状態遷移・試験を改訂した後続変更がある。下流では Rust・C++ の双方が固定した utf8proc をそのまま利用する選択肢もある。 [Rust 全入力の集計・不一致列](measurements/unicode-rust-controls.json)・[C++ 全入力の集計・反例](measurements/unicode-icu-controls.json)・[Rust 上流の対応](https://github.com/unicode-rs/unicode-segmentation/commit/8a26b3e)・[ICU 70.1 の規則](https://github.com/unicode-org/icu/blob/release-70-1/icu4c/source/data/brkitr/rules/char.txt)
+
+### 追加の入力と再現手順
+
+次のコマンドは上記の `ucd` ディレクトリに公式の追加データを保存する。ダウンロード時のファイルを[入力ハッシュ](../benchmarks/unicode/spec_inputs.json)に照合する。
+
+```sh
+for rev in 39 41 43 45; do
+  curl -fsSL "https://www.unicode.org/reports/tr29/tr29-$rev.html" -o "ucd/tr29-$rev.html"
+done
+for ver in 14.0.0 15.0.0 15.1.0 16.0.0; do
+  for file in auxiliary/GraphemeBreakProperty emoji/emoji-data; do
+    curl -fsSL "https://www.unicode.org/Public/$ver/ucd/$file.txt" -o "ucd/${file##*/}-$ver.txt"
+  done
+done
+for ver in 15.1.0 16.0.0; do
+  curl -fsSL "https://www.unicode.org/Public/$ver/ucd/DerivedCoreProperties.txt" -o "ucd/DerivedCoreProperties-$ver.txt"
+done
+for ver in 1.9.0 1.10.1 1.11.0 1.12.0; do
+  curl -fsSL "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-$ver.crate" -o "ucd/unicode-segmentation-$ver.crate"
+done
+for tag in 70-1 72-1 74-2 76-1; do
+  archive="icu4c-${tag%-*}_${tag#*-}-src.tgz"
+  curl -fsSL "https://github.com/unicode-org/icu/releases/download/release-$tag/$archive" -o "ucd/$archive"
+done
+python3 benchmarks/unicode/specification.py ucd
+python3 benchmarks/unicode/controls.py rust ucd rust.json
+python3 benchmarks/unicode/controls.py cpp ucd cpp.json
+```
+
+この段階で一つの独立した仕様照合器を全方式に提供できる。照合器を Coctra だけの節約として数える根拠はない。次に調べる費用は、参照規則から実行用のネイティブ状態遷移を導き、既存の利用側が要求する状態の持ち方と公開 ABI まで維持するための初期費用と各改訂費。エージェントの反復比較は保留する。

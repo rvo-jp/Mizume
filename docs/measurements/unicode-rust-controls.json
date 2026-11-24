@@ -1,0 +1,253 @@
+{
+  "1.9.0": {
+    "ucd": "14.0.0",
+    "compared_to": "2.7.0",
+    "lines": 602,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "01"
+      }
+    ]
+  },
+  "1.10.1": {
+    "ucd": "15.0.0",
+    "compared_to": "2.8.0",
+    "lines": 602,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "01"
+      }
+    ]
+  },
+  "1.11.0": {
+    "ucd": "15.1.0",
+    "compared_to": "2.9.0",
+    "lines": 1187,
+    "failed_lines": 7,
+    "failures": [
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2340
+        ],
+        "expected": "00",
+        "actual": "01"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2381,
+          2340
+        ],
+        "expected": "000",
+        "actual": "001"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          8205,
+          2340
+        ],
+        "expected": "000",
+        "actual": "001"
+      },
+      {
+        "codepoints": [
+          2325,
+          2364,
+          8205,
+          2381,
+          2340
+        ],
+        "expected": "0000",
+        "actual": "0001"
+      },
+      {
+        "codepoints": [
+          2325,
+          2364,
+          2381,
+          8205,
+          2340
+        ],
+        "expected": "0000",
+        "actual": "0001"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2340,
+          2381,
+          2351
+        ],
+        "expected": "0000",
+        "actual": "0101"
+      }
+    ],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "01"
+      }
+    ]
+  },
+  "1.12.0": {
+    "ucd": "16.0.0",
+    "compared_to": "2.10.0",
+    "lines": 1093,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "001"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "00"
+      }
+    ]
+  }
+}

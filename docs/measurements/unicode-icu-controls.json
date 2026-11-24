@@ -1,0 +1,190 @@
+{
+  "70.1": {
+    "ucd": "14.0.0",
+    "compared_to": "2.7.0",
+    "lines": 602,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "00"
+      }
+    ]
+  },
+  "72.1": {
+    "ucd": "15.0.0",
+    "compared_to": "2.8.0",
+    "lines": 602,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "00"
+      }
+    ]
+  },
+  "74.2": {
+    "ucd": "15.1.0",
+    "compared_to": "2.9.0",
+    "lines": 1187,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "000"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "00"
+      }
+    ]
+  },
+  "76.1": {
+    "ucd": "16.0.0",
+    "compared_to": "2.10.0",
+    "lines": 1093,
+    "failed_lines": 0,
+    "failures": [],
+    "witnesses": [
+      {
+        "codepoints": [
+          32,
+          2199
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          32,
+          3315
+        ],
+        "actual": "0"
+      },
+      {
+        "codepoints": [
+          169,
+          71454,
+          8205,
+          169
+        ],
+        "actual": "001"
+      },
+      {
+        "codepoints": [
+          1536,
+          78905
+        ],
+        "actual": "1"
+      },
+      {
+        "codepoints": [
+          2325,
+          2381,
+          2325
+        ],
+        "actual": "00"
+      }
+    ]
+  }
+}
