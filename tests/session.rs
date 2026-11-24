@@ -127,10 +127,12 @@ fn transaction_recovers_and_preserves_ids_across_reload() {
         &session.ask(json!({"op":"commit","unexpected":1})),
         "malformed_request"
     ));
-    assert!(diagnostic(
-        &session.ask(json!({"op":"begin","revision":1})),
-        "stale_revision"
-    ));
+    let stale = session.ask(json!({"op":"begin","revision":u32::MAX}));
+    assert!(diagnostic(&stale, "stale_revision"));
+    assert_eq!(
+        stale["diagnostics"][0]["revision"],
+        json!({"requested":u32::MAX, "current":0})
+    );
     session.ok(json!({"op":"begin","revision":0}));
     assert!(diagnostic(
         &session.ask(json!({"op":"set_entry"})),
@@ -477,7 +479,7 @@ fn insert(node: Value) -> Value {
 fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("project.spg.json");
-    for (revision, next_id) in [(0, 1), (1, 2)] {
+    for (revision, next_id) in [(0, 1), (2, 2)] {
         let mut session = Session::open_as("mcp", &path);
         let init = initialize(&mut session, "2025-11-25");
         let instructions = init["result"]["instructions"].as_str().unwrap();
@@ -490,7 +492,28 @@ fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
         assert_eq!(receipt["inserted"][0]["id"], next_id);
         let (failed, response) = tool(&mut session, "apply", edit);
         assert!(failed && diagnostic(&response, "stale_revision"));
+        let conflict = &response["diagnostics"][0]["revision"];
+        assert_eq!(
+            conflict,
+            &json!({"requested":revision, "current":revision + 1})
+        );
+        let (failed, receipt) = tool(
+            &mut session,
+            "apply",
+            json!({
+                "revision":conflict["current"],
+                "edits":[{"op":"replace","id":next_id,"node":{
+                    "kind":"module","name":format!("updated_{next_id}"),"functions":[],"exports":[]}}]
+            }),
+        );
+        assert!(!failed, "{receipt}");
+        assert_eq!(receipt["revision"], revision + 2);
         session.close();
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["nodes"][next_id.to_string()]["name"],
+            format!("updated_{next_id}")
+        );
     }
 }
 
@@ -2080,6 +2103,11 @@ exec /usr/bin/clang "$@"
     assert!(failed && diagnostic(&result, "output_exists"), "{result}");
     let (failed, result) = deliver(&mut session, 0, &changes, "racing-output");
     assert!(failed && diagnostic(&result, "stale_revision"), "{result}");
+    assert_eq!(
+        result["diagnostics"][0]["revision"],
+        json!({"requested":0,"current":1})
+    );
+    assert!(!root.join("racing-output").exists());
     fs::write(root.join("trigger"), b"").unwrap();
     let (failed, result) = deliver(&mut session, 1, &changes, "racing-output");
     assert!(!failed, "{result}");

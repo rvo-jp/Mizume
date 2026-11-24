@@ -6,6 +6,8 @@
 
 成功応答は `{"ok":true,"result":...}`。失敗応答は `{"ok":false,"diagnostics":[...]}`。診断は `code`、`message`、該当すれば `node` を持つ。型不一致では `mismatch.expected` と `mismatch.actual` も返る。メッセージの文面は表示用で、クライアントの判定にはコードを使う。
 
+`begin`、MCP の `apply`・`deliver` が前提とするリビジョンが違う場合、`stale_revision` に `revision.requested`（要求値）と `revision.current`（現在の確定値）が付く。編集は適用されない。クライアントは影響するノードや前回の確定応答を照合した上で、新しいリビジョンを指定できる。
+
 `invalid_fixture_name` は要求のノード ID と `fixture` を返す。`fixture.field` は `inputs`、`files.setup`、`files.expect` のいずれかで、`inputs` では 0 始まりの `index` も返る。`name_prefix` は問題の名前の先頭 32 Unicode スカラー値まで、`byte_length` は名前全体の UTF-8 バイト数。各フィールドで最初の不正名を報告する。同じ診断が MCP の一括編集でも返る。
 
 | `op` | フィールド | 成功結果・動作 |

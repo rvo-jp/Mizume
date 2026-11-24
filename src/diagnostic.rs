@@ -8,6 +8,8 @@ pub struct Diagnostic {
     pub node: Option<Id>,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<RevisionConflict>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mismatch: Option<TypeMismatch>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<usize>,
@@ -33,6 +35,7 @@ impl Diagnostic {
             code,
             node: node.into(),
             message: message.into(),
+            revision: None,
             mismatch: None,
             edit: None,
             acceptance: None,
@@ -42,6 +45,12 @@ impl Diagnostic {
             function_result: None,
         }
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct RevisionConflict {
+    pub requested: u32,
+    pub current: u32,
 }
 
 #[derive(Debug, Serialize)]

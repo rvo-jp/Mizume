@@ -1,7 +1,7 @@
 use crate::{
     call_policy::CallPolicy,
     check::{CheckMode, analyze},
-    diagnostic::Diagnostic,
+    diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Node},
     refactor::{LiteralSelection, MigrationReceipt, PublicMigration},
     store::{Store, load_snapshot},
@@ -75,11 +75,17 @@ impl Kernel {
             ));
         }
         if revision != self.committed.revision {
-            return Err(failure(
+            let current = self.committed.revision;
+            let mut diagnostic = Diagnostic::new(
                 "stale_revision",
                 None,
-                format!("current revision is {}", self.committed.revision),
-            ));
+                format!("current revision is {current}"),
+            );
+            diagnostic.revision = Some(RevisionConflict {
+                requested: revision,
+                current,
+            });
+            return Err(vec![diagnostic]);
         }
         self.draft = Some(self.committed.clone());
         Ok(())
