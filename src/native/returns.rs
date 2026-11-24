@@ -6,7 +6,7 @@ use crate::{
     kernel::{Outcome, failure},
     library::emit_scalar_functions,
     lower::llvm_type,
-    model::{Graph, Id, Input, Literal, Type},
+    model::{Graph, Id, Input, Literal, Substitution, Type},
 };
 use serde::Serialize;
 use std::{collections::BTreeMap, fmt::Write, fs};
@@ -21,8 +21,11 @@ pub(super) struct Check {
     pub result: FunctionResult,
 }
 
-pub(super) fn verify(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Vec<Check>> {
-    if examples.is_empty() {
+pub(super) fn verify(
+    graph: &Graph,
+    groups: &BTreeMap<Option<Substitution>, Vec<Example<'_>>>,
+) -> Outcome<Vec<Check>> {
+    if groups.is_empty() {
         return Ok(Vec::new());
     }
     // apply(verify=true) may hand us an unvalidated draft with missing targets or a broken body.
@@ -30,13 +33,31 @@ pub(super) fn verify(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Vec<Che
     if !diagnostics.is_empty() {
         return Err(diagnostics);
     }
+    let mut checks = Vec::new();
+    for (&substitute, examples) in groups {
+        checks.extend(run_group(graph, substitute, examples)?);
+    }
+    checks.sort_by_key(|check| check.requirement);
+    Ok(checks)
+}
+
+fn run_group(
+    graph: &Graph,
+    substitute: Option<Substitution>,
+    examples: &[Example<'_>],
+) -> Outcome<Vec<Check>> {
     let cases: BTreeMap<_, _> = examples
         .iter()
         .map(|(_, targets, inputs, expected)| ((targets[0], *inputs), expected.ty()))
         .collect();
 
     let mut ir = String::new();
-    emit_scalar_functions(graph, cases.keys().map(|(id, _)| *id).collect(), &mut ir)?;
+    emit_scalar_functions(
+        graph,
+        cases.keys().map(|(id, _)| *id).collect(),
+        substitute,
+        &mut ir,
+    )?;
     ir.push_str(
         r#"
 @fmt = private constant [4 x i8] c"%d\0A\00"
@@ -118,6 +139,7 @@ dispatch:
                 requirement,
                 passed: actual == Some(expected),
                 result: FunctionResult {
+                    substitute,
                     function,
                     expected,
                     actual,

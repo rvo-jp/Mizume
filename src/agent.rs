@@ -95,7 +95,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For failed integer examples, literal_repairs may give single-literal alternatives local to the target. A value is one replacement; a residue/modulus admits multiple values. Confirm intent and use apply with verify:true to recheck all saved examples.",
+            "Run saved acceptance conditions. For a library without an entry, store a requirement with targets:[exported function ID], inputs and expected_result (integer or boolean). Use substitute:{function,replacement} on a return example to exercise a caller against a test implementation with the same scalar signature. Read function_checks for full native results, checks for executable exit/file expectations, and structural for forwarding contracts. For failed integer examples, literal_repairs may give single-literal alternatives local to the target. A value is one replacement; a residue/modulus admits multiple values. Confirm intent and use apply with verify:true to recheck all saved examples.",
             json!({}),
             &[],
             true
@@ -132,6 +132,8 @@ fn node_schema(id: &Value) -> Value {
             "statement":{"type":"string"},"retained":{"type":"boolean"},
             "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
             "files":files,
+            "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
+                "properties":{"function":id,"replacement":id}},
             "delegation":{"type":"object","required":["function","default"],"additionalProperties":false,
                 "properties":{"function":id,"default":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
@@ -750,8 +752,10 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         Node::Requirement {
             targets,
             delegation,
+            substitute,
             ..
         } if targets.contains(&target)
+            || substitute.is_some_and(|s| s.function == target || s.replacement == target)
             || delegation
                 .as_ref()
                 .is_some_and(|spec| spec.function == target) =>

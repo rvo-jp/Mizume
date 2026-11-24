@@ -435,6 +435,7 @@ pub fn introduce_variant(
                     default: selected_value(&graph.nodes[&literal]),
                 }),
                 expected_result: None,
+                substitute: None,
                 exit_code: None,
                 inputs: Vec::new(),
                 files: None,

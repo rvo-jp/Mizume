@@ -131,8 +131,14 @@ pub(super) fn suggest(graph: &Graph, checks: &[Check]) -> Vec<Suggestion> {
     let mut groups = BTreeMap::new();
     for check in checks {
         let observation = check.result;
-        let difference = match (observation.expected, observation.actual) {
-            (Literal::Integer(wanted), Some(Literal::Integer(actual))) => {
+        // The weights below are for the production call graph. A substituted example
+        // of this target precludes a candidate derived from that ordinary graph.
+        let difference = match (
+            observation.substitute,
+            observation.expected,
+            observation.actual,
+        ) {
+            (None, Literal::Integer(wanted), Some(Literal::Integer(actual))) => {
                 Some(wanted.wrapping_sub(actual) as u32)
             }
             _ => None,

@@ -107,7 +107,7 @@ fn verify_native<'a>(
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
-    let mut examples = Vec::new();
+    let mut examples = BTreeMap::new();
     for (&id, node) in &graph.nodes {
         if matches!(
             node,
@@ -127,11 +127,17 @@ fn verify_native<'a>(
             } => criteria.push((id, inputs.as_slice(), *code, files.as_ref())),
             Node::Requirement {
                 expected_result: Some(expected),
+                substitute,
                 inputs,
                 targets,
                 ..
             } => {
-                examples.push((id, targets.as_slice(), inputs.as_slice(), *expected));
+                examples.entry(*substitute).or_insert_with(Vec::new).push((
+                    id,
+                    targets.as_slice(),
+                    inputs.as_slice(),
+                    *expected,
+                ));
             }
             Node::Requirement {
                 exit_code: None,

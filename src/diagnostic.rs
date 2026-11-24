@@ -1,4 +1,4 @@
-use crate::model::{Delegation, Id, Literal, Type};
+use crate::model::{Delegation, Id, Literal, Substitution, Type};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -81,6 +81,8 @@ pub struct TypeMismatch {
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct FunctionResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub substitute: Option<Substitution>,
     pub function: Id,
     pub expected: Literal,
     pub actual: Option<Literal>,

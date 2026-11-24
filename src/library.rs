@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure},
     lower,
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Node, Substitution},
 };
 use std::{collections::BTreeSet, fmt::Write};
 
@@ -44,7 +44,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
-    emit_scalar_functions(graph, pending, &mut module)?;
+    emit_scalar_functions(graph, pending, None, &mut module)?;
     Ok(module)
 }
 
@@ -52,6 +52,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
 pub(crate) fn emit_scalar_functions(
     graph: &Graph,
     mut pending: Vec<Id>,
+    substitute: Option<Substitution>,
     module: &mut String,
 ) -> Outcome<()> {
     let mut seen = BTreeSet::new();
@@ -61,6 +62,34 @@ pub(crate) fn emit_scalar_functions(
             continue;
         }
         let node = &graph.nodes[&id];
+        if let Some(Substitution {
+            function,
+            replacement,
+        }) = substitute
+            && function == id
+            && let Node::Function {
+                params, returns, ..
+            } = node
+        {
+            let types = params
+                .iter()
+                .map(|p| {
+                    let Node::Parameter { ty, .. } = graph.nodes[p] else {
+                        unreachable!("validated parameter")
+                    };
+                    lower::llvm_type(ty)
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(
+                module,
+                "@coctra.fn.{id} = internal alias {} ({types}), ptr @coctra.fn.{replacement}",
+                lower::llvm_type(*returns)
+            )
+            .unwrap();
+            pending.push(replacement);
+            continue;
+        }
         match node {
             Node::Function { .. } => {
                 functions.insert(id);

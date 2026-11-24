@@ -58,6 +58,52 @@ class FunctionExampleTests(unittest.TestCase):
             self.assertIn("invalid_function_example", [d["code"] for d in invalid["diagnostics"]])
         self.assertEqual(self.source.read_bytes(), saved)
 
+    def test_scoped_substitution_reaches_transitive_calls_and_preserves_production(self):
+        e = GraphEdits()
+        def constant(name, value):
+            return e.function(name, [], e.integer(value))
+        original, double, other_double = (constant(name, value) for name, value in (
+            ("charge", 3), ("first_double", -37), ("second_double", 258)))
+        inner_call = e.node("call", function=original, args=[])
+        inner = e.function("inner", [], inner_call)
+        subject = e.function("public_client", [], e.node("call", function=inner, args=[]))
+        e.node("module", name="billing", functions=[subject, original, inner], exports=[subject, original])
+        e.node("module", name="fixtures", functions=[double, other_double], exports=[])
+        req = {"kind":"requirement", "targets":[subject], "statement":"check caller dependency"}
+        contexts = [({"function": original, "replacement": double}, -37), (None, 3),
+                    ({"function": original, "replacement": other_double}, 258)]
+        for substitute, value in contexts:
+            e.node(**req, expected_result=value, **({"substitute":substitute} if substitute else {}))
+        e.node(**req, exit_code=3)
+        wrong_param, = e.parameters(("value",))
+        wrong = e.function("wrong", [wrong_param], e.read(wrong_param))
+        e.requests.append({"op":"set_entry", "entry":subject})
+        e.commit(self.binary, self.source)
+        revision = self.tool("overview")["revision"]
+        snapshot = self.source.read_bytes()
+        for sub, value in (({"function": original, "replacement": wrong}, -1),
+                           ({"function": original, "replacement": original}, 3),
+                           ({"function": subject, "replacement": double}, -37),
+                           ({"function": original, "replacement": 99999}, -37),
+                           ({"function": original, "replacement": double}, None)):
+            node = {**req, "substitute":sub}
+            if value is not None:
+                node["expected_result"] = value
+            failure = self.tool("apply", revision=revision, edits=[{"op":"insert","node":node}])
+            self.assertIn("invalid_example_substitution", [d["code"] for d in failure["diagnostics"]])
+        report = self.tool("verify")
+        self.assertTrue(report["checks"][0]["passed"])
+        self.assertEqual([(c.get("substitute"), c["actual"]) for c in report["function_checks"]], contexts)
+        self.assertTrue(all(c["passed"] for c in report["function_checks"]))
+        # Inline the ordinary result. Production remains correct, both dependency examples must fail.
+        change = {"op":"replace", "id":inner_call, "node":{"kind":"i32", "value":3}}
+        refused = self.tool("apply", revision=revision, edits=[change], verify=True)
+        self.assertEqual([(d["function_result"]["substitute"], d["function_result"]["actual"])
+                          for d in refused["diagnostics"]], [(s, 3) for s, _ in contexts if s])
+        self.assertEqual(self.source.read_bytes(), snapshot)
+        self.assertNotIn("diagnostics", self.tool("build", output="unchanged"))
+        self.assertEqual(run([self.root/"unchanged"], self.root, 3)[0], 3)
+
     def test_boolean_and_unfinished_unrelated_function(self):
         edits = GraphEdits()
         flag = edits.node("parameter", name="enabled", ty="bool")

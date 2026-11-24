@@ -40,6 +40,14 @@ pub struct Delegation {
     pub default: Literal,
 }
 
+/// Rebind calls to one public function while running this example.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Substitution {
+    pub function: Id,
+    pub replacement: Id,
+}
+
 impl Literal {
     pub fn ty(self) -> Type {
         match self {
@@ -342,6 +350,8 @@ pub enum Node {
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_result: Option<Literal>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        substitute: Option<Substitution>,
         exit_code: Option<u8>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         inputs: Vec<Input>,
