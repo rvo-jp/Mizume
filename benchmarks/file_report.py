@@ -1,0 +1,129 @@
+"""Check a native file CLI comparison and emit its stage-level publication data."""
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+
+import file_cli
+import hex_decode
+import tsv
+from tsv_compare import assess, summarize
+
+
+def stage_record(row, arm, task, phase, required_cases, budget):
+    grade = row.get("grade", {})
+    cases = grade.get("cases", [])
+    passed = sum(case["passed"] for case in cases)
+    if grade and ([case["name"] for case in cases] != required_cases
+                  or any(file_cli.case_passed(case) != case["passed"] for case in cases)
+                  or grade["passed"] != (passed == len(cases))):
+        raise ValueError("case coverage or native verdict does not match the workload")
+
+    result = {key: row[key] for key in (
+        "success", "failure", "session_sha256", "parent_sha256", "input_sha256", "output_sha256",
+        "within_token_budget", "seconds", "input_tokens", "cached_input_tokens", "output_tokens",
+        "tool_calls", "edit_size", "kept_policy", "regressions", "structured_edit", "stored_checks",
+        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools",
+    ) if key in row}
+    for key in ("build_error", "verification_error"):
+        if key in row:
+            result[key] = True
+    result.update(graded_cases=len(cases), passed_cases=passed, failed_cases=[
+        case["name"] for case in cases if not case["passed"]
+    ], native_median_seconds=grade.get("native_median_seconds"))
+    if "fault_probe" in row:
+        probe = row["fault_probe"]
+        if file_cli.case_passed(probe) != probe["passed"]:
+            raise ValueError("fault probe disagrees with the native evidence")
+        result["fault_reproduced"] = probe["passed"]
+
+    if arm == "coctra":
+        trace = row.get("coctra_trace", [])
+        result["mcp_tools"] = dict(Counter(step["tool"] for step in trace))
+        result["mcp_result_bytes"] = {
+            tool: sum(step.get("result_bytes", 0) for step in trace if step["tool"] == tool)
+            for tool in result["mcp_tools"]
+        }
+        reads = [step for step in trace if step["tool"] in {"overview", "nodes", "describe"}
+                 and step["status"] == "completed" and not step["diagnostics"]]
+        result["repeated_reads"] = (sum(step["repeated_read"] for step in reads)
+                                    if all("repeated_read" in step for step in reads) else None)
+        result["verified_commits"] = [step["verified_requirement_count"] for step in trace
+                                      if "verified_requirement_count" in step]
+        result["overview_node_counts"] = [step["overview_node_count"] for step in trace
+                                          if "overview_node_count" in step]
+        result["overview_omissions"] = dict(Counter(step["nodes_omitted"] for step in trace if "nodes_omitted" in step))
+        result["guide_deliveries"] = dict(Counter(step["tool"] for step in trace if "node_guide_bytes" in step))
+        result["guide_text_bytes"] = sum(step.get("node_guide_bytes", 0) for step in trace)
+        if any(step["tool"] == "describe" and "node_guide_bytes" not in step for step in reads):
+            result["guide_deliveries"] = result["guide_text_bytes"] = None
+        result["diagnostics"] = dict(Counter(code for step in trace for code in step["diagnostics"]))
+        if row["success"] and not (row["structured_edit"] and row["observed_only_coctra_tools"]
+                                   and any("committed_revision" in step for step in trace)):
+            raise ValueError("successful Coctra stage lacks a recorded MCP commit")
+    if row["success"] and not (
+        grade.get("passed") and row["kept_policy"] and not row.get("regressions") and row["failure"] is None
+        and row["within_token_budget"] and row["input_tokens"] + row["output_tokens"] <= budget
+        and row["session_sha256"] and row["output_sha256"]
+        and (task != hex_decode.TASK or row["stored_checks"])
+        and (phase != "repair" or result.get("fault_reproduced"))
+    ):
+        raise ValueError("successful stage lacks required evidence")
+    return result
+
+
+def publication(report):
+    task = report["task"]
+    if report["report_format"] != 1 or task not in (*tsv.TASKS, hex_decode.TASK):
+        raise ValueError("unsupported file CLI report")
+    cases = [case.name for case in (hex_decode.cases() if task == hex_decode.TASK else tsv.cases())]
+    trials = report["trials"]
+    if not trials or len({(t["arm"], t["repetition"]) for t in trials}) != len(trials):
+        raise ValueError("missing or duplicate trials")
+    summary = summarize(trials)
+    if summary != report["summary"] or assess(summary) != report["assessment"]:
+        raise ValueError("summary or assessment disagrees with the recorded trials")
+    stages, sessions = [], set()
+    for trial in trials:
+        previous = None
+        phases = trial["phases"]
+        if not phases or set(phases) != set(file_cli.STAGES[:len(phases)]):
+            raise ValueError("missing predecessor stage")
+        for phase in file_cli.STAGES[:len(phases)]:
+            row = phases[phase]
+            if previous:
+                if not previous["success"] or row["parent_sha256"] != previous["output_sha256"]:
+                    raise ValueError("parent snapshot disagrees with accepted predecessor")
+                if phase == "change" and row.get("input_sha256") != row["parent_sha256"]:
+                    raise ValueError("change started from a different artifact")
+                if phase == "repair" and row["success"] and row["input_sha256"] == row["parent_sha256"]:
+                    raise ValueError("repair started from the accepted artifact without the fault")
+            session = row.get("session_sha256")
+            if session is not None:
+                if session in sessions:
+                    raise ValueError("an agent session was reused")
+                sessions.add(session)
+            record = stage_record(row, trial["arm"], task, phase, cases, report["token_budget_per_phase"])
+            stages.append(dict(arm=trial["arm"], trial=trial["repetition"] + 1, phase=phase, **record))
+            previous = row
+        if previous["success"] and "repair" not in phases:
+            raise ValueError("successful handoff is missing its successor")
+    metadata = {key: report[key] for key in ("task", "agent", "model", "seed", "seconds_limit_per_phase",
+                                             "token_budget_per_phase", "environment", "summary", "assessment")}
+    return {"publication_format": 1, **metadata, "stages": stages}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    try:
+        result = publication(json.loads(args.report.read_bytes()))
+    except (KeyError, TypeError, ValueError) as error:
+        parser.exit(1, f"inconsistent report: {error}\n")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

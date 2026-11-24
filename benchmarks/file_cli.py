@@ -38,6 +38,12 @@ class Case:
         return 0, output
 
 
+def case_passed(row):
+    return not row.get("timeout") and row["exit"] == row["expected_exit"] and all(
+        row[key] for key in ("matches_output", "input_preserved", "clean_directory", "stdout_empty")
+    )
+
+
 def exercise(executable, directory, case, outcome, filenames):
     input_file = directory / filenames[0]
     if case.data is not None:
@@ -91,9 +97,7 @@ def exercise(executable, directory, case, outcome, filenames):
         "matches_output": matches_output, "input_preserved": input_preserved,
         "clean_directory": clean, "stdout_empty": not process.stdout,
     }
-    row["passed"] = process.returncode == wanted_exit and all(
-        row[name] for name in ("matches_output", "input_preserved", "clean_directory", "stdout_empty")
-    )
+    row["passed"] = case_passed(row)
     return row, elapsed
 
 
