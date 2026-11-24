@@ -9,8 +9,7 @@ import tempfile
 
 from api_migration import GraphEdits, ROOT, submit
 from literal_repair_replay import call
-from migration_transport import rpc_request
-from native_process import measured
+from migration_transport import host_call
 from public_migration import wrap
 from upstream_abi import output
 from xxhash_contracts import example_edits, fixture_bytes, reference_data, word_edit
@@ -120,19 +119,10 @@ def run_history(binary, checkout):
         changed = {i for i in old["nodes"].keys() & current["nodes"].keys() if old["nodes"][i] != current["nodes"][i]}
         diff = {"updated":len(changed), "added":len(current["nodes"].keys()-old["nodes"].keys()),
                 "removed":len(old["nodes"].keys()-current["nodes"].keys())}
-        request = rpc_request("apply",{"revision":current["revision"],"edits":[
+        receipt, metrics = host_call(binary,graph,"mcp","apply",{"revision":current["revision"],"edits":[
             {"op":"repair_from_snapshot","reference":baseline.name}]})
-        with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as response:
-            source.write(request)
-            source.seek(0)
-            code, metrics = measured([binary,"mcp",graph],stdin=source,stdout=response)
-            response.seek(0)
-            _, reply = map(json.loads,response)
-        result = reply["result"]
-        receipt = json.loads(result["content"][0]["text"])
         ids = sorted(int(i) for i,n in approved["nodes"].items() if n["kind"]=="requirement")
-        if (code or result["isError"] or receipt["snapshot_repair"]["node"] != count
-                or receipt["verified_requirements"] != ids):
+        if receipt["snapshot_repair"]["node"] != count or receipt["verified_requirements"] != ids:
             raise ValueError(receipt)
         restored = json.loads(graph.read_bytes())
         if restored.pop("revision") != approved.pop("revision")+2 or restored != approved:

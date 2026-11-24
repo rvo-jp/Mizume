@@ -264,6 +264,8 @@ def coctra_call(tool, status, arguments):
             for index, edit in enumerate(arguments["edits"]):
                 if isinstance(edit, dict) and edit.get("op") == "repair_literal":
                     step["requested_literal_repair"] = True
+                if isinstance(edit, dict) and edit.get("op") == "repair_from_snapshot":
+                    step["requested_snapshot_repair"] = True
                 if isinstance(edit, dict) and edit.get("op") == "change_call_argument":
                     step.setdefault("requested_call_argument_edits", []).append(index)
                 if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
@@ -326,6 +328,11 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         if (step.get("requested_literal_repair") and isinstance(repair, dict)
                 and all(type(repair.get(key)) is int for key in fields)):
             step["literal_repair"] = {key: repair[key] for key in fields}
+        historical = payload.get("snapshot_repair")
+        fields = ("node", "reference_revision", "candidates", "native_trials")
+        if (step.get("requested_snapshot_repair") and isinstance(historical, dict)
+                and all(type(historical.get(key)) is int for key in fields)):
+            step["snapshot_repair"] = {key: historical[key] for key in fields}
         migration = payload.get("verified_migration")
         if isinstance(migration, dict):
             step["verified_migration"] = {key: migration[key] for key in (

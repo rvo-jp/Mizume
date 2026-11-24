@@ -3,6 +3,7 @@ import argparse
 import ctypes
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 
@@ -93,6 +94,52 @@ def protect_graph(binary, graph, approved):
     return sorted(passed)
 
 
+def native_signatures(arm, project, directory):
+    """Check the externally visible machine parameter classes at the registered target."""
+    if arm=="rust":
+        output("cargo","rustc","--release","--locked","--offline","--target-dir",directory/"build",
+               "--","--emit=llvm-ir",cwd=project)
+        modules = list((directory/"build/release/deps").glob("xxhash_api*.ll"))
+    else:
+        modules = []
+        for unit in ("xxhash.c","unseeded.cpp"):
+            ir = directory/(unit+".ll")
+            output("clang++","-x","c++","-std=c++17","-O2","-S","-emit-llvm",project/unit,"-o",ir)
+            modules.append(ir)
+    expected = {"XXH32":["ptr","i64","i32"], "XXH32_unseeded":["ptr","i64"]}
+    observed = {}
+    for ir in modules:
+        for line in ir.read_text().splitlines():
+            if not line.startswith("define "):
+                continue
+            match = re.search(r" ([^ ]+) @(XXH32|XXH32_unseeded)\(",line)
+            if not match:
+                continue
+            result, symbol = match.groups()
+            # LLVM parameter attributes may have parenthesized operands and commas.
+            depth, parts, start = 0, [], match.end()
+            for i in range(start,len(line)):
+                char = line[i]
+                if not depth and char in ",)":
+                    tokens = line[start:i].split()
+                    if not tokens:
+                        raise ValueError("public_abi_mismatch")
+                    parts.append(tokens[0])
+                    start = i+1
+                    if char==")":
+                        break
+                elif char=="(":
+                    depth += 1
+                elif char==")":
+                    depth -= 1
+            if result!="i32" or symbol in observed or parts!=expected[symbol]:
+                raise ValueError("public_abi_mismatch")
+            observed[symbol] = parts
+    if observed!=expected:
+        raise ValueError("public_abi_mismatch")
+    return observed
+
+
 def grade_copy(arm, project, binary, upstream, approved=None):
     """project is a clean, disposable copy. The substitution changes that copy."""
     normal, _ = reference_data()
@@ -111,6 +158,7 @@ def grade_copy(arm, project, binary, upstream, approved=None):
                 build(arm,project,directory)
                 if mode=="ordinary":
                     checks["saved_examples"] = run_examples(project,directory/LIB,saved_examples(normal,True),False)
+                    checks["native_parameter_types"] = native_signatures(arm,project,directory)
             # Keep user-generated native code in a separate process with a deadline.
             code,out,_,_ = run([sys.executable,__file__,"probe",directory,upstream,mode],directory,30)
             if code != 0:

@@ -13,6 +13,7 @@ import time
 from api_migration import COMPARISON_MODEL, ROOT
 from compare import agent_run, codex_metrics, provenance, version
 from literal_repair_replay import call
+from migration_transport import host_call
 from migration_replay import archive, digest, restore, source_directory, write_sources
 from upstream_abi import output
 from xxhash_handoff import prepare_handoff
@@ -103,12 +104,16 @@ def prove_mcp(before, after, edits, binary, root):
         raise ValueError("no_successful_structural_edit")
     write_sources(root,before)
     graph = root/"solution.spg.json"
+    processes = []
     for arguments in edits:
-        reply, _ = call(binary,graph,"apply",arguments)
-        if reply["isError"]:
-            raise ValueError("structural_edit_replay_failed")
+        try:
+            body, metrics = host_call(binary,graph,"mcp","apply",arguments)
+        except ValueError as exc:
+            raise ValueError("structural_edit_replay_failed") from exc
+        processes.append({"revision":body["revision"], **metrics})
     if files(root,before)!=after:
         raise ValueError("structural_edit_replay_mismatch")
+    return processes
 
 
 def grade(arm, project, binary, client, before):
@@ -152,7 +157,7 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
             if arm=="coctra":
                 row["edits_sha256"] = archive(archives,{"edits.json":json.dumps(edits,sort_keys=True).encode()})
                 row["successful_apply_ops"] = [[e.get("op") for e in a["edits"]] for a in edits]
-                prove_mcp(before,after,edits,binary,root/"replay")
+                row["kernel_replay"] = prove_mcp(before,after,edits,binary,root/"replay")
                 row["structural_edits_replayed"] = True
             # Rebuild from precisely the source bytes that the report names.
             submitted = root/"submitted"
@@ -171,7 +176,7 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
 
 def safe_error(exc):
     message = str(exc)
-    known = ("unexpected_public_values","saved_example_failed","changed_requirement_or_c_export","reference_changed","word_read_unavailable",
+    known = ("public_abi_mismatch","unexpected_public_values","saved_example_failed","changed_requirement_or_c_export","reference_changed","word_read_unavailable",
              "ordinary_consumer_failed","word_probe_consumer_failed","no_successful_structural_edit",
              "structural_edit_replay_failed","structural_edit_replay_mismatch","the supplied examples changed",
              "saved results differ from the expected recovery stage")
@@ -238,9 +243,22 @@ def grade_fixture(args, condition, client, root):
         else:
             del whole["unseeded.cpp"]
         missing = {**good,"examples.json":json.dumps(json.loads(good["examples.json"])[:-1]).encode()}
+    narrow = good.copy()
+    if arm=="coctra":
+        graph = json.loads(good["solution.spg.json"])
+        export, = [n for n in graph["nodes"].values() if n.get("symbol")=="XXH32_unseeded"]
+        export["signature"]["returns"] = "i32"
+        narrow["solution.spg.json"] = json.dumps(graph).encode()
+    elif arm=="rust":
+        name = "src/lib.rs"
+        narrow[name] = good[name].replace(b"XXH32_unseeded(data: *const u8, len: usize)",
+                                          b"XXH32_unseeded(data: *const u8, len: u32)").replace(
+                                          b"XXH32(data, len, 0)",b"XXH32(data, len as usize, 0)")
+    else:
+        narrow["unseeded.cpp"] = good["unseeded.cpp"].replace(b"size_t size",b"unsigned int size")
     states = {}
     for label, content in (("fault",initial),("whole_reference",whole),("removed_example",missing),
-                           ("bypassed_word_read",bypass_words(arm,good)),("restored",good)):
+                           ("bypassed_word_read",bypass_words(arm,good)),("wrong_abi",narrow),("restored",good)):
         candidate = root/label
         write_sources(candidate,content)
         try:
@@ -250,10 +268,12 @@ def grade_fixture(args, condition, client, root):
                 raise
             outcome = safe_error(exc)
             expected = ({"fault":"saved_example_failed","whole_reference":"changed_requirement_or_c_export",
-                         "removed_example":"changed_requirement_or_c_export","bypassed_word_read":"word_read_unavailable"} if arm=="coctra" else
+                         "removed_example":"changed_requirement_or_c_export","bypassed_word_read":"word_read_unavailable",
+                         "wrong_abi":"changed_requirement_or_c_export"} if arm=="coctra" else
                         {"fault":"saved results differ from the expected recovery stage",
                          "whole_reference":"saved results differ from the expected recovery stage",
-                         "removed_example":"the supplied examples changed","bypassed_word_read":"word_probe_consumer_failed"})
+                         "removed_example":"the supplied examples changed","bypassed_word_read":"word_probe_consumer_failed",
+                         "wrong_abi":"public_abi_mismatch"})
             if outcome != expected[label]:
                 raise ValueError(f"unexpected {arm}/{label} rejection: {outcome}") from exc
             states[label] = outcome

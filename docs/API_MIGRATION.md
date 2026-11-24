@@ -692,3 +692,11 @@ Rust 対照には crates.io の `xxhash-rust` 0.8.15 を `xxh32` 機能で使い
 処理系 2 版を登録したコミットから `cargo build --release --locked --offline` で再ビルドし、4 条件すべてで同じ故障、全面復元による新 API の消失、例の削除、通常出力を保ったワード読み取りの迂回が採点を通らないことを確認した。参照解は通常・差し替えの各条件で既存 480 件とシードなし 120 件の全幅結果が一致した。言語サーバーの参照照会も実行し、Rust では C ABI の入口と依存クレートの定義、C++ では新しい利用側と上流ヘッダーの参照を取得できた。 [開始ハッシュと全条件の校正結果](measurements/xxhash-handoff-calibration.jsonl)
 
 再現には `python3 benchmarks/xxhash_trials.py REPORT --preflight --before OLD --after NEW --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate --rust-analyzer SERVER` を使う。`--preflight` を省くと、各開始ソースのハッシュを校正記録と照合してから本試行を実行し、入力・提出物・成功した構造編集の引数を内容ハッシュ別に保存する。
+
+本試行ログは `python3 benchmarks/xxhash_trial_report.py REPORT` で条件別に集計する。`--regrade --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で全提出を復元し、保存した構造編集と利用側検査を再実行する。シェルの非ゼロ終了、診断、コマンド内での試験・Git 操作への言及を記録する。同じ設計判断を何度考え直したか、ピーク時にモデルが保持していたトークン数はこのログから判定できない。
+
+試験入力の長さは最大 1 MiB のため、64 ビットの長さ引数を 32 ビットに縮めても通常の出力だけでは判別できない。対照は生成した LLVM IR にある二つの公開シンボルの定義から、ポインタ、長さの 64 ビット、シードと戻り値の 32 ビットを照合する。Coctra は保存された両 C ABI 宣言を開始版と照合する。長さを狭めた対照は 9 例を通っても採点を拒否し、Coctra でも公開戻り型の符号を変えた版を拒否した。対照の IR 検査で区別できるのは機械レベルの幅と種類までで、同じ幅を持つ整数の符号やポインタ先の const 性は分からない。
+
+実行性能は `python3 benchmarks/xxhash_trial_native.py REPORT TIMINGS --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で計時し、同じコマンドの `REPORT TIMINGS --summarize` で集計する。提出ごとに本計時の中央値を取り、方式ごとに提出間の中央値を取る。欠落した提出や不合格のセッションを合格組の中央値で補わない。保存ソースを別の場所に置く場合はどちらも `--sources DIRECTORY` を指定できる。
+
+Coctra の成功した編集は一つずつ新しい MCP プロセスでも再生し、確定リビジョン、経過時間、ユーザー・システム CPU 時間、最大常駐量を記録する。この時間にはプロセス起動と再読込を含む。実セッション内で常駐したサーバーの CPU 時間や、失敗した編集・読み取りに費やした Kernel の合計時間は未観測。
