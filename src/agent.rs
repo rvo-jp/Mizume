@@ -131,6 +131,8 @@ fn node_schema(id: &Value) -> Value {
             "statement":{"type":"string"},"retained":{"type":"boolean"},
             "inputs":{"type":"array","items":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX}},
             "files":files,
+            "delegation":{"type":"object","required":["function","default"],"additionalProperties":false,
+                "properties":{"function":id,"default":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
     });
     for name in [
@@ -452,6 +454,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             inputs,
             exit_code,
             files: Some(files),
+            delegation,
         } = node
     {
         let setup: BTreeMap<_, _> = files
@@ -466,6 +469,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
             .collect();
         let mut view = json!({"kind":"requirement","statement":statement,"targets":targets,
             "exit_code":exit_code,"file_sizes":{"setup":setup,"expect":expect}});
+        if let Some(spec) = delegation {
+            view["delegation"] = json!(spec);
+        }
         if *retained {
             view["retained"] = json!(true);
         }
@@ -739,7 +745,15 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         }
         Node::CExport { function, .. } if *function == target => return Some("c_export"),
         Node::Call { function, .. } if *function == target => return Some("call"),
-        Node::Requirement { targets, .. } if targets.contains(&target) => {
+        Node::Requirement {
+            targets,
+            delegation,
+            ..
+        } if targets.contains(&target)
+            || delegation
+                .as_ref()
+                .is_some_and(|spec| spec.function == target) =>
+        {
             return Some("requirement");
         }
         _ => {}

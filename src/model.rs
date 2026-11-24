@@ -26,11 +26,18 @@ pub enum Type {
     Path,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
-pub(crate) enum Literal {
+pub enum Literal {
     Integer(i32),
     Boolean(bool),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Delegation {
+    pub function: Id,
+    pub default: Literal,
 }
 
 impl Literal {
@@ -321,6 +328,8 @@ pub enum Node {
     Requirement {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         retained: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delegation: Option<Delegation>,
         statement: String,
         targets: Vec<Id>,
         exit_code: Option<u8>,

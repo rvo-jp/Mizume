@@ -1,11 +1,38 @@
-use crate::diagnostic::{Diagnostic, FixtureName, TypeMismatch};
+use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::model::{
-    BYTE_LIMIT, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
+    BYTE_LIMIT, Delegation, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_DEPTH: usize = 128;
+
+/// Check explicit forwarding only. The normal type checker verifies both signatures.
+fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool {
+    let Some(Node::Function {
+        body,
+        result,
+        params,
+        ..
+    }) = graph.nodes.get(&wrapper)
+    else {
+        return false;
+    };
+    let Some(Node::Call { function, args }) = graph.nodes.get(result) else {
+        return false;
+    };
+    let Some((last, forwarded)) = args.split_last() else {
+        return false;
+    };
+    wrapper != *function
+        && *function == expected.function
+        && matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
+        && forwarded.len() == params.len()
+        && forwarded.iter().zip(params).all(|(arg, param)| {
+            matches!(graph.nodes.get(arg), Some(Node::Read { binding }) if binding == param)
+        })
+        && graph.nodes.get(last).and_then(|node| expected.default.matches(node)) == Some(true)
+}
 
 fn fixture_name(name: &str) -> bool {
     let mut bytes = name.bytes();
@@ -238,11 +265,35 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 retained,
                 statement,
                 targets,
+                delegation,
                 exit_code,
                 inputs,
                 files,
             } => {
                 seen.insert(id);
+                if let Some(spec) = delegation {
+                    if !memberships.get(&spec.function).is_some_and(|m| m.exported) {
+                        analysis.error(
+                            "invalid_delegation",
+                            id,
+                            "the delegate must be a module export",
+                        );
+                    } else if let Some(wrapper) = targets.iter().find(|wrapper| {
+                        !memberships.get(wrapper).is_some_and(|m| m.exported)
+                            || !checks_delegation(graph, **wrapper, spec)
+                    }) {
+                        let mut diagnostic = Diagnostic::new(
+                            "delegation_mismatch",
+                            id,
+                            "expected a public wrapper that forwards its parameters in order and appends the specified default",
+                        );
+                        diagnostic.delegation = Some(DelegationEvidence {
+                            wrapper: *wrapper,
+                            expected: spec.clone(),
+                        });
+                        analysis.diagnostics.push(diagnostic);
+                    }
+                }
                 if *retained
                     && exit_code.is_some()
                     && !graph.entry.is_some_and(|entry| targets.contains(&entry))

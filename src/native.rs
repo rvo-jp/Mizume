@@ -98,7 +98,17 @@ fn verify_native<'a>(
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
+    let mut structural = Vec::new();
     for (&id, node) in &graph.nodes {
+        if matches!(
+            node,
+            Node::Requirement {
+                delegation: Some(_),
+                ..
+            }
+        ) {
+            structural.push(id);
+        }
         match node {
             Node::Requirement {
                 exit_code: Some(code),
@@ -107,7 +117,9 @@ fn verify_native<'a>(
                 ..
             } => criteria.push((id, inputs.as_slice(), *code, files.as_ref())),
             Node::Requirement {
-                exit_code: None, ..
+                exit_code: None,
+                delegation: None,
+                ..
             } => manual.push(id),
             _ => {}
         }
@@ -119,6 +131,7 @@ fn verify_native<'a>(
         runs: Vec::new(),
         checks: Vec::new(),
         manual,
+        structural,
     };
     if criteria.is_empty() {
         return Ok((report, None));
@@ -283,6 +296,8 @@ pub struct Verification<'a> {
     runs: Vec<Run<'a>>,
     checks: Vec<Acceptance<'a>>,
     manual: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    structural: Vec<Id>,
 }
 
 impl Verification<'_> {
