@@ -446,7 +446,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
     }
 
 
-def launch(args, arm, workspace, prompt, *, file_cli=False, delivery=None, observe_commands=False):
+def agent_run(args, arm, workspace, prompt, *, file_cli=False):
     command = [
         args.codex, "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -462,6 +462,10 @@ def launch(args, arm, workspace, prompt, *, file_cli=False, delivery=None, obser
         if file_cli:
             command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"',
                         "-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
+    return run(command + [prompt], workspace, args.seconds)
+
+
+def launch(args, arm, workspace, prompt, *, file_cli=False, delivery=None, observe_commands=False):
     if delivery is None:
         delivery = DELIVERY[arm]
         if file_cli:
@@ -471,7 +475,7 @@ def launch(args, arm, workspace, prompt, *, file_cli=False, delivery=None, obser
                 delivery += " Expose the requested functions as public functions."
             delivery += "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O."
     return codex_metrics(
-        run(command + [prompt + "\n\n" + delivery + " Work inside this trial workspace."], workspace, args.seconds),
+        agent_run(args, arm, workspace, prompt + "\n\n" + delivery + " Work inside this trial workspace.", file_cli=file_cli),
         args.token_budget, observe_commands=observe_commands,
     )
 
