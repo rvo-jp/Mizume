@@ -248,11 +248,27 @@ def build_and_grade(arm, source, directory, binary, cases):
     }
 
 
+def record_read(step, arguments, payload, seen):
+    tool = step["tool"]
+    if step["status"] != "completed" or tool not in {"describe", "nodes", "overview"} or not isinstance(arguments, dict):
+        return
+    revision = payload.get("revision")
+    if tool == "describe":
+        if not isinstance(payload.get("nodes"), str):
+            return
+    elif type(revision) is not int:
+        return
+    key = (revision, tool, json.dumps(arguments, sort_keys=True))
+    step["repeated_read"] = key in seen
+    seen.add(key)
+
+
 def codex_metrics(result, token_budget):
     status, stdout, stderr, elapsed = result
     calls = set()
     coctra_calls = set()
     coctra_trace = []
+    seen_reads = set()
     tool_result_bytes = 0
     usage = None
     failure = None
@@ -321,6 +337,7 @@ def codex_metrics(result, token_budget):
                         except (KeyError, json.JSONDecodeError):
                             continue
                         if isinstance(payload, dict):
+                            record_read(step, arguments, payload, seen_reads)
                             step["diagnostics"].extend(
                                 d["code"] for d in payload.get("diagnostics", []) if "code" in d
                             )
