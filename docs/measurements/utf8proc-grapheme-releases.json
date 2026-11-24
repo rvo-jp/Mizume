@@ -1,0 +1,209 @@
+{
+  "matrix": {
+    "2.7.0": {
+      "14.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.1.0": {
+        "unique": 1185,
+        "lines": 1187,
+        "failed_unique": 6,
+        "failed_lines": 7,
+        "tested_boundaries": 1822,
+        "wrong_boundaries": 8,
+        "witness": {
+          "codepoints": [
+            2325,
+            2381,
+            2340
+          ],
+          "expected": "00",
+          "actual": "01"
+        }
+      },
+      "16.0.0": {
+        "unique": 1091,
+        "lines": 1093,
+        "failed_unique": 6,
+        "failed_lines": 7,
+        "tested_boundaries": 1681,
+        "wrong_boundaries": 8,
+        "witness": {
+          "codepoints": [
+            2325,
+            2381,
+            2340
+          ],
+          "expected": "00",
+          "actual": "01"
+        }
+      }
+    },
+    "2.8.0": {
+      "14.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.1.0": {
+        "unique": 1185,
+        "lines": 1187,
+        "failed_unique": 6,
+        "failed_lines": 7,
+        "tested_boundaries": 1822,
+        "wrong_boundaries": 8,
+        "witness": {
+          "codepoints": [
+            2325,
+            2381,
+            2340
+          ],
+          "expected": "00",
+          "actual": "01"
+        }
+      },
+      "16.0.0": {
+        "unique": 1091,
+        "lines": 1093,
+        "failed_unique": 6,
+        "failed_lines": 7,
+        "tested_boundaries": 1681,
+        "wrong_boundaries": 8,
+        "witness": {
+          "codepoints": [
+            2325,
+            2381,
+            2340
+          ],
+          "expected": "00",
+          "actual": "01"
+        }
+      }
+    },
+    "2.9.0": {
+      "14.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.1.0": {
+        "unique": 1185,
+        "lines": 1187,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 1822,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "16.0.0": {
+        "unique": 1091,
+        "lines": 1093,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 1681,
+        "wrong_boundaries": 0,
+        "witness": null
+      }
+    },
+    "2.10.0": {
+      "14.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.0.0": {
+        "unique": 601,
+        "lines": 602,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 931,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "15.1.0": {
+        "unique": 1185,
+        "lines": 1187,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 1822,
+        "wrong_boundaries": 0,
+        "witness": null
+      },
+      "16.0.0": {
+        "unique": 1091,
+        "lines": 1093,
+        "failed_unique": 0,
+        "failed_lines": 0,
+        "tested_boundaries": 1681,
+        "wrong_boundaries": 0,
+        "witness": null
+      }
+    }
+  },
+  "corpus_changes": {
+    "14.0.0..15.0.0": {
+      "added": 0,
+      "removed": 0,
+      "common": 601,
+      "changed": 0
+    },
+    "15.0.0..15.1.0": {
+      "added": 584,
+      "removed": 0,
+      "common": 601,
+      "changed": 0
+    },
+    "15.1.0..16.0.0": {
+      "added": 90,
+      "removed": 184,
+      "common": 1001,
+      "changed": 0
+    }
+  },
+  "unique_union": 1275
+}
