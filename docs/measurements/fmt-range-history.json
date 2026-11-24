@@ -1,0 +1,489 @@
+{
+  "benchmark_abc_string_expectation": "\"abc\"",
+  "stages": {
+    "11.0.0": {
+      "base": "0041a40c1350ba702d475b9c4ad62da77caea164",
+      "ranges_sha256": "a28f09af4cf46621bba213eba1fc90304238e9cd28020e3cc5789cf866a0275f",
+      "results": {
+        "c++20": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "2457_base": {
+      "base": "4b8bda25c05d9f959ffed9a0580f0ded623177e5",
+      "ranges_sha256": "3e3f7ff114c59f299d828b9dd991977c8e5b40740b1ec664a5c0604a2d0ebb59",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": {
+            "format_error": true
+          },
+          "nested_default": "[['H', '\t', 'l', 'l', 'o'], ['H', '\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "chars": {
+            "compile_error": "cannot pass object of non-trivial type 'std::vector<std::vector<char>>' through variadic method; call will abort at runtime [-Wnon-pod-varargs]"
+          },
+          "split": {
+            "compile_error": "call to deleted constructor of 'conditional_t<has_formatter<mapped_type, context>::value, formatter<mapped_type, char_type>, fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>, char_type>>' (aka 'fmt::detail::fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>>')"
+          },
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        }
+      }
+    },
+    "2457_benchmark": {
+      "base": "4b8bda25c05d9f959ffed9a0580f0ded623177e5",
+      "ranges_sha256": "883d70922efd5962f75259f0385adf31db98e0181fe43acdb31c6c0dc2e4c505",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": {
+            "format_error": true
+          },
+          "nested_default": "[['H', '\t', 'l', 'l', 'o'], ['H', '\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": "01, 02, 03",
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "chars": {
+            "compile_error": "cannot pass object of non-trivial type 'std::vector<std::vector<char>>' through variadic method; call will abort at runtime [-Wnon-pod-varargs]"
+          },
+          "split": {
+            "compile_error": "call to deleted constructor of 'conditional_t<has_formatter<mapped_type, context>::value, formatter<mapped_type, char_type>, fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>, char_type>>' (aka 'fmt::detail::fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>>')"
+          },
+          "tuple_join": "01, 02, 03",
+          "vector_join": "01, 02, 03"
+        }
+      }
+    },
+    "2457_merge": {
+      "base": "a44c8f651bd97192f480346b1d084b0c22f7391a",
+      "ranges_sha256": "883d70922efd5962f75259f0385adf31db98e0181fe43acdb31c6c0dc2e4c505",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": {
+            "format_error": true
+          },
+          "nested_default": "[['H', '\t', 'l', 'l', 'o'], ['H', '\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": "01, 02, 03",
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "chars": {
+            "compile_error": "cannot pass object of non-trivial type 'std::vector<std::vector<char>>' through variadic method; call will abort at runtime [-Wnon-pod-varargs]"
+          },
+          "split": {
+            "compile_error": "call to deleted constructor of 'conditional_t<has_formatter<mapped_type, context>::value, formatter<mapped_type, char_type>, fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>, char_type>>' (aka 'fmt::detail::fallback_formatter<std::ranges::split_view<std::ranges::ref_view<std::string>, std::ranges::single_view<char>>>')"
+          },
+          "tuple_join": "01, 02, 03",
+          "vector_join": "01, 02, 03"
+        }
+      }
+    },
+    "3158_base": {
+      "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+      "ranges_sha256": "91818bdf139aad4163a7cb8d58e0c3fb1fd1f20043a85e15440c52a813faea67",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[[H, \t, l, l, o], [H, \t, l, l, o]]",
+          "split_view": "[[a], [b, -, c], [d, -, e], [f]]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[[H, \t, l, l, o], [H, \t, l, l, o]]",
+          "split_view": "[[a], [b, -, c], [d, -, e], [f]]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "3158_benchmark": {
+      "base": "80f8d34427d40ec5e7ce3b10ededc46bd4bd5759",
+      "ranges_sha256": "3280c85aab6be16f0f49a730f4807c40ad0fdf31770e4d47a7bf8e4f9c5c21fa",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "3158_merge": {
+      "base": "66d71a1b351a29189aede96f5e12db826492413d",
+      "ranges_sha256": "3280c85aab6be16f0f49a730f4807c40ad0fdf31770e4d47a7bf8e4f9c5c21fa",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "3863_base": {
+      "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+      "ranges_sha256": "1ee688e552394ea8698d0ba1e3b5113c2b648108e73cca7c284a0628ab6096cf",
+      "results": {
+        "c++20": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": {
+            "format_error": true
+          },
+          "chars_debug": {
+            "format_error": true
+          },
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": {
+            "format_error": true
+          },
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "3863_benchmark": {
+      "base": "dfe5b12c08dfa803fe5a275b380991df25f4b52d",
+      "ranges_sha256": "ec74b4e20242c450eefe53f768a200f4cb878bdfe46d5bcf9030968bb7663660",
+      "results": {
+        "c++20": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "3863_merge": {
+      "base": "0861db500f8d4aeb2bc5ab86561a3fb6da233ba9",
+      "ranges_sha256": "ec74b4e20242c450eefe53f768a200f4cb878bdfe46d5bcf9030968bb7663660",
+      "results": {
+        "c++20": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "5005_merge": {
+      "base": "32777676cfa14a2aea36fea532d77f2cda646662",
+      "ranges_sha256": "407a1ef2603e1a0602de35e40c12052c7a59c434d61832646250c3ada9fef7cc",
+      "results": {
+        "c++20": {
+          "abc_string": "abc",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "H\tllo",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": "abc",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "H\tllo",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    },
+    "5005_parent": {
+      "base": "9c19ea466408e1872fb26cfc734eab9e5490d9d2",
+      "ranges_sha256": "e81bb7b20aa884db81143fea8eac41e4da82f9c4f54694ce6a89905de9383928",
+      "results": {
+        "c++20": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "c++23": {
+          "abc_string": "\"abc\"",
+          "chars_debug": "\"H\\tllo\"",
+          "chars_default": "['H', '\\t', 'l', 'l', 'o']",
+          "chars_string": "\"H\tllo\"",
+          "debug_string": "\"H\\tllo\"",
+          "nested_default": "[['H', '\\t', 'l', 'l', 'o'], ['H', '\\t', 'l', 'l', 'o']]",
+          "split_view": "[['a'], ['b', '-', 'c'], ['d', '-', 'e'], ['f']]",
+          "string": "H\tllo",
+          "tuple_join": {
+            "format_error": true
+          },
+          "vector_join": "01, 02, 03"
+        },
+        "tuple_optin": "01, 02, 03"
+      }
+    }
+  },
+  "standard": {
+    "c++20": "unavailable",
+    "c++23": {
+      "abc_string": "abc",
+      "chars_debug": "\"H\\tllo\"",
+      "chars_string": "H\tllo",
+      "feature": 202207
+    }
+  }
+}
