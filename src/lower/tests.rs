@@ -136,6 +136,7 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
 static int descriptors;
 static int fail_stream;
 static int short_write;
+static int fail_close;
 
 static int track_open(const char *path, int flags) {
     int fd = open(path, flags);
@@ -156,7 +157,8 @@ static int track_close(int fd) {
 }
 static int track_close_stream(FILE *file) {
     --descriptors;
-    return fclose(file);
+    int status = fclose(file);
+    return fail_close ? EOF : status;
 }
 static size_t track_write(const void *data, size_t size, size_t count, FILE *file) {
     return fwrite(data, size, short_write && count > 0 ? count - 1 : count, file);
@@ -187,6 +189,7 @@ int main(int argc, char **argv) {
     }
     fail_stream = strcmp(argv[1], "write_failure") == 0;
     short_write = strcmp(argv[1], "short_write") == 0;
+    fail_close = strcmp(argv[1], "close_failure") == 0;
     coctra_bytes_save(buffer, "output");
     assert(descriptors == 0);
     coctra_bytes_drop(buffer);
@@ -209,25 +212,38 @@ int main(int argc, char **argv) {
         "{}",
         String::from_utf8_lossy(&compilation.stderr)
     );
-    let run = dir.path().join("work");
-    fs::create_dir(&run).unwrap();
-    fs::write(run.join("input"), b"contents").unwrap();
     for (phase, expected) in [
         ("success", 0),
         ("read_failure", 74),
         ("write_failure", 74),
         ("short_write", 74),
+        ("close_failure", 74),
     ] {
-        assert_eq!(
-            Command::new(&binary)
-                .arg(phase)
-                .current_dir(&run)
-                .status()
-                .unwrap()
-                .code(),
-            Some(expected)
-        );
-        assert_eq!(fs::read(run.join("output")).unwrap(), b"contents");
-        assert_eq!(fs::read_dir(&run).unwrap().count(), 2);
+        for existing in [false, true] {
+            let run = tempfile::tempdir_in(dir.path()).unwrap();
+            let destination = run.path().join("output");
+            fs::write(run.path().join("input"), b"contents").unwrap();
+            if existing {
+                fs::write(&destination, b"prior result").unwrap();
+            }
+            assert_eq!(
+                Command::new(&binary)
+                    .arg(phase)
+                    .current_dir(run.path())
+                    .status()
+                    .unwrap()
+                    .code(),
+                Some(expected),
+                "{phase}, existing={existing}"
+            );
+            if expected == 0 {
+                assert_eq!(fs::read(&destination).unwrap(), b"contents");
+            } else if existing {
+                assert_eq!(fs::read(&destination).unwrap(), b"prior result");
+            }
+            assert_eq!(fs::read(run.path().join("input")).unwrap(), b"contents");
+            let entries = if expected == 0 || existing { 2 } else { 1 };
+            assert_eq!(fs::read_dir(run.path()).unwrap().count(), entries);
+        }
     }
 }
