@@ -1,0 +1,75 @@
+{
+  "base_commit": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+  "candidates": [
+    {
+      "line": 2640,
+      "path": "include/fmt/format.h",
+      "statement": "size += to_unsigned(grouping.count_separators(significand_size));"
+    }
+  ],
+  "cases": {
+    "VX": {
+      "actual_body": 6,
+      "executed_integer_sites": 8,
+      "implied": 7,
+      "matching_sites": 1
+    },
+    "VY": {
+      "actual_body": 6,
+      "executed_integer_sites": 8,
+      "implied": 7,
+      "matching_sites": 1
+    },
+    "X": {
+      "actual_body": 8,
+      "executed_integer_sites": 8,
+      "implied": 9,
+      "matching_sites": 1
+    },
+    "Y": {
+      "actual_body": 9,
+      "executed_integer_sites": 7,
+      "implied": 10,
+      "matching_sites": 1
+    },
+    "Z": {
+      "actual_body": 7,
+      "executed_integer_sites": 7,
+      "implied": 8,
+      "matching_sites": 1
+    }
+  },
+  "executed_on_all_failures": 7,
+  "instrumented": 49,
+  "observations_checked": 126,
+  "repairs": [
+    {
+      "all_passed": 126,
+      "assembly_sha256": "abab0db7b6eef0dac22886632bf4d37145d6c2e801e3f5376f58c20e134c8688",
+      "line": 2640,
+      "matches_upstream_header": true,
+      "matches_upstream_optimized_assembly": true,
+      "official": {
+        "failed": [],
+        "names_sha256": "02c8709f8ac7685ff42683d8ec0e003d2180a2823d20c3e37f00055a966bf8f0",
+        "required": {
+          "locale_test.localized_double": "passed"
+        },
+        "skipped": [],
+        "status": "passed",
+        "tests": 35
+      },
+      "path": "include/fmt/format.h",
+      "replacement": "size += to_unsigned(grouping.count_separators(exp));",
+      "requested": 6,
+      "requested_passed": 6,
+      "total": 126
+    },
+    {
+      "diagnostic": "use of undeclared identifier 'num_digits'; did you mean 'num_bits'?",
+      "line": 2640,
+      "path": "include/fmt/format.h",
+      "replacement": "size += to_unsigned(grouping.count_separators(num_digits));"
+    }
+  ]
+}

@@ -1,0 +1,1283 @@
+{
+  "bat": {
+    "base": {
+      "alias_pager_disable": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "other-pager\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "other-pager\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "other-pager\n"
+            }
+          },
+          "still_pages": [
+            "-P",
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "alias_pager_disable_long_overrides_short": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-P",
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "no_paging_short_arg": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_basic": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-P",
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_disable": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_overwrite": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-P",
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "plain_mode_does_not_add_nonexisting_newline": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        }
+      }
+    },
+    "base_commit": "02a9d191ed06e6e37d4e352f12e25e65e8037dd0",
+    "fixtures": {
+      "alias_pager_disable": [
+        [
+          "test.txt"
+        ],
+        {
+          "PAGER": "echo other-pager"
+        }
+      ],
+      "alias_pager_disable_long_overrides_short": [
+        [
+          "test.txt"
+        ],
+        {
+          "PAGER": "echo pager-output"
+        }
+      ],
+      "no_paging_short_arg": [
+        [
+          "--color=never",
+          "--decorations=never",
+          "single-line.txt"
+        ],
+        {}
+      ],
+      "pager_basic": [
+        [
+          "test.txt"
+        ],
+        {
+          "PAGER": "echo pager-output"
+        }
+      ],
+      "pager_disable": [
+        [
+          "test.txt"
+        ],
+        {
+          "BAT_PAGER": "",
+          "PAGER": "echo other-pager"
+        }
+      ],
+      "pager_overwrite": [
+        [
+          "test.txt"
+        ],
+        {
+          "BAT_PAGER": "echo pager-output",
+          "PAGER": "echo other-pager"
+        }
+      ],
+      "plain_mode_does_not_add_nonexisting_newline": [
+        [
+          "--color=never",
+          "--decorations=always",
+          "--style=plain",
+          "single-line.txt"
+        ],
+        {}
+      ]
+    },
+    "requested": [
+      "-P",
+      "-pp"
+    ],
+    "upstream": {
+      "alias_pager_disable": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "other-pager\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "other-pager\n"
+            }
+          },
+          "still_pages": [
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "alias_pager_disable_long_overrides_short": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "no_paging_short_arg": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_basic": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_disable": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "pager_overwrite": {
+        "config": {
+          "calibrated": true,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "pager-output\n"
+            }
+          },
+          "still_pages": [
+            "-pp"
+          ]
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "hello world\n"
+            }
+          },
+          "still_pages": null
+        }
+      },
+      "plain_mode_does_not_add_nonexisting_newline": {
+        "config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        },
+        "no_config": {
+          "calibrated": false,
+          "observations": {
+            "": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "--paging=never": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-P": {
+              "exit": 0,
+              "stdout": "Single Line"
+            },
+            "-pp": {
+              "exit": 0,
+              "stdout": "Single Line"
+            }
+          },
+          "still_pages": null
+        }
+      }
+    },
+    "working": "--paging=never"
+  },
+  "fmt": {
+    "base": {
+      "classic": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "           2194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "no_grouping": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "           2194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "numpunct": {
+        "VX": {
+          "localized": "            -5?980",
+          "matches_width": false,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5?980"
+        },
+        "VY": {
+          "localized": "            -2?119",
+          "matches_width": false,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2?119"
+        },
+        "VZ": {
+          "localized": "              0?295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0?295"
+        },
+        "X": {
+          "localized": "          -119?921",
+          "matches_width": false,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119?921"
+        },
+        "Y": {
+          "localized": "         2~194?139",
+          "matches_width": false,
+          "unlocalized": "           2194.139",
+          "unpadded": "2~194?139"
+        },
+        "Z": {
+          "localized": "           -57?639",
+          "matches_width": false,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57?639"
+        },
+        "alternate": {
+          "localized": "             1?295",
+          "matches_width": false,
+          "unlocalized": "              1.295",
+          "unpadded": "1?295"
+        }
+      },
+      "reported": {
+        "VX": {
+          "localized": "            -5.980",
+          "matches_width": false,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "            -2.119",
+          "matches_width": false,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "          -119.921",
+          "matches_width": false,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "         2,194.139",
+          "matches_width": false,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,194.139"
+        },
+        "Z": {
+          "localized": "           -57.639",
+          "matches_width": false,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "             1.295",
+          "matches_width": false,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "small_grouping": {
+        "VX": {
+          "localized": "          -5.980",
+          "matches_width": false,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "          -2.119",
+          "matches_width": false,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "      -1,1,9.921",
+          "matches_width": false,
+          "unlocalized": "           -119.921",
+          "unpadded": "-1,1,9.921"
+        },
+        "Y": {
+          "localized": "     2,1,9,4.139",
+          "matches_width": false,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,1,9,4.139"
+        },
+        "Z": {
+          "localized": "        -5,7.639",
+          "matches_width": false,
+          "unlocalized": "            -57.639",
+          "unpadded": "-5,7.639"
+        },
+        "alternate": {
+          "localized": "           1.295",
+          "matches_width": false,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "special_grouping": {
+        "VX": {
+          "localized": "            -5.980",
+          "matches_width": false,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "            -2.119",
+          "matches_width": false,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "         -119.921",
+          "matches_width": false,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "         2,194.139",
+          "matches_width": false,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,194.139"
+        },
+        "Z": {
+          "localized": "           -57.639",
+          "matches_width": false,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "             1.295",
+          "matches_width": false,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      }
+    },
+    "base_commit": "0f42c17d85f26bbbd6a30d71ce8306d371426bfc",
+    "report_field_widths": {
+      "VX": 18,
+      "VY": 18,
+      "VZ": 19,
+      "X": 18,
+      "Y": 18,
+      "Z": 18
+    },
+    "upstream": {
+      "classic": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "           2194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "no_grouping": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "           2194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "numpunct": {
+        "VX": {
+          "localized": "             -5?980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5?980"
+        },
+        "VY": {
+          "localized": "             -2?119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2?119"
+        },
+        "VZ": {
+          "localized": "              0?295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0?295"
+        },
+        "X": {
+          "localized": "           -119?921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119?921"
+        },
+        "Y": {
+          "localized": "          2~194?139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2~194?139"
+        },
+        "Z": {
+          "localized": "            -57?639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57?639"
+        },
+        "alternate": {
+          "localized": "              1?295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1?295"
+        }
+      },
+      "reported": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "          2,194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "small_grouping": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "         -1,1,9.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-1,1,9.921"
+        },
+        "Y": {
+          "localized": "        2,1,9,4.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,1,9,4.139"
+        },
+        "Z": {
+          "localized": "           -5,7.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-5,7.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      },
+      "special_grouping": {
+        "VX": {
+          "localized": "             -5.980",
+          "matches_width": true,
+          "unlocalized": "             -5.980",
+          "unpadded": "-5.980"
+        },
+        "VY": {
+          "localized": "             -2.119",
+          "matches_width": true,
+          "unlocalized": "             -2.119",
+          "unpadded": "-2.119"
+        },
+        "VZ": {
+          "localized": "              0.295",
+          "matches_width": true,
+          "unlocalized": "              0.295",
+          "unpadded": "0.295"
+        },
+        "X": {
+          "localized": "           -119.921",
+          "matches_width": true,
+          "unlocalized": "           -119.921",
+          "unpadded": "-119.921"
+        },
+        "Y": {
+          "localized": "          2,194.139",
+          "matches_width": true,
+          "unlocalized": "           2194.139",
+          "unpadded": "2,194.139"
+        },
+        "Z": {
+          "localized": "            -57.639",
+          "matches_width": true,
+          "unlocalized": "            -57.639",
+          "unpadded": "-57.639"
+        },
+        "alternate": {
+          "localized": "              1.295",
+          "matches_width": true,
+          "unlocalized": "              1.295",
+          "unpadded": "1.295"
+        }
+      }
+    },
+    "width": 19
+  }
+}

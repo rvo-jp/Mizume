@@ -1,0 +1,118 @@
+{
+  "bat": {
+    "20260213_mini-v2.0.0a0_gemini-3-pro": {
+      "any_further_reads": 8,
+      "budget_when_follow_free_for_both": 54711,
+      "explicit_test_reads": {
+        "free_result": 182373,
+        "removed": [],
+        "separate_call_256_tokens": 187854
+      },
+      "min_further_reads": 4,
+      "other_source_reads": 10,
+      "shared_control": 182373
+    },
+    "20260902_mini-v2.4.6_gemini-3-5-flash": {
+      "any_further_reads": 16,
+      "budget_when_follow_free_for_both": 119513,
+      "explicit_test_reads": {
+        "free_result": 398379,
+        "removed": [
+          11,
+          12,
+          13,
+          14,
+          25,
+          33,
+          37,
+          38,
+          39,
+          40,
+          41
+        ],
+        "separate_call_256_tokens": 406769
+      },
+      "min_further_reads": 7,
+      "other_source_reads": 23,
+      "shared_control": 678454
+    }
+  },
+  "fmt": {
+    "cohort": {
+      "before": 528496,
+      "count": 11,
+      "with_free_case": 333829
+    },
+    "including_entry_point_reads": {
+      "free_result": 1525488,
+      "removed": [
+        37,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        94,
+        95,
+        96
+      ],
+      "separate_call_256_tokens": 1541172
+    },
+    "report_observations": {
+      "free_result": 2784695,
+      "removed": [
+        37,
+        60,
+        62,
+        63,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        85,
+        86,
+        87,
+        88,
+        89,
+        94,
+        95,
+        96
+      ],
+      "separate_call_256_tokens": 2806011
+    },
+    "shared_control": 4061384
+  }
+}
