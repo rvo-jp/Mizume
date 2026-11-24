@@ -54,13 +54,48 @@ impl fmt::Display for Input {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum FixtureValue {
+    Text(String),
+    Bytes(Vec<u8>),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(from = "FixtureValue")]
+pub struct FileContents(Vec<u8>);
+
+impl From<FixtureValue> for FileContents {
+    fn from(value: FixtureValue) -> Self {
+        Self(match value {
+            FixtureValue::Text(text) => text.into_bytes(),
+            FixtureValue::Bytes(bytes) => bytes,
+        })
+    }
+}
+
+impl FileContents {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Serialize for FileContents {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match std::str::from_utf8(&self.0) {
+            Ok(text) => serializer.serialize_str(text),
+            Err(_) => serializer.serialize_bytes(&self.0),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCheck {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub setup: BTreeMap<String, String>,
+    pub setup: BTreeMap<String, FileContents>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub expect: BTreeMap<String, Option<String>>,
+    pub expect: BTreeMap<String, Option<FileContents>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

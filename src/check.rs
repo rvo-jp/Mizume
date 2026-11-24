@@ -259,12 +259,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         .setup
                         .values()
                         .chain(files.expect.values().flatten())
-                        .any(|text| text.len() > BYTE_LIMIT)
+                        .any(|contents| contents.as_bytes().len() > BYTE_LIMIT)
                     {
                         analysis.error(
                             "fixture_too_large",
                             id,
-                            "file fixture text must fit in the byte buffer limit",
+                            "file contents must fit in the byte buffer limit",
                         );
                     }
                 }

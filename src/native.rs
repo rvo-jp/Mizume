@@ -82,8 +82,9 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
             std::collections::btree_map::Entry::Vacant(new) => {
                 let work = tempfile::tempdir_in(&root).map_err(run_failure)?;
                 if let Some(setup) = setup {
-                    for (name, text) in setup {
-                        fs::write(work.path().join(name), text).map_err(run_failure)?;
+                    for (name, contents) in setup {
+                        fs::write(work.path().join(name), contents.as_bytes())
+                            .map_err(run_failure)?;
                     }
                 }
                 let execution = run(&binary, inputs, work.path()).map_err(run_failure)?;
@@ -95,9 +96,10 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
         };
         let mut files = Vec::new();
         if let Some(file_check) = file_check {
-            for (name, text) in &file_check.expect {
+            for (name, contents) in &file_check.expect {
                 let path = workspaces[index].path().join(name);
-                let matched = file_matches(&path, text.as_deref()).map_err(run_failure)?;
+                let expected = contents.as_ref().map(|value| value.as_bytes());
+                let matched = file_matches(&path, expected).map_err(run_failure)?;
                 files.push(VerifiedFile {
                     name,
                     passed: matched,
@@ -125,19 +127,19 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     Ok(report)
 }
 
-fn file_matches(path: &Path, expected: Option<&str>) -> io::Result<bool> {
+fn file_matches(path: &Path, expected: Option<&[u8]>) -> io::Result<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(expected.is_none()),
         Err(error) => return Err(error),
     };
-    let Some(text) = expected else {
+    let Some(bytes) = expected else {
         return Ok(false);
     };
-    if !metadata.is_file() || metadata.len() != text.len() as u64 {
+    if !metadata.is_file() || metadata.len() != bytes.len() as u64 {
         return Ok(false);
     }
-    Ok(fs::read(path)? == text.as_bytes())
+    Ok(fs::read(path)? == bytes)
 }
 
 fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {

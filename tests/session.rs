@@ -1221,8 +1221,8 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
         (
             "bounds failure",
             65,
-            json!({"in":"","out":"previous"}),
-            json!({"out":"previous"}),
+            json!({"in":[],"out":"previous"}),
+            json!({"in":[],"out":"previous"}),
         ),
         ("read failure", 74, json!({}), json!({"out":null})),
     ] {
@@ -1236,6 +1236,20 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
         insert(json!({"kind":"requirement","statement":"extra argument","targets":[15],"exit_code":64,
             "inputs":["in","out","extra"],"files":{"setup":{"in":"abc","out":"previous"},"expect":{"out":"previous"}}})),
     ]);
+    for (label, setup, expect) in [
+        ("binary report", json!([255, 0]), json!([255, 50])),
+        ("binary mismatch", json!([255, 0]), json!([254, 50])),
+        (
+            "equivalent text fixture",
+            json!([97, 98, 99]),
+            json!([97, 51]),
+        ),
+    ] {
+        edits.push(insert(json!({
+            "kind":"requirement","statement":label,"targets":[15],"exit_code":0,
+            "inputs":["in","out"],"files":{"setup":{"in":setup},"expect":{"out":expect}}
+        })));
+    }
     let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{committed}");
     for (id, node, code) in [
@@ -1272,14 +1286,14 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
     let (failed, report) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{report}");
     assert_eq!(report["revision"], 1);
-    assert_eq!(report["runs"].as_array().unwrap().len(), 6);
+    assert_eq!(report["runs"].as_array().unwrap().len(), 7);
     let checks = report["checks"].as_array().unwrap();
     assert_eq!(
         checks
             .iter()
             .map(|check| check["passed"].as_bool().unwrap())
             .collect::<Vec<_>>(),
-        [true, false, true, true, true, true, true]
+        [true, false, true, true, true, true, true, true, false, true]
     );
     assert_eq!(checks[5]["run"], 4);
     assert_eq!(report["runs"][4]["inputs"], json!([]));
@@ -1287,6 +1301,28 @@ fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
     assert_eq!(checks[0]["run"], checks[1]["run"]);
     assert_ne!(checks[0]["run"], checks[2]["run"]);
     assert_eq!(checks[1]["files"], json!([{"name":"out","passed":false}]));
+    assert_eq!(checks[7]["run"], checks[8]["run"]);
+    assert_eq!(checks[9]["run"], checks[0]["run"]);
+
+    for invalid in [json!([-1]), json!([256]), json!([1.5]), json!(null)] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"replace","id":23,"node":{"kind":"requirement","statement":"invalid byte",
+                 "targets":[15],"exit_code":0,"inputs":["in","out"],"files":{"setup":{"in":invalid}}}}
+            ]}),
+        );
+        assert!(
+            failed && diagnostic(&rejected, "invalid_arguments"),
+            "{rejected}"
+        );
+    }
+    session.close();
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, reopened) = tool(&mut session, "verify", json!({}));
+    assert!(!failed && reopened == report, "{reopened}");
 
     let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
     assert!(!failed, "{built}");

@@ -148,3 +148,7 @@
 {"op":"commit"}
 {"op":"verify"}
 {"op":"compile","output":"repair"}
+{"op":"begin","revision":5}
+{"op":"insert","node":{"kind":"requirement","statement":"Decode arbitrary bytes including a standalone 0xff and 0x80","targets":[111],"exit_code":0,"inputs":["input.hex","output.bin"],"files":{"setup":{"input.hex":"00ff80"},"expect":{"output.bin":[0,255,128]}}}}
+{"op":"commit"}
+{"op":"verify"}
