@@ -10,8 +10,8 @@ from api_migration import ARTIFACTS, ROOT
 from compare import record_coctra_result
 from migration_replay import restore
 from recovery_examples import ORIGIN, SOURCE_DIR, handoffs
-from recovery_trials import (AUDIT_SHA256, COMPARISON_MODEL, EXPECTED, ORIGIN_SHA256, audited_inputs, conditions,
-                             passed, summarize, trial)
+from recovery_trials import (AUDIT_SHA256, COMPARISON_MODEL, EXPECTED, ORIGIN_SHA256, REPAIR_BINARIES, audited_inputs,
+                             check_repair_receipts, conditions, passed, repair_usage, schedule, summarize, trial)
 
 
 class RecoveryTrialTests(unittest.TestCase):
@@ -65,6 +65,31 @@ class RecoveryTrialTests(unittest.TestCase):
             write()
             summary = summarize(report)
             self.assertEqual(summary["paired_input_change"]["rust"], [0]*5)
+            # All four arms receive examples. Two kernels see byte-identical faulty graphs.
+            study = directory / "repair.jsonl"
+            registered = {**config, "repair_binaries": REPAIR_BINARIES,
+                          "example_trials_sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
+                          "environment": {"coctra_sha256": REPAIR_BINARIES["after"]}}
+            repair_rows = []
+            for key, condition in schedule(True):
+                rep, arm, supplied = key
+                kernel = "before" if condition == "before" else "after"
+                repair_rows.append({**samples[arm, supplied], "repetition": rep, "condition": condition,
+                                    "binary_sha256": REPAIR_BINARIES[kernel], "input_sha256": inputs[key],
+                                    "origin_sha256": inputs[rep, arm, False],
+                                    "session_sha256": hashlib.sha256(str((key, condition)).encode()).hexdigest()})
+            with patch("recovery_trials.EXAMPLE_TRIALS", report):
+                def write_study():
+                    study.write_text("\n".join(map(json.dumps, [{"config": registered}, *repair_rows])))
+                write_study()
+                measured = summarize(study)
+                self.assertEqual(measured["paired_input_change"], {"coctra": [0]*5})
+                self.assertEqual(measured["coctra_input_ratio"], {"rust": 1, "cpp": 1})
+                self.assertEqual(len(measured["usage"]), 5)
+                repair_rows[0]["binary_sha256"] = "0"*64
+                write_study()
+                with self.assertRaisesRegex(ValueError, "binary"):
+                    summarize(study)
             rows[0].update(failure="timeout", agent_status=None, passed=False, input_tokens=None,
                            output_tokens=None, within_token_budget=None)
             write()
@@ -82,3 +107,19 @@ class RecoveryTrialTests(unittest.TestCase):
         step = {"tool": "verify", "status": "failed", "diagnostics": []}
         record_coctra_result(step, {}, {"diagnostics": []}, set(), {})
         self.assertNotIn("function_check_count", step)
+
+    def test_receipt_needs_the_archived_graph_to_attribute_the_change(self):
+        before = {"revision": 2, "nodes": {"8": {"kind": "i32", "value": -3}}}
+        final = {"revision": 3, "nodes": {"8": {"kind": "i32", "value": 3}}}
+        row = {"coctra_trace": [{"committed_revision": 3, "literal_repair": {
+            "literal": 8, "previous": -3, "value": 3}}]}
+        observation, = check_repair_receipts(row, before, final)
+        self.assertTrue(observation["before_observed"] and observation["after_observed"])
+        with self.assertRaisesRegex(ValueError, "unrelated"):
+            check_repair_receipts(row, before, {**final, "entry": 9})
+        later = {**before, "revision": 4}
+        self.assertFalse(check_repair_receipts(row, before, later)[0]["after_observed"])
+        trace = [{"tool": "verify"}, {**row["coctra_trace"][0], "tool": "apply", "requested_literal_repair": True},
+                 {"tool": "verify"}, {"tool": "nodes"}, {"tool": "apply", "committed_revision": 4}]
+        usage = repair_usage({"coctra_trace": trace, "passed": True, "repetition": 1})
+        self.assertEqual((usage["attempts"], usage["other_commits"], usage["queries_after_last_repair"]), (1, 1, 2))

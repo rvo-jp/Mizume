@@ -4,7 +4,7 @@ import unittest
 
 import claude
 import file_report
-from compare import codex_metrics, coctra_call
+from compare import codex_metrics, coctra_call, record_coctra_result
 
 
 class McpTrafficTests(unittest.TestCase):
@@ -47,3 +47,19 @@ class McpTrafficTests(unittest.TestCase):
     def test_historical_trace_keeps_traffic_unobserved(self):
         row = {"success": False, "coctra_trace": [{"tool": "apply", "status": "failed", "diagnostics": []}]}
         self.assertNotIn("mcp_traffic", file_report.stage_record(row, "coctra", "byte-histogram", "initial", [], 350_000))
+
+    def test_observe_repair_attempt_and_integer_receipt_independently(self):
+        args = {"revision": 3, "edits": [{"op": "repair_literal"}]}
+        receipt = {"function": 2, "literal": 8, "previous": -3, "value": 3, "checked_examples": 2}
+        for status, payload, accepted in (
+            ("failed", {"diagnostics": [{"code": "ambiguous_literal_repair"}]}, False),
+            ("completed", {"revision": 4, "literal_repair": {**receipt, "value": True}}, False),
+            ("completed", {"revision": 4, "literal_repair": {**receipt, "message": "private"}}, True),
+        ):
+            step = coctra_call("apply", status, args)
+            record_coctra_result(step, args, payload, set(), {})
+            self.assertTrue(step["requested_literal_repair"])
+            self.assertEqual(step.get("literal_repair"), receipt if accepted else None)
+        step = coctra_call("verify", "completed", {})
+        record_coctra_result(step, {}, {"function_checks": [], "literal_repairs": []}, set(), {})
+        self.assertEqual(step["literal_repair_suggestions"], 0)

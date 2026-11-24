@@ -259,6 +259,8 @@ def coctra_call(tool, status, arguments):
             step["edit_count"] = len(arguments["edits"])
             selectors = []
             for index, edit in enumerate(arguments["edits"]):
+                if isinstance(edit, dict) and edit.get("op") == "repair_literal":
+                    step["requested_literal_repair"] = True
                 if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
                     continue
                 function = edit.get("function")
@@ -309,8 +311,16 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
         if all(isinstance(c, dict) and type(c.get("passed")) is bool for c in checks):
             step["function_check_count"] = len(checks)
             step["failed_function_checks"] = sum(not c["passed"] for c in checks)
+        suggestions = payload.get("literal_repairs")
+        if isinstance(suggestions, list):
+            step["literal_repair_suggestions"] = len(suggestions)
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
+        repair = payload.get("literal_repair")
+        fields = ("function", "literal", "previous", "value", "checked_examples")
+        if (step.get("requested_literal_repair") and isinstance(repair, dict)
+                and all(type(repair.get(key)) is int for key in fields)):
+            step["literal_repair"] = {key: repair[key] for key in fields}
         migration = payload.get("verified_migration")
         if isinstance(migration, dict):
             step["verified_migration"] = {key: migration[key] for key in (
