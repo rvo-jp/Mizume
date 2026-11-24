@@ -9,11 +9,11 @@ import tempfile
 from coctra_machine import build
 from machine import compile_rules
 from releases import RELEASES, build_client, corpus, run_client
-from specification import Specification, property_ranges, source
+from specification import Specification, assignment_mask
 from state_diff import BoundaryStream, I32, Release, compare
 
 
-def evaluate(binary, assets, repo, root):
+def evaluate(binary, assets, repo, root, unassigned_other):
     client = None
     for i, details in enumerate(RELEASES):
         version, ucd, _, digest = details
@@ -23,7 +23,7 @@ def evaluate(binary, assets, repo, root):
             client = build_client(root, oldest)
         candidate = root / ("coctra-" + ucd)
         candidate.mkdir()
-        spec = Specification(assets, ucd)
+        spec = Specification(assets, ucd, unassigned_other=unassigned_other)
         path, _, _ = build(binary, candidate, spec, compile_rules(spec))
         so = candidate / "libutf8proc.dylib"
         subprocess.run(["clang", "-std=c17", "-O2", "-dynamiclib", "-I", oldest,
@@ -40,10 +40,7 @@ def evaluate(binary, assets, repo, root):
         if any(classify(cp) != group for cp, group in enumerate(spec.classes)
                if not 0xd800 <= cp <= 0xdfff):
             raise ValueError("classification of the generated library differs")
-        assigned = bytearray([1]) * 0x110000
-        for lo, hi, keys in property_ranges(source(assets, f"DerivedGeneralCategory-{ucd}.txt")):
-            if keys == ["Cn"]:
-                assigned[lo:hi+1] = bytes(hi-lo+1)
+        assigned = assignment_mask(assets, ucd)
         report = compare(upstream, rules)
         assigned_report = compare(upstream, rules, allowed=assigned)
         tests, freq = corpus(assets / f"GraphemeBreakTest-{ucd}.txt", digest)
@@ -79,7 +76,10 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("ucd", type=Path)
     parser.add_argument("upstream", type=Path)
+    parser.add_argument("--unassigned-other", action="store_true",
+                        help="compare the explicit upstream-compatibility contract")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
-        for record in evaluate(args.binary.resolve(), args.ucd, args.upstream.resolve(), Path(temp)):
+        for record in evaluate(args.binary.resolve(), args.ucd, args.upstream.resolve(), Path(temp),
+                               args.unassigned_other):
             print(json.dumps(record), flush=True)

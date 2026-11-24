@@ -43,8 +43,16 @@ def property_ranges(data):
             yield bounds[0], bounds[-1], keys
 
 
+def assignment_mask(assets, version):
+    assigned = bytearray([1]) * 0x110000
+    for lo, hi, keys in property_ranges(source(assets, f"DerivedGeneralCategory-{version}.txt")):
+        if keys == ["Cn"]:
+            assigned[lo:hi+1] = bytes(hi-lo+1)
+    return assigned
+
+
 class Specification:
-    def __init__(self, assets, version):
+    def __init__(self, assets, version, *, unassigned_other=False):
         self.version = version
         self.property_bits = {}
         masks = [0] * 0x110000
@@ -64,6 +72,10 @@ class Specification:
                 if keys[0] == "InCB":
                     record(lo, hi, "=".join(keys))
 
+        if unassigned_other:
+            for cp, assigned in enumerate(assignment_mask(assets, version)):
+                if not assigned:
+                    masks[cp] = 0
         self.masks = sorted(set(masks))
         self.alphabet = "".join(chr(ord("A") + i) for i in range(len(self.masks)))
         if len(self.alphabet) > 26:
