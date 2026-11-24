@@ -42,3 +42,19 @@ python3 benchmarks/tsv_compare.py --task hex-decode --agent claude --model "$COC
 ```
 
 方式の比較には TSV で定めた反復数、機能・安全性・性能の同等性、開発上の改善の条件を適用する。各段階の上限は 180 秒、入出力合計の判定予算は 350,000 トークン。 [比較の共通条件](TSV_BENCHMARK.md#事前に定める判定条件)
+
+## 構造操作での再現
+
+MCP で初期版を構築し、新しい接続で大文字の分岐と受け入れ条件を加えた。混入させた上限値の故障を再現し、別の接続で上限ノード一つを復旧した。三段階とも独立採点 24 ケースに合格し、保存済みの `verify` は初期版の 3 条件、変更・復旧版の 4 条件すべてに合格した。操作を JSON Lines でも再生できる。 [操作記録](../examples/hex.jsonl)
+
+```sh
+repo="$PWD"
+hex_demo="$(mktemp -d)"
+(
+  cd "$hex_demo" || exit 1
+  "$repo/target/release/coctra" session decoder.spg.json < "$repo/examples/hex.jsonl"
+  python3 "$repo/benchmarks/hex_decode.py" ./initial --stage initial
+  python3 "$repo/benchmarks/hex_decode.py" ./change --stage change
+  python3 "$repo/benchmarks/hex_decode.py" ./repair --stage repair
+)
+```

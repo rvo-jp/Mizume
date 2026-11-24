@@ -59,6 +59,8 @@ demo_dir="$(mktemp -d)"
 
 `output.tsv` には `A` が 7、`B` が 5、`C` と `D` が 0 の 4 行が出力されます。 [比較仕様](docs/TSV_BENCHMARK.md)
 
+16 進デコーダーの例では、バイナリ出力を生成する CLI を構築し、大文字入力への対応と上限値の回帰からの復旧を再現できます。 [構造操作の再生](docs/HEX_BENCHMARK.md#構造操作での再現)
+
 ## 文書
 
 - [ビジョンと設計原則](docs/VISION.md)
