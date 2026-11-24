@@ -358,8 +358,9 @@ def record_coctra_result(step, arguments, payload, seen, last_commit):
     seen.add(key)
 
 
-def codex_metrics(result, token_budget):
+def codex_metrics(result, token_budget, *, observe_commands=False):
     status, stdout, stderr, elapsed = result
+    command_mentions = Counter()
     calls = set()
     coctra_calls = set()
     coctra_trace = []
@@ -389,6 +390,12 @@ def codex_metrics(result, token_budget):
         if event.get("type") != "item.completed":
             continue
         item = event.get("item", {})
+        if observe_commands and item.get("type") == "command_execution":
+            cmd = item.get("command", "")
+            for name in ("rust-analyzer", "clangd", "lsp_query.py", "cargo", "rustc", "clang++",
+                         "python3", "rg", "sed", "apply_patch"):
+                if name in cmd:
+                    command_mentions[name] += 1
         if item.get("type") in {"command_execution", "file_change", "mcp_tool_call", "web_search"}:
             calls.add(item.get("id"))
         if item.get("type") == "mcp_tool_call" and item.get("server") == "coctra":
@@ -424,6 +431,7 @@ def codex_metrics(result, token_budget):
     if status == 0 and failure is None and (input_tokens is None or output_tokens is None):
         failure = "missing_token_usage"
     return {
+        **({"command_mentions": dict(command_mentions)} if observe_commands else {}),
         "agent_status": status, "failure": failure, "seconds": elapsed, "session_sha256": session,
         "input_tokens": input_tokens, "output_tokens": output_tokens,
         "cached_input_tokens": usage.get("cached_input_tokens") if usage else None,
@@ -436,7 +444,7 @@ def codex_metrics(result, token_budget):
     }
 
 
-def launch(args, arm, workspace, prompt, *, file_cli=False):
+def launch(args, arm, workspace, prompt, *, file_cli=False, delivery=None, observe_commands=False):
     command = [
         args.codex, "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -452,16 +460,17 @@ def launch(args, arm, workspace, prompt, *, file_cli=False):
         if file_cli:
             command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"',
                         "-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
-    delivery = DELIVERY[arm]
-    if file_cli:
-        delivery += " Supply the native executable entry. The evaluator compiles the submitted artifact."
-    else:
-        if arm == "rust":
-            delivery += " Expose the requested functions as public functions."
-        delivery += "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O."
+    if delivery is None:
+        delivery = DELIVERY[arm]
+        if file_cli:
+            delivery += " Supply the native executable entry. The evaluator compiles the submitted artifact."
+        else:
+            if arm == "rust":
+                delivery += " Expose the requested functions as public functions."
+            delivery += "\nThe evaluator supplies an entry point. Keep functions deterministic and free of I/O."
     return codex_metrics(
         run(command + [prompt + "\n\n" + delivery + " Work inside this trial workspace."], workspace, args.seconds),
-        args.token_budget,
+        args.token_budget, observe_commands=observe_commands,
     )
 
 

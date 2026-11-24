@@ -31,3 +31,15 @@ python3 benchmarks/api_migration.py grade "$work/project" --arm coctra --callers
 ```
 
 6 規模条件 × 3 方式 × 3 段階の参照実装 54 件が、通常・差し替え各 5 入力に合格した。最後のルートが料金関数を迂回して正しい料金を直接返す故障を各方式に混入すると、通常の 5 入力は通り、差し替えで検出できた。Coctra の 200 呼び出し・無関係 200 関数では、実際の `extract_parameter` による変更と、その確定版を開き直して最後のルートだけを変更した版も両検査に合格した。参照実装を生成する時間や試験件数からエージェントの開発コストは推定しない。
+
+## エージェント試行と開発ツール
+
+`migration_trials.py` は各段階を新規 Codex セッションで実行し、合格したソースと Cargo マニフェスト・ロックファイルを次の作業ディレクトリへ渡す。C++ の索引用コンパイルデータベースは移動先に合わせて生成する。ハッシュで引き継ぎを照合する。エージェントには返却値の要件と料金関数を呼び続ける制約を伝える。差し替え用の採点器は作業ディレクトリに置かない。
+
+対照方式からは既存の編集・検索・一括変換のほか、配布した `lsp_query.py` で言語サーバーに参照検索、名前変更の編集案、コードアクションを問い合わせられる。位置指定は 0 始まりの UTF-16。採点前に 2 呼び出しのプロジェクトで、rust-analyzer 0.3.3025 と Apple clangd 21.0.0 がそれぞれ定義と両呼び出しを見つけた。返された 2 ファイルの編集を適用し、Cargo と Clang で再ビルドした。これは言語サーバーの利用可能性の検査で、料金関数の引数変更にどの機能を選ぶかは各エージェントに委ねる。 [Language Server Protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/)
+
+```sh
+python3 benchmarks/migration_trials.py pilot.jsonl --callers 200 --unrelated 200 --pilot --rust-analyzer "$RUST_ANALYZER"
+```
+
+`RUST_ANALYZER` は実際に起動できるバイナリのパス。試走は各方式 1 回で、本比較から除外する。段階の終了ごとに入力・出力ハッシュ、セッション識別子のハッシュ、成功・予算、ツール記録、編集範囲、ネイティブ検査、準備と採点の時間を JSON Lines に保存する。`command_mentions` はコマンド文字列に道具名が現れた件数で、その道具による編集成功を直接記録するものではない。中断したログは完了済み行までを部分結果として扱う。
