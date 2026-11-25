@@ -1,9 +1,9 @@
 {
-  "coctra_sha256": "18b848e2696848d579beaf55d40c64b993946b2e0b50b2afffc784368bf61758",
+  "coctra_sha256": "f291a8278898bfc7c00de41b81ded64d0a1eefc5d9796ee2aad433640a064d84",
   "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
   "legacy_links": {
     "v9.1.0": {
-      "archive_sha256": "ecf198cfc010ffe29f4234f2dd78425a47fc9066e94293164027f9995ae58242",
+      "archive_sha256": "28dd1980f576339f9ffb4f9276eb52ed529a75e42e0202b8e16f2e9a4c7c4fc3",
       "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -11,7 +11,7 @@
       }
     },
     "v9.2.0": {
-      "archive_sha256": "15b0f410a76198be22290c6731358017b29e31a407df778ad9c3c481312d13c8",
+      "archive_sha256": "8c4ffa7143427d55f75a584425a2f638250248df8bada8d144b0d445f4967aa1",
       "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -39,8 +39,8 @@
       "published_legacy_writes": 87
     },
     "pinned_adapter_archive_sha256": {
-      "v9.1.0": "4bcd41144bc4a604b85e788a6afb6187a23f3df89c1c0219485ad81a51f7ba03",
-      "v9.2.0": "13eabd557aa8be715edeae90a972550f04e7e9dad6cdef70f560b0165a0c0a2e"
+      "v9.1.0": "313800949105bce6b7440ef703bf47975d51e767ec240950fbc71b164a692f5a",
+      "v9.2.0": "5bb1c74cf89ad5e838bc711f89320562e71353ddc41b6580849111a3deedec54"
     },
     "review_of_pin_change": {
       "baseline_unchecked": 0,
@@ -51,6 +51,41 @@
       "resolved": 0
     },
     "verified_after_migration": 208
+  },
+  "rebuild": {
+    "build_environment": {
+      "archives": {
+        "v9.1.0": {
+          "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
+          "sha256": "313800949105bce6b7440ef703bf47975d51e767ec240950fbc71b164a692f5a"
+        },
+        "v9.2.0": {
+          "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
+          "sha256": "5bb1c74cf89ad5e838bc711f89320562e71353ddc41b6580849111a3deedec54"
+        }
+      },
+      "cmake": "cmake version 3.28.3",
+      "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "libtool": "Apple Inc. version cctools_ld-1267",
+      "sdk": "26.5"
+    },
+    "changed_content_refused": true,
+    "clean_build_directories": 2,
+    "directory_with_spaces": true,
+    "exact_installs": true,
+    "repeat_install": true,
+    "unmodified_archiver_control": {
+      "v9.1.0": {
+        "deterministic_combined_archives_equal": true,
+        "ordinary_combined_archives_equal": false,
+        "raw_upstream_archives_equal": false
+      },
+      "v9.2.0": {
+        "deterministic_combined_archives_equal": true,
+        "ordinary_combined_archives_equal": false,
+        "raw_upstream_archives_equal": false
+      }
+    }
   },
   "with_details": {
     "declared_c_abi": {

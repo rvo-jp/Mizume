@@ -39,6 +39,19 @@ UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で�
 
 ファイル変換 CLI では、Coctra の構造操作から入力ファイルと出力バッファを作り、固定した simdutf に範囲を渡した。書き込んだ長さで結果を切り詰めて保存する。外部の実装が容量を超える長さを報告しても保存へ進まない。v9.1.0 と v9.2.0 でそれぞれ 104 件の出力ファイルを照合してから `deliver` で発行した。両版の再実行も全件合格し、発行済みの二つの実行ファイルを別の入力ファイルから実行して結果を確認した。 [CLI の再現と検査](../../benchmarks/simdutf_native_link.py)・[結果](../measurements/simdutf-native-link.json)
 
+### 同じハッシュでアーカイブを再ビルドする
+
+同じ macOS arm64 とビルドツールを使い、各上流コミットを二つの独立した絶対パスへ展開してビルドした。片方は空白を含むパス。上流の静的ライブラリと通常のアダプター結合では両版ともハッシュが異なった。結合を Apple の `libtool -static -D` で行うと、両版とも別の作業場所で同じバイト列を再現できた。再ビルドの SHA-256 は、Kernel で合格したアーカイブの版指定と一致する。すでに同じファイルがあれば再利用し、期待する名前に異なる内容がある場合は置き換えずに止まる。SDK やコンパイラの版が異なる場合の一致は未検証。 [Apple のアーカイブ実装](https://github.com/apple-oss-distributions/cctools/blob/main/misc/libtool.c)・[ツール版と再ビルド記録](../measurements/simdutf-native-link.json)
+
+Coctra のプロジェクトで使用するアーカイブを再構築する場合は、版指定に使った SHA-256 を出力と照合し、発行側の環境変数を設定する。
+
+```sh
+python3 benchmarks/simdutf_native_link.py /path/to/simdutf --prepare-archives "$PWD/authorized-archives"
+export COCTRA_NATIVE_ARCHIVES="$PWD/authorized-archives"
+```
+
+### 観測と利用側の試験を再現する
+
 ```sh
 python3 benchmarks/provenance/simdutf_observations.py /path/to/simdutf
 cargo build --release --locked

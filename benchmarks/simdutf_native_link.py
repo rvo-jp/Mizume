@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
-from provenance.simdutf_observations import VERSIONS, build_probe, read_observations, run, utf16_inputs
+from provenance.simdutf_observations import VERSIONS, build_library, build_probe, read_observations, run, utf16_inputs
 from simdutf_compatibility import DETAILS_VERSION, LEGACY_VERSION, SENTINEL, STATUS, check_legacy_c_facade, request, writable
 
 
@@ -67,12 +67,18 @@ def check_details(path, reference, fixtures):
 
 def prepare_archive(cxx, version_directory, authorized, details):
     adapter = version_directory / "adapter.o"
-    combined = version_directory / "adapter.a"
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
         f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", ADAPTER, "-o", adapter)
-    run("libtool", "-static", "-o", combined, adapter, version_directory / "out/src/libsimdutf.a")
-    digest = sha256(combined.read_bytes()).hexdigest()
-    combined.rename(authorized / f"{digest}.a")
+    with TemporaryDirectory(prefix=".simdutf-", dir=authorized) as stage:
+        combined = Path(stage) / "adapter.a"
+        run("libtool", "-static", "-D", "-o", combined, adapter, version_directory / "out/src/libsimdutf.a")
+        digest = sha256(combined.read_bytes()).hexdigest()
+        installed = authorized / f"{digest}.a"
+        try:
+            installed.hardlink_to(combined)
+        except FileExistsError:
+            if installed.is_symlink() or sha256(installed.read_bytes()).hexdigest() != digest:
+                raise ValueError(f"different archive already exists at {installed}")
     return digest
 
 
@@ -201,11 +207,28 @@ def main():
     parser.add_argument("repository", type=Path, help="local simdutf repository with v9.1.0 and v9.2.0")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--cxx", default="clang++")
+    parser.add_argument("--prepare-archives", type=Path, metavar="DIRECTORY",
+                        help="rebuild and install the two content-addressed archives instead of running comparisons")
     args = parser.parse_args()
+    versions = (LEGACY_VERSION, DETAILS_VERSION)
+    if args.prepare_archives is not None:
+        authorized = args.prepare_archives.resolve()
+        authorized.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(prefix="coctra-simdutf-build-") as directory:
+            records = {}
+            for version in versions:
+                source = Path(directory).resolve() / version
+                build_library(args.repository.resolve(), source, args.cxx, version)
+                records[version] = {"commit":VERSIONS[version][0], "sha256":prepare_archive(
+                    args.cxx, source, authorized, version == DETAILS_VERSION)}
+        print(json.dumps({"archives":records,"cxx":run(args.cxx,"--version").decode().splitlines()[0],
+                          "cmake":run("cmake","--version").decode().splitlines()[0],
+                          "sdk":run("xcrun","--show-sdk-version").decode().strip(),
+                          "libtool":run("libtool","-V").decode().strip()}, indent=2, sort_keys=True))
+        return
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="coctra-simdutf-link-") as directory:
         root = Path(directory).resolve()
-        versions = (LEGACY_VERSION, DETAILS_VERSION)
         probes = {version:build_probe(args.repository.resolve(), root / version, args.cxx, version) for version in versions}
         older, _ = read_observations(probes[LEGACY_VERSION])
         newer, _ = read_observations(probes[DETAILS_VERSION])

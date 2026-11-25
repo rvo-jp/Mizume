@@ -29,14 +29,19 @@ def run(*command, input=None):
     return outcome.stdout
 
 
-def build_probe(repository, build, cxx, version):
-    commit, base64_details, utf16_details = VERSIONS[version]
+def build_library(repository, build, cxx, version):
+    commit, _, _ = VERSIONS[version]
     build.mkdir()
     archive = run("git", "-C", repository, "archive", "--format=tar", commit)
     run("tar", "-xf", "-", "-C", build, input=archive)
     run("cmake", "-S", build, "-B", build / "out", "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF",
         "-DSIMDUTF_TESTS=OFF", "-DSIMDUTF_TOOLS=OFF", f"-DCMAKE_CXX_COMPILER={cxx}")
     run("cmake", "--build", build / "out", "--target", "simdutf", "--parallel", "2")
+
+
+def build_probe(repository, build, cxx, version):
+    _, base64_details, utf16_details = VERSIONS[version]
+    build_library(repository, build, cxx, version)
     output = build / "probe"
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
         f"-DSIMDUTF_TEST_BASE64_DETAILS={int(base64_details)}", f"-DSIMDUTF_TEST_UTF16_DETAILS={int(utf16_details)}",
