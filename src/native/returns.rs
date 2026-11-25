@@ -193,6 +193,20 @@ pub(crate) fn observe_records(graph: &Graph, examples: &[Example<'_>]) -> Outcom
     run_group_with_mode(graph, None, examples, CheckRun::ObserveRecord, None, None)
 }
 
+pub(crate) fn observe_reference_records(
+    graph: &Graph,
+    examples: &[Example<'_>],
+) -> Outcome<Vec<Check>> {
+    run_group_with_mode(
+        graph,
+        None,
+        examples,
+        CheckRun::ObserveReference,
+        None,
+        None,
+    )
+}
+
 pub(super) fn run_with_coverage(
     graph: &Graph,
     substitute: Option<Substitution>,
@@ -314,7 +328,7 @@ fn run_linked_batch(
     };
     let has_external =
         !imports.is_empty() || staged_library.is_some_and(|library| library.has_external);
-    if has_external && mode != CheckRun::Full {
+    if has_external && !matches!(mode, CheckRun::Full | CheckRun::ObserveReference) {
         return Err(failure(
             INCONCLUSIVE_CANDIDATE,
             None,
@@ -663,7 +677,7 @@ finish:
                 && outputs
                     .iter()
                     .all(|output| output.first_difference.is_none());
-            let actual = if mode == CheckRun::ObserveRecord {
+            let actual = if matches!(mode, CheckRun::ObserveRecord | CheckRun::ObserveReference) {
                 returned.as_ref().map(|value| value.value.clone())
             } else {
                 projected

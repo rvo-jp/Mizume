@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
@@ -23,6 +24,23 @@ DETAIL = "decode_consumed"
 COUNTS = "decode_counts"
 C_PARAMS = ["mutable_u8_bytes", "const_u8_bytes"]
 GRAPH_PARAMS = [("out", "byte_output"), ("input", "byte_view")]
+REFERENCE_FUNCTION = "coctra_reference_uncompress2"
+REFERENCE_ADAPTER = r'''
+#include <stddef.h>
+#include <stdint.h>
+#include "zlib.h"
+
+_Static_assert(sizeof(uLong) == sizeof(size_t), "zlib length width");
+int32_t coctra_reference_uncompress2(uint8_t *output, size_t *written,
+                                     const uint8_t *input, size_t *consumed) {
+    uLongf output_length = *written;
+    uLong input_length = *consumed;
+    int result = uncompress2(output, &output_length, input, &input_length);
+    *written = output_length;
+    *consumed = input_length;
+    return result;
+}
+'''
 
 
 def archive(directory, version, assets):
@@ -99,6 +117,38 @@ def checkpoint(graph, message):
     git(graph.parent, "add", "--", graph.name)
     git(graph.parent, "commit", "--quiet", "-m", message)
     return git(graph.parent, "rev-parse", "HEAD").stdout.strip()
+
+
+def approve_detail_reference(binary, directory, release):
+    started = monotonic()
+    assets = Path(os.environ["COCTRA_NATIVE_ARCHIVES"])
+    with TemporaryDirectory(prefix="coctra-zlib-reference-") as tmp:
+        work = Path(tmp).resolve()
+        c_source = work / "reference.c"
+        c_source.write_text(REFERENCE_ADAPTER)
+        compiled = work / "reference.o"
+        command(["clang","-std=c17","-O2","-Wall","-Wextra","-Werror","-I",release["source"],
+                 "-c",c_source,"-o",compiled],work)
+        library = work / "reference.a"
+        command(["libtool","-static","-D","-o",library,compiled,release["archive"]],work)
+        checksum = sha256(library.read_bytes()).hexdigest()
+        shutil.copyfile(library,assets / f"{checksum}.a")
+    graph = directory / "approved-reference.spg.json"
+    edits = GraphEdits()
+    observed = {name:edits.node("record_field",name=name,ty=ty)
+                for name,ty in (("consumed","size"),("status","i32"),("written","size"))}
+    record = edits.node("record_type",name="ApprovedDecode",fields=list(observed.values()))
+    declaration = decode_import(REFERENCE_FUNCTION,checksum,record,observed["status"],observed["written"],observed["consumed"])
+    imported = edits.node(**declaration)
+    arguments = parameters(edits)
+    value = edits.node("unsafe_c_call", **{"import":imported,"args":[edits.read(parameter) for parameter in arguments]})
+    function = edits.node("function",name="decode",params=arguments,returns={"record":record},
+                          body=edits.node("block",statements=[]),result=value)
+    edits.node("module",name="reference",functions=[function],exports=[function])
+    edits.commit(binary,graph)
+    version = checkpoint(graph,"Approve the independently bound zlib detailed reference")
+    return {"commit":version,"file":graph.name,"function":function,"fields":observed,"archive":checksum,
+            "setup_seconds":round(monotonic()-started,6)}
 
 
 def check_header(binary, graph, release, name):
@@ -290,7 +340,7 @@ def native_control(arm, directory, release, cases, details, wrong_field=False, c
     return results
 
 
-def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts, from_header):
+def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts, from_header, approved_oracle):
     first, second, third = versions
     graph = directory / "decode.spg.json"
     e = GraphEdits()
@@ -324,6 +374,7 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance, p
     }]
     git(directory, "init", "--quiet")
     approval = checkpoint(graph, "Approve the legacy zlib stream decoder")
+    oracle = approve_detail_reference(binary,directory,second) if approved_oracle else None
 
     snapshot = semantic_snapshot(graph)
     e = GraphEdits(snapshot["revision"], snapshot["next_id"])
@@ -336,36 +387,55 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance, p
     detail, detail_c, result_id, inner_call, policy = project(e, decode, consumed, DETAIL, "size")
     e.requests.append(dict(op="replace", id=module, node=dict(snapshot["nodes"][str(module)],
                            functions=[decode, legacy, detail], exports=[decode, legacy, detail])))
-    for source, (code, count, used, _) in zip(source_examples, second["observed"], strict=True):
-        values = {str(status):code, str(written):{"size":count}, str(consumed):{"size":used}}
-        derived = [(decode, {"record": record, "fields": values})]
-        if not automatic_inheritance:
-            derived.append((detail_c, {"size": used}))
-        for target, expected in derived:
-            e.requests.append(dict(op="derive_example", from_requirement=source, function=target,
-                                   statement="Keep the observed decode length and output bytes",
-                                   inputs=[{"from_input":0}, {"from_input":1}], expected_result=expected, retained=True))
+    if oracle:
+        target_fields = {"status":status,"written":written,"consumed":consumed}
+        mapping = [dict(reference_field=oracle["fields"][name],field=field) for name,field in target_fields.items()]
+        e.requests.append({"op":"inherit_reference_examples","source_entry":legacy_c,"function":decode,
+                           "reference_commit":oracle["commit"],"reference_snapshot":oracle["file"],
+                           "reference_function":oracle["function"],"legacy_field":oracle["fields"]["status"],
+                           "reference_fields":mapping,"statement":"Keep the approved lengths and legacy output bytes"})
+    else:
+        for source, (code, count, used, _) in zip(source_examples, second["observed"], strict=True):
+            values = {str(status):code, str(written):{"size":count}, str(consumed):{"size":used}}
+            derived = [(decode, {"record": record, "fields": values})]
+            if not automatic_inheritance:
+                derived.append((detail_c, {"size": used}))
+            for target, expected in derived:
+                e.requests.append(dict(op="derive_example", from_requirement=source, function=target,
+                                       statement="Keep the observed decode length and output bytes",
+                                       inputs=[{"from_input":0}, {"from_input":1}], expected_result=expected, retained=True))
     if automatic_inheritance:
         e.requests.append(dict(op="implement_delegation", requirement=policy, inherit_examples=True))
     edits = e.requests[1:]
+    started = monotonic()
     release, wire = publish(binary, graph, e.requests[0]["revision"], edits, "counts.dylib", approval)
+    seconds = monotonic() - started
     preservation = release["preservation"]["checks"]
     if (len(release["verified_requirements"]) != 3 * len(cases)
             or preservation["c_abi"]["preserved"] != 1 or preservation["old_examples"]["passed"] != len(cases)):
         raise ValueError("the additional field should preserve the legacy checks and C symbol")
     results.append({
         "zlib": second["symbol"], "native_examples": len(release["verified_requirements"]),
-        "derived_examples": len(cases) * (1 if automatic_inheritance else 2),
+        "derived_examples": 0 if oracle else len(cases) * (1 if automatic_inheritance else 2),
         "publication_edits": len(edits), "publication_request_bytes": wire,
+        "publication_seconds":round(seconds,6),
         "old_examples_rechecked": release["preservation"]["checks"]["old_examples"]["passed"],
         "client": grade(directory / "counts.dylib", cases, second["observed"], True),
         "header_sha256": check_header(binary, graph, second["source"], "counts-imports.h"),
     })
     if automatic_inheritance:
-        inherited, = [entry for entry in release["refactorings"] if "inherited_examples" in entry]
+        inherited, = [entry for entry in release["refactorings"] if "requirement" in entry and "inherited_examples" in entry]
         if inherited["inherited_examples"] != len(cases) or inherited["requirement"] != policy:
             raise ValueError("the kernel should inherit every distinct record observation")
         results[-1]["inherited_examples"] = inherited["inherited_examples"]
+    if oracle:
+        captured, = [entry for entry in release["refactorings"] if "reference_function" in entry]
+        if (captured["reference_commit"] != oracle["commit"] or captured["observed_examples"] != len(cases)
+                or captured["inherited_examples"] != len(cases)):
+            raise ValueError("the reference observation must cover every retained example")
+        verify_reference_expectations(graph,decode,record,status,written,consumed,cases,second["observed"])
+        results[-1]["reference_observations"] = {**captured,"archive":oracle["archive"],
+                                                "setup_seconds":oracle["setup_seconds"]}
     approval = checkpoint(graph, "Approve both outputs of the verified stream decoder")
     declaration = decode_import(third["symbol"], third["digest"], record, status, written, consumed)
     edit = from_c_header(third["header"],declaration,imported) if from_header else dict(
@@ -398,6 +468,17 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance, p
         counted = publish_counts(binary, graph, cases, third, decode, record, status, written, consumed,
                                  public_counts)
     return results, first_diagnostic["code"], counted
+
+
+def verify_reference_expectations(graph, function, record, status, written, consumed, cases, expected):
+    notes = [node for node in semantic_snapshot(graph)["nodes"].values()
+             if node.get("targets") == [function] and node.get("expected_result") is not None]
+    actual = {json.dumps(node["inputs"],sort_keys=True):node["expected_result"] for node in notes}
+    independent = {json.dumps(input_fixture(case),sort_keys=True):{"record":record,"fields":{
+                       str(status):code,str(written):{"size":output_count},str(consumed):{"size":input_count}}}
+                   for case,(code,output_count,input_count,_) in zip(cases,expected,strict=True)}
+    if actual != independent or len(notes) != len(independent):
+        raise ValueError("captured expectations differ from the independent upstream C probes")
 
 
 def publish_counts(binary, graph, cases, release, decode, record, status, written, consumed, mode):
@@ -454,6 +535,7 @@ def main():
     parser.add_argument("--automatic-inheritance", action="store_true")
     parser.add_argument("--public-counts", choices=("derive", "inherit"))
     parser.add_argument("--from-header",action="store_true")
+    parser.add_argument("--approved-oracle",action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
@@ -481,7 +563,8 @@ def main():
             versions.append(materials)
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
             releases, refusal, counted = coctra_versions(
-                binary, project_dir, versions, cases, args.automatic_inheritance, args.public_counts, args.from_header
+                binary,project_dir,versions,cases,args.automatic_inheritance or args.approved_oracle,
+                args.public_counts,args.from_header,args.approved_oracle,
             )
         controls = {}
         for arm in ("rust", "cpp"):

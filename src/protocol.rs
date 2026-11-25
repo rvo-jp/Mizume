@@ -6,7 +6,7 @@ use crate::{
     native,
     refactor::{
         BindCArgument, CallArgumentChange, ExposeResultDetails, LiteralSelection, PackParameters,
-        PublicMigration,
+        PublicMigration, ReferenceRecordExamples,
     },
 };
 use serde::Deserialize;
@@ -42,6 +42,7 @@ pub(crate) enum Request {
         id: Id,
     },
     DeriveExample(DerivedExample),
+    InheritReferenceExamples(ReferenceRecordExamples),
     ImplementDelegation {
         requirement: Id,
         #[serde(default)]
@@ -191,6 +192,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
+        Request::InheritReferenceExamples(spec) => {
+            return Ok(json!(kernel.inherit_reference_examples(spec)?));
+        }
         Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
         Request::EnforceCallScope { requirement } => {
             return Ok(json!(kernel.enforce_call_scope(requirement)?));

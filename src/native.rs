@@ -326,11 +326,12 @@ enum CheckRun {
     Full,
     Candidate,
     ObserveRecord,
+    ObserveReference,
 }
 
 const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
 
-pub(crate) use returns::observe_records;
+pub(crate) use returns::{observe_records, observe_reference_records};
 
 pub(crate) fn probe_return_examples(
     graph: &Graph,

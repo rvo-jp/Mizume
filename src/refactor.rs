@@ -5,6 +5,7 @@ pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod merge;
 mod parameter_pack;
+mod reference_records;
 mod result_details;
 pub(crate) mod scope;
 pub(crate) mod synthesis;
@@ -19,6 +20,7 @@ use crate::{
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 pub(crate) use parameter_pack::{PackParameters, PackedParameters};
+pub(crate) use reference_records::{InheritedReferenceExamples, ReferenceRecordExamples};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -355,7 +357,8 @@ fn copy_retained_examples(
     project: impl Fn(SavedExample<'_>) -> Option<(String, Vec<Input>, ReturnValue)>,
 ) -> Outcome<usize> {
     let mut cases = BTreeMap::<(Id, Vec<Input>), Vec<ReturnValue>>::new();
-    for example in retained_examples(base).filter(|example| targets.contains(&example.target)) {
+    for example in retained_examples(candidate).filter(|example| targets.contains(&example.target))
+    {
         cases
             .entry((example.target, example.inputs.to_vec()))
             .or_default()

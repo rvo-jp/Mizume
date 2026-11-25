@@ -7,8 +7,9 @@ use crate::{
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
         BindCArgument, BoundCArgument, CallArgumentChange, CallArgumentReceipt,
-        ExposeResultDetails, ExposedResultDetails, LiteralSelection, MigrationReceipt,
-        PackParameters, PackedParameters, PublicMigration,
+        ExposeResultDetails, ExposedResultDetails, InheritedReferenceExamples, LiteralSelection,
+        MigrationReceipt, PackParameters, PackedParameters, PublicMigration,
+        ReferenceRecordExamples,
     },
     review::{Baseline, Comparison, Projection, evidence, plan},
     store::{Store, load_snapshot},
@@ -352,6 +353,20 @@ impl Kernel {
             inputs,
             files: None,
         })
+    }
+
+    pub(crate) fn inherit_reference_examples(
+        &mut self,
+        spec: ReferenceRecordExamples,
+    ) -> Outcome<InheritedReferenceExamples> {
+        self.draft()?;
+        let (commit, reference) = crate::history::reference_snapshot_at(
+            self.store.path(),
+            &spec.reference_commit,
+            &spec.reference_snapshot,
+        )?;
+        let base = Arc::clone(&self.committed);
+        spec.apply(self.draft_mut()?, &base, &reference, commit)
     }
 
     pub fn replace(&mut self, id: Id, node: Node) -> Outcome<()> {

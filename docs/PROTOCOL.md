@@ -325,6 +325,18 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 
 Kernel は元の入力の内容と型を引き継ぎ、新しい要求 ID を割り当てる。元の要求はそのまま残る。存在しない入力位置は `invalid_example_input` で拒否する。新しい呼び出しの引数と戻り値は通常の型検査を受ける。MCP の `apply` に `verify:true` を加えると、新旧の保存条件が合格してから確定する。
 
+### 承認した参照実装から保持例を引き継ぐ
+
+新しい API が旧版の入力について詳細レコードを返すとき、`inherit_reference_examples` で承認済み実装から期待値を観測できる。`source_entry` には確定版のスカラー戻り値を検査する公開関数または C 公開宣言、`function` には詳細レコードを返す作業版の公開関数を指定する。旧関数を直接呼ぶ保持例を使う。入力はスカラーとバイト列、出力バッファを指定できる。
+
+```json
+{"op":"inherit_reference_examples","source_entry":31,"function":52,"reference_commit":"0123456789abcdef0123456789abcdef01234567","reference_snapshot":"approved.spg.json","reference_function":21,"legacy_field":7,"reference_fields":[{"reference_field":7,"field":46},{"reference_field":8,"field":47}],"statement":"承認した参照実装の状態と消費量を保持する"}
+```
+
+`reference_commit` は選定したローカル Git コミットの完全な ID。`reference_snapshot` はそのコミットに通常ファイルとして登録された同じディレクトリの JSON スナップショットで、作業ツリーのファイルは使わない。`reference_function`、`legacy_field`、`reference_field` は参照 SPG の ID。作業版の各戻り値フィールドに、参照側の同じ型のフィールドを一つずつ対応付ける。どの参照版と対応を承認するかは利用側が決める。
+
+Kernel は保存済み入力で参照を実行し、`legacy_field` と出力バッファが保存条件に合った場合、観測した詳細値と元の入力・出力条件を新しい保持例にする。観測が旧条件を満たさない編集は `reference_observation_mismatch` で失敗する。参照が外部 C に依存するときは、通常のネイティブ検証と同じ版固定アーカイブを実行環境に用意する。応答の `reference_commit`、`reference_function`、`fixture_source` は観測元を示し、`observed_examples` と `inherited_examples` は照合と登録の件数を示す。`verify:true` または `deliver` では、新しい期待値に作業版の実装が合うかも検証する。 [zlib の実測](studies/ZLIB_COUNTS.md#承認した参照実装から詳細値を引き継ぐ)
+
 ### 依存先を差し替えて公開関数を検査する
 
 戻り値条件に `"substitute":{"function":21,"replacement":35}` を付けると、その例の実行中、対象関数が直接または間接に呼ぶ公開関数 21 の実装を 35 に差し替える。双方の引数の順序・型と戻り値の型が一致し、入力に `i32`、`bool`、`size`、`byte_view`、戻り値に `i32`、`bool`、`size` を使える。検査対象と 21、また 21 と 35 はそれぞれ別の関数にする。35 はテスト用の非公開関数にもできる。到達するテスト用実装には通常の関数例と同じスカラー演算・実行時間の制限がかかる。

@@ -72,6 +72,14 @@ impl<'a> History<'a> {
 }
 
 pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Graph)> {
+    let directory = path.parent().expect("store path is absolute");
+    let commit = resolve_commit(directory, reference)?;
+    let (_, pathspec) = location(path)?;
+    let blob = regular_blob(directory, &commit, &pathspec)?;
+    Ok((commit, read_review_graph(directory, &blob)?))
+}
+
+fn resolve_commit(directory: &Path, reference: &str) -> Outcome<String> {
     if !valid_oid(reference) {
         return Err(failure(
             "invalid_review_base",
@@ -79,7 +87,6 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
             "use a full Git commit ID",
         ));
     }
-    let (directory, pathspec) = location(path)?;
     let spec = format!("{reference}^{{commit}}");
     let commit = line(
         directory,
@@ -92,8 +99,7 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
             "use the exact ID of a commit, without a tag or abbreviated ID",
         ));
     }
-    let blob = regular_blob(directory, &commit, &pathspec)?;
-    Ok((commit, read_review_graph(directory, &blob)?))
+    Ok(commit)
 }
 
 pub(crate) fn evidence_at(
@@ -102,7 +108,38 @@ pub(crate) fn evidence_at(
     name: &str,
     max_bytes: usize,
 ) -> Outcome<Vec<u8>> {
-    let invalid = crate::review::evidence::invalid;
+    tracked_file_at(path, commit, name, max_bytes, "invalid_baseline_evidence")
+}
+
+pub(crate) fn reference_snapshot_at(
+    path: &Path,
+    revision: &str,
+    name: &str,
+) -> Outcome<(String, Graph)> {
+    let invalid = |message| failure("invalid_reference_snapshot", None, message);
+    let directory = path.parent().expect("store path is absolute");
+    let commit = resolve_commit(directory, revision)
+        .map_err(|_| invalid("select an exact approved reference commit"))?;
+    let bytes = tracked_file_at(
+        path,
+        &commit,
+        name,
+        MAX_BLOB_BYTES,
+        "invalid_reference_snapshot",
+    )?;
+    let graph = read_snapshot(bytes.as_slice())
+        .map_err(|_| invalid("could not read the approved reference SPG"))?;
+    Ok((commit, graph))
+}
+
+fn tracked_file_at(
+    path: &Path,
+    commit: &str,
+    name: &str,
+    max_bytes: usize,
+    code: &'static str,
+) -> Outcome<Vec<u8>> {
+    let invalid = |message| failure(code, None, message);
     let mut parts = Path::new(name).components();
     if !valid_oid(commit)
         || !matches!(parts.next(), Some(Component::Normal(part)) if part == OsStr::new(name))
@@ -116,16 +153,16 @@ pub(crate) fn evidence_at(
     let directory = path.parent().expect("store path is absolute");
     // Without --full-tree, Git reports names relative to the project's directory.
     let tree = git(directory, &["ls-tree", "-l", "-z", commit, "--", name])
-        .map_err(|_| invalid("could not locate evidence in the approved Git snapshot"))?;
+        .map_err(|_| invalid("could not locate the file in the approved Git snapshot"))?;
     let (blob, size) = regular_tree_entry(&tree, name)
-        .ok_or_else(|| invalid("evidence must be a tracked regular file at the approved commit"))?;
+        .ok_or_else(|| invalid("select a tracked regular file at the approved commit"))?;
     let size = size
         .filter(|&size| size <= max_bytes)
-        .ok_or_else(|| invalid("invalid evidence blob size"))?;
+        .ok_or_else(|| invalid("invalid tracked file size"))?;
     let bytes = git(directory, &["cat-file", "blob", blob])
-        .map_err(|_| invalid("could not read the approved evidence"))?;
+        .map_err(|_| invalid("could not read the approved file"))?;
     if bytes.len() != size {
-        return Err(invalid("the approved evidence size changed"));
+        return Err(invalid("the approved file size changed"));
     }
     Ok(bytes)
 }

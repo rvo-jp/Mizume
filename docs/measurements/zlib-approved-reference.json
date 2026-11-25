@@ -1,0 +1,111 @@
+{
+  "approved": {
+    "derived_examples": 0,
+    "inherited_examples": 117,
+    "observed_examples": 117,
+    "publication_edits": 16,
+    "publication_median_seconds": 3.385713,
+    "publication_request_bytes": 2524,
+    "reference_setup_median_seconds": 0.126864
+  },
+  "archives": {
+    "v1.2.8": "7b8d4a5ff8f0ccf8d3d3d1a924d30ea17ea798ef894006f6de136fd4d3a295a4",
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "coctra_sha256": "6fac5d12da640359252594f044b61ebf0367c6399e91fd5545c1e435417377a3",
+  "common_independent_client": {
+    "decode_consumed": {
+      "failed": 0,
+      "passed": 126
+    },
+    "decode_stream": {
+      "failed": 0,
+      "passed": 126
+    }
+  },
+  "compiler": "Apple Clang 21.0.0 (clang-2100.1.1.101)",
+  "counted_publication": {
+    "client": {
+      "decode_consumed": {
+        "failed": 0,
+        "passed": 126
+      },
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      },
+      "decode_stream": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "mode": "inherit",
+    "native_examples": 468,
+    "publication_edits": 2,
+    "publication_request_bytes": 738,
+    "wrong_count_mapping_rejected": "release_preservation_failed"
+  },
+  "fixtures": 117,
+  "individual": {
+    "derived_examples": 117,
+    "inherited_examples": 117,
+    "publication_edits": 132,
+    "publication_median_seconds": 2.958164,
+    "publication_request_bytes": 33368
+  },
+  "native_examples": 351,
+  "old_examples_rechecked": 117,
+  "ordering_seed": 0,
+  "platform": "macOS 26.6.2 arm64",
+  "reference_archive": "668267c0849e3a4660686eb0dac7543864e5f3dc5f5d60d761740aa25f1cb027",
+  "rustc": "1.96.1 (31fca3adb 2026-06-26)",
+  "same_import_header_sha256": "44967317ec72acedbdb8bbc813f1908edaec63cb68bd75b10f1604e05ae1ba86",
+  "same_rust_and_cpp_client_outcomes": true,
+  "separate_reference_expectations_unchanged": true,
+  "stage": "uncompress2",
+  "timings": [
+    {
+      "approved": {
+        "approved_reference_commit": "09e23420e908b45a9f98d1d1a6f61f8c86081b4b",
+        "publication_seconds": 3.401762,
+        "reference_setup_seconds": 0.126864
+      },
+      "individual": {
+        "publication_seconds": 2.958164
+      },
+      "order": [
+        "individual",
+        "approved"
+      ]
+    },
+    {
+      "approved": {
+        "approved_reference_commit": "09e23420e908b45a9f98d1d1a6f61f8c86081b4b",
+        "publication_seconds": 3.385713,
+        "reference_setup_seconds": 0.127257
+      },
+      "individual": {
+        "publication_seconds": 3.464491
+      },
+      "order": [
+        "individual",
+        "approved"
+      ]
+    },
+    {
+      "approved": {
+        "approved_reference_commit": "09e23420e908b45a9f98d1d1a6f61f8c86081b4b",
+        "publication_seconds": 3.365502,
+        "reference_setup_seconds": 0.118386
+      },
+      "individual": {
+        "publication_seconds": 2.866028
+      },
+      "order": [
+        "approved",
+        "individual"
+      ]
+    }
+  ]
+}
