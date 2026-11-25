@@ -27,6 +27,104 @@ class NativeArchiveTests(unittest.TestCase):
         archive.rename(assets / f"{digest}.a")
         return digest
 
+    def test_c_header_binding_resolves_typedefs_and_rolls_back_invalid_groups(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            header = root / "api.h"
+            header.write_text("""
+                #include <stddef.h>
+                typedef unsigned char Octet;
+                typedef Octet Data;
+                typedef unsigned long Count;
+                typedef unsigned int Flag;
+                int from_header(const Data *data, Count n, Flag flag);
+                int replacement(const Data *data, Count n, Flag flag);
+                int another(unsigned int value);
+                int variadic(unsigned int first, ...);
+                #define alias from_header
+            """)
+            digest = self.make_archive(root,assets,"header_import","""
+                #include "api.h"
+                int from_header(const Data *data, Count n, Flag flag) {
+                    return n == 2 && flag == (Flag)-1 ? data[1] : -11;
+                }
+                int another(unsigned int value) { return value == 0; }
+                int replacement(const Data *data, Count n, Flag flag) { return from_header(data,n,flag); }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            dependency = e.node("native_archive",name="Provider",sha256=digest)
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            reply, observed = call(self.binary,graph,"inspect_c_header",
+                                   {"header":header.name,"symbols":["from_header","another"]})
+            self.assertFalse(reply["isError"],observed)
+            first, second = observed["prototypes"]
+            self.assertEqual(first["symbol"],"from_header")
+            self.assertEqual(first["result"]["canonical"],"int")
+            self.assertEqual([ty["canonical"] for ty in first["parameters"]],
+                             ["const unsigned char *","unsigned long","unsigned int"])
+            self.assertEqual(second["parameters"][0]["canonical"],"unsigned int")
+            self.assertEqual(graph.read_bytes(),before)
+            for request, code in (
+                ({"header":header.name,"symbols":["variadic"]},"unsupported_c_prototype"),
+                ({"header":header.name,"symbols":["alias"]},"c_header_probe_failed"),
+                ({"header":header.name,"symbols":["another","another"]},"invalid_c_symbols"),
+                ({"header":"../api.h","symbols":["another"]},"invalid_c_header_path"),
+            ):
+                reply, refused = call(self.binary,graph,"inspect_c_header",request)
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],code)
+
+            spec = {"symbol":"from_header","archive":{"dependency":dependency},"arguments":[
+                {"kind":"value","parameter":2}, {"kind":"bytes","address":0,"length":1},
+            ]}
+            wrong = {"symbol":"another","arguments":[{"kind":"bytes","address":0,"length":0}]}
+            edit = {"op":"import_c_header","header":header.name,"imports":[spec,wrong]}
+            reply, refused = call(self.binary,graph,"apply",{"revision":1,"edits":[edit]})
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_binding")
+            self.assertEqual(graph.read_bytes(),before)
+            reply, accepted = call(self.binary,graph,"apply",{"revision":1,"edits":[dict(edit,imports=[spec])]})
+            self.assertFalse(reply["isError"],accepted)
+            declarations = accepted["refactorings"][0]["declared_imports"]
+            self.assertEqual(declarations,[{"symbol":"from_header","id":e.next_id}])
+            binding = declarations[0]["id"]
+            snapshot = json.loads(graph.read_bytes())
+            imported = snapshot["nodes"][str(binding)]
+            self.assertEqual(imported["signature"],{"params":["u32","const_u8_bytes"],"returns":"i32"})
+            e = GraphEdits(snapshot["revision"],snapshot["next_id"])
+            flag, = e.parameters(["flag"])
+            data = e.node("parameter",name="data",ty="byte_view")
+            call_native = e.node("unsafe_c_call",args=[e.read(flag),e.read(data)],**{"import":binding})
+            function = e.function("caller",[flag,data],call_native)
+            e.node("module",name="api",functions=[function],exports=[function])
+            case = e.node("requirement",statement="Invoke the declared order",targets=[function],
+                          inputs=[-1,[9,21]],expected_result=21,retained=True)
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                reply, checked = call(self.binary,graph,"apply",dict(revision=snapshot["revision"],
+                                                                    edits=e.requests[1:],verify=True))
+            self.assertFalse(reply["isError"],checked)
+            self.assertEqual(checked["verified_requirements"],[case])
+            ready = graph.read_bytes()
+            replace = dict(spec,id=binding,symbol="replacement")
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                reply, refused = call(self.binary,graph,"apply",dict(
+                    revision=checked["revision"],edits=[dict(edit,imports=[dict(replace,id=dependency)])],
+                ))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_binding_target")
+                self.assertEqual(graph.read_bytes(),ready)
+                reply, accepted = call(self.binary,graph,"apply",dict(
+                    revision=checked["revision"],edits=[dict(edit,imports=[replace])],verify=True,
+                ))
+            self.assertFalse(reply["isError"],accepted)
+            self.assertEqual(accepted["verified_requirements"],[case])
+            self.assertEqual(accepted["refactorings"][0]["declared_imports"],[{"symbol":"replacement","id":binding}])
+            self.assertEqual(json.loads(graph.read_bytes())["next_id"],json.loads(ready)["next_id"])
+
     def test_shared_native_archive_updates_all_bindings_in_one_edit(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

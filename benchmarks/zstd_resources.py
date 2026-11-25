@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -208,7 +209,7 @@ def graph_fixture(pair, expected):
     return inputs
 
 
-def setup_graph(binary, graph, digest, cases, observed, shared_archive):
+def setup_graph(binary, graph, digest, cases, observed, shared_archive, from_header):
     e = GraphEdits()
     dependency = None
     pin = digest
@@ -224,6 +225,19 @@ def setup_graph(binary, graph, digest, cases, observed, shared_archive):
     oracle = dict(kind="c_import",symbol="ZSTD_isError",signature={"params":["size"],"returns":"u32"},
                   archive=pin)
     error = e.node(**oracle)
+    binding_sizes = None
+    if from_header:
+        manual = e.requests[-2:]
+        planned = dict(op="import_c_header",header="upstream.h",imports=[
+            {"symbol":"ZSTD_decompressDCtx","non_null_empty":[0],"arguments":[
+                {"kind":"resource","parameter":0,"resource":owner},
+                {"kind":"bytes","address":1,"length":2},{"kind":"bytes","address":3,"length":4},
+            ]},
+            {"symbol":"ZSTD_isError","archive":pin,"arguments":[{"kind":"value","parameter":0}]},
+        ])
+        e.requests[-2:] = [planned]
+        binding_sizes = {name:sum(len(json.dumps(edit,separators=(",",":")).encode()) for edit in edits)
+                         for name,edits in (("manual",manual),("from_header",[planned]))}
     params = [e.node("parameter",name=name,ty=ty) for name,ty in PARAMETERS]
     result = e.node("let",name="status",ty="i32",value=e.integer(4))
     scope = e.next_id
@@ -248,7 +262,13 @@ def setup_graph(binary, graph, digest, cases, observed, shared_archive):
         e.node("requirement",statement="Preserve independent frame outcomes and successful output bytes",
                targets=[function],inputs=graph_fixture(pair,expected),expected_result=expected,retained=True)
     e.commit(binary, graph)
-    return owner, resource, error, oracle, export, dependency
+    if from_header:
+        registry = json.loads(graph.read_bytes())["nodes"]
+        oracle = registry[str(error)]
+        if (registry[str(decoder)]["signature"] != {"params":C_PARAMETERS[:2],"returns":"size"}
+                or oracle["signature"] != {"params":["size"],"returns":"u32"}):
+            raise ValueError("the generated C binding must match the native signature")
+    return owner, resource, error, oracle, export, dependency, binding_sizes
 
 
 def check_header(binary, graph, source, name):
@@ -260,7 +280,7 @@ def check_header(binary, graph, source, name):
                  "-include",source/"lib/zstd.h","-include",graph.parent/name,os.devnull], graph.parent)
 
 
-def run(binary, repository, root, shared_archive):
+def run(binary, repository, root, shared_archive, from_header):
     assets = root / "archives"
     assets.mkdir()
     builds = [build(repository,version,commit,root/version,assets) for version,commit in RELEASES.items()]
@@ -270,11 +290,13 @@ def run(binary, repository, root, shared_archive):
         raise ValueError("the releases disagreed on the representative corpus")
     project = root / "project"
     project.mkdir()
+    if from_header:
+        shutil.copyfile(builds[0][0]/"lib/zstd.h",project/"upstream.h")
     graph = project / "decoder.spg.json"
     receipts = []
     with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
-        owner, resource, error, oracle, boundary, dependency = setup_graph(
-            binary,graph,builds[0][1],cases,observed[0],shared_archive,
+        owner, resource, error, oracle, boundary, dependency, binding = setup_graph(
+            binary,graph,builds[0][1],cases,observed[0],shared_archive,from_header,
         )
         git(project,"init","--quiet")
         reference = None
@@ -302,9 +324,12 @@ def run(binary, repository, root, shared_archive):
                                  sources=controls))
             revision = result["revision"]
             reference = checkpoint(graph, f"Approve {source.name} and the resource lifetime")
-    return {"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
-            "status_counts":{kind:observed[0].count(kind) for kind in sorted(set(observed[0]))},
-            "publications":receipts}
+    result = {"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
+              "status_counts":{kind:observed[0].count(kind) for kind in sorted(set(observed[0]))},
+              "publications":receipts}
+    if binding:
+        result["binding_edit_bytes"] = binding
+    return result
 
 
 def main():
@@ -312,9 +337,11 @@ def main():
     parser.add_argument("repository",type=Path)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
     parser.add_argument("--shared-archive",action="store_true")
+    parser.add_argument("--from-header",action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="coctra-zstd-resources-") as work:
-        result = run(args.binary.resolve(),args.repository.resolve(),Path(work).resolve(),args.shared_archive)
+        result = run(args.binary.resolve(),args.repository.resolve(),Path(work).resolve(),
+                     args.shared_archive,args.from_header)
     print(json.dumps(result,indent=2,sort_keys=True))
 
 

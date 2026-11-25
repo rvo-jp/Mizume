@@ -89,11 +89,27 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "dependentRequired":{"with_argument":["expected_result","statement"],"with_arguments":["expected_result","statement"]}});
     let result_bindings = json!({"type":"array","items":{"type":"object","properties":{"field":id,"binding":id},
         "required":["field","binding"],"additionalProperties":false}});
+    let position = json!({"type":"integer","minimum":0});
+    let import_bindings = json!({"type":"array","items":{"oneOf":[
+        {"type":"object","required":["kind","parameter"],"additionalProperties":false,
+            "properties":{"kind":{"const":"value"},"parameter":position}},
+        {"type":"object","required":["kind","address","length"],"additionalProperties":false,
+            "properties":{"kind":{"const":"bytes"},"address":position,"length":position}},
+        {"type":"object","required":["kind","parameter","resource"],"additionalProperties":false,
+            "properties":{"kind":{"const":"resource"},"parameter":position,"resource":id}}
+    ]}});
+    let c_imports = json!({"type":"array","minItems":1,"maxItems":native::c_interface::MAX_SYMBOLS,"items":{
+        "type":"object","required":["symbol","arguments"],"additionalProperties":false,
+        "properties":{"symbol":node["properties"]["symbol"],"id":id,"arguments":import_bindings,
+            "archive":node["properties"]["archive"],"result":node["properties"]["result"]["oneOf"][1],
+            "on_overflow":literal,"non_null_empty":node["properties"]["non_null_empty"]}
+    }});
     let edit_requirements = json!([
         {"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},
         {"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},
         {"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},
         {"if":{"properties":{"op":{"const":"inherit_c_examples"}}},"then":{"required":["id"]}},
+        {"if":{"properties":{"op":{"const":"import_c_header"}}},"then":{"required":["header","imports"]}},
         {"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},
         {"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
         {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
@@ -104,7 +120,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     let mut edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","expose_return_details","bind_c_argument","inherit_c_examples","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -113,6 +129,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 },"allOf":edit_requirements,"additionalProperties":false}});
     edits["items"]["properties"]["inherit_examples"] = json!({"type":"boolean"});
     edits["items"]["properties"]["flag"] = id.clone();
+    edits["items"]["properties"]["header"] = json!({"type":"string"});
+    edits["items"]["properties"]["imports"] = c_imports;
     let mut apply_edits = edits.clone();
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
@@ -196,7 +214,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             &[],
             false
         ),
-        review
+        review,
+        tool(
+            "inspect_c_header",
+            "Read selected C prototypes in a project header. The import_c_header edit uses physical argument positions to generate Coctra declarations.",
+            json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
+                "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}}}),
+            &["header", "symbols"],
+            true
+        )
     ]);
     for tool in tools.as_array_mut().expect("the catalog is an array") {
         let name = tool["name"].as_str().expect("every tool has a name");
@@ -557,11 +583,23 @@ struct Describe {
     tool: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InspectCHeader {
+    header: String,
+    symbols: Vec<String>,
+}
+
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
     Some(match name {
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
+        "inspect_c_header" => with_args(args, |args: InspectCHeader| {
+            let prototypes =
+                native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
+            Ok(json!({"prototypes":prototypes}))
+        }),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
             let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
@@ -1362,12 +1400,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::ExposeReturnDetails(_)
                     | Request::BindCArgument(_)
                     | Request::InheritCExamples { .. }
+                    | Request::ImportCHeader { .. }
             )
         {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, implement_delegation, extract_parameter, introduce_variant, expose_return_details, bind_c_argument, inherit_c_examples, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot or merge_literals edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, implement_delegation, extract_parameter, introduce_variant, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot or merge_literals edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -1414,6 +1453,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         || result.get("legacy_field").is_some()
                         || result.get("inherited_examples").is_some()
                         || result.get("delegation_requirement").is_some()
+                        || result.get("declared_imports").is_some()
                     {
                         let mut summary = result.clone();
                         summary["edit"] = json!(index);

@@ -74,6 +74,10 @@ pub(crate) enum Request {
     InheritCExamples {
         id: Id,
     },
+    ImportCHeader {
+        header: String,
+        imports: Vec<native::c_interface::ImportSpec>,
+    },
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -183,6 +187,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
         Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
+        Request::ImportCHeader { header, imports } => {
+            let declared = kernel.import_c_header(&header, imports)?;
+            let imports: Vec<_> = declared
+                .into_iter()
+                .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
+                .collect();
+            return Ok(json!({"declared_imports":imports}));
+        }
         Request::ImplementDelegation {
             requirement,
             inherit_examples,

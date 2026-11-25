@@ -57,11 +57,41 @@ enum CDeclaration<'a> {
 }
 
 pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
+    render_c_header(graph, imports, None)
+}
+
+pub(crate) fn selected_import_header(
+    graph: &Graph,
+    ids: impl IntoIterator<Item = Id>,
+) -> Outcome<String> {
+    let mut selected: BTreeSet<_> = ids.into_iter().collect();
+    let resources: Vec<_> = selected
+        .iter()
+        .filter_map(|id| match graph.nodes[id] {
+            Node::CImport {
+                borrow: Some(borrow),
+                ..
+            } => Some(borrow.resource),
+            _ => None,
+        })
+        .collect();
+    selected.extend(resources);
+    render_c_header(graph, true, Some(&selected))
+}
+
+fn render_c_header(
+    graph: &Graph,
+    imports: bool,
+    selected: Option<&BTreeSet<Id>>,
+) -> Outcome<String> {
     // A validated snapshot may still have holes or lack its native archives.
     let mut declarations = BTreeMap::new();
     let mut tags = BTreeSet::new();
     if imports {
-        for node in graph.nodes.values() {
+        for (&id, node) in &graph.nodes {
+            if selected.is_some_and(|selected| !selected.contains(&id)) {
+                continue;
+            }
             match node {
                 Node::CImport {
                     symbol,

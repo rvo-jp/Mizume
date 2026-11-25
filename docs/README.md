@@ -28,7 +28,7 @@
 
 [先行技術と設計判断](RESEARCH.md) は、論文や既存ツールと Coctra の設計との対応を扱います。以下の事例では、実際の変更から自動化できる範囲を調べ、既存ツールでも削減できる工程と残る判断を整理しています。
 
-- **Unicode とライブラリ互換性** [Unicode の規則更新](studies/UNICODE_MAINTENANCE.md)、[LZ4 の部分展開](studies/LZ4_COMPATIBILITY.md)、[simdutf の詳細 API](studies/SIMDUTF_OBSERVATIONS.md)、[zlib の入出力長](studies/ZLIB_COUNTS.md)、[Zstandard の資源管理](studies/ZSTD_RESOURCES.md)
+- **Unicode とライブラリ互換性** [Unicode の規則更新](studies/UNICODE_MAINTENANCE.md)、[LZ4 の部分展開](studies/LZ4_COMPATIBILITY.md)、[simdutf の詳細 API](studies/SIMDUTF_OBSERVATIONS.md)、[zlib の入出力長](studies/ZLIB_COUNTS.md)、[Zstandard の資源管理](studies/ZSTD_RESOURCES.md)、[C ヘッダーからの宣言生成](studies/C_HEADER_BINDINGS.md)
 - **設定や引数が変更に与える影響** [引数の位置](studies/ARGUMENT_ORIGIN.md)、[設定の有効範囲](studies/CONFIGURATION_SCOPE.md)、[設定値の由来](studies/VALUE_PROVENANCE.md)、[出力幅の定義](studies/DERIVED_OUTPUT_WIDTH.md)
 - **型と実行経路** [クロック API の移行](studies/CLOCK_DISPATCH.md)、[クロック変更の統合](studies/CLOCK_INTEGRATION.md)、[型によるフォーマッターの選択](studies/FORMATTER_DISPATCH.md)、[fmt の範囲表示](studies/FMT_RANGE_HISTORY.md)、[fmt の出力例による修復](studies/FMT_REPAIR.md)
 - **Git の変更を再利用する方法** [文字列複製の一括変更](studies/GIT_CHANGE_RULE.md)、[旧版からの変更箇所と互換条件](studies/GIT_PACKET_BOUNDARY.md)、[push の利用側契約](studies/GIT_REPORT_CONTRACT.md)

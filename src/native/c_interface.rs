@@ -1,0 +1,426 @@
+//! Read external C prototypes with the same compiler used for native output.
+use crate::{
+    kernel::{Outcome, failure},
+    library::valid_symbol,
+    model::{
+        ArchivePin, CAbiType, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
+        CResourceBorrow, CSignature, Graph, Id, Literal, Node,
+    },
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    collections::BTreeSet,
+    io::Write,
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+const PROBE_PREFIX: &str = "coctra_abi_probe_";
+pub(crate) const MAX_SYMBOLS: usize = 32;
+
+#[derive(Serialize)]
+pub(crate) struct Prototype {
+    pub(crate) symbol: String,
+    result: CType,
+    parameters: Vec<CType>,
+}
+
+#[derive(Serialize)]
+struct CType {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spelling: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    canonical: Option<String>,
+}
+
+impl CType {
+    fn from_ast(node: &Value) -> Option<Self> {
+        let spelling = node["type"]["qualType"].as_str()?;
+        let canonical = canonical_type(node);
+        Some(Self {
+            spelling: (canonical.as_deref() != Some(spelling)).then(|| spelling.to_owned()),
+            canonical,
+        })
+    }
+
+    fn scalar(&self) -> Option<CAbiType> {
+        Some(match self.canonical.as_deref()? {
+            "int" => CAbiType::I32,
+            "unsigned int" => CAbiType::U32,
+            "unsigned long" => CAbiType::Size,
+            _ => return None,
+        })
+    }
+
+    fn bytes(&self) -> Option<CAbiType> {
+        Some(match self.canonical.as_deref()? {
+            "void *" => CAbiType::MutableBytes,
+            "const void *" => CAbiType::ConstBytes,
+            "unsigned char *" => CAbiType::MutableU8Bytes,
+            "const unsigned char *" => CAbiType::ConstU8Bytes,
+            "char *" => CAbiType::MutableCharBytes,
+            "const char *" => CAbiType::ConstCharBytes,
+            _ => return None,
+        })
+    }
+}
+
+pub(crate) fn inspect(
+    directory: &Path,
+    header: &str,
+    symbols: &[String],
+) -> Outcome<Vec<Prototype>> {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return Err(failure(
+            "unsupported_target",
+            None,
+            "C prototypes are inspected for macOS arm64",
+        ));
+    }
+    let source = project_header(directory, header)?;
+    let mut distinct = BTreeSet::new();
+    if symbols.is_empty()
+        || symbols.len() > MAX_SYMBOLS
+        || !symbols
+            .iter()
+            .all(|symbol| valid_symbol(symbol) && distinct.insert(symbol))
+    {
+        return Err(failure(
+            "invalid_c_symbols",
+            None,
+            format!("give 1 to {MAX_SYMBOLS} distinct C symbol names"),
+        ));
+    }
+    inspect_prototypes(directory, &source, symbols)
+}
+
+fn project_header(directory: &Path, header: &str) -> Outcome<PathBuf> {
+    let path = Path::new(header);
+    let header_error = || {
+        failure(
+            "invalid_c_header_path",
+            None,
+            "select a regular .h file in the project",
+        )
+    };
+    if path.extension().and_then(|extension| extension.to_str()) != Some("h")
+        || !path
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)))
+    {
+        return Err(header_error());
+    }
+    let source = directory
+        .join(path)
+        .canonicalize()
+        .map_err(|_| header_error())?;
+    if !source.starts_with(directory) || !source.is_file() {
+        return Err(header_error());
+    }
+    Ok(source)
+}
+
+fn inspect_prototypes(
+    directory: &Path,
+    source: &Path,
+    symbols: &[String],
+) -> Outcome<Vec<Prototype>> {
+    // The declarations are short but may exceed a pipe buffer in a large
+    // library. A temporary source keeps compiler input separate from its output.
+    let mut probe = tempfile::NamedTempFile::new().map_err(probe_io)?;
+    for (index, symbol) in symbols.iter().enumerate() {
+        writeln!(probe,
+            "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};"
+        ).map_err(probe_io)?;
+    }
+    probe.flush().map_err(probe_io)?;
+    let result = Command::new("clang")
+        .current_dir(directory)
+        .args([
+            "-std=c17",
+            "-x",
+            "c",
+            "-fsyntax-only",
+            "-ferror-limit=2",
+            "-Xclang",
+            "-ast-dump=json",
+            "-Xclang",
+            "-ast-dump-filter=coctra_abi_probe_",
+            "-include",
+        ])
+        .arg(source)
+        .arg(probe.path())
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
+    if !result.status.success() {
+        return Err(failure(
+            "c_header_probe_failed",
+            None,
+            String::from_utf8_lossy(&result.stderr),
+        ));
+    }
+    let mut nodes = vec![Value::Null; symbols.len()];
+    for ast in serde_json::Deserializer::from_slice(&result.stdout).into_iter::<Value>() {
+        let ast =
+            ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
+        let index = ast["name"]
+            .as_str()
+            .and_then(|name| name.strip_prefix(PROBE_PREFIX))
+            .and_then(|index| index.parse::<usize>().ok());
+        if let Some(slot) = index.and_then(|index| nodes.get_mut(index))
+            && ast["kind"] == "TypedefDecl"
+        {
+            if !slot.is_null() {
+                return Err(failure(
+                    "invalid_c_header_probe",
+                    None,
+                    "the compiler returned duplicate prototypes",
+                ));
+            }
+            *slot = ast;
+        }
+    }
+    symbols
+        .iter()
+        .zip(&nodes)
+        .map(|(symbol, node)| prototype(symbol, node))
+        .collect()
+}
+
+pub(crate) fn confirm(
+    directory: &Path,
+    header: &str,
+    graph: &Graph,
+    ids: impl IntoIterator<Item = Id>,
+) -> Outcome<()> {
+    let source = project_header(directory, header)?;
+    let declaration = crate::library::selected_import_header(graph, ids)?;
+    let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
+    generated
+        .write_all(declaration.as_bytes())
+        .map_err(probe_io)?;
+    generated.flush().map_err(probe_io)?;
+    let result = Command::new("clang")
+        .current_dir(directory)
+        .args([
+            "-std=c17",
+            "-x",
+            "c",
+            "-fsyntax-only",
+            "-ferror-limit=2",
+            "-include",
+        ])
+        .arg(source)
+        .arg("-include")
+        .arg(generated.path())
+        .arg("-")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
+    if !result.status.success() {
+        return Err(failure(
+            "c_header_binding_mismatch",
+            None,
+            String::from_utf8_lossy(&result.stderr),
+        ));
+    }
+    Ok(())
+}
+
+fn probe_io(error: std::io::Error) -> Vec<crate::diagnostic::Diagnostic> {
+    failure("c_header_probe_failed", None, error.to_string())
+}
+
+fn prototype(symbol: &str, node: &Value) -> Outcome<Prototype> {
+    let unsupported = || {
+        failure(
+            "unsupported_c_prototype",
+            None,
+            format!("{symbol} needs a direct, non-variadic C prototype"),
+        )
+    };
+    let outer = node["inner"]
+        .as_array()
+        .and_then(|children| children.first())
+        .ok_or_else(unsupported)?;
+    let function = outer["inner"]
+        .as_array()
+        .and_then(|children| {
+            children.iter().find(|child| {
+                child["kind"] == "FunctionProtoType"
+                    && child["cc"] == "cdecl"
+                    && child["variadic"] != true
+            })
+        })
+        .ok_or_else(unsupported)?;
+    let mut types = function["inner"]
+        .as_array()
+        .ok_or_else(unsupported)?
+        .iter()
+        .map(CType::from_ast);
+    let result = types.next().flatten().ok_or_else(unsupported)?;
+    let parameters = types.collect::<Option<Vec<_>>>().ok_or_else(unsupported)?;
+    Ok(Prototype {
+        symbol: symbol.to_owned(),
+        result,
+        parameters,
+    })
+}
+
+fn canonical_type(node: &Value) -> Option<String> {
+    let child = || node["inner"].as_array()?.first().and_then(canonical_type);
+    match node["kind"].as_str()? {
+        "BuiltinType" | "RecordType" => node["type"]["qualType"].as_str().map(str::to_owned),
+        "ElaboratedType" | "TypedefType" | "ParenType" => child(),
+        "QualType" if node["qualifiers"] == "const" => child().map(|ty| {
+            if ty.ends_with(" *") {
+                format!("{ty} const")
+            } else {
+                format!("const {ty}")
+            }
+        }),
+        "PointerType" => child().map(|ty| format!("{ty} *")),
+        _ => None,
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportSpec {
+    pub(crate) symbol: String,
+    pub(crate) id: Option<Id>,
+    arguments: Vec<ParameterBinding>,
+    archive: Option<ArchivePin>,
+    result: Option<CBufferResult>,
+    on_overflow: Option<Literal>,
+    #[serde(default)]
+    non_null_empty: Vec<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ParameterBinding {
+    Value { parameter: usize },
+    Bytes { address: usize, length: usize },
+    Resource { parameter: usize, resource: Id },
+}
+
+pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Outcome<Node> {
+    let invalid = |message| {
+        failure(
+            "invalid_c_binding",
+            None,
+            format!("{}: {message}", prototype.symbol),
+        )
+    };
+    let returns = prototype
+        .result
+        .scalar()
+        .ok_or_else(|| invalid("the result needs a supported scalar C type"))?;
+    let mut params = Vec::new();
+    let mut order = vec![None; prototype.parameters.len()];
+    let mut borrow = None;
+    let mut place = |position: usize, argument: CArgument| -> Outcome<()> {
+        let slot = order
+            .get_mut(position)
+            .ok_or_else(|| invalid("a C argument position is out of range"))?;
+        if slot.replace(argument).is_some() {
+            return Err(invalid("a C argument position was used more than once"));
+        }
+        Ok(())
+    };
+    for binding in spec.arguments {
+        let logical = params.len();
+        match binding {
+            ParameterBinding::Value { parameter } => {
+                let ty = prototype
+                    .parameters
+                    .get(parameter)
+                    .and_then(CType::scalar)
+                    .ok_or_else(|| {
+                        invalid("the selected argument needs a supported scalar C type")
+                    })?;
+                place(parameter, CArgument::Value { parameter: logical })?;
+                params.push(ty);
+            }
+            ParameterBinding::Bytes { address, length } => {
+                let ty = prototype
+                    .parameters
+                    .get(address)
+                    .and_then(CType::bytes)
+                    .ok_or_else(|| {
+                        invalid("the selected address needs a supported byte pointer")
+                    })?;
+                let captured = spec
+                    .result
+                    .as_ref()
+                    .and_then(|result| result.length_field(logical))
+                    .is_some();
+                let length_type = prototype
+                    .parameters
+                    .get(length)
+                    .and_then(|ty| ty.canonical.as_deref());
+                let encoding = match (length_type, captured) {
+                    (Some("unsigned long"), false) | (Some("unsigned long *"), true) => {
+                        CLengthEncoding::Size
+                    }
+                    (Some("int"), false) => CLengthEncoding::I32,
+                    _ => {
+                        return Err(invalid(
+                            "the selected length must match its value or in/out contract",
+                        ));
+                    }
+                };
+                place(address, CArgument::Address { parameter: logical })?;
+                place(
+                    length,
+                    CArgument::Length {
+                        parameter: logical,
+                        encoding,
+                    },
+                )?;
+                params.push(ty);
+            }
+            ParameterBinding::Resource {
+                parameter,
+                resource,
+            } => {
+                let Some(Node::CResource { c_tag, .. }) = graph.nodes.get(&resource) else {
+                    return Err(invalid("select a declared C resource"));
+                };
+                if borrow.is_some()
+                    || !prototype.parameters.get(parameter).is_some_and(|ty| {
+                        ty.canonical.as_deref() == Some(format!("struct {c_tag} *").as_str())
+                    })
+                {
+                    return Err(invalid(
+                        "one matching opaque resource pointer is supported per call",
+                    ));
+                }
+                place(parameter, CArgument::Resource)?;
+                borrow = Some(CResourceBorrow {
+                    resource,
+                    argument: None,
+                });
+            }
+        }
+    }
+    let arguments = order
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| invalid("each declared C argument needs a binding"))?;
+    Ok(Node::CImport {
+        symbol: spec.symbol,
+        signature: CSignature { params, returns },
+        archive: spec.archive,
+        result: spec.result,
+        non_null_empty: spec.non_null_empty,
+        borrow,
+        layout: Some(CArgumentLayout {
+            arguments,
+            on_overflow: spec.on_overflow,
+        }),
+    })
+}

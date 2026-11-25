@@ -141,7 +141,7 @@ def direct_decoder(edits, binding, params):
                       body=edits.node("block",statements=[result,choose]))
 
 
-def prepare_graph(binary, project, blocks, direct=False):
+def prepare_graph(binary, project, blocks, direct=False, from_header=False):
     e = GraphEdits()
     imported = dict(kind="c_import", symbol=HOST, signature=SIGNATURE)
     if direct:
@@ -154,6 +154,19 @@ def prepare_graph(binary, project, blocks, direct=False):
                             {"part":"length","parameter":2,"encoding":"i32"},
                         ]})
     binding = e.node(**imported)
+    binding_sizes = None
+    if from_header:
+        manual = e.requests[-1]
+        prepared = dict(op="import_c_header",header="upstream.h",imports=[{
+            "symbol":imported["symbol"],"on_overflow":-1,"arguments":[
+                {"kind":"bytes","address":0,"length":2},
+                {"kind":"value","parameter":3},
+                {"kind":"bytes","address":1,"length":4},
+            ],
+        }])
+        e.requests[-1] = prepared
+        binding_sizes = {name:len(json.dumps(edit,separators=(",",":")).encode())
+                         for name,edit in (("manual",manual),("from_header",prepared))}
     params = [e.node("parameter", name=name, ty=ty) for name,ty in
               (("input", "byte_view"), ("requested", "i32"), ("output", "byte_output"))]
     if direct:
@@ -169,8 +182,10 @@ def prepare_graph(binary, project, blocks, direct=False):
                                                     "expected":list(plaintext[:requested])}}], expected_result=requested)
     graph = project / "codec.spg.json"
     e.commit(binary, graph)
+    if from_header and json.loads(graph.read_bytes())["nodes"][str(binding)] != imported:
+        raise ValueError("Clang-derived layout must match the direct declaration")
     graph_query(binary, graph, "build", dict(artifact="c_import_header", output="lz4-import.h" if direct else "host.h"))
-    return graph, imported, binding
+    return graph, imported, binding, binding_sizes
 
 
 def check_planned_release(binary, project, graph, old_release, boundary, blocks):
@@ -417,7 +432,10 @@ def main():
                         help="compare two wait implementations on the same pinned verification")
     parser.add_argument("--direct-import",action="store_true",
                         help="build the graph directly against the released liblz4 with generated C arguments")
+    parser.add_argument("--from-header",action="store_true",
+                        help="derive the direct declaration from the installed header and supplied argument roles")
     args = parser.parse_args()
+    direct = args.direct_import or args.from_header
     binary = args.binary.resolve()
     include = args.prefix.resolve() / "include"
     library = args.prefix.resolve() / "lib"
@@ -428,9 +446,11 @@ def main():
         assets = root / "archives"
         project.mkdir()
         assets.mkdir()
-        graph, imported, binding = prepare_graph(binary, project, blocks, args.direct_import)
+        if args.from_header:
+            shutil.copyfile(include / "lz4.h", project / "upstream.h")
+        graph, imported, binding, binding_sizes = prepare_graph(binary,project,blocks,direct,args.from_header)
         header = project / "host.h"
-        if args.direct_import:
+        if direct:
             control_header = root / "control-header"
             control_header.mkdir()
             prepare_graph(binary,control_header,[])
@@ -448,7 +468,7 @@ def main():
         installed = assets / f"{digest}.a"
         archive.rename(installed)
         graph_digest = digest
-        if args.direct_import:
+        if direct:
             graph_digest = sha256(static_library.read_bytes()).hexdigest()
             shutil.copyfile(static_library,assets / f"{graph_digest}.a")
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
@@ -469,8 +489,10 @@ def main():
                   "coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
                   "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
                   "pinned_archive_sha256":graph_digest,"coctra":graph_result,"source_controls":controls}
-        if args.direct_import:
+        if direct:
             result.update(direct_import=True,source_control_archive_sha256=digest)
+        if binding_sizes:
+            result["binding_edit_bytes"] = binding_sizes
         print(json.dumps(result,indent=2,sort_keys=True))
 
 

@@ -58,6 +58,26 @@
 
 `length` は既定の `size_t` または、C が長さを更新する場合の `size_t *` に展開する。値で受け取る長さに `"encoding":"i32"` を指定すると、Kernel は `INT32_MAX` を超える長さを確認する。超過時は SPG の引数評価後に C 呼び出しを省略し、`layout.on_overflow` で指定した型付きスカラーを返す。レコードを返す宣言では、この場合も各入出力長のフィールドに初期値を入れる。 [並べ替えと 32 ビット境界の試験](../benchmarks/test_native_archive.py)
 
+### 外部の C ヘッダーから宣言を作る
+
+MCP の `inspect_c_header` に `{"header":"headers/lz4.h","symbols":["LZ4_decompress_safe_partial"]}` を渡すと、最大 32 関数の C 戻り値と引数型を宣言順に返す。解決できた型は `canonical` に入り、別名などで表記が異なる場合は `spelling` も返す。ヘッダーはプロジェクト内の `.h` を相対パスで指定する。macOS arm64 の Clang で単体の C17 ヘッダーとして読み込み、マクロ名、可変長引数、不完全な関数宣言を拒否する。
+
+`apply` や `deliver` の `import_c_header` 編集では、C の引数位置を 0 始まりで指定する。次の例では、ソースのアドレスと長さを一つのバイトビューにし、C の第 4 引数をスカラー、第 2・第 5 引数を出力ビューにまとめる。
+
+```json
+{"op":"import_c_header","header":"headers/lz4.h","imports":[
+  {"symbol":"LZ4_decompress_safe_partial",
+   "arguments":[{"kind":"bytes","address":0,"length":2},
+                {"kind":"value","parameter":3},
+                {"kind":"bytes","address":1,"length":4}],
+   "archive":{"dependency":21},"on_overflow":{"value":-1}}
+]}
+```
+
+`arguments` 内の `value` と `bytes` の順序が SPG の引数順になる。借用ポインタは `{"kind":"resource","parameter":0,"resource":17}` で既存の `c_resource` に対応付ける。長さを C が更新する場合は `result` で論理引数とレコードのフィールドを対応付ける。Kernel は C のすべての位置を一度ずつ使い、対応する型・幅・引数順の宣言を作る。生成した宣言は元のヘッダーと同時に Clang に渡して照合する。
+
+一回の編集は最大 32 宣言を対象にできる。既存の `c_import` を更新するには、その要素に `id` を指定する。呼び出し元が参照している ID を維持し、通常の型検査で変更後の参照を検査する。参照する資源やレコードは先に定義しておく。追加か更新のいずれかが失敗した場合はグループ全体を取り消す。MCP の `refactorings[].declared_imports` にシンボルと ID が入る。同型の引数の対応、失敗時に返す値、外部実装の振る舞いは、呼び出し側の方針と保持例で定める。 [実ライブラリでの照合](studies/C_HEADER_BINDINGS.md)
+
 ### C の利用側へバイト長を返す
 
 `c_export.result` も同じ対応表を指定できる。対象のモジュール公開関数は指定したレコードを返す。生成した入口は `size_t *` から初期長を読み、バイトビューを渡して関数を一度呼び、結果に含まれる長さを各ポインタへ書き戻して C のスカラー値を返す。指定しないバイト引数の長さは値で渡す。長さポインタは初期化済みで読み書きでき、互いに別領域で、データの範囲とも重ならないことを C の利用側が保証する。対応するフィールドや型が不正なら `invalid_c_export_result` を返す。

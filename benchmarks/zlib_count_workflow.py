@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -40,6 +41,17 @@ def decode_import(symbol, digest, record, returned, written, consumed=None):
     return dict(kind="c_import", symbol=symbol, archive=digest, non_null_empty=[0],
                 signature=dict(params=C_PARAMS, returns="i32"),
                 result=dict(record=record, returned=returned, lengths=lengths))
+
+
+def from_c_header(header, declaration, identifier=None):
+    spec = {key:declaration[key] for key in ("symbol","archive","result","non_null_empty")}
+    spec["arguments"] = [
+        {"kind":"bytes","address":0,"length":1},
+        {"kind":"bytes","address":2,"length":3},
+    ]
+    if identifier is not None:
+        spec["id"] = identifier
+    return {"op":"import_c_header","header":header,"imports":[spec]}
 
 
 def parameters(edits):
@@ -278,14 +290,17 @@ def native_control(arm, directory, release, cases, details, wrong_field=False, c
     return results
 
 
-def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts):
+def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts, from_header):
     first, second, third = versions
     graph = directory / "decode.spg.json"
     e = GraphEdits()
     status = e.node("record_field", name="status", ty="i32")
     written = e.node("record_field", name="written", ty="size")
     record = e.node("record_type", name="DecodeResult", fields=[status, written])
-    imported = e.node(**decode_import("uncompress", first["digest"], record, status, written))
+    declaration = decode_import("uncompress", first["digest"], record, status, written)
+    imported = e.node(**declaration)
+    if from_header:
+        e.requests[-1] = from_c_header(first["header"],declaration)
     arguments = parameters(e)
     expression = e.node("unsafe_c_call", **{"import":imported, "args":[e.read(arg) for arg in arguments]})
     decode = e.node("function", name="decode", params=arguments, returns={"record":record},
@@ -313,11 +328,11 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance, p
     snapshot = semantic_snapshot(graph)
     e = GraphEdits(snapshot["revision"], snapshot["next_id"])
     consumed = e.node("record_field", name="consumed", ty="size")
-    e.requests.extend([
-        dict(op="replace", id=record, node=dict(snapshot["nodes"][str(record)], fields=[status, written, consumed])),
-        dict(op="replace", id=imported, node=decode_import(second["symbol"], second["digest"], record,
-                                                         status, written, consumed)),
-    ])
+    e.requests.append(dict(op="replace", id=record, node=dict(snapshot["nodes"][str(record)],
+                                                            fields=[status, written, consumed])))
+    declaration = decode_import(second["symbol"], second["digest"], record, status, written, consumed)
+    e.requests.append(from_c_header(second["header"],declaration,imported) if from_header else
+                      dict(op="replace",id=imported,node=declaration))
     detail, detail_c, result_id, inner_call, policy = project(e, decode, consumed, DETAIL, "size")
     e.requests.append(dict(op="replace", id=module, node=dict(snapshot["nodes"][str(module)],
                            functions=[decode, legacy, detail], exports=[decode, legacy, detail])))
@@ -347,19 +362,23 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance, p
         "header_sha256": check_header(binary, graph, second["source"], "counts-imports.h"),
     })
     if automatic_inheritance:
-        inherited, = release["refactorings"]
+        inherited, = [entry for entry in release["refactorings"] if "inherited_examples" in entry]
         if inherited["inherited_examples"] != len(cases) or inherited["requirement"] != policy:
             raise ValueError("the kernel should inherit every distinct record observation")
         results[-1]["inherited_examples"] = inherited["inherited_examples"]
     approval = checkpoint(graph, "Approve both outputs of the verified stream decoder")
-    edit = dict(op="replace", id=imported, node=decode_import(third["symbol"], third["digest"], record,
-                                                            status, written, consumed))
+    declaration = decode_import(third["symbol"], third["digest"], record, status, written, consumed)
+    edit = from_c_header(third["header"],declaration,imported) if from_header else dict(
+        op="replace",id=imported,node=declaration,
+    )
     release, wire = publish(binary, graph, release["revision"], [edit], "size.dylib", approval)
     preservation = release["preservation"]["checks"]
     if (len(release["verified_requirements"]) != 3 * len(cases)
             or preservation["c_abi"]["preserved"] != 2
             or preservation["old_examples"]["passed"] != 3 * len(cases)):
         raise ValueError("the final dependency update should preserve both APIs and all retained examples")
+    if from_header and release["refactorings"][0]["declared_imports"] != [{"id":imported,"symbol":third["symbol"]}]:
+        raise ValueError("the new dependency layout must retain the old binding identity")
     results.append({
         "zlib": third["symbol"], "native_examples": len(release["verified_requirements"]),
         "publication_edits": 1, "publication_request_bytes": wire,
@@ -434,6 +453,7 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--automatic-inheritance", action="store_true")
     parser.add_argument("--public-counts", choices=("derive", "inherit"))
+    parser.add_argument("--from-header",action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
@@ -450,11 +470,18 @@ def main():
             library = build(repository, version, commit, source, "clang")
             function = bind(library, symbol)
             digest, library_path = archive(source, version, assets)
-            versions.append(dict(version=version, symbol=symbol, source=source, digest=digest, archive=library_path,
-                                 observed=[function(case) for case in cases]))
+            materials = dict(version=version, symbol=symbol, source=source, digest=digest, archive=library_path,
+                             observed=[function(case) for case in cases])
+            if args.from_header:
+                headers = project_dir / "headers" / version
+                headers.mkdir(parents=True)
+                for name in ("zlib.h","zconf.h"):
+                    shutil.copyfile(source/name,headers/name)
+                materials["header"] = (headers/"zlib.h").relative_to(project_dir).as_posix()
+            versions.append(materials)
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
             releases, refusal, counted = coctra_versions(
-                binary, project_dir, versions, cases, args.automatic_inheritance, args.public_counts
+                binary, project_dir, versions, cases, args.automatic_inheritance, args.public_counts, args.from_header
             )
         controls = {}
         for arm in ("rust", "cpp"):
@@ -485,6 +512,8 @@ def main():
                 "source_controls": controls}
         if counted is not None:
             data["counted_publication"] = counted
+        if args.from_header:
+            data["from_header"] = True
     print(json.dumps(data, indent=2, sort_keys=True))
 
 

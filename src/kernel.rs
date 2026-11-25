@@ -223,6 +223,47 @@ impl Kernel {
         crate::refactor::inherit_c_examples(self.draft_mut()?, id)
     }
 
+    pub(crate) fn import_c_header(
+        &mut self,
+        header: &str,
+        imports: Vec<crate::native::c_interface::ImportSpec>,
+    ) -> Outcome<Vec<(String, Id)>> {
+        let mut trial = self.draft()?.clone();
+        let symbols: Vec<_> = imports.iter().map(|spec| spec.symbol.clone()).collect();
+        let prototypes = crate::native::c_interface::inspect(self.directory(), header, &symbols)?;
+        let mut declared = Vec::new();
+        let mut replaced = BTreeSet::new();
+        for (prototype, spec) in prototypes.iter().zip(imports) {
+            let existing = spec.id;
+            let node = crate::native::c_interface::bind(&trial, prototype, spec)?;
+            let id = if let Some(id) = existing {
+                if !matches!(trial.nodes.get(&id), Some(Node::CImport { .. }))
+                    || !replaced.insert(id)
+                {
+                    return Err(failure(
+                        "invalid_c_binding_target",
+                        id,
+                        "select a distinct existing C import",
+                    ));
+                }
+                trial.nodes.insert(id, node);
+                id
+            } else {
+                insert_node(&mut trial, node)?
+            };
+            declared.push((prototype.symbol.clone(), id));
+        }
+        validate(&trial)?;
+        crate::native::c_interface::confirm(
+            self.directory(),
+            header,
+            &trial,
+            declared.iter().map(|&(_, id)| id),
+        )?;
+        *self.draft_mut()? = trial;
+        Ok(declared)
+    }
+
     pub(crate) fn complete_call(
         &mut self,
         function: Id,

@@ -1,4 +1,5 @@
 mod archives;
+pub(crate) mod c_interface;
 mod executable;
 pub(crate) mod history_repair;
 mod literal_repair;

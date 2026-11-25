@@ -1,0 +1,250 @@
+{
+  "coctra_from_header_sha256": "d56b7754e314d5f6a82209cf7b43203524947da995980a9f3c8c44e7f19660fc",
+  "lz4": {
+    "binding_edit_bytes": {
+      "from_header": 241,
+      "manual": 405
+    },
+    "release": "v1.10.0",
+    "source_controls": {
+      "cpp": {
+        "changed": {
+          "native": {
+            "decode_head": {
+              "failed": 12,
+              "passed": 0
+            },
+            "decode_prefix": {
+              "failed": 0,
+              "passed": 48
+            }
+          },
+          "static_argument_matches_approval": false
+        },
+        "published": {
+          "native": {
+            "decode_head": {
+              "failed": 0,
+              "passed": 12
+            },
+            "decode_prefix": {
+              "failed": 0,
+              "passed": 48
+            }
+          },
+          "release_acceptance_plan": {
+            "accepted_native_examples": 1,
+            "omission_detected": true,
+            "planned_input": 48
+          },
+          "static_argument_matches_approval": true
+        }
+      },
+      "rust": {
+        "changed": {
+          "native": {
+            "decode_head": {
+              "failed": 12,
+              "passed": 0
+            },
+            "decode_prefix": {
+              "failed": 0,
+              "passed": 48
+            }
+          },
+          "static_argument_matches_approval": false
+        },
+        "published": {
+          "native": {
+            "decode_head": {
+              "failed": 0,
+              "passed": 12
+            },
+            "decode_prefix": {
+              "failed": 0,
+              "passed": 48
+            }
+          },
+          "release_acceptance_plan": {
+            "accepted_native_examples": 1,
+            "omission_detected": true,
+            "planned_input": 48
+          },
+          "static_argument_matches_approval": true
+        }
+      }
+    },
+    "upstream_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f",
+    "validated": {
+      "approved_revision": {
+        "after_length": 32,
+        "approved_conditions": 13,
+        "before_length": 64,
+        "independent_native": {
+          "decode_head": {
+            "failed": 0,
+            "passed": 12
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "preserved_public_symbols": 2
+      },
+      "cases_inherited": 12,
+      "edits_for_migration": 1,
+      "equivalent_local_bindings": {
+        "changed_component": "delegation_mismatch",
+        "verified": 60
+      },
+      "fixed_argument": 1,
+      "original": {
+        "decode_prefix": {
+          "failed": 0,
+          "passed": 48
+        }
+      },
+      "published": {
+        "decode_head": {
+          "failed": 0,
+          "passed": 12
+        },
+        "decode_prefix": {
+          "failed": 0,
+          "passed": 48
+        }
+      },
+      "release_acceptance_plan": {
+        "accepted_checks": 62,
+        "accepted_native_examples": 61,
+        "omission_detected": true,
+        "planned_input": 48
+      },
+      "static_rejection": "delegation_mismatch",
+      "verified_retained_and_new": 60
+    }
+  },
+  "platform": "macOS arm64 / Apple Clang 21.0.0",
+  "zlib": {
+    "archives": {
+      "v1.2.8": "7b8d4a5ff8f0ccf8d3d3d1a924d30ea17ea798ef894006f6de136fd4d3a295a4",
+      "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+      "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+    },
+    "cases": 117,
+    "counted_publication": {
+      "client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "mode": "inherit",
+      "native_examples": 468,
+      "publication_edits": 2,
+      "publication_request_bytes": 738,
+      "wrong_count_mapping_rejected": "release_preservation_failed"
+    },
+    "manual_prior_binary_sha256": "37c75bbb87206e622bb876b58396901d157149c32be9746dd6c0590b00e3f632",
+    "manual_publication_request_bytes": [
+      484,
+      33323,
+      784
+    ],
+    "publications": [
+      {
+        "client": {
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        "header_sha256": "33a4bd3f914565f1672cbf9645b72f44c1deb1334cbba048c4968b4094ff21ce",
+        "native_examples": 117,
+        "publication_request_bytes": 484,
+        "zlib": "uncompress"
+      },
+      {
+        "client": {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        "derived_examples": 117,
+        "header_sha256": "44967317ec72acedbdb8bbc813f1908edaec63cb68bd75b10f1604e05ae1ba86",
+        "inherited_examples": 117,
+        "native_examples": 351,
+        "old_examples_rechecked": 117,
+        "publication_edits": 132,
+        "publication_request_bytes": 33368,
+        "zlib": "uncompress2"
+      },
+      {
+        "client": {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        "header_sha256": "adc72240a483115aa8fc0fc9e128df17e5582b7a838082f328518784c0188490",
+        "native_examples": 351,
+        "old_examples_rechecked": 351,
+        "publication_edits": 1,
+        "publication_request_bytes": 829,
+        "zlib": "uncompress2_z"
+      }
+    ],
+    "verified_id_preserved_after_dependency_update": true
+  },
+  "zstd": {
+    "binding_edit_bytes": {
+      "from_header": 351,
+      "manual": 344
+    },
+    "cases": 13,
+    "publications": [
+      {
+        "archive_sha256": "1f690a8fd8596c80534e0307ddeb90246fc42098e946669207d95d147f43b547",
+        "public_cases": 13,
+        "publication_edits": 1,
+        "publication_request_bytes": 414,
+        "sources": {
+          "cpp": 13,
+          "rust": 13
+        },
+        "verified_examples": 26,
+        "version": "v1.5.5"
+      },
+      {
+        "archive_sha256": "dbc5d29b119f4295a183cbbef3b1d85bff5fab0ac3f516814ed567a9482af2c3",
+        "public_cases": 13,
+        "publication_edits": 1,
+        "publication_request_bytes": 589,
+        "sources": {
+          "cpp": 13,
+          "rust": 13
+        },
+        "verified_examples": 26,
+        "version": "v1.5.7"
+      }
+    ]
+  }
+}
