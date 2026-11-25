@@ -94,6 +94,60 @@ def add_pinned_examples(graph, target, fixtures, legacy, details, detailed):
                    inputs=[list(fixtures[label]),*inputs], expected_result=expected, retained=True)
 
 
+def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
+    source = root / "converter.spg.json"
+    graph = GraphEdits()
+    signature = dict(params=["const_bytes","mutable_bytes"],returns="size")
+    imported = dict(kind="c_import",symbol="coctra_simdutf_legacy",signature=signature,archive=first)
+    foreign = graph.node(**imported)
+    src = graph.node("parameter",name="input",ty="path")
+    dst = graph.node("parameter",name="output",ty="path")
+    cap = graph.node("parameter",name="capacity",ty="i32")
+    data = graph.node("byte_buffer",name="source_bytes",source=graph.read(src))
+    converted = graph.node("byte_buffer",name="converted_bytes")
+    initialize = graph.node("append_repeated_byte",buffer=converted,value=graph.integer(SENTINEL),count=graph.read(cap))
+    views = [graph.node("buffer_view",buffer=data), graph.node("buffer_view",buffer=converted,writable=True)]
+    decode = graph.node("unsafe_c_call", **{"import":foreign,"args":views})
+    written = graph.node("let",name="written",ty="size",value=decode)
+    shorten = graph.node("truncate_bytes",buffer=converted,length=graph.read(written))
+    save = graph.node("save_bytes",buffer=converted,path=graph.read(dst))
+    body = graph.node("block",statements=[data,converted,initialize,written,shorten,save])
+    entry = graph.node("function", name="convert_file", params=[src,dst,cap], body=body,
+                       returns="i32",result=graph.integer(0))
+    graph.requests.append(dict(op="set_entry",entry=entry))
+    graph.commit(binary,source)
+
+    snapshot = json.loads(source.read_bytes())
+    cases = GraphEdits(snapshot["revision"],snapshot["next_id"])
+    for (label, limit), (_, output) in legacy.items():
+        cases.node("requirement",statement=f"Convert file {label} with capacity {limit}",targets=[entry],
+                   inputs=["input.utf16le","output.utf8",int(limit)],exit_code=0,retained=True,
+                   files={"setup":{"input.utf16le":list(fixtures[label])},
+                          "expect":{"output.utf8":list(bytes.fromhex(output))}})
+    old = request(binary,source,"deliver",revision=1,output="convert-v91",edits=cases.requests[1:])
+    baseline = root / "converter-v91.spg.json"
+    baseline.write_bytes(source.read_bytes())
+    new = request(binary,source,"deliver",revision=2,output="convert-v92",
+                  edits=[dict(op="replace",id=foreign,node=dict(imported,archive=next_))])
+    for publication in (old,new):
+        if publication["artifact"]["status"] != "published" or len(publication["verified_requirements"]) != len(legacy):
+            raise ValueError("all accepted output files must be verified in the published executable")
+    history = request(binary,source,"review",base=baseline.name,section="prior_summary",
+                      example_scope="affected",compare_baseline=True)
+    if history["baseline_comparison"]["passes_in_both"] != len(legacy):
+        raise ValueError("executable review did not compare all unchanged file requirements")
+
+    example = root / "user-file.utf16le"
+    example.write_bytes(fixtures["mixed"])
+    for version, executable in ((LEGACY_VERSION,"convert-v91"),(DETAILS_VERSION,"convert-v92")):
+        output = root / f"converted-{version}.utf8"
+        run(root / executable,example,output,"7")
+        if output.read_bytes() != bytes.fromhex(legacy["mixed","7"][1]):
+            raise ValueError("the published program produced a different output file")
+    return {"verified_file_examples_per_release":len(legacy),"paired_review":history["baseline_comparison"],
+            "published_executables_checked":2}
+
+
 def verify_pinned(binary, root, cxx, fixtures, legacy, details):
     authorized = root / "authorized"
     authorized.mkdir()
@@ -138,7 +192,8 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details):
                 "verified_after_migration":len(accepted["verified_requirements"]),
                 "review_of_pin_change":history["baseline_comparison"],
                 "external_legacy_client":check_legacy_c_facade(library,fixtures,legacy,details),
-                "external_detailed_client":check_details(library,details,fixtures)}
+                "external_detailed_client":check_details(library,details,fixtures),
+                "executable":verify_pinned_executable(binary,root,previous,next_,fixtures,legacy)}
 
 
 def main():
@@ -195,7 +250,8 @@ def main():
                  "detailed_client":check_details(linked, details, fixtures)}
         pinned = verify_pinned(binary,root,args.cxx,fixtures,legacy,details)
 
-    print(json.dumps({"one_legacy_object_sha256":same_object,"legacy_links":outcomes,"with_details":extra,
+    print(json.dumps({"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
+                      "one_legacy_object_sha256":same_object,"legacy_links":outcomes,"with_details":extra,
                       "pinned_kernel_verification":pinned,
                       "cxx":run(args.cxx,"--version").decode().splitlines()[0]},indent=2,sort_keys=True))
 

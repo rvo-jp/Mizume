@@ -37,6 +37,8 @@ UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で�
 
 それぞれのリリースを別々のアーカイブとして SHA-256 で固定した検証も行った。旧 API が参照する `archive` の値だけを切り替え、Kernel の `review` が各版のアーカイブをリンクし直した。104 件の旧例は両方で合格した。詳細入口を追加する編集では 208 件すべてを確定前に検査し、生成した動的ライブラリも外部の新旧クライアントで照合した。アーカイブの内容が変わった場合は検証を止める。移行や開発コストの差、実行性能は未測定。 [版を固定する設定](../PROTOCOL.md#外部-アーカイブの版を固定する)・[両版の観測](../measurements/simdutf-native-link.json)
 
+ファイル変換 CLI では、Coctra の構造操作から入力ファイルと出力バッファを作り、固定した simdutf に範囲を渡した。書き込んだ長さで結果を切り詰めて保存する。外部の実装が容量を超える長さを報告しても保存へ進まない。v9.1.0 と v9.2.0 でそれぞれ 104 件の出力ファイルを照合してから `deliver` で発行した。両版の再実行も全件合格し、発行済みの二つの実行ファイルを別の入力ファイルから実行して結果を確認した。 [CLI の再現と検査](../../benchmarks/simdutf_native_link.py)・[結果](../measurements/simdutf-native-link.json)
+
 ```sh
 python3 benchmarks/provenance/simdutf_observations.py /path/to/simdutf
 cargo build --release --locked
