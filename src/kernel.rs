@@ -329,14 +329,19 @@ impl Kernel {
         &mut self,
         revision: Option<u32>,
         approval: Option<&crate::native::history_repair::Approval>,
+        preserve_reference: Option<&str>,
     ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
-        let approval = approval.map(|input| input.validate(revision)).transpose()?;
+        let instruction = crate::native::history_repair::Instruction::validate(
+            revision,
+            approval,
+            preserve_reference,
+        )?;
         self.begin(revision.unwrap_or(self.committed.revision))?;
         let result = (|| {
             let plan = crate::native::history_repair::propose(
                 &self.committed,
                 self.store.path(),
-                approval,
+                instruction,
             )?;
             let receipt = plan.receipt;
             for (id, node) in plan.replacements {

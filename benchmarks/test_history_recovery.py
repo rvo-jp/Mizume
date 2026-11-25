@@ -193,6 +193,103 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(len(receipt["verified_requirements"]),8)
         self.assertEqual([self.state()["nodes"][str(id)]["inputs"] for id in required],[[1]]*4)
 
+    def test_preserving_the_reference_derives_results_for_all_groups(self):
+        e = GraphEdits()
+        parts = [self.ambiguous_scalar(e,f"preserve_{i}") for i in range(2)]
+        functions = [part[0] for part in parts]
+        e.node("module",name="api",functions=functions,exports=functions)
+        e.commit(self.binary,self.graph)
+        reference = self.checkpoint()
+        self.apply(*(self.replace(node,"i32",value=1) for _,_,left,right in parts for node in (left,right)))
+        self.checkpoint()
+        revision = self.state()["revision"]
+        policy = "The disabled adjustments preserve the historical return values"
+        self.refusal("invalid_recovery_policy",preserve_reference=" ")
+        self.refusal("invalid_recovery_policy",preserve_reference=policy,retain_example={
+            "reference_commit":reference,"example":{"from_requirement":parts[0][1]},
+        })
+        self.refusal("stale_revision",revision=revision-1,preserve_reference=policy)
+        reply, result = self.recover(revision=revision,preserve_reference=policy)
+        self.assertFalse(reply["isError"],result)
+        self.assertEqual(result["reference_commit"],reference)
+        self.assertEqual(result["example_expectation_source"],"reference")
+        repair = result["snapshot_repair"]
+        self.assertEqual(repair["nodes"],[part[2] for part in parts])
+        for id, function in zip(repair["retained_examples"],functions,strict=True):
+            saved = self.state()["nodes"][str(id)]
+            self.assertEqual(saved["inputs"],[1])
+            self.assertEqual(saved["targets"],[function])
+            self.assertEqual(saved["expected_result"],0)
+            self.assertEqual(saved["statement"],policy)
+
+    def test_preservation_refuses_when_neither_candidate_matches(self):
+        e = GraphEdits()
+        argument = e.node("parameter",name="seed",ty="i32")
+        left,right = e.integer(0),e.integer(0)
+        a = e.node("let",name="a",ty="i32",value=left)
+        b = e.node("let",name="b",ty="i32",value=right)
+        offset = e.node("let",name="offset",ty="i32",value=e.binary("multiply",e.read(a),e.read(b)))
+        choose = e.binary("equal",e.read(argument),e.integer(1))
+        adjusted = e.binary("add",e.read(a),e.binary("multiply",e.integer(2),e.read(b)))
+        yes = e.node("block",statements=[e.node("set",binding=offset,value=adjusted)])
+        plan = e.node("if",condition=choose,then_block=yes,else_block=e.node("block",statements=[]))
+        f = e.node("function",name="tune",params=[argument],returns="i32",
+                   body=e.node("block",statements=[a,b,offset,plan]),result=e.read(offset))
+        e.node("module",name="api",functions=[f],exports=[f])
+        e.node("requirement",retained=True,statement="The zero seed has no adjustment",
+               targets=[f],inputs=[0],expected_result=0)
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        self.apply(self.replace(left,"i32",value=1),self.replace(right,"i32",value=1))
+        self.checkpoint()
+        refusal = self.refusal("reference_repair_unavailable",preserve_reference="Preserve the old adjustment")
+        self.assertEqual([d["distinguishing_example"]["observed"] for d in refusal["diagnostics"][:2]],[2,1])
+        self.assertIn("neither candidate",refusal["diagnostics"][-1]["message"])
+
+    def test_preservation_can_use_a_generated_boolean_tuple(self):
+        e = GraphEdits()
+        param = e.node("parameter",name="mode",ty="bool")
+        left,right = [e.node("bool",value=False) for _ in range(2)]
+        a = e.node("let",name="a",ty="bool",value=left)
+        b = e.node("let",name="b",ty="bool",value=right)
+        answer = e.node("let",name="answer",ty="bool",value=e.binary("and",e.read(a),e.read(b)))
+        yes = e.node("block",statements=[e.node("set",binding=answer,value=e.read(a))])
+        switch = e.node("if",condition=e.read(param),then_block=yes,else_block=e.node("block",statements=[]))
+        f = e.node("function",name="allow",params=[param],returns="bool",
+                   body=e.node("block",statements=[a,b,answer,switch]),result=e.read(answer))
+        e.node("module",name="api",functions=[f],exports=[f])
+        e.node("requirement",retained=True,statement="Ordinary mode is disabled",targets=[f],
+               inputs=[False],expected_result=False)
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        self.apply(self.replace(left,"bool",value=True),self.replace(right,"bool",value=True))
+        self.checkpoint()
+        reply, receipt = self.recover(preserve_reference="Both modes should keep the previous behavior")
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["node"],left)
+        id = str(receipt["snapshot_repair"]["retained_example"])
+        self.assertEqual(self.state()["nodes"][id]["inputs"],[True])
+        self.assertEqual(self.state()["nodes"][id]["expected_result"],False)
+
+    def test_reference_choice_keeps_a_later_explicit_requirement(self):
+        e = GraphEdits()
+        function, _, left, right = self.ambiguous_scalar(e,"explicit_update")
+        e.node("module",name="api",functions=[function],exports=[function])
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        requirement = dict(kind="requirement",targets=[function],retained=True,inputs=[1],
+                           expected_result=1,exit_code=None,statement="The new release intentionally adjusts seed one")
+        next_id = str(self.state()["next_id"])
+        self.apply(self.replace(left,"i32",value=1),self.replace(right,"i32",value=1),
+                   dict(op="insert",node=requirement))
+        self.checkpoint()
+        policy = "Preserve historical values where the retained examples leave a choice"
+        reply, receipt = self.recover(preserve_reference=policy)
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["node"],right)
+        self.assertNotIn("example_expectation_source",receipt)
+        self.assertEqual(self.state()["nodes"][next_id],requirement)
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)

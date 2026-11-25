@@ -134,7 +134,7 @@ def gate_image(arm, work, label, binary, faulty, patches, data, symbols):
     return rows, image
 
 
-def control(arm, work, binary, symbols, data, expected, oracle):
+def control(arm, work, binary, symbols, data, expected, oracle, preserve_reference):
     work.mkdir()
     _, _, clean = history(arm, work)
     accepted = work/"accepted"
@@ -151,6 +151,11 @@ def control(arm, work, binary, symbols, data, expected, oracle):
     patches = [patch for _, _, patch in candidates(project, head)]
     if len(patches) != 2*len(symbols):
         raise ValueError("the four scalar edits must be visible to ordinary Git")
+    if preserve_reference:
+        ancestry, _ = gate_image(arm, work, "ancestor", binary, passing, (), data, symbols)
+        if ancestry != expected:
+            raise ValueError("ancestral text candidate does not match the independent oracle")
+        expected = ancestry
     before, _ = gate_image(arm, work, "fault", binary, faulty, (), data, symbols)
     if not all(actual[0] == wrap(want[0]+1) for actual, want in zip(before, expected, strict=True)):
         raise ValueError("wrong fault against the common old test")
@@ -173,10 +178,11 @@ def control(arm, work, binary, symbols, data, expected, oracle):
     after, image = gate_image(arm, work, "combined", binary, faulty, selected.values(), data, symbols)
     if after != expected:
         raise ValueError(after)
-    return dict(hunks=len(patches), observed=observed, external=grade(image, oracle, symbols))
+    return dict(hunks=len(patches), observed=observed, derived_from_ancestor=preserve_reference,
+                external=grade(image, oracle, symbols))
 
 
-def investigate(binary, baseline, work, symbols, compare_text):
+def investigate(binary, baseline, work, symbols, compare_text, preserve_reference):
     path, groups, old_count = prepare(binary, work/"project", symbols)
     batch = len(groups) > 1
     git(path.parent, "init", "-b", "main", "--quiet")
@@ -200,12 +206,14 @@ def investigate(binary, baseline, work, symbols, compare_text):
 
     request = dict(revision=fault["revision"])
     old_reply, old = call(baseline, path, "recover", request)
-    reply, question = call(binary, path, "recover", request)
-    if not old_reply["isError"] or not reply["isError"] or path.read_bytes() != broken:
+    reply, question = (old_reply, old) if preserve_reference else call(binary, path, "recover", request)
+    if not old_reply["isError"] or not reply["isError"] or path.read_bytes()!=broken:
         raise ValueError((old, question))
-    if [d["node"] for d in old["diagnostics"]] != list(groups[0][1]):
+    prior_groups = groups if preserve_reference else groups[:1]
+    prior_candidates = [node for _, candidates in prior_groups for node in candidates]
+    if [d["node"] for d in old["diagnostics"]] != prior_candidates:
         raise ValueError(old)
-    if not batch and any("distinguishing_example" in d for d in old["diagnostics"]):
+    if not batch and not preserve_reference and any("distinguishing_example" in d for d in old["diagnostics"]):
         raise ValueError(old)
 
     diagnostics = question["diagnostics"]
@@ -215,6 +223,7 @@ def investigate(binary, baseline, work, symbols, compare_text):
     if [d["node"] for d in diagnostics] != all_candidates:
         raise ValueError(question)
     choices = []
+    intent = "The disabled profiles preserve the original return values on distinguishing inputs"
     for index, (source, (left, _)) in enumerate(groups):
         pair = diagnostics[2*index:2*index+2]
         for diagnosis, result in zip(pair, (expected, wrap(expected + 1)), strict=True):
@@ -228,21 +237,35 @@ def investigate(binary, baseline, work, symbols, compare_text):
                     or observed["observed"] != result or "inputs" in observed):
                 raise ValueError(question)
         choices.append(dict(from_requirement=source, with_argument=argument, expected_result=expected,
-                            statement="The disabled profile keeps the original hash at seed one"))
+                            statement=intent))
 
     comparison = dict(baseline_question=old)
     one = dict(**request, retain_example=dict(reference_commit=reference, example=choices[0]))
-    if batch:
+    if batch and not preserve_reference:
         reply, partial = call(baseline, path, "recover", one)
         if (not reply["isError"] or path.read_bytes() != broken
                 or [d["node"] for d in partial["diagnostics"]] != list(groups[1][1])):
             raise ValueError(partial)
         comparison["baseline_partial_reply"] = partial
-    answer = (dict(**request, retain_example=dict(reference_commit=reference, examples=choices))
-              if batch else one)
+    explicit = (dict(**request, retain_example=dict(reference_commit=reference, examples=choices))
+                if batch else one)
+    if preserve_reference:
+        reply, manual_receipt = call(baseline, path, "recover", explicit)
+        if reply["isError"]:
+            raise ValueError(manual_receipt)
+        manually_verified = path.read_bytes()
+        path.write_bytes(broken)
+        answer = dict(**request, preserve_reference=intent)
+        comparison.update(manual_answer_bytes=json_bytes(explicit), calls=dict(explicit=2, preserve_reference=1))
+    else:
+        answer = explicit
     reply, receipt = call(binary, path, "recover", answer)
     if reply["isError"]:
         raise ValueError(receipt)
+    if preserve_reference:
+        if receipt["example_expectation_source"]!="reference" or path.read_bytes()!=manually_verified:
+            raise ValueError("the direct recovery differs from the verified explicit responses")
+        comparison.update(example_expectation_source="reference", same_final_snapshot=True)
     repair = receipt["snapshot_repair"]
     applied = repair["nodes"] if batch else [repair["node"]]
     new_examples = repair["retained_examples"] if batch else [repair["retained_example"]]
@@ -263,7 +286,8 @@ def investigate(binary, baseline, work, symbols, compare_text):
                   external=grade(image, oracle, symbols))
     if compare_text:
         expected_outputs = [[oracle[len(data), offset, seed] for seed in (0, 1)] for _ in symbols]
-        result["controls"] = {arm: control(arm, work/arm, binary, symbols, data, expected_outputs, oracle)
+        result["controls"] = {arm: control(arm, work/arm, binary, symbols, data, expected_outputs, oracle,
+                                           preserve_reference)
                               for arm in ("rust", "cpp")}
     return result
 
@@ -271,14 +295,15 @@ def investigate(binary, baseline, work, symbols, compare_text):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
-    parser.add_argument("--baseline",type=Path,required=True,help="Prior recovery binary, d2b4a02 or 17b0abd with --batch")
+    parser.add_argument("--baseline",type=Path,required=True,help="Prior recovery binary, d2b4a02, 17b0abd for --batch or 78b6cd6 for --preserve-reference")
     parser.add_argument("--batch",action="store_true",help="Exercise two independent XXH32 profiles.")
     parser.add_argument("--controls",action="store_true",help="Run Rust/C++ Git hunk controls on the same fixture.")
+    parser.add_argument("--preserve-reference",action="store_true",help="Derive the answers in one call from the passing ancestor.")
     args = parser.parse_args()
     binary,baseline = args.binary.resolve(),args.baseline.resolve()
     with TemporaryDirectory() as directory:
         symbols = BATCH_SYMBOLS if args.batch else (SYMBOL,)
-        result = investigate(binary, baseline, Path(directory), symbols, args.controls)
+        result = investigate(binary, baseline, Path(directory), symbols, args.controls, args.preserve_reference)
         print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),
                               baseline_sha256=sha256(baseline.read_bytes()).hexdigest(),**result),indent=2))
 

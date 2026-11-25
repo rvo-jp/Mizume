@@ -1,4 +1,5 @@
-use super::{FunctionEvidence, snapshot_repair, verify, verify_with_evidence};
+mod preserve;
+use super::{FunctionEvidence, Verification, snapshot_repair, verify, verify_with_evidence};
 use crate::{
     check::validate,
     diagnostic::DistinguishingInputs,
@@ -20,6 +21,8 @@ pub(crate) struct Recovery {
     inspected_snapshots: usize,
     pub snapshot_repair: snapshot_repair::Repair,
     verified_requirements: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example_expectation_source: Option<&'static str>,
 }
 
 #[derive(Deserialize)]
@@ -31,7 +34,7 @@ pub(crate) struct Approval {
 }
 
 impl Approval {
-    pub(crate) fn validate(&self, revision: Option<u32>) -> Outcome<ApprovedExamples<'_>> {
+    fn validate(&self, revision: Option<u32>) -> Outcome<ApprovedExamples<'_>> {
         let examples = match (&self.example, &self.examples) {
             (Some(example), None) => std::slice::from_ref(example),
             (None, Some(examples)) if (2..=MAX_APPROVED_EXAMPLES).contains(&examples.len()) => {
@@ -63,6 +66,33 @@ impl Approval {
     }
 }
 
+pub(crate) enum Instruction<'a> {
+    Default,
+    Retain(ApprovedExamples<'a>),
+    PreserveReference(&'a str),
+}
+
+impl<'a> Instruction<'a> {
+    pub(crate) fn validate(
+        revision: Option<u32>,
+        approval: Option<&'a Approval>,
+        preserve_reference: Option<&'a str>,
+    ) -> Outcome<Self> {
+        match (approval, preserve_reference) {
+            (None, None) => Ok(Self::Default),
+            (Some(approval), None) => approval.validate(revision).map(Self::Retain),
+            (None, Some(statement)) if !statement.trim().is_empty() => {
+                Ok(Self::PreserveReference(statement))
+            }
+            _ => Err(failure(
+                "invalid_recovery_policy",
+                None,
+                "give explicit examples or a nonempty statement for preserving the reference results",
+            )),
+        }
+    }
+}
+
 pub(crate) struct ApprovedExamples<'a> {
     reference_commit: &'a str,
     examples: &'a [snapshot_repair::ReferenceExample],
@@ -74,10 +104,17 @@ pub(crate) struct RecoveryPlan {
     pub examples: Vec<(Id, Node)>,
 }
 
+struct CheckedRepair {
+    repair: snapshot_repair::Repair,
+    passed: Vec<Id>,
+    examples: Vec<(Id, Node)>,
+    example_expectation_source: Option<&'static str>,
+}
+
 pub(crate) fn propose(
     graph: &Graph,
     path: &Path,
-    approval: Option<ApprovedExamples<'_>>,
+    instruction: Instruction<'_>,
 ) -> Outcome<RecoveryPlan> {
     let current = verify(graph)?;
     let failed: Vec<_> = current
@@ -127,46 +164,9 @@ pub(crate) fn propose(
             if prior.passed_requirements().is_ok() {
                 // A selected passing reference is authoritative for this search.
                 // Keep ambiguity and unsupported cases visible to the caller.
-                let note_reference = |diagnostics| note_reference(diagnostics, graph, &commit);
-                let (repair, passed, examples) = if let Some(approval) = approval {
-                    if commit != approval.reference_commit {
-                        return Err(failure(
-                            "recovery_reference_changed",
-                            None,
-                            "the selected passing ancestor differs from the approved reference",
-                        ));
-                    }
-                    let mut staged = graph.clone();
-                    let ids = approval
-                        .examples
-                        .iter()
-                        .map(|example| {
-                            insert_node(
-                                &mut staged,
-                                snapshot_repair::chosen_example(graph, &reference, example)?,
-                            )
-                        })
-                        .collect::<Outcome<Vec<_>>>()?;
-                    let previous = FunctionEvidence::new(
-                        Arc::new(graph.clone()),
-                        current.function_observations(),
-                    );
-                    let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-                    let (mut repair, passed) =
-                        snapshot_repair::propose_against_passing(&staged, &reference, &augmented)
-                            .map_err(note_reference)?;
-                    repair.record_examples(&ids);
-                    let examples = ids
-                        .into_iter()
-                        .map(|id| (id, staged.nodes[&id].clone()))
-                        .collect();
-                    (repair, passed, examples)
-                } else {
-                    let (repair, passed) =
-                        snapshot_repair::propose_against_passing(graph, &reference, &current)
-                            .map_err(note_reference)?;
-                    (repair, passed, Vec::new())
-                };
+                let checked = against_reference(graph, &reference, &current, &commit, instruction)
+                    .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
+                let repair = checked.repair;
                 let replacements = repair
                     .nodes()
                     .iter()
@@ -178,10 +178,11 @@ pub(crate) fn propose(
                         reference_commit: commit,
                         inspected_snapshots: inspected,
                         snapshot_repair: repair,
-                        verified_requirements: passed,
+                        verified_requirements: checked.passed,
+                        example_expectation_source: checked.example_expectation_source,
                     },
                     replacements,
-                    examples,
+                    examples: checked.examples,
                 });
             }
         }
@@ -193,6 +194,79 @@ pub(crate) fn propose(
         None,
         "no passing ancestor with a matching saved example in the recovery search range",
     ))
+}
+
+fn against_reference(
+    graph: &Graph,
+    reference: &Graph,
+    current: &Verification<'_>,
+    commit: &str,
+    instruction: Instruction<'_>,
+) -> Outcome<CheckedRepair> {
+    let (new_examples, source) = match instruction {
+        Instruction::Retain(approval) => {
+            if commit != approval.reference_commit {
+                return Err(failure(
+                    "recovery_reference_changed",
+                    None,
+                    "the selected passing ancestor differs from the approved reference",
+                ));
+            }
+            let new_examples = approval
+                .examples
+                .iter()
+                .map(|example| snapshot_repair::chosen_example(graph, reference, example))
+                .collect::<Outcome<Vec<_>>>()?;
+            (new_examples, None)
+        }
+        other => match snapshot_repair::propose_against_passing(graph, reference, current) {
+            Ok((repair, passed)) => {
+                return Ok(CheckedRepair {
+                    repair,
+                    passed,
+                    examples: Vec::new(),
+                    example_expectation_source: None,
+                });
+            }
+            Err(mut diagnostics) => {
+                let Instruction::PreserveReference(statement) = other else {
+                    return Err(diagnostics);
+                };
+                if !diagnostics
+                    .iter()
+                    .all(|item| item.code == "ambiguous_snapshot_repair")
+                {
+                    return Err(diagnostics);
+                }
+                let new_examples = preserve::examples(graph, reference, &diagnostics, statement)
+                    .map_err(|details| {
+                        diagnostics.extend(details);
+                        diagnostics
+                    })?;
+                (new_examples, Some("reference"))
+            }
+        },
+    };
+    let mut staged = graph.clone();
+    let ids = new_examples
+        .into_iter()
+        .map(|node| insert_node(&mut staged, node))
+        .collect::<Outcome<Vec<_>>>()?;
+    let previous = FunctionEvidence::new(Arc::new(graph.clone()), current.function_observations());
+    let augmented = verify_with_evidence(&staged, previous.as_ref())?;
+    let (mut repair, passed) =
+        snapshot_repair::propose_against_passing(&staged, reference, &augmented)?;
+    repair.record_examples(&ids);
+    let examples = ids
+        .into_iter()
+        .map(|id| (id, staged.nodes[&id].clone()))
+        .collect();
+    Ok(CheckedRepair {
+        repair,
+        passed,
+        examples,
+        example_expectation_source: source,
+    })
 }
 
 fn note_reference(mut diagnostics: Failure, graph: &Graph, commit: &str) -> Failure {

@@ -160,7 +160,7 @@ pub struct DistinguishingExample {
     pub observed: Literal,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
 pub(crate) enum DistinguishingInputs {
     Inline {
@@ -178,7 +178,7 @@ pub(crate) enum DistinguishingInputs {
     },
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ArgumentOverride {
     pub position: usize,

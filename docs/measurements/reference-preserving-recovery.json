@@ -1,0 +1,276 @@
+{
+  "binary_sha256": "6607833895838ff7175adf64c60de937162a0c8e431a44718bb8fd4ea0311ea6",
+  "baseline_sha256": "7597b95f34c64ebf77b4c8197eedd8cdbea217e7b1a22de802da62556f37d308",
+  "buffer_bytes": 1048576,
+  "buffer_sha256": "5a685212849462fe830eb2aaddee3daa5fdef8f552db235178648e65703d333d",
+  "baseline_question": {
+    "diagnostics": [
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 762,
+          "function": 732,
+          "observed": 784838698,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 710,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 710
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 762,
+          "function": 732,
+          "observed": 784838699,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 711,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 710
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 763,
+          "function": 759,
+          "observed": 784838698,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 737,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 737
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 763,
+          "function": 759,
+          "observed": 784838699,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 738,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 737
+      }
+    ]
+  },
+  "manual_answer_bytes": 491,
+  "calls": {
+    "explicit": 2,
+    "preserve_reference": 1
+  },
+  "example_expectation_source": "reference",
+  "same_final_snapshot": true,
+  "question": {
+    "diagnostics": [
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 762,
+          "function": 732,
+          "observed": 784838698,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 710,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 710
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 762,
+          "function": 732,
+          "observed": 784838699,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 711,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 710
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 763,
+          "function": 759,
+          "observed": 784838698,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 737,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 737
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 763,
+          "function": 759,
+          "observed": 784838699,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the connected function examples",
+        "node": 738,
+        "recovery_reference": "94511844e8e81a038a807c69669a593ce92347b5",
+        "repair_group": 737
+      }
+    ]
+  },
+  "answer": {
+    "revision": 12,
+    "preserve_reference": "The disabled profiles preserve the original return values on distinguishing inputs"
+  },
+  "question_bytes": 1413,
+  "answer_bytes": 121,
+  "repair": {
+    "candidates": 4,
+    "native_trials": 4,
+    "nodes": [
+      710,
+      737
+    ],
+    "reference_revision": 11,
+    "retained_examples": [
+      764,
+      765
+    ]
+  },
+  "verified": 496,
+  "external": {
+    "XXH32": 480,
+    "XXH32_unseeded": 120,
+    "XXH32_record": 120,
+    "XXH32_profile_seed": 480,
+    "XXH32_profile_alternate": 480
+  },
+  "controls": {
+    "rust": {
+      "hunks": 4,
+      "observed": [
+        {
+          "hunk": 0,
+          "example": 0,
+          "observed": [
+            -1424674771,
+            784838698
+          ]
+        },
+        {
+          "hunk": 1,
+          "example": 0,
+          "observed": [
+            -1424674771,
+            784838699
+          ]
+        },
+        {
+          "hunk": 2,
+          "example": 1,
+          "observed": [
+            -1424674771,
+            784838698
+          ]
+        },
+        {
+          "hunk": 3,
+          "example": 1,
+          "observed": [
+            -1424674771,
+            784838699
+          ]
+        }
+      ],
+      "derived_from_ancestor": true,
+      "external": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_profile_seed": 480,
+        "XXH32_profile_alternate": 480
+      }
+    },
+    "cpp": {
+      "hunks": 4,
+      "observed": [
+        {
+          "hunk": 0,
+          "example": 0,
+          "observed": [
+            -1424674771,
+            784838698
+          ]
+        },
+        {
+          "hunk": 1,
+          "example": 0,
+          "observed": [
+            -1424674771,
+            784838699
+          ]
+        },
+        {
+          "hunk": 2,
+          "example": 1,
+          "observed": [
+            -1424674771,
+            784838698
+          ]
+        },
+        {
+          "hunk": 3,
+          "example": 1,
+          "observed": [
+            -1424674771,
+            784838699
+          ]
+        }
+      ],
+      "derived_from_ancestor": true,
+      "external": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_profile_seed": 480,
+        "XXH32_profile_alternate": 480
+      }
+    }
+  }
+}

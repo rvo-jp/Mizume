@@ -308,6 +308,40 @@ fn override_input(value: Literal) -> Input {
     }
 }
 
+pub(super) fn replace_example_argument(
+    inputs: &mut [Input],
+    change: ArgumentOverride,
+) -> Option<()> {
+    let replacement = override_input(change.value);
+    let argument = inputs
+        .get_mut(change.position)
+        .filter(|argument| argument.ty() == replacement.ty() && **argument != replacement)?;
+    *argument = replacement;
+    Some(())
+}
+
+pub(super) fn retained_return_example(
+    statement: String,
+    targets: Vec<Id>,
+    inputs: Vec<Input>,
+    expected_result: Literal,
+    substitute: Option<Substitution>,
+) -> Node {
+    Node::Requirement {
+        retained: true,
+        statement,
+        targets,
+        inputs,
+        expected_result: Some(expected_result),
+        substitute,
+        exit_code: None,
+        files: None,
+        delegation: None,
+        allowed_file_effects: None,
+        file_read_limits: None,
+    }
+}
+
 pub(crate) fn chosen_example(
     graph: &Graph,
     reference: &Graph,
@@ -345,18 +379,13 @@ pub(crate) fn chosen_example(
                 "select a retained current example and give the expected result for the modified inputs",
             ));
         }
-        let replacement = override_input(change.value);
-        let Some(argument) = inputs
-            .get_mut(change.position)
-            .filter(|argument| argument.ty() == replacement.ty() && **argument != replacement)
-        else {
+        if replace_example_argument(&mut inputs, change).is_none() {
             return Err(failure(
                 "invalid_derived_repair_argument",
                 choice.from_requirement,
                 "select a zero-based scalar argument and supply a different value of the same type",
             ));
-        };
-        *argument = replacement;
+        }
     }
     if (required != *expected || choice.with_argument.is_some())
         && choice
@@ -370,19 +399,13 @@ pub(crate) fn chosen_example(
             "provide the new requirement statement for modified inputs or a modified historical result",
         ));
     }
-    Ok(Node::Requirement {
-        retained: true,
-        statement: choice.statement.as_ref().unwrap_or(statement).clone(),
-        targets: targets.clone(),
+    Ok(retained_return_example(
+        choice.statement.as_ref().unwrap_or(statement).clone(),
+        targets.clone(),
         inputs,
-        expected_result: Some(required),
-        substitute: *substitute,
-        exit_code: None,
-        files: None,
-        delegation: None,
-        allowed_file_effects: None,
-        file_read_limits: None,
-    })
+        required,
+        *substitute,
+    ))
 }
 
 pub(crate) fn repair(
