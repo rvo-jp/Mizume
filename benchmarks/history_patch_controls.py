@@ -44,13 +44,14 @@ def initialize(root, old, current):
     return git(root, "rev-parse", "HEAD").decode().strip()
 
 
-def candidates(root, head):
+def candidates(root, head=None):
     args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames"]
-    paths = git(root, *args, "--name-only", "-z", f"{head}^", head, "--")
+    revisions = ("HEAD",) if head is None else (f"{head}^", head)
+    paths = git(root, *args, "--name-only", "-z", *revisions, "--")
     for path in paths.decode().split("\0"):
         if not path or Path(path).suffix not in SOURCE:
             continue
-        patch = git(root, "--literal-pathspecs", *args, "-U0", f"{head}^", head, "--", path)
+        patch = git(root, "--literal-pathspecs", *args, "-U0", *revisions, "--", path)
         offsets = [m.start() for m in HUNK.finditer(patch)]
         if not offsets:
             raise ValueError("expected a text change for " + path)

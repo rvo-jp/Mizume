@@ -18,7 +18,7 @@ from history_patch_controls import candidates, history, initialize
 from history_recovery_trials import git
 from integrated_maintenance import build_library
 from literal_repair_replay import call
-from migration_replay import restore
+from migration_replay import restore, write_sources
 from native_example_batch_trials import workload
 from xxhash_contracts import fixture_bytes, reference_data
 from xxhash_migration import wrap
@@ -141,13 +141,13 @@ def seed_program(binary, work, base, oracle, symbols, in_transaction=False):
     return record,payload,[wanted,profile[length,start,1]],profile
 
 
-def definition(arm):
+def definition(arm, symbol=SYMBOL):
     names = [f"adjust_{i}" for i in range(LATE)]
     term = "+".join(names)
     if arm=="rust":
         variables = "\n\n".join(f"        let {name}:u32 = 0;" for name in names)
         return f'''\n#[no_mangle]
-pub unsafe extern "C" fn {SYMBOL}(data:*const u8, len:usize, seed:u32)->u32 {{
+pub unsafe extern "C" fn {symbol}(data:*const u8, len:usize, seed:u32)->u32 {{
     let base = unsafe {{ XXH32(data.cast(), len, seed) }};
     let offset = if seed == 0 {{
         let initial:u32 = 0;
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn {SYMBOL}(data:*const u8, len:usize, seed:u32)->u32 {{
 }}
 '''.encode()
     variables = "\n\n".join(f"        const unsigned {name} = 0;" for name in names)
-    return f'''\nextern "C" XXH32_hash_t {SYMBOL}(const void *data, size_t len, unsigned seed) {{
+    return f'''\nextern "C" XXH32_hash_t {symbol}(const void *data, size_t len, unsigned seed) {{
     if (seed == 0) {{
         const unsigned initial = 0;
         return XXH32(data, len, seed) + initial;
@@ -181,7 +181,7 @@ def parse_coverage(stdout):
     return counts
 
 
-def source_coverage(arm, work, project, source, data, fault_value):
+def source_coverage(arm, work, project, source, data, samples):
     start = monotonic()
     if arm == "rust":
         command = ["cargo","rustc","--locked","--offline","--release","--target-dir",work/"cov-rust",
@@ -193,34 +193,52 @@ def source_coverage(arm, work, project, source, data, fault_value):
                    "-fcoverage-mapping",project/"xxhash.c",source,"-o",library]
     try:
         subprocess.run(command,cwd=project,check=True,capture_output=True,timeout=30)
-        raw = work/"source-cov.profraw"
         input_file = work/"fixture.bin"
         input_file.write_bytes(data)
-        sample = subprocess.check_output([sys.executable,"-c",PROBE,library,input_file,SYMBOL],text=True,timeout=15,
-                                         env=dict(os.environ,LLVM_PROFILE_FILE=str(raw)))
-        if int(sample)!=fault_value:
-            raise ValueError("compiler coverage changed the failing result")
-        profile = work/"source-cov.profdata"
-        subprocess.run(["xcrun","llvm-profdata","merge","-sparse",raw,"-o",profile],check=True,
-                       capture_output=True,timeout=15)
-        exported = subprocess.check_output(["xcrun","llvm-cov","export",library,f"-instr-profile={profile}"],
-                                           cwd=project,text=True,stderr=subprocess.PIPE,timeout=15)
-        names = {file["filename"] for section in json.loads(exported)["data"] for file in section["files"]
-                 if (project/file["filename"]).resolve()==source.resolve()}
-        if len(names)!=1:
-            return None,dict(error="The coverage map did not identify the source file uniquely",stage="llvm-cov")
-        name, = names
-        report = subprocess.run(["xcrun","llvm-cov","show",library,f"-instr-profile={profile}",
-                                 name],cwd=project,check=True,
-                                capture_output=True,text=True,timeout=15)
+        masks = []
+        for index,(symbol,fault_value) in enumerate(samples):
+            raw = work/f"source-cov-{index}.profraw"
+            sample = subprocess.check_output([sys.executable,"-c",PROBE,library,input_file,symbol],text=True,timeout=15,
+                                             env=dict(os.environ,LLVM_PROFILE_FILE=str(raw)))
+            if int(sample)!=fault_value:
+                raise ValueError("compiler coverage changed the failing result")
+            profile = work/f"source-cov-{index}.profdata"
+            subprocess.run(["xcrun","llvm-profdata","merge","-sparse",raw,"-o",profile],check=True,
+                           capture_output=True,timeout=15)
+            coverage = source_lines(project,source,library,profile)
+            if not coverage:
+                return None,dict(error="No unambiguous source line coverage",stage="llvm-cov")
+            masks.append(coverage)
     except subprocess.CalledProcessError as error:
         stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr,bytes) else error.stderr
         details = (stderr or str(error)).strip().splitlines()
-        return None, dict(error=details[-1],stage=Path(error.cmd[0]).name)
-    coverage = parse_coverage(report.stdout)
-    if not coverage:
-        return None, dict(error=(report.stderr.strip() or "No source line coverage was emitted"),stage="llvm-cov")
-    return coverage, dict(seconds_to_trace=round(monotonic()-start,6))
+        return None,dict(error=details[-1],stage=Path(error.cmd[0]).name)
+    return masks,dict(seconds_to_trace=round(monotonic()-start,6))
+
+
+def source_lines(project, source, library, profile):
+    exported = subprocess.check_output(["xcrun","llvm-cov","export",library,f"-instr-profile={profile}"],
+                                       cwd=project,text=True,stderr=subprocess.PIPE,timeout=15)
+    names = {file["filename"] for section in json.loads(exported)["data"] for file in section["files"]
+             if (project/file["filename"]).resolve()==source.resolve()}
+    if len(names)!=1:
+        return None
+    name, = names
+    report = subprocess.check_output(["xcrun","llvm-cov","show",library,f"-instr-profile={profile}",name],
+                                     cwd=project,stderr=subprocess.PIPE,text=True,timeout=15)
+    return parse_coverage(report)
+
+
+def covered_patches(patches, mask):
+    result = []
+    for _,header,patch in patches:
+        # This workload uses one changed declaration per hunk.
+        line = int(re.search(r"\+(\d+)", header)[1])
+        if mask.get(line) not in (0,1):
+            return None
+        if mask[line]:
+            result.append(patch)
+    return result
 
 
 def control(arm, work, binary, data, expected, oracle, profile, use_coverage):
@@ -252,13 +270,12 @@ def control(arm, work, binary, data, expected, oracle, profile, use_coverage):
     (_,image), = passing
     result = dict(native_trials=len(patches),seconds=round(seconds,6),external=grade(image,oracle,(SYMBOL,),profile))
     if use_coverage:
-        mask, details = source_coverage(arm,work,project,project/name,data,wrap(expected[0]+1))
-        if mask is not None:
-            lines = [int(re.search(r"\+(\d+)", header)[1]) for _,header,_ in patches]
-            if not all(mask.get(line) in (0,1) for line in lines):
-                details.update(unmapped_lines=[line for line in lines if mask.get(line) not in (0,1)])
+        masks, details = source_coverage(arm,work,project,project/name,data,[(SYMBOL,wrap(expected[0]+1))])
+        if masks:
+            survivors = covered_patches(patches,masks[0])
+            if survivors is None:
+                details.update(error="The coverage mask does not classify every changed declaration")
             else:
-                survivors = [patch for (_,_,patch),line in zip(patches,lines,strict=True) if mask[line]]
                 started = monotonic()
                 observed, image = gate_image(arm,work,"coverage-guided",binary,fault,survivors,data,(SYMBOL,))
                 if len(survivors)!=1 or observed!=[expected]:
@@ -267,6 +284,53 @@ def control(arm, work, binary, data, expected, oracle, profile, use_coverage):
                                external=grade(image,oracle,(SYMBOL,),profile))
         result["compiler_coverage"] = details
     return result
+
+
+def transaction_control(arm, work, binary, data, expected, oracle, profile, symbols):
+    work.mkdir()
+    _,_,accepted = history(arm,work)
+    source = work/"accepted"
+    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,source)
+    content = files(source)
+    name = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
+    definitions = b"\n".join(definition(arm,symbol) for symbol in symbols)
+    old = dict(content,**{name:content[name]+definitions})
+    edited = dict(content,**{name:content[name]+definitions.replace(b" = 0;",b" = 1;")})
+    project = work/"worktree"
+    project.mkdir()
+    write_sources(project,old)
+    git(project,"init","--quiet")
+    git(project,"add","--force","--",*sorted(old))
+    git(project,"commit","--quiet","-m","Passing application before the change")
+    original = git(project,"rev-parse","HEAD")
+    write_sources(project,edited)
+    start = monotonic()
+    patches = list(candidates(project))
+    count = (LATE+1)*len(symbols)
+    if len(patches)!=count:
+        raise ValueError(f"found {len(patches)} hunks instead of {count}")
+    samples = [(symbol,wrap(expected[0]+1)) for symbol in symbols]
+    masks,trace = source_coverage(arm,work,project,project/name,data,samples)
+    if masks is None:
+        raise ValueError(trace)
+    rows = [covered_patches(patches,mask) for mask in masks]
+    if any(row is None or len(row)!=1 for row in rows):
+        raise ValueError("the code coverage did not isolate one expression in each failed scope")
+    selected = [row[0] for row in rows]
+    if len(set(selected))!=len(symbols):
+        raise ValueError("the source evidence did not distinguish the failures")
+    observed,image = gate_image(arm,work,"verified",binary,edited,selected,data,symbols)
+    if observed!=[expected]*len(symbols):
+        raise ValueError(observed)
+    external = grade(image,oracle,symbols,profile)
+    repaired_file = work/"candidate-verified"/name
+    (project/name).write_bytes(repaired_file.read_bytes())
+    remaining = list(candidates(project))
+    if len(remaining)!=LATE*len(symbols) or git(project,"rev-parse","HEAD")!=original:
+        raise ValueError("the repair must keep the independent declarations and leave Git history intact")
+    return dict(candidates=count,selected=len(selected),remaining_changes=len(remaining),
+                seconds=round(monotonic()-start,6),external=external,
+                trace=trace,source_publication="verified worktree",failed_version_git_commits=0)
 
 
 def main():
@@ -278,8 +342,8 @@ def main():
     parser.add_argument("--controls",action="store_true")
     parser.add_argument("--coverage-controls",action="store_true",help="Try source coverage on both compiled controls.")
     args = parser.parse_args()
-    if args.multiple and (args.controls or args.coverage_controls):
-        parser.error("the text controls use the same single-profile source fixture")
+    if args.multiple and not args.in_transaction and (args.controls or args.coverage_controls):
+        parser.error("use --in-transaction when comparing two profiles against source control")
     symbols = (SYMBOL, "XXH32_guarded_second") if args.multiple else (SYMBOL,)
     binary,baseline = args.binary.resolve(),args.baseline.resolve()
     oracle,_ = reference_data()
@@ -289,8 +353,12 @@ def main():
         record = {"binary_sha256":sha256(binary.read_bytes()).hexdigest(),
                   "baseline_sha256":sha256(baseline.read_bytes()).hexdigest(),"coctra":result}
         if args.controls or args.coverage_controls:
-            record["controls"] = {arm:control(arm,work/arm,binary,data,expected,oracle,profile,args.coverage_controls)
-                                  for arm in ("rust","cpp")}
+            if args.in_transaction:
+                record["controls"] = {arm:transaction_control(arm,work/arm,binary,data,expected,oracle,profile,symbols)
+                                      for arm in ("rust","cpp")}
+            else:
+                record["controls"] = {arm:control(arm,work/arm,binary,data,expected,oracle,profile,args.coverage_controls)
+                                      for arm in ("rust","cpp")}
         print(json.dumps(record,indent=2))
 
 
