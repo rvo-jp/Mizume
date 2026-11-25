@@ -1,0 +1,252 @@
+{
+  "platform": "darwin",
+  "signal_pause_seconds": 2.75,
+  "trials": {
+    "wall_2s": {
+      "blocked": [
+        {
+          "cpu_seconds": 0.002032,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.001775
+        },
+        {
+          "cpu_seconds": 0.001807,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.002332
+        },
+        {
+          "cpu_seconds": 0.002462,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.0021
+        }
+      ],
+      "busy": [
+        {
+          "cpu_seconds": 1.999019,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.000793
+        },
+        {
+          "cpu_seconds": 1.99957,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.000722
+        },
+        {
+          "cpu_seconds": 1.72272,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.000922
+        }
+      ],
+      "paused": [
+        {
+          "cpu_seconds": 0.001683,
+          "observed_pause": true,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.002426
+        },
+        {
+          "cpu_seconds": 0.001698,
+          "observed_pause": true,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.001903
+        },
+        {
+          "cpu_seconds": 0.001357,
+          "observed_pause": true,
+          "outcome": "wall_timeout",
+          "wall_seconds": 2.001965
+        }
+      ],
+      "quick": [
+        {
+          "cpu_seconds": 0.123894,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.5856
+        },
+        {
+          "cpu_seconds": 0.124486,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.124835
+        },
+        {
+          "cpu_seconds": 0.125751,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.130961
+        }
+      ]
+    },
+    "wall_4s": {
+      "blocked": [
+        {
+          "cpu_seconds": 0.00772,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001153
+        },
+        {
+          "cpu_seconds": 0.007864,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.002004
+        },
+        {
+          "cpu_seconds": 0.006162,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001426
+        }
+      ],
+      "busy": [
+        {
+          "cpu_seconds": 4.000476,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001552
+        },
+        {
+          "cpu_seconds": 3.998155,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.000901
+        },
+        {
+          "cpu_seconds": 3.908351,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001099
+        }
+      ],
+      "paused": [
+        {
+          "cpu_seconds": 0.127347,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.882867
+        },
+        {
+          "cpu_seconds": 0.124653,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.879595
+        },
+        {
+          "cpu_seconds": 0.129524,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.89277
+        }
+      ],
+      "quick": [
+        {
+          "cpu_seconds": 0.121763,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.12532
+        },
+        {
+          "cpu_seconds": 0.122862,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.124007
+        },
+        {
+          "cpu_seconds": 0.121806,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.125025
+        }
+      ]
+    },
+    "wall_4s_cpu_2s": {
+      "blocked": [
+        {
+          "cpu_seconds": 0.003825,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001737
+        },
+        {
+          "cpu_seconds": 0.006409,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001855
+        },
+        {
+          "cpu_seconds": 0.00801,
+          "observed_pause": false,
+          "outcome": "wall_timeout",
+          "wall_seconds": 4.001688
+        }
+      ],
+      "busy": [
+        {
+          "cpu_seconds": 2.000644,
+          "observed_pause": false,
+          "outcome": "cpu_limit",
+          "wall_seconds": 2.005109
+        },
+        {
+          "cpu_seconds": 2.002756,
+          "observed_pause": false,
+          "outcome": "cpu_limit",
+          "wall_seconds": 2.007103
+        },
+        {
+          "cpu_seconds": 2.003068,
+          "observed_pause": false,
+          "outcome": "cpu_limit",
+          "wall_seconds": 2.087974
+        }
+      ],
+      "paused": [
+        {
+          "cpu_seconds": 0.122057,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.88423
+        },
+        {
+          "cpu_seconds": 0.121774,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.88301
+        },
+        {
+          "cpu_seconds": 0.121871,
+          "observed_pause": true,
+          "outcome": "completed",
+          "wall_seconds": 2.880007
+        }
+      ],
+      "quick": [
+        {
+          "cpu_seconds": 0.121802,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.12484
+        },
+        {
+          "cpu_seconds": 0.121829,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.123993
+        },
+        {
+          "cpu_seconds": 0.121356,
+          "observed_pause": false,
+          "outcome": "completed",
+          "wall_seconds": 0.125167
+        }
+      ]
+    }
+  }
+}
