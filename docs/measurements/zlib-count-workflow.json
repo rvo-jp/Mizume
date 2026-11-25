@@ -1,0 +1,143 @@
+{
+  "archives": {
+    "v1.2.8": "7b8d4a5ff8f0ccf8d3d3d1a924d30ea17ea798ef894006f6de136fd4d3a295a4",
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "cases": 117,
+  "coctra_releases": [
+    {
+      "client": {
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "header_sha256": "33a4bd3f914565f1672cbf9645b72f44c1deb1334cbba048c4968b4094ff21ce",
+      "native_examples": 117,
+      "publication_request_bytes": 484,
+      "zlib": "uncompress"
+    },
+    {
+      "client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "derived_examples": 234,
+      "header_sha256": "44967317ec72acedbdb8bbc813f1908edaec63cb68bd75b10f1604e05ae1ba86",
+      "native_examples": 351,
+      "old_examples_rechecked": 117,
+      "publication_edits": 248,
+      "publication_request_bytes": 58461,
+      "zlib": "uncompress2"
+    },
+    {
+      "client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "header_sha256": "adc72240a483115aa8fc0fc9e128df17e5582b7a838082f328518784c0188490",
+      "native_examples": 351,
+      "old_examples_rechecked": 351,
+      "publication_edits": 1,
+      "publication_request_bytes": 784,
+      "zlib": "uncompress2_z"
+    }
+  ],
+  "coctra_sha256": "c0aa1065c3854e09ad30b19a9cff17f6fdae85fc5a2f0397776ca193593fc5ce",
+  "source_controls": {
+    "cpp": {
+      "client": [
+        {
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        }
+      ],
+      "wrong_field_client": {
+        "decode_consumed": {
+          "failed": 126,
+          "passed": 0
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      }
+    },
+    "rust": {
+      "client": [
+        {
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        {
+          "decode_consumed": {
+            "failed": 0,
+            "passed": 126
+          },
+          "decode_stream": {
+            "failed": 0,
+            "passed": 126
+          }
+        }
+      ],
+      "wrong_field_client": {
+        "decode_consumed": {
+          "failed": 126,
+          "passed": 0
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      }
+    }
+  },
+  "wrong_field_rejected": "delegation_mismatch"
+}
