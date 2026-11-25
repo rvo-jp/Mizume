@@ -1,0 +1,891 @@
+{
+  "batches": [
+    {
+      "coctra_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "logical_cpus": 8,
+      "machine": "arm64",
+      "platform": "darwin",
+      "rows": [
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 2.103152,
+          "workers": 0
+        },
+        {
+          "block_seconds": 9.43698,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 1.922256,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.737928,
+          "workers": 8
+        },
+        {
+          "block_seconds": 20.180356,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 143,
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 5.011408,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 5.265462,
+          "workers": 8
+        },
+        {
+          "block_seconds": 21.053531,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 134,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 2.984489,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 2.238944,
+          "workers": 0
+        },
+        {
+          "block_seconds": 9.749207,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 2.046477,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.068063,
+          "workers": 0
+        },
+        {
+          "block_seconds": 9.617349,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.066964,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 4.970916,
+          "workers": 8
+        },
+        {
+          "block_seconds": 20.017074,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 120,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 3.277139,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 4,
+          "wall_seconds": 4.976955,
+          "workers": 8
+        },
+        {
+          "block_seconds": 19.811332,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 120,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 4,
+          "wall_seconds": 2.978421,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 4,
+          "wall_seconds": 2.099326,
+          "workers": 0
+        },
+        {
+          "block_seconds": 9.647697,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 4,
+          "wall_seconds": 2.07661,
+          "workers": 0
+        }
+      ],
+      "zstandard": "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
+    },
+    {
+      "coctra_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "logical_cpus": 8,
+      "machine": "arm64",
+      "platform": "darwin",
+      "rows": [
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 1.984624,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 1.960876,
+          "workers": 0
+        },
+        {
+          "block_seconds": 11.324498,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 1.96216,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 2.024677,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 1.96841,
+          "workers": 0
+        },
+        {
+          "block_seconds": 11.006271,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 1.957471,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 3.367361,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 4.707726,
+          "workers": 8
+        },
+        {
+          "block_seconds": 26.097544,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 164,
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 5.116926,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.039744,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.040028,
+          "workers": 0
+        },
+        {
+          "block_seconds": 11.690105,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "concurrent_compilations": 0,
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 1,
+          "wall_seconds": 2.109104,
+          "workers": 0
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 4.906516,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 5.186836,
+          "workers": 8
+        },
+        {
+          "block_seconds": 26.690046,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 164,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 3,
+          "wall_seconds": 3.292924,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 4000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 4.682286,
+          "workers": 8
+        },
+        {
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 800,
+              "passed": true
+            }
+          ],
+          "native_timeout_ms": 8000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 4.903485,
+          "workers": 8
+        },
+        {
+          "block_seconds": 25.623991,
+          "checks": [
+            {
+              "execution": {
+                "code": 0,
+                "status": "exited"
+              },
+              "iterations": 125,
+              "passed": true
+            },
+            {
+              "execution": {
+                "status": "timed_out"
+              },
+              "iterations": 800,
+              "passed": false
+            }
+          ],
+          "concurrent_compilations": 164,
+          "native_timeout_ms": 2000,
+          "policy": "coctra",
+          "repetition": 2,
+          "wall_seconds": 3.095334,
+          "workers": 8
+        }
+      ],
+      "zstandard": "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
+    }
+  ]
+}

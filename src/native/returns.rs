@@ -4,7 +4,7 @@ mod output;
 
 use super::{
     BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, StagedLibrary, archives,
-    execute, generate, output_failure, stage_library,
+    execute_native, generate, output_failure, stage_library,
 };
 use crate::{
     check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
@@ -564,8 +564,8 @@ finish:
     let success = Execution::Exited { code: 0 };
     if cases.len() > 1 && !has_external {
         let output = fs::File::create(&capture).map_err(output_failure)?;
-        let execution =
-            execute(&binary, [], &path, output.into()).map_err(|error| run_failure(None, error))?;
+        let execution = execute_native(&binary, [], &path, output.into())
+            .map_err(|error| run_failure(None, error))?;
         if matches!(execution, Execution::Exited { code: 0 }) {
             let values = fs::read_to_string(&capture).map_err(output_failure)?;
             if values.lines().count() != cases.len() {
@@ -608,7 +608,7 @@ finish:
                     .as_ref()
                     .map_or(path.as_path(), tempfile::TempDir::path);
                 let output = fs::File::create(&capture).map_err(output_failure)?;
-                let execution = execute(
+                let execution = execute_native(
                     &binary,
                     [index.to_string()],
                     working_directory,

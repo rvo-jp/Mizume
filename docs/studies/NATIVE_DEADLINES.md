@@ -25,9 +25,17 @@ Apple arm64 の論理 CPU 8 個の環境で、固定した Zstandard 1.5.7 の�
 
 125 回の処理は全条件で通った。同じライブラリ関数を呼ぶ SPG を用意し、既定の Coctra の `verify` も実行した。800 回は単独で 4/4、並行ビルド中に 0/4 で、後者はすべて `timed_out` だった。125 回は双方で4/4だった。Coctra の呼び出し時間には検証用バイナリの生成も含まれる。
 
-800 回を完了した子の CPU 時間は、実時間 4 秒の条件で単独時に中央値 1.291 秒、並行時に 2.655 秒だった。CPU 時間の上限も、この環境では有限で正しい処理を止めた。実時間の余裕を運用側が明示して再検証する方法と、用途に応じた既定値を評価する。
+800 回を完了した子の CPU 時間は、実時間 4 秒の条件で単独時に中央値 1.291 秒、並行時に 2.655 秒だった。CPU 時間の上限も、この環境では有限で正しい処理を止めた。
+
+### Coctra の検証で実時間の上限を指定する
+
+運用側が `COCTRA_NATIVE_TIMEOUT_MS` を指定して、同じ SPG のネイティブ検証を再実行できる。標準の実時間上限は2秒。設定値は検証プロセスが使い、Z3 はソルバー用の期限に従う。 [実行例の検証](../PROTOCOL.md)
+
+負荷下で800回を検査する同じ `verify` を使い、2秒では二つのブロックで合わせて0/7、4秒では最初のブロックで0/4、次のブロックで3/3、8秒では3/3が合格した。単独実行は各設定ですべて合格した。4秒の成否はブロック間で変わった。8秒の結果はこの負荷とホストでの観測であり、用途に応じた既定値の判断には複数の環境での比較が残る。 [Coctra の検証記録](../measurements/native-timeout-override.json)
 
 ```sh
 python3 benchmarks/native_deadline_trials.py --repetitions 3
 python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 4
+python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 3 \
+  --coctra-timeout-ms 4000 8000
 ```

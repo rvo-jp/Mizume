@@ -13,7 +13,7 @@ pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
 };
 
-use self::process::execute;
+use self::process::execute_native;
 use crate::{
     check::{Buildable, CheckMode, PendingDelegation, analyze},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
@@ -715,7 +715,7 @@ fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Executio
         .ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
         })?;
-    execute(binary, args, directory, Stdio::null())
+    execute_native(binary, args, directory, Stdio::null())
 }
 
 #[derive(Serialize)]

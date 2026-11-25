@@ -1,6 +1,8 @@
 //! Collect native executions with a wall-clock deadline.
 use crate::diagnostic::Execution;
 use std::{
+    env,
+    ffi::OsStr,
     io,
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
@@ -9,6 +11,7 @@ use std::{
 };
 
 const DEADLINE: Duration = Duration::from_secs(2);
+const NATIVE_TIMEOUT_ENV: &str = "COCTRA_NATIVE_TIMEOUT_MS";
 
 pub(super) fn execute(
     binary: &Path,
@@ -16,14 +19,52 @@ pub(super) fn execute(
     directory: &Path,
     stdout: Stdio,
 ) -> io::Result<Execution> {
+    execute_with_limit(binary, args, directory, stdout, DEADLINE)
+}
+
+pub(super) fn execute_native(
+    binary: &Path,
+    args: impl IntoIterator<Item = String>,
+    directory: &Path,
+    stdout: Stdio,
+) -> io::Result<Execution> {
+    let limit = native_limit(env::var_os(NATIVE_TIMEOUT_ENV).as_deref())?;
+    execute_with_limit(binary, args, directory, stdout, limit)
+}
+
+fn native_limit(value: Option<&OsStr>) -> io::Result<Duration> {
+    let Some(value) = value else {
+        return Ok(DEADLINE);
+    };
+    value
+        .to_str()
+        .and_then(|text| text.parse::<u32>().ok())
+        .filter(|&millis| millis != 0)
+        .map(|millis| Duration::from_millis(u64::from(millis)))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "COCTRA_NATIVE_TIMEOUT_MS must be a positive integer in milliseconds",
+            )
+        })
+}
+
+fn execute_with_limit(
+    binary: &Path,
+    args: impl IntoIterator<Item = String>,
+    directory: &Path,
+    stdout: Stdio,
+    limit: Duration,
+) -> io::Result<Execution> {
     let mut child = Command::new(binary)
         .current_dir(directory)
+        .env_remove(NATIVE_TIMEOUT_ENV)
         .args(args)
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::null())
         .spawn()?;
-    collect(&mut child, DEADLINE)
+    collect(&mut child, limit)
 }
 
 fn collect(child: &mut Child, limit: Duration) -> io::Result<Execution> {
@@ -106,6 +147,21 @@ fn wait_for_notification(pid: u32, deadline: Instant) {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_timeout_is_an_explicit_positive_duration() {
+        assert_eq!(native_limit(None).unwrap(), Duration::from_secs(2));
+        assert_eq!(
+            native_limit(Some(OsStr::new("4000"))).unwrap(),
+            Duration::from_secs(4)
+        );
+        for invalid in ["0", "-1", "none", "4294967296"] {
+            assert_eq!(
+                native_limit(Some(OsStr::new(invalid))).unwrap_err().kind(),
+                io::ErrorKind::InvalidInput
+            );
+        }
+    }
 
     #[test]
     fn observes_an_exit_status() {

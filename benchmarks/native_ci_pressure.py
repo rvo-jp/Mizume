@@ -141,7 +141,7 @@ def prepare(root, repository, binary, counts):
     return source,executable,graph,assets
 
 
-def measure(binary, graph, executable, source, jobs, counts, repetitions):
+def measure(binary, graph, executable, source, jobs, counts, repetitions, deadlines):
     rows = []
     scenarios = [(iteration,job_count) for iteration in range(repetitions) for job_count in (0,jobs)]
     random.Random(0).shuffle(scenarios)
@@ -155,16 +155,24 @@ def measure(binary, graph, executable, source, jobs, counts, repetitions):
                     observed = observe(executable,str(count),maximum,cpu_rule)
                     rows.append(dict(repetition=repetition+1,workers=job_count,
                                      iterations=count,policy=name,**observed))
-            before = monotonic()
-            report = checked(binary,graph,"verify",{})
-            checks = [dict(iterations=count,passed=result["passed"],execution=result["execution"])
-                      for count,result in zip(counts,report["function_checks"],strict=True)]
-            if any(row["execution"]["status"] not in ("exited","timed_out") for row in checks):
-                raise ValueError(checks)
-            if any(row["execution"]["status"] == "exited" and not row["passed"] for row in checks):
-                raise ValueError(checks)
-            rows.append(dict(repetition=repetition+1,workers=job_count,policy="coctra",checks=checks,
-                             wall_seconds=round(monotonic()-before,6)))
+            budgets = deadlines.copy()
+            random.Random(repetition).shuffle(budgets)
+            for maximum in budgets:
+                before = monotonic()
+                with patch.dict(os.environ):
+                    os.environ.pop("COCTRA_NATIVE_TIMEOUT_MS", None)
+                    if maximum is not None:
+                        os.environ["COCTRA_NATIVE_TIMEOUT_MS"] = str(maximum)
+                    report = checked(binary,graph,"verify",{})
+                checks = [dict(iterations=count,passed=result["passed"],execution=result["execution"])
+                          for count,result in zip(counts,report["function_checks"],strict=True)]
+                if any(row["execution"]["status"] not in ("exited","timed_out") for row in checks):
+                    raise ValueError(checks)
+                if any(row["execution"]["status"] == "exited" and not row["passed"] for row in checks):
+                    raise ValueError(checks)
+                rows.append(dict(repetition=repetition+1,workers=job_count,policy="coctra",checks=checks,
+                                 native_timeout_ms=maximum or 2000,
+                                 wall_seconds=round(monotonic()-before,6)))
         rows[-1]["concurrent_compilations"] = sum(completed)
         rows[-1]["block_seconds"] = round(monotonic()-started,6)
     return rows
@@ -177,16 +185,20 @@ def main():
     parser.add_argument("--jobs",type=int,default=os.cpu_count())
     parser.add_argument("--repetitions",type=int,default=3)
     parser.add_argument("--iterations",nargs="+",type=int,default=[125,800])
+    parser.add_argument("--coctra-timeout-ms",nargs="+",type=int,default=[])
     args = parser.parse_args()
     counts = sorted(set(args.iterations))
     if min(counts) < 1 or args.jobs < 1 or args.repetitions < 1:
         parser.error("iteration counts, jobs, and repetitions must be positive")
+    if any(not 0 < limit <= 0xffffffff for limit in args.coctra_timeout_ms):
+        parser.error("Coctra timeout values must be positive 32-bit millisecond counts")
+    deadlines = [None,*sorted(set(args.coctra_timeout_ms))]
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="coctra-native-ci-pressure-") as work:
         root = Path(work).resolve()
         source,executable,graph,assets = prepare(root,args.zstd.resolve(),binary,counts)
         with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(assets)}):
-            observations = measure(binary,graph,executable,source,args.jobs,counts,args.repetitions)
+            observations = measure(binary,graph,executable,source,args.jobs,counts,args.repetitions,deadlines)
         data = dict(platform=sys.platform,machine=platform.machine(),logical_cpus=os.cpu_count(),
                     zstandard=RELEASES["v1.5.7"],coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
                     compiler=command(["clang","--version"],root).decode().splitlines()[0],rows=observations)
