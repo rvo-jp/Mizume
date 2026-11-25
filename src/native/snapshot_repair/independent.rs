@@ -1,6 +1,6 @@
 use super::{
-    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, reachable, returns,
-    scalar_restoration, verify,
+    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, coverage, reachable,
+    returns, scalar_restoration, verify,
 };
 use crate::{
     check::validate,
@@ -48,15 +48,8 @@ pub(super) fn select(
     if pool.iter().any(|id| !scalar_restoration(&graph.nodes[id])) {
         return Ok(None);
     }
-    if pool.len() > MAX_TRIALS {
-        return Err(failure(
-            "repair_search_limit",
-            None,
-            format!(
-                "{} eligible expressions exceed the limit of {MAX_TRIALS}",
-                pool.len()
-            ),
-        ));
+    if pool.len() > coverage::MAX_PROBES {
+        return Err(search_limit(pool.len()));
     }
 
     let mut scopes = Scopes::new();
@@ -79,28 +72,60 @@ pub(super) fn select(
     // that look independent from the failing roots alone.
     let components = components(&pool, &scopes);
     if components.len() < 2 {
-        return Ok(None);
+        return if pool.len() > MAX_TRIALS {
+            Err(search_limit(pool.len()))
+        } else {
+            Ok(None)
+        };
+    }
+    if components.len() > MAX_TRIALS {
+        return Err(search_limit(pool.len()));
+    }
+
+    let mut jobs: Vec<_> = components
+        .into_iter()
+        .map(|component| {
+            let examples: Vec<_> = current
+                .function_checks
+                .iter()
+                .filter(|check| {
+                    !component
+                        .is_disjoint(&scopes[&(check.result.function, check.result.substitute)])
+                })
+                .cloned()
+                .collect();
+            (component, examples)
+        })
+        .collect();
+    let mut observed = None;
+    if pool.len() > MAX_TRIALS {
+        let representative = jobs
+            .iter()
+            .filter_map(|(_, examples)| examples.iter().find(|check| !check.passed));
+        if let Some(trace) = coverage::measure(graph, representative, &pool) {
+            let excluded = jobs
+                .iter_mut()
+                .map(|(component, examples)| trace.filter(component, examples))
+                .sum();
+            observed = trace.receipt(excluded);
+        }
+    }
+    let candidates: usize = jobs.iter().map(|(component, _)| component.len()).sum();
+    if candidates > MAX_TRIALS {
+        return Err(search_limit(candidates));
     }
 
     let mut work = graph.clone();
     let mut selected = Vec::new();
     let mut unresolved = Vec::new();
     let mut native_trials = 0;
-    for component in &components {
-        let examples: Vec<_> = current
-            .function_checks
-            .iter()
-            .filter(|check| {
-                !component.is_disjoint(&scopes[&(check.result.function, check.result.substitute)])
-            })
-            .cloned()
-            .collect();
+    for (component, examples) in &jobs {
         let mut solutions = Vec::new();
         for &id in component {
             work.nodes.insert(id, reference.nodes[&id].clone());
             if validate(&work).is_ok() {
                 native_trials += 1;
-                let checks = observations(&work, &examples)?;
+                let checks = observations(&work, examples)?;
                 if !checks
                     .iter()
                     .all(|check| matches!(check.result.execution, Execution::Exited { .. }))
@@ -124,7 +149,7 @@ pub(super) fn select(
                 let mut diagnostics = ambiguous(
                     &mut work,
                     reference,
-                    &examples,
+                    examples,
                     &solutions,
                     "restoring this expression passes the connected function examples",
                 );
@@ -149,15 +174,23 @@ pub(super) fn select(
         Repair {
             reference_revision: reference.revision,
             selection: Selection::Multiple { nodes: selected },
-            candidates: pool.len(),
+            candidates,
             native_trials,
             pair_trials: None,
-            coverage: None,
+            coverage: observed,
             retained_example: None,
             retained_examples: Vec::new(),
         },
         passed,
     )))
+}
+
+fn search_limit(count: usize) -> crate::kernel::Failure {
+    failure(
+        "repair_search_limit",
+        None,
+        format!("{count} eligible expressions exceed the limit of {MAX_TRIALS}"),
+    )
 }
 
 fn components(pool: &BTreeSet<Id>, scopes: &Scopes) -> Vec<BTreeSet<Id>> {

@@ -1,0 +1,33 @@
+{
+  "binary_sha256": "69a6daec6d0fa055dadb521d6e54ecbfb7861dbf143ea127148548ecc34fa350",
+  "baseline_sha256": "6e98fbafbc8351a6e7b6d652845507488c4109a742289054b5cb1d6194dec106",
+  "coctra": {
+    "before_candidates": 48,
+    "seconds": 2.831064,
+    "baseline_diagnostic": {
+      "code": "repair_search_limit",
+      "message": "48 eligible expressions exceed the limit of 8"
+    },
+    "repair": {
+      "candidates": 2,
+      "coverage": {
+        "cases": 2,
+        "excluded": 46
+      },
+      "native_trials": 2,
+      "nodes": [
+        710,
+        777
+      ],
+      "reference_revision": 11
+    },
+    "verified": 496,
+    "external": {
+      "XXH32": 480,
+      "XXH32_unseeded": 120,
+      "XXH32_record": 120,
+      "XXH32_guarded_profile": 480,
+      "XXH32_guarded_second": 480
+    }
+  }
+}

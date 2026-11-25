@@ -8,6 +8,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_CASES: usize = 8;
+pub(super) const MAX_PROBES: usize = u64::BITS as usize;
 
 #[derive(Serialize)]
 pub(super) struct Coverage {
@@ -15,13 +16,56 @@ pub(super) struct Coverage {
     excluded: usize,
 }
 
+pub(super) struct Trace {
+    probes: BTreeMap<Id, u64>,
+    observed: BTreeMap<Id, u64>,
+}
+
+impl Trace {
+    pub(super) fn filter(
+        &self,
+        candidates: &mut BTreeSet<Id>,
+        examples: &[returns::Check],
+    ) -> usize {
+        let Some(reached) = examples
+            .iter()
+            .filter_map(|check| self.observed.get(&check.requirement))
+            .copied()
+            .reduce(|left, right| left & right)
+        else {
+            return 0;
+        };
+        // A same-shape scalar edit cannot change a case that never evaluated it.
+        // Keep the intersection for single edits. A pair can change reachability.
+        let before = candidates.len();
+        candidates.retain(|id| self.probes[id] & reached != 0);
+        before - candidates.len()
+    }
+
+    pub(super) fn receipt(&self, excluded: usize) -> Option<Coverage> {
+        (excluded != 0).then_some(Coverage {
+            cases: self.observed.len(),
+            excluded,
+        })
+    }
+}
+
 pub(super) fn prune(
     graph: &Graph,
     report: &Verification<'_>,
     candidates: &mut BTreeSet<Id>,
 ) -> Option<Coverage> {
-    let before = candidates.len();
-    if before > u64::BITS as usize
+    let trace = measure(graph, &report.function_checks, candidates)?;
+    let excluded = trace.filter(candidates, &report.function_checks);
+    trace.receipt(excluded)
+}
+
+pub(super) fn measure<'a>(
+    graph: &Graph,
+    examples: impl IntoIterator<Item = &'a returns::Check>,
+    candidates: &BTreeSet<Id>,
+) -> Option<Trace> {
+    if candidates.len() > MAX_PROBES
         || candidates
             .iter()
             .any(|id| !scalar_restoration(&graph.nodes[id]))
@@ -34,11 +78,9 @@ pub(super) fn prune(
         .map(|(bit, id)| (*id, 1_u64 << bit))
         .collect();
     let mut groups = BTreeMap::new();
-    let mut cases = 0;
     let mut available_bytes = BYTE_LIMIT;
-    for check in report
-        .function_checks
-        .iter()
+    for check in examples
+        .into_iter()
         .filter(|check| !check.passed)
         .take(MAX_CASES)
     {
@@ -72,12 +114,11 @@ pub(super) fn prune(
             ),
             check.result.actual?,
         ));
-        cases += 1;
     }
-    if cases == 0 {
+    if groups.is_empty() {
         return None;
     }
-    let mut reached = u64::MAX;
+    let mut observed_masks = BTreeMap::new();
     for (substitute, group) in groups {
         let samples: Vec<_> = group.iter().map(|(example, _)| *example).collect();
         let observed = returns::run_with_coverage(graph, substitute, &samples, &probes).ok()?;
@@ -88,12 +129,11 @@ pub(super) fn prune(
             if check.requirement != id || check.result.actual != Some(original) {
                 return None;
             }
-            reached &= check.coverage?;
+            observed_masks.insert(id, check.coverage?);
         }
     }
-    // A same-shape scalar edit cannot change a case that never evaluated it.
-    // Keep the intersection for single edits. A pair can change reachability.
-    candidates.retain(|id| probes[id] & reached != 0);
-    let excluded = before - candidates.len();
-    (excluded != 0).then_some(Coverage { cases, excluded })
+    Some(Trace {
+        probes,
+        observed: observed_masks,
+    })
 }

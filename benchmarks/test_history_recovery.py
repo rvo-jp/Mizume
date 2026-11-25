@@ -435,6 +435,59 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(receipt["snapshot_repair"]["node"],active)
         self.assertEqual(receipt["snapshot_repair"]["coverage"],{"cases":1,"excluded":63})
 
+    def large_independent_branches(self, coupled=False):
+        e = GraphEdits()
+        parts = []
+        for i in range(2):
+            arg = e.node("parameter",name="late",ty="bool")
+            active = e.integer(0)
+            dormant = [e.integer(0) for _ in range(7)]
+            late,*rest = dormant
+            for id in rest:
+                late = e.binary("add",late,id)
+            output = e.node("let",name="output",ty="i32",value=e.integer(0))
+            yes = e.node("block",statements=[e.node("set",binding=output,value=late)])
+            no = e.node("block",statements=[e.node("set",binding=output,value=active)])
+            selection = e.node("if",condition=e.read(arg),then_block=yes,else_block=no)
+            f = e.node("function",name=f"branch_{i}",params=[arg],returns="i32",
+                       body=e.node("block",statements=[output,selection]),result=e.read(output))
+            e.node("requirement",retained=True,statement="The earlier branch stays zero",targets=[f],
+                   inputs=[False],expected_result=0)
+            parts.append((f,active,dormant))
+        exports = [function for function,_,_ in parts]
+        if coupled:
+            calls = [e.node("call",function=f,args=[e.node("bool",value=True)]) for f in exports]
+            aggregate = e.function("aggregate",[],e.binary("add",*calls))
+            exports.append(aggregate)
+        e.node("module",name="api",functions=exports,exports=exports)
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        edits = [self.replace(id,"i32",value=1) for _,active,dormant in parts for id in (active,*dormant)]
+        targets = [(f,[True],7) for f,_,_ in parts]
+        if coupled:
+            targets.append((aggregate,[],14))
+        edits.extend(dict(op="insert",node=dict(kind="requirement",retained=True,statement="New behavior",
+                                                targets=[target],inputs=inputs,expected_result=expected))
+                     for target,inputs,expected in targets)
+        self.apply(*edits)
+        self.checkpoint()
+        return [active for _,active,_ in parts]
+
+    def test_coverage_scales_across_independent_regressions(self):
+        expected = self.large_independent_branches()
+        reply, receipt = self.recover()
+        self.assertFalse(reply["isError"],receipt)
+        repair = receipt["snapshot_repair"]
+        self.assertEqual(repair["nodes"],expected)
+        self.assertEqual(repair["coverage"],{"cases":2,"excluded":14})
+        self.assertEqual(repair["candidates"],2)
+        self.assertEqual(repair["native_trials"],2)
+        self.assertEqual(len(receipt["verified_requirements"]),4)
+
+    def test_coverage_keeps_a_passing_callers_dependency_scope(self):
+        self.large_independent_branches(coupled=True)
+        self.refusal("repair_search_limit")
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)
