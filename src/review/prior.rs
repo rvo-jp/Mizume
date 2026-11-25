@@ -1,20 +1,20 @@
 //! Re-run the historical inputs and expectations against the current candidate.
 use crate::{
-    check::{same_example_signature, signature_matches},
-    diagnostic::FunctionResult,
+    check::{entry_types, executable_inputs_match, same_example_signature, signature_matches},
+    diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
     model::{Graph, Id, Input, Literal, Membership, Node, Substitution},
-    native::{self, FunctionCheck, FunctionExample},
+    native::{self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample},
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Serialize)]
-pub(super) struct Row {
+pub(super) struct Row<'a> {
     id: Id,
     status: Status,
     #[serde(flatten)]
-    evidence: Evidence,
+    evidence: Evidence<'a>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -28,9 +28,12 @@ enum Status {
 
 #[derive(Serialize)]
 #[serde(untagged)]
-enum Evidence {
+enum Evidence<'a> {
     Observation {
         observation: FunctionResult,
+    },
+    Executable {
+        executable: ExecutableObservation<'a>,
     },
     Unavailable {
         function: Id,
@@ -48,24 +51,48 @@ pub(super) struct Counts {
     not_run: usize,
 }
 
-pub(super) fn run(
-    candidate: &Graph,
+pub(super) fn run<'a>(
+    candidate: &'a Graph,
+    baseline_entry: Option<Id>,
     memberships: &BTreeMap<Id, Membership>,
-    examples: Vec<(Id, &Node)>,
-) -> Vec<Row> {
+    examples: Vec<(Id, &'a Node)>,
+) -> Vec<Row<'a>> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
+    let mut executable = Vec::<ExecutableExample<'_>>::new();
+    let entry_types = candidate.entry.and_then(|id| entry_types(candidate, id));
     for (id, node) in examples {
         let Node::Requirement {
-            expected_result: Some(expected),
+            expected_result,
+            exit_code,
+            files,
             targets,
             inputs,
             substitute,
             ..
         } = node
         else {
-            unreachable!("the review selected retained function examples");
+            unreachable!("the review selected retained native examples");
         };
+        if let Some(expected) = exit_code {
+            let entry = baseline_entry.expect("a retained executable example has an entry");
+            if candidate.entry == Some(entry)
+                && entry_types
+                    .as_ref()
+                    .is_some_and(|types| executable_inputs_match(types, inputs, *expected))
+            {
+                executable.push((id, inputs, *expected, files.as_ref()));
+            } else {
+                rows.push(unavailable(
+                    id,
+                    entry,
+                    Literal::Integer(i32::from(*expected)),
+                    "incompatible_executable_entry",
+                ));
+            }
+            continue;
+        }
+        let expected = expected_result.expect("the review selected a native example");
         let [function] = targets.as_slice() else {
             unreachable!("the historical snapshot was validated");
         };
@@ -84,14 +111,9 @@ pub(super) fn run(
             groups
                 .entry(*substitute)
                 .or_default()
-                .push((id, targets, inputs, *expected));
+                .push((id, targets, inputs, expected));
         } else {
-            rows.push(unavailable(
-                id,
-                *function,
-                *expected,
-                "incompatible_example",
-            ));
+            rows.push(unavailable(id, *function, expected, "incompatible_example"));
         }
     }
     for (substitute, group) in groups {
@@ -119,12 +141,26 @@ pub(super) fn run(
             append_rows(&mut rows, &group, result);
         }
     }
+    if !executable.is_empty() {
+        let old_entry = baseline_entry.expect("the historical executable examples share an entry");
+        match native::run_executable_examples(candidate, &executable) {
+            Ok(results) => rows.extend(results.into_iter().map(executable_observation)),
+            Err(diagnostics) => rows.extend(executable.iter().map(|&(id, _, expected, _)| {
+                unavailable(
+                    id,
+                    old_entry,
+                    Literal::Integer(i32::from(expected)),
+                    diagnostics[0].code,
+                )
+            })),
+        }
+    }
     rows.sort_by_key(|row| row.id);
     rows
 }
 
 fn append_rows(
-    rows: &mut Vec<Row>,
+    rows: &mut Vec<Row<'_>>,
     examples: &[FunctionExample<'_>],
     checked: Outcome<Vec<FunctionCheck>>,
 ) {
@@ -136,7 +172,7 @@ fn append_rows(
     }
 }
 
-fn observation(check: FunctionCheck) -> Row {
+fn observation<'a>(check: FunctionCheck) -> Row<'a> {
     let status = if check.passed {
         Status::Passed
     } else if check.result.actual.is_some() {
@@ -153,7 +189,24 @@ fn observation(check: FunctionCheck) -> Row {
     }
 }
 
-fn unavailable(id: Id, function: Id, expected: Literal, reason: &'static str) -> Row {
+fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
+    let status = if observed.passed {
+        Status::Passed
+    } else if matches!(observed.execution, Execution::Exited { .. }) {
+        Status::Failed
+    } else {
+        Status::Inconclusive
+    };
+    Row {
+        id: observed.requirement,
+        status,
+        evidence: Evidence::Executable {
+            executable: observed,
+        },
+    }
+}
+
+fn unavailable<'a>(id: Id, function: Id, expected: Literal, reason: &'static str) -> Row<'a> {
     Row {
         id,
         status: Status::NotRun,
@@ -165,7 +218,7 @@ fn unavailable(id: Id, function: Id, expected: Literal, reason: &'static str) ->
     }
 }
 
-pub(super) fn summarize(rows: Vec<Row>) -> (Counts, Vec<Row>) {
+pub(super) fn summarize(rows: Vec<Row<'_>>) -> (Counts, Vec<Row<'_>>) {
     let mut counts = Counts {
         total: rows.len(),
         ..Counts::default()

@@ -395,7 +395,7 @@ impl<'a> Buildable<'a> {
     }
 }
 
-fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
+pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
     let Node::Function {
         params,
         returns: Type::I32,
@@ -416,6 +416,11 @@ fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
             _ => None,
         })
         .collect()
+}
+
+pub(crate) fn executable_inputs_match(types: &[Type], inputs: &[Input], exit_code: u8) -> bool {
+    (exit_code == USAGE_EXIT && !types.is_empty() && inputs.len() != types.len())
+        || inputs.iter().map(Input::ty).eq(types.iter().copied())
 }
 
 fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &mut Analysis) {
@@ -681,15 +686,9 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         id,
                         "inputs require an expected exit code or function result",
                     );
-                } else if exit_code.is_some()
+                } else if let Some(expected) = exit_code
                     && let Some(types) = &entry_types
-                    && !(exit_code == &Some(USAGE_EXIT)
-                        && !types.is_empty()
-                        && inputs.len() != types.len())
-                    && inputs
-                        .iter()
-                        .map(|input| input.ty())
-                        .ne(types.iter().copied())
+                    && !executable_inputs_match(types, inputs, *expected)
                 {
                     analysis.error(
                         "requirement_input_mismatch",

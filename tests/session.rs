@@ -3776,3 +3776,96 @@ fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
     assert_eq!(candidate_bytes, fs::read(&path).unwrap());
     assert_eq!(baseline_bytes, fs::read(&baseline).unwrap());
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("writer.spg.json");
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let mut requirement = json!({"kind":"requirement","statement":"Keep the published output byte.",
+        "targets":[9],"retained":true,"exit_code":0,"inputs":["out"],
+        "files":{"setup":{"out":"previous"},"expect":{"out":"A"}}});
+    let mut initial: Vec<_> = [
+        json!({"kind":"parameter","name":"destination","ty":"path"}),
+        json!({"kind":"byte_buffer","name":"report"}),
+        json!({"kind":"i32","value":65}),
+        json!({"kind":"append_byte","buffer":2,"value":3}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"save_bytes","buffer":2,"path":5}),
+        json!({"kind":"block","statements":[2,4,6]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"write","params":[1],"body":7,"result":8,"returns":"i32"}),
+        requirement.clone(),
+    ]
+    .into_iter()
+    .map(insert)
+    .collect();
+    initial.push(json!({"op":"set_entry","entry":9}));
+    let (error, seeded) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":initial}),
+    );
+    assert!(!error, "{seeded}");
+    let base = dir.path().join("base.spg.json");
+    fs::copy(&path, &base).unwrap();
+
+    requirement["files"]["expect"]["out"] = json!("B");
+    let (error, edited) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":3,"node":{"kind":"i32","value":66}},
+            {"op":"set_requirement_retained","id":10,"retained":false},
+            {"op":"replace","id":10,"node":requirement}
+        ]}),
+    );
+    assert!(!error, "{edited}");
+    assert_eq!(edited["verified_requirements"], json!([10]));
+    let candidate_bytes = fs::read(&path).unwrap();
+    let (error, summary) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_summary"}),
+    );
+    assert!(!error, "{summary}");
+    assert_eq!(
+        summary["prior_summary"],
+        json!({"total":1,"passed":0,"failed":1,
+        "inconclusive":0,"not_run":0})
+    );
+    assert_eq!(
+        summary["items"],
+        json!([{"id":10,"status":"failed","executable":{
+            "execution":{"status":"exited","code":0},"expected_exit_code":0,
+            "failed_file_count":1,"failed_files":["out"]
+        }}])
+    );
+    assert_eq!(candidate_bytes, fs::read(&path).unwrap());
+    assert!(!dir.path().join("out").exists());
+
+    let (error, changed_entry) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"set_requirement_retained","id":10,"retained":false},
+            {"op":"remove","id":10},
+            {"op":"set_entry","entry":null}
+        ]}),
+    );
+    assert!(!error, "{changed_entry}");
+    let (error, summary) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_examples"}),
+    );
+    assert!(!error, "{summary}");
+    assert_eq!(
+        summary["items"],
+        json!([{"id":10,"status":"not_run","function":9,
+        "expected":0,"reason":"incompatible_executable_entry"}])
+    );
+}

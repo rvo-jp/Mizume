@@ -370,14 +370,9 @@ impl Comparison {
             Section::PriorExamples | Section::PriorSummary => {
                 let retained_example = |row: &Item<Requirement>| {
                     row.change != Change::Affected
-                        && row.before.is_some_and(|before| before.retained)
-                        && matches!(
-                            base.nodes.get(&row.id),
-                            Some(Node::Requirement {
-                                expected_result: Some(_),
-                                ..
-                            })
-                        )
+                        && row
+                            .before
+                            .is_some_and(|before| before.retained && before.native_example)
                 };
                 let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
                 if matches!(section, Section::PriorSummary) {
@@ -386,13 +381,17 @@ impl Comparison {
                         .filter(|row| retained_example(row))
                         .map(|row| example(row.id, row))
                         .collect();
-                    let (counts, rows) =
-                        prior::summarize(prior::run(candidate, current_members, examples));
+                    let (counts, rows) = prior::summarize(prior::run(
+                        candidate,
+                        base.entry,
+                        current_members,
+                        examples,
+                    ));
                     prior_summary = Some(counts);
                     (rows.into_iter().map(|row| json!(row)).collect(), None)
                 } else {
                     let (examples, next) = page(requirements, after, retained_example, example);
-                    let rows = prior::run(candidate, current_members, examples);
+                    let rows = prior::run(candidate, base.entry, current_members, examples);
                     (rows.into_iter().map(|row| json!(row)).collect(), next)
                 }
             }

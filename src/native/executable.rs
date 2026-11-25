@@ -28,7 +28,7 @@ impl Code {
     }
 }
 
-pub(super) type Criterion<'a> = (Id, &'a [Input], u8, Option<&'a FileCheck>);
+pub(crate) type Criterion<'a> = (Id, &'a [Input], u8, Option<&'a FileCheck>);
 
 pub(super) struct Evidence {
     code: Code,

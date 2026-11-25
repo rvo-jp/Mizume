@@ -3,6 +3,7 @@ pub(crate) mod history_repair;
 mod literal_repair;
 mod returns;
 pub(crate) mod snapshot_repair;
+pub(crate) use executable::Criterion as ExecutableExample;
 pub(crate) use literal_repair::{Applied, repair_literal};
 pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
@@ -98,6 +99,56 @@ fn output_failure(error: io::Error) -> Vec<Diagnostic> {
 
 pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     verify_with_evidence(graph, None)
+}
+
+#[derive(Serialize)]
+pub(crate) struct ExecutableObservation<'a> {
+    #[serde(skip)]
+    pub requirement: Id,
+    #[serde(skip)]
+    pub passed: bool,
+    pub execution: Execution,
+    expected_exit_code: u8,
+    failed_file_count: usize,
+    failed_files: Vec<&'a str>,
+}
+
+pub(crate) fn run_executable_examples<'a>(
+    graph: &'a Graph,
+    criteria: &[ExecutableExample<'a>],
+) -> Outcome<Vec<ExecutableObservation<'a>>> {
+    let program = Buildable::new(graph)?;
+    let report = executable::verify(&program, None, criteria.to_vec(), None, CheckRun::Full)?;
+    Ok(report
+        .checks
+        .into_iter()
+        .map(|check| {
+            let execution = check.run.map_or_else(
+                || {
+                    report
+                        .execution
+                        .expect("zero-argument example has a shared execution")
+                },
+                |index| report.runs[index].execution,
+            );
+            let mut failed_files: Vec<_> = check
+                .files
+                .iter()
+                .filter(|file| !file.passed)
+                .map(|file| file.name)
+                .collect();
+            let failed_file_count = failed_files.len();
+            failed_files.truncate(4);
+            ExecutableObservation {
+                requirement: check.requirement,
+                passed: check.passed,
+                execution,
+                expected_exit_code: check.expected,
+                failed_file_count,
+                failed_files,
+            }
+        })
+        .collect())
 }
 
 pub(crate) fn verify_with_evidence<'a>(
