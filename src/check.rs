@@ -1,3 +1,4 @@
+pub(crate) mod dispatch;
 mod forwarding;
 
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};

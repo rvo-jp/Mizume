@@ -1,7 +1,6 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
 mod alignment;
 mod c_abi;
-mod dispatch_cases;
 mod fields;
 mod impact;
 pub(crate) mod plan;
@@ -12,7 +11,7 @@ mod rules;
 
 use self::alignment::AlignedBase;
 use crate::{
-    check::{self, Analysis, CheckMode},
+    check::{self, Analysis, CheckMode, dispatch::UnchangedDispatches},
     diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
@@ -366,13 +365,33 @@ impl Comparison {
         } else {
             before_members
         };
-        let unchanged_dispatch_examples = dispatch_cases::unchanged(
-            &baseline,
-            &candidate,
-            &requirements,
-            &before_pending,
-            &current_pending,
-        );
+        let mut dispatches = UnchangedDispatches::between(base, &candidate);
+        let unchanged_dispatch_examples = requirements
+            .values()
+            .filter_map(|row| {
+                if row.change != Change::Affected
+                    || !row.before.is_some_and(|requirement| {
+                        requirement.retained && requirement.native_example
+                    })
+                {
+                    return None;
+                }
+                let Node::Requirement {
+                    targets,
+                    inputs,
+                    expected_result: Some(_),
+                    substitute: None,
+                    ..
+                } = &base.nodes[&row.id]
+                else {
+                    return None;
+                };
+                let [target] = targets.as_slice() else {
+                    return None;
+                };
+                dispatches.contains(*target, inputs).then_some(row.id)
+            })
+            .collect();
         Ok(Self {
             baseline,
             candidate,

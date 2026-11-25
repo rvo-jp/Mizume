@@ -7,7 +7,7 @@ use super::{
     execute, generate, output_failure, stage_library,
 };
 use crate::{
-    check::return_value_compatible,
+    check::{dispatch::UnchangedDispatches, return_value_compatible},
     diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
@@ -116,11 +116,12 @@ pub(super) fn verify(
     }
     let mut checks = Vec::new();
     let mut reused = 0;
+    let mut preserved_dispatches = None;
     for (&substitute, examples) in groups {
         let mut unchanged = BTreeMap::new();
         let mut pending = Vec::new();
         for &example in examples {
-            let (requirement, targets, _, _) = example;
+            let (requirement, targets, inputs, _) = example;
             let prior = previous
                 .filter(|_| !matches!(graph.nodes.get(&targets[0]), Some(Node::CExport { .. })))
                 .and_then(|evidence| {
@@ -132,7 +133,14 @@ pub(super) fn verify(
                     let same = unchanged.entry(function).or_insert_with(|| {
                         same_function_slice(&evidence.graph, graph, function, substitute)
                     });
-                    same.then_some(outcome)
+                    (*same
+                        || substitute.is_none()
+                            && preserved_dispatches
+                                .get_or_insert_with(|| {
+                                    UnchangedDispatches::between(&evidence.graph, graph)
+                                })
+                                .contains(function, inputs))
+                    .then_some(outcome)
                 });
             if let Some(result) = prior {
                 checks.push(result.clone());

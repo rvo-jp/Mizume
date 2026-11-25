@@ -6,6 +6,7 @@ import unittest
 
 from api_migration import GraphEdits, ROOT
 from concurrent_git import git
+from draft_recovery import exchange
 from literal_repair_replay import call
 
 
@@ -174,8 +175,15 @@ class CallSynthesisTests(unittest.TestCase):
         git(self.graph.parent, "add", "--", self.graph.name)
         git(self.graph.parent, "commit", "--quiet", "-m", "Approve both branches")
         baseline = git(self.graph.parent, "rev-parse", "HEAD").stdout.strip()
-        reply, changed = self.apply(5, dict(op="replace", id=zero, node=dict(kind="i32", value=1)))
-        self.assertFalse(reply["isError"], changed)
+        change = dict(op="replace", id=zero, node=dict(kind="i32", value=1))
+        _, events, checks = exchange(self.binary, self.graph, [
+            ("verify", {"reuse":True}), ("apply", {"revision":5,"edits":[change]}),
+            ("verify", {"reuse":True}),
+        ])
+        self.assertTrue(all(not event["result"]["isError"] for event in events), checks)
+        self.assertEqual(checks[0]["reused_function_checks"], 0)
+        self.assertEqual(checks[2]["reused_function_checks"], 2)
+        self.assertEqual([row["requirement"] for row in checks[2]["function_checks"] if not row["passed"]], [other])
         request = dict(base_commit=baseline, section="prior_summary", example_scope="affected", compare_baseline=True)
         reply, scope = call(self.binary, self.graph, "review", request)
         self.assertFalse(reply["isError"], scope)

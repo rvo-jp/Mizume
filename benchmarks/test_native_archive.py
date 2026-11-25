@@ -1,6 +1,7 @@
 """Exercise pinned static C archives through native verification and review."""
 
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -165,6 +166,70 @@ class NativeArchiveTests(unittest.TestCase):
                 item, = compared["items"]
                 self.assertEqual(item["baseline"]["executable"]["execution"]["code"],42)
                 self.assertEqual(item["executable"]["execution"]["code"],43)
+
+    def test_archive_initialization_invalidates_direct_and_branch_evidence(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "startup", """
+                #include <stdlib.h>
+                __attribute__((constructor)) static void initialize(void) { _Exit(73); }
+                int step(int arg) { return arg; }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            x, = e.parameters(["x"])
+            left = e.function("left", [x], e.read(x))
+            y, = e.parameters(["y"])
+            right_result = e.read(y)
+            right = e.function("right", [y], right_result)
+            flag = e.node("parameter", name="mode", ty="bool")
+            z, = e.parameters(["z"])
+            wrapper = e.function("dispatch", [flag, z], e.node("hole", ty="i32"))
+            e.node("module", name="api", functions=[left, right, wrapper], exports=[left, right, wrapper])
+            policy = e.node("requirement", statement="Keep dispatch routing", targets=[wrapper],
+                            retained=True, delegation=dict(flag=flag, when_false=left, when_true=right))
+            examples = [e.node("requirement", statement=f"Return input in mode {mode}", targets=[wrapper],
+                               retained=True, inputs=[mode, 11], expected_result=11) for mode in (False, True)]
+            direct = e.node("requirement", statement="Return the input directly", targets=[left],
+                            retained=True, inputs=[11], expected_result=11)
+            e.commit(self.binary, graph)
+            reply, installed = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="implement_delegation", requirement=policy),
+            ]))
+            self.assertFalse(reply["isError"], installed)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve working dispatch")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            snapshot = json.loads(graph.read_bytes())
+            edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            imported = edits.node("c_import", symbol="step",
+                                  signature=dict(params=["i32"], returns="i32"), archive=digest)
+            argument = edits.read(y)
+            edits.requests.append(dict(op="replace", id=right_result,
+                                       node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
+
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+                verify = ("verify", dict(reuse=True))
+                apply = ("apply", dict(revision=snapshot["revision"], edits=edits.requests[1:]))
+                _, events, reports = exchange(self.binary, graph, [verify, apply, verify])
+                self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+                self.assertTrue(all(row["passed"] for row in reports[0]["function_checks"]))
+                self.assertEqual(reports[2]["reused_function_checks"], 0)
+                failed = reports[2]["function_checks"]
+                self.assertEqual([row["requirement"] for row in failed if not row["passed"]], [*examples, direct])
+                self.assertEqual([row["execution"]["code"] for row in failed], [73, 73, 73])
+
+                reply, reviewed = call(self.binary, graph, "review", dict(
+                    base_commit=approval, section="prior_summary", example_scope="affected", compare_baseline=True,
+                ))
+                self.assertFalse(reply["isError"], reviewed)
+                self.assertNotIn("unchanged_dispatch_examples", reviewed["example_scope"])
+                self.assertEqual(reviewed["baseline_comparison"]["candidate_unchecked"], 2)
+                self.assertEqual([row["id"] for row in reviewed["items"]], examples)
+                self.assertEqual([row["observation"]["execution"]["code"] for row in reviewed["items"]], [73, 73])
 
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:

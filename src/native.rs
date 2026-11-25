@@ -366,15 +366,7 @@ pub(crate) struct FunctionEvidence {
 
 impl FunctionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, checks: Vec<FunctionCheck>) -> Option<Self> {
-        if graph.nodes.values().any(|node| {
-            matches!(
-                node,
-                Node::CImport {
-                    archive: Some(_),
-                    ..
-                }
-            )
-        }) {
+        if graph.has_pinned_c_imports() {
             return None;
         }
         let checks: BTreeMap<_, _> = checks
@@ -586,6 +578,9 @@ fn verify_native<'a>(
         }
     }
 
+    // Native archives can run initializers in a test process before the
+    // selected Coctra function is called, including for unrelated examples.
+    let previous = previous.filter(|_| !graph.has_pinned_c_imports());
     let (function_checks, reused_function_checks) =
         returns::verify(graph, &examples, previous, mode, library)?;
     let mut report = Verification {
