@@ -1,0 +1,4 @@
+{"binary_sha256": "068b1cbdf7c6c85a3cf7f1b4019f7dae1f52904ad15b45f97cf28dfb414bf9b7", "independent_XXH32_examples": 480}
+{"affected_examples": {"kind": "affected", "outside_impact": 490, "selected": 2}, "arm": "coctra", "public_failures": {"XXH32_unseeded": 120}, "response_bytes": {"all_saved": 555, "selected_prior": 951}, "saved_total": 492, "seconds": {"all_saved": [0.436849, 0.451588, 0.454271, 0.46668, 0.464413], "selected_prior": [0.520464, 0.363495, 0.370899, 0.375124, 0.377571]}}
+{"arm": "rust", "equivalent_filtered_cases": 2, "public_failures": {"XXH32_unseeded": 120}}
+{"arm": "cpp", "equivalent_filtered_cases": 2, "public_failures": {"XXH32_unseeded": 120}}

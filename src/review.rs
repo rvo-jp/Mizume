@@ -38,6 +38,21 @@ pub(crate) enum Section {
     Functions,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ExampleScope {
+    #[default]
+    Superseded,
+    Affected,
+}
+
+pub(crate) struct Projection {
+    pub section: Section,
+    pub after: Option<Id>,
+    pub compare_baseline: bool,
+    pub example_scope: ExampleScope,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Change {
@@ -346,18 +361,19 @@ impl Comparison {
         })
     }
 
-    pub(crate) fn render(
-        &self,
-        section: Section,
-        after: Option<Id>,
-        compare_baseline: bool,
-    ) -> Outcome<Value> {
+    pub(crate) fn render(&self, projection: Projection) -> Outcome<Value> {
+        let Projection {
+            section,
+            after,
+            compare_baseline,
+            example_scope,
+        } = projection;
         let is_native = matches!(section, Section::PriorExamples | Section::PriorSummary);
-        if compare_baseline && !is_native {
+        if (compare_baseline || example_scope != ExampleScope::Superseded) && !is_native {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "compare_baseline needs prior_examples or prior_summary",
+                "compare_baseline and example_scope apply to prior_examples and prior_summary",
             ));
         }
         if matches!(section, Section::PriorSummary) && after.is_some() {
@@ -380,6 +396,7 @@ impl Comparison {
         let base = &baseline.graph;
         let mut prior_summary = None;
         let mut comparison_summary = None;
+        let mut retained_scope = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -392,11 +409,40 @@ impl Comparison {
             ),
             Section::PriorExamples | Section::PriorSummary => {
                 let retained_example = |row: &Item<Requirement>| {
-                    row.change != Change::Affected
+                    (example_scope == ExampleScope::Affected || row.change != Change::Affected)
                         && row
                             .before
                             .is_some_and(|before| before.retained && before.native_example)
                 };
+                if example_scope == ExampleScope::Affected {
+                    let selected = requirements
+                        .values()
+                        .filter(|row| retained_example(row))
+                        .count();
+                    let retained = base
+                        .nodes
+                        .values()
+                        .filter(|node| {
+                            matches!(
+                                node,
+                                Node::Requirement {
+                                    retained: true,
+                                    expected_result: Some(_),
+                                    ..
+                                } | Node::Requirement {
+                                    retained: true,
+                                    exit_code: Some(_),
+                                    ..
+                                }
+                            )
+                        })
+                        .count();
+                    retained_scope = Some(json!({
+                        "kind":example_scope,
+                        "selected":selected,
+                        "outside_impact":retained - selected,
+                    }));
+                }
                 let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
                 let (examples, next) = if matches!(section, Section::PriorSummary) {
                     let examples = requirements
@@ -473,6 +519,9 @@ impl Comparison {
         }
         if let Some(summary) = comparison_summary {
             response["baseline_comparison"] = json!(summary);
+        }
+        if let Some(scope) = retained_scope {
+            response["example_scope"] = scope;
         }
         Ok(response)
     }

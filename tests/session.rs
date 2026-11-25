@@ -3971,3 +3971,94 @@ fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples(
     assert_eq!(rows[0]["observation"]["actual"], 8);
     assert_eq!(rows[3]["baseline"]["reason"], "unfilled_hole");
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn review_selects_unchanged_examples_when_a_branch_gains_code() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let param = seed.insert(json!({"kind":"parameter","name":"flag","ty":"bool"}));
+    let initial = seed.insert(json!({"kind":"i32","value":0}));
+    let binding = seed.insert(json!({"kind":"let","name":"result","ty":"i32","value":initial}));
+    let condition = seed.insert(json!({"kind":"read","binding":param}));
+    let yes = empty_block(&mut seed);
+    let no = empty_block(&mut seed);
+    let branch =
+        seed.insert(json!({"kind":"if","condition":condition,"then_block":yes,"else_block":no}));
+    let body = seed.insert(json!({"kind":"block","statements":[binding,branch]}));
+    let result = seed.insert(json!({"kind":"read","binding":binding}));
+    let selector = seed.insert(json!({"kind":"function","name":"choose","params":[param],
+        "body":body,"result":result,"returns":"i32"}));
+    let independent_body = empty_block(&mut seed);
+    let independent_result = seed.insert(json!({"kind":"i32","value":5}));
+    let independent = seed.insert(json!({"kind":"function","name":"independent","params":[],
+        "body":independent_body,"result":independent_result,"returns":"i32"}));
+    let imports = [selector.clone(), independent.clone()];
+    seed.insert(json!({"kind":"module","name":"api","functions":imports,"exports":imports}));
+    let still_passes = seed.insert(
+        json!({"kind":"requirement","statement":"True branch stays zero",
+        "targets":[selector],"inputs":[true],"expected_result":0,"retained":true}),
+    );
+    let changed_answer = seed.insert(
+        json!({"kind":"requirement","statement":"False branch stays zero",
+        "targets":[selector],"inputs":[false],"expected_result":0,"retained":true}),
+    );
+    seed.insert(
+        json!({"kind":"requirement","statement":"Other result stays five",
+        "targets":[independent],"expected_result":5,"retained":true}),
+    );
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let baseline = dir.path().join("base.spg.json");
+    fs::copy(&path, &baseline).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let payload: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let value = payload["next_id"].as_u64().unwrap();
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"insert","node":{"kind":"i32","value":42}},
+            {"op":"insert","node":{"kind":"set","binding":binding,"value":value}},
+            {"op":"replace","id":no,"node":{"kind":"block","statements":[value+1]}},
+            {"op":"insert","node":{"kind":"requirement","statement":"Candidate expectation",
+                "targets":[selector],"inputs":[false],"expected_result":42,"retained":true}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, superseded) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_summary"}),
+    );
+    assert!(!error, "{superseded}");
+    assert_eq!(superseded["prior_summary"]["total"], 0);
+    let (error, affected) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_summary","example_scope":"affected","compare_baseline":true}),
+    );
+    assert!(!error, "{affected}");
+    assert_eq!(
+        affected["example_scope"],
+        json!({"kind":"affected","selected":2,"outside_impact":1})
+    );
+    assert_eq!(affected["baseline_comparison"]["regression"], 1);
+    assert_eq!(affected["baseline_comparison"]["passes_in_both"], 1);
+    assert_eq!(affected["items"][0]["id"], changed_answer);
+    assert_eq!(affected["items"][0]["observation"]["actual"], 42);
+    let (error, page) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_examples","example_scope":"affected"}),
+    );
+    assert!(!error, "{page}");
+    assert_eq!(page["items"][0]["id"], still_passes);
+    assert_eq!(page["items"][1]["id"], changed_answer);
+    assert_eq!(page["items"].as_array().unwrap().len(), 2);
+}

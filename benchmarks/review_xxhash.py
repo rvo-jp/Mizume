@@ -14,7 +14,7 @@ from concurrent_git import commit, git
 from history_patch_controls import history
 from integrated_maintenance import build_library
 from migration_replay import restore
-from native_example_batch_trials import workload
+from native_example_batch_trials import semantic_snapshot, workload
 from review_calibration import graph_query
 from xxhash_contracts import example_edits, fixture_bytes, reference_data
 from xxhash_examples import check, oracle_examples
@@ -229,9 +229,90 @@ def inspect_text(arm, binary, root, oracle):
             "git_changed_files": git(project, "diff", "--name-only").stdout.splitlines()}
 
 
+def inspect_selection(binary, root, oracle):
+    symbol = "XXH32_unseeded"
+    graph, _ = workload(root / "coctra", binary, len(oracle))
+    project = graph.parent
+    git(project, "init", "--quiet")
+    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    baseline = commit(project, "Preserve approved XXH32 and its examples")
+    initial = graph_checks(binary, graph)
+    if not all(row["passed"] for row in initial):
+        raise ValueError("the selected review must start from a passing baseline")
+    state = semantic_snapshot(graph)
+    nodes = state["nodes"]
+    target, = [node["function"] for node in nodes.values() if node.get("symbol") == symbol]
+    wrapper = nodes[str(target)]
+    selected = [row for row in initial if row["function"] == target]
+    fixture_ids = {row["requirement"] for row in selected}
+    fixture_cases = [dict(symbol=symbol, bytes=bytes(nodes[str(row["requirement"])]["inputs"][0]),
+                          expected=row["expected"] & 0xffffffff) for row in selected]
+    if len(fixture_cases) < 2:
+        raise ValueError("the legacy public wrapper must have saved examples")
+    seed = nodes[str(wrapper["result"])]["args"][-1]
+    if nodes[str(seed)] != {"kind":"i32", "value":0}:
+        raise ValueError("unexpected default in the archived wrapper")
+    graph_query(binary, graph, "apply", {"revision": state["revision"],
+        "edits": [{"op":"replace", "id":seed, "node":{"kind":"i32", "value":1}}]})
+    full = graph_checks(binary, graph)
+    failed = {row["requirement"] for row in full if not row["passed"]}
+    if failed != fixture_ids or len(full) != len(initial):
+        raise ValueError("the full internal check disagrees about the isolated default edit")
+    external = abi_grade("coctra", project, root / "coctra-client", binary)
+    if external["failed"] != {symbol:120}:
+        raise ValueError("independent clients found a different public regression")
+
+    timings = {"all_saved": [], "selected_prior": []}
+    response_sizes = {}
+    requests = {"all_saved": ("verify", {"summary": True}), "selected_prior": ("review", {
+        "section":"prior_summary", "base_commit":baseline, "example_scope":"affected",
+    })}
+    latest = None
+    for repeat in range(5):
+        queries = requests if repeat % 2 == 0 else reversed(requests)
+        for label in queries:
+            command, payload = requests[label]
+            started = monotonic()
+            actual, size = graph_query(binary, graph, command, payload)
+            timings[label].append(round(monotonic() - started, 6))
+            response_sizes[label] = size
+            if label == "selected_prior":
+                latest = actual
+                if ({row["id"] for row in actual["items"]} != failed or actual["prior_summary"]["failed"] != len(failed)
+                        or actual["prior_summary"]["total"] != len(fixture_cases)):
+                    raise ValueError("scoped verification did not find the full suite's regression")
+    assert latest is not None
+    if latest["example_scope"]["outside_impact"] != len(full) - len(fixture_cases):
+        raise ValueError("the response did not account for unselected old examples")
+    report = {"arm":"coctra", "public_failures":external["failed"], "saved_total":len(full),
+              "affected_examples":latest["example_scope"], "seconds":timings, "response_bytes":response_sizes}
+    yield report
+
+    for arm, filename, old in (("rust", "src/lib.rs", "XXH32(data.cast(), length, 0)"),
+                               ("cpp", "unseeded.cpp", "XXH32(data, length, 0)")):
+        _, _, archive = history(arm, root / f"{arm}-archives")
+        project = root / arm
+        restore(MEASUREMENTS / f"integrated-maintenance-{arm}.sources", archive, project)
+        source = project / filename
+        original = source.read_text()
+        if original.count(old) != 1:
+            raise ValueError("expected exactly one call with the archived wrapper default")
+        passing = build_library(arm, project, root / f"{arm}-before", binary)
+        if not all(row["passed"] for row in check(passing, fixture_cases)):
+            raise ValueError("the old wrapper disagrees with the shared expectations")
+        source.write_text(original.replace(old, old.removesuffix("0)") + "1)"))
+        library = build_library(arm, project, root / f"{arm}-client", binary)
+        all_rows = check(library, oracle_examples(oracle, fixture_bytes, EXISTING))
+        by_symbol = Counter(row["symbol"] for row in all_rows if not row["passed"])
+        if by_symbol != external["failed"] or any(row["passed"] for row in check(library, fixture_cases)):
+            raise ValueError(f"{arm} disagrees when the affected symbol is provided")
+        yield {"arm":arm, "public_failures":by_symbol, "equivalent_filtered_cases":len(fixture_cases)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -239,6 +320,10 @@ def main():
                       "independent_XXH32_examples": len(oracle)}), flush=True)
     with tempfile.TemporaryDirectory(prefix="review-xxhash-") as directory:
         root = Path(directory)
+        if args.selection:
+            for row in inspect_selection(binary, root, oracle):
+                print(json.dumps(row, sort_keys=True), flush=True)
+            return
         graph = inspect_graph(binary, root, oracle)
         print(json.dumps(graph, sort_keys=True), flush=True)
         for arm in ("rust", "cpp"):

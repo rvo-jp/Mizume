@@ -8,7 +8,7 @@ use crate::{
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
-    review::{Baseline, Section as ReviewSection},
+    review::{Baseline, ExampleScope, Projection, Section as ReviewSection},
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -94,9 +94,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
         "review",
-        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, prior_rules to recheck old structural contracts, or prior_summary to replay superseded native examples; prior_examples pages the details. Set compare_baseline:true with either native section to run the same examples on both versions and identify regressions.",
+        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, prior_rules to recheck old structural contracts, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_examples","prior_summary","boundaries","functions"]},"after":id,"compare_baseline":{"type":"boolean"}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_examples","prior_summary","boundaries","functions"]},"after":id,"compare_baseline":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]}}),
         &[],
         true,
     );
@@ -427,6 +427,8 @@ struct Review {
     after: Option<Id>,
     #[serde(default)]
     compare_baseline: bool,
+    #[serde(default)]
+    example_scope: ExampleScope,
 }
 
 #[derive(Deserialize)]
@@ -496,9 +498,12 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             kernel.review(
                 baseline,
                 args.revision,
-                args.section,
-                args.after,
-                args.compare_baseline,
+                Projection {
+                    section: args.section,
+                    after: args.after,
+                    compare_baseline: args.compare_baseline,
+                    example_scope: args.example_scope,
+                },
             )
         }),
         "recover" => with_args(args, |args: Recover| {

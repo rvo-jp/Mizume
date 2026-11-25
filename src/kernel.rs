@@ -9,7 +9,7 @@ use crate::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
     },
-    review::{Baseline, Comparison, Section},
+    review::{Baseline, Comparison, Projection},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -334,9 +334,7 @@ impl Kernel {
         &mut self,
         baseline: Baseline<'_>,
         revision: Option<u32>,
-        section: Section,
-        after: Option<Id>,
-        compare_baseline: bool,
+        projection: Projection,
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
@@ -344,11 +342,7 @@ impl Kernel {
         match baseline {
             Baseline::Snapshot(name) => {
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                Comparison::prepare(base, Arc::clone(&self.committed))?.render(
-                    section,
-                    after,
-                    compare_baseline,
-                )
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render(projection)
             }
             Baseline::Git(reference) => {
                 let requested = if reference == "HEAD" {
@@ -367,7 +361,7 @@ impl Kernel {
                     self.review_cache = Some((commit, prepared));
                 }
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
-                let mut report = prepared.render(section, after, compare_baseline)?;
+                let mut report = prepared.render(projection)?;
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
             }

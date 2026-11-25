@@ -62,6 +62,12 @@ Coctra の構造レビューは、影響する 3 個の公開関数と 3 個の 
 
 回転定数を変更する前の合格版から、C 公開宣言の `XXH32_unseeded` を改名した。内部関数を対象にした保存例 492 件はすべて合格した。構造レビューは公開宣言の `symbol` の変更を示し、外部利用側は未検証と返した。独立した C ABI 検査では旧名を指定した 120 件が失敗した。公開境界の検査では、内部の戻り値例と旧シンボルを使う利用側の確認がそれぞれ必要になる。 [改名ケースの記録](../measurements/review-xxhash-c-abi.jsonl)
 
+## 定義が同じ旧例を選んで実行する
+
+XXH32 のラッパー `XXH32_unseeded` に限って既定値を 0 から 1 に変え、保存例をすべて保持した。`example_scope:"affected"` は 492 件の保持例から該当する 2 件を選び、両方の不一致を報告した。全例を実行しても不一致は同じ 2 件で、独立した ABI 検査では同名の入口で 120 件失敗した。Rust・C++ の対照も、影響する入口名を与えて同じ 2 件に絞ると不一致を確認でき、全 ABI 検査も一致した。
+
+冷起動を交互に 5 回ずつ測ると、Coctra 内の全例 `verify` の中央値は 0.454 秒、候補で旧例を選んで実行する `review` は 0.375 秒だった。後者は基準版の読み込み、両版の静的検査、候補でのネイティブ実行を含む。実行する例の件数は大幅に減っても、全体の処理時間の差は約 17% だった。選択だけで大幅な費用削減を見込めるかは、選択前の解析・読み込みと実行の費用の割合に依存する。 [選択と三方式の採点](../measurements/review-selection-xxhash.jsonl)
+
 ## 無関係な部分を増やしたときの情報量
 
 一つの内部関数の戻り値を変える。呼び出す公開関数 2 件か 200 件に、それぞれ一つの受け入れ例を保存した。別モジュールにこの変更を参照しない関数を追加し、冷起動の `coctra call … review` で最初の応答を各 5 回測った。基準コミットを指定し、ネイティブ実行は呼ばない。
@@ -88,6 +94,7 @@ macOS arm64 で `cargo build --release --locked --offline` を実行した後、
 ```sh
 python3 benchmarks/review_calibration.py
 python3 benchmarks/review_xxhash.py
+python3 benchmarks/review_xxhash.py --selection
 python3 benchmarks/review_scaling.py
 python3 benchmarks/review_scaling.py --session
 python3 benchmarks/review_scaling.py --large
