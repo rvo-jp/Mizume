@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     check::return_value_compatible,
-    diagnostic::{Execution, FunctionResult, OutputCheck},
+    diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
     lower::llvm_type,
@@ -29,10 +29,15 @@ pub(crate) struct Check {
     pub(super) coverage: Option<u64>,
 }
 
-struct Observation {
+struct Case<'a> {
+    ty: Type,
+    outputs: output::Expectations<'a>,
+}
+
+struct Observation<'a> {
     value: ReturnValue,
     coverage: Option<u64>,
-    outputs: Vec<OutputCheck>,
+    outputs: output::Checks<'a>,
 }
 
 fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
@@ -189,10 +194,17 @@ fn run_group_with_mode(
             "the expected return fields must belong to a compatible record type",
         ));
     }
-    let cases: BTreeMap<_, _> = examples
-        .iter()
-        .map(|(_, targets, inputs, expected)| ((targets[0], *inputs), expected.ty()))
-        .collect();
+    let mut cases = BTreeMap::new();
+    // Expected bytes are assertions about a call, so they cannot create new calls.
+    for &(_, targets, inputs, expected) in examples {
+        let case = cases
+            .entry((targets[0], output::arguments(inputs)))
+            .or_insert_with(|| Case {
+                ty: expected.ty(),
+                outputs: Default::default(),
+            });
+        case.outputs.extend(output::expected(inputs));
+    }
     let boundaries: BTreeMap<_, _> = cases
         .keys()
         .filter_map(|(id, _)| {
@@ -245,41 +257,41 @@ fn run_group_with_mode(
     }
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;
-    for (_, inputs) in cases.keys() {
-        for input in *inputs {
-            let sources = match input {
-                Input::Bytes(bytes) => [Some(bytes.as_ref()), None],
-                Input::Output { output } => {
-                    has_outputs = true;
-                    [Some(output.initial.as_ref()), output.expected.as_deref()]
-                }
-                _ => [None, None],
-            };
-            for bytes in sources.into_iter().flatten() {
-                if bytes.is_empty() || buffers.contains_key(bytes) {
-                    continue;
-                }
-                let index = buffers.len();
-                write!(
-                    ir,
-                    "@fixture.{index} = private unnamed_addr constant [{} x i8] ",
-                    bytes.len()
-                )
-                .unwrap();
-                if bytes.iter().all(|byte| *byte == 0) {
-                    ir.push_str("zeroinitializer\n");
-                } else {
-                    ir.push_str("c\"");
-                    for byte in bytes {
-                        write!(ir, "\\{byte:02X}").unwrap();
-                    }
-                    ir.push_str("\"\n");
-                }
-                buffers.insert(bytes, index);
+    for ((_, inputs), case) in &cases {
+        let initial = inputs.iter().filter_map(|input| match input {
+            Input::Bytes(bytes) => Some(bytes.as_ref()),
+            Input::Output { output } => {
+                has_outputs = true;
+                Some(output.initial.as_ref())
             }
+            _ => None,
+        });
+        for bytes in initial.chain(case.outputs.iter().map(|&(_, bytes)| bytes)) {
+            if bytes.is_empty() || buffers.contains_key(bytes) {
+                continue;
+            }
+            let index = buffers.len();
+            write!(
+                ir,
+                "@fixture.{index} = private unnamed_addr constant [{} x i8] ",
+                bytes.len()
+            )
+            .unwrap();
+            if bytes.iter().all(|byte| *byte == 0) {
+                ir.push_str("zeroinitializer\n");
+            } else {
+                ir.push_str("c\"");
+                for byte in bytes {
+                    write!(ir, "\\{byte:02X}").unwrap();
+                }
+                ir.push_str("\"\n");
+            }
+            buffers.insert(bytes, index);
         }
     }
-    let has_records = cases.values().any(|ty| matches!(ty, Type::Record(_)));
+    let has_records = cases
+        .values()
+        .any(|case| matches!(case.ty, Type::Record(_)));
     let multipart = has_outputs || has_records;
     let cover = if probes.is_some() {
         ir.push_str("@coctra.coverage = internal global i64 0\n");
@@ -295,7 +307,7 @@ fn run_group_with_mode(
         2 + format_width
     )
     .unwrap();
-    if cases.values().any(|ty| *ty == Type::Size) {
+    if cases.values().any(|case| case.ty == Type::Size) {
         writeln!(
             ir,
             r#"@fmt.size = private constant [{} x i8] c"%llu{cover}{newline}\00""#,
@@ -331,7 +343,7 @@ entry:
     if has_outputs {
         ir.push_str(output::ALLOCATION_FAILURE);
     }
-    for (index, ((function, inputs), ty)) in cases.iter().enumerate() {
+    for (index, ((function, inputs), case)) in cases.iter().enumerate() {
         writeln!(ir, "case{index}:").unwrap();
         let c_boundary = boundaries.contains_key(function);
         let call_target = if c_boundary {
@@ -370,17 +382,17 @@ entry:
         writeln!(
             ir,
             "  %r{index} = call {} {call_target}({})",
-            llvm_type(*ty),
+            llvm_type(case.ty),
             args.join(", "),
         )
         .unwrap();
-        if let Type::Record(record_type) = ty {
-            print_record(graph, &mut ir, *record_type, index, probes.is_some());
+        if let Type::Record(record_type) = case.ty {
+            print_record(graph, &mut ir, record_type, index, probes.is_some());
         } else {
-            print_scalar(&mut ir, *ty, index, probes.is_some());
+            print_scalar(&mut ir, case.ty, index, probes.is_some());
         }
         if has_outputs {
-            output::observe(&mut ir, index, inputs, &buffers);
+            output::observe(&mut ir, index, inputs, &case.outputs, &buffers);
         }
         if multipart {
             ir.push_str("  call i32 @putchar(i32 10)\n");
@@ -462,16 +474,16 @@ finish:
     }
     let mut values = batch.as_deref().map(str::lines);
     let mut results = BTreeMap::new();
-    for (index, (key, ty)) in cases.into_iter().enumerate() {
+    for (index, (key, case)) in cases.iter().enumerate() {
         let observation = match &mut values {
             Some(lines) => (
                 Some(parse_result(
                     graph,
                     key.0,
-                    ty,
+                    case.ty,
                     lines.next().expect("batch count validated"),
                     probes.is_some(),
-                    key.1,
+                    &case.outputs,
                 )?),
                 success,
             ),
@@ -505,10 +517,10 @@ finish:
                     Some(parse_result(
                         graph,
                         key.0,
-                        ty,
+                        case.ty,
                         &text,
                         probes.is_some(),
-                        key.1,
+                        &case.outputs,
                     )?)
                 } else {
                     None
@@ -522,7 +534,7 @@ finish:
         .iter()
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
-            let (returned, execution) = &results[&(function, inputs)];
+            let (returned, execution) = &results[&(function, output::arguments(inputs))];
             let actual = returned
                 .as_ref()
                 .map(|observed| match (&observed.value, expected) {
@@ -541,9 +553,13 @@ finish:
                     },
                     _ => observed.value.clone(),
                 });
-            let outputs = returned
+            let outputs: Vec<_> = returned
                 .as_ref()
-                .map(|observed| observed.outputs.clone())
+                .map(|observed| {
+                    output::expected(inputs)
+                        .map(|item| observed.outputs[&item].clone())
+                        .collect()
+                })
                 .unwrap_or_default();
             Check {
                 requirement,
@@ -568,14 +584,14 @@ finish:
         .collect())
 }
 
-fn parse_result(
+fn parse_result<'a>(
     graph: &Graph,
     function: Id,
     ty: Type,
     text: &str,
     instrumented: bool,
-    inputs: &[Input],
-) -> Outcome<Observation> {
+    expectations: &output::Expectations<'a>,
+) -> Outcome<Observation<'a>> {
     let bad = || {
         failure(
             "invalid_native_result",
@@ -617,7 +633,7 @@ fn parse_result(
     } else {
         None
     };
-    let outputs = output::parse(inputs, &mut fields).ok_or_else(bad)?;
+    let outputs = output::parse(expectations, &mut fields).ok_or_else(bad)?;
     if fields.next().is_some() {
         return Err(bad());
     }

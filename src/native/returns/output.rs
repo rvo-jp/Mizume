@@ -3,7 +3,35 @@ use crate::{
     diagnostic::{ByteDifference, OutputCheck},
     model::{Input, OutputFixture},
 };
-use std::{collections::BTreeMap, fmt::Write, str::SplitWhitespace};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    str::SplitWhitespace,
+};
+
+type Expectation<'a> = (usize, &'a [u8]);
+pub(super) type Expectations<'a> = BTreeSet<Expectation<'a>>;
+pub(super) type Checks<'a> = BTreeMap<Expectation<'a>, OutputCheck>;
+
+pub(super) fn arguments(inputs: &[Input]) -> Cow<'_, [Input]> {
+    if expected(inputs).next().is_none() {
+        return Cow::Borrowed(inputs);
+    }
+    let mut arguments = inputs.to_vec();
+    for input in &mut arguments {
+        if let Input::Output { output } = input {
+            output.expected = None;
+        }
+    }
+    Cow::Owned(arguments)
+}
+
+pub(super) fn expected(inputs: &[Input]) -> impl Iterator<Item = Expectation<'_>> {
+    fixtures(inputs).filter_map(|(argument, fixture)| {
+        fixture.expected.as_deref().map(|bytes| (argument, bytes))
+    })
+}
 
 pub(super) const RUNTIME: &str = r#"
 declare ptr @malloc(i64)
@@ -70,34 +98,33 @@ pub(super) fn observe(
     ir: &mut String,
     case: usize,
     inputs: &[Input],
+    expectations: &Expectations<'_>,
     buffers: &BTreeMap<&[u8], usize>,
 ) {
-    for (argument, fixture) in fixtures(inputs) {
-        let length = fixture.initial.len();
+    for (check, &(argument, bytes)) in expectations.iter().enumerate() {
+        let length = bytes.len();
         if length == 0 {
-            if fixture.expected.is_some() {
-                ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
-            }
-            continue;
+            ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
+        } else {
+            let expected = buffers[bytes];
+            writeln!(ir, r#"  %diff{case}_{check} = call i64 @coctra.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
+  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{check})"#).unwrap();
         }
-        if let Some(expected) = fixture.expected.as_deref() {
-            let expected = buffers[expected];
-            writeln!(ir, r#"  %diff{case}_{argument} = call i64 @coctra.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
-  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{argument})"#).unwrap();
+    }
+    for (argument, fixture) in fixtures(inputs) {
+        if !fixture.initial.is_empty() {
+            writeln!(ir, "  call void @free(ptr %out{case}_{argument})").unwrap();
         }
-        writeln!(ir, "  call void @free(ptr %out{case}_{argument})").unwrap();
     }
 }
 
-pub(super) fn parse(
-    inputs: &[Input],
+pub(super) fn parse<'a>(
+    expectations: &Expectations<'a>,
     fields: &mut SplitWhitespace<'_>,
-) -> Option<Vec<OutputCheck>> {
-    fixtures(inputs)
-        .filter_map(|(argument, fixture)| {
-            fixture.expected.as_deref().map(|bytes| (argument, bytes))
-        })
-        .map(|(argument, expected_bytes)| {
+) -> Option<Checks<'a>> {
+    expectations
+        .iter()
+        .map(|&(argument, expected_bytes)| {
             let encoded = fields.next()?.parse::<u64>().ok()?;
             let first_difference = if encoded == u64::MAX {
                 None
@@ -114,11 +141,14 @@ pub(super) fn parse(
                     actual,
                 })
             };
-            Some(OutputCheck {
-                argument,
-                bytes: expected_bytes.len(),
-                first_difference,
-            })
+            Some((
+                (argument, expected_bytes),
+                OutputCheck {
+                    argument,
+                    bytes: expected_bytes.len(),
+                    first_difference,
+                },
+            ))
         })
         .collect()
 }

@@ -282,3 +282,60 @@ int library_identity(int value) {
                 code, link_name, error, _ = run(["otool","-D",target],root,30)
                 self.assertEqual(code,0,error)
                 self.assertEqual(link_name.splitlines()[-1],"@rpath/libidentity.dylib")
+
+    def test_output_expectations_share_one_call_to_the_same_public_input(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "calls"
+            archive = self.make_archive(root, assets, "write", r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+int32_t write_result(uint8_t *output, size_t capacity) {
+    const char *path = getenv("COCTRA_TEST_CALLS");
+    FILE *calls = path ? fopen(path, "a+") : NULL;
+    if (!calls || capacity != 2) return -1;
+    if (fseek(calls, 0, SEEK_END)) { fclose(calls); return -2; }
+    output[1] = ftell(calls) < 2 ? 65 : 66;
+    fputc('x', calls);
+    fclose(calls);
+    return 2;
+}
+""")
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["mutable_bytes"], returns="i32")
+            binding = e.node("c_import", symbol="write_result", signature=signature, archive=archive)
+            parameter = e.node("parameter", name="output", ty="byte_output")
+            body = e.node("unsafe_c_call", **{"import": binding, "args": [e.read(parameter)]})
+            function = e.function("fill", [parameter], body)
+            e.node("module", name="api", functions=[function], exports=[function])
+            boundary = e.node("c_export", symbol="fill", function=function, signature=signature)
+            for index, want in enumerate(([9, 65], [9, 66], None)):
+                output = {"initial": [9, 8]}
+                if want is not None:
+                    output["expected"] = want
+                e.node("requirement", statement=f"Observation {index}", targets=[boundary],
+                       inputs=[{"output": output}], expected_result=2, retained=True)
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets), "COCTRA_TEST_CALLS": str(trace)}):
+                reply, report = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], report)
+                checks = report["function_checks"]
+                self.assertEqual([row["passed"] for row in checks], [True, False, True])
+                self.assertEqual(trace.read_text(), "x")
+                self.assertEqual(checks[1]["outputs"][0]["first_difference"], {"index": 1, "expected": 66, "actual": 65})
+                self.assertNotIn("outputs", checks[2])
+
+                trace.write_text("")
+                before = graph.read_bytes()
+                new_note = dict(op="insert", node=dict(kind="requirement", statement="Release note", targets=[boundary]))
+                reply, refusal = call(self.binary, graph, "deliver", dict(revision=1, artifact="dylib",
+                                      output="refused.dylib", edits=[new_note]))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["node"], checks[1]["requirement"])
+                self.assertEqual(trace.read_text(), "x")
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertFalse((root / "refused.dylib").exists())
