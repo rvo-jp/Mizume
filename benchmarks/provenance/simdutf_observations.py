@@ -29,7 +29,7 @@ def run(*command, input=None):
     return outcome.stdout
 
 
-def observe(repository, build, cxx, version):
+def build_probe(repository, build, cxx, version):
     commit, base64_details, utf16_details = VERSIONS[version]
     build.mkdir()
     archive = run("git", "-C", repository, "archive", "--format=tar", commit)
@@ -41,7 +41,11 @@ def observe(repository, build, cxx, version):
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror",
         f"-DSIMDUTF_TEST_BASE64_DETAILS={int(base64_details)}", f"-DSIMDUTF_TEST_UTF16_DETAILS={int(utf16_details)}",
         "-I", build / "include", HARNESS, build / "out/src/libsimdutf.a", "-o", output)
-    raw = run(output)
+    return output
+
+
+def read_observations(probe, *args):
+    raw = run(probe, *args)
     rows = {kind: {} for kind in KEYS}
     for line in raw.decode().splitlines():
         kind, *parts = line.split("\t")
@@ -52,6 +56,15 @@ def observe(repository, build, cxx, version):
     if {kind: len(dataset) for kind, dataset in rows.items()} != EXAMPLES:
         raise ValueError("incomplete observation matrix")
     return rows, sha256(raw).hexdigest()
+
+
+def observe(repository, build, cxx, version):
+    return read_observations(build_probe(repository, build, cxx, version))
+
+
+def utf16_inputs(probe):
+    return {label: bytes.fromhex(payload) for label, payload in
+            (row.split("\t") for row in run(probe, "--utf16-fixtures").decode().splitlines())}
 
 
 def base64_projection(details):

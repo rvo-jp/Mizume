@@ -1,0 +1,54 @@
+{
+  "coctra_graph_nodes": 612,
+  "compilers": {
+    "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  },
+  "external_legacy_c_abi_before_and_after_mutation": {
+    "legacy_counts_and_bounds": 104,
+    "published_legacy_writes": 87
+  },
+  "phases": {
+    "detailed": {
+      "new_cases": 104,
+      "verified_requirements": 208
+    },
+    "legacy": {
+      "new_cases": 104,
+      "verified_requirements": 104
+    }
+  },
+  "reported_consumed_units_incremented_on_surrogate_error": {
+    "review": {
+      "baseline_unchecked": 0,
+      "candidate_unchecked": 0,
+      "fails_in_both": 0,
+      "passes_in_both": 191,
+      "regression": 17,
+      "resolved": 0
+    },
+    "verified_apply_rolled_back": true
+  },
+  "source_controls_same_observations": {
+    "cpp": {
+      "cases": 104,
+      "changed_details": 17,
+      "changed_legacy": 0
+    },
+    "rust": {
+      "cases": 104,
+      "changed_details": 17,
+      "changed_legacy": 0
+    }
+  },
+  "versions": {
+    "v9.1.0": {
+      "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
+      "probe_stdout_sha256": "4e16d63fb8ad0445cfdfab03d893f34ec2cb30d7672a0163d310c0776fabfd34"
+    },
+    "v9.2.0": {
+      "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
+      "probe_stdout_sha256": "780ad4bec145fce8596758c3714141df98356a901f17f0ddc628ecb4730caebd"
+    }
+  }
+}

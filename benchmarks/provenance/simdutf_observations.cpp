@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using simdutf::base64_options;
@@ -51,7 +52,8 @@ void observe_base64(const char *test, const std::basic_string<Character> &input,
   std::cout << '\n';
 }
 
-void observe_utf16(const char *test, const std::u16string &input, size_t capacity) {
+void observe_utf16(const char *test, const std::u16string &input, size_t capacity,
+                   [[maybe_unused]] bool change_consumption) {
   std::vector<char> output(capacity + 16);
   const auto size = simdutf::convert_utf16_to_utf8_safe(
       input.data(), input.size(), output.data(), capacity);
@@ -59,7 +61,7 @@ void observe_utf16(const char *test, const std::u16string &input, size_t capacit
   write_hex(output, size);
 #if SIMDUTF_TEST_UTF16_DETAILS
   std::fill(output.begin(), output.end(), 0);
-  const auto detailed = simdutf::convert_utf16_to_utf8_safe_with_details(
+  auto detailed = simdutf::convert_utf16_to_utf8_safe_with_details(
       input.data(), input.size(), output.data(), capacity);
   const auto projected = detailed.error == simdutf::error_code::SUCCESS ||
                                  detailed.error == simdutf::error_code::OUTPUT_BUFFER_TOO_SMALL
@@ -72,6 +74,9 @@ void observe_utf16(const char *test, const std::u16string &input, size_t capacit
     reason = "capacity";
   } else if (detailed.error == simdutf::error_code::SURROGATE) {
     reason = "surrogate";
+    if (change_consumption) {
+      ++detailed.input_count;
+    }
   }
   std::cout << '\t' << reason << '\t' << detailed.input_count << '\t'
             << detailed.output_count << '\t' << projected << '\t';
@@ -80,7 +85,13 @@ void observe_utf16(const char *test, const std::u16string &input, size_t capacit
   std::cout << '\n';
 }
 
-int main() {
+int main(int argc, char **argv) {
+  const std::string_view selection = argc == 2 ? argv[1] : "";
+  const bool fixtures_only = selection == "--utf16-fixtures";
+  const bool change_consumption = selection == "--utf16-consumption-fault" && SIMDUTF_TEST_UTF16_DETAILS;
+  if (argc != 1 && !fixtures_only && !change_consumption) {
+    return 2;
+  }
   struct Base64Fixture {
     const char *name;
     const char *input;
@@ -101,12 +112,14 @@ int main() {
       Mode{"strict", simdutf::base64_default, simdutf::strict},
       Mode{"stream", simdutf::base64_default, simdutf::stop_before_partial},
       Mode{"url", simdutf::base64_url, simdutf::loose}};
-  for (const auto &fixture : fixtures) {
-    for (const auto mode : modes) {
-      const std::string as_bytes(fixture.input);
-      const std::u16string as_wide(as_bytes.begin(), as_bytes.end());
-      observe_base64(fixture.name, as_bytes, mode);
-      observe_base64(fixture.name, as_wide, mode);
+  if (!fixtures_only) {
+    for (const auto &fixture : fixtures) {
+      for (const auto mode : modes) {
+        const std::string as_bytes(fixture.input);
+        const std::u16string as_wide(as_bytes.begin(), as_bytes.end());
+        observe_base64(fixture.name, as_bytes, mode);
+        observe_base64(fixture.name, as_wide, mode);
+      }
     }
   }
   struct Utf16Fixture {
@@ -120,8 +133,19 @@ int main() {
       Utf16Fixture{"unpaired_after_ascii", {u'A', char16_t(0xd800)}},
       Utf16Fixture{"unpaired_first", {char16_t(0xdc00), u'B'}}};
   for (const auto &fixture : utf16_fixtures) {
+    if (fixtures_only) {
+      std::vector<char> bytes;
+      for (auto unit : fixture.input) {
+        bytes.push_back(static_cast<char>(unit & 255));
+        bytes.push_back(static_cast<char>(unit >> 8));
+      }
+      std::cout << fixture.name << '\t';
+      write_hex(bytes, bytes.size());
+      std::cout << '\n';
+      continue;
+    }
     for (size_t capacity : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}) {
-      observe_utf16(fixture.name, fixture.input, capacity);
+      observe_utf16(fixture.name, fixture.input, capacity, change_consumption);
     }
   }
 }
