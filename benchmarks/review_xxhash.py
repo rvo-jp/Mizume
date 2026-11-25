@@ -459,6 +459,9 @@ def measure_inherited_wrapper(binary, root, oracle):
     manual = root / "manual"
     shutil.copytree(project,manual)
     older = manual / graph.name
+    compact = root / "compact"
+    shutil.copytree(project, compact)
+    compact_graph = compact / graph.name
     refactor = dict(op="bind_c_argument",symbol="XXH32",variant=symbol,argument=1,value=0)
     output = "wrapper.dylib"
     automatic = dict(revision=snapshot["revision"],artifact="dylib",output=output,preserve_from=baseline,
@@ -470,8 +473,15 @@ def measure_inherited_wrapper(binary, root, oracle):
         dict(op="derive_example",from_requirement=identifier,function=export,statement=node["statement"],
              inputs=[{"from_input":0}],expected_result=node["expected_result"],retained=True)
         for identifier,node in references.values()])
-    receipts = {label:graph_query(binary,path,"deliver",request)[0] for label,path,request in
-                (("automatic",graph,automatic),("manual",older,explicit))}
+    receipts = {}
+    response_bytes = {}
+    for label, path, arguments in (("automatic", graph, automatic), ("manual", older, explicit),
+                                    ("summary", compact_graph, dict(automatic, receipt="summary"))):
+        result, receipt = call(binary, path, "deliver", arguments)
+        if result["isError"]:
+            raise ValueError(f"{label} could not publish its C wrapper: {receipt}")
+        receipts[label] = receipt
+        response_bytes[label] = len(result["content"][0]["text"].encode())
     new = receipts["automatic"]
     if new["refactorings"][0]["inherited_examples"] != len(expected):
         raise ValueError("binding carried the wrong set of retained native observations")
@@ -487,6 +497,17 @@ def measure_inherited_wrapper(binary, root, oracle):
                 or not all(row["passed"] for row in check(directory/output,independent))):
             raise ValueError("publication differs from the independent C conditions")
         inserted[label] = len(observed)
+
+    short = receipts["summary"]
+    expected_counts = {kind:len(new["changes"][kind]) for kind in ("added", "removed", "updated")}
+    expected_counts["entry_changed"] = "entry" in new["changes"]
+    if (short.get("verified_requirements_count") != len(new["verified_requirements"])
+            or short.get("change_counts") != expected_counts or "verified_requirements" in short or "changes" in short
+            or short["artifact"]["status"] != "published" or short["revision"] != new["revision"]
+            or short["preservation"] != new["preservation"] or short["inserted"] != new["inserted"]
+            or compact_graph.read_bytes() != graph.read_bytes()
+            or (compact/output).read_bytes() != (project/output).read_bytes()):
+        raise ValueError("the compact receipt changed the actual C release")
 
     guard = {**refactor,"variant":"XXH32_guarded_zero",
              "retain_delegation":"Keep forwarding all bytes to XXH32 with seed zero"}
@@ -513,6 +534,8 @@ def measure_inherited_wrapper(binary, root, oracle):
     return {"bound_c_symbol":symbol,"base_commit":baseline,"c_examples_verified":inserted,
             "independent_c_cases":len(independent),"existing_examples":len(new["verified_requirements"])-len(expected),
             "automatic":{"requests":1,"edits":1,"argument_bytes":compact_bytes(automatic)},
+            "automatic_mcp_receipts":{"full_bytes":response_bytes["automatic"],"summary_bytes":response_bytes["summary"],
+                                      "verified_count":short["verified_requirements_count"],"changes":expected_counts},
             "manual_with_existing_fixture_references":{"requests":2,"edits":1+len(explicit["edits"]),
                 "argument_bytes":compact_bytes(prepared)+compact_bytes(explicit)},
             "saved_forwarding":{"equivalent_wrapper_accepted":True,"other_default_rejected":True,

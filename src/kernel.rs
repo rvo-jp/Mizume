@@ -619,6 +619,13 @@ pub struct Diff {
 }
 
 impl Diff {
+    pub(crate) fn counts(&self) -> serde_json::Value {
+        serde_json::json!({
+            "added":self.added.len(), "removed":self.removed.len(), "updated":self.updated.len(),
+            "entry_changed":self.entry.is_some(),
+        })
+    }
+
     pub(crate) fn between(before: &Graph, after: &Graph) -> Self {
         let mut diff = Self::default();
         for (&id, node) in &after.nodes {
