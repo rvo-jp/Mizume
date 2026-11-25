@@ -7,13 +7,14 @@ use crate::{
     check::{self, Analysis, CheckMode},
     identity,
     kernel::{Diff, Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Membership, Node},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Bound::{Excluded, Unbounded},
+    sync::Arc,
 };
 
 const PAGE: usize = 20;
@@ -151,259 +152,290 @@ impl<T: Copy> Item<T> {
     }
 }
 
-pub(crate) fn compare(
-    base: &Graph,
-    candidate: &Graph,
-    section: Section,
-    after: Option<Id>,
-) -> Outcome<Value> {
-    if matches!(section, Section::PriorSummary) && after.is_some() {
-        return Err(failure(
-            "invalid_arguments",
-            None,
-            "prior_summary checks all matching examples in one request",
-        ));
-    }
-    if !identity::keeps_old_numbers(base, candidate) {
-        return Err(failure(
-            "review_identity_mismatch",
-            None,
-            "choose a baseline with matching node identities",
-        ));
-    }
-    let before = analysis(base)?;
-    let current = analysis(candidate)?;
-    let diff = Diff::between(base, candidate);
-    let revised: BTreeSet<_> = diff.updated.iter().copied().collect();
-    let mut seeds: BTreeSet<_> = diff
-        .added
-        .iter()
-        .chain(&diff.removed)
-        .chain(&diff.updated)
-        .copied()
-        .collect();
-    let before_members = base.function_memberships();
-    let current_members = candidate.function_memberships();
-    let renamed_modules: BTreeSet<_> = diff
-        .updated
-        .iter()
-        .copied()
-        .filter(|id| {
-            matches!((&base.nodes[id], &candidate.nodes[id]),
-            (Node::Module { name: old, .. }, Node::Module { name: new, .. }) if old != new)
-        })
-        .collect();
-    let mut membership_changes = BTreeSet::new();
-    for &id in before_members.keys().chain(current_members.keys()) {
-        let old = before_members.get(&id);
-        let new = current_members.get(&id);
-        if old != new || new.is_some_and(|member| renamed_modules.contains(&member.module)) {
-            membership_changes.insert(id);
-        }
-    }
-    seeds.extend(membership_changes.iter().copied());
-    if base.entry != candidate.entry {
-        seeds.extend(base.entry);
-        seeds.extend(candidate.entry);
-    }
+pub(crate) struct Comparison {
+    base: Graph,
+    candidate: Arc<Graph>,
+    current_members: BTreeMap<Id, Membership>,
+    requirements: BTreeMap<Id, Item<Requirement>>,
+    boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
+    functions: BTreeMap<Id, Change>,
+    summary: Value,
+}
 
-    // Each snapshot is traversed independently so a deleted dependency still
-    // surfaces without constructing paths that existed in neither revision.
-    let before_affected = affected(base, &seeds);
-    let current_affected = affected(candidate, &seeds);
-    let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
-    let before_pending = pending_requirements(&before);
-    let current_pending = pending_requirements(&current);
-    let before_links = direct_requirements(base);
-    let current_links = direct_requirements(candidate);
-    let mut ids = affected_ids.clone();
-    let changed_read_limits = seeds
-        .iter()
-        .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
-    // Native exit-code examples run the selected executable even if their
-    // declaration links to a different program node.
-    if changed_read_limits
-        || base.entry != candidate.entry
-        || base.entry.is_some_and(|id| before_affected.contains(&id))
-        || candidate
-            .entry
-            .is_some_and(|id| current_affected.contains(&id))
-    {
-        ids.extend(base.entry);
-        ids.extend(candidate.entry);
-        ids.extend(
-            base.nodes
-                .iter()
-                .chain(&candidate.nodes)
-                .filter_map(|(&id, node)| {
-                    matches!(
-                        node,
-                        Node::Requirement {
-                            exit_code: Some(_),
-                            ..
-                        }
-                    )
-                    .then_some(id)
-                }),
-        );
-    }
-    let mut changed_links = BTreeSet::new();
-    for id in &seeds {
-        for node in [base.nodes.get(id), candidate.nodes.get(id)] {
-            if let Some(Node::Requirement { targets, .. }) = node {
-                changed_links.extend(targets.iter().copied());
+impl Comparison {
+    pub(crate) fn prepare(base: Graph, candidate: Arc<Graph>) -> Outcome<Self> {
+        if !identity::keeps_old_numbers(&base, &candidate) {
+            return Err(failure(
+                "review_identity_mismatch",
+                None,
+                "choose a baseline with matching node identities",
+            ));
+        }
+        let before = analysis(&base)?;
+        let current = analysis(&candidate)?;
+        let diff = Diff::between(&base, &candidate);
+        let revised: BTreeSet<_> = diff.updated.iter().copied().collect();
+        let mut seeds: BTreeSet<_> = diff
+            .added
+            .iter()
+            .chain(&diff.removed)
+            .chain(&diff.updated)
+            .copied()
+            .collect();
+        let before_members = base.function_memberships();
+        let current_members = candidate.function_memberships();
+        let renamed_modules: BTreeSet<_> = diff
+            .updated
+            .iter()
+            .copied()
+            .filter(|id| {
+                matches!((&base.nodes[id], &candidate.nodes[id]),
+                (Node::Module { name: old, .. }, Node::Module { name: new, .. }) if old != new)
+            })
+            .collect();
+        let mut membership_changes = BTreeSet::new();
+        for &id in before_members.keys().chain(current_members.keys()) {
+            let old = before_members.get(&id);
+            let new = current_members.get(&id);
+            if old != new || new.is_some_and(|member| renamed_modules.contains(&member.module)) {
+                membership_changes.insert(id);
             }
         }
-    }
-    ids.extend(changed_links.iter().copied());
-    for (&id, node) in base.nodes.iter().chain(&candidate.nodes) {
-        if matches!(node, Node::CExport { function, .. } if changed_links.contains(function)) {
-            ids.insert(id);
+        seeds.extend(membership_changes.iter().copied());
+        if base.entry != candidate.entry {
+            seeds.extend(base.entry);
+            seeds.extend(candidate.entry);
         }
-    }
-    let mut functions = BTreeMap::new();
-    let mut boundaries = BTreeMap::new();
-    let mut requirements = BTreeMap::new();
-    for id in ids {
-        let old = base.nodes.get(&id);
-        let new = candidate.nodes.get(&id);
-        let revised = revised.contains(&id);
-        let before_requirement =
-            old.and_then(|node| Requirement::from_node(node, before_pending.contains(&id)));
-        let after_requirement =
-            new.and_then(|node| Requirement::from_node(node, current_pending.contains(&id)));
-        if before_requirement.is_some() || after_requirement.is_some() {
-            requirements.insert(
-                id,
-                Item::new(id, before_requirement, after_requirement, revised),
+
+        // Each snapshot is traversed independently so a deleted dependency still
+        // surfaces without constructing paths that existed in neither revision.
+        let before_affected = affected(&base, &seeds);
+        let current_affected = affected(&candidate, &seeds);
+        let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
+        let before_pending = pending_requirements(&before);
+        let current_pending = pending_requirements(&current);
+        let before_links = direct_requirements(&base);
+        let current_links = direct_requirements(&candidate);
+        let mut ids = affected_ids.clone();
+        let changed_read_limits = seeds
+            .iter()
+            .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
+        // Native exit-code examples run the selected executable even if their
+        // declaration links to a different program node.
+        if changed_read_limits
+            || base.entry != candidate.entry
+            || base.entry.is_some_and(|id| before_affected.contains(&id))
+            || candidate
+                .entry
+                .is_some_and(|id| current_affected.contains(&id))
+        {
+            ids.extend(base.entry);
+            ids.extend(candidate.entry);
+            ids.extend(
+                base.nodes
+                    .iter()
+                    .chain(&candidate.nodes)
+                    .filter_map(|(&id, node)| {
+                        matches!(
+                            node,
+                            Node::Requirement {
+                                exit_code: Some(_),
+                                ..
+                            }
+                        )
+                        .then_some(id)
+                    }),
             );
         }
-        let old_function = matches!(old, Some(Node::Function { .. })).then_some(());
-        let new_function = matches!(new, Some(Node::Function { .. })).then_some(());
-        if affected_ids.contains(&id) && (old_function.is_some() || new_function.is_some()) {
-            functions.insert(
-                id,
-                change(
-                    old_function,
-                    new_function,
-                    revised || membership_changes.contains(&id),
-                ),
-            );
+        let mut changed_links = BTreeSet::new();
+        for id in &seeds {
+            for node in [base.nodes.get(id), candidate.nodes.get(id)] {
+                if let Some(Node::Requirement { targets, .. }) = node {
+                    changed_links.extend(targets.iter().copied());
+                }
+            }
         }
-        let before_boundary = boundary(id, base, before_members.get(&id), &before_links);
-        let after_boundary = boundary(id, candidate, current_members.get(&id), &current_links);
-        if before_boundary.is_some() || after_boundary.is_some() {
-            boundaries.insert(
-                id,
-                Item::new(
+        ids.extend(changed_links.iter().copied());
+        for (&id, node) in base.nodes.iter().chain(&candidate.nodes) {
+            if matches!(node, Node::CExport { function, .. } if changed_links.contains(function)) {
+                ids.insert(id);
+            }
+        }
+        let mut functions = BTreeMap::new();
+        let mut boundaries = BTreeMap::new();
+        let mut requirements = BTreeMap::new();
+        for id in ids {
+            let old = base.nodes.get(&id);
+            let new = candidate.nodes.get(&id);
+            let revised = revised.contains(&id);
+            let before_requirement =
+                old.and_then(|node| Requirement::from_node(node, before_pending.contains(&id)));
+            let after_requirement =
+                new.and_then(|node| Requirement::from_node(node, current_pending.contains(&id)));
+            if before_requirement.is_some() || after_requirement.is_some() {
+                requirements.insert(
                     id,
-                    before_boundary,
-                    after_boundary,
-                    revised
-                        || before_boundary.map(|e| e.boundary)
-                            != after_boundary.map(|e| e.boundary)
-                        || membership_changes.contains(&id),
-                ),
-            );
+                    Item::new(id, before_requirement, after_requirement, revised),
+                );
+            }
+            let old_function = matches!(old, Some(Node::Function { .. })).then_some(());
+            let new_function = matches!(new, Some(Node::Function { .. })).then_some(());
+            if affected_ids.contains(&id) && (old_function.is_some() || new_function.is_some()) {
+                functions.insert(
+                    id,
+                    change(
+                        old_function,
+                        new_function,
+                        revised || membership_changes.contains(&id),
+                    ),
+                );
+            }
+            let before_boundary = boundary(id, &base, before_members.get(&id), &before_links);
+            let after_boundary = boundary(id, &candidate, current_members.get(&id), &current_links);
+            if before_boundary.is_some() || after_boundary.is_some() {
+                boundaries.insert(
+                    id,
+                    Item::new(
+                        id,
+                        before_boundary,
+                        after_boundary,
+                        revised
+                            || before_boundary.map(|e| e.boundary)
+                                != after_boundary.map(|e| e.boundary)
+                            || membership_changes.contains(&id),
+                    ),
+                );
+            }
         }
+
+        let requirement_changes = requirements
+            .values()
+            .filter(|row| row.change != Change::Affected);
+        let changed_count = requirement_changes.clone().count();
+        let revised_retained = requirement_changes
+            .filter(|row| row.before.is_some_and(|before| before.retained))
+            .count();
+        let summary = json!({
+            "base_revision":base.revision,
+            "revision":candidate.revision,
+            "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
+            "checked":{"static":"passed","native":"not_run",
+                "external_clients":"not_checked","intent":"not_checked"},
+            "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
+            "changes":{"added":diff.added.len(),"removed":diff.removed.len(),"updated":diff.updated.len(),
+                "entry_changed":base.entry != candidate.entry},
+            "impact":{"requirements":requirements.len(),"requirement_changes":changed_count,
+                "revised_or_removed_retained":revised_retained,
+                "boundaries":boundaries.len(),"functions":functions.len()},
+        });
+        Ok(Self {
+            base,
+            candidate,
+            current_members,
+            requirements,
+            boundaries,
+            functions,
+            summary,
+        })
     }
 
-    let requirement_changes = requirements
-        .values()
-        .filter(|row| row.change != Change::Affected);
-    let changed_count = requirement_changes.clone().count();
-    let revised_retained = requirement_changes
-        .filter(|row| row.before.is_some_and(|before| before.retained))
-        .count();
-    let mut prior_summary = None;
-    let requirement_row =
-        |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
-    let (items, next_after) = match section {
-        Section::Requirements => page(&requirements, after, |_| true, requirement_row),
-        Section::RequirementChanges => page(
-            &requirements,
-            after,
-            |row| row.change != Change::Affected,
-            requirement_row,
-        ),
-        Section::PriorExamples | Section::PriorSummary => {
-            let retained_example = |row: &Item<Requirement>| {
-                row.change != Change::Affected
-                    && row.before.is_some_and(|before| before.retained)
-                    && matches!(
-                        base.nodes.get(&row.id),
-                        Some(Node::Requirement {
-                            expected_result: Some(_),
-                            ..
-                        })
-                    )
-            };
-            let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
-            if matches!(section, Section::PriorSummary) {
-                let examples = requirements
-                    .values()
-                    .filter(|row| retained_example(row))
-                    .map(|row| example(row.id, row))
-                    .collect();
-                let (counts, rows) =
-                    prior::summarize(prior::run(candidate, &current_members, examples));
-                prior_summary = Some(counts);
-                (rows.into_iter().map(|row| json!(row)).collect(), None)
-            } else {
-                let (examples, next) = page(&requirements, after, retained_example, example);
-                let rows = prior::run(candidate, &current_members, examples);
+    pub(crate) fn render(&self, section: Section, after: Option<Id>) -> Outcome<Value> {
+        if matches!(section, Section::PriorSummary) && after.is_some() {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "prior_summary checks all matching examples in one request",
+            ));
+        }
+        let Self {
+            base,
+            candidate,
+            current_members,
+            requirements,
+            boundaries,
+            functions,
+            summary,
+        } = self;
+        let mut prior_summary = None;
+        let requirement_row =
+            |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
+        let (items, next_after) = match section {
+            Section::Requirements => page(requirements, after, |_| true, requirement_row),
+            Section::RequirementChanges => page(
+                requirements,
+                after,
+                |row| row.change != Change::Affected,
+                requirement_row,
+            ),
+            Section::PriorExamples | Section::PriorSummary => {
+                let retained_example = |row: &Item<Requirement>| {
+                    row.change != Change::Affected
+                        && row.before.is_some_and(|before| before.retained)
+                        && matches!(
+                            base.nodes.get(&row.id),
+                            Some(Node::Requirement {
+                                expected_result: Some(_),
+                                ..
+                            })
+                        )
+                };
+                let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
+                if matches!(section, Section::PriorSummary) {
+                    let examples = requirements
+                        .values()
+                        .filter(|row| retained_example(row))
+                        .map(|row| example(row.id, row))
+                        .collect();
+                    let (counts, rows) =
+                        prior::summarize(prior::run(candidate, current_members, examples));
+                    prior_summary = Some(counts);
+                    (rows.into_iter().map(|row| json!(row)).collect(), None)
+                } else {
+                    let (examples, next) = page(requirements, after, retained_example, example);
+                    let rows = prior::run(candidate, current_members, examples);
+                    (rows.into_iter().map(|row| json!(row)).collect(), next)
+                }
+            }
+            Section::PriorRules => {
+                let (requirements, next) = page(
+                    requirements,
+                    after,
+                    |row| {
+                        row.change != Change::Affected
+                            && row.before.is_some_and(|before| {
+                                before.retained && before.static_condition.is_some()
+                            })
+                    },
+                    |id, _| (id, &base.nodes[&id]),
+                );
+                let rows = rules::run(candidate, requirements);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
-        }
-        Section::PriorRules => {
-            let (requirements, next) = page(
-                &requirements,
+            Section::Boundaries => page(
+                boundaries,
                 after,
-                |row| {
-                    row.change != Change::Affected
-                        && row.before.is_some_and(|before| {
-                            before.retained && before.static_condition.is_some()
-                        })
-                },
-                |id, _| (id, &base.nodes[&id]),
-            );
-            let rows = rules::run(candidate, requirements);
-            (rows.into_iter().map(|row| json!(row)).collect(), next)
+                |_| true,
+                |id, row| declaration_row(base, candidate, id, row.change, row),
+            ),
+            Section::Functions => page(
+                functions,
+                after,
+                |_| true,
+                |id, change| json!({"id":id,"change":change}),
+            ),
+        };
+        let mut response = summary.clone();
+        response["section"] = json!(section);
+        response["items"] = json!(items);
+        response["next_after"] = json!(next_after);
+        if matches!(section, Section::PriorExamples | Section::PriorSummary) {
+            response["checked"]["native"] = json!("prior_examples_only");
         }
-        Section::Boundaries => page(
-            &boundaries,
-            after,
-            |_| true,
-            |id, row| declaration_row(base, candidate, id, row.change, row),
-        ),
-        Section::Functions => page(
-            &functions,
-            after,
-            |_| true,
-            |id, change| json!({"id":id,"change":change}),
-        ),
-    };
-    let mut response = json!({
-        "base_revision":base.revision,
-        "revision":candidate.revision,
-        "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
-        "checked":{"static":"passed",
-            "native":if matches!(section, Section::PriorExamples | Section::PriorSummary) {
-                "prior_examples_only"
-            } else { "not_run" },
-            "external_clients":"not_checked","intent":"not_checked"},
-        "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
-        "changes":{"added":diff.added.len(),"removed":diff.removed.len(),"updated":diff.updated.len(),
-            "entry_changed":base.entry != candidate.entry},
-        "impact":{"requirements":requirements.len(),"requirement_changes":changed_count,
-            "revised_or_removed_retained":revised_retained,
-            "boundaries":boundaries.len(),"functions":functions.len()},
-        "section":section,"items":items,"next_after":next_after,
-    });
-    if let Some(summary) = prior_summary {
-        response["prior_summary"] = json!(summary);
+        if let Some(summary) = prior_summary {
+            response["prior_summary"] = json!(summary);
+        }
+        Ok(response)
     }
-    Ok(response)
 }
 
 fn declaration_row(

@@ -1,0 +1,6 @@
+{"binary_sha256": "5dd276c0dbdf35adb4cea949a9f87ec077416f9a750d4b8fcc4fae54ff035577", "mode": "uncached", "repeats": 3}
+{"base_snapshot_bytes": 108213, "median_seconds": 1.247706, "mode": "uncached", "requests_per_session": 12, "responses_sha256": "d991a8f858024edfafe8e9b43daacca6e4191d714fc49bef486db6d391a88d0b", "seconds": [1.240519, 1.247706, 1.463435], "unrelated_functions": 0}
+{"base_snapshot_bytes": 6269559, "median_seconds": 3.328988, "mode": "uncached", "requests_per_session": 12, "responses_sha256": "27ab55f5e6e4a86aff446e9ea8f282dedfdef51c634003516d45842fd18f0f36", "seconds": [3.328988, 3.337408, 3.303089], "unrelated_functions": 20000}
+{"binary_sha256": "8078dd759ebf643d6ecdff71d121374c3b8a52806d137cf1ad377b0e48ec2f5b", "mode": "cached", "repeats": 3}
+{"base_snapshot_bytes": 108213, "median_seconds": 0.127873, "mode": "cached", "requests_per_session": 12, "responses_sha256": "d991a8f858024edfafe8e9b43daacca6e4191d714fc49bef486db6d391a88d0b", "seconds": [0.120869, 0.153667, 0.127873], "unrelated_functions": 0}
+{"base_snapshot_bytes": 6269559, "median_seconds": 0.376882, "mode": "cached", "requests_per_session": 12, "responses_sha256": "27ab55f5e6e4a86aff446e9ea8f282dedfdef51c634003516d45842fd18f0f36", "seconds": [0.376814, 0.377077, 0.376882], "unrelated_functions": 20000}

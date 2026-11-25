@@ -71,7 +71,7 @@ impl<'a> History<'a> {
 }
 
 pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Graph)> {
-    if reference != "HEAD" && !valid_oid(reference) {
+    if !valid_oid(reference) {
         return Err(failure(
             "invalid_review_base",
             None,
@@ -79,23 +79,18 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
         ));
     }
     let (directory, pathspec) = location(path)?;
-    let commit = if reference == "HEAD" {
-        head(directory)?
-    } else {
-        let spec = format!("{reference}^{{commit}}");
-        let commit = line(
-            directory,
-            &["rev-parse", "--verify", "--end-of-options", &spec],
-        )?;
-        if !valid_oid(&commit) || !reference.eq_ignore_ascii_case(&commit) {
-            return Err(failure(
-                "invalid_review_base",
-                None,
-                "use the exact ID of a commit, without a tag or abbreviated ID",
-            ));
-        }
-        commit
-    };
+    let spec = format!("{reference}^{{commit}}");
+    let commit = line(
+        directory,
+        &["rev-parse", "--verify", "--end-of-options", &spec],
+    )?;
+    if !valid_oid(&commit) || !reference.eq_ignore_ascii_case(&commit) {
+        return Err(failure(
+            "invalid_review_base",
+            None,
+            "use the exact ID of a commit, without a tag or abbreviated ID",
+        ));
+    }
     let blob = regular_blob(directory, &commit, &pathspec)?;
     Ok((commit, read_graph(directory, &blob)?))
 }

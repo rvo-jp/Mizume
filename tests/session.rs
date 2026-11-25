@@ -3617,12 +3617,9 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
     assert_eq!(review["changes"]["updated"], 1);
     assert_eq!(review["items"][0]["id"], entry);
     assert_eq!(review["items"][0]["change"], "affected");
-    server.close();
 
     track();
     git(&["commit", "--quiet", "-m", "New revision"]);
-    let mut server = Session::open_as("mcp", &path);
-    initialize(&mut server, "2025-06-18");
     let (error, pinned) = tool(
         &mut server,
         "review",
@@ -3639,6 +3636,28 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
     assert!(!error, "{current}");
     assert_eq!(current["changes"]["updated"], 0);
     assert_ne!(current["base_commit"], baseline);
+    let (_, prior) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":baseline,"section":"boundaries"}),
+    );
+    assert_eq!(prior, review);
+    let (error, restored) = tool(
+        &mut server,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":literal,"node":{"kind":"i32","value":7}}
+        ]}),
+    );
+    assert!(!error, "{restored}");
+    let (error, fresh) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":baseline,"section":"boundaries"}),
+    );
+    assert!(!error, "{fresh}");
+    assert_eq!(fresh["revision"], 3);
+    assert_eq!(fresh["changes"]["updated"], 0);
     let (error, invalid) = tool(&mut server, "review", json!({"base_commit":"HEAD^"}));
     assert!(
         error && diagnostic(&invalid, "invalid_review_base"),

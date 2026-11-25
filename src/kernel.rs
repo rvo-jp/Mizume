@@ -9,6 +9,7 @@ use crate::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
     },
+    review::{Baseline, Comparison, Section},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -51,6 +52,7 @@ pub struct Kernel {
     draft: Option<Graph>,
     held_checks: Option<EditChecks>,
     session_evidence: Option<SessionEvidence>,
+    review_cache: Option<(String, Comparison)>,
 }
 
 #[derive(Clone)]
@@ -82,6 +84,7 @@ impl Kernel {
             draft: None,
             held_checks: None,
             session_evidence: None,
+            review_cache: None,
         })
     }
 
@@ -328,23 +331,38 @@ impl Kernel {
     }
 
     pub(crate) fn review(
-        &self,
-        baseline: crate::review::Baseline<'_>,
+        &mut self,
+        baseline: Baseline<'_>,
         revision: Option<u32>,
-        section: crate::review::Section,
+        section: Section,
         after: Option<Id>,
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
         }
         match baseline {
-            crate::review::Baseline::Snapshot(name) => {
+            Baseline::Snapshot(name) => {
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                crate::review::compare(&base, &self.committed, section, after)
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render(section, after)
             }
-            crate::review::Baseline::Git(reference) => {
-                let (commit, base) = crate::history::snapshot_at(self.store.path(), reference)?;
-                let mut report = crate::review::compare(&base, &self.committed, section, after)?;
+            Baseline::Git(reference) => {
+                let requested = if reference == "HEAD" {
+                    crate::history::head(self.directory())?
+                } else {
+                    reference.to_ascii_lowercase()
+                };
+                if self
+                    .review_cache
+                    .as_ref()
+                    .is_none_or(|(commit, _)| *commit != requested)
+                {
+                    let (commit, base) =
+                        crate::history::snapshot_at(self.store.path(), &requested)?;
+                    let prepared = Comparison::prepare(base, Arc::clone(&self.committed))?;
+                    self.review_cache = Some((commit, prepared));
+                }
+                let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
+                let mut report = prepared.render(section, after)?;
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
             }
@@ -491,6 +509,7 @@ impl Kernel {
             return Err(failure("save_failed", None, error.to_string()));
         }
         self.committed = Arc::new(candidate);
+        self.review_cache = None;
         self.held_checks = None;
         Ok(Commit {
             revision,
