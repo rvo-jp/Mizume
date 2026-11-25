@@ -1,5 +1,7 @@
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
-use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
+use crate::effects::{
+    self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
+};
 use crate::model::{
     BYTE_LIMIT, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input,
     Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
@@ -471,6 +473,106 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
     analysis
 }
 
+pub(crate) fn analyze_retired_rule(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    effects: Option<&EffectIndex>,
+    id: Id,
+    old: &Node,
+) -> Analysis {
+    let Node::Requirement {
+        targets,
+        delegation,
+        allowed_file_effects,
+        ..
+    } = old
+    else {
+        unreachable!("an inherited rule is a requirement")
+    };
+    // Both snapshots were already checked. Only the old links and obligations
+    // need checking in the candidate, independently of the current rules.
+    let mut analysis = Analysis::default();
+    if let Some(allowed) = allowed_file_effects {
+        check_file_effect_policy(graph, id, targets, allowed, &mut analysis);
+    }
+    if let Some(delegation) = delegation {
+        check_delegation_requirement(
+            graph,
+            memberships,
+            &mut analysis,
+            &mut BTreeMap::new(),
+            id,
+            targets,
+            delegation,
+        );
+    }
+    check_requirement_targets(graph, id, targets, &mut analysis);
+    if analysis.diagnostics.is_empty()
+        && let Some(allowed) = allowed_file_effects
+        && let Some(pending) = effects::check_requirement(
+            effects.expect("historical file policies have an effect index"),
+            id,
+            targets,
+            allowed,
+            &mut analysis.diagnostics,
+        )
+    {
+        analysis.pending_file_effects.push(pending);
+    }
+    analysis
+}
+
+fn check_file_effect_policy(
+    graph: &Graph,
+    id: Id,
+    targets: &[Id],
+    allowed: &BTreeSet<FilePermission>,
+    analysis: &mut Analysis,
+) {
+    let valid_targets = !targets.is_empty()
+        && targets
+            .iter()
+            .all(|target| matches!(graph.nodes.get(target), Some(Node::Function { .. })));
+    let valid_parameters = allowed.iter().all(|permission| match permission {
+        FilePermission::Any(_) => true,
+        FilePermission::Parameter { parameter, .. } => {
+            matches!(
+                graph.nodes.get(parameter),
+                Some(Node::Parameter { ty: Type::Path, .. })
+            ) && targets.iter().any(|target| {
+                matches!(graph.nodes.get(target),
+                    Some(Node::Function { params, .. }) if params.contains(parameter))
+            })
+        }
+    });
+    if !valid_targets || !valid_parameters {
+        analysis.error(
+            "invalid_file_effect_requirement",
+            id,
+            "use function targets and scope file effects to their path parameters",
+        );
+    }
+}
+
+fn check_requirement_targets(graph: &Graph, id: Id, targets: &[Id], analysis: &mut Analysis) {
+    let mut unique = BTreeSet::new();
+    for target in targets {
+        if !unique.insert(target) {
+            analysis.error("duplicate_target", id, format!("duplicate target {target}"));
+        } else if !graph
+            .nodes
+            .get(target)
+            .is_some_and(|node| node.role() != Role::Requirement)
+        {
+            analysis.error(
+                "invalid_target",
+                id,
+                format!("target {target} must be a program node"),
+            );
+        }
+    }
+}
+
 pub struct Buildable<'a> {
     graph: &'a Graph,
     entry: Id,
@@ -765,25 +867,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
                 if let Some(allowed) = allowed_file_effects {
-                    let valid_targets = !targets.is_empty()
-                        && targets.iter().all(|target| {
-                            matches!(graph.nodes.get(target), Some(Node::Function { .. }))
-                        });
-                    let valid_parameters = allowed.iter().all(|permission| match permission {
-                        FilePermission::Any(_) => true,
-                        FilePermission::Parameter { parameter, .. } => {
-                            matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
-                                && targets.iter().any(|target| matches!(graph.nodes.get(target),
-                                    Some(Node::Function { params, .. }) if params.contains(parameter)))
-                        }
-                    });
-                    if !valid_targets || !valid_parameters {
-                        analysis.error(
-                            "invalid_file_effect_requirement",
-                            id,
-                            "use function targets and scope file effects to their path parameters",
-                        );
-                    }
+                    check_file_effect_policy(graph, id, targets, allowed, analysis);
                 }
                 if let Some(limits) = file_read_limits
                     && !valid_file_read_limits(graph, targets, limits)
@@ -946,26 +1030,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         format!("expected entry inputs of types {types:?}; to test wrong argument count, expect exit code {USAGE_EXIT}"),
                     );
                 }
-                let mut unique = BTreeSet::new();
-                for target in targets {
-                    if !unique.insert(target) {
-                        analysis.error(
-                            "duplicate_target",
-                            id,
-                            format!("duplicate target {target}"),
-                        );
-                    } else if !graph
-                        .nodes
-                        .get(target)
-                        .is_some_and(|node| node.role() != Role::Requirement)
-                    {
-                        analysis.error(
-                            "invalid_target",
-                            id,
-                            format!("target {target} must be a program node"),
-                        );
-                    }
-                }
+                check_requirement_targets(graph, id, targets, analysis);
             }
             _ => {}
         }

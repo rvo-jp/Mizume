@@ -7,7 +7,7 @@ use crate::{
 };
 use paths::{Operation, PathIndex};
 use serde::Serialize;
-use std::collections::{BTreeMap, VecDeque, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
 
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
 enum Signal {
@@ -44,6 +44,20 @@ pub(crate) struct EffectIndex {
 }
 
 impl EffectIndex {
+    pub(crate) fn for_policies<'a>(
+        graph: &Graph,
+        policies: impl Iterator<Item = &'a BTreeSet<FilePermission>>,
+    ) -> Option<Self> {
+        let mut policies = policies.peekable();
+        policies.peek()?;
+        let include_paths = policies.any(|allowed| {
+            allowed
+                .iter()
+                .any(|permission| matches!(permission, FilePermission::Parameter { .. }))
+        });
+        Some(Self::build(graph, include_paths))
+    }
+
     /// A structurally validated graph has unique containment and resolved calls.
     /// Reverse propagation visits each call edge once per kind of evidence.
     pub(crate) fn build(graph: &Graph, include_paths: bool) -> Self {
@@ -162,96 +176,104 @@ pub(crate) fn check_requirements(
             }
         })
         .collect();
-    if contracts.is_empty() {
+    let Some(index) =
+        EffectIndex::for_policies(graph, contracts.iter().map(|(_, _, allowed)| *allowed))
+    else {
         return Vec::new();
-    }
-    let include_paths = contracts.iter().any(|(_, _, allowed)| {
-        allowed
-            .iter()
-            .any(|permission| matches!(permission, FilePermission::Parameter { .. }))
-    });
-    let index = EffectIndex::build(graph, include_paths);
-    let mut pending = Vec::new();
-    for (requirement, targets, allowed) in contracts {
-        let mut unresolved = None;
-        let mut violation = None;
-        'targets: for &target in targets {
-            for effect in [FileEffect::Read, FileEffect::Write] {
-                let Some(witness) = index.effect(target, effect) else {
-                    continue;
-                };
-                if allowed.contains(&FilePermission::Any(effect)) {
-                    continue;
-                }
-                let scoped = allowed.iter().any(|permission| {
+    };
+    contracts
+        .into_iter()
+        .filter_map(|(requirement, targets, allowed)| {
+            check_requirement(&index, requirement, targets, allowed, diagnostics)
+        })
+        .collect()
+}
+
+pub(crate) fn check_requirement(
+    index: &EffectIndex,
+    requirement: Id,
+    targets: &[Id],
+    allowed: &BTreeSet<FilePermission>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<PendingFileEffects> {
+    let mut unresolved = None;
+    let mut violation = None;
+    'targets: for &target in targets {
+        for effect in [FileEffect::Read, FileEffect::Write] {
+            let Some(witness) = index.effect(target, effect) else {
+                continue;
+            };
+            if allowed.contains(&FilePermission::Any(effect)) {
+                continue;
+            }
+            let scoped = allowed.iter().any(|permission| {
                     matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
                 });
-                if !scoped {
-                    violation = Some(FileEffectEvidence {
-                        target,
-                        effect,
-                        witness,
-                        parameter: None,
-                    });
-                    break 'targets;
-                }
-                let paths = index
-                    .paths
-                    .as_ref()
-                    .expect("some policy scopes an effect by path");
-                for site in paths.uses(target, effect) {
-                    if let Some(parameter) = site.parameter {
-                        if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
-                            violation = Some(FileEffectEvidence {
-                                target,
-                                effect,
-                                witness: site.witness,
-                                parameter: Some(parameter),
-                            });
-                            break 'targets;
-                        }
-                    } else if unresolved.is_none() {
-                        unresolved = Some(PendingFileEffects {
-                            requirement,
-                            target,
-                            witness: site.witness,
-                            effect: Some(effect),
-                        });
-                    }
-                }
+            if !scoped {
+                violation = Some(FileEffectEvidence {
+                    target,
+                    effect,
+                    witness,
+                    parameter: None,
+                });
+                break 'targets;
             }
-            if unresolved.is_none() {
-                let report = index.report(target);
-                if let Some(witness) = report.external_call.or(report.pending) {
+            let paths = index
+                .paths
+                .as_ref()
+                .expect("some policy scopes an effect by path");
+            for site in paths.uses(target, effect) {
+                if let Some(parameter) = site.parameter {
+                    if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
+                        violation = Some(FileEffectEvidence {
+                            target,
+                            effect,
+                            witness: site.witness,
+                            parameter: Some(parameter),
+                        });
+                        break 'targets;
+                    }
+                } else if unresolved.is_none() {
                     unresolved = Some(PendingFileEffects {
                         requirement,
                         target,
-                        witness,
-                        effect: None,
+                        witness: site.witness,
+                        effect: Some(effect),
                     });
                 }
             }
         }
-        if let Some(evidence) = violation {
-            let (code, message) = if evidence.parameter.is_some() {
-                (
-                    "file_path_not_allowed",
-                    "a file operation may use an argument outside its saved policy",
-                )
-            } else {
-                (
-                    "file_effect_not_allowed",
-                    "a function may reach a file operation outside its saved policy",
-                )
-            };
-            let mut diagnostic = Diagnostic::new(code, requirement, message);
-            diagnostic.file_effect = Some(evidence);
-            diagnostics.push(diagnostic);
-        } else if let Some(item) = unresolved {
-            pending.push(item);
+        if unresolved.is_none() {
+            let report = index.report(target);
+            if let Some(witness) = report.external_call.or(report.pending) {
+                unresolved = Some(PendingFileEffects {
+                    requirement,
+                    target,
+                    witness,
+                    effect: None,
+                });
+            }
         }
     }
-    pending
+    if let Some(evidence) = violation {
+        let (code, message) = if evidence.parameter.is_some() {
+            (
+                "file_path_not_allowed",
+                "a file operation may use an argument outside its saved policy",
+            )
+        } else {
+            (
+                "file_effect_not_allowed",
+                "a function may reach a file operation outside its saved policy",
+            )
+        };
+        let mut diagnostic = Diagnostic::new(code, requirement, message);
+        diagnostic.file_effect = Some(evidence);
+        diagnostics.push(diagnostic);
+        None
+    } else {
+        unresolved
+    }
 }
 
 fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {

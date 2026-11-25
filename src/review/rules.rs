@@ -1,12 +1,13 @@
 //! Check superseded structural contracts and effective runtime read budgets.
 use crate::{
-    check::{CheckMode, PendingDelegation, analyze},
+    check::{Analysis, PendingDelegation, analyze_retired_rule},
     diagnostic::Diagnostic,
-    effects::PendingFileEffects,
+    effects::{EffectIndex, PendingFileEffects},
     entry::ReadBudgets,
-    model::{FileReadLimit, Graph, Id, Node, Type},
+    model::{FileReadLimit, Graph, Id, Membership, Node, Type},
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(super) struct Row {
@@ -152,7 +153,11 @@ fn check_limits(
     }
 }
 
-pub(super) fn run(candidate: &Graph, requirements: Vec<(Id, &Node)>) -> Vec<Row> {
+pub(super) fn run(
+    candidate: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    requirements: Vec<(Id, &Node)>,
+) -> Vec<Row> {
     if requirements.is_empty() {
         return Vec::new();
     }
@@ -169,23 +174,39 @@ pub(super) fn run(candidate: &Graph, requirements: Vec<(Id, &Node)>) -> Vec<Row>
         })
         .then(|| EntryPolicy::from_graph(candidate))
         .flatten();
-    let mut shadow = candidate.clone();
-    shadow
-        .nodes
-        .retain(|_, node| !matches!(node, Node::Requirement { .. }));
-    // The shadow is never persisted; metadata from removed requirement nodes
-    // describes the original snapshot and is irrelevant to these checks.
-    shadow.tracked_ids = None;
-    if let Some(max) = requirements.iter().map(|(id, _)| id.0).max() {
-        shadow.next_id = shadow.next_id.max(max + 1);
-    }
+    let effects = EffectIndex::for_policies(
+        candidate,
+        requirements.iter().filter_map(|(_, node)| match node {
+            Node::Requirement {
+                allowed_file_effects,
+                ..
+            } => allowed_file_effects.as_ref(),
+            _ => None,
+        }),
+    );
     requirements
         .into_iter()
-        .map(|(id, node)| check_one(&mut shadow, entry.as_ref(), id, node))
+        .map(|(id, node)| {
+            check_one(
+                candidate,
+                memberships,
+                effects.as_ref(),
+                entry.as_ref(),
+                id,
+                node,
+            )
+        })
         .collect()
 }
 
-fn check_one(shadow: &mut Graph, entry: Option<&EntryPolicy>, id: Id, rule: &Node) -> Row {
+fn check_one(
+    candidate: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    effects: Option<&EffectIndex>,
+    entry: Option<&EntryPolicy>,
+    id: Id,
+    rule: &Node,
+) -> Row {
     let Node::Requirement {
         delegation,
         allowed_file_effects,
@@ -204,7 +225,11 @@ fn check_one(shadow: &mut Graph, entry: Option<&EntryPolicy>, id: Id, rule: &Nod
         pending_file_effects: Vec::new(),
         read_limits: None,
     };
-    if shadow.nodes.contains_key(&id) {
+    if candidate
+        .nodes
+        .get(&id)
+        .is_some_and(|node| !matches!(node, Node::Requirement { .. }))
+    {
         row.status = Status::NotRun;
         row.diagnostics.push(Diagnostic::new(
             "review_identity_mismatch",
@@ -214,7 +239,10 @@ fn check_one(shadow: &mut Graph, entry: Option<&EntryPolicy>, id: Id, rule: &Nod
         return row;
     }
     if delegation.is_some() || allowed_file_effects.is_some() {
-        check_structural(shadow, id, rule, &mut row);
+        record_structural(
+            analyze_retired_rule(candidate, memberships, effects, id, rule),
+            &mut row,
+        );
     }
     if let Some(limits) = file_read_limits {
         let observed = check_limits(entry, targets, limits);
@@ -228,38 +256,7 @@ fn check_one(shadow: &mut Graph, entry: Option<&EntryPolicy>, id: Id, rule: &Nod
     row
 }
 
-fn check_structural(shadow: &mut Graph, id: Id, rule: &Node, row: &mut Row) {
-    let Node::Requirement {
-        delegation,
-        allowed_file_effects,
-        statement,
-        targets,
-        ..
-    } = rule
-    else {
-        unreachable!("review selected an older retained requirement");
-    };
-    // Only the previously recorded structural clauses are installed. Current
-    // expectations and unrelated contracts cannot mask or conflict with them.
-    shadow.nodes.insert(
-        id,
-        Node::Requirement {
-            retained: true,
-            preserve_reference: false,
-            delegation: delegation.clone(),
-            allowed_file_effects: allowed_file_effects.clone(),
-            file_read_limits: None,
-            statement: statement.clone(),
-            targets: targets.clone(),
-            expected_result: None,
-            substitute: None,
-            exit_code: None,
-            inputs: Vec::new(),
-            files: None,
-        },
-    );
-    let mut analysis = analyze(shadow, CheckMode::Validate);
-    shadow.nodes.remove(&id);
+fn record_structural(mut analysis: Analysis, row: &mut Row) {
     row.status = if analysis.diagnostics.iter().any(|item| {
         matches!(
             item.code,

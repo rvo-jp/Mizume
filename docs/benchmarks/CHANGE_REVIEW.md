@@ -95,6 +95,19 @@ XXH32 のラッパー `XXH32_unseeded` に限って既定値を 0 から 1 に�
 
 さらに、レビュー専用の Git 基準版読み込みを作業ツリーと同じストリーム型のデコーダーに切り替えた。無関係な関数 6 万件で約 18.7 MB の基準版を読み、影響先 2 件の応答は 755 バイト、冷起動 5 回の中央値は 0.933 秒だった。多数の祖先を調べる回帰修復の上限とは独立した経路になる。 [大きな Git 基準版の計測](../measurements/review-large-baseline.jsonl)
 
+### 過去の構造契約をまとめて検査する
+
+委譲とファイル効果の旧条件を 200 件持つ SPG で、候補がそれらを削除し、委譲違反と未完成の委譲を 1 件ずつ残すようにした。比較の準備で両版を構造検査した後、旧条件は候補から作った一つのファイル効果索引を使って個別に判定する。旧版の実装は条件ごとに候補全体を検査し直していた。
+
+| 旧条件 | 無関係な関数 | 変更前の中央値（秒） | 変更後の中央値（秒） |
+| ---: | ---: | ---: | ---: |
+| 2 | 0 | 0.087 | 0.090 |
+| 200 | 0 | 0.163 | 0.095 |
+| 200 | 2,000 | 0.712 | 0.119 |
+| 200 | 20,000 | 7.844 | 0.390 |
+
+各版を交互に 5 回冷起動し、同じ判定、件数、事例が返った。旧条件が 200 件で無関係な関数が 2 万件の条件では約 20 倍速くなった。合成した SPG での構造解析の測定で、実行試験、エージェントの応答、従来方式との総開発費用は含まれない。 [交互に実行した生データ](../measurements/review-rules-scaling.jsonl)
+
 ## 再現
 
 macOS arm64 で `cargo build --release --locked --offline` を実行した後、リポジトリのルートから実行する。
@@ -106,9 +119,12 @@ python3 benchmarks/review_xxhash.py --selection
 python3 benchmarks/review_scaling.py
 python3 benchmarks/review_scaling.py --session
 python3 benchmarks/review_scaling.py --large
+python3 benchmarks/review_scaling.py --rules
 ```
 
 `--callers 2 --unrelated 0` で小さい同等ケースを確認できる。候補、ビルドした利用側、Git 対照は一時ディレクトリに作られる。
+
+旧条件の検査で測定前後の応答と時間を対にするには、変更前の実行ファイルを `--rules --prior-binary /path/to/previous/coctra` で指定する。
 
 言語サーバーの対照は、利用できる rust-analyzer と clangd の実行ファイルを指定する。
 

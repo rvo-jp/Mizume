@@ -43,7 +43,11 @@ pub(super) fn summarize(comparison: &Comparison) -> (Assessment, Vec<Value>) {
         .filter(|row| superseded_rule(row))
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
-    let (structural, rules) = rules::summarize(rules::run(candidate, superseded));
+    let (structural, rules) = rules::summarize(rules::run(
+        candidate,
+        &comparison.current_members,
+        superseded,
+    ));
     let (declarations, symbols) = c_abi::compare(base, candidate);
     let changed = requirements.values().filter(|row| {
         row.change != Change::Affected && row.before.is_some_and(|before| before.retained)

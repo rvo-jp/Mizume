@@ -104,14 +104,84 @@ def measure_session(binary, unrelated):
                 "seconds": sessions, "responses_sha256": expected_digest}
 
 
+def measure_rules(binaries, retained, unrelated):
+    with tempfile.TemporaryDirectory(prefix="review-rules-scaling-") as folder:
+        project = Path(folder)
+        path = project / "graph.spg.json"
+        base = GraphEdits()
+        parameter, = base.parameters(["default"])
+        delegate = base.function("delegate", [parameter], base.read(parameter))
+        wrappers, results, rules = [], [], []
+        for index in range(retained):
+            result = base.node("call", function=delegate, args=[base.integer(7)])
+            target = base.function(f"route_{index:04d}", [], result)
+            wrappers.append(target)
+            results.append(result)
+            rules.append(base.node("requirement", retained=True, statement="Keep the former API default and effect policy.",
+                                   targets=[target], delegation={"function":delegate,"default":7}, allowed_file_effects=[]))
+        base.node("module", name="api", functions=[delegate,*wrappers], exports=[delegate,*wrappers])
+        if unrelated:
+            functions = [base.function(f"independent_{index:05d}", [], base.integer(1))
+                         for index in range(unrelated)]
+            base.node("module", name="independent", functions=functions, exports=[])
+        base.commit(binaries[-1],path)
+        git(project,"init","--quiet")
+        (project / ".git/info/exclude").write_text(".coctra.lock\n")
+        baseline = commit(project,"Approve retained structural rules")
+        changes = GraphEdits(1,base.next_id)
+        # Remove the obsolete rules, then leave one broken forwarding edge and
+        # one unfinished wrapper for the historical checks to distinguish.
+        for identifier in rules:
+            changes.requests.extend([dict(op="set_requirement_retained",id=identifier,retained=False),
+                                     dict(op="remove",id=identifier)])
+        state = json.loads(path.read_bytes())["nodes"]
+        for result, replacement in zip(results[:2], (dict(kind="i32",value=7),dict(kind="hole",ty="i32")), strict=True):
+            (argument,) = state[str(result)]["args"]
+            changes.requests.extend([dict(op="remove",id=argument),dict(op="replace",id=result,node=replacement)])
+        changes.commit(binaries[-1],path)
+        measurements = {binary:[] for binary in binaries}
+        reference = None
+        arguments = {"base_commit":baseline,"revision":2,"section":"preservation"}
+        for index in range(REPEATS):
+            for binary in (binaries if index % 2 == 0 else reversed(binaries)):
+                started = perf_counter()
+                report, size = graph_query(binary,path,"review",arguments)
+                measurements[binary].append(round(perf_counter() - started,6))
+                expected = {"failed":1,"pending":1,"passed":retained-2,"not_run":0}
+                checked = report["preservation"]
+                if checked["old_rules"] != expected or checked["status"] != "failed":
+                    raise ValueError(f"incorrect inherited rule verdict: {checked}")
+                if reference is None:
+                    reference = report
+                elif report != reference:
+                    raise ValueError("historical rule verdict or evidence changed between runs")
+        return {"old_rules":retained,"unrelated_functions":unrelated,"response_bytes":size,
+                "reply_sha256":sha256(json.dumps(reference,sort_keys=True).encode()).hexdigest(),
+                "measurements":[{"median_seconds":median(values),"seconds":values}
+                                for values in measurements.values()]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--session", action="store_true", help="measure repeat queries in one MCP connection")
     mode.add_argument("--large", action="store_true", help="use a Git baseline larger than 16 MiB")
+    mode.add_argument("--rules", action="store_true", help="measure inherited structural rules")
+    parser.add_argument("--prior-binary", type=Path, help="alternate --rules timings with a previous build")
     args = parser.parse_args()
     binary = args.binary.resolve()
+    if args.prior_binary and not args.rules:
+        parser.error("--prior-binary requires --rules")
+    if args.rules:
+        binaries = (args.prior_binary.resolve(),binary) if args.prior_binary else (binary,)
+        if len(set(binaries)) != len(binaries):
+            parser.error("compare two different binary paths")
+        print(json.dumps({"binary_sha256":[sha256(path.read_bytes()).hexdigest() for path in binaries],
+                          "repeats":REPEATS}),flush=True)
+        for retained, unrelated in ((2,0),(200,0),(200,2000),(200,20000)):
+            print(json.dumps(measure_rules(binaries,retained,unrelated),sort_keys=True),flush=True)
+        return
     print(json.dumps({"binary_sha256": sha256(binary.read_bytes()).hexdigest(),
                       "repeats": 3 if args.session else REPEATS}), flush=True)
     if args.session:

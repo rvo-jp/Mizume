@@ -539,7 +539,7 @@ impl Comparison {
                 let (requirements, next) = page(requirements, after, superseded_rule, |id, _| {
                     (id, &base.nodes[&id])
                 });
-                let rows = rules::run(candidate, requirements);
+                let rows = rules::run(candidate, &self.current_members, requirements);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorCAbi => {
