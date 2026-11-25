@@ -72,13 +72,13 @@ def prepare(binary, directory, symbols=(SYMBOL,)):
     return path,groups,len(added["verified_requirements"])
 
 
-def grade(image, oracle, symbols):
+def grade(image, oracle, symbols, profile_oracle=None):
     rows = check(image,oracle_examples(oracle,fixture_bytes,{"XXH32_record":1,"XXH32_unseeded":0}))
     library = ctypes.CDLL(str(image.resolve()))
     payloads = {}
     for symbol in symbols:
         profile = abi_function(library, symbol)
-        for (length,offset,seed),expected in oracle.items():
+        for (length,offset,seed),expected in (oracle if profile_oracle is None else profile_oracle).items():
             key = (length,offset)
             if key not in payloads:
                 payloads[key] = bytes(fixture_bytes(length,offset))

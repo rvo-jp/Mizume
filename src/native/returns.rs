@@ -18,6 +18,8 @@ pub(crate) struct Check {
     pub passed: bool,
     #[serde(flatten)]
     pub result: FunctionResult,
+    #[serde(skip)]
+    pub(super) coverage: Option<u64>,
 }
 
 pub(super) fn verify(
@@ -55,7 +57,9 @@ pub(super) fn verify(
             }
         }
         if !pending.is_empty() {
-            checks.extend(run_group_with_mode(graph, substitute, &pending, mode)?);
+            checks.extend(run_group_with_mode(
+                graph, substitute, &pending, mode, None,
+            )?);
         }
     }
     checks.sort_by_key(|check| check.requirement);
@@ -67,7 +71,22 @@ pub(super) fn run_group(
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
 ) -> Outcome<Vec<Check>> {
-    run_group_with_mode(graph, substitute, examples, CheckRun::Full)
+    run_group_with_mode(graph, substitute, examples, CheckRun::Full, None)
+}
+
+pub(super) fn run_with_coverage(
+    graph: &Graph,
+    substitute: Option<Substitution>,
+    examples: &[Example<'_>],
+    probes: &BTreeMap<Id, u64>,
+) -> Outcome<Vec<Check>> {
+    run_group_with_mode(
+        graph,
+        substitute,
+        examples,
+        CheckRun::Candidate,
+        Some(probes),
+    )
 }
 
 fn run_group_with_mode(
@@ -75,6 +94,7 @@ fn run_group_with_mode(
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
     mode: CheckRun,
+    probes: Option<&BTreeMap<Id, u64>>,
 ) -> Outcome<Vec<Check>> {
     let cases: BTreeMap<_, _> = examples
         .iter()
@@ -87,6 +107,7 @@ fn run_group_with_mode(
         cases.keys().map(|(id, _)| *id).collect(),
         substitute,
         &mut ir,
+        probes,
     )?;
     let mut buffers = BTreeMap::new();
     for (_, inputs) in cases.keys() {
@@ -110,9 +131,21 @@ fn run_group_with_mode(
             }
         }
     }
+    if probes.is_some() {
+        ir.push_str(
+            r#"
+@fmt = private constant [9 x i8] c"%d %llu\0A\00"
+@coctra.coverage = internal global i64 0
+"#,
+        );
+    } else {
+        ir.push_str(
+            r#"@fmt = private constant [4 x i8] c"%d\0A\00"
+"#,
+        );
+    }
     ir.push_str(
         r#"
-@fmt = private constant [4 x i8] c"%d\0A\00"
 declare i32 @printf(ptr, ...)
 declare i64 @strtol(ptr, ptr, i32)
 define internal i32 @coctra.test.case(i64 %case) {
@@ -143,9 +176,13 @@ entry:
             })
             .collect::<Vec<_>>()
             .join(", ");
+        writeln!(ir, "case{index}:").unwrap();
+        if probes.is_some() {
+            ir.push_str("  store i64 0, ptr @coctra.coverage\n");
+        }
         writeln!(
             ir,
-            "case{index}:\n  %r{index} = call {} @coctra.fn.{function}({args})",
+            "  %r{index} = call {} @coctra.fn.{function}({args})",
             llvm_type(*ty)
         )
         .unwrap();
@@ -155,11 +192,12 @@ entry:
         } else {
             format!("%r{index}")
         };
-        writeln!(
-            ir,
-            "  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value})\n  ret i32 0"
-        )
-        .unwrap();
+        if probes.is_some() {
+            writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value}, i64 %coverage{index})").unwrap();
+        } else {
+            writeln!(ir, "  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value})").unwrap();
+        }
+        ir.push_str("  ret i32 0\n");
     }
     ir.push_str("}\n");
     write!(
@@ -233,6 +271,7 @@ finish:
                     key.0,
                     ty,
                     lines.next().expect("batch count validated"),
+                    probes.is_some(),
                 )?),
                 success,
             ),
@@ -251,7 +290,7 @@ finish:
                 }
                 let actual = if matches!(execution, Execution::Exited { code: 0 }) {
                     let text = fs::read_to_string(&capture).map_err(output_failure)?;
-                    Some(parse_result(key.0, ty, &text)?)
+                    Some(parse_result(key.0, ty, &text, probes.is_some())?)
                 } else {
                     None
                 };
@@ -264,10 +303,12 @@ finish:
         .iter()
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
-            let (actual, execution) = results[&(function, inputs)];
+            let (returned, execution) = results[&(function, inputs)];
+            let actual = returned.map(|(actual, _)| actual);
             Check {
                 requirement,
                 passed: actual == Some(expected),
+                coverage: returned.and_then(|(_, coverage)| coverage),
                 result: FunctionResult {
                     substitute,
                     function,
@@ -280,16 +321,42 @@ finish:
         .collect())
 }
 
-fn parse_result(function: Id, ty: Type, text: &str) -> Outcome<Literal> {
-    match (ty, text.trim().parse::<i32>()) {
-        (Type::I32, Ok(v)) => Ok(Literal::Integer(v)),
-        (Type::Bool, Ok(v @ (0 | 1))) => Ok(Literal::Boolean(v == 1)),
-        _ => Err(failure(
+fn parse_result(
+    function: Id,
+    ty: Type,
+    text: &str,
+    instrumented: bool,
+) -> Outcome<(Literal, Option<u64>)> {
+    let bad = || {
+        failure(
             "invalid_native_result",
             function,
             "expected a scalar result from the test driver",
-        )),
+        )
+    };
+    let mut fields = text.split_whitespace();
+    let actual = match (
+        ty,
+        fields.next().and_then(|field| field.parse::<i32>().ok()),
+    ) {
+        (Type::I32, Some(v)) => Literal::Integer(v),
+        (Type::Bool, Some(v @ (0 | 1))) => Literal::Boolean(v == 1),
+        _ => return Err(bad()),
+    };
+    let coverage = if instrumented {
+        Some(
+            fields
+                .next()
+                .and_then(|field| field.parse::<u64>().ok())
+                .ok_or_else(bad)?,
+        )
+    } else {
+        None
+    };
+    if fields.next().is_some() {
+        return Err(bad());
     }
+    Ok((actual, coverage))
 }
 
 fn run_failure(function: impl Into<Option<Id>>, error: io::Error) -> crate::kernel::Failure {

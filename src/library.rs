@@ -5,7 +5,10 @@ use crate::{
     lower,
     model::{CAbiType, Graph, Id, Node, Substitution},
 };
-use std::{collections::BTreeSet, fmt::Write};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+};
 
 pub fn valid_symbol(symbol: &str) -> bool {
     let mut bytes = symbol.bytes();
@@ -57,7 +60,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
-    emit_library_functions(graph, pending, None, &mut module)?;
+    emit_library_functions(graph, pending, None, &mut module, None)?;
     Ok(module)
 }
 
@@ -124,6 +127,7 @@ pub(crate) fn emit_library_functions(
     mut pending: Vec<Id>,
     substitute: Option<Substitution>,
     module: &mut String,
+    probes: Option<&BTreeMap<Id, u64>>,
 ) -> Outcome<()> {
     let mut seen = BTreeSet::new();
     let mut functions = BTreeSet::new();
@@ -202,6 +206,7 @@ pub(crate) fn emit_library_functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),
         module,
+        probes,
     );
     Ok(())
 }

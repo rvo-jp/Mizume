@@ -3,13 +3,13 @@ use crate::{
     entry,
     model::{Graph, Id, Node, Operator, Type},
 };
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
     let mut module = String::new();
     entry::emit(&mut module, program);
-    functions(graph, graph.nodes.iter(), &mut module);
+    functions(graph, graph.nodes.iter(), &mut module, None);
     module
 }
 
@@ -17,6 +17,7 @@ pub(crate) fn functions<'a>(
     graph: &'a Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
+    probes: Option<&'a BTreeMap<Id, u64>>,
 ) {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let mut uses_arrays = false;
@@ -32,6 +33,7 @@ pub(crate) fn functions<'a>(
         {
             let mut function = Function {
                 graph,
+                probes,
                 constants: String::new(),
                 allocas: String::new(),
                 body: String::new(),
@@ -99,6 +101,7 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
 
 struct Function<'a> {
     graph: &'a Graph,
+    probes: Option<&'a BTreeMap<Id, u64>>,
     constants: String,
     allocas: String,
     body: String,
@@ -442,6 +445,11 @@ read_done_{id}:
     }
 
     fn expression(&mut self, id: Id) -> String {
+        if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
+            writeln!(self.body,
+                "  %coverage_before_{id} = load i64, ptr @coctra.coverage\n  %coverage_after_{id} = or i64 %coverage_before_{id}, {bit}\n  store i64 %coverage_after_{id}, ptr @coctra.coverage"
+            ).unwrap();
+        }
         match &self.graph.nodes[&id] {
             Node::Size { value } => return value.to_string(),
             Node::SizeLowI32 { value } => {

@@ -352,6 +352,89 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(receipt["reference_policies"],[policy])
         self.assertEqual(receipt["snapshot_repair"]["node"],left)
 
+    def test_recovery_intersects_executed_nodes_for_each_failed_example(self):
+        e = GraphEdits()
+        param = e.node("parameter",name="side",ty="bool")
+        common = e.integer(0)
+        left, right = [[e.integer(0) for _ in range(6)] for _ in range(2)]
+        result = e.node("let",name="result",ty="i32",value=e.integer(0))
+
+        def block(nodes):
+            value,*remaining = nodes
+            for node in remaining:
+                value = e.binary("add",value,node)
+            return e.node("block",statements=[e.node("set",binding=result,value=value)])
+
+        condition = e.node("if",condition=e.read(param),then_block=block(left),else_block=block(right))
+        f = e.node("function",name="select",params=[param],returns="i32",
+                   body=e.node("block",statements=[result,condition]),result=e.binary("add",e.read(result),common))
+        e.node("module",name="api",functions=[f],exports=[f])
+        for value in (False,True):
+            e.node("requirement",retained=True,statement="Keep the previous sum on this branch",targets=[f],
+                   inputs=[value],expected_result=0)
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        inactive = [self.replace(node,"i32",value=1 if index%2==0 else -1)
+                    for index,node in enumerate(left+right)]
+        self.apply(self.replace(common,"i32",value=1),*inactive)
+        self.checkpoint()
+        fault = self.state()
+        reply,receipt = self.recover()
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["node"],common)
+        self.assertEqual(receipt["snapshot_repair"]["coverage"],{"cases":2,"excluded":12})
+        self.assertEqual(receipt["snapshot_repair"]["native_trials"],1)
+        restored = self.state()
+        self.assertEqual([id for id,node in fault["nodes"].items() if restored["nodes"][id]!=node],[str(common)])
+
+    def test_inactive_candidates_are_excluded_only_from_single_edits(self):
+        e = GraphEdits()
+        flags = [e.integer(0) for _ in range(10)]
+        target = e.integer(1)
+        result = e.node("let",name="result",ty="i32",value=e.integer(0))
+        chosen = target
+        for node in flags:
+            chosen = e.binary("add",chosen,node)
+        yes = e.node("block",statements=[e.node("set",binding=result,value=chosen)])
+        fallback = e.integer(7)
+        no = e.node("block",statements=[e.node("set",binding=result,value=fallback)])
+        condition = e.node("bool",value=True)
+        choice = e.node("if",condition=condition,then_block=yes,else_block=no)
+        f = e.node("function",name="choose",params=[],returns="i32",
+                   body=e.node("block",statements=[result,choice]),result=e.read(result))
+        self.seed(e,f,1)
+        self.apply(self.replace(condition,"bool",value=False),self.replace(target,"i32",value=2),
+                   self.replace(fallback,"i32",value=8),
+                   *(self.replace(node,"i32",value=1 if index%2==0 else -1) for index,node in enumerate(flags)))
+        self.checkpoint()
+        # This pair works, but its second member was not executed in the failed run.
+        self.refusal("no_snapshot_repair")
+        self.apply(self.replace(condition,"bool",value=True),self.replace(target,"i32",value=1))
+        reply,result = call(self.binary,self.graph,"verify",{})
+        self.assertFalse(reply["isError"],result)
+        self.assertTrue(result["function_checks"][0]["passed"])
+
+    def test_coverage_uses_the_high_bit_of_the_candidate_mask(self):
+        e = GraphEdits()
+        dormant = [e.integer(0) for _ in range(63)]
+        output = e.node("let",name="result",ty="i32",value=e.integer(0))
+        active = e.integer(0)
+        value,*rest = dormant
+        for id in rest:
+            value = e.binary("add",value,id)
+        choose = e.node("if",condition=e.node("bool",value=True),
+                        then_block=e.node("block",statements=[e.node("set",binding=output,value=active)]),
+                        else_block=e.node("block",statements=[e.node("set",binding=output,value=value)]))
+        f = e.node("function",name="bound",params=[],returns="i32",
+                   body=e.node("block",statements=[output,choose]),result=e.read(output))
+        self.seed(e,f,0)
+        self.apply(*(self.replace(id,"i32",value=1) for id in (*dormant,active)))
+        self.checkpoint()
+        reply,receipt = self.recover()
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["node"],active)
+        self.assertEqual(receipt["snapshot_repair"]["coverage"],{"cases":1,"excluded":63})
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)

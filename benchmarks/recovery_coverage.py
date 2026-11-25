@@ -1,0 +1,251 @@
+"""Find an executed regression among changes in disjoint paths of an XXH32 wrapper."""
+from argparse import ArgumentParser
+from base64 import b64decode
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+from api_migration import GraphEdits, ROOT
+from branch_merge_trials import PROJECT, commit, fixture_example
+from derived_example_repair import apply, gate_image, grade
+from history_patch_controls import candidates, history, initialize
+from history_recovery_trials import git
+from integrated_maintenance import build_library
+from literal_repair_replay import call
+from migration_replay import restore
+from native_example_batch_trials import workload
+from xxhash_contracts import fixture_bytes, reference_data
+from xxhash_migration import wrap
+from xxhash_trials import files
+
+SYMBOL = "XXH32_guarded_profile"
+LATE = 23
+PROBE = '''
+import ctypes, pathlib, sys
+data = pathlib.Path(sys.argv[2]).read_bytes()
+symbol = getattr(ctypes.CDLL(sys.argv[1]), sys.argv[3])
+symbol.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32)
+symbol.restype = ctypes.c_int32
+print(symbol(data, len(data), 0))
+'''
+
+
+def seed_program(binary, work, base, oracle):
+    path, _ = workload(work,binary,480)
+    state = json.loads(path.read_bytes())
+    delegate, = [node for node in state["nodes"].values() if node.get("symbol")=="XXH32"]
+    e = GraphEdits(state["revision"],state["next_id"])
+    data = e.node("parameter",name="data",ty="byte_view")
+    seed = e.node("parameter",name="seed",ty="i32")
+    active = e.integer(0)
+    inactive = [e.integer(0) for _ in range(LATE)]
+    offset = e.node("let",name="offset",ty="i32",value=e.integer(0))
+    condition = e.binary("equal",e.read(seed),e.integer(0))
+    late,*others = inactive
+    for value in others:
+        late = e.binary("add",late,value)
+    early = e.node("set",binding=offset,value=active)
+    after = e.node("set",binding=offset,value=late)
+    select = e.node("if",condition=condition,then_block=e.node("block",statements=[early]),
+                    else_block=e.node("block",statements=[after]))
+    hash_ = e.node("call",function=delegate["function"],args=[e.read(data),e.read(seed)])
+    root = e.node("function",name="guarded_profile",params=[data,seed],returns="i32",
+                  body=e.node("block",statements=[offset,select]),result=e.binary("add",hash_,e.read(offset)))
+    e.node("module",name="profile",functions=[root],exports=[root])
+    e.node("c_export",symbol=SYMBOL,function=root,signature=delegate["signature"])
+    source, wanted = fixture_example(path,0)
+    shared = dict(op="derive_example",from_requirement=source,function=root,
+                  inputs=[dict(from_input=0),0],expected_result=wanted,retained=True,
+                  statement="Seed zero keeps the published return value")
+    original = apply(binary,path,[*e.requests[1:],shared],verify=True)
+    requirement = original["inserted"][-1]["id"]
+    confirmed = json.loads(path.read_bytes())
+    ref, = confirmed["byte_fixtures"]["requirements"][str(requirement)]
+    payload = b64decode(confirmed["byte_fixtures"]["content"][ref["sha256"]],validate=True)
+    length, start, _ = next(key for key in oracle if key[0]==len(payload) and key[2]==0
+                            and bytes(fixture_bytes(key[0],key[1]))==payload)
+    assert wanted==oracle[length,start,0]
+    newer = dict(shared,from_requirement=requirement,inputs=[dict(from_input=0),1],
+                 expected_result=wrap(oracle[length,start,1]+LATE),
+                 statement="Nonzero seeds use the later release's adjustment")
+    git(work,"init","-b","main","--quiet")
+    parent = commit(work,"Published profile with no later adjustment",PROJECT)
+    changes = [dict(op="replace",id=id,node=dict(kind="i32",value=1)) for id in (active,*inactive)]
+    faulty = apply(binary,path,[*changes,newer])
+    commit(work,"New adjustment and one seed-zero regression",PROJECT)
+    saved = path.read_bytes()
+    reply, rejected = call(base,path,"recover",{})
+    if (not reply["isError"] or rejected["diagnostics"][0]["code"]!="repair_search_limit"
+            or path.read_bytes()!=saved):
+        raise ValueError(rejected)
+    start_time = monotonic()
+    reply, receipt = call(binary,path,"recover",{})
+    seconds = monotonic()-start_time
+    if reply["isError"]:
+        raise ValueError(receipt)
+    repair = receipt["snapshot_repair"]
+    after = json.loads(path.read_bytes())
+    before = json.loads(saved)
+    changed = [int(id) for id,node in before["nodes"].items() if after["nodes"].get(id)!=node]
+    if (receipt["reference_commit"]!=parent or repair["node"]!=active or changed!=[active]
+            or repair["coverage"]!={"cases":1,"excluded":LATE} or repair["native_trials"]!=1
+            or len(receipt["verified_requirements"])!=len(original["verified_requirements"])+1
+            or receipt["revision"]!=faulty["revision"]+1):
+        raise ValueError(receipt)
+    profile = {key:wrap(value+(LATE if key[2] else 0)) for key,value in oracle.items()}
+    image = build_library("coctra",work,work/"native",binary)
+    record = dict(before_candidates=LATE+1,seconds=round(seconds,6),baseline_diagnostic=rejected["diagnostics"][0],
+                  repair=repair, verified=len(receipt["verified_requirements"]),
+                  external=grade(image,oracle,(SYMBOL,),profile))
+    return record,payload,[wanted,profile[length,start,1]],profile
+
+
+def definition(arm):
+    names = [f"adjust_{i}" for i in range(LATE)]
+    term = "+".join(names)
+    if arm=="rust":
+        variables = "\n\n".join(f"        let {name}:u32 = 0;" for name in names)
+        return f'''\n#[no_mangle]
+pub unsafe extern "C" fn {SYMBOL}(data:*const u8, len:usize, seed:u32)->u32 {{
+    let base = unsafe {{ XXH32(data.cast(), len, seed) }};
+    let offset = if seed == 0 {{
+        let initial:u32 = 0;
+        initial
+    }} else {{
+{variables}
+        {term}
+    }};
+    base.wrapping_add(offset)
+}}
+'''.encode()
+    variables = "\n\n".join(f"        const unsigned {name} = 0;" for name in names)
+    return f'''\nextern "C" XXH32_hash_t {SYMBOL}(const void *data, size_t len, unsigned seed) {{
+    if (seed == 0) {{
+        const unsigned initial = 0;
+        return XXH32(data, len, seed) + initial;
+    }} else {{
+{variables}
+        return XXH32(data, len, seed) + ({term});
+    }}
+}}
+'''.encode()
+
+
+def parse_coverage(stdout):
+    counts = {}
+    for line in stdout.splitlines():
+        match = re.match(r"^\s*(\d+)\|\s*(\d*)\|", line)
+        if match:
+            counts[int(match[1])] = int(match[2]) if match[2] else None
+    return counts
+
+
+def source_coverage(arm, work, project, source, data, fault_value):
+    start = monotonic()
+    if arm == "rust":
+        command = ["cargo","rustc","--locked","--offline","--release","--target-dir",work/"cov-rust",
+                   "--lib","--","-C","instrument-coverage"]
+        library = work/"cov-rust/release/libxxhash_api.dylib"
+    else:
+        library = work/"cov-cpp.dylib"
+        command = ["clang++","-x","c++","-std=c++17","-O2","-dynamiclib","-fprofile-instr-generate",
+                   "-fcoverage-mapping",project/"xxhash.c",source,"-o",library]
+    try:
+        subprocess.run(command,cwd=project,check=True,capture_output=True,timeout=30)
+        raw = work/"source-cov.profraw"
+        input_file = work/"fixture.bin"
+        input_file.write_bytes(data)
+        sample = subprocess.check_output([sys.executable,"-c",PROBE,library,input_file,SYMBOL],text=True,timeout=15,
+                                         env=dict(os.environ,LLVM_PROFILE_FILE=str(raw)))
+        if int(sample)!=fault_value:
+            raise ValueError("compiler coverage changed the failing result")
+        profile = work/"source-cov.profdata"
+        subprocess.run(["xcrun","llvm-profdata","merge","-sparse",raw,"-o",profile],check=True,
+                       capture_output=True,timeout=15)
+        report = subprocess.run(["xcrun","llvm-cov","show",library,f"-instr-profile={profile}",
+                                 f"-compilation-dir={project}",source],cwd=project,check=True,
+                                capture_output=True,text=True,timeout=15)
+    except subprocess.CalledProcessError as error:
+        stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr,bytes) else error.stderr
+        details = (stderr or str(error)).strip().splitlines()
+        return None, dict(error=details[-1],stage=Path(error.cmd[0]).name)
+    coverage = parse_coverage(report.stdout)
+    if not coverage:
+        return None, dict(error=(report.stderr.strip() or "No source line coverage was emitted"),stage="llvm-cov")
+    return coverage, dict(seconds_to_trace=round(monotonic()-start,6))
+
+
+def control(arm, work, binary, data, expected, oracle, profile, use_coverage):
+    work.mkdir()
+    _,_,accepted = history(arm,work)
+    base = work/"accepted"
+    restore(ROOT/f"docs/measurements/integrated-maintenance-{arm}.sources",accepted,base)
+    content = files(base)
+    name = "src/lib.rs" if arm=="rust" else "unseeded.cpp"
+    wrapper = definition(arm)
+    older = dict(content,**{name:content[name]+wrapper})
+    fault = dict(content,**{name:content[name]+wrapper.replace(b" = 0;",b" = 1;")})
+    project = work/"git"
+    project.mkdir()
+    head = initialize(project,older,fault)
+    patches = list(candidates(project,head))
+    if len(patches)!=LATE+1:
+        raise ValueError("expected every changed declaration to be visible in the Git diff")
+    before,_ = gate_image(arm,work,"fault",binary,fault,(),data,(SYMBOL,))
+    if before!=[[wrap(expected[0]+1),expected[1]]]:
+        raise ValueError(before)
+    start = monotonic()
+    passing = []
+    for i,(_,_,patch) in enumerate(patches):
+        observed,image = gate_image(arm,work,i,binary,fault,(patch,),data,(SYMBOL,))
+        if observed==[expected]:
+            passing.append((i,image))
+    seconds = monotonic()-start
+    (_,image), = passing
+    result = dict(native_trials=len(patches),seconds=round(seconds,6),external=grade(image,oracle,(SYMBOL,),profile))
+    if use_coverage:
+        mask, details = source_coverage(arm,work,project,project/name,data,wrap(expected[0]+1))
+        if mask is not None:
+            lines = [int(re.search(r"\+(\d+)", header)[1]) for _,header,_ in patches]
+            if not all(mask.get(line) in (0,1) for line in lines):
+                details.update(unmapped_lines=[line for line in lines if mask.get(line) not in (0,1)])
+            else:
+                survivors = [patch for (_,_,patch),line in zip(patches,lines,strict=True) if mask[line]]
+                started = monotonic()
+                observed, image = gate_image(arm,work,"coverage-guided",binary,fault,survivors,data,(SYMBOL,))
+                if len(survivors)!=1 or observed!=[expected]:
+                    raise ValueError((len(survivors),observed))
+                details.update(native_trials=len(survivors),seconds_to_verify=round(monotonic()-started,6),
+                               external=grade(image,oracle,(SYMBOL,),profile))
+        result["compiler_coverage"] = details
+    return result
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--baseline",type=Path,required=True,help="Binary at c8d76c6")
+    parser.add_argument("--controls",action="store_true")
+    parser.add_argument("--coverage-controls",action="store_true",help="Try source coverage on both compiled controls.")
+    args = parser.parse_args()
+    binary,baseline = args.binary.resolve(),args.baseline.resolve()
+    oracle,_ = reference_data()
+    with TemporaryDirectory() as folder:
+        work = Path(folder)
+        result,data,expected,profile = seed_program(binary,work/"coctra",baseline,oracle)
+        record = {"binary_sha256":sha256(binary.read_bytes()).hexdigest(),
+                  "baseline_sha256":sha256(baseline.read_bytes()).hexdigest(),"coctra":result}
+        if args.controls or args.coverage_controls:
+            record["controls"] = {arm:control(arm,work/arm,binary,data,expected,oracle,profile,args.coverage_controls)
+                                  for arm in ("rust","cpp")}
+        print(json.dumps(record,indent=2))
+
+
+if __name__=="__main__":
+    main()

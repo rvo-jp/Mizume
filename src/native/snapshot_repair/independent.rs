@@ -152,6 +152,7 @@ pub(super) fn select(
             candidates: pool.len(),
             native_trials,
             pair_trials: None,
+            coverage: None,
             retained_example: None,
             retained_examples: Vec::new(),
         },

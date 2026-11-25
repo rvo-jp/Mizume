@@ -1,4 +1,5 @@
 //! Trial historical expressions against current contracts. The reference is read once.
+mod coverage;
 mod independent;
 mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
@@ -23,6 +24,8 @@ pub(crate) struct Repair {
     native_trials: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pair_trials: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coverage: Option<coverage::Coverage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     retained_example: Option<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -550,6 +553,11 @@ fn select_restoration(
     {
         return Ok(result);
     }
+    let coverage = if candidates.len() > MAX_TRIALS {
+        coverage::prune(graph, current, &mut candidates)
+    } else {
+        None
+    };
     if candidates.len() > MAX_TRIALS {
         return Err(failure(
             "repair_search_limit",
@@ -588,8 +596,9 @@ fn select_restoration(
         ));
     }
     let Some((id, passed)) = solutions.pop() else {
-        if let Some(result) =
-            pairs::select(&mut trial, graph, reference, &candidates, native_trials)?
+        if coverage.is_none()
+            && let Some(result) =
+                pairs::select(&mut trial, graph, reference, &candidates, native_trials)?
         {
             return Ok(result);
         }
@@ -609,6 +618,7 @@ fn select_restoration(
             candidates: candidates.len(),
             native_trials,
             pair_trials: None,
+            coverage,
             retained_example: None,
             retained_examples: Vec::new(),
         },
