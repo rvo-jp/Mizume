@@ -28,6 +28,7 @@ pub(crate) enum Section {
     Requirements,
     RequirementChanges,
     PriorExamples,
+    PriorSummary,
     Boundaries,
     Functions,
 }
@@ -153,6 +154,13 @@ pub(crate) fn compare(
     section: Section,
     after: Option<Id>,
 ) -> Outcome<Value> {
+    if matches!(section, Section::PriorSummary) && after.is_some() {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "prior_summary checks all matching examples in one request",
+        ));
+    }
     if !identity::keeps_old_numbers(base, candidate) {
         return Err(failure(
             "review_identity_mismatch",
@@ -304,6 +312,7 @@ pub(crate) fn compare(
     let revised_retained = requirement_changes
         .filter(|row| row.before.is_some_and(|before| before.retained))
         .count();
+    let mut prior_summary = None;
     let (items, next_after) = match section {
         Section::Requirements => page(&requirements, after, |_| true, |_, row| json!(row)),
         Section::RequirementChanges => page(
@@ -312,24 +321,34 @@ pub(crate) fn compare(
             |row| row.change != Change::Affected,
             |_, row| json!(row),
         ),
-        Section::PriorExamples => {
-            let (examples, next) = page(
-                &requirements,
-                after,
-                |row| {
-                    row.change != Change::Affected
-                        && row.before.is_some_and(|before| before.retained)
-                        && matches!(
-                            base.nodes.get(&row.id),
-                            Some(Node::Requirement {
-                                expected_result: Some(_),
-                                ..
-                            })
-                        )
-                },
-                |id, _| (id, &base.nodes[&id]),
-            );
-            (prior::run(candidate, &current_members, examples), next)
+        Section::PriorExamples | Section::PriorSummary => {
+            let retained_example = |row: &Item<Requirement>| {
+                row.change != Change::Affected
+                    && row.before.is_some_and(|before| before.retained)
+                    && matches!(
+                        base.nodes.get(&row.id),
+                        Some(Node::Requirement {
+                            expected_result: Some(_),
+                            ..
+                        })
+                    )
+            };
+            let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
+            if matches!(section, Section::PriorSummary) {
+                let examples = requirements
+                    .values()
+                    .filter(|row| retained_example(row))
+                    .map(|row| example(row.id, row))
+                    .collect();
+                let (counts, rows) =
+                    prior::summarize(prior::run(candidate, &current_members, examples));
+                prior_summary = Some(counts);
+                (rows.into_iter().map(|row| json!(row)).collect(), None)
+            } else {
+                let (examples, next) = page(&requirements, after, retained_example, example);
+                let rows = prior::run(candidate, &current_members, examples);
+                (rows.into_iter().map(|row| json!(row)).collect(), next)
+            }
         }
         Section::Boundaries => page(&boundaries, after, |_| true, |_, row| json!(row)),
         Section::Functions => page(
@@ -339,12 +358,14 @@ pub(crate) fn compare(
             |id, change| json!({"id":id,"change":change}),
         ),
     };
-    Ok(json!({
+    let mut response = json!({
         "base_revision":base.revision,
         "revision":candidate.revision,
         "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
         "checked":{"static":"passed",
-            "native":if matches!(section, Section::PriorExamples) { "prior_examples_only" } else { "not_run" },
+            "native":if matches!(section, Section::PriorExamples | Section::PriorSummary) {
+                "prior_examples_only"
+            } else { "not_run" },
             "external_clients":"not_checked","intent":"not_checked"},
         "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
         "changes":{"added":diff.added.len(),"removed":diff.removed.len(),"updated":diff.updated.len(),
@@ -353,7 +374,11 @@ pub(crate) fn compare(
             "revised_or_removed_retained":revised_retained,
             "boundaries":boundaries.len(),"functions":functions.len()},
         "section":section,"items":items,"next_after":next_after,
-    }))
+    });
+    if let Some(summary) = prior_summary {
+        response["prior_summary"] = json!(summary);
+    }
+    Ok(response)
 }
 
 fn analysis(graph: &Graph) -> Outcome<Analysis> {

@@ -113,12 +113,25 @@ def inspect_graph(binary, root, oracle):
             checked.add(row["id"])
     if checked != set(failed) or graph.read_bytes() != recorded:
         raise ValueError("historical replay missed an example or changed its candidate")
+    detailed_seconds = monotonic() - started
+    started = monotonic()
+    summary, summary_bytes = graph_query(binary, graph, "review", {
+        "base_commit": scope["base_commit"], "revision": payload["revision"], "section": "prior_summary",
+    })
+    summary_seconds = monotonic() - started
+    totals = {"total": len(failed), "failed": len(failed), "passed": 0, "inconclusive": 0, "not_run": 0}
+    if (summary["prior_summary"] != totals or summary["next_after"] is not None
+            or [row["id"] for row in summary["items"]] != sorted(failed)[:4]
+            or graph.read_bytes() != recorded):
+        raise ValueError("one review summary did not account for the same historical failures")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
             "historical_failures": len(failed), "historical_XXH32_failures": sum(
                 row["requirement"] in failed for row in corrupted[-len(expected):]),
             "review_pages": count, "review_bytes": response_bytes,
-            "historical_seconds": round(monotonic() - started, 6)}
+            "historical_seconds": round(detailed_seconds, 6),
+            "summary": {"checks": totals, "examples_shown": len(summary["items"]),
+                        "bytes": summary_bytes, "seconds": round(summary_seconds, 6)}}
 
 
 def inspect_text(arm, binary, root, oracle):

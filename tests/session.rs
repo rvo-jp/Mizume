@@ -3514,6 +3514,27 @@ fn review_replays_superseded_examples_and_reports_which_cannot_run() {
             {"id":private_check,"status":"not_run","function":private,"expected":7,"reason":"incompatible_example"}
         ])
     );
+    let (error, summary) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "revision":2,"section":"prior_summary"}),
+    );
+    assert!(!error, "{summary}");
+    assert_eq!(
+        summary["prior_summary"],
+        json!({"total":3,"passed":0,"failed":1,
+        "inconclusive":0,"not_run":2})
+    );
+    assert_eq!(summary["items"], reviewed["items"]);
+    assert_eq!(summary["next_after"], Value::Null);
+    let (error, invalid) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "revision":2,"section":"prior_summary","after":saved}),
+    );
+    assert!(error && diagnostic(&invalid, "invalid_arguments"));
     assert_eq!(candidate_bytes, fs::read(&path).unwrap());
     assert_eq!(before_bytes, fs::read(&base).unwrap());
 }
