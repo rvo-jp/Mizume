@@ -52,7 +52,7 @@ pub(super) fn summarize(
         })
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
-    let (rows, reused) = comparison.replay(&examples, true, verified, reuse);
+    let (rows, reused) = comparison.replay(&examples, true, verified, reuse, None);
     let (observations, paired, examples) = prior::summarize(rows, true);
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements

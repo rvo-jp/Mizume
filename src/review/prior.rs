@@ -53,8 +53,10 @@ impl Counterpart<'_> {
             return None;
         };
         let function = example.targets[0];
-        if row.source != ObservationSource::PureFunction
-            || observation.function != function
+        if !matches!(
+            row.source,
+            ObservationSource::PureFunction | ObservationSource::Recorded
+        ) || observation.function != function
             || observation.expected != *example.expected
             || observation.substitute != substitute
         {
@@ -128,6 +130,7 @@ impl Row {
 enum ObservationSource {
     Independent,
     PureFunction,
+    Recorded,
     Shared,
 }
 
@@ -148,6 +151,37 @@ pub(super) struct ComparedRow {
     comparison: Option<Comparison>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     baseline_shared: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    baseline_recorded: bool,
+}
+
+pub(super) fn recorded(id: Id, node: &Node) -> Row {
+    let Node::Requirement {
+        targets,
+        expected_result: Some(expected),
+        ..
+    } = node
+    else {
+        unreachable!("approved evidence selected a validated function example");
+    };
+    Row {
+        id,
+        source: ObservationSource::Recorded,
+        result: Observation {
+            status: Status::Passed,
+            evidence: Evidence::Observation {
+                observation: FunctionResult {
+                    substitute: None,
+                    function: targets[0],
+                    c_export: None,
+                    expected: expected.clone(),
+                    actual: Some(expected.clone()),
+                    execution: Execution::Exited { code: 0 },
+                    outputs: Vec::new(),
+                },
+            },
+        },
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -495,9 +529,11 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
         .into_iter()
         .map(|candidate| {
             let baseline_shared = baseline.is_some() && candidate.shared();
+            let mut baseline_recorded = false;
             let baseline = baseline.as_mut().map(|rows| {
                 let row = rows.next().expect("both versions use the same examples");
                 assert_eq!(row.id, candidate.id);
+                baseline_recorded = row.source == ObservationSource::Recorded;
                 row.result
             });
             let comparison = baseline
@@ -508,6 +544,7 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
                 baseline,
                 comparison,
                 baseline_shared,
+                baseline_recorded,
             }
         })
         .collect()

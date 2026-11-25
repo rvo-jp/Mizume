@@ -758,6 +758,10 @@ impl Verification<'_> {
         self.function_checks.clone()
     }
 
+    pub(crate) fn function_checks(&self) -> &[FunctionCheck] {
+        &self.function_checks
+    }
+
     fn exited_normally(&self) -> bool {
         self.function_checks
             .iter()

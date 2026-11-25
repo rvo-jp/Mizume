@@ -1,6 +1,7 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
 mod alignment;
 mod c_abi;
+pub(crate) mod evidence;
 mod fields;
 mod impact;
 pub(crate) mod plan;
@@ -422,21 +423,34 @@ impl Comparison {
         compare_baseline: bool,
         verified: Option<&VerifiedArtifact>,
         reuse: bool,
+        evidence: Option<&evidence::Evidence>,
     ) -> (Vec<prior::ComparedRow>, replay_cache::ReusedExamples) {
         let reuse = reuse && verified.is_none();
         let mut reused = replay_cache::ReusedExamples::default();
         let historic = self.baseline.historical();
         let baseline_rows = compare_baseline.then(|| {
-            let examples = examples
-                .iter()
-                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
-                .collect::<Vec<_>>();
-            let (rows, count) =
+            let mut pending = Vec::new();
+            let mut approved = Vec::new();
+            for &(id, _) in examples {
+                let original = self.baseline.source_id(id);
+                let node = &historic.nodes[&original];
+                if evidence.is_some_and(|evidence| evidence.contains(original)) {
+                    approved.push(prior::recorded(id, node));
+                } else {
+                    pending.push((id, node));
+                }
+            }
+            reused.recorded_baseline = approved.len();
+            let (mut rows, count) =
                 self.baseline_observations
-                    .replay(historic, reuse, &examples, |selected| {
+                    .replay(historic, reuse, &pending, |selected| {
                         prior::run(historic, historic, &self.base_members, selected, None, None)
                     });
             reused.baseline = count;
+            if !approved.is_empty() {
+                rows.extend(approved);
+                rows.sort_by_key(|row| row.id);
+            }
             rows
         });
         let (candidate, count) =
@@ -454,6 +468,10 @@ impl Comparison {
         reused.candidate = count;
         reused.shared_functions = candidate.iter().filter(|row| row.shared()).count();
         (prior::compare(candidate, baseline_rows), reused)
+    }
+
+    pub(crate) fn historical(&self) -> &Graph {
+        self.baseline.historical()
     }
 
     pub(crate) fn validate_revisions(
@@ -497,7 +515,11 @@ impl Comparison {
         Err(vec![diagnostic])
     }
 
-    pub(crate) fn render(&self, projection: Projection) -> Outcome<Value> {
+    pub(crate) fn render(
+        &self,
+        projection: Projection,
+        evidence: Option<&evidence::Evidence>,
+    ) -> Outcome<Value> {
         let Projection {
             section,
             after,
@@ -507,6 +529,11 @@ impl Comparison {
             example_scope,
         } = projection;
         let is_native = matches!(section, Section::PriorExamples | Section::PriorSummary);
+        if evidence.is_some() && (!is_native || !compare_baseline || reuse) {
+            return Err(evidence::invalid(
+                "recorded evidence needs paired native review without session reuse",
+            ));
+        }
         if reuse && !is_native && !matches!(section, Section::Preservation) {
             return Err(failure(
                 "invalid_arguments",
@@ -559,6 +586,7 @@ impl Comparison {
         let mut preservation_summary = None;
         let mut reused_examples = None;
         let mut shared_function_examples = 0;
+        let mut recorded_baseline = 0;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -622,8 +650,10 @@ impl Comparison {
                 } else {
                     page(requirements, after, retained_example, example)
                 };
-                let (rows, reused) = self.replay(&examples, compare_baseline, None, reuse);
+                let (rows, reused) =
+                    self.replay(&examples, compare_baseline, None, reuse, evidence);
                 shared_function_examples = reused.shared_functions;
+                recorded_baseline = reused.recorded_baseline;
                 reused_examples = reuse.then_some(reused);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
@@ -703,6 +733,9 @@ impl Comparison {
         }
         if shared_function_examples != 0 {
             response["shared_function_examples"] = json!(shared_function_examples);
+        }
+        if evidence.is_some() {
+            response["baseline_evidence"] = json!({"used":recorded_baseline});
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;

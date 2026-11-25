@@ -142,7 +142,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions"]},"after":id,"target":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions"]},"after":id,"target":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"}}),
         &[],
         true,
     );
@@ -194,7 +194,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         tool(
             "verify",
             "Run saved acceptance conditions. In maintenance, use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed observations of unchanged function examples in this session.",
-            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"reuse":{"type":"boolean"}}),
+            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"}}),
             &[],
             true
         ),
@@ -561,6 +561,8 @@ struct Verify {
     summary: bool,
     #[serde(default)]
     reuse: bool,
+    #[serde(default)]
+    export_baseline_evidence: bool,
 }
 
 #[derive(Deserialize)]
@@ -568,6 +570,7 @@ struct Verify {
 struct Review {
     base: Option<String>,
     base_commit: Option<String>,
+    baseline_evidence: Option<String>,
     revision: Option<u32>,
     #[serde(default)]
     section: ReviewSection,
@@ -697,6 +700,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     reuse: args.reuse,
                     example_scope: args.example_scope,
                 },
+                args.baseline_evidence.as_deref(),
             )
         }),
         "recover" => with_args(args, |args: Recover| {
@@ -728,6 +732,11 @@ fn describe(args: Describe) -> Outcome<Value> {
 }
 
 fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
+    if args.export_baseline_evidence && args.reuse {
+        return Err(crate::review::evidence::invalid(
+            "export evidence from a fresh native verification",
+        ));
+    }
     let graph = kernel.committed();
     let report = kernel.verify_graph(graph, args.reuse)?;
     let mut response = if args.summary {
@@ -735,6 +744,10 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
     } else {
         json!(&report)
     };
+    if args.export_baseline_evidence {
+        let evidence = crate::review::evidence::Evidence::observe(graph, report.function_checks())?;
+        response["baseline_evidence"] = json!(evidence);
+    }
     if let Some(name) = args.reference.as_deref() {
         let proposal = kernel.repair_reference(name).and_then(|prior| {
             let (repair, verified) =

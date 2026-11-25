@@ -12,6 +12,8 @@ pub(super) struct ReusedExamples {
     pub(super) candidate: usize,
     #[serde(skip)]
     pub(super) shared_functions: usize,
+    #[serde(skip)]
+    pub(super) recorded_baseline: usize,
 }
 
 #[derive(Default)]

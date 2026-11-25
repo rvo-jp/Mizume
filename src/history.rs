@@ -8,7 +8,7 @@ use std::{
     env,
     ffi::OsStr,
     io::BufReader,
-    path::Path,
+    path::{Component, Path},
     process::{Command, Stdio},
     vec::IntoIter,
 };
@@ -96,6 +96,40 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
     Ok((commit, read_review_graph(directory, &blob)?))
 }
 
+pub(crate) fn evidence_at(
+    path: &Path,
+    commit: &str,
+    name: &str,
+    max_bytes: usize,
+) -> Outcome<Vec<u8>> {
+    let invalid = crate::review::evidence::invalid;
+    let mut parts = Path::new(name).components();
+    if !valid_oid(commit)
+        || !matches!(parts.next(), Some(Component::Normal(part)) if part == OsStr::new(name))
+        || parts.next().is_some()
+        || Path::new(name).extension() != Some(OsStr::new("json"))
+    {
+        return Err(invalid(
+            "select a JSON file in the exact approved Git snapshot directory",
+        ));
+    }
+    let directory = path.parent().expect("store path is absolute");
+    // Without --full-tree, Git reports names relative to the project's directory.
+    let tree = git(directory, &["ls-tree", "-l", "-z", commit, "--", name])
+        .map_err(|_| invalid("could not locate evidence in the approved Git snapshot"))?;
+    let (blob, size) = regular_tree_entry(&tree, name)
+        .ok_or_else(|| invalid("evidence must be a tracked regular file at the approved commit"))?;
+    let size = size
+        .filter(|&size| size <= max_bytes)
+        .ok_or_else(|| invalid("invalid evidence blob size"))?;
+    let bytes = git(directory, &["cat-file", "blob", blob])
+        .map_err(|_| invalid("could not read the approved evidence"))?;
+    if bytes.len() != size {
+        return Err(invalid("the approved evidence size changed"));
+    }
+    Ok(bytes)
+}
+
 fn location(path: &Path) -> Outcome<(&Path, String)> {
     let directory = path.parent().expect("store path is absolute");
     let prefix = line(directory, &["rev-parse", "--show-prefix"])?;
@@ -123,24 +157,36 @@ fn regular_blob(directory: &Path, commit: &str, pathspec: &str) -> Outcome<Strin
         directory,
         &["ls-tree", "--full-tree", "-z", commit, "--", pathspec],
     )?;
-    let found = tree
-        .strip_suffix(b"\0")
-        .and_then(|x| std::str::from_utf8(x).ok())
-        .and_then(|x| x.split_once('\t'));
-    if let Some((header, name)) = found
-        && name == pathspec
-        && let Some(oid) = header
-            .strip_prefix("100644 blob ")
-            .or_else(|| header.strip_prefix("100755 blob "))
+    regular_tree_entry(&tree, pathspec)
+        .filter(|(_, size)| size.is_none())
+        .map(|(oid, _)| oid.to_owned())
+        .ok_or_else(|| {
+            failure(
+                "history_snapshot_unavailable",
+                None,
+                "the snapshot must be a regular tracked file at each examined commit",
+            )
+        })
+}
+
+fn regular_tree_entry<'a>(tree: &'a [u8], path: &str) -> Option<(&'a str, Option<usize>)> {
+    let (header, name) = std::str::from_utf8(tree.strip_suffix(b"\0")?)
+        .ok()?
+        .split_once('\t')?;
+    let mut fields = header.split_ascii_whitespace();
+    let mode = fields.next()?;
+    let kind = fields.next()?;
+    let oid = fields.next()?;
+    let size = match fields.next() {
+        Some(field) => Some(field.parse().ok()?),
+        None => None,
+    };
+    (name == path
+        && matches!(mode, "100644" | "100755")
+        && kind == "blob"
         && valid_oid(oid)
-    {
-        return Ok(oid.to_owned());
-    }
-    Err(failure(
-        "history_snapshot_unavailable",
-        None,
-        "the snapshot must be a regular tracked file at each examined commit",
-    ))
+        && fields.next().is_none())
+    .then_some((oid, size))
 }
 
 fn read_graph(directory: &Path, oid: &str) -> Outcome<Graph> {

@@ -10,7 +10,7 @@ use crate::{
         ExposeResultDetails, ExposedResultDetails, LiteralSelection, MigrationReceipt,
         PackParameters, PackedParameters, PublicMigration,
     },
-    review::{Baseline, Comparison, Projection, plan},
+    review::{Baseline, Comparison, Projection, evidence, plan},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -424,16 +424,27 @@ impl Kernel {
         baseline: Baseline<'_>,
         revision: Option<u32>,
         projection: Projection,
+        evidence_name: Option<&str>,
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
         }
         match baseline {
             Baseline::Snapshot(name) => {
+                if evidence_name.is_some() {
+                    return Err(evidence::invalid(
+                        "recorded evidence requires an exact Git commit",
+                    ));
+                }
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                Comparison::prepare(base, Arc::clone(&self.committed))?.render(projection)
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render(projection, None)
             }
             Baseline::Git(reference) => {
+                if evidence_name.is_some() && reference == "HEAD" {
+                    return Err(evidence::invalid(
+                        "recorded evidence requires an exact Git commit",
+                    ));
+                }
                 let requested = if reference == "HEAD" {
                     crate::history::head(self.directory())?
                 } else {
@@ -450,7 +461,26 @@ impl Kernel {
                     self.review_cache = Some((commit, prepared));
                 }
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
-                let mut report = prepared.render(projection)?;
+                let evidence = evidence_name
+                    .map(|name| -> Outcome<evidence::Evidence> {
+                        let bytes = crate::history::evidence_at(
+                            self.store.path(),
+                            commit,
+                            name,
+                            evidence::MAX_BYTES,
+                        )?;
+                        let observed: evidence::Evidence =
+                            serde_json::from_slice(&bytes).map_err(|_| {
+                                evidence::invalid("could not decode the approved evidence")
+                            })?;
+                        observed.validate(prepared.historical())?;
+                        Ok(observed)
+                    })
+                    .transpose()?;
+                let mut report = prepared.render(projection, evidence.as_ref())?;
+                if let Some(name) = evidence_name {
+                    report["baseline_evidence"]["file"] = serde_json::json!(name);
+                }
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
             }

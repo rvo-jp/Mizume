@@ -401,6 +401,19 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 再利用は処理系の同じセッションの直近の一版に限る。セッションを開き直す場合や、`reuse` を省略する場合は改めて実行する。同じセッションでもバックエンドの実行環境を変更した場合は、再利用を省いて検証する。修復・統合操作と `deliver` は各操作が発行する版をネイティブ実行で検証する。 [CLI の測定](benchmarks/HISTOGRAM_BENCHMARK.md#変更のない実行条件を再利用する)
 
+### 承認済みの旧実行結果を引き継ぐ
+
+実行環境を管理する側は、新規の `verify` に `export_baseline_evidence:true` を指定して、`baseline_evidence` の内容を SPG と同じディレクトリの JSON ファイルに保存できる。対象は合格した保持例のうち、純粋な公開関数を直接呼び、出力バッファと依存の差し替えを使わない例。1件から65,536件までを記録する。外部挙動や現行版の発行結果は別に検証する。
+
+記録と SPG を同じ Git コミットに入れ、管理者が承認した**完全なコミット ID**、JSON ファイル名、`compare_baseline:true` を `prior_examples` または `prior_summary` の `review` に渡す。読み取るのは指定コミット内の通常ファイル。記録を使う側でも SPG、Coctra 実行ファイル、Clang の版表示、実行ターゲットを照合する。観測を作った環境と承認者への信頼は、コミットを選ぶ側が担う。 `reuse:true` はそれぞれ別の実行方法で指定する。
+
+```json
+{"base_commit":"0123456789abcdef0123456789abcdef01234567","section":"prior_summary",
+ "example_scope":"affected","compare_baseline":true,"baseline_evidence":"verified-baseline.json"}
+```
+
+利用できた旧例の数を `baseline_evidence.used`、個別例を `baseline_recorded:true` で示す。その例で双方の関数とすべての依存が一致すると `baseline_shared:true` が付き、一方でも異なれば候補を実行する。有効な記録に含まれない例は通常どおり比較する。`deliver` は承認された基準と候補をネイティブで検査する。 [観測の検証](../benchmarks/test_review_evidence.py)
+
 ### Git 履歴から参照版を選んで回帰を直す
 
 MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定リビジョンを基準にする。呼び出し側が既に基準を決めている場合は `revision` を指定できる。修復には、保持された公開関数の保存例が失敗していることと、現在の SPG が同じパスの Git HEAD で追跡される通常ファイルと一致することを求める。

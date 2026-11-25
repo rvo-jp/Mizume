@@ -620,6 +620,16 @@ def measure_paired_replay(binary, previous, root, oracle):
         raise ValueError("paired replay needs an approved starting graph")
     git(project, "init", "--quiet")
     (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    manifest = None
+    if previous is None:
+        started = monotonic()
+        verified, _ = graph_query(binary, graph, "verify", {"summary":True,"export_baseline_evidence":True})
+        seconds = monotonic() - started
+        path = project / "native-baseline.json"
+        evidence = verified["baseline_evidence"]
+        path.write_text(json.dumps(evidence,separators=(",",":")))
+        manifest = {"file":path.name,"bytes":path.stat().st_size,
+                    "export_seconds":round(seconds,6),"passing":len(evidence["passed"])}
     baseline = commit(project, "Approve both fixed-seed hash APIs")
     snapshot = semantic_snapshot(graph)
     nodes = snapshot["nodes"]
@@ -650,18 +660,27 @@ def measure_paired_replay(binary, previous, root, oracle):
         request = dict(base_commit=baseline, revision=receipt["revision"], section="prior_summary",
                        compare_baseline=True, example_scope="affected")
         reports = {}
-        timings = {"separate": [], "shared": []}
+        variants = (((previous,"separate",request),(binary,"shared",request)) if previous is not None else
+                    ((binary,"shared",request),(binary,"recorded",dict(request,baseline_evidence=manifest["file"]))))
+        timings = {name:[] for _,name,_ in variants}
+        observed_from_git = 0
         for repeat in range(5):
-            builds = ((previous,"separate"),(binary,"shared"))
-            for engine, name in builds if repeat % 2 == 0 else reversed(builds):
+            for engine,name,query in variants if repeat % 2 == 0 else reversed(variants):
                 started = monotonic()
-                response, _ = graph_query(engine, graph, "review", request)
+                response, _ = graph_query(engine, graph, "review", query)
                 timings[name].append(round(monotonic() - started, 6))
-                if response.pop("shared_function_examples", 0) != (len(unchanged) if name == "shared" else 0):
+                if response.pop("shared_function_examples", 0) != (0 if name == "separate" else len(unchanged)):
                     raise ValueError("unexpected number of equivalent observations")
+                if name == "recorded":
+                    observed_from_git = response.pop("baseline_evidence")["used"]
+                    if observed_from_git != len(unchanged) + regressions:
+                        raise ValueError("the approved evidence did not cover the fixed review cohort")
+                    for row in response["items"]:
+                        if not row.pop("baseline_recorded"):
+                            raise ValueError("the approved baseline did not mark its recorded result")
                 if graph.read_bytes() != saved or reports.setdefault(name, response) != response:
                     raise ValueError("the repeated comparison changed its evidence")
-        if reports["separate"] != reports["shared"]:
+        if reports["recorded" if manifest else "separate"] != reports["shared"]:
             raise ValueError("sharing observations changed the paired results")
         comparison = reports["shared"]["baseline_comparison"]
         if comparison["regression"] != regressions or comparison["passes_in_both"] != len(unchanged):
@@ -672,9 +691,11 @@ def measure_paired_replay(binary, previous, root, oracle):
         scenarios[label] = {
             "shared_examples":len(unchanged),"comparison":comparison,"independent_client":client,"seconds":timings,
             "normalized_review_sha256":sha256(json.dumps(reports["shared"],sort_keys=True).encode()).hexdigest(),
+            **({"recorded_baseline_examples":observed_from_git} if manifest else {}),
         }
-    return {"baseline":baseline,"previous_binary_sha256":sha256(previous.read_bytes()).hexdigest(),
-            "scenarios":scenarios}
+    provenance = ({"evidence":manifest} if manifest else
+                  {"previous_binary_sha256":sha256(previous.read_bytes()).hexdigest()})
+    return {"baseline":baseline,"scenarios":scenarios,**provenance}
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -686,6 +707,8 @@ def main():
     mode.add_argument("--reuse-native", action="store_true", help="compare repeated native reviews within one session")
     mode.add_argument("--compare-paired-replay", type=Path,
                       help="compare fresh paired reviews with a binary that runs both sides")
+    mode.add_argument("--approved-baseline-evidence", action="store_true",
+                      help="compare fresh paired reviews with an approved Git observation file")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -705,6 +728,9 @@ def main():
         if args.compare_paired_replay:
             print(json.dumps(measure_paired_replay(binary,args.compare_paired_replay.resolve(),root,oracle),
                              sort_keys=True),flush=True)
+            return
+        if args.approved_baseline_evidence:
+            print(json.dumps(measure_paired_replay(binary,None,root,oracle),sort_keys=True),flush=True)
             return
         if args.selection:
             for row in inspect_selection(binary, root, oracle):
