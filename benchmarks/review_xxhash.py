@@ -62,6 +62,31 @@ def review_pages(binary, graph, section):
         request = dict(request, base_commit=report["base_commit"], after=after, revision=report["revision"])
 
 
+def rename_c_symbol(binary, graph, root, baseline_count):
+    original = graph.read_bytes()
+    snapshot = json.loads(original)
+    (id_text, export), = [(identifier, node) for identifier, node in snapshot["nodes"].items()
+                          if node.get("symbol") == "XXH32_unseeded"]
+    symbol = "XXH32_unseeded_renamed"
+    try:
+        result, _ = graph_query(binary, graph, "apply", {"revision": snapshot["revision"], "verify": True,
+            "edits": [{"op": "replace", "id": int(id_text), "node": {**export, "symbol": symbol}}]})
+        if len(result["verified_requirements"]) != baseline_count:
+            raise ValueError("the C symbol edit should preserve all internal function examples")
+        report, _ = graph_query(binary, graph, "review", {"base_commit": "HEAD", "section": "boundaries"})
+        row, = report["items"]
+        if (row["id"] != int(id_text) or row.get("changed_fields") != ["symbol"]
+                or report["checked"]["external_clients"] != "not_checked"):
+            raise ValueError("review did not isolate the public C symbol edit")
+        outside = abi_grade("coctra", graph.parent, root / "coctra-renamed", binary)
+        if outside["failed"] != {"XXH32_unseeded": 120}:
+            raise ValueError("independent clients should detect the removed name only")
+        return {"internal_examples_passed": baseline_count, "boundary_fields": row["changed_fields"],
+                "checked_external_clients": report["checked"]["external_clients"], "external_failures": outside["failed"]}
+    finally:
+        graph.write_bytes(original)
+
+
 def inspect_graph(binary, root, oracle):
     project = root / "coctra"
     graph, expected = workload(project, binary, len(oracle))
@@ -72,6 +97,7 @@ def inspect_graph(binary, root, oracle):
     (project / ".git/info/exclude").write_text(".coctra.lock\n")
     commit(project, "Preserve approved XXH32 and its examples")
     previous = abi_grade("coctra", project, root / "coctra-before", binary)
+    renamed_c = rename_c_symbol(binary, graph, root, len(initial))
     _, location, _ = example_edits(graph, oracle)
     inject_graph_fault(binary, graph, location)
 
@@ -125,6 +151,7 @@ def inspect_graph(binary, root, oracle):
             or graph.read_bytes() != recorded):
         raise ValueError("one review summary did not account for the same historical failures")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
+            "renamed_c_symbol": renamed_c,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
             "historical_failures": len(failed), "historical_XXH32_failures": sum(
                 row["requirement"] in failed for row in corrupted[-len(expected):]),
