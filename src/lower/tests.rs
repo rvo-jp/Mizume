@@ -127,6 +127,7 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
             r#"
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +137,9 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
 
 static int descriptors;
 static int fail_stream;
+static int fail_read;
+static int interrupt_read;
+static int short_read;
 static int short_write;
 static int fail_close;
 static int underreport_size;
@@ -172,9 +176,21 @@ static int track_stat(int fd, struct stat *info) {
     if (status == 0 && underreport_size) info->st_size = 0;
     return status;
 }
-static size_t track_read(void *data, size_t size, size_t count, FILE *file) {
+static ssize_t track_read(int fd, void *data, size_t count) {
     ++read_calls;
-    return fread(data, size, count, file);
+    if (fail_read) {
+        errno = EIO;
+        return -1;
+    }
+    if (interrupt_read && read_calls == 1) {
+        errno = EINTR;
+        return -1;
+    }
+    if (short_read && count > 2) count = 2;
+    if (underreport_size) assert(count == 3);
+    ssize_t result = read(fd, data, count);
+    if (underreport_size) assert(result == 3 && lseek(fd, 0, SEEK_CUR) == 3);
+    return result;
 }
 static _Noreturn void track_exit(int status) {
     assert(descriptors == 0);
@@ -189,7 +205,7 @@ static _Noreturn void track_exit(int status) {
 #define fclose track_close_stream
 #define fwrite track_write
 #define fstat track_stat
-#define fread track_read
+#define read track_read
 #define _Exit track_exit
 "#,
             include_str!("../file_runtime.c"),
@@ -197,7 +213,9 @@ static _Noreturn void track_exit(int status) {
 
 int main(int argc, char **argv) {
     assert(argc == 2);
-    fail_stream = strcmp(argv[1], "read_failure") == 0;
+    fail_read = strcmp(argv[1], "read_failure") == 0;
+    interrupt_read = strcmp(argv[1], "interrupted_read") == 0;
+    short_read = strcmp(argv[1], "short_read") == 0;
     underreport_size = strcmp(argv[1], "size_underreported") == 0;
     if (underreport_size || strcmp(argv[1], "oversize") == 0) {
         expected_reads = underreport_size ? 1 : 0;
@@ -237,6 +255,8 @@ int main(int argc, char **argv) {
     );
     for (phase, expected) in [
         ("success", 0),
+        ("interrupted_read", 0),
+        ("short_read", 0),
         ("read_failure", 74),
         ("oversize", 65),
         ("size_underreported", 65),

@@ -1,5 +1,6 @@
 /* Host operations used by generated code. Buffer and file handles stay private. */
 #define _POSIX_C_SOURCE 200809L
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -76,28 +77,27 @@ static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
         close(fd);
         return bad_data;
     }
-    FILE *input = fdopen(fd, "rb");
-    if (input == NULL) {
-        close(fd);
-        return io_error;
-    }
     unsigned char chunk[16 * 1024];
-    int status;
-    size_t count;
-    size_t requested;
-    do {
+    int status = 0;
+    while (status == 0) {
         size_t remaining = (size_t)limit - buffer->len;
-        requested = remaining < sizeof chunk ? remaining + 1 : sizeof chunk;
-        count = fread(chunk, 1, requested, input);
-        if (ferror(input)) {
+        size_t requested = remaining < sizeof chunk ? remaining + 1 : sizeof chunk;
+        ssize_t count = read(fd, chunk, requested);
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+        if (count == 0) {
+            break;
+        }
+        if (count < 0) {
             status = io_error;
-        } else if (count > remaining) {
+        } else if ((size_t)count > remaining) {
             status = bad_data;
         } else {
-            status = extend(buffer, chunk, count);
+            status = extend(buffer, chunk, (size_t)count);
         }
-    } while (status == 0 && count == requested);
-    if (fclose(input) != 0 && status == 0) {
+    }
+    if (close(fd) != 0 && status == 0) {
         status = io_error;
     }
     return status;
