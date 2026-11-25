@@ -3,7 +3,7 @@ use crate::{
     check::{validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
     identity::{self, TrackedIds},
-    model::{Graph, Id, Input, Literal, Node, Substitution},
+    model::{Graph, Id, Input, Node, ReturnValue, Substitution},
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
@@ -33,7 +33,7 @@ pub(crate) struct DerivedExample {
     function: Id,
     statement: String,
     inputs: Vec<DerivedInput>,
-    expected_result: Literal,
+    expected_result: ReturnValue,
     substitute: Option<Substitution>,
     #[serde(default)]
     retained: bool,

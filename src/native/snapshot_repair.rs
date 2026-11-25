@@ -4,11 +4,11 @@ mod independent;
 mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
-    check::{signature_matches, validate},
+    check::{return_value_compatible, signature_matches, validate},
     diagnostic::{ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs},
     identity::keeps_old_numbers,
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Input, Literal, Node, Role, Substitution, Type},
+    model::{Graph, Id, Input, Literal, Node, ReturnValue, Role, Substitution, Type},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -36,7 +36,7 @@ pub(crate) struct Repair {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReferenceExample {
     from_requirement: Id,
-    expected_result: Option<Literal>,
+    expected_result: Option<ReturnValue>,
     statement: Option<String>,
     pub(crate) with_argument: Option<ArgumentOverride>,
 }
@@ -129,7 +129,7 @@ fn distinguish(
                 check.requirement,
                 function.as_slice(),
                 inputs.as_slice(),
-                check.result.expected,
+                &check.result.expected,
             )
         })
         .collect();
@@ -150,7 +150,7 @@ fn different_returns(
     candidates: [Id; 2],
     substitute: Option<Substitution>,
     examples: &[returns::Example<'_>],
-) -> Option<(usize, [Literal; 2])> {
+) -> Option<(usize, [ReturnValue; 2])> {
     let mut observe = |id: Id| {
         let current = trial.nodes.insert(id, reference.nodes[&id].clone())?;
         let result = returns::run_group(trial, substitute, examples);
@@ -194,6 +194,7 @@ fn distinguish_prior(
                 (targets.as_slice() == function
                     && *using == substitute
                     && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
+                    && return_value_compatible(trial, expected)
                     && signature_matches(
                         trial,
                         function[0],
@@ -204,7 +205,7 @@ fn distinguish_prior(
                     id,
                     targets.as_slice(),
                     inputs.as_slice(),
-                    *expected,
+                    expected,
                 ))
             })
             .take(4)
@@ -220,7 +221,7 @@ fn distinguish_prior(
             substitute,
             input_source: DistinguishingInputs::Reference {
                 reference_requirement: requirement,
-                reference_expected: expected,
+                reference_expected: expected.clone(),
                 input_count: inputs.len(),
             },
             observed,
@@ -273,7 +274,7 @@ fn distinguish_derived(
                 check.requirement,
                 function.as_slice(),
                 inputs.as_slice(),
-                check.result.expected,
+                &check.result.expected,
             )
         })
         .collect();
@@ -333,7 +334,7 @@ pub(super) fn retained_return_example(
     statement: String,
     targets: Vec<Id>,
     inputs: Vec<Input>,
-    expected_result: Literal,
+    expected_result: ReturnValue,
     substitute: Option<Substitution>,
 ) -> Node {
     Node::Requirement {
@@ -379,7 +380,7 @@ pub(crate) fn chosen_example(
             "select a function return example from the specified snapshot",
         ));
     };
-    let required = choice.expected_result.unwrap_or(*expected);
+    let required = choice.expected_result.as_ref().unwrap_or(expected);
     let mut inputs = inputs.clone();
     if let Some(change) = choice.with_argument {
         if !retained || choice.expected_result.is_none() {
@@ -397,7 +398,7 @@ pub(crate) fn chosen_example(
             ));
         }
     }
-    if (required != *expected || choice.with_argument.is_some())
+    if (required != expected || choice.with_argument.is_some())
         && choice
             .statement
             .as_ref()
@@ -413,7 +414,7 @@ pub(crate) fn chosen_example(
         choice.statement.as_ref().unwrap_or(statement).clone(),
         targets.clone(),
         inputs,
-        required,
+        required.clone(),
         *substitute,
     ))
 }

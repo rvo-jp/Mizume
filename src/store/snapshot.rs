@@ -251,7 +251,7 @@ mod tests {
             preserve_reference: false,
             statement: "saved inputs in order".into(),
             targets: vec![Id(3)],
-            expected_result: Some(crate::model::Literal::Integer(4)),
+            expected_result: Some(crate::model::Literal::Integer(4).into()),
             substitute: None,
             exit_code: None,
             inputs,

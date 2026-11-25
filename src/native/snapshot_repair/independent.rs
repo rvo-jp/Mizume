@@ -227,7 +227,7 @@ fn observations(graph: &Graph, examples: &[returns::Check]) -> Outcome<Vec<retur
             check.requirement,
             targets.as_slice(),
             inputs.as_slice(),
-            *expected,
+            expected,
         ));
     }
     returns::verify(graph, &groups, None, crate::native::CheckRun::Full).map(|(checked, _)| checked)

@@ -3,16 +3,17 @@ mod output;
 
 use super::{CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, link, output_failure};
 use crate::{
+    check::return_value_compatible,
     diagnostic::{Execution, FunctionResult, OutputCheck},
     kernel::{Outcome, failure},
     library::{emit_library_functions, same_function_slice},
     lower::llvm_type,
-    model::{Graph, Id, Input, Literal, Substitution, Type},
+    model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
 use serde::Serialize;
 use std::{collections::BTreeMap, fmt::Write, fs, io};
 
-pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
+pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], &'a ReturnValue);
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Check {
@@ -25,9 +26,73 @@ pub(crate) struct Check {
 }
 
 struct Observation {
-    scalar: Literal,
+    value: ReturnValue,
     coverage: Option<u64>,
     outputs: Vec<OutputCheck>,
+}
+
+fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
+    let value = if ty == Type::Bool {
+        writeln!(ir, "  %b{index} = zext i1 %r{index} to i32").unwrap();
+        format!("%b{index}")
+    } else {
+        format!("%r{index}")
+    };
+    let (format, argument_type) = if ty == Type::Size {
+        ("@fmt.size", "i64")
+    } else {
+        ("@fmt", "i32")
+    };
+    if instrumented {
+        writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
+    } else {
+        writeln!(
+            ir,
+            "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
+        )
+        .unwrap();
+    }
+}
+
+fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instrumented: bool) {
+    let record_type = llvm_type(Type::Record(record));
+    ir.push_str("  call i32 @putchar(i32 114)\n"); // Mark the beginning of the record, even if it is empty.
+    for (position, field) in graph
+        .record_fields(record)
+        .expect("record type was validated")
+        .iter()
+        .enumerate()
+    {
+        let Node::RecordField { ty, .. } = graph.nodes[field] else {
+            unreachable!("record field was validated")
+        };
+        let name = format!("%field{index}_{position}");
+        writeln!(
+            ir,
+            "  {name} = extractvalue {record_type} %r{index}, {position}"
+        )
+        .unwrap();
+        let value = if ty == Type::Bool {
+            let cast = format!("{name}_i32");
+            writeln!(ir, "  {cast} = zext i1 {name} to i32").unwrap();
+            cast
+        } else {
+            name
+        };
+        let (format, argument_type) = if ty == Type::Size {
+            ("@fmt.output", "i64")
+        } else {
+            ("@fmt.field", "i32")
+        };
+        writeln!(
+            ir,
+            "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
+        )
+        .unwrap();
+    }
+    if instrumented {
+        writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %coverage{index})").unwrap();
+    }
 }
 
 pub(super) fn verify(
@@ -104,6 +169,16 @@ fn run_group_with_mode(
     mode: CheckRun,
     probes: Option<&BTreeMap<Id, u64>>,
 ) -> Outcome<Vec<Check>> {
+    if let Some((requirement, _, _, _)) = examples
+        .iter()
+        .find(|(_, _, _, expected)| !return_value_compatible(graph, expected))
+    {
+        return Err(failure(
+            "invalid_function_example",
+            *requirement,
+            "the expected return fields must belong to a compatible record type",
+        ));
+    }
     let cases: BTreeMap<_, _> = examples
         .iter()
         .map(|(_, targets, inputs, expected)| ((targets[0], *inputs), expected.ty()))
@@ -156,13 +231,15 @@ fn run_group_with_mode(
             }
         }
     }
+    let has_records = cases.values().any(|ty| matches!(ty, Type::Record(_)));
+    let multipart = has_outputs || has_records;
     let cover = if probes.is_some() {
         ir.push_str("@coctra.coverage = internal global i64 0\n");
         " %llu"
     } else {
         ""
     };
-    let (newline, newline_width) = if has_outputs { ("", 0) } else { (r"\0A", 1) };
+    let (newline, newline_width) = if multipart { ("", 0) } else { (r"\0A", 1) };
     let format_width = 1 + cover.len() + newline_width;
     writeln!(
         ir,
@@ -180,6 +257,15 @@ fn run_group_with_mode(
     }
     if has_outputs {
         ir.push_str(output::RUNTIME);
+    }
+    if has_records {
+        ir.push_str("@fmt.field = private constant [4 x i8] c\" %d\\00\"\n");
+        if !has_outputs {
+            ir.push_str("declare i32 @putchar(i32)\n");
+        }
+    }
+    if multipart {
+        ir.push_str("@fmt.output = private constant [6 x i8] c\" %llu\\00\"\n");
     }
     ir.push_str(
         r#"
@@ -230,28 +316,16 @@ entry:
             llvm_type(*ty)
         )
         .unwrap();
-        let value = if *ty == Type::Bool {
-            writeln!(ir, "  %b{index} = zext i1 %r{index} to i32").unwrap();
-            format!("%b{index}")
+        if let Type::Record(record_type) = ty {
+            print_record(graph, &mut ir, *record_type, index, probes.is_some());
         } else {
-            format!("%r{index}")
-        };
-        let (format, argument_type) = if *ty == Type::Size {
-            ("@fmt.size", "i64")
-        } else {
-            ("@fmt", "i32")
-        };
-        if probes.is_some() {
-            writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
-        } else {
-            writeln!(
-                ir,
-                "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
-            )
-            .unwrap();
+            print_scalar(&mut ir, *ty, index, probes.is_some());
         }
         if has_outputs {
             output::observe(&mut ir, index, inputs, &buffers);
+        }
+        if multipart {
+            ir.push_str("  call i32 @putchar(i32 10)\n");
         }
         ir.push_str("  ret i32 0\n");
     }
@@ -324,6 +398,7 @@ finish:
         let observation = match &mut values {
             Some(lines) => (
                 Some(parse_result(
+                    graph,
                     key.0,
                     ty,
                     lines.next().expect("batch count validated"),
@@ -347,7 +422,14 @@ finish:
                 }
                 let actual = if matches!(execution, Execution::Exited { code: 0 }) {
                     let text = fs::read_to_string(&capture).map_err(output_failure)?;
-                    Some(parse_result(key.0, ty, &text, probes.is_some(), key.1)?)
+                    Some(parse_result(
+                        graph,
+                        key.0,
+                        ty,
+                        &text,
+                        probes.is_some(),
+                        key.1,
+                    )?)
                 } else {
                     None
                 };
@@ -361,14 +443,31 @@ finish:
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
             let (returned, execution) = &results[&(function, inputs)];
-            let actual = returned.as_ref().map(|observed| observed.scalar);
+            let actual = returned
+                .as_ref()
+                .map(|observed| match (&observed.value, expected) {
+                    (
+                        ReturnValue::Record {
+                            record,
+                            fields: actual,
+                        },
+                        ReturnValue::Record { fields, .. },
+                    ) => ReturnValue::Record {
+                        record: *record,
+                        fields: fields
+                            .keys()
+                            .map(|&field| (field, actual[&field]))
+                            .collect(),
+                    },
+                    _ => observed.value.clone(),
+                });
             let outputs = returned
                 .as_ref()
                 .map(|observed| observed.outputs.clone())
                 .unwrap_or_default();
             Check {
                 requirement,
-                passed: actual == Some(expected)
+                passed: actual.as_ref() == Some(expected)
                     && outputs
                         .iter()
                         .all(|output| output.first_difference.is_none()),
@@ -376,7 +475,7 @@ finish:
                 result: FunctionResult {
                     substitute,
                     function,
-                    expected,
+                    expected: expected.clone(),
                     actual,
                     execution: *execution,
                     outputs,
@@ -387,6 +486,7 @@ finish:
 }
 
 fn parse_result(
+    graph: &Graph,
     function: Id,
     ty: Type,
     text: &str,
@@ -401,18 +501,29 @@ fn parse_result(
         )
     };
     let mut fields = text.split_whitespace();
-    let scalar = fields.next().ok_or_else(bad)?;
-    let actual = match ty {
-        Type::I32 => scalar.parse().ok().map(Literal::Integer),
-        Type::Bool => match scalar {
-            "0" => Some(Literal::Boolean(false)),
-            "1" => Some(Literal::Boolean(true)),
-            _ => None,
-        },
-        Type::Size => scalar.parse().ok().map(|size| Literal::Size { size }),
-        _ => None,
-    }
-    .ok_or_else(bad)?;
+    let first = fields.next().ok_or_else(bad)?;
+    let value = if let Type::Record(record) = ty {
+        if first != "r" {
+            return Err(bad());
+        }
+        let mut values = BTreeMap::new();
+        for &field in graph.record_fields(record).ok_or_else(bad)? {
+            let Some(Node::RecordField { ty, .. }) = graph.nodes.get(&field) else {
+                return Err(bad());
+            };
+            let literal = fields
+                .next()
+                .and_then(|field| parse_scalar(*ty, field))
+                .ok_or_else(bad)?;
+            values.insert(field, literal);
+        }
+        ReturnValue::Record {
+            record,
+            fields: values,
+        }
+    } else {
+        parse_scalar(ty, first).ok_or_else(bad)?.into()
+    };
     let coverage = if instrumented {
         Some(
             fields
@@ -428,10 +539,23 @@ fn parse_result(
         return Err(bad());
     }
     Ok(Observation {
-        scalar: actual,
+        value,
         coverage,
         outputs,
     })
+}
+
+fn parse_scalar(ty: Type, word: &str) -> Option<Literal> {
+    match ty {
+        Type::I32 => word.parse().ok().map(Literal::Integer),
+        Type::Bool => match word {
+            "0" => Some(Literal::Boolean(false)),
+            "1" => Some(Literal::Boolean(true)),
+            _ => None,
+        },
+        Type::Size => word.parse().ok().map(|size| Literal::Size { size }),
+        _ => None,
+    }
 }
 
 fn run_failure(function: impl Into<Option<Id>>, error: io::Error) -> crate::kernel::Failure {

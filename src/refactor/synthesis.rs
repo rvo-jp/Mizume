@@ -212,11 +212,13 @@ fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample
         let [function] = targets.as_slice() else {
             unreachable!("function examples have one target");
         };
-        if passing.contains(function) {
+        if passing.contains(function)
+            && let Some(expected) = expected.scalar()
+        {
             inputs_seen
                 .entry(inputs)
                 .or_default()
-                .insert(*function, (requirement, *expected));
+                .insert(*function, (requirement, expected));
         }
     }
     inputs_seen.into_iter().find_map(|(inputs, by_function)| {

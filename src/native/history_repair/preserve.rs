@@ -3,7 +3,7 @@ use crate::{
     check::validate,
     diagnostic::{Diagnostic, DistinguishingExample, DistinguishingInputs, Execution},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Input, Literal, Node},
+    model::{Graph, Id, Input, Node, ReturnValue},
     native::returns,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,14 +147,14 @@ fn observe(
     example: &DistinguishingExample,
     inputs: &[Input],
     statement: &str,
-) -> Outcome<Literal> {
+) -> Outcome<ReturnValue> {
     let function = example.function;
     let targets = [function];
     let validation = snapshot_repair::retained_return_example(
         statement.into(),
         targets.to_vec(),
         inputs.to_vec(),
-        example.observed,
+        example.observed.clone(),
         example.substitute,
     );
     let mut proof = reference.clone();
@@ -167,7 +167,7 @@ fn observe(
             "the historical function cannot accept the distinguishing example",
         ));
     }
-    let case = (function, targets.as_slice(), inputs, example.observed);
+    let case = (function, targets.as_slice(), inputs, &example.observed);
     let actual = returns::run_group(reference, example.substitute, &[case])
         .ok()
         .and_then(|checks| checks.into_iter().next())
@@ -187,7 +187,7 @@ fn inputs(
     current: &Graph,
     reference: &Graph,
     example: &DistinguishingExample,
-) -> Option<(Vec<Input>, Option<Literal>)> {
+) -> Option<(Vec<Input>, Option<ReturnValue>)> {
     match &example.input_source {
         DistinguishingInputs::Inline { inputs } => Some((inputs.clone(), None)),
         DistinguishingInputs::Reference {
@@ -208,7 +208,7 @@ fn inputs(
             (targets.as_slice() == [example.function]
                 && *expected == *reference_expected
                 && *substitute == example.substitute)
-                .then(|| (inputs.clone(), Some(*expected)))
+                .then(|| (inputs.clone(), Some(expected.clone())))
         }
         DistinguishingInputs::Derived {
             revision,

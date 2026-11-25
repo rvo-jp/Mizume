@@ -230,8 +230,14 @@ pub(super) fn suggest(graph: &Graph, checks: &[Check]) -> Vec<Suggestion> {
     let mut groups = BTreeMap::<Id, Observations>::new();
     for check in checks {
         let observation = &check.result;
-        let difference = match (observation.expected, observation.actual) {
-            (Literal::Integer(wanted), Some(Literal::Integer(actual)))
+        let difference = match (
+            observation.expected.scalar(),
+            observation
+                .actual
+                .as_ref()
+                .and_then(|result| result.scalar()),
+        ) {
+            (Some(Literal::Integer(wanted)), Some(Literal::Integer(actual)))
                 if observation.outputs.is_empty() =>
             {
                 Some(wanted.wrapping_sub(actual) as u32)

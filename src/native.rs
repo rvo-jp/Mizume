@@ -304,7 +304,7 @@ fn verify_native<'a>(
                     id,
                     targets.as_slice(),
                     inputs.as_slice(),
-                    *expected,
+                    expected,
                 ));
             }
             Node::Requirement {

@@ -84,8 +84,8 @@ pub(super) fn measure<'a>(
         .filter(|check| !check.passed)
         .take(MAX_CASES)
     {
-        // The scalar trace can be checked for exact equality. An output report
-        // records only the first difference, so it cannot establish trace equivalence.
+        // Only exact return observations can establish trace equivalence. An
+        // output report records only the first difference.
         if !matches!(check.result.execution, Execution::Exited { code: 0 })
             || !check.result.outputs.is_empty()
         {
@@ -100,6 +100,11 @@ pub(super) fn measure<'a>(
         else {
             return None;
         };
+        if let crate::model::ReturnValue::Record { record, fields } = expected
+            && graph.record_fields(*record)?.len() != fields.len()
+        {
+            return None;
+        }
         let bytes = inputs.iter().fold(0usize, |total, input| match input {
             Input::Bytes(bytes) => total.saturating_add(bytes.len()),
             _ => total,
@@ -114,9 +119,9 @@ pub(super) fn measure<'a>(
                 check.requirement,
                 targets.as_slice(),
                 inputs.as_slice(),
-                *expected,
+                expected,
             ),
-            check.result.actual?,
+            check.result.actual.as_ref()?,
         ));
     }
     if groups.is_empty() {
@@ -130,7 +135,7 @@ pub(super) fn measure<'a>(
             return None;
         }
         for (check, ((id, _, _, _), original)) in observed.into_iter().zip(group) {
-            if check.requirement != id || check.result.actual != Some(original) {
+            if check.requirement != id || check.result.actual.as_ref() != Some(original) {
                 return None;
             }
             observed_masks.insert(id, check.coverage?);

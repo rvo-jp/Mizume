@@ -4,7 +4,7 @@ use crate::{
     diagnostic::DraftReceipt,
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, failure},
-    model::{BYTE_LIMIT, FileEffect, FilePermission, Graph, Id, Input, Literal, Node},
+    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node, Type},
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
@@ -75,7 +75,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"type":"object","properties":{"from_input":{"type":"integer","minimum":0}},
             "required":["from_input"],"additionalProperties":false}]}});
     let reference_example = json!({"type":"object","additionalProperties":false,"required":["from_requirement"],
-        "properties":{"from_requirement":id,"expected_result":literal,"statement":{"type":"string","minLength":1},
+        "properties":{"from_requirement":id,"expected_result":node["properties"]["expected_result"],"statement":{"type":"string","minLength":1},
             "with_argument":{"type":"object","additionalProperties":false,"required":["position","value"],
                 "properties":{"position":{"type":"integer","minimum":0},"value":literal}}},
         "dependentRequired":{"with_argument":["expected_result","statement"]}});
@@ -83,7 +83,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","extract_parameter","introduce_variant","bind_c_argument","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-                    "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":literal,"substitute":node["properties"]["substitute"],
+                    "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
                     "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},{"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},{"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},{"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},{"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
@@ -228,7 +228,9 @@ fn node_schema(id: &Value) -> Value {
             "values":{"type":"array","items":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}},
             "default":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "expected_result":literal_schema(),
+            "expected_result":{"oneOf":[literal_schema(),{"type":"object","properties":{
+                "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
+                "required":["record","fields"],"additionalProperties":false}]},
             "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
             "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
@@ -1115,30 +1117,17 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         }
         Node::CExport { function, .. } if *function == target => return Some("c_export"),
         Node::Call { function, .. } if *function == target => return Some("call"),
-        Node::Requirement {
-            targets,
-            delegation,
-            allowed_file_effects,
-            file_read_limits,
-            substitute,
-            ..
-        } if targets.contains(&target)
-            || substitute.is_some_and(|s| s.function == target || s.replacement == target)
-            || delegation
-                .as_ref()
-                .is_some_and(|spec| spec.function == target)
-            || allowed_file_effects.as_ref().is_some_and(|allowed| {
-                allowed.iter().any(|permission| {
-                    matches!(permission,
-                    FilePermission::Parameter { parameter, .. } if *parameter == target)
-                })
-            })
-            || file_read_limits.as_ref().is_some_and(|limits| {
-                limits.iter().any(|limit| limit.parameter == Some(target))
-            }) =>
-        {
-            return Some("requirement");
+        Node::Requirement { .. } => {
+            let mut referenced = false;
+            node.dependencies(|id| referenced |= id == target);
+            return referenced.then_some("requirement");
         }
+        Node::RecordValue { record, .. } if *record == target => return Some("type"),
+        Node::RecordValue { fields, .. } if fields.iter().any(|entry| entry.field == target) => {
+            return Some("field");
+        }
+        Node::RecordGet { field, .. } if *field == target => return Some("field"),
+        _ if node.declared_type() == Some(Type::Record(target)) => return Some("type"),
         _ => {}
     }
     let mut matches = false;

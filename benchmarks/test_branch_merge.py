@@ -336,8 +336,10 @@ class BranchMergeTests(unittest.TestCase):
         facade = e.function("legacy", [], e.node("call",function=project,
                             args=[e.node("call",function=make,args=[])]))
         e.node("requirement", statement="Preserve the legacy status", targets=[facade], expected_result=5, retained=True)
+        e.node("requirement", statement="Preserve the reason code", targets=[make],
+               expected_result={"record":record,"fields":{str(field):5}}, retained=True)
         self.apply(*e.requests[1:], dict(op="replace", id=self.module, node=dict(module,
-            functions=[*module["functions"], make, project, facade], exports=[*module["exports"], facade])))
+            functions=[*module["functions"], make, project, facade], exports=[*module["exports"], make, facade])))
         right_head = self.commit("add a record and a scalar facade").decode()
         git(self.project, "checkout", "--quiet", "main")
         self.merge()
@@ -348,6 +350,9 @@ class BranchMergeTests(unittest.TestCase):
         detail, = [node for node in nodes.values() if node.get("name") == "details"]
         self.assertEqual(detail["returns"], {"record":moved})
         self.assertEqual(nodes[str(detail["result"])]["fields"][0]["field"], declaration["fields"][0])
+        expected, = [node["expected_result"] for node in nodes.values()
+                     if node.get("statement") == "Preserve the reason code"]
+        self.assertEqual(expected, {"record":moved,"fields":{str(declaration["fields"][0]):5}})
         reply, review = call(self.binary, self.graph, "review", {"base_commit":right_head,"section":"requirement_changes"})
         self.assertFalse(reply["isError"], review)
         added, = review["items"]

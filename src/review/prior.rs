@@ -1,9 +1,12 @@
 //! Re-run the historical inputs and expectations against the current candidate.
 use crate::{
-    check::{entry_types, executable_inputs_match, same_example_signature, signature_matches},
+    check::{
+        entry_types, executable_inputs_match, return_value_compatible, same_example_signature,
+        signature_matches,
+    },
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
-    model::{Graph, Id, Input, Literal, Membership, Node, Substitution},
+    model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue, Substitution},
     native::{self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample},
 };
 use serde::Serialize;
@@ -77,7 +80,7 @@ enum Evidence<'a> {
     },
     Unavailable {
         function: Id,
-        expected: Literal,
+        expected: ReturnValue,
         reason: &'static str,
     },
 }
@@ -136,13 +139,15 @@ pub(super) fn run<'a>(
                 rows.push(unavailable(
                     id,
                     entry,
-                    Literal::Integer(i32::from(*expected)),
+                    Literal::Integer(i32::from(*expected)).into(),
                     "incompatible_executable_entry",
                 ));
             }
             continue;
         }
-        let expected = expected_result.expect("the review selected a native example");
+        let expected = expected_result
+            .as_ref()
+            .expect("the review selected a native example");
         let [function] = targets.as_slice() else {
             unreachable!("the historical snapshot was validated");
         };
@@ -157,13 +162,21 @@ pub(super) fn run<'a>(
             memberships.get(&alias.function).is_some_and(|m| m.exported)
                 && same_example_signature(candidate, alias.function, alias.replacement)
         });
-        if same_public_signature && same_substitution {
+        if same_public_signature
+            && same_substitution
+            && return_value_compatible(candidate, expected)
+        {
             groups
                 .entry(*substitute)
                 .or_default()
                 .push((id, targets, inputs, expected));
         } else {
-            rows.push(unavailable(id, *function, expected, "incompatible_example"));
+            rows.push(unavailable(
+                id,
+                *function,
+                expected.clone(),
+                "incompatible_example",
+            ));
         }
     }
     for (substitute, group) in groups {
@@ -199,7 +212,7 @@ pub(super) fn run<'a>(
                 unavailable(
                     id,
                     old_entry,
-                    Literal::Integer(i32::from(expected)),
+                    Literal::Integer(i32::from(expected)).into(),
                     diagnostics[0].code,
                 )
             })),
@@ -217,7 +230,7 @@ fn append_rows(
     match checked {
         Ok(results) => rows.extend(results.into_iter().map(observation)),
         Err(diagnostics) => rows.extend(examples.iter().map(|&(id, targets, _, expected)| {
-            unavailable(id, targets[0], expected, diagnostics[0].code)
+            unavailable(id, targets[0], expected.clone(), diagnostics[0].code)
         })),
     }
 }
@@ -260,7 +273,7 @@ fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
     }
 }
 
-fn unavailable<'a>(id: Id, function: Id, expected: Literal, reason: &'static str) -> Row<'a> {
+fn unavailable<'a>(id: Id, function: Id, expected: ReturnValue, reason: &'static str) -> Row<'a> {
     Row {
         id,
         result: Observation {

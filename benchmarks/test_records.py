@@ -116,3 +116,83 @@ class RecordTests(unittest.TestCase):
             self.assertFalse(reply["isError"], verified)
             checked, = verified["function_checks"]
             self.assertTrue(checked["passed"], checked)
+
+    def test_native_record_projection_and_output_come_from_one_invocation(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "records.spg.json"
+            e = GraphEdits()
+            status = e.node("record_field", name="status", ty="i32")
+            consumed = e.node("record_field", name="consumed", ty="size")
+            written = e.node("record_field", name="written", ty="size")
+            record = e.node("record_type", name="Details", fields=[status, consumed, written])
+            output = e.node("parameter", name="output", ty="byte_output")
+            byte = e.integer(65)
+            write = e.node("view_write_byte", view=e.read(output), value=byte, index=e.node("size", value=0))
+            stage = e.node("let", name="wrote", ty="bool", value=write)
+            count = e.node("size", value=4)
+            result = e.node("record_value", record=record, fields=[
+                {"field":status,"value":e.integer(0)}, {"field":consumed,"value":count},
+                {"field":written,"value":e.node("size",value=1)},
+            ])
+            api = e.node("function", name="report", params=[output], returns={"record":record},
+                         result=result, body=e.node("block",statements=[stage]))
+            legacy_output = e.node("parameter", name="output", ty="byte_output")
+            legacy = e.node("function", name="old_count", params=[legacy_output], returns="size",
+                           body=e.node("block",statements=[]),
+                           result=e.node("record_get", field=written,
+                                         value=e.node("call",function=api,args=[e.read(legacy_output)])))
+            e.node("module", name="api", functions=[api,legacy], exports=[api,legacy])
+            inputs = [{"output":{"initial":[0,7],"expected":[65,7]}}]
+            full = {"record":record,"fields":{str(status):0,str(consumed):{"size":4},str(written):{"size":1}}}
+            partial = {"record":record,"fields":{str(written):{"size":1}}}
+            requirement = e.node("requirement", statement="Keep the full result", targets=[api],
+                                 expected_result=full, inputs=inputs, retained=True)
+            e.node("requirement", statement="Keep the written count", targets=[api],
+                   expected_result=partial, inputs=inputs, retained=True)
+            e.node("requirement", statement="Keep the legacy result", targets=[legacy],
+                   expected_result={"size":1}, inputs=inputs, retained=True)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            graph.with_name("base.spg.json").write_bytes(original)
+            reply, verified = call(self.binary, graph, "verify", {})
+            self.assertFalse(reply["isError"], verified)
+            checks = verified["function_checks"]
+            self.assertEqual([row["actual"] for row in checks], [full, partial, {"size":1}])
+            self.assertTrue(all(row["passed"] for row in checks))
+            self.assertEqual(checks[0]["outputs"], [{"argument":0,"bytes":2}])
+            reply, links = call(self.binary, graph, "nodes", {"incoming_to":consumed})
+            self.assertFalse(reply["isError"], links)
+            self.assertIn({"id":requirement,"kind":"requirement"}, links["incoming"]["sources"])
+            self.assertIn({"id":result,"kind":"field"}, links["incoming"]["sources"])
+
+            snapshot = json.loads(original)
+            nodes = snapshot["nodes"]
+            extra = snapshot["next_id"]
+            reply, extended = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[
+                {"op":"insert","node":{"kind":"record_field","name":"completely_read","ty":"bool"}},
+                {"op":"insert","node":{"kind":"bool","value":True}},
+                {"op":"replace","id":record,"node":{**nodes[str(record)],"fields":[status, consumed, written, extra]}},
+                {"op":"replace","id":result,"node":{**nodes[str(result)],"fields":[
+                    *nodes[str(result)]["fields"], {"field":extra,"value":extra+1},
+                ]}},
+            ]})
+            self.assertFalse(reply["isError"], extended)
+            self.assertEqual(len(extended["verified_requirements"]), 3)
+            committed = graph.read_bytes()
+
+            mutation = {"op":"replace","id":count,"node":{"kind":"size","value":7}}
+            reply, refused = call(self.binary, graph, "apply", {"revision":2,"verify":True,"edits":[mutation]})
+            self.assertTrue(reply["isError"], refused)
+            diagnostic, = refused["diagnostics"]
+            self.assertEqual(diagnostic["node"], requirement)
+            self.assertEqual(diagnostic["function_result"]["actual"]["fields"][str(consumed)], {"size":7})
+            self.assertEqual(graph.read_bytes(), committed)
+
+            reply, changed = call(self.binary, graph, "apply", {"revision":2,"edits":[mutation]})
+            self.assertFalse(reply["isError"], changed)
+            reply, review = call(self.binary, graph, "review", {"base":"base.spg.json","section":"prior_summary",
+                                 "example_scope":"affected","compare_baseline":True})
+            self.assertFalse(reply["isError"], review)
+            self.assertEqual(review["baseline_comparison"]["regression"], 1)
+            self.assertEqual(review["baseline_comparison"]["passes_in_both"], 2)
+            self.assertEqual(review["items"][0]["id"], requirement)

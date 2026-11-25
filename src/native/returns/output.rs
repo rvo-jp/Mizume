@@ -6,7 +6,6 @@ use crate::{
 use std::{collections::BTreeMap, fmt::Write, str::SplitWhitespace};
 
 pub(super) const RUNTIME: &str = r#"
-@fmt.output = private constant [6 x i8] c" %llu\00"
 declare ptr @malloc(i64)
 declare void @free(ptr)
 declare void @_Exit(i32)
@@ -84,7 +83,6 @@ pub(super) fn observe(
   call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{argument})
   call void @free(ptr %out{case}_{argument})"#).unwrap();
     }
-    ir.push_str("  call i32 @putchar(i32 10)\n");
 }
 
 pub(super) fn parse(

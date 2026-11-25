@@ -2,7 +2,7 @@ use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatc
 use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
     BYTE_LIMIT, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Membership,
-    Node, ReadLimitScope, Role, Type, USAGE_EXIT,
+    Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -163,8 +163,20 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
             _ => None,
         })
         .collect::<Option<Vec<_>>>();
-    returns.is_native_scalar()
+    (returns.is_native_scalar() || matches!(returns, Type::Record(_)))
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
+}
+
+pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
+    match expected {
+        ReturnValue::Scalar(_) => true,
+        ReturnValue::Record { record, fields } => graph.record_fields(*record).is_some_and(|declared| {
+            fields.iter().all(|(field, value)| {
+                declared.contains(field)
+                    && matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty())
+            })
+        }),
+    }
 }
 
 fn fixture_name(name: &str) -> bool {
@@ -462,16 +474,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut delegations = BTreeMap::new();
     let mut reference_policies = BTreeMap::new();
     for (&id, node) in &graph.nodes {
-        let declared_type = match node {
-            Node::Function { returns, .. } => Some(*returns),
-            Node::Parameter { ty, .. }
-            | Node::RecordField { ty, .. }
-            | Node::Let { ty, .. }
-            | Node::Array { ty, .. }
-            | Node::Hole { ty } => Some(*ty),
-            _ => None,
-        };
-        if let Some(Type::Record(record)) = declared_type
+        if let Some(Type::Record(record)) = node.declared_type()
             && graph.record_fields(record).is_none()
         {
             analysis.error(
@@ -628,9 +631,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         if memberships.get(function).is_some_and(|m| m.exported)
                             && inputs.iter().all(|input| input.ty() != Type::Path)
                             && signature_matches(graph, *function, expected.ty(), inputs.iter().map(Input::ty)));
-                    if !compatible || exit_code.is_some() || files.is_some() {
+                    if !compatible
+                        || !return_value_compatible(graph, expected)
+                        || exit_code.is_some()
+                        || files.is_some()
+                    {
                         analysis.error("invalid_function_example", id,
-                            "expected_result needs one module export, matching library inputs and a scalar result, and no exit_code or files");
+                            "expected_result needs one module export with matching inputs and a typed scalar or record result, without exit_code or files");
                     }
                 }
                 if let Some(spec) = substitute

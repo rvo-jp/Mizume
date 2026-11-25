@@ -173,6 +173,58 @@ impl Literal {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ReturnValue {
+    Scalar(Literal),
+    Record {
+        record: Id,
+        #[serde(deserialize_with = "deserialize_record_fields")]
+        fields: BTreeMap<Id, Literal>,
+    },
+}
+
+fn deserialize_record_fields<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<Id, Literal>, D::Error> {
+    let fields: BTreeMap<String, Literal> = deserialize_unique_keys(deserializer)?;
+    fields
+        .into_iter()
+        .map(|(key, value)| {
+            let id = key
+                .parse::<u32>()
+                .ok()
+                .filter(|&id| id != 0 && key == id.to_string())
+                .ok_or_else(|| {
+                    serde::de::Error::custom("a record field key must be a positive decimal ID")
+                })?;
+            Ok((Id(id), value))
+        })
+        .collect()
+}
+
+impl ReturnValue {
+    pub fn ty(&self) -> Type {
+        match self {
+            Self::Scalar(value) => value.ty(),
+            Self::Record { record, .. } => Type::Record(*record),
+        }
+    }
+
+    pub(crate) fn scalar(&self) -> Option<Literal> {
+        match self {
+            Self::Scalar(value) => Some(*value),
+            Self::Record { .. } => None,
+        }
+    }
+}
+
+impl From<Literal> for ReturnValue {
+    fn from(value: Literal) -> Self {
+        Self::Scalar(value)
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Input {
@@ -533,7 +585,7 @@ pub enum Node {
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        expected_result: Option<Literal>,
+        expected_result: Option<ReturnValue>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         substitute: Option<Substitution>,
         exit_code: Option<u8>,
@@ -604,7 +656,7 @@ macro_rules! type_reference {
 }
 
 macro_rules! node_edges {
-    ($node:expr, $child:ident, $reference:ident, $permissions:ident) => {
+    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $return_fields:ident) => {
         match $node {
             Node::Module {
                 functions, exports, ..
@@ -763,6 +815,7 @@ macro_rules! node_edges {
                 allowed_file_effects,
                 file_read_limits,
                 substitute,
+                expected_result,
                 ..
             } => {
                 for target in targets {
@@ -781,6 +834,10 @@ macro_rules! node_edges {
                 }
                 if let Some(entries) = allowed_file_effects {
                     $permissions!(entries);
+                }
+                if let Some(ReturnValue::Record { record, fields }) = expected_result {
+                    $reference!(record);
+                    $return_fields!(fields);
                 }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {
@@ -803,6 +860,18 @@ macro_rules! node_edges {
 }
 
 impl Node {
+    pub(crate) fn declared_type(&self) -> Option<Type> {
+        match self {
+            Self::Function { returns, .. } => Some(*returns),
+            Self::Parameter { ty, .. }
+            | Self::RecordField { ty, .. }
+            | Self::Let { ty, .. }
+            | Self::Array { ty, .. }
+            | Self::Hole { ty } => Some(*ty),
+            _ => None,
+        }
+    }
+
     pub fn role(&self) -> Role {
         match self {
             Self::CExport { .. } => Role::CExport,
@@ -857,7 +926,7 @@ impl Node {
                 let _ = $id;
             };
         }
-        node_edges!(self, child, ignore, ignore);
+        node_edges!(self, child, ignore, ignore, ignore);
     }
 
     pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
@@ -880,7 +949,14 @@ impl Node {
                 }
             };
         }
-        node_edges!(self, child, reference, permissions);
+        macro_rules! return_fields {
+            ($fields:expr) => {
+                for field in $fields.keys() {
+                    reference!(field);
+                }
+            };
+        }
+        node_edges!(self, child, reference, permissions, return_fields);
     }
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
@@ -907,7 +983,15 @@ impl Node {
                     .collect();
             };
         }
-        node_edges!(self, child, reference, permissions);
+        macro_rules! return_fields {
+            ($fields:expr) => {
+                *$fields = std::mem::take($fields)
+                    .into_iter()
+                    .map(|(field, value)| (map(field), value))
+                    .collect();
+            };
+        }
+        node_edges!(self, child, reference, permissions, return_fields);
     }
 }
 

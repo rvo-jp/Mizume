@@ -1,6 +1,6 @@
 use crate::{
     effects::EffectWitness,
-    model::{Delegation, FileEffect, Id, Input, Literal, Substitution, Type},
+    model::{Delegation, FileEffect, Id, Input, Literal, ReturnValue, Substitution, Type},
 };
 use serde::{Deserialize, Serialize};
 
@@ -145,8 +145,8 @@ pub struct FunctionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub substitute: Option<Substitution>,
     pub function: Id,
-    pub expected: Literal,
-    pub actual: Option<Literal>,
+    pub expected: ReturnValue,
+    pub actual: Option<ReturnValue>,
     pub execution: Execution,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<OutputCheck>,
@@ -174,7 +174,7 @@ pub struct DistinguishingExample {
     pub substitute: Option<Substitution>,
     #[serde(flatten)]
     pub(crate) input_source: DistinguishingInputs,
-    pub observed: Literal,
+    pub observed: ReturnValue,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
@@ -185,7 +185,7 @@ pub(crate) enum DistinguishingInputs {
     },
     Reference {
         reference_requirement: Id,
-        reference_expected: Literal,
+        reference_expected: ReturnValue,
         input_count: usize,
     },
     Derived {
