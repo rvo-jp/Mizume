@@ -185,8 +185,14 @@ pub(super) fn run<'a>(
             diagnostics.iter().any(|diagnostic| {
                 matches!(
                     diagnostic.code,
-                    "unfilled_hole" | "unsupported_library_effect" | "external_link_required"
-                )
+                    "unfilled_hole"
+                        | "unsupported_library_effect"
+                        | "external_link_required"
+                        | "invalid_native_archive"
+                        | "missing_native_symbol"
+                        | "ambiguous_native_symbol"
+                        | "native_test_symbol_conflict"
+                ) || diagnostic.code.starts_with("native_archive")
             })
         });
         // One unbuildable function must not obscure evidence from other targets.

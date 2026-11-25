@@ -108,7 +108,10 @@ pub(crate) fn declare_imports(
     module: &mut String,
 ) {
     for id in declarations {
-        let Node::CImport { symbol, signature } = &graph.nodes[&id] else {
+        let Node::CImport {
+            symbol, signature, ..
+        } = &graph.nodes[&id]
+        else {
             unreachable!("C imports were validated")
         };
         let mut params = Vec::new();
@@ -684,7 +687,10 @@ write_done_{id}:"#
                 .unwrap();
             }
             Node::UnsafeCCall { import, args } => {
-                let Node::CImport { symbol, signature } = &self.graph.nodes[import] else {
+                let Node::CImport {
+                    symbol, signature, ..
+                } = &self.graph.nodes[import]
+                else {
                     unreachable!("C calls were validated")
                 };
                 let mut operands = Vec::new();

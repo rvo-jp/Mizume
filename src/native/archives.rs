@@ -1,0 +1,151 @@
+//! Stage the exact static archives selected by typed C imports.
+use crate::{
+    kernel::{Outcome, failure},
+    model::{Graph, Id, Node},
+};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env,
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const ARCHIVE_ROOT: &str = "COCTRA_NATIVE_ARCHIVES";
+const ARCHIVE_HEADER: &[u8; 8] = b"!<arch>\n";
+
+pub(super) fn stage(
+    graph: &Graph,
+    imports: &BTreeSet<Id>,
+    destination: &Path,
+    reserved_symbols: &[&str],
+) -> Outcome<Vec<PathBuf>> {
+    if imports.is_empty() {
+        return Ok(Vec::new());
+    }
+    let first = imports.first().copied();
+    let root = env::var_os(ARCHIVE_ROOT).map(PathBuf::from).filter(|path| path.is_absolute())
+        .ok_or_else(|| failure("native_archives_unavailable", first,
+            format!("set {ARCHIVE_ROOT} to the absolute directory containing the authorized static archives")))?;
+    let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();
+    let mut wanted: BTreeSet<_> = reserved_symbols.iter().copied().collect();
+    for &id in imports {
+        let Node::CImport {
+            symbol,
+            archive: Some(digest),
+            ..
+        } = &graph.nodes[&id]
+        else {
+            unreachable!("linked C imports have verified archive declarations");
+        };
+        archives.entry(digest).or_default().push((id, symbol));
+        wanted.insert(symbol.as_str());
+    }
+    let mut staged = Vec::new();
+    let mut defined = BTreeMap::<&str, BTreeSet<&str>>::new();
+    for (&digest, expected) in &archives {
+        let id = expected[0].0;
+        let name = format!("{digest}.a");
+        let source = root.join(&name);
+        let out = destination.join(name);
+        copy_checked(&source, &out, digest, id)?;
+        let symbols = Command::new("nm")
+            .args(["-gjU"])
+            .arg(&out)
+            .output()
+            .map_err(|error| failure("native_archive_inspection_failed", id, error.to_string()))?;
+        if !symbols.status.success() {
+            return Err(failure(
+                "native_archive_inspection_failed",
+                id,
+                "the native symbol table could not be read",
+            ));
+        }
+        for symbol in String::from_utf8_lossy(&symbols.stdout)
+            .lines()
+            .filter_map(|line| line.strip_prefix('_'))
+            .filter_map(|symbol| wanted.get(symbol).copied())
+        {
+            defined.entry(symbol).or_default().insert(digest);
+        }
+        staged.push(out);
+    }
+    if let Some(symbol) = reserved_symbols
+        .iter()
+        .find(|&&symbol| defined.contains_key(symbol))
+    {
+        return Err(failure(
+            "native_test_symbol_conflict",
+            first,
+            format!("a pinned archive defines {symbol}, used by the native example driver"),
+        ));
+    }
+    for (&digest, expected) in &archives {
+        for &(id, symbol) in expected {
+            match defined.get(symbol) {
+                Some(owners) if owners.len() == 1 && owners.contains(digest) => {}
+                Some(owners) if owners.contains(digest) => {
+                    return Err(failure(
+                        "ambiguous_native_symbol",
+                        id,
+                        format!("more than one pinned archive defines {symbol}"),
+                    ));
+                }
+                _ => {
+                    return Err(failure(
+                        "missing_native_symbol",
+                        id,
+                        format!("the pinned archive does not define {symbol}"),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(staged)
+}
+
+fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outcome<()> {
+    if !fs::symlink_metadata(source).is_ok_and(|info| info.is_file()) {
+        return Err(failure(
+            "native_archive_unavailable",
+            id,
+            format!("expected a regular archive file {digest}.a"),
+        ));
+    }
+    let inspect =
+        |error: std::io::Error| failure("native_archive_read_failed", id, error.to_string());
+    let mut archive = File::open(source).map_err(inspect)?;
+    let mut header = [0; ARCHIVE_HEADER.len()];
+    if archive.read_exact(&mut header).is_err() || &header != ARCHIVE_HEADER {
+        return Err(failure(
+            "invalid_native_archive",
+            id,
+            "provide a self-contained static archive",
+        ));
+    }
+    let write_error =
+        |error: std::io::Error| failure("native_archive_staging_failed", id, error.to_string());
+    let mut output = File::create(destination).map_err(write_error)?;
+    output.write_all(&header).map_err(write_error)?;
+    let mut hash = Sha256::new();
+    hash.update(header);
+    let mut bytes = [0; 64 * 1024];
+    loop {
+        let count = archive.read(&mut bytes).map_err(inspect)?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&bytes[..count]);
+        output.write_all(&bytes[..count]).map_err(write_error)?;
+    }
+    if format!("{:x}", hash.finalize()) != digest {
+        return Err(failure(
+            "native_archive_digest_mismatch",
+            id,
+            "the staged archive differs from its SHA-256 declaration",
+        ));
+    }
+    Ok(())
+}

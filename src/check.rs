@@ -673,7 +673,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
             }
-            Node::CImport { symbol, signature } => {
+            Node::CImport {
+                symbol,
+                signature,
+                archive,
+            } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
@@ -683,6 +687,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_import",
                         id,
                         "a C import needs an i32, u32 or size return type",
+                    );
+                }
+                if archive.as_ref().is_some_and(|sha| {
+                    sha.len() != 64
+                        || !sha
+                            .bytes()
+                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                }) {
+                    analysis.error(
+                        "invalid_archive_digest",
+                        id,
+                        "use a lowercase SHA-256 digest for a static archive",
                     );
                 }
             }

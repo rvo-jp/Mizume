@@ -2,8 +2,8 @@
 mod output;
 
 use super::{
-    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, generate,
-    output_failure,
+    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, archives, execute,
+    generate, output_failure,
 };
 use crate::{
     check::return_value_compatible,
@@ -188,7 +188,7 @@ fn run_group_with_mode(
         .collect();
 
     let mut ir = String::new();
-    emit_library_functions(
+    let imports = emit_library_functions(
         graph,
         cases.keys().map(|(id, _)| *id).collect(),
         substitute,
@@ -196,6 +196,13 @@ fn run_group_with_mode(
         probes,
         false,
     )?;
+    if !imports.is_empty() && mode == CheckRun::Candidate {
+        return Err(failure(
+            INCONCLUSIVE_CANDIDATE,
+            None,
+            "repair trials cannot evaluate external C effects",
+        ));
+    }
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;
     for (_, inputs) in cases.keys() {
@@ -364,14 +371,22 @@ finish:
     .unwrap();
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
-    let binary = generate(ir, false, BackendArtifact::Executable, &path)?;
+    let libraries = archives::stage(
+        graph,
+        &imports,
+        &path,
+        &[
+            "main", "printf", "putchar", "malloc", "free", "memcmp", "_Exit", "strtol",
+        ],
+    )?;
+    let binary = generate(ir, false, BackendArtifact::Executable, &path, &libraries)?;
     let capture = path.join("result");
     // Library functions have only local state and immutable inputs. A batch that
     // finishes within the normal per-case timeout meets every case's time limit.
     // Retry isolated cases if the batch times out or traps to identify the culprit.
     let mut batch = None;
     let success = Execution::Exited { code: 0 };
-    if cases.len() > 1 {
+    if cases.len() > 1 && imports.is_empty() {
         let output = fs::File::create(&capture).map_err(output_failure)?;
         let execution =
             execute(&binary, [], &path, output.into()).map_err(|error| run_failure(None, error))?;
@@ -409,9 +424,21 @@ finish:
                 success,
             ),
             None => {
+                let isolated = (!imports.is_empty())
+                    .then(|| tempfile::tempdir_in(&path))
+                    .transpose()
+                    .map_err(output_failure)?;
+                let working_directory = isolated
+                    .as_ref()
+                    .map_or(path.as_path(), tempfile::TempDir::path);
                 let output = fs::File::create(&capture).map_err(output_failure)?;
-                let execution = execute(&binary, [index.to_string()], &path, output.into())
-                    .map_err(|error| run_failure(key.0, error))?;
+                let execution = execute(
+                    &binary,
+                    [index.to_string()],
+                    working_directory,
+                    output.into(),
+                )
+                .map_err(|error| run_failure(key.0, error))?;
                 if mode == CheckRun::Candidate
                     && !matches!(execution, Execution::Exited { code: 0 })
                 {

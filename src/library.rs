@@ -18,7 +18,7 @@ pub fn valid_symbol(symbol: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-pub fn llvm(graph: &Graph, allow_c_imports: bool) -> Outcome<String> {
+pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
     let analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
         return Err(analysis.diagnostics);
@@ -52,8 +52,8 @@ pub fn llvm(graph: &Graph, allow_c_imports: bool) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
-    emit_library_functions(graph, pending, None, &mut module, None, allow_c_imports)?;
-    Ok(module)
+    let imports = emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
+    Ok((module, imports))
 }
 
 fn emit_c_export(
@@ -117,8 +117,8 @@ pub(crate) fn emit_library_functions(
     substitute: Option<Substitution>,
     module: &mut String,
     probes: Option<&BTreeMap<Id, u64>>,
-    allow_c_imports: bool,
-) -> Outcome<()> {
+    relocatable: bool,
+) -> Outcome<BTreeSet<Id>> {
     let mut seen = BTreeSet::new();
     let mut functions = BTreeSet::new();
     let mut imports = BTreeSet::new();
@@ -161,7 +161,12 @@ pub(crate) fn emit_library_functions(
             }
             Node::Call { function, .. } => pending.push(*function),
             Node::UnsafeCCall { import, .. } => {
-                if !allow_c_imports {
+                if !relocatable
+                    && matches!(
+                        graph.nodes.get(import),
+                        Some(Node::CImport { archive: None, .. })
+                    )
+                {
                     return Err(vec![external_link_required(id)]);
                 }
                 imports.insert(*import);
@@ -202,12 +207,12 @@ pub(crate) fn emit_library_functions(
         }
         node.children(|child, _| pending.push(child));
     }
-    lower::declare_imports(graph, imports.into_iter(), module);
+    lower::declare_imports(graph, imports.iter().copied(), module);
     lower::functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),
         module,
         probes,
     );
-    Ok(())
+    Ok(imports)
 }

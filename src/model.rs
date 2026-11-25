@@ -461,6 +461,8 @@ pub enum Node {
     CImport {
         symbol: String,
         signature: CSignature,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        archive: Option<String>,
     },
     CExport {
         symbol: String,

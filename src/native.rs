@@ -1,3 +1,4 @@
+mod archives;
 mod executable;
 pub(crate) mod history_repair;
 mod literal_repair;
@@ -71,9 +72,15 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 (Artifact::Executable, _) => unreachable!("library artifact"),
             };
-            let ir = crate::library::llvm(graph, matches!(artifact, Artifact::Object))?;
+            let relocatable = matches!(artifact, Artifact::Object);
+            let (ir, imports) = crate::library::llvm(graph, relocatable)?;
             let directory = tempfile::tempdir_in(directory).map_err(output_failure)?;
-            let binary = generate(ir, false, backend, directory.path())?;
+            let libraries = if relocatable {
+                Vec::new()
+            } else {
+                archives::stage(graph, &imports, directory.path(), &[])?
+            };
+            let binary = generate(ir, false, backend, directory.path(), &libraries)?;
             StagedBinary { binary, directory }
         }
     };
@@ -101,6 +108,7 @@ impl StagedBinary {
             code.file_runtime,
             BackendArtifact::Executable,
             &directory.path().canonicalize().map_err(output_failure)?,
+            &[],
         )?;
         Ok(Self { binary, directory })
     }
@@ -226,6 +234,17 @@ pub(crate) struct FunctionEvidence {
 
 impl FunctionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, checks: Vec<FunctionCheck>) -> Option<Self> {
+        if graph.nodes.values().any(|node| {
+            matches!(
+                node,
+                Node::CImport {
+                    archive: Some(_),
+                    ..
+                }
+            )
+        }) {
+            return None;
+        }
         let checks: BTreeMap<_, _> = checks
             .into_iter()
             .filter(|check| matches!(check.result.execution, Execution::Exited { code: 0 }))
@@ -391,6 +410,7 @@ fn generate(
     files: bool,
     artifact: BackendArtifact<'_>,
     directory: &Path,
+    archives: &[PathBuf],
 ) -> Outcome<PathBuf> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err(failure(
@@ -426,6 +446,9 @@ fn generate(
             .args(["-x", "c"])
             .arg(format!("-DCOCTRA_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
+    }
+    if !archives.is_empty() {
+        command.args(["-x", "none"]).args(archives).arg("-lc++");
     }
     let compilation = command
         .output()

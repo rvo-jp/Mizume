@@ -228,6 +228,7 @@ fn node_schema(id: &Value) -> Value {
                 "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
+            "archive":{"type":"string","pattern":"^[0-9a-f]{64}$"},
             "signature":{"type":"object","properties":{
                 "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
