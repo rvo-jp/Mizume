@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
-    model::{CSignatureRef, Graph, Id, Node, Substitution},
+    model::{CAbiType, CSignatureRef, Graph, Id, Node, Substitution},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -43,26 +43,70 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
     ))
 }
 
+enum CDeclaration<'a> {
+    Function {
+        signature: CSignatureRef<'a>,
+        borrow: Option<(usize, &'a str)>,
+    },
+    Acquire(&'a str),
+    Release(&'a str, Option<CAbiType>),
+}
+
 pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     // A validated snapshot may still have holes or lack its native archives.
     let mut declarations = BTreeMap::new();
+    let mut tags = BTreeSet::new();
     if imports {
         for node in graph.nodes.values() {
-            if let Node::CImport {
-                symbol,
-                signature,
-                result,
-                ..
-            } = node
-            {
-                declarations.insert(
-                    symbol.as_str(),
-                    CSignatureRef::Typed(signature, result.as_ref()),
-                );
+            match node {
+                Node::CImport {
+                    symbol,
+                    signature,
+                    result,
+                    borrow,
+                    ..
+                } => {
+                    let borrow = borrow.map(|borrow| {
+                        let Node::CResource { c_tag, .. } = &graph.nodes[&borrow.resource] else {
+                            unreachable!("native borrow was validated");
+                        };
+                        (borrow.argument, c_tag.as_str())
+                    });
+                    declarations.insert(
+                        symbol.as_str(),
+                        CDeclaration::Function {
+                            signature: CSignatureRef::Typed(signature, result.as_ref()),
+                            borrow,
+                        },
+                    );
+                }
+                Node::CResource {
+                    c_tag,
+                    acquire,
+                    release,
+                    release_returns,
+                    ..
+                } => {
+                    tags.insert(c_tag);
+                    declarations.insert(acquire.as_str(), CDeclaration::Acquire(c_tag));
+                    declarations.insert(
+                        release.as_str(),
+                        CDeclaration::Release(c_tag, *release_returns),
+                    );
+                }
+                _ => {}
             }
         }
     } else {
-        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, signature)));
+        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| {
+            (
+                symbol,
+                CDeclaration::Function {
+                    signature,
+                    borrow: None,
+                },
+            )
+        }));
     }
     if declarations.is_empty() {
         return Err(if imports {
@@ -78,29 +122,48 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
         "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n",
         "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n#endif\n\n",
     ));
-    for (symbol, signature) in declarations {
-        let params = if signature.params().len() == 0 {
-            "void".into()
-        } else {
-            signature
-                .abi_parameters()
-                .map(|(parameter, counted)| {
-                    let spelling = parameter.c_spelling();
-                    if parameter.graph_type().is_borrowed_bytes() {
-                        let length = if counted { "size_t *" } else { "size_t" };
-                        format!("{spelling}, {length}")
-                    } else {
-                        spelling.to_owned()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
+    for tag in tags {
+        writeln!(header, "struct {tag};").unwrap();
+    }
+    for (symbol, declaration) in declarations {
+        let (returns, params) = match declaration {
+            CDeclaration::Function { signature, borrow } => (
+                signature.returns().c_spelling().to_owned(),
+                c_parameters(signature, borrow),
+            ),
+            CDeclaration::Acquire(tag) => (format!("struct {tag} *"), "void".into()),
+            CDeclaration::Release(tag, output) => (
+                output.map_or("void", CAbiType::c_spelling).to_owned(),
+                format!("struct {tag} *"),
+            ),
         };
-        writeln!(header, "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\n{} {symbol}({params});",
-            signature.returns().c_spelling()).unwrap();
+        writeln!(header, "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\n{returns} {symbol}({params});").unwrap();
     }
     header.push_str("\n#ifdef __cplusplus\n}\n#endif\n");
     Ok(header)
+}
+
+fn c_parameters(signature: CSignatureRef<'_>, borrow: Option<(usize, &str)>) -> String {
+    let mut params: Vec<_> = signature
+        .abi_parameters()
+        .map(|(parameter, counted)| {
+            let spelling = parameter.c_spelling();
+            if parameter.graph_type().is_borrowed_bytes() {
+                let length = if counted { "size_t *" } else { "size_t" };
+                format!("{spelling}, {length}")
+            } else {
+                spelling.to_owned()
+            }
+        })
+        .collect();
+    if let Some((argument, tag)) = borrow {
+        params.insert(argument, format!("struct {tag} *"));
+    }
+    if params.is_empty() {
+        "void".into()
+    } else {
+        params.join(", ")
+    }
 }
 
 pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
@@ -268,13 +331,11 @@ pub(crate) fn emit_library_functions(
                 functions.insert(id);
             }
             Node::Call { function, .. } => pending.push(*function),
-            Node::UnsafeCCall { import, .. } => {
-                if !relocatable
-                    && matches!(
-                        graph.nodes.get(import),
-                        Some(Node::CImport { archive: None, .. })
-                    )
-                {
+            Node::UnsafeCCall { import, .. }
+            | Node::WithCResource {
+                resource: import, ..
+            } => {
+                if !relocatable && graph.native_archive(*import).is_none() {
                     return Err(vec![external_link_required(id)]);
                 }
                 imports.insert(*import);

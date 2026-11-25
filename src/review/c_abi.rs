@@ -21,7 +21,7 @@ pub(super) fn shared_library_examples(
         return Vec::new();
     }
     let links_native = snapshots.iter().any(|graph| {
-        if !graph.has_c_imports() {
+        if !graph.has_native_imports() {
             return false;
         }
         let effects = EffectIndex::build(graph, false);

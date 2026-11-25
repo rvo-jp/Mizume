@@ -145,6 +145,13 @@ pub struct CLengthResult {
     pub field: Id,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CResourceBorrow {
+    pub resource: Id,
+    pub argument: usize,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum CSignatureRef<'a> {
     Legacy(u32),
@@ -204,6 +211,19 @@ impl<'a> CSignatureRef<'a> {
                     .is_some(),
             )
         })
+    }
+
+    pub fn abi_position(self, parameter: usize) -> usize {
+        self.params()
+            .take(parameter)
+            .map(|ty| {
+                if ty.graph_type().is_borrowed_bytes() {
+                    2
+                } else {
+                    1
+                }
+            })
+            .sum()
     }
 }
 
@@ -560,6 +580,15 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    CResource {
+        c_tag: String,
+        acquire: String,
+        release: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release_returns: Option<CAbiType>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        archive: Option<String>,
+    },
     CImport {
         symbol: String,
         signature: CSignature,
@@ -569,6 +598,8 @@ pub enum Node {
         result: Option<CBufferResult>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         non_null_empty: Vec<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        borrow: Option<CResourceBorrow>,
     },
     CExport {
         symbol: String,
@@ -663,6 +694,11 @@ pub enum Node {
         condition: Id,
         body: Id,
     },
+    WithCResource {
+        resource: Id,
+        body: Id,
+        on_unavailable: Id,
+    },
     Size {
         #[serde(with = "size_value")]
         value: u64,
@@ -740,6 +776,8 @@ pub enum Node {
     UnsafeCCall {
         import: Id,
         args: Vec<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scope: Option<Id>,
     },
     Hole {
         ty: Type,
@@ -806,6 +844,7 @@ mod size_value {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
+    CResource,
     CImport,
     CExport,
     Module,
@@ -982,6 +1021,15 @@ macro_rules! node_edges {
                 $child!(condition, Expression);
                 $child!(body, Block);
             }
+            Node::WithCResource {
+                resource,
+                body,
+                on_unavailable,
+            } => {
+                $reference!(resource);
+                $child!(body, Block);
+                $child!(on_unavailable, Block);
+            }
             Node::Binary { left, right, .. } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
@@ -992,8 +1040,15 @@ macro_rules! node_edges {
                     $child!(arg, Expression);
                 }
             }
-            Node::UnsafeCCall { import, args } => {
+            Node::UnsafeCCall {
+                import,
+                args,
+                scope,
+            } => {
                 $reference!(import);
+                if let Some(scope) = scope {
+                    $reference!(scope);
+                }
                 for arg in args {
                     $child!(arg, Expression);
                 }
@@ -1080,15 +1135,30 @@ macro_rules! node_edges {
             Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
-            Node::CImport { result, .. } => {
+            Node::CImport { result, borrow, .. } => {
                 c_result_references!(result, $reference);
+                if let Some(CResourceBorrow { resource, .. }) = borrow {
+                    $reference!(resource);
+                }
             }
-            Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
+            Node::CResource { .. } | Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
         }
     };
 }
 
 impl Node {
+    pub(crate) fn native_symbols(&self) -> impl Iterator<Item = &str> {
+        match self {
+            Self::CResource {
+                acquire, release, ..
+            } => [Some(acquire.as_str()), Some(release.as_str())],
+            Self::CImport { symbol, .. } => [Some(symbol.as_str()), None],
+            _ => [None, None],
+        }
+        .into_iter()
+        .flatten()
+    }
+
     pub(crate) fn declared_type(&self) -> Option<Type> {
         match self {
             Self::Function { returns, .. } => Some(*returns),
@@ -1103,6 +1173,7 @@ impl Node {
 
     pub fn role(&self) -> Role {
         match self {
+            Self::CResource { .. } => Role::CResource,
             Self::CImport { .. } => Role::CImport,
             Self::CExport { .. } => Role::CExport,
             Self::Module { .. } => Role::Module,
@@ -1122,7 +1193,8 @@ impl Node {
             | Self::TruncateBytes { .. }
             | Self::SaveBytes { .. }
             | Self::If { .. }
-            | Self::While { .. } => Role::Statement,
+            | Self::While { .. }
+            | Self::WithCResource { .. } => Role::Statement,
             Self::Size { .. }
             | Self::SizeLowI32 { .. }
             | Self::ViewByte { .. }
@@ -1242,10 +1314,24 @@ pub struct Graph {
 }
 
 impl Graph {
-    pub(crate) fn has_c_imports(&self) -> bool {
+    pub(crate) fn has_native_imports(&self) -> bool {
         self.nodes
             .values()
-            .any(|node| matches!(node, Node::CImport { .. }))
+            .any(|node| matches!(node, Node::CImport { .. } | Node::CResource { .. }))
+    }
+
+    pub(crate) fn native_archive(&self, id: Id) -> Option<&str> {
+        let declaration = match self.nodes.get(&id)? {
+            Node::CImport {
+                borrow: Some(borrow),
+                ..
+            } => self.nodes.get(&borrow.resource)?,
+            node => node,
+        };
+        match declaration {
+            Node::CImport { archive, .. } | Node::CResource { archive, .. } => archive.as_deref(),
+            _ => None,
+        }
     }
 
     pub(crate) fn record_fields(&self, record: Id) -> Option<&[Id]> {

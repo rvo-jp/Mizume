@@ -25,11 +25,11 @@ impl<'a> UnchangedDispatches<'a> {
         let mut dispatches = preserved_dispatches(before, candidate);
         // An unselected branch can affect process startup through its native
         // imports. Both complete wrappers must be free of them.
-        if !dispatches.is_empty() && before.has_c_imports() {
+        if !dispatches.is_empty() && before.has_native_imports() {
             let index = EffectIndex::build(before, false);
             dispatches.retain(|&id, _| index.report(id).external_call.is_none());
         }
-        let effects = (!dispatches.is_empty() && candidate.has_c_imports())
+        let effects = (!dispatches.is_empty() && candidate.has_native_imports())
             .then(|| EffectIndex::build(candidate, false));
         if let Some(index) = &effects {
             dispatches.retain(|&id, _| index.report(id).external_call.is_none());

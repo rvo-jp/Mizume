@@ -1,7 +1,7 @@
 //! Stage the exact static archives selected by typed C imports.
 use crate::{
     kernel::{Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{Graph, Id},
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -32,16 +32,13 @@ pub(super) fn stage(
     let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();
     let mut wanted: BTreeSet<_> = reserved_symbols.iter().copied().collect();
     for &id in imports {
-        let Node::CImport {
-            symbol,
-            archive: Some(digest),
-            ..
-        } = &graph.nodes[&id]
-        else {
-            unreachable!("linked C imports have verified archive declarations");
-        };
-        archives.entry(digest).or_default().push((id, symbol));
-        wanted.insert(symbol.as_str());
+        let digest = graph
+            .native_archive(id)
+            .expect("linked C imports have verified archives");
+        for symbol in graph.nodes[&id].native_symbols() {
+            archives.entry(digest).or_default().push((id, symbol));
+            wanted.insert(symbol);
+        }
     }
     let mut staged = Vec::new();
     let mut defined = BTreeMap::<&str, BTreeSet<&str>>::new();

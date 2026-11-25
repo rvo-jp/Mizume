@@ -46,6 +46,21 @@ fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBuff
         })
 }
 
+fn check_archive(archive: Option<&str>, id: Id, analysis: &mut Analysis) {
+    if archive.is_some_and(|sha| {
+        sha.len() != 64
+            || !sha
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    }) {
+        analysis.error(
+            "invalid_archive_digest",
+            id,
+            "use a lowercase SHA-256 digest for a static archive",
+        );
+    }
+}
+
 pub(crate) fn bool_parameter_position(graph: &Graph, params: &[Id], flag: Id) -> Option<usize> {
     params
         .iter()
@@ -637,20 +652,16 @@ impl<'a> Buildable<'a> {
         let mut imports = BTreeSet::new();
         if diagnostics.is_empty() {
             for (&id, node) in &graph.nodes {
-                if let Node::UnsafeCCall { import, .. } = node {
-                    if matches!(
-                        graph.nodes[import],
-                        Node::CImport {
-                            archive: Some(_),
-                            ..
-                        }
-                    ) {
-                        imports.insert(*import);
-                    } else {
-                        diagnostics.push(external_link_required(id));
-                        break;
-                    }
+                let import = match node {
+                    Node::UnsafeCCall { import, .. } => *import,
+                    Node::WithCResource { resource, .. } => *resource,
+                    _ => continue,
+                };
+                if graph.native_archive(import).is_none() {
+                    diagnostics.push(external_link_required(id));
+                    break;
                 }
+                imports.insert(import);
             }
         }
         let Some(entry) = graph.entry else {
@@ -759,7 +770,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         );
     }
 
-    let mut symbols = BTreeSet::new();
+    let mut symbols = BTreeSet::<&str>::new();
     let mut record_names = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
@@ -843,6 +854,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 archive,
                 result,
                 non_null_empty,
+                borrow,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
@@ -874,18 +886,47 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "select distinct byte parameters for non-null addresses on empty input",
                     );
                 }
-                if archive.as_ref().is_some_and(|sha| {
-                    sha.len() != 64
-                        || !sha
-                            .bytes()
-                            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                }) {
+                check_archive(archive.as_deref(), id, analysis);
+                if let Some(borrow) = borrow
+                    && (!matches!(
+                        graph.nodes.get(&borrow.resource),
+                        Some(Node::CResource { .. })
+                    ) || borrow.argument > signature.params.len()
+                        || archive.is_some())
+                {
                     analysis.error(
-                        "invalid_archive_digest",
+                        "invalid_c_resource_borrow",
                         id,
-                        "use a lowercase SHA-256 digest for a static archive",
+                        "select a resource and a valid argument position and use the resource's archive",
                     );
                 }
+            }
+            Node::CResource {
+                c_tag,
+                release_returns,
+                archive,
+                ..
+            } => {
+                seen.insert(id);
+                for symbol in node.native_symbols() {
+                    if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                        analysis.error(
+                            "invalid_c_symbol",
+                            id,
+                            "use distinct ASCII C symbols for acquisition and release",
+                        );
+                    }
+                }
+                if !crate::library::valid_symbol(c_tag)
+                    || release_returns.is_some_and(|ty| !ty.graph_type().is_native_scalar())
+                {
+                    analysis.error(
+                        "invalid_c_resource",
+                        id,
+                        "provide an opaque C struct tag and a void or scalar release result",
+                    );
+                }
+                check_archive(archive.as_deref(), id, analysis);
             }
             Node::Module {
                 name,
@@ -1188,6 +1229,7 @@ struct Scope {
     module: Option<Id>,
     bindings: BTreeMap<Id, Binding>,
     locals: Vec<Id>,
+    resources: BTreeMap<Id, Id>,
 }
 
 impl Scope {
@@ -1196,6 +1238,7 @@ impl Scope {
             module,
             bindings: BTreeMap::new(),
             locals: Vec::new(),
+            resources: BTreeMap::new(),
         }
     }
 }
@@ -1405,6 +1448,23 @@ impl Checker<'_> {
                     self.expect(*condition, Type::Bool, scope);
                     self.nested_block(*body, scope);
                 }
+                Node::WithCResource {
+                    resource,
+                    body,
+                    on_unavailable,
+                } => {
+                    if !matches!(self.graph.nodes.get(resource), Some(Node::CResource { .. })) {
+                        self.analysis.error(
+                            "invalid_c_resource",
+                            statement,
+                            "select a C resource declaration",
+                        );
+                    }
+                    scope.resources.insert(statement, *resource);
+                    self.nested_block(*body, scope);
+                    scope.resources.remove(&statement);
+                    self.nested_block(*on_unavailable, scope);
+                }
                 _ => unreachable!("containment was validated"),
             }
         }
@@ -1605,7 +1665,11 @@ impl Checker<'_> {
                 Some(op.result())
             }
             Node::Call { function, args } => self.call(id, *function, args, scope),
-            Node::UnsafeCCall { import, args } => self.call_c(id, *import, args, scope),
+            Node::UnsafeCCall {
+                import,
+                args,
+                scope: resource_scope,
+            } => self.call_c(id, *import, args, *resource_scope, scope),
             Node::Hole { ty } => {
                 let (bindings, functions) = self.functions.as_ref().map_or_else(
                     || (Vec::new(), Vec::new()),
@@ -1641,9 +1705,19 @@ impl Checker<'_> {
         }
     }
 
-    fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: &Scope) -> Option<Type> {
+    fn call_c(
+        &mut self,
+        id: Id,
+        import: Id,
+        args: &[Id],
+        resource_scope: Option<Id>,
+        scope: &Scope,
+    ) -> Option<Type> {
         let Some(Node::CImport {
-            signature, result, ..
+            signature,
+            result,
+            borrow,
+            ..
         }) = self.graph.nodes.get(&import)
         else {
             self.analysis.error(
@@ -1656,6 +1730,18 @@ impl Checker<'_> {
             }
             return None;
         };
+        let compatible_scope = match (borrow, resource_scope) {
+            (None, None) => true,
+            (Some(borrow), Some(owner)) => scope.resources.get(&owner) == Some(&borrow.resource),
+            _ => false,
+        };
+        if !compatible_scope {
+            self.analysis.error(
+                "invalid_c_resource_scope",
+                id,
+                "use the matching resource inside its active scope",
+            );
+        }
         if args.len() != signature.params.len() {
             self.analysis.error(
                 "arity_mismatch",

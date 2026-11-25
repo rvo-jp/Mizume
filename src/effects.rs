@@ -292,7 +292,7 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
         } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
         Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
-        Node::UnsafeCCall { .. } => Some((Signal::ExternalCall, None)),
+        Node::UnsafeCCall { .. } | Node::WithCResource { .. } => Some((Signal::ExternalCall, None)),
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
     }

@@ -212,7 +212,7 @@ fn run_group_with_mode(
     probes: Option<&BTreeMap<Id, u64>>,
     library: Option<&StagedLibrary>,
 ) -> Outcome<Vec<Check>> {
-    if examples.len() < 2 || !graph.has_c_imports() {
+    if examples.len() < 2 || !graph.has_native_imports() {
         return run_linked_batch(graph, substitute, examples, mode, probes, library);
     }
     let effects = EffectIndex::build(graph, false);
@@ -528,12 +528,7 @@ finish:
     // Keep the target's native startup environment independent of those inputs.
     let symbols: Vec<_> = imports
         .iter()
-        .map(|id| {
-            let Node::CImport { symbol, .. } = &graph.nodes[id] else {
-                unreachable!("the test import set contains C imports");
-            };
-            symbol.as_str()
-        })
+        .flat_map(|id| graph.nodes[id].native_symbols())
         .collect();
     let binary = generate(
         ir,

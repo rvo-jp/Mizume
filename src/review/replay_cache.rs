@@ -38,7 +38,7 @@ impl Observations {
             return (run(examples), 0);
         }
         let stored = stored.get_or_insert_with(|| Stored {
-            eligible: !graph.has_c_imports(),
+            eligible: !graph.has_native_imports(),
             rows: BTreeMap::new(),
         });
         if !stored.eligible {

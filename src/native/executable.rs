@@ -28,12 +28,7 @@ impl Code {
         let archive_pins = program
             .imports()
             .iter()
-            .map(|id| {
-                let Node::CImport { archive, .. } = &program.graph().nodes[id] else {
-                    unreachable!("the executable import set contains C imports");
-                };
-                archive.clone()
-            })
+            .map(|&id| program.graph().native_archive(id).map(str::to_owned))
             .collect();
         Self {
             llvm: lower::llvm(program),

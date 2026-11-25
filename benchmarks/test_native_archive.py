@@ -465,6 +465,133 @@ class NativeArchiveTests(unittest.TestCase):
                                      [next(iter(criteria))])
                 self.assertEqual(trace.read_text(), "xxxx")
 
+    def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+            digest = self.make_archive(root, assets, "resources", """
+                #include <stdint.h>
+                #include <stdio.h>
+                #include <stdlib.h>
+                struct context { int32_t ordinal; };
+                static int depth;
+                static struct context *active[2];
+                static void mark(int value) {
+                    const char *path = getenv("COCTRA_TEST_TRACE");
+                    if (!path) return;
+                    FILE *file = fopen(path, "a");
+                    if (!file) return;
+                    fputc(value, file);
+                    fclose(file);
+                }
+                struct context *acquire_context(void) {
+                    if (depth == 2) return NULL;
+                    struct context *handle = malloc(sizeof(*handle));
+                    if (!handle) return NULL;
+                    active[depth++] = handle;
+                    handle->ordinal = depth;
+                    mark('A' + depth - 1);
+                    return handle;
+                }
+                size_t release_context(struct context *handle) {
+                    if (!depth || active[depth-1] != handle) { mark('!'); return 1; }
+                    mark('a' + --depth);
+                    free(handle);
+                    return 0;
+                }
+                struct context *unavailable_context(void) { mark('N'); return NULL; }
+                void unexpected_release(struct context *handle) { (void)handle; mark('!'); }
+                int32_t use_context(const uint8_t *data, size_t size, struct context *handle, int32_t n) {
+                    if (!handle || !size) return -1;
+                    mark('0' + handle->ordinal);
+                    return n < 0 ? -1 : data[0] + n + handle->ordinal * 100;
+                }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            available = e.node("c_resource", c_tag="context", acquire="acquire_context",
+                               release="release_context", release_returns="size", archive=digest)
+            unavailable = e.node("c_resource", c_tag="context", acquire="unavailable_context",
+                                 release="unexpected_release", archive=digest)
+            declaration = dict(kind="c_import", symbol="use_context",
+                               signature={"params":["const_u8_bytes","i32"],"returns":"i32"},
+                               borrow={"resource":available,"argument":1})
+            operation = e.node(**declaration)
+            data = e.node("parameter",name="data",ty="byte_view")
+            number, = e.parameters(["number"])
+            result = e.node("let",name="result",ty="i32",value=e.integer(0))
+            outer = e.node("with_c_resource",resource=available,body=0,on_unavailable=0)
+            inner = e.node("with_c_resource",resource=available,body=0,on_unavailable=0)
+            failed = e.node("with_c_resource",resource=unavailable,body=0,on_unavailable=0)
+
+            def step(owner):
+                return e.node("unsafe_c_call", **{"import":operation, "args":[e.read(data), e.read(number)],
+                                                "scope":owner})
+
+            def add(value):
+                return e.node("set", binding=result, value=e.binary("add", e.read(result), value))
+
+            outer_step = step(outer)
+            inner_body = e.node("block", statements=[add(step(outer)), add(step(inner))])
+            outer_body = e.node("block", statements=[add(outer_step), inner])
+            unavailable_adjustment = e.integer(10)
+            failed_body = e.node("block", statements=[add(unavailable_adjustment)])
+            for identifier, resource, body, on_unavailable in (
+                (outer,available,outer_body,e.node("block",statements=[])),
+                (inner,available,inner_body,e.node("block",statements=[])),
+                (failed,unavailable,e.node("block",statements=[add(e.integer(1000))]),failed_body),
+            ):
+                node = dict(kind="with_c_resource",resource=resource,body=body,on_unavailable=on_unavailable)
+                e.requests.append(dict(op="replace",id=identifier,node=node))
+            function = e.node("function",name="work",params=[data,number],returns="i32",result=e.read(result),
+                              body=e.node("block",statements=[result,outer,failed]))
+            e.node("module",name="api",functions=[function],exports=[function])
+            for n, expected in ((7,446),(-7,7)):
+                e.node("requirement",statement="Keep the result and release resources",
+                       targets=[function],inputs=[[5],n],expected_result=expected,retained=True)
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+                reply, verified = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], verified)
+                self.assertTrue(all(row["passed"] for row in verified["function_checks"]), verified)
+                self.assertEqual(trace.read_text(), "A1B12baN" * 2)
+                reply, header = call(self.binary, graph, "build", dict(artifact="c_import_header",output="imports.h"))
+                self.assertFalse(reply["isError"], header)
+                text = (root / "imports.h").read_text()
+                self.assertIn("struct context * acquire_context(void);",text)
+                self.assertIn("size_t release_context(struct context *);",text)
+                self.assertIn("int32_t use_context(const uint8_t *, size_t, struct context *, int32_t);",text)
+                before = graph.read_bytes()
+                state = json.loads(before)
+                original = state["nodes"][str(outer_step)]
+                for edit, code in (
+                    (dict(op="replace",id=outer_step,node=dict(original,scope=inner)), "invalid_c_resource_scope"),
+                    (dict(op="replace",id=outer_step,node=dict(original,scope=failed)), "invalid_c_resource_scope"),
+                    (dict(op="replace",id=operation,node=dict(declaration,archive=digest)), "invalid_c_resource_borrow"),
+                    (dict(op="replace",id=operation,node=dict(declaration,borrow={"resource":available,"argument":3})),
+                     "invalid_c_resource_borrow"),
+                ):
+                    reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                    self.assertTrue(reply["isError"], refused)
+                    self.assertEqual(refused["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(),before)
+                next_id = state["next_id"]
+                unavailable_block = state["nodes"][str(outer)]["on_unavailable"]
+                edits = [
+                    dict(op="insert",node=dict(kind="read",binding=data)),
+                    dict(op="insert",node=dict(kind="read",binding=number)),
+                    dict(op="insert",node=dict(kind="unsafe_c_call",scope=outer,args=[next_id,next_id+1],
+                                               **{"import":operation})),
+                    dict(op="insert",node=dict(kind="set",binding=result,value=next_id+2)),
+                    dict(op="replace",id=unavailable_block,node=dict(kind="block",statements=[next_id+3])),
+                ]
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=edits))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "invalid_c_resource_scope")
+                self.assertEqual(graph.read_bytes(),before)
+
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -110,6 +110,7 @@ pub(super) fn route<'a>(
                 Node::CExport { symbol, .. } | Node::CImport { symbol, .. } => {
                     Some(symbol.as_str())
                 }
+                Node::CResource { c_tag, .. } => Some(c_tag.as_str()),
                 _ => None,
             };
             let base_id = baseline.source_id(id);

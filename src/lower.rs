@@ -111,10 +111,27 @@ pub(crate) fn declare_imports(
     module: &mut String,
 ) {
     for id in declarations {
+        if let Node::CResource {
+            acquire,
+            release,
+            release_returns,
+            ..
+        } = &graph.nodes[&id]
+        {
+            let result =
+                release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+            writeln!(
+                module,
+                "declare ptr @{acquire}()\ndeclare {result} @{release}(ptr)"
+            )
+            .unwrap();
+            continue;
+        }
         let Node::CImport {
             symbol,
             signature,
             result,
+            borrow,
             ..
         } = &graph.nodes[&id]
         else {
@@ -130,6 +147,12 @@ pub(crate) fn declare_imports(
             } else {
                 params.push(llvm_type(ty));
             }
+        }
+        if let Some(borrow) = borrow {
+            params.insert(
+                signature.abi_position(borrow.argument),
+                Cow::Borrowed("ptr"),
+            );
         }
         writeln!(
             module,
@@ -288,6 +311,11 @@ impl Function<'_> {
                     self.block(body);
                     writeln!(self.body, "  br label %test_{id}\nend_{id}:").unwrap();
                 }
+                Node::WithCResource {
+                    resource,
+                    body,
+                    on_unavailable,
+                } => self.with_c_resource(id, resource, body, on_unavailable),
                 _ => unreachable!("containment was validated"),
             }
         }
@@ -571,12 +599,48 @@ write_done_{id}:"#
         .unwrap();
     }
 
-    fn call_c(&mut self, id: Id, import: Id, args: &[Id]) -> String {
+    fn with_c_resource(&mut self, scope: Id, resource: Id, body: Id, unavailable: Id) {
+        let Node::CResource {
+            acquire,
+            release,
+            release_returns,
+            ..
+        } = &self.graph.nodes[&resource]
+        else {
+            unreachable!("resource scope was validated");
+        };
+        writeln!(
+            self.body,
+            r#"  %resource_{scope} = call ptr @{acquire}()
+  %acquired_{scope} = icmp ne ptr %resource_{scope}, null
+  br i1 %acquired_{scope}, label %resource_body_{scope}, label %resource_unavailable_{scope}
+resource_body_{scope}:"#
+        )
+        .unwrap();
+        self.block(body);
+        let result = release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+        writeln!(
+            self.body,
+            r#"  call {result} @{release}(ptr %resource_{scope})
+  br label %resource_end_{scope}
+resource_unavailable_{scope}:"#
+        )
+        .unwrap();
+        self.block(unavailable);
+        writeln!(
+            self.body,
+            "  br label %resource_end_{scope}\nresource_end_{scope}:"
+        )
+        .unwrap();
+    }
+
+    fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: Option<Id>) -> String {
         let Node::CImport {
             symbol,
             signature,
             result,
             non_null_empty,
+            borrow,
             ..
         } = &self.graph.nodes[&import]
         else {
@@ -617,6 +681,13 @@ write_done_{id}:"#
             } else {
                 operands.push(format!("{} {value}", llvm_type(ty)));
             }
+        }
+        if let Some(borrow) = borrow {
+            let owner = scope.expect("validated native resource scope");
+            operands.insert(
+                signature.abi_position(borrow.argument),
+                format!("ptr %resource_{owner}"),
+            );
         }
         let value = format!("%v_{id}");
         writeln!(
@@ -794,8 +865,12 @@ write_done_{id}:"#
                 )
                 .unwrap();
             }
-            Node::UnsafeCCall { import, args } => {
-                return self.call_c(id, *import, args);
+            Node::UnsafeCCall {
+                import,
+                args,
+                scope,
+            } => {
+                return self.call_c(id, *import, args, *scope);
             }
             _ => unreachable!("buildable expressions were validated"),
         }
