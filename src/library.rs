@@ -1,6 +1,6 @@
 //! Explicit C entry points on the macOS arm64 target.
 use crate::{
-    check::{CheckMode, analyze},
+    check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
     model::{CAbiType, CSignatureRef, Graph, Id, Node, Substitution},
@@ -18,7 +18,7 @@ pub fn valid_symbol(symbol: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-pub fn llvm(graph: &Graph) -> Outcome<String> {
+pub fn llvm(graph: &Graph, allow_c_imports: bool) -> Outcome<String> {
     let analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
         return Err(analysis.diagnostics);
@@ -52,7 +52,7 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             "declare at least one c_export",
         ));
     }
-    emit_library_functions(graph, pending, None, &mut module, None)?;
+    emit_library_functions(graph, pending, None, &mut module, None, allow_c_imports)?;
     Ok(module)
 }
 
@@ -117,9 +117,11 @@ pub(crate) fn emit_library_functions(
     substitute: Option<Substitution>,
     module: &mut String,
     probes: Option<&BTreeMap<Id, u64>>,
+    allow_c_imports: bool,
 ) -> Outcome<()> {
     let mut seen = BTreeSet::new();
     let mut functions = BTreeSet::new();
+    let mut imports = BTreeSet::new();
     while let Some(id) = pending.pop() {
         if !seen.insert(id) {
             continue;
@@ -158,6 +160,12 @@ pub(crate) fn emit_library_functions(
                 functions.insert(id);
             }
             Node::Call { function, .. } => pending.push(*function),
+            Node::UnsafeCCall { import, .. } => {
+                if !allow_c_imports {
+                    return Err(vec![external_link_required(id)]);
+                }
+                imports.insert(*import);
+            }
             Node::Hole { .. } => {
                 return Err(failure(
                     "unfilled_hole",
@@ -194,6 +202,7 @@ pub(crate) fn emit_library_functions(
         }
         node.children(|child, _| pending.push(child));
     }
+    lower::declare_imports(graph, imports.into_iter(), module);
     lower::functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),

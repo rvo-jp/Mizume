@@ -458,6 +458,10 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    CImport {
+        symbol: String,
+        signature: CSignature,
+    },
     CExport {
         symbol: String,
         function: Id,
@@ -614,6 +618,10 @@ pub enum Node {
         function: Id,
         args: Vec<Id>,
     },
+    UnsafeCCall {
+        import: Id,
+        args: Vec<Id>,
+    },
     Hole {
         ty: Type,
     },
@@ -679,6 +687,7 @@ mod size_value {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
+    CImport,
     CExport,
     Module,
     RecordType,
@@ -843,6 +852,12 @@ macro_rules! node_edges {
                     $child!(arg, Expression);
                 }
             }
+            Node::UnsafeCCall { import, args } => {
+                $reference!(import);
+                for arg in args {
+                    $child!(arg, Expression);
+                }
+            }
             Node::Read { binding } => {
                 $reference!(binding);
             }
@@ -912,7 +927,7 @@ macro_rules! node_edges {
             Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
-            Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
+            Node::CImport { .. } | Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
         }
     };
 }
@@ -932,6 +947,7 @@ impl Node {
 
     pub fn role(&self) -> Role {
         match self {
+            Self::CImport { .. } => Role::CImport,
             Self::CExport { .. } => Role::CExport,
             Self::Module { .. } => Role::Module,
             Self::RecordType { .. } => Role::RecordType,
@@ -968,6 +984,7 @@ impl Node {
             | Self::ByteLen { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
+            | Self::UnsafeCCall { .. }
             | Self::Hole { .. } => Role::Expression,
             Self::Requirement { .. } => Role::Requirement,
         }

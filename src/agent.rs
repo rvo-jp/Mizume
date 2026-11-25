@@ -223,11 +223,11 @@ fn node_schema(id: &Value) -> Value {
         "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
-    let kinds = json!({"type":"string","enum":["c_export","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
-                "while","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","hole","requirement",
+    let kinds = json!({"type":"string","enum":["c_export","c_import","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
+                "while","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
                 "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let mut fields = json!({
-            "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},
+            "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "signature":{"type":"object","properties":{
                 "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
@@ -670,7 +670,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 }
                 value
             }
-            Node::CExport { .. } if roots_only => {
+            Node::CExport { .. } | Node::CImport { .. } if roots_only => {
                 let mut value = json!(node);
                 value["id"] = json!(id);
                 value

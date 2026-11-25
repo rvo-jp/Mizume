@@ -498,6 +498,13 @@ impl<'a> Buildable<'a> {
                 "fill this hole before compiling",
             )
         }));
+        if let Some((&id, _)) = graph
+            .nodes
+            .iter()
+            .find(|(_, node)| matches!(node, Node::UnsafeCCall { .. }))
+        {
+            diagnostics.push(external_link_required(id));
+        }
         let Some(entry) = graph.entry else {
             diagnostics.push(Diagnostic::new(
                 "missing_entry",
@@ -529,6 +536,14 @@ impl<'a> Buildable<'a> {
     pub fn entry_types(&self) -> &[Type] {
         &self.entry_types
     }
+}
+
+pub(crate) fn external_link_required(call: Id) -> Diagnostic {
+    Diagnostic::new(
+        "external_link_required",
+        call,
+        "build a library object and link an implementation for the declared C import",
+    )
 }
 
 pub(crate) fn entry_types(graph: &Graph, entry: Id) -> Option<Vec<Type>> {
@@ -655,6 +670,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_export",
                         id,
                         "provide exactly one arity or signature matching a module export with a scalar C result",
+                    );
+                }
+            }
+            Node::CImport { symbol, signature } => {
+                seen.insert(id);
+                if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
+                    analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
+                }
+                if !signature.returns.graph_type().is_native_scalar() {
+                    analysis.error(
+                        "invalid_c_import",
+                        id,
+                        "a C import needs an i32, u32 or size return type",
                     );
                 }
             }
@@ -1382,6 +1410,7 @@ impl Checker<'_> {
                 Some(op.result())
             }
             Node::Call { function, args } => self.call(id, *function, args, scope),
+            Node::UnsafeCCall { import, args } => self.call_c(id, *import, args, scope),
             Node::Hole { ty } => {
                 let (bindings, functions) = self.functions.as_ref().map_or_else(
                     || (Vec::new(), Vec::new()),
@@ -1415,6 +1444,39 @@ impl Checker<'_> {
             }
             _ => unreachable!("containment was validated"),
         }
+    }
+
+    fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: &Scope) -> Option<Type> {
+        let Some(Node::CImport { signature, .. }) = self.graph.nodes.get(&import) else {
+            self.analysis.error(
+                "invalid_c_import",
+                id,
+                format!("expected a C import declaration at {import}"),
+            );
+            for &arg in args {
+                self.expression(arg, scope);
+            }
+            return None;
+        };
+        if args.len() != signature.params.len() {
+            self.analysis.error(
+                "arity_mismatch",
+                id,
+                format!(
+                    "expected {} C arguments, got {}",
+                    signature.params.len(),
+                    args.len()
+                ),
+            );
+        }
+        for (index, &arg) in args.iter().enumerate() {
+            if let Some(ty) = signature.params.get(index) {
+                self.expect(arg, ty.graph_type(), scope);
+            } else {
+                self.expression(arg, scope);
+            }
+        }
+        Some(signature.returns.graph_type())
     }
 
     fn call(&mut self, id: Id, function: Id, args: &[Id], scope: &Scope) -> Option<Type> {

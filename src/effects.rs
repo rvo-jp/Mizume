@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, VecDeque, btree_map::Entry};
 enum Signal {
     Effect(FileEffect),
     OutputWrite,
+    ExternalCall,
     Hole,
 }
 
@@ -32,6 +33,8 @@ pub(crate) struct FunctionEffects {
     pub write: Option<EffectWitness>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pending: Option<EffectWitness>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_call: Option<EffectWitness>,
 }
 
 pub(crate) struct EffectIndex {
@@ -117,6 +120,10 @@ impl EffectIndex {
             read: self.effect(function, FileEffect::Read),
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
+            external_call: self
+                .witnesses
+                .get(&(function, Signal::ExternalCall))
+                .copied(),
         }
     }
 
@@ -213,15 +220,16 @@ pub(crate) fn check_requirements(
                     }
                 }
             }
-            if unresolved.is_none()
-                && let Some(witness) = index.report(target).pending
-            {
-                unresolved = Some(PendingFileEffects {
-                    requirement,
-                    target,
-                    witness,
-                    effect: None,
-                });
+            if unresolved.is_none() {
+                let report = index.report(target);
+                if let Some(witness) = report.external_call.or(report.pending) {
+                    unresolved = Some(PendingFileEffects {
+                        requirement,
+                        target,
+                        witness,
+                        effect: None,
+                    });
+                }
             }
         }
         if let Some(evidence) = violation {
@@ -253,6 +261,7 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
         } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
         Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
+        Node::UnsafeCCall { .. } => Some((Signal::ExternalCall, None)),
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
     }

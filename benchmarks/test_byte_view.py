@@ -340,3 +340,70 @@ int main(void) {
             reply, rejected = call(self.binary, graph, "apply", {"revision":2,"edits":[dict(op="insert",node=bad)]})
             self.assertTrue(reply["isError"], rejected)
             self.assertEqual(rejected["diagnostics"][0]["code"], "invalid_output_fixture")
+
+    def test_native_object_calls_a_typed_foreign_symbol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            signature = dict(params=["const_bytes","mutable_bytes","u32"],returns="size")
+            binding = e.node("c_import",symbol="host_transform",signature=signature)
+            params = [e.node("parameter",name=name,ty=ty) for name,ty in
+                      (("input","byte_view"),("output","byte_output"),("mask","i32"))]
+            arguments = [e.read(p) for p in params]
+            foreign = e.node("unsafe_c_call", **{"import":binding,"args":arguments})
+            convert = e.node("function",name="convert",params=params,
+                             body=e.node("block",statements=[]),returns="size",result=foreign)
+            pure = e.function("pure", [], e.integer(9))
+            e.node("module",name="ffi",functions=[convert,pure],exports=[convert,pure])
+            e.node("c_export",symbol="convert",function=convert,signature=signature)
+            policy = e.node("requirement",statement="The effect of an external call needs separate verification",
+                            targets=[convert],allowed_file_effects=[])
+            e.node("requirement",statement="An unrelated native example can run",targets=[pure],expected_result=9)
+            e.commit(self.binary,graph)
+            original = graph.read_bytes()
+            reply, overview = call(self.binary,graph,"overview",dict(names=["convert"],include_file_effects=True))
+            self.assertFalse(reply["isError"],overview)
+            self.assertEqual(overview["roots"][0]["file_effects"]["external_call"],
+                             {"function":convert,"operation":foreign})
+            reply, verified = call(self.binary,graph,"verify",{})
+            self.assertFalse(reply["isError"],verified)
+            self.assertEqual(verified["pending_file_effects"][0]["requirement"],policy)
+            example = dict(kind="requirement",statement="Test the native dependent API",targets=[convert],
+                           inputs=[[1],{"output":{"initial":[0]}},-1],expected_result={"size":1})
+            reply, refused = call(self.binary,graph,"apply",dict(revision=1,verify=True,
+                                   edits=[dict(op="insert",node=example)]))
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"external_link_required")
+            self.assertEqual(graph.read_bytes(),original)
+            reply, unlinked = call(self.binary,graph,"build",dict(artifact="dylib",output="ffi.dylib"))
+            self.assertTrue(reply["isError"],unlinked)
+            self.assertEqual(unlinked["diagnostics"][0]["code"],"external_link_required")
+            mismatch = dict(op="replace",id=arguments[0],node=dict(kind="read",binding=params[1]))
+            reply, invalid = call(self.binary,graph,"apply",dict(revision=1,edits=[mismatch]))
+            self.assertTrue(reply["isError"],invalid)
+            self.assertEqual(invalid["diagnostics"][0]["code"],"type_mismatch")
+            self.assertEqual(graph.read_bytes(),original)
+
+            reply, built = call(self.binary,graph,"build",dict(artifact="object",output="coctra.o"))
+            self.assertFalse(reply["isError"],built)
+            (root / "host.c").write_text("""#include <stddef.h>
+#include <stdint.h>
+size_t host_transform(const void *input, size_t length, void *output, size_t capacity, uint32_t mask) {
+    if (length > capacity) return 0;
+    for (size_t i = 0; i < length; ++i)
+        ((uint8_t *)output)[i] = ((const uint8_t *)input)[i] ^ (uint8_t)mask;
+    return length;
+}
+extern size_t convert(const void *, size_t, void *, size_t, uint32_t);
+int main(void) {
+    const uint8_t input[] = {1, 7, 128};
+    uint8_t output[] = {0, 0, 0, 0, 42};
+    return convert(input,3,output,4,UINT32_MAX) != 3 || output[0] != 254 || output[1] != 248 ||
+           output[2] != 127 || output[3] != 0 || output[4] != 42 || convert(NULL,0,NULL,0,0) != 0;
+}
+""")
+            for command in (["clang", "-std=c17", "-O2", "-Wall", "-Werror", "host.c", "coctra.o", "-o", "client"],
+                            [root / "client"]):
+                code, _, error, _ = run(command,root,30)
+                self.assertEqual(code,0,error)

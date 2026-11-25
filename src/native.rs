@@ -71,7 +71,7 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 (Artifact::Executable, _) => unreachable!("library artifact"),
             };
-            let ir = crate::library::llvm(graph)?;
+            let ir = crate::library::llvm(graph, matches!(artifact, Artifact::Object))?;
             let directory = tempfile::tempdir_in(directory).map_err(output_failure)?;
             let binary = generate(ir, false, backend, directory.path())?;
             StagedBinary { binary, directory }

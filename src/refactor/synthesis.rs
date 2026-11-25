@@ -83,6 +83,7 @@ pub(crate) fn complete(
             report.read.is_none()
                 && report.write.is_none()
                 && report.pending.is_none()
+                && report.external_call.is_none()
                 && !effects.writes_output(id)
         })
         .collect();

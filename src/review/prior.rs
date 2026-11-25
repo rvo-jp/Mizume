@@ -185,7 +185,7 @@ pub(super) fn run<'a>(
             diagnostics.iter().any(|diagnostic| {
                 matches!(
                     diagnostic.code,
-                    "unfilled_hole" | "unsupported_library_effect"
+                    "unfilled_hole" | "unsupported_library_effect" | "external_link_required"
                 )
             })
         });

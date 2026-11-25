@@ -194,6 +194,7 @@ fn run_group_with_mode(
         substitute,
         &mut ir,
         probes,
+        false,
     )?;
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;

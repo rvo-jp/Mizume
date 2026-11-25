@@ -81,7 +81,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         return Err(failure(
             "file_policy_pending",
             pending.witness.operation,
-            "the file policy still has an unresolved path or Hole",
+            "the file policy still has an unresolved path, Hole, or external call",
         ));
     }
     *graph = trial;
@@ -174,14 +174,16 @@ fn route_calls(
         else {
             unreachable!("incoming edges have a function target");
         };
+        let effects = index.report(callee);
         if *returns == Type::Path
-            || index.report(callee).pending.is_some()
+            || effects.pending.is_some()
+            || effects.external_call.is_some()
             || paths.has_use(callee, FileEffect::Read, None)
             || paths.has_use(callee, FileEffect::Write, None)
         {
             continue;
         }
-        // In the current closed graph, Path cannot be compared or passed to foreign code.
+        // Path cannot be compared or passed to a native C import.
         // A parameter that only flows to one kind of file operation has no other observable use.
         for (position, &parameter) in params.iter().enumerate() {
             let effect = match (

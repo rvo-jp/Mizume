@@ -107,7 +107,9 @@ pub(super) fn route<'a>(
                 | Node::Function { name, .. }
                 | Node::RecordType { name, .. }
                 | Node::RecordField { name, .. } => Some(name.as_str()),
-                Node::CExport { symbol, .. } => Some(symbol.as_str()),
+                Node::CExport { symbol, .. } | Node::CImport { symbol, .. } => {
+                    Some(symbol.as_str())
+                }
                 _ => None,
             };
             let base_id = baseline.source_id(id);

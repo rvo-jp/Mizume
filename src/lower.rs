@@ -102,6 +102,34 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
     })
 }
 
+pub(crate) fn declare_imports(
+    graph: &Graph,
+    declarations: impl Iterator<Item = Id>,
+    module: &mut String,
+) {
+    for id in declarations {
+        let Node::CImport { symbol, signature } = &graph.nodes[&id] else {
+            unreachable!("C imports were validated")
+        };
+        let mut params = Vec::new();
+        for param in &signature.params {
+            let ty = param.graph_type();
+            if ty.is_borrowed_bytes() {
+                params.extend([Cow::Borrowed("ptr"), Cow::Borrowed("i64")]);
+            } else {
+                params.push(llvm_type(ty));
+            }
+        }
+        writeln!(
+            module,
+            "declare {} @{symbol}({})",
+            llvm_type(signature.returns.graph_type()),
+            params.join(", ")
+        )
+        .unwrap();
+    }
+}
+
 #[derive(Clone, Copy)]
 struct FieldLayout {
     record: Id,
@@ -652,6 +680,32 @@ write_done_{id}:"#
                     self.body,
                     "  %v_{id} = call {} @coctra.fn.{function}({operands})",
                     llvm_type(*returns)
+                )
+                .unwrap();
+            }
+            Node::UnsafeCCall { import, args } => {
+                let Node::CImport { symbol, signature } = &self.graph.nodes[import] else {
+                    unreachable!("C calls were validated")
+                };
+                let mut operands = Vec::new();
+                for (index, (&arg, param)) in args.iter().zip(&signature.params).enumerate() {
+                    let value = self.expression(arg);
+                    let ty = param.graph_type();
+                    if ty.is_borrowed_bytes() {
+                        writeln!(self.body, "  %c_ptr_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 1").unwrap();
+                        operands.extend([
+                            format!("ptr %c_ptr_{id}_{index}"),
+                            format!("i64 %c_len_{id}_{index}"),
+                        ]);
+                    } else {
+                        operands.push(format!("{} {value}", llvm_type(ty)));
+                    }
+                }
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call {} @{symbol}({})",
+                    llvm_type(signature.returns.graph_type()),
+                    operands.join(", ")
                 )
                 .unwrap();
             }
