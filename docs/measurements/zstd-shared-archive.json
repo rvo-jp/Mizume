@@ -1,0 +1,36 @@
+{
+  "cases": 13,
+  "coctra_sha256": "19575cb862d2434fc580fb55a1c5453106b2c21bcaef2bad0888aa68c7c41005",
+  "publications": [
+    {
+      "archive_sha256": "1f690a8fd8596c80534e0307ddeb90246fc42098e946669207d95d147f43b547",
+      "public_cases": 13,
+      "publication_edits": 1,
+      "publication_request_bytes": 414,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "verified_examples": 26,
+      "version": "v1.5.5"
+    },
+    {
+      "archive_sha256": "dbc5d29b119f4295a183cbbef3b1d85bff5fab0ac3f516814ed567a9482af2c3",
+      "public_cases": 13,
+      "publication_edits": 1,
+      "publication_request_bytes": 589,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "verified_examples": 26,
+      "version": "v1.5.7"
+    }
+  ],
+  "status_counts": {
+    "0": 6,
+    "1": 2,
+    "2": 3,
+    "3": 2
+  }
+}

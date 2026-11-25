@@ -104,6 +104,7 @@ pub(super) fn route<'a>(
         .map(|id| {
             let name = match &graph.nodes[&id] {
                 Node::Module { name, .. }
+                | Node::NativeArchive { name, .. }
                 | Node::Function { name, .. }
                 | Node::RecordType { name, .. }
                 | Node::RecordField { name, .. } => Some(name.as_str()),

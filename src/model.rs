@@ -152,6 +152,13 @@ pub struct CResourceBorrow {
     pub argument: usize,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum ArchivePin {
+    Digest(String),
+    Shared { dependency: Id },
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum CSignatureRef<'a> {
     Legacy(u32),
@@ -580,6 +587,10 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
+    NativeArchive {
+        name: String,
+        sha256: String,
+    },
     CResource {
         c_tag: String,
         acquire: String,
@@ -587,13 +598,13 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        archive: Option<String>,
+        archive: Option<ArchivePin>,
     },
     CImport {
         symbol: String,
         signature: CSignature,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        archive: Option<String>,
+        archive: Option<ArchivePin>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<CBufferResult>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -844,6 +855,7 @@ mod size_value {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Role {
+    NativeArchive,
     CResource,
     CImport,
     CExport,
@@ -881,6 +893,14 @@ macro_rules! c_result_references {
             for CLengthResult { field, .. } in lengths {
                 $reference!(field);
             }
+        }
+    };
+}
+
+macro_rules! archive_reference {
+    ($archive:expr, $reference:ident) => {
+        if let Some(ArchivePin::Shared { dependency }) = $archive {
+            $reference!(dependency);
         }
     };
 }
@@ -1135,13 +1155,23 @@ macro_rules! node_edges {
             Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
-            Node::CImport { result, borrow, .. } => {
+            Node::CImport {
+                result,
+                borrow,
+                archive,
+                ..
+            } => {
                 c_result_references!(result, $reference);
+                archive_reference!(archive, $reference);
                 if let Some(CResourceBorrow { resource, .. }) = borrow {
                     $reference!(resource);
                 }
             }
-            Node::CResource { .. } | Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
+            Node::CResource { archive, .. } => archive_reference!(archive, $reference),
+            Node::NativeArchive { .. }
+            | Node::Size { .. }
+            | Node::I32 { .. }
+            | Node::Bool { .. } => {}
         }
     };
 }
@@ -1173,6 +1203,7 @@ impl Node {
 
     pub fn role(&self) -> Role {
         match self {
+            Self::NativeArchive { .. } => Role::NativeArchive,
             Self::CResource { .. } => Role::CResource,
             Self::CImport { .. } => Role::CImport,
             Self::CExport { .. } => Role::CExport,
@@ -1328,9 +1359,16 @@ impl Graph {
             } => self.nodes.get(&borrow.resource)?,
             node => node,
         };
-        match declaration {
-            Node::CImport { archive, .. } | Node::CResource { archive, .. } => archive.as_deref(),
-            _ => None,
+        let pin = match declaration {
+            Node::CImport { archive, .. } | Node::CResource { archive, .. } => archive.as_ref()?,
+            _ => return None,
+        };
+        match pin {
+            ArchivePin::Digest(digest) => Some(digest),
+            ArchivePin::Shared { dependency } => match self.nodes.get(dependency) {
+                Some(Node::NativeArchive { sha256, .. }) => Some(sha256),
+                _ => None,
+            },
         }
     }
 

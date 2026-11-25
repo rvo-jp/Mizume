@@ -27,6 +27,68 @@ class NativeArchiveTests(unittest.TestCase):
         archive.rename(assets / f"{digest}.a")
         return digest
 
+    def test_shared_native_archive_updates_all_bindings_in_one_edit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            first, second = (
+                self.make_archive(root,assets,f"provider-{v}",f"""
+                    int host_first(void) {{ return {v}; }}
+                    int host_second(void) {{ return {v} * 10; }}
+                """) for v in (1,2)
+            )
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            version = dict(kind="native_archive",name="provider",sha256=first)
+            dependency = e.node(**version)
+            declarations = [dict(kind="c_import",symbol=symbol,archive={"dependency":dependency},
+                                 signature={"params":[],"returns":"i32"})
+                            for symbol in ("host_first","host_second")]
+            imports = [e.node(**declaration) for declaration in declarations]
+            functions = [e.function(f"client_{position}",[],e.node("unsafe_c_call",args=[],**{"import":binding}))
+                         for position,binding in enumerate(imports)]
+            e.node("module",name="api",functions=functions,exports=functions)
+            examples = [
+                e.node("requirement",statement="Keep the old imported result",targets=[function],
+                       expected_result=expected,retained=True)
+                for function,expected in zip(functions,(1,10),strict=True)
+            ]
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            baseline = graph.with_name("base.spg.json")
+            baseline.write_bytes(before)
+            update = dict(op="replace",id=dependency,node=dict(version,sha256=second))
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                reply, verified = call(self.binary,graph,"verify",{})
+                self.assertFalse(reply["isError"],verified)
+                self.assertTrue(all(row["passed"] for row in verified["function_checks"]))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[update],verify=True))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual([row["node"] for row in refused["diagnostics"]],examples)
+                self.assertEqual(graph.read_bytes(),before)
+                invalid = dict(declarations[0],archive={"dependency":imports[1]})
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[
+                    dict(op="replace",id=imports[0],node=invalid),
+                ]))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_native_archive_reference")
+                reply, updated = call(self.binary,graph,"apply",dict(revision=1,edits=[update]))
+                self.assertFalse(reply["isError"],updated)
+                reply, review = call(self.binary,graph,"review",dict(
+                    base=baseline.name,section="prior_examples",example_scope="affected",compare_baseline=True,
+                ))
+                self.assertFalse(reply["isError"],review)
+                self.assertEqual([row["comparison"] for row in review["items"]],["regression","regression"])
+                self.assertEqual([row["observation"]["actual"] for row in review["items"]],[2,20])
+                for example in examples:
+                    reply, evidence = call(self.binary,graph,"review",dict(
+                        base=baseline.name,section="impact_path",target=example,
+                    ))
+                    self.assertFalse(reply["isError"],evidence)
+                    self.assertEqual(evidence["items"][0]["after"]["steps"][-1],
+                                     {"id":dependency,"name":"provider"})
+
     def test_c_import_observes_buffer_length_pointers_and_return_status(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

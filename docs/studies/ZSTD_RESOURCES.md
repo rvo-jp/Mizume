@@ -8,6 +8,8 @@ v1.5.5 と v1.5.7 を固定し、上流の通常の展開関数で独立に期�
 
 依存更新では、取得・借用・解放に共通する資源のアーカイブを一つ変更した。エラー判定だけを行う `ZSTD_isError` は別の宣言なので、同じ発行にその版更新も含めた。旧版の 26 件はすべて合格し、独立の利用側では、Rust の `Drop`、C++ の `unique_ptr`、Coctra の各版が同じ 13 件に合格した。Rust・C++ の初期実装と既存のラッパーを使う場合の費用は、採用の比較で別途測る。 [Rust の外部資源の解放](https://doc.rust-lang.org/nomicon/ffi.html#destructors)・[C++ の所有ポインタ](https://github.com/cplusplus/draft/blob/main/source/memory.tex)
 
+資源と独立したエラー判定を同じ `native_archive` に結び付けると、アーカイブ更新は 2 編集から 1 編集、MCP 要求は 868 バイトから 589 バイトになった。公開・保持例・利用側の結果は同じだった。二つの C 関数の振る舞いがともに変わる別の試験では、共有した依存を更新すると旧例が両方とも回帰を検出し、それぞれの変更経路がその依存の ID を示した。 [版共有の再実測](../measurements/zstd-shared-archive.json)・[依存更新の回帰試験](../../benchmarks/test_native_archive.py)
+
 ## 解放順と故障
 
 別の外部ライブラリで、二重に取得したハンドルを内側から解放する順序と、通常値・エラー値の両方を返す場合の解放を記録した。ヌルを返す取得には、解放もハンドルの貸し出しも発生しなかった。閉じた範囲の外で借用する編集、取得失敗のブロックで借用する編集、借用先だけ違うアーカイブに変える編集は確定前に拒否された。 [資源と解放順の回帰試験](../../benchmarks/test_native_archive.py)
@@ -19,4 +21,5 @@ macOS arm64 で、上記のタグを取得したローカルの Zstandard リポ
 ```sh
 cargo build --release --locked --offline
 python3 benchmarks/zstd_resources.py /path/to/zstd
+python3 benchmarks/zstd_resources.py /path/to/zstd --shared-archive
 ```

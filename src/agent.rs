@@ -236,7 +236,7 @@ fn node_schema(id: &Value) -> Value {
         "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
-    let kinds = json!({"type":"string","enum":["c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
+    let kinds = json!({"type":"string","enum":["native_archive","c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
                 "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
                 "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let native_inputs = json!({"type":"array","items":{"oneOf":[
@@ -247,7 +247,6 @@ fn node_schema(id: &Value) -> Value {
             "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}});
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
-            "archive":{"type":"string","pattern":"^[0-9a-f]{64}$"},
             "signature":{"type":"object","properties":{
                 "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
@@ -280,6 +279,10 @@ fn node_schema(id: &Value) -> Value {
     });
     fields["non_null_empty"] =
         json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
+    let digest = json!({"type":"string","pattern":"^[0-9a-f]{64}$"});
+    fields["archive"] = json!({"oneOf":[digest,{"type":"object","required":["dependency"],
+        "additionalProperties":false,"properties":{"dependency":id}}]});
+    fields["sha256"] = digest;
     for name in ["c_tag", "acquire", "release"] {
         fields[name] = fields["symbol"].clone();
     }
@@ -764,7 +767,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 }
                 value
             }
-            Node::CExport { .. } | Node::CImport { .. } | Node::CResource { .. } if roots_only => {
+            Node::CExport { .. } | Node::CImport { .. } | Node::CResource { .. } | Node::NativeArchive { .. } if roots_only => {
                 let mut value = json!(node);
                 value["id"] = json!(id);
                 value

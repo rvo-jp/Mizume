@@ -6,9 +6,9 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    BYTE_LIMIT, CBufferResult, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission,
-    FileReadLimit, Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue, Role, Type,
-    USAGE_EXIT,
+    ArchivePin, BYTE_LIMIT, CBufferResult, CSignature, CSignatureRef, Delegation, FORMAT,
+    FilePermission, FileReadLimit, Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue,
+    Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -46,18 +46,36 @@ fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBuff
         })
 }
 
-fn check_archive(archive: Option<&str>, id: Id, analysis: &mut Analysis) {
-    if archive.is_some_and(|sha| {
-        sha.len() != 64
-            || !sha
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    }) {
+fn check_archive_digest(sha: &str, id: Id, analysis: &mut Analysis) {
+    if sha.len() != 64
+        || !sha
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
         analysis.error(
             "invalid_archive_digest",
             id,
             "use a lowercase SHA-256 digest for a static archive",
         );
+    }
+}
+
+fn check_archive(graph: &Graph, archive: Option<&ArchivePin>, id: Id, analysis: &mut Analysis) {
+    match archive {
+        Some(ArchivePin::Digest(digest)) => check_archive_digest(digest, id, analysis),
+        Some(ArchivePin::Shared { dependency })
+            if !matches!(
+                graph.nodes.get(dependency),
+                Some(Node::NativeArchive { .. })
+            ) =>
+        {
+            analysis.error(
+                "invalid_native_archive_reference",
+                id,
+                "select a native archive declaration",
+            );
+        }
+        _ => {}
     }
 }
 
@@ -787,6 +805,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             );
         }
         match node {
+            Node::NativeArchive { name, sha256 } => {
+                seen.insert(id);
+                if name.trim().is_empty() {
+                    analysis.error(
+                        "empty_name",
+                        id,
+                        "provide a nonempty display name for the archive",
+                    );
+                }
+                check_archive_digest(sha256, id, analysis);
+            }
             Node::RecordType { name, fields } => {
                 pending.push((id, 1));
                 if name.trim().is_empty() || !record_names.insert(name) {
@@ -886,7 +915,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "select distinct byte parameters for non-null addresses on empty input",
                     );
                 }
-                check_archive(archive.as_deref(), id, analysis);
+                check_archive(graph, archive.as_ref(), id, analysis);
                 if let Some(borrow) = borrow
                     && (!matches!(
                         graph.nodes.get(&borrow.resource),
@@ -926,7 +955,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "provide an opaque C struct tag and a void or scalar release result",
                     );
                 }
-                check_archive(archive.as_deref(), id, analysis);
+                check_archive(graph, archive.as_ref(), id, analysis);
             }
             Node::Module {
                 name,
