@@ -191,6 +191,7 @@ pub(crate) struct Comparison {
     functions: BTreeMap<Id, Change>,
     pending_checks: usize,
     unchanged_dispatch_examples: BTreeSet<Id>,
+    shared_library_examples: usize,
     baseline_observations: replay_cache::Observations,
     candidate_observations: replay_cache::Observations,
     summary: Value,
@@ -246,6 +247,9 @@ impl Comparison {
         let before_links = direct_requirements(base);
         let current_links = direct_requirements(&candidate);
         let mut ids = affected_ids.clone();
+        let shared_examples = c_abi::shared_library_examples(base, &candidate, &affected_ids);
+        let shared_library_examples = shared_examples.len();
+        ids.extend(shared_examples);
         let changed_read_limits = seeds
             .iter()
             .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
@@ -403,6 +407,7 @@ impl Comparison {
             functions,
             pending_checks: current.holes.len() + current_pending.len(),
             unchanged_dispatch_examples,
+            shared_library_examples,
             baseline_observations: Default::default(),
             candidate_observations: Default::default(),
             summary,
@@ -595,6 +600,9 @@ impl Comparison {
                     if !self.unchanged_dispatch_examples.is_empty() {
                         scope["unchanged_dispatch_examples"] =
                             json!(self.unchanged_dispatch_examples.len());
+                    }
+                    if self.shared_library_examples != 0 {
+                        scope["shared_library_examples"] = json!(self.shared_library_examples);
                     }
                     retained_scope = Some(scope);
                 }

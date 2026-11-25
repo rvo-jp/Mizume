@@ -252,6 +252,66 @@ class NativeArchiveTests(unittest.TestCase):
                 row = next(row for row in single_branch["function_checks"] if row["requirement"] == examples[0])
                 self.assertEqual(row["execution"]["code"], 73)
 
+    def test_review_includes_other_exports_with_a_changed_startup(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "startup", """
+                #include <stdlib.h>
+                __attribute__((constructor)) static void initialize(void) { _Exit(74); }
+                int host_step(int arg) { return arg; }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            a, b = e.parameters(["value", "value"])
+            original = e.read(b)
+            first = e.function("safe", [a], e.read(a))
+            second = e.function("other", [b], original)
+            safe = e.node("c_export", symbol="safe_api", function=first, arity=1)
+            other = e.node("c_export", symbol="other_api", function=second, arity=1)
+            e.node("module", name="api", functions=[first, second], exports=[first, second])
+            examples = [e.node("requirement", statement=f"Keep return value from {target}", targets=[target],
+                               retained=True, inputs=[17], expected_result=17) for target in (safe, other)]
+            direct = e.node("requirement", statement="Call the independent function directly",
+                            targets=[first], retained=True, inputs=[17], expected_result=17)
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve both exported functions")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            snapshot = json.loads(graph.read_bytes())
+            edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            imported = edits.node("c_import", symbol="host_step",
+                                  signature=dict(params=["i32"], returns="i32"), archive=digest)
+            argument = edits.read(b)
+            edits.requests.append(dict(op="replace", id=original,
+                                       node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+                reply, changed = call(self.binary, graph, "apply", dict(revision=1, edits=edits.requests[1:]))
+                self.assertFalse(reply["isError"], changed)
+                query = dict(base_commit=approval, section="prior_examples", example_scope="affected",
+                             compare_baseline=True)
+                reply, review = call(self.binary, graph, "review", query)
+                self.assertFalse(reply["isError"], review)
+                self.assertEqual(review["example_scope"]["selected"], 2)
+                self.assertEqual(review["example_scope"]["shared_library_examples"], 1)
+                self.assertEqual([row["id"] for row in review["items"]], examples)
+                for row in review["items"]:
+                    self.assertEqual(row["baseline"]["status"], "passed")
+                    self.assertEqual(row["observation"]["execution"]["code"], 74)
+                    self.assertEqual(row["comparison"], "candidate_unchecked")
+                reply, preservation = call(self.binary, graph, "review", dict(base_commit=approval, section="preservation"))
+                self.assertFalse(reply["isError"], preservation)
+                checks = preservation["preservation"]
+                self.assertEqual(checks["status"], "needs_review")
+                self.assertEqual(checks["baseline_comparison"]["candidate_unchecked"], 2)
+                self.assertEqual(checks["shared_library_examples"], 1)
+                reply, all_cases = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], all_cases)
+                self.assertEqual([row["requirement"] for row in all_cases["function_checks"] if row["passed"]],
+                                 [direct])
+
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

@@ -28,6 +28,8 @@ pub(super) struct Assessment {
     baseline_comparison: prior::ComparisonCounts,
     #[serde(skip_serializing_if = "Option::is_none")]
     unchanged_dispatch_examples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared_library_examples: Option<usize>,
 }
 
 pub(super) fn summarize(
@@ -121,6 +123,8 @@ pub(super) fn summarize(
             baseline_comparison: paired,
             unchanged_dispatch_examples: (!comparison.unchanged_dispatch_examples.is_empty())
                 .then_some(comparison.unchanged_dispatch_examples.len()),
+            shared_library_examples: (comparison.shared_library_examples != 0)
+                .then_some(comparison.shared_library_examples),
         },
         samples,
         reused,

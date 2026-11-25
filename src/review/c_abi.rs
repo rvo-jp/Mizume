@@ -1,10 +1,55 @@
 //! Compare the public C declarations by link name, independent of graph IDs.
 use crate::{
+    effects::EffectIndex,
     library::exports,
-    model::{CAbiType, Graph, Id},
+    model::{CAbiType, Graph, Id, Node},
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Public entry points share the native startup environment of one dylib.
+pub(super) fn shared_library_examples(
+    base: &Graph,
+    candidate: &Graph,
+    affected: &BTreeSet<Id>,
+) -> Vec<Id> {
+    let snapshots = [base, candidate];
+    let updated = snapshots
+        .iter()
+        .any(|graph| exports(graph).any(|(id, _, _, _)| affected.contains(&id)));
+    if !updated {
+        return Vec::new();
+    }
+    let links_native = snapshots.iter().any(|graph| {
+        if !graph.has_c_imports() {
+            return false;
+        }
+        let effects = EffectIndex::build(graph, false);
+        exports(graph).any(|(_, _, function, _)| effects.report(function).external_call.is_some())
+    });
+    if !links_native {
+        return Vec::new();
+    }
+    let mut shared = Vec::new();
+    for (&id, node) in &base.nodes {
+        let Node::Requirement {
+            retained: true,
+            expected_result: Some(_),
+            targets,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let [target] = targets.as_slice() else {
+            continue;
+        };
+        if !affected.contains(&id) && matches!(base.nodes[target], Node::CExport { .. }) {
+            shared.push(id);
+        }
+    }
+    shared
+}
 
 #[derive(Default, Serialize)]
 pub(super) struct Summary {
