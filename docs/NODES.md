@@ -49,3 +49,5 @@
 関数例の `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":期待値}}` も指定できる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果を照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
 
 `delegation` の `{"function":ID,"argument":位置,"value":固定値}` は、指定位置に値を固定して残りの引数を順に転送する契約。C 公開宣言も委譲契約の対象にできる。 [C 入口を固定する操作](PROTOCOL.md#c-公開関数の固定引数付き入口)
+
+`delegation` の `{"flag":ID,"when_false":ID,"when_true":ID}` は、指定の `bool` 仮引数に応じて公開関数を選び、残りの引数を順に転送する契約。 [条件分岐を生成する操作](PROTOCOL.md#保存例から条件分岐を組み立てる)

@@ -134,12 +134,39 @@ class CallSynthesisTests(unittest.TestCase):
                                        statement="Unchanged nonzero value", inputs=[False, dict(from_input=1)],
                                        expected_result=17, retained=True))
         self.assertFalse(reply["isError"], additional)
-        reply, done = self.apply(2, solve)
+        reply, done = self.apply(2, dict(solve, retain_delegation="Preserve the selected polarity of each mode"))
         self.assertFalse(reply["isError"], done)
-        self.assertEqual(done["completed_dispatch"], dict(function=target, hole=hole, flag=flag,
+        completed = done["completed_dispatch"]
+        requirement = completed.pop("delegation_requirement")
+        self.assertEqual(completed, dict(function=target, hole=hole, flag=flag,
                          when_false=identity, when_true=negative, candidate_functions=2, retained_examples=3))
         self.assertEqual(done["verified_requirements"], [first, other, additional["inserted"][0]["id"]])
-        self.assertEqual(json.loads(self.graph.read_bytes())["nodes"][str(hole)]["kind"], "read")
+        before = self.graph.read_bytes()
+        snapshot = json.loads(before)
+        nodes = snapshot["nodes"]
+        self.assertEqual(nodes[str(hole)]["kind"], "read")
+        self.assertEqual(nodes[str(requirement)]["delegation"], dict(flag=flag, when_false=identity, when_true=negative))
+        body = nodes[str(nodes[str(target)]["body"])]
+        condition = nodes[str(body["statements"][1])]["condition"]
+        reply, refusal = self.apply(3, dict(op="replace", id=condition, node=dict(kind="bool", value=True)))
+        self.assertTrue(reply["isError"], refusal)
+        self.assertEqual(refusal["diagnostics"][0]["code"], "delegation_mismatch")
+        self.assertEqual(self.graph.read_bytes(), before)
+
+        planned = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        new_flag = planned.node("parameter", name="mode", ty="bool")
+        new_value, = planned.parameters(["value"])
+        stub = planned.function("planned_dispatch", [new_flag, new_value], planned.node("hole", ty="i32"))
+        planned.node("module", name="planned", functions=[stub], exports=[stub])
+        new_rule = planned.node("requirement", statement="Planned dispatch", targets=[stub], retained=True,
+                                delegation=dict(flag=new_flag, when_false=identity, when_true=negative))
+        planned.commit(self.binary, self.graph)
+        reply, ready = self.apply(4, dict(op="implement_delegation", requirement=new_rule))
+        self.assertFalse(reply["isError"], ready)
+        self.assertEqual(ready["refactorings"][0]["implemented_wrappers"], 1)
+        reply, checked = call(self.binary, self.graph, "verify", {})
+        self.assertFalse(reply["isError"], checked)
+        self.assertEqual(checked["structural"], [requirement, new_rule])
 
     def test_dispatch_does_not_treat_an_unfinished_candidate_as_a_mismatch(self):
         _, library, identity, waiting, *_ = self.prepare(candidate="loop")

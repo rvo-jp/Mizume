@@ -52,6 +52,7 @@ pub(crate) enum Request {
         function: Id,
         library: Id,
         flag: Id,
+        retain_delegation: Option<String>,
     },
     EnforceFilePolicy {
         requirement: Id,
@@ -187,8 +188,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             function,
             library,
             flag,
+            retain_delegation,
         } => {
-            let (completion, verified) = kernel.complete_dispatch(function, library, flag)?;
+            let (completion, verified) =
+                kernel.complete_dispatch(function, library, flag, retain_delegation)?;
             return Ok(json!({"completed_dispatch":completion,"verified_requirements":verified}));
         }
         Request::EnforceFilePolicy { requirement } => {

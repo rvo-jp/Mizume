@@ -35,6 +35,15 @@ pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<Synthesiz
     if !stubs.is_empty() {
         let mut trial = graph.clone();
         for stub in &stubs {
+            if let Delegation::Dispatch {
+                flag,
+                when_false,
+                when_true,
+            } = *spec
+            {
+                super::dispatch::install(&mut trial, stub.wrapper, flag, [when_false, when_true])?;
+                continue;
+            }
             let Node::Function { params, .. } = &graph.nodes[&stub.wrapper] else {
                 unreachable!("only a validated function may have a pending wrapper");
             };
@@ -75,6 +84,7 @@ pub(super) fn forwarding_result(
             let value = insert_node(graph, Node::Call { function, args })?;
             Node::RecordGet { value, field }
         }
+        Delegation::Dispatch { .. } => unreachable!("dispatch installs a complete function body"),
     })
 }
 

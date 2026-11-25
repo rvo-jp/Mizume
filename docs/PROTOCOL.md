@@ -164,6 +164,8 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 Kernel は保持例の入力からフラグを除いて候補をネイティブ実行し、真と偽でそれぞれ一つに絞る。候補の組み合わせを一つずつ実行せず、同じ候補関数の同じ引数は結果を共有する。採用した呼び出しと分岐を構造として生成し、たどり着く場合にだけその呼び出しを実行する。元の関数、仮引数、Hole の ID を維持し、全保存例に合格したとき `completed_dispatch` と検証した件数または ID を返す。MCP では単独の編集として使う。
 
+`retain_delegation` に要求文を指定すると、フラグと両方の委譲先を保持契約として保存し、`completed_dispatch.delegation_requirement` に ID を返す。後の変更では、指定したフラグで分岐し、残りの引数を順に渡して、その枝の指定先を一度呼んだ結果を返すことを静的に検査する。委譲先を事前に指定する場合は、対象の Hole と `delegation:{"flag":51,"when_false":40,"when_true":41}` を保存し、`implement_delegation` を使う。
+
 候補が複数残った値について、反対のフラグ値の保存入力で候補が異なる場合は、`ambiguous_dispatch` に `from_requirement`、`flag_position`、設定する `flag_value`、候補の戻り値を提示する。その入力に望む結果は要求者が決め、`derive_example` で保存できる。候補の中に検査し切れないものがある場合は `dispatch_inconclusive` を返して確定を見送る。 [XXH32 の再現](benchmarks/API_MIGRATION.md#保存例から二つの分岐を完成させる)
 
 ## 公開関数の戻り値を保存する

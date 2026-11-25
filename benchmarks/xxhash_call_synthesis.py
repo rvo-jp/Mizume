@@ -156,7 +156,8 @@ def dispatch(binary, root):
     reply, stage = call(binary, graph, "apply", dict(revision=initial["revision"], edits=[*e.requests[1:], *examples]))
     if reply["isError"]:
         raise ValueError(stage)
-    operation = dict(op="complete_dispatch", function=target, library=library, flag=flag)
+    operation = dict(op="complete_dispatch", function=target, library=library, flag=flag,
+                     retain_delegation="Preserve both hash profiles and their selector")
     request = dict(revision=stage["revision"], edits=[operation], receipt="summary")
     started = monotonic()
     reply, result = call(binary, graph, "apply", request)
@@ -164,14 +165,25 @@ def dispatch(binary, root):
     if reply["isError"]:
         raise ValueError(result)
     completed = result["completed_dispatch"]
+    requirement = completed.pop("delegation_requirement")
     if completed != dict(function=target,hole=hole,flag=flag,when_false=wrappers["XXH32_unseeded"],
                          when_true=wrappers["XXH32_record"],candidate_functions=2,retained_examples=2):
         raise ValueError(completed)
     image = build_library("coctra", graph.parent, root / "coctra-checked", binary)
     observations = grade_dispatch(image, saved)
+    before = graph.read_bytes()
+    nodes = json.loads(before)["nodes"]
+    body = nodes[str(nodes[str(target)]["body"])]
+    condition = nodes[str(body["statements"][1])]["condition"]
+    forced = dict(op="replace", id=condition, node=dict(kind="bool", value=True))
+    reply, refused = call(binary, graph, "apply", dict(revision=result["revision"], edits=[forced]))
+    if (not reply["isError"] or refused["diagnostics"][0]["code"] != "delegation_mismatch"
+            or refused["diagnostics"][0]["node"] != requirement or graph.read_bytes() != before):
+        raise ValueError("the retained dispatch contract should refuse a forced branch before running examples")
     return {"argument_bytes":len(json.dumps(request,separators=(",",":")).encode()),"complete_seconds":seconds,
             "completion":completed,"verified_requirements":result["verified_requirements_count"],
-            "saved_input_bytes":{flag:len(row["bytes"]) for flag,row in saved.items()},"external":observations}, saved
+            "saved_input_bytes":{flag:len(row["bytes"]) for flag,row in saved.items()},"external":observations,
+            "retained_delegation":{"id":requirement,"forced_branch":refused["diagnostics"][0]["code"]}}, saved
 
 
 def dispatch_control(binary, arm, directory, saved):

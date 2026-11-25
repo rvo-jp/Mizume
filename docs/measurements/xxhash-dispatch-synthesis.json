@@ -1,8 +1,8 @@
 {
-  "binary_sha256": "05993c4eef2c57ab201608118dc2b01ae2b99253ade8ca9d06d21f1b922c0759",
+  "binary_sha256": "a101cc271ce160b6af651029e0f41acbb6f5d3d33d74215af2a03ca9e323f556",
   "coctra": {
-    "argument_bytes": 112,
-    "complete_seconds": 1.513788207899779,
+    "argument_bytes": 181,
+    "complete_seconds": 1.959307667100802,
     "completion": {
       "candidate_functions": 2,
       "flag": 709,
@@ -26,6 +26,10 @@
         "0": 119,
         "1": 119
       }
+    },
+    "retained_delegation": {
+      "id": 740,
+      "forced_branch": "delegation_mismatch"
     }
   },
   "controls": {

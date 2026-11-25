@@ -13,6 +13,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_DEPTH: usize = 128;
 
+pub(crate) fn bool_parameter_position(graph: &Graph, params: &[Id], flag: Id) -> Option<usize> {
+    params
+        .iter()
+        .position(|&parameter| parameter == flag)
+        .filter(|_| {
+            matches!(
+                graph.nodes.get(&flag),
+                Some(Node::Parameter { ty: Type::Bool, .. })
+            )
+        })
+}
+
 fn delegation_stub(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -29,7 +41,7 @@ fn delegation_stub(
     else {
         return None;
     };
-    if wrapper == expected.function()
+    if expected.delegates().any(|delegate| delegate == wrapper)
         || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
         || !matches!(graph.nodes.get(result), Some(Node::Hole { ty }) if ty == returns)
     {
@@ -70,6 +82,18 @@ fn delegation_stub(
             .is_some_and(|(record, member)| {
                 member == *returns && signature_matches(graph, function, record, types.into_iter())
             }),
+        Delegation::Dispatch {
+            flag,
+            when_false,
+            when_true,
+        } => {
+            let position = bool_parameter_position(graph, params, flag)?;
+            types.remove(position);
+            returns.is_native_scalar()
+                && [when_false, when_true].into_iter().all(|delegate| {
+                    signature_matches(graph, delegate, *returns, types.iter().copied())
+                })
+        }
     };
     compatible.then_some(*result)
 }
@@ -107,9 +131,9 @@ fn check_delegation_requirement<'a>(
     targets: &[Id],
     expected: &'a Delegation,
 ) {
-    if !memberships
-        .get(&expected.function())
-        .is_some_and(|m| m.exported)
+    if expected
+        .delegates()
+        .any(|delegate| !memberships.get(&delegate).is_some_and(|m| m.exported))
     {
         analysis.error(
             "invalid_delegation",
@@ -178,7 +202,7 @@ fn check_delegation_requirement<'a>(
             let mut diagnostic = Diagnostic::new(
                 "delegation_mismatch",
                 requirement,
-                "expected a public wrapper that forwards its parameters in order and applies the specified default or projection",
+                "expected a public wrapper that applies the specified forwarding rule and passes its parameters in order",
             );
             diagnostic.delegation = Some(DelegationEvidence {
                 wrapper,

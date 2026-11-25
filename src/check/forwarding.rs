@@ -1,5 +1,5 @@
-use super::MAX_DEPTH;
-use crate::model::{Delegation, Graph, Id, Literal, Node, Operator};
+use super::{MAX_DEPTH, bool_parameter_position};
+use crate::model::{Delegation, Graph, Id, Literal, Node, Operator, Type};
 use std::collections::BTreeMap;
 
 /// Check explicit forwarding after resolving local aliases and constant arguments.
@@ -8,13 +8,30 @@ pub(super) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
         body,
         result,
         params,
+        returns,
         ..
     }) = graph.nodes.get(&wrapper)
     else {
         return false;
     };
-    if wrapper == expected.function() {
+    if expected.delegates().any(|delegate| delegate == wrapper) {
         return false;
+    }
+    if let Delegation::Dispatch {
+        flag,
+        when_false,
+        when_true,
+    } = *expected
+    {
+        return dispatch(
+            graph,
+            *body,
+            *result,
+            *returns,
+            params,
+            flag,
+            [when_false, when_true],
+        );
     }
     let Some(bindings) = Forwarding::new(graph, *body) else {
         return false;
@@ -64,6 +81,75 @@ pub(super) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
         }
         _ => false,
     }
+}
+
+fn dispatch(
+    graph: &Graph,
+    body: Id,
+    result: Id,
+    returns: Type,
+    params: &[Id],
+    flag: Id,
+    delegates: [Id; 2],
+) -> bool {
+    let Some(position) = bool_parameter_position(graph, params, flag) else {
+        return false;
+    };
+    let Some(Node::Block { statements }) = graph.nodes.get(&body) else {
+        return false;
+    };
+    let [local, select] = statements.as_slice() else {
+        return false;
+    };
+    let Some(Node::Let { ty, value, .. }) = graph.nodes.get(local) else {
+        return false;
+    };
+    let Some(Node::If {
+        condition,
+        then_block,
+        else_block,
+    }) = graph.nodes.get(select)
+    else {
+        return false;
+    };
+    if *ty != returns
+        || !returns.is_native_scalar()
+        || graph
+            .nodes
+            .get(value)
+            .and_then(Literal::from_node)
+            .is_none_or(|literal| literal.ty() != returns)
+        || !matches!(graph.nodes.get(condition), Some(Node::Read { binding }) if *binding == flag)
+        || !matches!(graph.nodes.get(&result), Some(Node::Read { binding }) if binding == local)
+    {
+        return false;
+    }
+    let forwarding = Forwarding {
+        graph,
+        locals: BTreeMap::new(),
+    };
+    [else_block, then_block]
+        .into_iter()
+        .zip(delegates)
+        .all(|(block, delegate)| {
+            let Some(Node::Block { statements }) = graph.nodes.get(block) else {
+                return false;
+            };
+            let [assignment] = statements.as_slice() else {
+                return false;
+            };
+            let Some(Node::Set { binding, value }) = graph.nodes.get(assignment) else {
+                return false;
+            };
+            let Some(Node::Call { function, args }) = graph.nodes.get(value) else {
+                return false;
+            };
+            binding == local
+                && *function == delegate
+                && args.len() + 1 == params.len()
+                && forwarding.forwards(&params[..position], &args[..position])
+                && forwarding.forwards(&params[position + 1..], &args[position..])
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

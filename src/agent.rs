@@ -277,10 +277,12 @@ fn node_schema(id: &Value) -> Value {
                 "properties":{"function":id,"replacement":id}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
     });
-    fields["delegation"] = json!({"type":"object","required":["function"],"additionalProperties":false,
-        "oneOf":[{"required":["default"]},{"required":["argument","value"]},{"required":["project"]},{"required":["field"]}],
+    fields["delegation"] = json!({"type":"object","additionalProperties":false,
+        "oneOf":[{"required":["function","default"],"maxProperties":2},{"required":["function","argument","value"],"maxProperties":3},
+            {"required":["function","project"],"maxProperties":2},{"required":["function","field"],"maxProperties":2},
+            {"required":["flag","when_false","when_true"],"maxProperties":3}],
         "properties":{"function":id,"default":literal_schema(),"argument":{"type":"integer","minimum":0},
-            "value":literal_schema(),"project":id,"field":id}});
+            "value":literal_schema(),"project":id,"field":id,"flag":id,"when_false":id,"when_true":id}});
     for name in [
         "params",
         "statements",

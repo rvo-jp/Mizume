@@ -4,10 +4,10 @@ use super::{
     synthesis::{MAX_TRIALS, pure_exports},
 };
 use crate::{
-    check::validate,
+    check::{bool_parameter_position, validate},
     diagnostic::{Diagnostic, DispatchExample, DispatchSynthesisEvidence, SynthesisReturn},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Input, Literal, Node, ReturnValue, Type},
+    model::{Delegation, Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native::{self, probe_return_examples},
 };
 use serde::Serialize;
@@ -24,6 +24,8 @@ pub(crate) struct Completion {
     when_true: Id,
     candidate_functions: usize,
     retained_examples: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delegation_requirement: Option<Id>,
 }
 
 struct Example<'a> {
@@ -37,6 +39,7 @@ pub(crate) fn complete(
     target: Id,
     library: Id,
     flag: Id,
+    retain_delegation: Option<String>,
 ) -> Outcome<(Completion, Vec<Id>)> {
     validate(graph)?;
     let Some(Node::Function {
@@ -55,23 +58,13 @@ pub(crate) fn complete(
     {
         return Err(expected_stub(target));
     }
-    let Some(position) = params
-        .iter()
-        .position(|&parameter| parameter == flag)
-        .filter(|_| {
-            matches!(
-                graph.nodes.get(&flag),
-                Some(Node::Parameter { ty: Type::Bool, .. })
-            )
-        })
-    else {
+    let Some(position) = bool_parameter_position(graph, params, flag) else {
         return Err(failure(
             "invalid_dispatch_flag",
             flag,
             "select a Boolean parameter of the target",
         ));
     };
-    let body = *body;
     let hole = *result;
     let returns = *returns;
     let Some(Node::Module { exports, .. }) = graph.nodes.get(&library) else {
@@ -98,56 +91,21 @@ pub(crate) fn complete(
     }
     let [when_false, when_true] = choose(graph, target, position, &cases, &candidates)?;
     let mut trial = graph.clone();
-    let initial = match returns {
-        Type::I32 => Literal::Integer(0),
-        Type::Bool => Literal::Boolean(false),
-        Type::Size => Literal::Size { size: 0 },
-        _ => unreachable!("dispatch requires a native scalar"),
-    };
-    let value = insert_node(&mut trial, initial.node())?;
-    let result = insert_node(
-        &mut trial,
-        Node::Let {
-            name: "result".into(),
-            ty: returns,
-            value,
-        },
-    )?;
-    let mut branch = |function| {
-        let args = forwarding_reads(&mut trial, &forwarded)?;
-        let value = insert_node(&mut trial, Node::Call { function, args })?;
-        let write = insert_node(
-            &mut trial,
-            Node::Set {
-                binding: result,
-                value,
-            },
-        )?;
-        insert_node(
-            &mut trial,
-            Node::Block {
-                statements: vec![write],
-            },
-        )
-    };
-    let then_block = branch(when_true)?;
-    let else_block = branch(when_false)?;
-    let condition = insert_node(&mut trial, Node::Read { binding: flag })?;
-    let select = insert_node(
-        &mut trial,
-        Node::If {
-            condition,
-            then_block,
-            else_block,
-        },
-    )?;
-    trial.nodes.insert(
-        body,
-        Node::Block {
-            statements: vec![result, select],
-        },
-    );
-    trial.nodes.insert(hole, Node::Read { binding: result });
+    install(&mut trial, target, flag, [when_false, when_true])?;
+    let delegation_requirement = retain_delegation
+        .map(|statement| {
+            super::delegation::retain(
+                &mut trial,
+                target,
+                statement,
+                Delegation::Dispatch {
+                    flag,
+                    when_false,
+                    when_true,
+                },
+            )
+        })
+        .transpose()?;
     let verified = native::verify(&trial)?.passed_requirements()?;
     let completion = Completion {
         function: target,
@@ -157,9 +115,81 @@ pub(crate) fn complete(
         when_true,
         candidate_functions: candidates.len(),
         retained_examples: cases.len(),
+        delegation_requirement,
     };
     *graph = trial;
     Ok((completion, verified))
+}
+
+pub(super) fn install(
+    graph: &mut Graph,
+    target: Id,
+    flag: Id,
+    [when_false, when_true]: [Id; 2],
+) -> Outcome<()> {
+    let Node::Function {
+        ref params,
+        body,
+        result: hole,
+        returns,
+        ..
+    } = graph.nodes[&target]
+    else {
+        unreachable!("only a validated dispatch function may be installed");
+    };
+    let mut forwarded = params.clone();
+    forwarded.retain(|&parameter| parameter != flag);
+    let initial = match returns {
+        Type::I32 => Literal::Integer(0),
+        Type::Bool => Literal::Boolean(false),
+        Type::Size => Literal::Size { size: 0 },
+        _ => unreachable!("dispatch requires a native scalar"),
+    };
+    let value = insert_node(graph, initial.node())?;
+    let result = insert_node(
+        graph,
+        Node::Let {
+            name: "result".into(),
+            ty: returns,
+            value,
+        },
+    )?;
+    let mut branch = |function| {
+        let args = forwarding_reads(graph, &forwarded)?;
+        let value = insert_node(graph, Node::Call { function, args })?;
+        let write = insert_node(
+            graph,
+            Node::Set {
+                binding: result,
+                value,
+            },
+        )?;
+        insert_node(
+            graph,
+            Node::Block {
+                statements: vec![write],
+            },
+        )
+    };
+    let then_block = branch(when_true)?;
+    let else_block = branch(when_false)?;
+    let condition = insert_node(graph, Node::Read { binding: flag })?;
+    let select = insert_node(
+        graph,
+        Node::If {
+            condition,
+            then_block,
+            else_block,
+        },
+    )?;
+    graph.nodes.insert(
+        body,
+        Node::Block {
+            statements: vec![result, select],
+        },
+    );
+    graph.nodes.insert(hole, Node::Read { binding: result });
+    Ok(())
 }
 
 fn examples(graph: &Graph, target: Id, position: usize) -> Outcome<BTreeMap<Id, Example<'_>>> {

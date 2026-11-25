@@ -228,8 +228,15 @@ impl Kernel {
         function: Id,
         library: Id,
         flag: Id,
+        retain_delegation: Option<String>,
     ) -> Outcome<(crate::refactor::dispatch::Completion, Vec<Id>)> {
-        crate::refactor::dispatch::complete(self.draft_mut()?, function, library, flag)
+        crate::refactor::dispatch::complete(
+            self.draft_mut()?,
+            function,
+            library,
+            flag,
+            retain_delegation,
+        )
     }
 
     pub(crate) fn enforce_file_policy(

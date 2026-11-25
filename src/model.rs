@@ -189,16 +189,27 @@ pub enum Delegation {
         function: Id,
         field: Id,
     },
+    Dispatch {
+        flag: Id,
+        when_false: Id,
+        when_true: Id,
+    },
 }
 
 impl Delegation {
-    pub(crate) fn function(&self) -> Id {
-        match *self {
+    pub(crate) fn delegates(&self) -> impl Iterator<Item = Id> {
+        let (first, second) = match *self {
             Self::Default { function, .. }
             | Self::Bound { function, .. }
             | Self::Projection { function, .. }
-            | Self::Field { function, .. } => function,
-        }
+            | Self::Field { function, .. } => (function, None),
+            Self::Dispatch {
+                when_false,
+                when_true,
+                ..
+            } => (when_false, Some(when_true)),
+        };
+        std::iter::once(first).chain(second)
     }
 
     pub(crate) fn fixed_argument(&self, forwarded: usize) -> Option<(usize, Literal)> {
@@ -945,6 +956,15 @@ macro_rules! node_edges {
                         Delegation::Field { function, field } => {
                             $reference!(function);
                             $reference!(field);
+                        }
+                        Delegation::Dispatch {
+                            flag,
+                            when_false,
+                            when_true,
+                        } => {
+                            $reference!(flag);
+                            $reference!(when_false);
+                            $reference!(when_true);
                         }
                     }
                 }
