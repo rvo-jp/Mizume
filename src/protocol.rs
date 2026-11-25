@@ -1,7 +1,7 @@
 use crate::{
     call_policy::CallPolicy,
     check::{CheckMode, analyze},
-    kernel::{Kernel, Outcome, failure},
+    kernel::{DerivedExample, Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native,
     refactor::{BindCArgument, CallArgumentChange, LiteralSelection, PublicMigration},
@@ -38,6 +38,7 @@ pub(crate) enum Request {
     Remove {
         id: Id,
     },
+    DeriveExample(DerivedExample),
     SetRequirementRetained {
         id: Id,
         retained: bool,
@@ -152,6 +153,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Insert { node } => return Ok(json!({ "id": kernel.insert(node)? })),
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
+        Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
         Request::SetRequirementRetained { id, retained } => {
             kernel.set_requirement_retained(id, retained)?
         }

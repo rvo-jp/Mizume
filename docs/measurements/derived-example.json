@@ -1,0 +1,39 @@
+{
+  "payload_bytes": 1048576,
+  "conditions": [
+    {
+      "condition": "inline",
+      "exchanges": [
+        {
+          "tool": "nodes",
+          "request_bytes": 123,
+          "response_bytes": 3744092
+        },
+        {
+          "tool": "apply",
+          "request_bytes": 3744071,
+          "response_bytes": 2146
+        }
+      ],
+      "verified": 493,
+      "snapshot_sha256": "67973eca3196215906edd436984ebeedf44e4b90e01c6cd793a3a6316304b048"
+    },
+    {
+      "condition": "reuse",
+      "exchanges": [
+        {
+          "tool": "nodes",
+          "request_bytes": 122,
+          "response_bytes": 374
+        },
+        {
+          "tool": "apply",
+          "request_bytes": 328,
+          "response_bytes": 2146
+        }
+      ],
+      "verified": 493,
+      "snapshot_sha256": "67973eca3196215906edd436984ebeedf44e4b90e01c6cd793a3a6316304b048"
+    }
+  ]
+}

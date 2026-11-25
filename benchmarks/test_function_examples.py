@@ -127,6 +127,50 @@ class FunctionExampleTests(unittest.TestCase):
                             edits=[{"op": "replace", "id": expr, "node": {"kind": "hole", "ty": "bool"}}])
         self.assertEqual(invalid["diagnostics"][0]["code"], "unfilled_hole")
 
+    def test_derives_a_verified_example_without_transferring_bytes(self):
+        e = GraphEdits()
+
+        def first_byte(buffer):
+            return e.node("view_byte", view=e.read(buffer), index=e.node("size", value=0))
+
+        buffer = e.node("parameter", name="buffer", ty="byte_view")
+        primary = e.function("first", [buffer], first_byte(buffer))
+        amount, = e.parameters(("amount",))
+        shared = e.node("parameter", name="bytes", ty="byte_view")
+        alternate = e.function("shifted", [amount, shared], e.binary("add", e.read(amount), first_byte(shared)))
+        e.node("module", name="api", functions=[primary, alternate], exports=[primary, alternate])
+        payload = [23, 255] * 4096
+        source = e.node("requirement", retained=True, statement="first byte in a saved buffer",
+                        targets=[primary], inputs=[payload], expected_result=23)
+        e.commit(self.binary, self.source)
+        before = self.source.read_bytes()
+
+        projection = self.tool("nodes", ids=[source], file_sizes_only=True)
+        record = projection["nodes"][0]["node"]
+        self.assertEqual(record["inputs"], [{"byte_count":len(payload)}])
+        self.assertEqual(record["expected_result"], 23)
+        self.assertTrue(record["retained"])
+        self.assertEqual(self.tool("nodes", ids=[source])["nodes"][0]["node"]["inputs"][0], payload)
+
+        edit = dict(op="derive_example", from_requirement=source, function=alternate,
+                    statement="same first byte with a different argument order", retained=True,
+                    inputs=[4, {"from_input":0}], expected_result=27)
+        invalid = self.tool("apply", revision=1, edits=[dict(edit, inputs=[4, {"from_input":1}])])
+        self.assertEqual(invalid["diagnostics"][0]["code"], "invalid_example_input")
+        self.assertEqual(self.source.read_bytes(), before)
+        wrong_type = self.tool("apply", revision=1, verify=True, edits=[dict(edit, inputs=[{"from_input":0}, 4])])
+        self.assertEqual(wrong_type["diagnostics"][0]["code"], "invalid_function_example")
+        self.assertEqual(self.source.read_bytes(), before)
+
+        applied = self.tool("apply", revision=1, verify=True, edits=[edit])
+        example = applied["inserted"][0]["id"]
+        self.assertEqual(applied["verified_requirements"], [source, example])
+        final = self.tool("verify")["function_checks"]
+        self.assertEqual([(row["requirement"], row["actual"]) for row in final], [(source, 23), (example, 27)])
+        inventory = json.loads(self.source.read_bytes())["byte_fixtures"]
+        self.assertEqual(len(inventory["content"]), 1)
+        self.assertEqual([row[0]["index"] for row in inventory["requirements"].values()], [0, 1])
+
     def test_timed_out_call_is_isolated_from_other_inputs(self):
         edits = GraphEdits()
         flag = edits.node("parameter", name="finish", ty="i32")

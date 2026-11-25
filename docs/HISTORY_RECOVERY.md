@@ -109,3 +109,19 @@ macOS arm64 のリリースビルドを使う。成功試験の開始グラフ�
 ```sh
 python3 benchmarks/shared_fixture_trials.py --baseline BASELINE --binary CURRENT
 ```
+
+### 入力を転送せずに検証条件を追加する
+
+1 MiB の既存入力を再利用し、公開関数 `XXH32_unseeded` の機械可読な条件を追加した。同じ処理系で、`nodes` の本文を読んで `insert` する経路と、`file_sizes_only` で位置を確認し `derive_example` に渡す経路を比較した。両経路とも 493 条件が合格し、保存されたスナップショットはバイト単位で一致した。
+
+| 操作 | 入力を転送する経路 | 既存入力を参照する経路 |
+| --- | ---: | ---: |
+| 照会応答 | 3,744,092 バイト | 374 バイト |
+| 編集要求 | 3,744,071 バイト | 328 バイト |
+| 照会・編集の送受信合計 | 7,490,432 バイト | 2,970 バイト |
+
+この比較の単位は MCP の JSON Lines バイト数で、両経路の初期化は合計から除いた。モデルのトークンや広い開発費用を測る試験とは別に扱う。既存言語では入力をファイルに置き、パスを共有する構成も同じ送受信を省ける。 [操作と結果](measurements/derived-example.json)
+
+```sh
+python3 benchmarks/derived_fixture_trial.py --binary CURRENT
+```

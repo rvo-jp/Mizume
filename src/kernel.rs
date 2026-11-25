@@ -2,14 +2,14 @@ use crate::{
     call_policy::CallPolicy,
     check::validate,
     diagnostic::{Diagnostic, RevisionConflict},
-    model::{Graph, Id, Node},
+    model::{Graph, Id, Input, Literal, Node, Substitution},
     refactor::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
     },
     store::{Store, load_snapshot},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::btree_map::Entry, path::Path};
 
 pub type Failure = Vec<Diagnostic>;
@@ -21,6 +21,26 @@ pub fn failure(
     message: impl Into<String>,
 ) -> Failure {
     vec![Diagnostic::new(code, node, message)]
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DerivedExample {
+    from_requirement: Id,
+    function: Id,
+    statement: String,
+    inputs: Vec<DerivedInput>,
+    expected_result: Literal,
+    substitute: Option<Substitution>,
+    #[serde(default)]
+    retained: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum DerivedInput {
+    Original { from_input: usize },
+    Value(Input),
 }
 
 pub struct Kernel {
@@ -98,6 +118,53 @@ impl Kernel {
 
     pub fn insert(&mut self, node: Node) -> Outcome<Id> {
         insert_node(self.draft_mut()?, node)
+    }
+
+    pub(crate) fn derive_example(&mut self, spec: DerivedExample) -> Outcome<Id> {
+        let source = self
+            .draft()?
+            .nodes
+            .get(&spec.from_requirement)
+            .ok_or_else(|| missing_node(spec.from_requirement))?;
+        let Node::Requirement {
+            expected_result: Some(_),
+            inputs: original_inputs,
+            ..
+        } = source
+        else {
+            return Err(failure(
+                "expected_function_example",
+                spec.from_requirement,
+                "select a saved function return example",
+            ));
+        };
+        let inputs = spec
+            .inputs
+            .into_iter()
+            .map(|input| match input {
+                DerivedInput::Value(value) => Ok(value),
+                DerivedInput::Original { from_input } => {
+                    original_inputs.get(from_input).cloned().ok_or_else(|| {
+                        failure(
+                            "invalid_example_input",
+                            spec.from_requirement,
+                            format!("the source example has no input at index {from_input}"),
+                        )
+                    })
+                }
+            })
+            .collect::<Outcome<Vec<_>>>()?;
+        self.insert(Node::Requirement {
+            retained: spec.retained,
+            delegation: None,
+            statement: spec.statement,
+            targets: vec![spec.function],
+            expected_result: Some(spec.expected_result),
+            substitute: spec.substitute,
+            exit_code: None,
+            inputs,
+            files: None,
+        })
     }
 
     pub fn replace(&mut self, id: Id, node: Node) -> Outcome<()> {
