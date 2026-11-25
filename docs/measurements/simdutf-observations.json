@@ -1,0 +1,153 @@
+{
+  "architecture": "arm64",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "projection_counterexamples": [
+    {
+      "detailed": [
+        "0",
+        "4",
+        "3",
+        "0",
+        "0",
+        "3",
+        "416272"
+      ],
+      "legacy": [
+        "0",
+        "3",
+        "416272"
+      ],
+      "modified_detail": [
+        "0",
+        "7",
+        "3",
+        "0",
+        "0",
+        "3",
+        "416272"
+      ],
+      "observation": "base64_consumed",
+      "visible_after_projection": false
+    },
+    {
+      "detailed": [
+        "surrogate",
+        "0",
+        "0",
+        "0",
+        ""
+      ],
+      "legacy": [
+        "0",
+        ""
+      ],
+      "modified_detail": [
+        "capacity",
+        "0",
+        "0",
+        "0",
+        ""
+      ],
+      "observation": "utf16_reason",
+      "visible_after_projection": false
+    },
+    {
+      "detailed": [
+        "surrogate",
+        "1",
+        "1",
+        "0",
+        "41"
+      ],
+      "legacy": [
+        "0",
+        ""
+      ],
+      "modified_detail": [
+        "surrogate",
+        "1",
+        "1",
+        "0",
+        "42"
+      ],
+      "observation": "utf16_prefix",
+      "visible_after_projection": false
+    }
+  ],
+  "versions": [
+    {
+      "base64": {
+        "cases": 144,
+        "detailed_api": false
+      },
+      "commit": "fd476229424b40ae71a58dd5a205795c3d76b5f1",
+      "stdout_sha256": "af5e5d7f87b996f841d640e35cf17c40b07b2f7d2f673a958529102d0e4481c9",
+      "utf16": {
+        "cases": 104,
+        "detailed_api": false
+      },
+      "version": "v8.2.0"
+    },
+    {
+      "base64": {
+        "cases": 144,
+        "changed_legacy": 0,
+        "detailed_api": true,
+        "projected_legacy_disagreements": 0
+      },
+      "commit": "ca7acbcea967b5dcbab490066e99e3a6e6925539",
+      "stdout_sha256": "4e16d63fb8ad0445cfdfab03d893f34ec2cb30d7672a0163d310c0776fabfd34",
+      "utf16": {
+        "cases": 104,
+        "changed_legacy": 0,
+        "detailed_api": false
+      },
+      "version": "v9.0.0"
+    },
+    {
+      "base64": {
+        "cases": 144,
+        "changed_detailed": 0,
+        "changed_legacy": 0,
+        "detailed_api": true,
+        "projected_legacy_disagreements": 0
+      },
+      "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
+      "stdout_sha256": "4e16d63fb8ad0445cfdfab03d893f34ec2cb30d7672a0163d310c0776fabfd34",
+      "utf16": {
+        "cases": 104,
+        "changed_legacy": 0,
+        "detailed_api": false
+      },
+      "version": "v9.1.0"
+    },
+    {
+      "base64": {
+        "cases": 144,
+        "changed_detailed": 0,
+        "changed_legacy": 0,
+        "detailed_api": true,
+        "projected_legacy_disagreements": 0
+      },
+      "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
+      "stdout_sha256": "780ad4bec145fce8596758c3714141df98356a901f17f0ddc628ecb4730caebd",
+      "utf16": {
+        "cases": 104,
+        "changed_legacy": 0,
+        "detailed_api": true,
+        "legacy_zero_count_reasons": [
+          "capacity",
+          "complete",
+          "surrogate"
+        ],
+        "projected_legacy_disagreements": 0,
+        "reasons": {
+          "capacity": 30,
+          "complete": 57,
+          "surrogate": 17
+        }
+      },
+      "version": "v9.2.0"
+    }
+  ]
+}
