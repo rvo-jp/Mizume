@@ -89,8 +89,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Set verify:true to run saved exit-code or function-result examples. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Set verify:true to check saved examples. With reuse:true, unchanged function examples can reuse native observations from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
         ),
@@ -103,8 +103,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. In maintenance, use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for full function_checks, executable/file checks, and structural contracts.",
-            json!({"reference":{"type":"string"},"summary":{"type":"boolean"}}),
+            "Run saved acceptance conditions. In maintenance, use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed observations of unchanged function examples in this session.",
+            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"reuse":{"type":"boolean"}}),
             &[],
             true
         ),
@@ -289,6 +289,8 @@ struct Apply {
     public_migration: Option<PublicMigration>,
     #[serde(default)]
     verify: bool,
+    #[serde(default)]
+    reuse: bool,
     edits: Vec<Request>,
 }
 
@@ -316,6 +318,8 @@ struct Verify {
     reference: Option<String>,
     #[serde(default)]
     summary: bool,
+    #[serde(default)]
+    reuse: bool,
 }
 
 #[derive(Deserialize)]
@@ -355,6 +359,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     call_policy: args.call_policy,
                     public_migration: args.public_migration,
                     verify: true,
+                    reuse: false,
                     edits: args.edits,
                 },
                 kernel,
@@ -373,9 +378,9 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
     })
 }
 
-fn verify(kernel: &Kernel, args: Verify) -> Outcome<Value> {
+fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
     let graph = kernel.committed();
-    let report = native::verify(graph)?;
+    let report = kernel.verify_graph(graph, args.reuse)?;
     let mut response = if args.summary {
         report.summary()
     } else {
@@ -401,6 +406,10 @@ fn verify(kernel: &Kernel, args: Verify) -> Outcome<Value> {
         response["suggested_call"] = json!({"tool":"apply",
             "arguments":{"revision":graph.revision,"edits":[{"op":"repair_literal"}]}});
     }
+    if args.reuse {
+        response["reused_function_checks"] = json!(report.reused_function_checks);
+    }
+    kernel.remember_verification(report.function_observations());
     Ok(response)
 }
 
@@ -937,6 +946,13 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             | Request::RepairFromSnapshot { .. }
             | Request::MergeLiterals { .. }]
     );
+    if args.reuse && (!args.verify || verified_edit) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "reuse requires verify:true on ordinary structural edits",
+        ));
+    }
     for (index, edit) in args.edits.iter().enumerate() {
         if !verified_edit
             && !matches!(
@@ -1001,6 +1017,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
         if !refactorings.is_empty() {
             response["refactorings"] = json!(refactorings);
         }
+        let mut observations = None;
         let binary = if let Some(path) = output {
             let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
             response["verified_requirements"] = json!(passed);
@@ -1008,12 +1025,19 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             Some((binary, path))
         } else {
             if args.verify && !verified_edit {
-                response["verified_requirements"] =
-                    json!(native::verify(kernel.draft()?)?.passed_requirements()?);
+                let report = kernel.verify_graph(kernel.draft()?, args.reuse)?;
+                response["verified_requirements"] = json!(report.passed_requirements()?);
+                if args.reuse {
+                    response["reused_function_checks"] = json!(report.reused_function_checks);
+                }
+                observations = Some(report.function_observations());
             }
             None
         };
         let commit = kernel.commit(args.call_policy.as_ref(), migration.as_ref())?;
+        if let Some(checks) = observations {
+            kernel.remember_verification(checks);
+        }
         response["revision"] = json!(commit.revision);
         if let Some(count) = commit.checked_calls {
             response["checked_calls"] = json!(count);

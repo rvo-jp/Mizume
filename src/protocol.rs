@@ -75,7 +75,10 @@ pub(crate) enum Request {
         #[serde(default)]
         artifact: native::Artifact,
     },
-    Verify {},
+    Verify {
+        #[serde(default)]
+        reuse: bool,
+    },
 }
 
 #[derive(Default, Deserialize)]
@@ -211,7 +214,15 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             native::compile(committed, &output, artifact)?;
             return Ok(json!({ "revision": committed.revision, "output": output }));
         }
-        Request::Verify {} => return Ok(json!(native::verify(kernel.committed())?)),
+        Request::Verify { reuse } => {
+            let report = kernel.verify_graph(kernel.committed(), reuse)?;
+            let mut body = json!(&report);
+            if reuse {
+                body["reused_function_checks"] = json!(report.reused_function_checks);
+            }
+            kernel.remember_verification(report.function_observations());
+            return Ok(body);
+        }
     }
     Ok(json!({}))
 }

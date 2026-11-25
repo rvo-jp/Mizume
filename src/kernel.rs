@@ -3,6 +3,7 @@ use crate::{
     check::validate,
     diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Input, Literal, Node, Substitution},
+    native::{self, FunctionCheck, FunctionEvidence, Verification},
     refactor::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
@@ -10,7 +11,7 @@ use crate::{
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::btree_map::Entry, path::Path};
+use std::{collections::btree_map::Entry, path::Path, sync::Arc};
 
 pub type Failure = Vec<Diagnostic>;
 pub type Outcome<T> = Result<T, Failure>;
@@ -45,8 +46,9 @@ enum DerivedInput {
 
 pub struct Kernel {
     store: Store,
-    committed: Graph,
+    committed: Arc<Graph>,
     draft: Option<Graph>,
+    function_evidence: Option<FunctionEvidence>,
 }
 
 impl Kernel {
@@ -65,13 +67,27 @@ impl Kernel {
         validate(&committed)?;
         Ok(Self {
             store,
-            committed,
+            committed: Arc::new(committed),
             draft: None,
+            function_evidence: None,
         })
     }
 
     pub fn committed(&self) -> &Graph {
         &self.committed
+    }
+
+    pub(crate) fn verify_graph<'a>(
+        &self,
+        graph: &'a Graph,
+        reuse: bool,
+    ) -> Outcome<Verification<'a>> {
+        let evidence = self.function_evidence.as_ref().filter(|_| reuse);
+        native::verify_with_evidence(graph, evidence)
+    }
+
+    pub(crate) fn remember_verification(&mut self, checks: Vec<FunctionCheck>) {
+        self.function_evidence = FunctionEvidence::new(Arc::clone(&self.committed), checks);
     }
 
     pub fn directory(&self) -> &Path {
@@ -107,7 +123,7 @@ impl Kernel {
             });
             return Err(vec![diagnostic]);
         }
-        self.draft = Some(self.committed.clone());
+        self.draft = Some(self.committed.as_ref().clone());
         Ok(())
     }
 
@@ -254,7 +270,7 @@ impl Kernel {
                     None,
                     "could not re-read the locked snapshot",
                 )
-            })? == self.committed;
+            })? == *self.committed;
             if !unchanged || crate::history::head(self.directory())? != receipt.anchor_commit {
                 return Err(failure(
                     "history_anchor_changed",
@@ -358,7 +374,7 @@ impl Kernel {
             self.draft = Some(candidate);
             return Err(failure("save_failed", None, error.to_string()));
         }
-        self.committed = candidate;
+        self.committed = Arc::new(candidate);
         Ok(Commit {
             revision,
             checked_calls,

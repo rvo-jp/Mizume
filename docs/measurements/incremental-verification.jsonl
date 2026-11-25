@@ -1,0 +1,12 @@
+{"kind": "config", "repetitions": 5, "changed_requirements": 3, "architecture": "arm64", "binary_sha256": "efda427b8a8089cab1af8c7cd35f6ee5ef96e66622078e5b8f43ad075829c76c", "graph_sha256": "ab6ab6860130736ae0d381249e57096971b7fa3117b84ab9684d91944e83ab41"}
+{"kind": "session", "condition": "fresh", "repetition": 1, "checks": 492, "reused": [0, 0, 0], "seconds": 2.586618, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "reuse", "repetition": 1, "checks": 492, "reused": [0, 489, 492], "seconds": 1.121573, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "reuse", "repetition": 2, "checks": 492, "reused": [0, 489, 492], "seconds": 0.970894, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "fresh", "repetition": 2, "checks": 492, "reused": [0, 0, 0], "seconds": 1.852182, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "fresh", "repetition": 3, "checks": 492, "reused": [0, 0, 0], "seconds": 1.756289, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "reuse", "repetition": 3, "checks": 492, "reused": [0, 489, 492], "seconds": 0.912208, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "reuse", "repetition": 4, "checks": 492, "reused": [0, 489, 492], "seconds": 1.020957, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "fresh", "repetition": 4, "checks": 492, "reused": [0, 0, 0], "seconds": 1.942621, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "fresh", "repetition": 5, "checks": 492, "reused": [0, 0, 0], "seconds": 1.744293, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "session", "condition": "reuse", "repetition": 5, "checks": 492, "reused": [0, 489, 492], "seconds": 0.990374, "snapshot_sha256": "87214c3b8961d8d11322cb6789903259e31dd3288261200c11e9d6daf939d2ee"}
+{"kind": "external", "checks": {"XXH32": 480, "XXH32_unseeded": 120, "XXH32_record": 120}}

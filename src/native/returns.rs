@@ -1,10 +1,10 @@
 //! Native return examples for public library functions, independent of the executable entry.
-use super::{execute, link, output_failure};
+use super::{FunctionEvidence, execute, link, output_failure};
 use crate::{
     check::{CheckMode, analyze},
     diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
-    library::emit_library_functions,
+    library::{emit_library_functions, same_function_slice},
     lower::llvm_type,
     model::{Graph, Id, Input, Literal, Substitution, Type},
 };
@@ -13,8 +13,8 @@ use std::{collections::BTreeMap, fmt::Write, fs, io};
 
 pub(super) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
 
-#[derive(Serialize)]
-pub(super) struct Check {
+#[derive(Clone, Serialize)]
+pub(crate) struct Check {
     pub requirement: Id,
     pub passed: bool,
     #[serde(flatten)]
@@ -24,21 +24,47 @@ pub(super) struct Check {
 pub(super) fn verify(
     graph: &Graph,
     groups: &BTreeMap<Option<Substitution>, Vec<Example<'_>>>,
-) -> Outcome<Vec<Check>> {
+    previous: Option<&FunctionEvidence>,
+) -> Outcome<(Vec<Check>, usize)> {
     if groups.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), 0));
     }
-    // apply(verify=true) may hand us an unvalidated draft with missing targets or a broken body.
+    // An unvalidated draft can be missing targets or have a broken body.
     let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
     if !diagnostics.is_empty() {
         return Err(diagnostics);
     }
     let mut checks = Vec::new();
+    let mut reused = 0;
     for (&substitute, examples) in groups {
-        checks.extend(run_group(graph, substitute, examples)?);
+        let mut unchanged = BTreeMap::new();
+        let mut pending = Vec::new();
+        for &example in examples {
+            let (requirement, targets, _, _) = example;
+            let prior = previous.and_then(|evidence| {
+                let outcome = evidence.checks.get(&requirement)?;
+                if evidence.graph.nodes.get(&requirement) != graph.nodes.get(&requirement) {
+                    return None;
+                }
+                let function = targets[0];
+                let same = unchanged.entry(function).or_insert_with(|| {
+                    same_function_slice(&evidence.graph, graph, function, substitute)
+                });
+                same.then_some(outcome)
+            });
+            if let Some(result) = prior {
+                checks.push(result.clone());
+                reused += 1;
+            } else {
+                pending.push(example);
+            }
+        }
+        if !pending.is_empty() {
+            checks.extend(run_group(graph, substitute, &pending)?);
+        }
     }
     checks.sort_by_key(|check| check.requirement);
-    Ok(checks)
+    Ok((checks, reused))
 }
 
 pub(super) fn run_group(

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
+from migration_transport import rpc_requests
 from public_migration import make_public
 
 
@@ -20,6 +21,13 @@ class FunctionExampleTests(unittest.TestCase):
         code, out, err, _ = run([self.binary, "call", self.source, name, json.dumps(args)], self.root, 15)
         self.assertIn(code, (0, 1), err)
         return json.loads(out)
+
+    def mcp(self, calls):
+        code, out, err, _ = run([self.binary, "mcp", self.source], self.root, 30, rpc_requests(calls).decode())
+        self.assertEqual(code, 0, err)
+        replies = list(map(json.loads,out.splitlines()))
+        self.assertEqual([row["id"] for row in replies], list(range(1, len(calls)+2)))
+        return [json.loads(row["result"]["content"][0]["text"]) for row in replies[1:]]
 
     def test_library_examples_and_atomic_validation(self):
         names = make_public("coctra", self.root, self.binary, 200, 200, False)
@@ -171,6 +179,50 @@ class FunctionExampleTests(unittest.TestCase):
         self.assertEqual(len(inventory["content"]), 1)
         self.assertEqual([row[0]["index"] for row in inventory["requirements"].values()], [0, 1])
 
+    def test_reuse_tracks_transitive_calls_substitution_and_failed_edits(self):
+        e = GraphEdits()
+        literal = e.integer(5)
+        dep = e.function("dep", [], literal)
+        standin_value = e.integer(7)
+        standin = e.function("standin", [], standin_value)
+        target = e.function("target", [], e.node("call", function=dep, args=[]))
+        other = e.function("other", [], e.integer(4))
+        all_functions = [dep, standin, target, other]
+        e.node("module", name="library", functions=all_functions, exports=all_functions)
+        ordinary = dict(kind="requirement", statement="original result", targets=[target], expected_result=5)
+        replacement = dict(kind="requirement", statement="result with a substitute", targets=[target],
+                           expected_result=7, substitute={"function":dep,"replacement":standin})
+        plain, substitution = [e.node(**row) for row in (ordinary, replacement)]
+        independent = e.node("requirement", statement="independent result", targets=[other], expected_result=4)
+        e.commit(self.binary, self.source)
+        opts = dict(verify=True, reuse=True)
+        verify = ("verify", {"reuse":True})
+        edit = ("apply", dict(revision=1, **opts, edits=[
+            dict(op="replace", id=standin_value, node={"kind":"i32","value":8}),
+            dict(op="replace", id=substitution, node=dict(replacement, expected_result=8)),
+        ]))
+        invalid = ("apply", dict(revision=2, **opts, edits=[
+            dict(op="replace", id=literal, node={"kind":"i32","value":0}),
+        ]))
+        invalid_substitute = ("apply", dict(revision=1, **opts, edits=[
+            dict(op="replace", id=standin_value, node={"kind":"i32","value":0}),
+        ]))
+        cold, rejected_substitute, changed, warm, failed, after_failure, fresh = self.mcp([
+            verify, invalid_substitute, edit, verify, invalid, verify, ("verify", {}),
+        ])
+        self.assertEqual(cold["reused_function_checks"], 0)
+        self.assertTrue(any(row["code"] == "function_example_failed" and row["node"]==substitution
+                            for row in rejected_substitute["diagnostics"]))
+        self.assertEqual(changed["reused_function_checks"], 2)
+        self.assertEqual(changed["verified_requirements"], [plain, substitution, independent])
+        self.assertEqual(warm["reused_function_checks"], 3)
+        self.assertTrue(any(row["code"] == "function_example_failed" and row["node"]==plain
+                            for row in failed["diagnostics"]))
+        self.assertEqual(warm, after_failure)
+        self.assertEqual(after_failure["function_checks"], fresh["function_checks"])
+        self.assertEqual([row["actual"] for row in fresh["function_checks"]], [5, 8, 4])
+        self.assertEqual(self.mcp([verify])[0]["reused_function_checks"], 0)
+
     def test_timed_out_call_is_isolated_from_other_inputs(self):
         edits = GraphEdits()
         flag = edits.node("parameter", name="finish", ty="i32")
@@ -184,7 +236,12 @@ class FunctionExampleTests(unittest.TestCase):
         for value in (0, 1):
             edits.node("requirement", statement="returns seven", targets=[func], inputs=[value], expected_result=7)
         edits.commit(self.binary, self.source)
-        hung, finished = self.tool("verify")["function_checks"]
+        request = ("verify", {"reuse":True})
+        first, second = self.mcp([request, request])
+        self.assertEqual(first["reused_function_checks"], 0)
+        self.assertEqual(second["reused_function_checks"], 1)
+        self.assertEqual(first["function_checks"], second["function_checks"])
+        hung, finished = second["function_checks"]
         self.assertEqual(hung["execution"], {"status": "timed_out"})
         self.assertIsNone(hung["actual"])
         self.assertFalse(hung["passed"])

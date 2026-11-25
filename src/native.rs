@@ -3,6 +3,7 @@ mod literal_repair;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use literal_repair::{Applied, repair_literal};
+pub(crate) use returns::Check as FunctionCheck;
 
 use crate::{
     check::Buildable,
@@ -18,6 +19,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Arc,
     thread,
     time::{Duration, Instant},
 };
@@ -86,11 +88,34 @@ fn output_failure(error: io::Error) -> Vec<Diagnostic> {
 }
 
 pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
-    Ok(verify_native(graph, None)?.0)
+    verify_with_evidence(graph, None)
+}
+
+pub(crate) fn verify_with_evidence<'a>(
+    graph: &'a Graph,
+    previous: Option<&FunctionEvidence>,
+) -> Outcome<Verification<'a>> {
+    Ok(verify_native(graph, None, previous)?.0)
+}
+
+pub(crate) struct FunctionEvidence {
+    graph: Arc<Graph>,
+    checks: BTreeMap<Id, FunctionCheck>,
+}
+
+impl FunctionEvidence {
+    pub(crate) fn new(graph: Arc<Graph>, checks: Vec<FunctionCheck>) -> Option<Self> {
+        let checks: BTreeMap<_, _> = checks
+            .into_iter()
+            .filter(|check| matches!(check.result.execution, Execution::Exited { code: 0 }))
+            .map(|check| (check.requirement, check))
+            .collect();
+        (!checks.is_empty()).then_some(Self { graph, checks })
+    }
 }
 
 pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
-    let (report, binary) = verify_native(graph, Some(directory))?;
+    let (report, binary) = verify_native(graph, Some(directory), None)?;
     let passed = report.passed_requirements()?;
     let binary = binary.ok_or_else(|| {
         failure(
@@ -105,6 +130,7 @@ pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, Sta
 fn verify_native<'a>(
     graph: &'a Graph,
     directory: Option<&Path>,
+    previous: Option<&FunctionEvidence>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
@@ -150,7 +176,7 @@ fn verify_native<'a>(
         }
     }
 
-    let function_checks = returns::verify(graph, &examples)?;
+    let (function_checks, reused_function_checks) = returns::verify(graph, &examples, previous)?;
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
@@ -160,6 +186,7 @@ fn verify_native<'a>(
         structural,
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
+        reused_function_checks,
     };
     if criteria.is_empty() {
         return Ok((report, None));
@@ -344,11 +371,17 @@ pub struct Verification<'a> {
     structural: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
+    #[serde(skip)]
+    pub(crate) reused_function_checks: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     literal_repairs: Vec<literal_repair::Suggestion>,
 }
 
 impl Verification<'_> {
+    pub(crate) fn function_observations(&self) -> Vec<FunctionCheck> {
+        self.function_checks.clone()
+    }
+
     fn exited_normally(&self) -> bool {
         self.function_checks
             .iter()

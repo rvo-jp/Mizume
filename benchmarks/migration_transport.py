@@ -28,12 +28,17 @@ def sha(data):
 
 
 def rpc_request(tool, args):
+    return rpc_requests([(tool, args)])
+
+
+def rpc_requests(calls):
     messages = [
         {"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{"protocolVersion":"2025-06-18", "capabilities":{},
          "clientInfo":{"name":"transport-benchmark","version":"1"}}},
         {"jsonrpc":"2.0", "method":"notifications/initialized"},
-        {"jsonrpc":"2.0", "id":2, "method":"tools/call", "params":{"name":tool,"arguments":args}},
     ]
+    messages.extend({"jsonrpc":"2.0", "id":id, "method":"tools/call", "params":{"name":tool,"arguments":args}}
+                    for id,(tool,args) in enumerate(calls,2))
     return "".join(compact(m) + "\n" for m in messages).encode()
 
 

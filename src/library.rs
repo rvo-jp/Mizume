@@ -86,6 +86,38 @@ fn emit_c_export(
     writeln!(module, "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {ty} @coctra.fn.{function}({})\n  ret {ty} %r\n}}", params.join(", "), args.join(", ")).unwrap();
 }
 
+/// A successful scalar example can be reused only when its transitive program
+/// slice is unchanged. Including the original function's full subtree at an
+/// alias is conservative: the emitter needs the original parameter types.
+pub(crate) fn same_function_slice(
+    previous: &Graph,
+    current: &Graph,
+    function: Id,
+    substitute: Option<Substitution>,
+) -> bool {
+    let mut pending = vec![function];
+    let mut seen = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            continue;
+        }
+        let Some(node) = previous.nodes.get(&id) else {
+            return false;
+        };
+        if current.nodes.get(&id) != Some(node) {
+            return false;
+        }
+        if let Some(alias) = substitute.filter(|alias| id == alias.function) {
+            pending.push(alias.replacement);
+        }
+        if let Node::Call { function, .. } = node {
+            pending.push(*function);
+        }
+        node.children(|child, _| pending.push(child));
+    }
+    true
+}
+
 /// The graph has passed type and structure checks; only reachable library expressions and statements are emitted.
 pub(crate) fn emit_library_functions(
     graph: &Graph,
