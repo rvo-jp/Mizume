@@ -12,12 +12,14 @@ from time import monotonic
 from api_migration import GraphEdits, ROOT
 from branch_merge_trials import fixture_example
 from concurrent_git import git
+from draft_recovery import exchange
 from history_patch_controls import history
 from integrated_maintenance import build_library
 from literal_repair_replay import call
 from migration_replay import restore
 from native_example_batch_trials import semantic_snapshot, workload
 from review_calibration import graph_query
+from review_xxhash import review_pages
 from xxhash_contracts import fixture_bytes, reference_data
 from xxhash_examples import check, oracle_examples
 
@@ -261,6 +263,7 @@ def review_dispatch(binary, before_binary, root, completion, saved):
     git(project, "add", "--", graph.name)
     git(project, "commit", "--quiet", "-m", "Approve both saved dispatch routes")
     reference = git(project, "rev-parse", "HEAD").stdout.strip()
+    approved = graph.read_bytes()
     snapshot = semantic_snapshot(graph)
     nodes = snapshot["nodes"]
     wrapper = nodes[str(completion["when_true"])]
@@ -295,10 +298,38 @@ def review_dispatch(binary, before_binary, root, completion, saved):
     new_scope = results["proven_branch"]["example_scope"]
     if old_scope["selected"] - new_scope["selected"] != new_scope["unchanged_dispatch_examples"]:
         raise ValueError("the reported branch impact did not account for the selection difference")
+    full = {row["requirement"]:row for row in conditions["function_checks"]}
+    for mode, executable in binaries.items():
+        reviewed = {}
+        pages = review_pages(executable, graph, "prior_examples", base_commit=reference,
+                             revision=applied["revision"], compare_baseline=True, example_scope="affected")
+        for report, _ in pages:
+            for row in report["items"]:
+                id = row["id"]
+                comparison = "regression" if id in failed else "passes_in_both"
+                observed = {key:value for key,value in full[id].items() if key not in ("requirement","passed")}
+                if row["comparison"] != comparison or row["observation"] != observed:
+                    raise ValueError((mode, id, row["comparison"], comparison, row["observation"], observed))
+                reviewed[id] = row["comparison"]
+        if (len(reviewed) != results[mode]["example_scope"]["selected"]
+                or {id for id, verdict in reviewed.items() if verdict == "regression"} != failed):
+            raise ValueError(f"{mode} did not report the same failing requirements as full verification")
+    verification = {}
+    for mode, executable in binaries.items():
+        graph.write_bytes(approved)
+        request = dict(revision=snapshot["revision"], edits=[change])
+        verify = ("verify", dict(reuse=True))
+        _, events, reports = exchange(executable, graph, [verify, ("apply", request), verify])
+        if any(event["result"]["isError"] for event in events) or reports[2]["function_checks"] != list(full.values()):
+            raise ValueError("session verification did not preserve all full-run results")
+        verification[mode] = reports[2]["reused_function_checks"]
+    if verification["proven_branch"] - verification["graph_scope"] != new_scope["unchanged_dispatch_examples"]:
+        raise ValueError("branch-specific reuse must keep the full verdict and reuse the same unaffected examples")
     return {"binaries":{name:sha256(path.read_bytes()).hexdigest() for name,path in binaries.items()},
             "full_candidate_cases":len(conditions["function_checks"]),"regressions":len(failed),
+            "regression_ids_sha256":sha256(json.dumps(sorted(failed)).encode()).hexdigest(),
             "scopes":{mode:report["example_scope"] for mode,report in results.items()},
-            "independent_consumer":external,"trials":trials}
+            "independent_consumer":external,"trials":trials,"session_function_checks_reused":verification}
 
 
 def main():

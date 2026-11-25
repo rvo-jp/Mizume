@@ -47,8 +47,8 @@ def abi_grade(arm, project, directory, binary):
     return {"passed": checks["passes"], "failed": checks["failures"]}
 
 
-def review_pages(binary, graph, section):
-    request = {"base_commit": "HEAD", "section": section}
+def review_pages(binary, graph, section, **options):
+    request = {"base_commit": "HEAD", "section": section, **options}
     seen = set()
     while True:
         report, length = graph_query(binary, graph, "review", request)

@@ -1,7 +1,7 @@
 {
   "binaries": {
-    "graph_scope": "a101cc271ce160b6af651029e0f41acbb6f5d3d33d74215af2a03ca9e323f556",
-    "proven_branch": "94255f653c4d0e978e4629a5b50d1b19c79b853e27260e2f228462437bf2c042"
+    "graph_scope": "e83fcfaedd11b88544e7407c4ea525011cfbda3a0dd9e5496e6cafb51dc27f3e",
+    "proven_branch": "f8253eafb94849d9d8a2e1cebe02777db2a3a903b546baefff29bc5ee022ab73"
   },
   "full_candidate_cases": 736,
   "independent_consumer": {
@@ -15,6 +15,7 @@
       "0": 119
     }
   },
+  "regression_ids_sha256": "6cf2c0507e21e323c57b6c6a0daa109b1a1d5c5cc2ec2c655239f5b33d492517",
   "regressions": 125,
   "scopes": {
     "graph_scope": {
@@ -29,6 +30,10 @@
       "unchanged_dispatch_examples": 121
     }
   },
+  "session_function_checks_reused": {
+    "graph_scope": 489,
+    "proven_branch": 610
+  },
   "trials": [
     {
       "order": [
@@ -36,8 +41,8 @@
         "proven_branch"
       ],
       "seconds": {
-        "graph_scope": 2.968481,
-        "proven_branch": 2.136328
+        "graph_scope": 2.741722,
+        "proven_branch": 2.128763
       }
     },
     {
@@ -46,8 +51,8 @@
         "graph_scope"
       ],
       "seconds": {
-        "graph_scope": 2.268104,
-        "proven_branch": 2.140015
+        "graph_scope": 2.345743,
+        "proven_branch": 2.069835
       }
     },
     {
@@ -56,8 +61,8 @@
         "proven_branch"
       ],
       "seconds": {
-        "graph_scope": 2.362529,
-        "proven_branch": 2.128126
+        "graph_scope": 2.617885,
+        "proven_branch": 2.088177
       }
     },
     {
@@ -66,8 +71,8 @@
         "graph_scope"
       ],
       "seconds": {
-        "graph_scope": 2.343865,
-        "proven_branch": 2.345453
+        "graph_scope": 2.372523,
+        "proven_branch": 2.103724
       }
     },
     {
@@ -76,8 +81,8 @@
         "proven_branch"
       ],
       "seconds": {
-        "graph_scope": 2.216119,
-        "proven_branch": 2.23773
+        "graph_scope": 2.387415,
+        "proven_branch": 2.324627
       }
     }
   ]
