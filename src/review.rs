@@ -418,14 +418,20 @@ impl Comparison {
         (prior::compare(candidate, baseline_rows), reused)
     }
 
+    pub(crate) fn validate_revisions(
+        &self,
+        plan: Option<&plan::PreparedPlan>,
+        revisions: &BTreeSet<Id>,
+    ) -> Outcome<()> {
+        plan::validate_revisions(&self.baseline.graph, &self.candidate, plan, revisions)
+    }
+
     pub(crate) fn require_preservation(
         &self,
         commit: String,
         verified: &VerifiedArtifact,
-        plan: Option<&plan::VerifiedPlan>,
         revisions: &BTreeSet<Id>,
     ) -> Outcome<Value> {
-        plan::validate_revisions(&self.baseline.graph, &self.candidate, plan, revisions)?;
         let (assessment, mut items, _) =
             preservation::summarize(self, Some(verified), false, revisions);
         let mut receipt = json!({"base_commit":commit,"checks":assessment});

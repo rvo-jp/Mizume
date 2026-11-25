@@ -73,8 +73,18 @@ pub(crate) struct ReleaseChecks<'a> {
     pub(crate) baseline: Option<&'a str>,
     pub(crate) plan: Option<&'a str>,
     pub(crate) revise_requirements: &'a BTreeSet<Id>,
-    pub(crate) artifact: &'a native::VerifiedArtifact,
-    pub(crate) verified: &'a native::VerifiedRequirements,
+}
+
+pub(crate) struct PreparedRelease<'a> {
+    commit: PreparedCommit,
+    comparison: Option<(String, Comparison)>,
+    plan: Option<plan::PreparedPlan>,
+    revisions: &'a BTreeSet<Id>,
+}
+
+struct PreparedCommit {
+    receipt: Commit,
+    tracked_ids: Option<TrackedIds>,
 }
 
 impl Kernel {
@@ -502,15 +512,62 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        self.commit_release(policy, migration, None)
+        let prepared = self.prepare_commit(policy, migration)?;
+        self.save_commit(prepared)
+    }
+
+    pub(crate) fn prepare_release<'a>(
+        &self,
+        policy: Option<&CallPolicy>,
+        migration: Option<&PublicMigration>,
+        release: ReleaseChecks<'a>,
+    ) -> Outcome<PreparedRelease<'a>> {
+        let commit = self.prepare_commit(policy, migration)?;
+        let mut prepared = PreparedRelease {
+            commit,
+            comparison: None,
+            plan: None,
+            revisions: release.revise_requirements,
+        };
+        if release.plan.is_some() || release.baseline.is_some() {
+            let mut proposed = self.draft()?.clone();
+            proposed.tracked_ids = prepared.commit.tracked_ids.clone();
+            proposed.revision = prepared.commit.receipt.revision;
+            if let Some(reference) = release.plan {
+                let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
+                prepared.plan = Some(plan::prepare(commit, plan, &proposed)?);
+            }
+            if let Some(reference) = release.baseline {
+                let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+                let comparison = Comparison::prepare(baseline, Arc::new(proposed))?;
+                comparison.validate_revisions(prepared.plan.as_ref(), prepared.revisions)?;
+                prepared.comparison = Some((commit, comparison));
+            }
+        }
+        Ok(prepared)
     }
 
     pub(crate) fn commit_release(
         &mut self,
+        mut prepared: PreparedRelease<'_>,
+        artifact: &native::VerifiedArtifact,
+        verified: &native::VerifiedRequirements,
+    ) -> Outcome<Commit> {
+        if let Some(plan) = prepared.plan {
+            prepared.commit.receipt.planned_requirements = Some(plan.verify(verified)?);
+        }
+        if let Some((commit, comparison)) = prepared.comparison {
+            prepared.commit.receipt.preservation =
+                Some(comparison.require_preservation(commit, artifact, prepared.revisions)?);
+        }
+        self.save_commit(prepared.commit)
+    }
+
+    fn prepare_commit(
+        &self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
-        release: Option<ReleaseChecks<'_>>,
-    ) -> Outcome<Commit> {
+    ) -> Outcome<PreparedCommit> {
         let draft = self.draft()?;
         validate_transition(&self.committed, draft)?;
         let checked_calls = policy
@@ -527,45 +584,22 @@ impl Kernel {
             )
         })?;
         let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        let (planned_requirements, preservation) = if let Some(release) = release
-            && (release.plan.is_some() || release.baseline.is_some())
-        {
-            let mut proposed = draft.clone();
-            proposed.tracked_ids = tracked_ids.clone();
-            proposed.revision = revision;
-            let planned = release
-                .plan
-                .map(|reference| {
-                    let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
-                    plan::require(
-                        commit,
-                        plan,
-                        &proposed,
-                        release.verified,
-                        release.revise_requirements,
-                    )
-                })
-                .transpose()?;
-            let preservation = release
-                .baseline
-                .map(|reference| {
-                    let (commit, baseline) =
-                        crate::history::snapshot_at(self.store.path(), reference)?;
-                    Comparison::prepare(baseline, Arc::new(proposed))?.require_preservation(
-                        commit,
-                        release.artifact,
-                        planned.as_ref(),
-                        release.revise_requirements,
-                    )
-                })
-                .transpose()?;
-            (planned.map(|plan| plan.receipt), preservation)
-        } else {
-            (None, None)
-        };
+        Ok(PreparedCommit {
+            receipt: Commit {
+                revision,
+                checked_calls,
+                verified_migration,
+                preservation: None,
+                planned_requirements: None,
+            },
+            tracked_ids,
+        })
+    }
+
+    fn save_commit(&mut self, prepared: PreparedCommit) -> Outcome<Commit> {
         let mut candidate = self.draft.take().expect("active transaction was validated");
-        let prior_ids = std::mem::replace(&mut candidate.tracked_ids, tracked_ids);
-        candidate.revision = revision;
+        let prior_ids = std::mem::replace(&mut candidate.tracked_ids, prepared.tracked_ids);
+        candidate.revision = prepared.receipt.revision;
         if let Err(error) = self.store.save(&candidate) {
             candidate.revision = self.committed.revision;
             candidate.tracked_ids = prior_ids;
@@ -575,13 +609,7 @@ impl Kernel {
         self.committed = Arc::new(candidate);
         self.review_cache = None;
         self.held_checks = None;
-        Ok(Commit {
-            revision,
-            checked_calls,
-            verified_migration,
-            preservation,
-            planned_requirements,
-        })
+        Ok(prepared.receipt)
     }
 }
 

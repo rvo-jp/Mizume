@@ -1401,8 +1401,16 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if !refactorings.is_empty() {
             response["refactorings"] = json!(refactorings);
         }
-        let mut observations = None;
-        let binary = if let Some(publication) = &publication {
+        let (commit, binary) = if let Some(publication) = &publication {
+            let prepared = kernel.prepare_release(
+                checks.policy.as_ref(),
+                checks.migration.as_ref(),
+                ReleaseChecks {
+                    baseline: publication.preserve_from,
+                    plan: publication.plan_from,
+                    revise_requirements: publication.revise_requirements,
+                },
+            )?;
             let (verified, binary) =
                 native::verified_artifact(kernel.draft()?, publication.path, publication.artifact)?;
             response["verified_requirements"] = json!(verified.native);
@@ -1411,27 +1419,20 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ResponseDetail::Full => response["changes"] = json!(diff),
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
-            Some((publication, verified, binary))
+            let commit = kernel.commit_release(prepared, &binary, &verified)?;
+            (commit, Some((publication, binary)))
         } else {
-            if checks.verify && !verified_edit {
-                observations = Some(verify_edits(kernel, &checks, &mut response)?);
+            let observations = if checks.verify && !verified_edit {
+                Some(verify_edits(kernel, &checks, &mut response)?)
+            } else {
+                None
+            };
+            let commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            if let Some(observations) = observations {
+                kernel.remember_verification(observations);
             }
-            None
+            (commit, None)
         };
-        let release = binary
-            .as_ref()
-            .map(|(publication, verified, binary)| ReleaseChecks {
-                baseline: publication.preserve_from,
-                plan: publication.plan_from,
-                revise_requirements: publication.revise_requirements,
-                artifact: binary,
-                verified,
-            });
-        let commit =
-            kernel.commit_release(checks.policy.as_ref(), checks.migration.as_ref(), release)?;
-        if let Some(checks) = observations {
-            kernel.remember_verification(checks);
-        }
         response["revision"] = json!(commit.revision);
         if let Some(count) = commit.checked_calls {
             response["checked_calls"] = json!(count);
@@ -1445,7 +1446,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if let Some(receipt) = commit.planned_requirements {
             response["planned_requirements"] = receipt;
         }
-        if let Some((publication, _, binary)) = binary {
+        if let Some((publication, binary)) = binary {
             let path = publication.path;
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {

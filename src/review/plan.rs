@@ -11,9 +11,17 @@ use std::collections::BTreeSet;
 
 pub(crate) const MAX_REQUIREMENT_REVISIONS: usize = 64;
 
-pub(crate) struct VerifiedPlan {
-    pub(crate) receipt: Value,
-    confirmed: BTreeSet<Id>,
+pub(crate) struct PreparedPlan {
+    commit: String,
+    checks: Vec<PlannedCheck>,
+    manual: usize,
+}
+
+struct PlannedCheck {
+    id: Id,
+    original: Id,
+    native: bool,
+    structural: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -60,28 +68,24 @@ impl<'a> Checks<'a> {
     }
 }
 
-pub(crate) fn require(
-    commit: String,
-    plan: Graph,
-    candidate: &Graph,
-    verified: &VerifiedRequirements,
-    revisions: &BTreeSet<Id>,
-) -> Outcome<VerifiedPlan> {
+pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome<PreparedPlan> {
     validate(&plan)?;
     let plan = AlignedBase::prepare(plan, candidate)?;
-    let (mut required, mut satisfied, mut manual) = (0, 0, 0);
-    let (mut missing, mut revised, mut unchecked) = (0, 0, 0);
+    let mut prepared = PreparedPlan {
+        commit,
+        checks: Vec::new(),
+        manual: 0,
+    };
+    let (mut missing, mut revised) = (0, 0);
     let mut items = Vec::new();
-    let mut confirmed = BTreeSet::new();
     for (&id, requirement) in &plan.graph.nodes {
         let Some(checks) = Checks::retained(requirement) else {
             continue;
         };
         if !checks.native() && !checks.structural() {
-            manual += 1;
+            prepared.manual += 1;
             continue;
         }
-        required += 1;
         let current = candidate.nodes.get(&id);
         let reason = match current {
             Some(node) if node != requirement => {
@@ -92,17 +96,13 @@ pub(crate) fn require(
                 missing += 1;
                 "missing"
             }
-            _ if (checks.native() && verified.native.binary_search(&id).is_err())
-                || (checks.structural() && verified.structural.binary_search(&id).is_err()) =>
-            {
-                unchecked += 1;
-                "unchecked"
-            }
             _ => {
-                satisfied += 1;
-                if revisions.contains(&id) {
-                    confirmed.insert(id);
-                }
+                prepared.checks.push(PlannedCheck {
+                    id,
+                    original: plan.source_id(id),
+                    native: checks.native(),
+                    structural: checks.structural(),
+                });
                 continue;
             }
         };
@@ -114,17 +114,50 @@ pub(crate) fn require(
             items.push(item);
         }
     }
-    let mut report = json!({"plan_commit":commit,"required":required,"satisfied":satisfied,
-        "missing":missing,"revised":revised,"unchecked":unchecked,"manual":manual});
-    if required != 0 && required == satisfied {
-        return Ok(VerifiedPlan {
-            receipt: report,
-            confirmed,
-        });
+    let required = prepared.checks.len() + missing + revised;
+    if required != 0 && missing == 0 && revised == 0 {
+        return Ok(prepared);
     }
     plan.annotate(&mut items);
+    let report = json!({"plan_commit":prepared.commit,"required":required,"matched":prepared.checks.len(),
+        "satisfied":0,"missing":missing,"revised":revised,"unchecked":0,"manual":prepared.manual,
+        "stage":"plan"});
+    Err(rejected(report, items, required == 0))
+}
+
+impl PreparedPlan {
+    pub(crate) fn verify(self, verified: &VerifiedRequirements) -> Outcome<Value> {
+        let mut unchecked = 0;
+        let mut items = Vec::new();
+        for check in &self.checks {
+            if (check.native && verified.native.binary_search(&check.id).is_err())
+                || (check.structural && verified.structural.binary_search(&check.id).is_err())
+            {
+                unchecked += 1;
+                if items.len() < 4 {
+                    let mut row = json!({"id":check.id,"status":"unchecked"});
+                    if check.id != check.original {
+                        row["base_id"] = json!(check.original);
+                    }
+                    items.push(row);
+                }
+            }
+        }
+        let required = self.checks.len();
+        let report = json!({"plan_commit":self.commit,"required":required,"matched":required,
+            "satisfied":required-unchecked,"missing":0,"revised":0,"unchecked":unchecked,"manual":self.manual,
+            "stage":"verification"});
+        if unchecked == 0 {
+            Ok(report)
+        } else {
+            Err(rejected(report, items, false))
+        }
+    }
+}
+
+fn rejected(mut report: Value, items: Vec<Value>, empty: bool) -> crate::kernel::Failure {
     report["items"] = json!(items);
-    let (code, message) = if required == 0 {
+    let (code, message) = if empty {
         (
             "no_planned_requirements",
             "the approved plan needs at least one retained acceptance condition",
@@ -137,21 +170,24 @@ pub(crate) fn require(
     };
     let mut diagnostics = failure(code, None, message);
     diagnostics[0].planned_requirements = Some(Box::new(report));
-    Err(diagnostics)
+    diagnostics
 }
 
 pub(super) fn validate_revisions(
     previous: &Graph,
     candidate: &Graph,
-    plan: Option<&VerifiedPlan>,
+    plan: Option<&PreparedPlan>,
     revisions: &BTreeSet<Id>,
 ) -> Outcome<()> {
     for &id in revisions {
         let old = previous.nodes.get(&id);
         let new = candidate.nodes.get(&id);
         let prior = old.and_then(Checks::retained);
-        if !plan.is_some_and(|plan| plan.confirmed.contains(&id))
-            || old == new
+        if !plan.is_some_and(|plan| {
+            plan.checks
+                .binary_search_by_key(&id, |check| check.id)
+                .is_ok()
+        }) || old == new
             || prior.is_none()
             || prior != new.and_then(Checks::retained)
         {

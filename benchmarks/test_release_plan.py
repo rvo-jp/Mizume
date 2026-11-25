@@ -1,9 +1,11 @@
 """A release must retain and pass the checks approved before implementation."""
 
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT, run
 from concurrent_git import git
@@ -79,13 +81,22 @@ class ReleasePlanTests(unittest.TestCase):
         self.assertEqual(run([self.project / "without-plan", "1"], self.project, 5)[0], 8)
 
         self.graph.write_bytes(planned_bytes)
-        removed = self.refuse(approval, missing, "absent", "missing", new_example, preserve_from=baseline)
-        self.assertEqual((removed["required"], removed["satisfied"], removed["manual"]), (2, 1, 1))
-        self.graph.write_bytes(planned_bytes)
         rewritten = [dict(op="set_requirement_retained", id=new_example, retained=False),
                      dict(op="replace", id=new_example, node=dict(proposal, exit_code=7))]
-        report = self.refuse(approval, rewritten, "changed", "revised", new_example, preserve_from=baseline)
+        toolchain = self.project / "toolchain"
+        toolchain.mkdir()
+        clang = toolchain / "clang"
+        trace = self.project / "compiler-touched"
+        clang.write_text('#!/bin/sh\nprintf "called\\n" > "$COCTRA_COMPILER_TRACE"\nexit 88\n')
+        clang.chmod(0o755)
+        with patch.dict(os.environ, {"PATH": str(toolchain) + os.pathsep + os.environ["PATH"],
+                                     "COCTRA_COMPILER_TRACE": str(trace)}):
+            removed = self.refuse(approval, missing, "absent", "missing", new_example, preserve_from=baseline)
+            report = self.refuse(approval, rewritten, "changed", "revised", new_example, preserve_from=baseline)
+        self.assertEqual((removed["required"], removed["matched"], removed["satisfied"], removed["manual"]), (2, 1, 0, 1))
+        self.assertEqual(report["stage"], "plan")
         self.assertIn("exit_code", report["items"][0]["changed_fields"])
+        self.assertFalse(trace.exists())
 
         reply, accepted = self.deliver(approval, update.requests[1:], "report", preserve_from=baseline)
         self.assertFalse(reply["isError"], accepted)
@@ -111,7 +122,8 @@ class ReleasePlanTests(unittest.TestCase):
         e.commit(self.binary, self.graph)
         plan = self.checkpoint("Approve the outstanding structural condition")
         note = dict(op="insert", node=dict(kind="requirement", statement="Review documentation", targets=[entry]))
-        self.refuse(plan, [note], "pending.dylib", "unchecked", rule, artifact="dylib")
+        report = self.refuse(plan, [note], "pending.dylib", "unchecked", rule, artifact="dylib")
+        self.assertEqual(report["stage"], "verification")
         reply, accepted = self.deliver(plan, [dict(op="implement_delegation", requirement=rule)],
                                        "ready.dylib", artifact="dylib")
         self.assertFalse(reply["isError"], accepted)
