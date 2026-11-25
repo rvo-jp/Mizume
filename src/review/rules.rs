@@ -1,5 +1,6 @@
 //! Check superseded structural contracts and effective runtime read budgets.
 use crate::{
+    call_policy::ScopeIndex,
     check::{Analysis, PendingDelegation, analyze_retired_rule},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects},
@@ -184,6 +185,7 @@ pub(super) fn run(
             _ => None,
         }),
     );
+    let calls = ScopeIndex::for_requirements(candidate, requirements.iter().map(|(_, node)| *node));
     requirements
         .into_iter()
         .map(|(id, node)| {
@@ -191,6 +193,7 @@ pub(super) fn run(
                 candidate,
                 memberships,
                 effects.as_ref(),
+                calls.as_ref(),
                 entry.as_ref(),
                 id,
                 node,
@@ -203,6 +206,7 @@ fn check_one(
     candidate: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     effects: Option<&EffectIndex>,
+    calls: Option<&ScopeIndex>,
     entry: Option<&EntryPolicy>,
     id: Id,
     rule: &Node,
@@ -211,6 +215,7 @@ fn check_one(
         delegation,
         allowed_file_effects,
         file_read_limits,
+        forbid_calls,
         targets,
         ..
     } = rule
@@ -238,9 +243,9 @@ fn check_one(
         ));
         return row;
     }
-    if delegation.is_some() || allowed_file_effects.is_some() {
+    if delegation.is_some() || allowed_file_effects.is_some() || forbid_calls.is_some() {
         record_structural(
-            analyze_retired_rule(candidate, memberships, effects, id, rule),
+            analyze_retired_rule(candidate, memberships, effects, calls, id, rule),
             &mut row,
         );
     }
@@ -260,7 +265,10 @@ fn record_structural(mut analysis: Analysis, row: &mut Row) {
     row.status = if analysis.diagnostics.iter().any(|item| {
         matches!(
             item.code,
-            "delegation_mismatch" | "file_effect_not_allowed" | "file_path_not_allowed"
+            "delegation_mismatch"
+                | "file_effect_not_allowed"
+                | "file_path_not_allowed"
+                | "forbidden_call"
         )
     }) {
         Status::Failed

@@ -52,6 +52,14 @@ pub(crate) enum ReadLimitScope {
     PerInvocation,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CallScope {
+    pub(crate) modules: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) except_callers: Vec<Id>,
+}
+
 impl ReadLimitScope {
     fn is_per_read(&self) -> bool {
         *self == Self::PerRead
@@ -906,6 +914,8 @@ pub enum Node {
         allowed_file_effects: Option<BTreeSet<FilePermission>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_read_limits: Option<Vec<FileReadLimit>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        forbid_calls: Option<CallScope>,
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1195,6 +1205,7 @@ macro_rules! node_edges {
                 delegation,
                 allowed_file_effects,
                 file_read_limits,
+                forbid_calls,
                 substitute,
                 expected_result,
                 inputs,
@@ -1268,6 +1279,18 @@ macro_rules! node_edges {
                         {
                             $reference!(parameter);
                         }
+                    }
+                }
+                if let Some(CallScope {
+                    modules,
+                    except_callers,
+                }) = forbid_calls
+                {
+                    for module in modules {
+                        $reference!(module);
+                    }
+                    for caller in except_callers {
+                        $reference!(caller);
                     }
                 }
             }
@@ -1500,15 +1523,26 @@ impl Graph {
 
     /// Enumerate direct calls in a structurally validated graph, keyed by call ID.
     pub fn call_sites(&self, target: Id) -> BTreeMap<Id, Id> {
-        let mut sites = BTreeMap::new();
+        self.call_sites_matching(|function| function == target)
+            .remove(&target)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn call_sites_matching(
+        &self,
+        mut select: impl FnMut(Id) -> bool,
+    ) -> BTreeMap<Id, BTreeMap<Id, Id>> {
+        let mut sites = BTreeMap::<Id, BTreeMap<Id, Id>>::new();
         let mut pending = Vec::new();
         for (&caller, node) in &self.nodes {
             if let Node::Function { body, result, .. } = node {
                 pending.extend([*body, *result]);
                 while let Some(id) = pending.pop() {
                     let node = &self.nodes[&id];
-                    if matches!(node, Node::Call { function, .. } if *function == target) {
-                        sites.insert(id, caller);
+                    if let Node::Call { function, .. } = *node
+                        && select(function)
+                    {
+                        sites.entry(function).or_default().insert(id, caller);
                     }
                     node.children(|child, _| pending.push(child));
                 }

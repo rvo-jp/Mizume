@@ -1,6 +1,7 @@
 pub(crate) mod dispatch;
 mod forwarding;
 
+use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
@@ -610,6 +611,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
         checker.program();
         analysis = checker.analysis;
         if analysis.diagnostics.is_empty() {
+            ScopeIndex::check_current(graph, &checker.memberships, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
         }
@@ -621,6 +623,7 @@ pub(crate) fn analyze_retired_rule(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     effects: Option<&EffectIndex>,
+    calls: Option<&ScopeIndex>,
     id: Id,
     old: &Node,
 ) -> Analysis {
@@ -628,6 +631,7 @@ pub(crate) fn analyze_retired_rule(
         targets,
         delegation,
         allowed_file_effects,
+        forbid_calls,
         ..
     } = old
     else {
@@ -651,6 +655,13 @@ pub(crate) fn analyze_retired_rule(
         );
     }
     check_requirement_targets(graph, id, targets, &mut analysis);
+    if let Some(scope) = forbid_calls {
+        analysis.diagnostics.extend(
+            calls
+                .expect("historical call policies have an index")
+                .check(graph, memberships, id, targets, scope, true),
+        );
+    }
     if analysis.diagnostics.is_empty()
         && let Some(allowed) = allowed_file_effects
         && let Some(pending) = effects::check_requirement(
@@ -1074,6 +1085,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 exit_code,
                 inputs,
                 files,
+                ..
             } => {
                 seen.insert(id);
                 if *preserve_reference {

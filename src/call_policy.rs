@@ -1,7 +1,7 @@
 use crate::{
     diagnostic::{Diagnostic, PolicyEvidence},
     kernel::{Outcome, failure},
-    model::{Graph, Id, Literal, Node},
+    model::{CallScope, Graph, Id, Literal, Membership, Node},
 };
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,6 +14,130 @@ const MAX_EXAMPLES: usize = 8;
 struct CallerException {
     caller: Id,
     value: Literal,
+}
+
+/// Resolve stored restrictions in one traversal, even when they name different targets.
+pub(crate) struct ScopeIndex {
+    sites: BTreeMap<Id, BTreeMap<Id, Id>>,
+}
+
+impl ScopeIndex {
+    pub(crate) fn for_requirements<'a>(
+        graph: &Graph,
+        requirements: impl Iterator<Item = &'a Node>,
+    ) -> Option<Self> {
+        let targets: BTreeSet<_> = requirements
+            .filter_map(|node| match node {
+                Node::Requirement {
+                    forbid_calls: Some(_),
+                    targets,
+                    ..
+                } => Some(targets.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
+            .collect();
+        (!targets.is_empty()).then(|| Self {
+            sites: graph.call_sites_matching(|target| targets.contains(&target)),
+        })
+    }
+
+    pub(crate) fn check_current(
+        graph: &Graph,
+        memberships: &BTreeMap<Id, Membership>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let Some(index) = Self::for_requirements(graph, graph.nodes.values()) else {
+            return;
+        };
+        for (&id, node) in &graph.nodes {
+            let Node::Requirement {
+                forbid_calls: Some(scope),
+                targets,
+                ..
+            } = node
+            else {
+                continue;
+            };
+            diagnostics.extend(index.check(graph, memberships, id, targets, scope, false));
+        }
+    }
+
+    pub(crate) fn check(
+        &self,
+        graph: &Graph,
+        memberships: &BTreeMap<Id, Membership>,
+        requirement: Id,
+        targets: &[Id],
+        scope: &CallScope,
+        historical: bool,
+    ) -> Vec<Diagnostic> {
+        let modules: BTreeSet<_> = scope.modules.iter().copied().collect();
+        let exceptions: BTreeSet<_> = scope.except_callers.iter().copied().collect();
+        let targets_unique: BTreeSet<_> = targets.iter().copied().collect();
+        let in_scope = |caller| {
+            memberships
+                .get(&caller)
+                .is_some_and(|owner| modules.contains(&owner.module))
+        };
+        if targets.is_empty()
+            || targets_unique.len() != targets.len()
+            || !targets
+                .iter()
+                .all(|id| matches!(graph.nodes.get(id), Some(Node::Function { .. })))
+            || modules.is_empty()
+            || modules.len() != scope.modules.len()
+            || !modules
+                .iter()
+                .all(|id| matches!(graph.nodes.get(id), Some(Node::Module { .. })))
+            || exceptions.len() != scope.except_callers.len()
+            || !historical && !exceptions.iter().copied().all(in_scope)
+        {
+            return failure(
+                "invalid_call_scope",
+                requirement,
+                "name distinct functions, existing caller modules and distinct exceptions within those modules",
+            );
+        }
+        let mut checked_calls = 0;
+        let mut failed_calls = 0;
+        let mut examples = Vec::new();
+        for target in targets_unique {
+            for (&call, &caller) in self.sites.get(&target).into_iter().flatten() {
+                if !in_scope(caller) {
+                    continue;
+                }
+                checked_calls += 1;
+                if exceptions.contains(&caller) {
+                    continue;
+                }
+                failed_calls += 1;
+                if examples.len() < MAX_EXAMPLES {
+                    let mut issue = Diagnostic::new(
+                        "forbidden_call_site",
+                        call,
+                        format!("call to {target} violates requirement {requirement}"),
+                    );
+                    issue.call_policy = Some(PolicyEvidence::Site { call, caller });
+                    examples.push(issue);
+                }
+            }
+        }
+        if failed_calls > 0 {
+            let mut issue = Diagnostic::new(
+                "forbidden_call",
+                requirement,
+                "the call scope forbids these direct calls",
+            );
+            issue.call_policy = Some(PolicyEvidence::Counts {
+                checked_calls,
+                failed_calls,
+            });
+            examples.insert(0, issue);
+        }
+        examples
+    }
 }
 
 #[derive(Clone, Deserialize)]

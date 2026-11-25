@@ -32,6 +32,7 @@ struct Checks<'a> {
     delegation: bool,
     file_effects: bool,
     read_limits: bool,
+    call_scope: bool,
 }
 
 impl<'a> Checks<'a> {
@@ -44,6 +45,7 @@ impl<'a> Checks<'a> {
             delegation,
             allowed_file_effects,
             file_read_limits,
+            forbid_calls,
             ..
         } = node
         else {
@@ -56,6 +58,7 @@ impl<'a> Checks<'a> {
             delegation: delegation.is_some(),
             file_effects: allowed_file_effects.is_some(),
             read_limits: file_read_limits.is_some(),
+            call_scope: forbid_calls.is_some(),
         })
     }
 
@@ -64,7 +67,7 @@ impl<'a> Checks<'a> {
     }
 
     fn structural(&self) -> bool {
-        self.delegation || self.file_effects || self.read_limits
+        self.delegation || self.file_effects || self.read_limits || self.call_scope
     }
 }
 

@@ -248,6 +248,7 @@ mod tests {
             delegation: None,
             allowed_file_effects: None,
             file_read_limits: None,
+            forbid_calls: None,
             preserve_reference: false,
             statement: "saved inputs in order".into(),
             targets: vec![Id(3)],

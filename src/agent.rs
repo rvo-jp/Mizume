@@ -311,6 +311,9 @@ fn node_schema(id: &Value) -> Value {
     });
     fields["non_null_empty"] =
         json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
+    fields["forbid_calls"] = json!({"type":"object","required":["modules"],"additionalProperties":false,
+        "properties":{"modules":{"type":"array","items":id,"minItems":1,"uniqueItems":true},
+            "except_callers":{"type":"array","items":id,"uniqueItems":true}}});
     let digest = json!({"type":"string","pattern":"^[0-9a-f]{64}$"});
     fields["archive"] = json!({"oneOf":[digest,{"type":"object","required":["dependency"],
         "additionalProperties":false,"properties":{"dependency":id}}]});
@@ -948,6 +951,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         delegation,
         allowed_file_effects,
         file_read_limits,
+        forbid_calls,
         expected_result,
         substitute,
     } = node
@@ -976,6 +980,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if let Some(spec) = delegation {
         view["delegation"] = json!(spec);
+    }
+    if let Some(scope) = forbid_calls {
+        view["forbid_calls"] = json!(scope);
     }
     if let Some(allowed) = allowed_file_effects {
         view["allowed_file_effects"] = json!(allowed);

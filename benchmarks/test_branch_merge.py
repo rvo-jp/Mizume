@@ -68,6 +68,21 @@ class BranchMergeTests(unittest.TestCase):
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
 
+    def test_merge_rejects_call_added_independently_of_its_scope_rule(self):
+        rule = dict(kind="requirement",statement="Do not call the old model from this module",
+                    targets=[self.model],forbid_calls=dict(modules=[self.module]),retained=True)
+        self.apply(dict(op="insert",node=rule))
+        self.commit("keep an independent API restriction")
+        before = self.graph.read_bytes()
+        git(self.project,"checkout","--quiet","right")
+        self.new_function("continued_use",self.model,3)
+        self.commit("add a caller in the other branch")
+        git(self.project,"checkout","--quiet","main")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.merge()
+        self.assertIn(b"forbidden_call",error.exception.output)
+        self.assertEqual(self.graph.read_bytes(),before)
+
     def test_merging_renumbered_record_input_rebinds_its_type_and_fields(self):
         for index in range(2):
             self.new_function(f"left_{index}", self.model, 3)

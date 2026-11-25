@@ -24,6 +24,12 @@ QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間�
 
 最初の移行指示で幅と高さの対応を逆に指定した場合、Coctra は旧入口と移行した呼び出しを一貫して変換したため、旧来の観測はすべて合格した。新 API をフィールド名の意味から使う独立した利用側では510件が不一致だった。Kernel は指定された対応を後続版でも守る。初回の対応の意味は、既存の型と独立した利用例などの基準で確かめる必要がある。
 
+## 移行後の呼び出し方針を保持する
+
+200件の移行後、選択したモジュールで旧関数を直接呼ぶことを禁止した。規則を追加した MCP 要求は502バイト。旧呼び出しを一つ戻す変更は、出力を照合する10,626件がそのまま合格する一方、Kernel は呼び出しと所属関数の ID を返して確定を拒否した。旧条件を緩める編集と一緒に送っても、`preserve_from` に指定した版の条件に反するので発行しなかった。別コミットで承認した一つの関数にだけ例外を加えると発行でき、別の関数での同じ変更は引き続き拒否した。 [発行の照合](../measurements/qoi-call-scope.json)・[呼び出し方針の仕様](../PROTOCOL.md#モジュール内の旧関数の直接呼び出しを制限する)
+
+Rust は旧関数の `deprecated` とモジュールの `deny`、C++ は `deprecated` と Clang の診断指定を使うと、同じ直接呼び出しをコンパイルで拒否できた。どちらも関数単位の例外を設定でき、同じ旧入口と新入口の試験に合格した。この試験で確認した Coctra の工程は、承認済みの条件の照合を、実装の検査やネイティブ成果物の発行と同じ操作で行うこと。ソース方式でも CI で独立した承認条件を照合できる。承認の管理費用や実際のエージェントが条件を付け忘れる頻度は未計測。 [Rust のリント属性](https://doc.rust-lang.org/stable/reference/attributes/diagnostics.html)・[Clang の診断レベル](https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas)
+
 ## 再現
 
 macOS arm64 で固定コミットを含む QOI のローカルリポジトリを使う。対照を実行するには rust-analyzer と clangd のパスを指定する。Coctra だけの試験では二つのオプションを省略できる。
@@ -31,5 +37,7 @@ macOS arm64 で固定コミットを含む QOI のローカルリポジトリを
 ```sh
 cargo build --release --locked
 python3 benchmarks/qoi_parameter_migration.py /path/to/qoi \
+  --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
+python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 ```

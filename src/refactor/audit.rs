@@ -268,6 +268,7 @@ impl PublicMigration {
                         delegation: Some(Delegation::Default { function, default }),
                         allowed_file_effects: None,
                         file_read_limits: None,
+                        forbid_calls: None,
                         preserve_reference: false,
                         expected_result: None,
                         substitute: None,

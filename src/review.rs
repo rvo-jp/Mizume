@@ -110,6 +110,7 @@ impl Requirement {
             delegation,
             allowed_file_effects,
             file_read_limits,
+            forbid_calls,
             exit_code,
             expected_result,
             ..
@@ -117,7 +118,8 @@ impl Requirement {
         else {
             return None;
         };
-        let has_condition = delegation.is_some() || allowed_file_effects.is_some();
+        let has_condition =
+            delegation.is_some() || allowed_file_effects.is_some() || forbid_calls.is_some();
         Some(Self {
             retained: *retained,
             native_example: exit_code.is_some() || expected_result.is_some(),

@@ -390,6 +390,7 @@ fn inherited_example(
         delegation: None,
         allowed_file_effects: None,
         file_read_limits: None,
+        forbid_calls: None,
         statement,
         targets: vec![target],
         expected_result: Some(expected),

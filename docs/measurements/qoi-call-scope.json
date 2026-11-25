@@ -1,0 +1,94 @@
+{
+  "cohorts": [
+    {
+      "all_callers": 253,
+      "coctra": {
+        "apply_seconds": 1.007097,
+        "mcp_request_bytes": 616,
+        "native_requirements": 42,
+        "receipt": {
+          "edit": 0,
+          "inherited_examples": 14,
+          "legacy": 174,
+          "parameter": 2918,
+          "requirement": 3145,
+          "updated_calls": 200,
+          "variant": 2936
+        },
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "scope": {
+          "approved_exception_native": {
+            "checks_per_entry": 3542,
+            "mismatched": 0,
+            "typed_mismatches": 0
+          },
+          "first_direct_call": "forbidden_call",
+          "native_only_passed_without_policy": true,
+          "requirement_request_bytes": 502,
+          "second_direct_call": "forbidden_call",
+          "unapproved_scope_revision": "release_preservation_failed"
+        },
+        "structural_edits": 1,
+        "wrong_field_static_diagnostic": "delegation_mismatch",
+        "wrong_initial_map": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 510
+        }
+      },
+      "cpp": {
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 0.980568,
+        "scope": {
+          "approved_exception_native": {
+            "checks_per_entry": 3542,
+            "mismatched": 0,
+            "typed_mismatches": 0
+          },
+          "first_direct_call": "compiler_deprecation_error",
+          "native_only_passed_without_policy": true,
+          "second_direct_call": "compiler_deprecation_error"
+        },
+        "selected_calls": 200,
+        "server": "Apple clangd version 21.0.0 (clang-2100.1.1.101)",
+        "untouched_calls": 50,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 608
+      },
+      "rust": {
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 11.618441,
+        "scope": {
+          "approved_exception_native": {
+            "checks_per_entry": 3542,
+            "mismatched": 0,
+            "typed_mismatches": 0
+          },
+          "first_direct_call": "compiler_deprecation_error",
+          "native_only_passed_without_policy": true,
+          "second_direct_call": "compiler_deprecation_error"
+        },
+        "selected_calls": 200,
+        "server": "rust-analyzer 0.3.3121-standalone (946b80a756 2026-11-15)",
+        "untouched_calls": 50,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 608
+      },
+      "selected": 200
+    }
+  ],
+  "machine": "arm64",
+  "qoi_commit": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
+}

@@ -192,7 +192,20 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 新関数が旧本体と結果式を引き継ぎ、元の仮引数の読み取りを対応するフィールドに結び付ける。旧公開関数は元の署名と ID でレコードを渡す入口になり、旧 C 公開宣言も同じ関数を指す。指定モジュールからの直接呼び出しは ID と引数式の評価順を維持しながら移行する。範囲外の呼び出しは旧入口を使う。`inherit_examples:true` を指定すると、旧関数を直接呼ぶ保持例の入力をレコード形式に変換し、元の期待値と出力条件を新関数で検証できる。
 
-`retain_delegation` を指定すると、`delegation:{"function":新関数ID,"pack":対応表}` の保持要求を作る。後続版でも、旧入口が各仮引数を指定したフィールドに渡すことを確認する。後から追加する呼び出しがどの入口を使うかは、その変更の要求で指定する。JSON Lines の作業版と MCP の `apply`・`deliver` の編集で使え、`refactorings` に `legacy`、`variant`、`parameter`、`updated_calls`、指定した場合は `requirement` と `inherited_examples` を返す。`apply` の `verify:true` で旧・新の保存例を確定前に実行する。 [引数の評価順の試験](../benchmarks/test_records.py)
+`retain_delegation` を指定すると、`delegation:{"function":新関数ID,"pack":対応表}` の保持要求を作る。後続版でも、旧入口が各仮引数を指定したフィールドに渡すことを確認する。モジュールを移行した後も旧入口の利用を制限する場合は `forbid_calls` を指定する。JSON Lines の作業版と MCP の `apply`・`deliver` の編集で使え、`refactorings` に `legacy`、`variant`、`parameter`、`updated_calls`、指定した場合は `requirement` と `inherited_examples` を返す。`apply` の `verify:true` で旧・新の保存例を確定前に実行する。 [引数の評価順の試験](../benchmarks/test_records.py)
+
+## モジュール内の旧関数の直接呼び出しを制限する
+
+`requirement.forbid_calls` は、`targets` の関数への直接呼び出しを、`modules` に属する呼び出し元で禁止する。例外として許す関数は `except_callers` に ID を列挙する。例外は指定モジュールの所属関数を選ぶ。その関数が現時点でまだ旧 API を呼んでいなくても、先に例外を承認できる。
+
+```json
+{"kind":"requirement","statement":"画像モジュールはレコードを受け取る API を使う",
+ "targets":[17],"forbid_calls":{"modules":[51],"except_callers":[58]},"retained":true}
+```
+
+同じ名前を持つ別関数は安定 ID で区別する。照合するのは宣言したモジュールの現在の所属関数にある直接呼び出し。関数が別モジュールのヘルパーを介して到達する先は、別の条件で検査する。`check` と通常の確定時に照合し、違反は `forbidden_call` に件数と要求 ID、`forbidden_call_site` に呼び出しと所属関数の ID を返す。`verify` は成立した要求を `structural` に含める。
+
+旧版の指定を外したり緩めたりした場合も、`review` の `prior_rules` と `deliver` の `preserve_from` は旧条件を候補で照合する。承認した例外で旧条件を改訂する場合は `plan_from` と `revise_requirements` を使う。互いに独立した変更で保存条件と禁止される呼び出しが生じ、統合後に両方が存在する場合も、意味構造の検証で統合を止める。 [発行時の例外](../benchmarks/test_call_scope.py)・[統合の試験](../benchmarks/test_branch_merge.py)
 
 ## 後続リビジョンでの委譲契約
 
