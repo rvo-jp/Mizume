@@ -1023,6 +1023,58 @@ fn mcp_queries_use_stable_bounded_pages() {
 }
 
 #[test]
+fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let long_name = "\"".repeat(1100);
+    let edits = [
+        insert(
+            json!({"kind":"function","name":"large","params":[2],"body":3,"returns":"bool","result":4}),
+        ),
+        insert(json!({"kind":"parameter","name":long_name,"ty":"bool"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"bool","value":true})),
+        insert(
+            json!({"kind":"function","name":"process_packet","params":[6,7],"body":8,"returns":"bool","result":9}),
+        ),
+        insert(json!({"kind":"parameter","name":"buffer","ty":"byte_view"})),
+        insert(json!({"kind":"parameter","name":"enabled","ty":"bool"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"bool","value":true})),
+    ];
+    let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{committed}");
+
+    let query = json!({"names":["large","process_packet"]});
+    let summary = tool(&mut session, "overview", query.clone()).1;
+    assert_eq!(summary["revision"], 1);
+    assert_eq!(
+        summary["roots"],
+        json!([
+            {"id":1,"kind":"function","name":"large","returns":"bool","parameter_count":1},
+            {"id":5,"kind":"function","name":"process_packet","returns":"bool","parameter_count":2,
+             "parameters":[{"name":"buffer","type":"byte_view"},{"name":"enabled","type":"bool"}]}
+        ])
+    );
+    assert!(summary.get("nodes").is_none());
+    assert!(summary.get("partial").is_none());
+
+    let unfocused = tool(&mut session, "overview", json!({})).1;
+    assert!(unfocused["roots"][1].get("parameters").is_none());
+    let body = tool(&mut session, "nodes", json!({"subtree":1})).1;
+    assert_eq!(body["subtree"]["nodes"][1]["node"]["name"], long_name);
+
+    let mut explicit = query;
+    explicit["include_nodes"] = json!(true);
+    let expanded = tool(&mut session, "overview", explicit).1;
+    assert_eq!(expanded["nodes"]["2"]["name"], long_name);
+    assert!(expanded["roots"][1].get("parameters").is_none());
+    session.close();
+}
+
+#[test]
 fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

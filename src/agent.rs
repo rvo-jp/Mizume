@@ -21,6 +21,7 @@ const MAX_NODES: usize = 32;
 const MAX_SUBTREES: usize = 8;
 const SUBTREE_PAGE: usize = 64;
 const MAX_SUBTREE_PAGE: usize = 128;
+const OVERVIEW_PARAMETER_BYTES: usize = 2 * 1024;
 const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
 const NODE_GUIDE: &str = include_str!("../docs/NODES.md");
@@ -56,7 +57,7 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get revision, entry, and roots. For existing programs set include_nodes:true to read their bodies and requirements in this call (up to 12 KiB of node data over this page). If nodes_omitted is set, partial contains the complete roots that fit; fetch other roots by name or subtree. Set include_node_guide:true if you need new node shapes. Pass module to list its functions, or names to find exact function-name matches. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. If you need details, use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
             json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
@@ -443,12 +444,46 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         "node_count":graph.nodes.len(),"next_after":next});
     if args.include_nodes {
         include_overview_nodes(graph, &roots, &mut result);
+    } else if !names.is_empty() {
+        let mut budget = OVERVIEW_PARAMETER_BYTES;
+        for (id, summary) in &mut roots {
+            let Node::Function { params, .. } = &graph.nodes[id] else {
+                continue;
+            };
+            if let Some((parameters, bytes)) = overview_parameters(graph, params, budget) {
+                summary["parameters"] = Value::Array(parameters);
+                budget -= bytes;
+            }
+        }
     }
     result["roots"] = Value::Array(roots.into_iter().map(|(_, root)| root).collect());
     if args.include_node_guide {
         result["node_guide"] = json!(NODE_GUIDE.trim());
     }
     Ok(result)
+}
+
+fn overview_parameters(graph: &Graph, params: &[Id], budget: usize) -> Option<(Vec<Value>, usize)> {
+    let mut bytes = b",\"parameters\":[]".len();
+    if bytes > budget {
+        return None;
+    }
+    let mut parameters = Vec::new();
+    for id in params {
+        let Node::Parameter { name, ty } = &graph.nodes[id] else {
+            unreachable!("a committed function has only parameter nodes in params");
+        };
+        if name.len() > budget - bytes {
+            return None;
+        }
+        let parameter = json!({"name":name,"type":ty});
+        bytes += parameter.to_string().len() + usize::from(!parameters.is_empty());
+        if bytes > budget {
+            return None;
+        }
+        parameters.push(parameter);
+    }
+    Some((parameters, bytes))
 }
 
 fn include_overview_nodes(graph: &Graph, roots: &[(Id, Value)], result: &mut Value) {

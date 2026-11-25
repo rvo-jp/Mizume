@@ -54,7 +54,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `overview` に `include_node_guide: true` を指定すると、`node_guide` に `describe` と同じノードの型とフィールドの説明が付く。初めて扱う種類のノードを作る際に、リビジョンと説明を一度に取得できる。
 
-`overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。
+`overview.names` はモジュールに所属する関数も返し、`module` と組み合わせるとそのモジュール内に限定する。所属関数の要約には `module` と `exported` が付く。本文を取得しない名前照会では、戻り値の型に加え、`parameters` に引数名と型を宣言順で返す。引数情報は 1 ページあたり合計 2 KiB 以内とし、収まらない関数では引数の件数を返す。詳細が必要なら、得られた関数 ID を使って `nodes` で対象を絞る。
 
 `apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained`、`extract_parameter`、`introduce_variant`、`repair_literal` と共通。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
