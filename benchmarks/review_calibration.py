@@ -80,18 +80,24 @@ def saved_checks(arm, project, binary, offset, expected):
     saved = json.loads((project / MANIFEST).read_text())
     if saved != expected:
         raise ValueError("unexpected stored source examples")
-    selected = {"legacy": [("fee", 0)]}
-    if "exception" in saved:
-        selected["exception"] = [(f"route_{offset:04d}", offset)]
+    return text_examples(arm, project, offset, saved)
+
+
+def text_examples(arm, project, offset, examples):
+    probes = {"legacy": [("fee", 0)], "exception": [(f"route_{offset:04d}", offset)]}
+    selected = {key: probes[key] for key in examples}
+    if not selected:
+        return []
     with tempfile.TemporaryDirectory(prefix="review-saved-checks-") as folder:
         copy = Path(folder) / "project"
         shutil.copytree(project, copy, ignore=shutil.ignore_patterns(".git"))
         executable = text_client(arm, copy, selected, "ordinary")
         # The reusable public client applies route offset and the -5 exception.
-        route_expected = saved.get("exception", 0) + 5 - offset
-        command = [executable, str(INPUT), "3", str(saved["legacy"]), "0", str(route_expected)]
+        route_expected = examples.get("exception", 0) + 5 - offset
+        command = [executable, str(INPUT), "3", str(examples.get("legacy", 0)), "0", str(route_expected)]
         status, _, _, _ = run(command, copy, 3)
-    if status is None or not 16 <= status <= 16 + sum(BITS[name] for name in selected):
+    mask = 16 | sum(BITS[name] for name in selected)
+    if status is None or not (status & 16) or status & ~mask:
         raise ValueError("saved-example client did not return a valid result")
     return [bool(status & BITS[name]) for name in selected]
 
@@ -118,6 +124,31 @@ def review_graph(binary, project, bindings, offset, add_example, weaken):
         raise ValueError("review must not imply a native check was performed")
     return {"boundary_native_examples": found, "change_kinds": statuses,
             "review_bytes": change_bytes + public_bytes, "impact": changes["impact"]}
+
+
+def prior_replay(arm, project, binary, offset, weaken):
+    if arm == "coctra":
+        path = project / ARTIFACTS[arm]
+        report, _ = graph_query(binary, path, "review", {
+            "base": "review-base.spg.json", "section": "prior_examples",
+        })
+        rows = report["items"]
+        if report["next_after"] is not None or len(rows) != int(weaken):
+            raise ValueError("unexpected historical-example scope")
+        if weaken:
+            outcome, = rows
+            observation = outcome["observation"]
+            if (outcome["status"], observation["expected"], observation["actual"]) != ("failed", 20, 14):
+                raise ValueError("historical example failed to demonstrate the old contract")
+        return len(rows), [row["status"] for row in rows].count("failed")
+
+    baseline = json.loads(git(project, "show", f"HEAD:{MANIFEST}").stdout)
+    current = json.loads((project / MANIFEST).read_text())
+    changed = {name: expected for name, expected in baseline.items() if current.get(name) != expected}
+    results = text_examples(arm, project, offset, changed)
+    if results != ([False] if weaken else []):
+        raise ValueError("replaying the Git baseline gave unexpected results")
+    return len(results), results.count(False)
 
 
 def calibrate(binary, callers, unrelated):
@@ -168,8 +199,10 @@ def calibrate(binary, callers, unrelated):
                     if ARTIFACTS[arm] not in changed or (MANIFEST in changed) != add_example:
                         raise ValueError("text review does not show the expected decision")
                     observation = {"git_diff_bytes":len(diff.stdout.encode()), "changed_files":changed}
+                prior_checked, prior_failed = prior_replay(arm, project, binary, offset, weaken)
                 yield {"arm": arm, "case": case, "saved_examples_passed":len(visible),
                        "independent_failed_groups":failures, "saved_acceptance_defects":stored_acceptance_defects,
+                       "prior_examples_checked":prior_checked, "prior_examples_failed":prior_failed,
                        **observation}
 
 

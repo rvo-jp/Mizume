@@ -10,7 +10,7 @@ use crate::{
 use serde::Serialize;
 use std::{collections::BTreeMap, fmt::Write, fs, io};
 
-pub(super) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
+pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
 
 #[derive(Clone, Serialize)]
 pub(crate) struct Check {
@@ -66,7 +66,7 @@ pub(super) fn verify(
     Ok((checks, reused))
 }
 
-pub(super) fn run_group(
+pub(crate) fn run_group(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],

@@ -4,7 +4,9 @@ mod literal_repair;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use literal_repair::{Applied, repair_literal};
-pub(crate) use returns::Check as FunctionCheck;
+pub(crate) use returns::{
+    Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
+};
 
 use crate::{
     check::{Buildable, CheckMode, PendingDelegation, analyze},

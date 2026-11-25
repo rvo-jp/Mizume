@@ -1,4 +1,6 @@
-//! Review two validated snapshots without running their programs or changing either file.
+//! Compare validated snapshots and optionally replay historical examples on the candidate.
+mod prior;
+
 use crate::{
     check::{self, Analysis, CheckMode},
     identity,
@@ -20,6 +22,7 @@ pub(crate) enum Section {
     #[default]
     Requirements,
     RequirementChanges,
+    PriorExamples,
     Boundaries,
     Functions,
 }
@@ -304,6 +307,25 @@ pub(crate) fn compare(
             |row| row.change != Change::Affected,
             |_, row| json!(row),
         ),
+        Section::PriorExamples => {
+            let (examples, next) = page(
+                &requirements,
+                after,
+                |row| {
+                    row.change != Change::Affected
+                        && row.before.is_some_and(|before| before.retained)
+                        && matches!(
+                            base.nodes.get(&row.id),
+                            Some(Node::Requirement {
+                                expected_result: Some(_),
+                                ..
+                            })
+                        )
+                },
+                |id, _| (id, &base.nodes[&id]),
+            );
+            (prior::run(candidate, &current_members, examples), next)
+        }
         Section::Boundaries => page(&boundaries, after, |_| true, |_, row| json!(row)),
         Section::Functions => page(
             &functions,
@@ -316,7 +338,9 @@ pub(crate) fn compare(
         "base_revision":base.revision,
         "revision":candidate.revision,
         "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
-        "checked":{"static":"passed","native":"not_run","external_clients":"not_checked","intent":"not_checked"},
+        "checked":{"static":"passed",
+            "native":if matches!(section, Section::PriorExamples) { "prior_examples_only" } else { "not_run" },
+            "external_clients":"not_checked","intent":"not_checked"},
         "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
         "changes":{"added":diff.added.len(),"removed":diff.removed.len(),"updated":diff.updated.len(),
             "entry_changed":base.entry != candidate.entry},
@@ -431,12 +455,12 @@ fn boundary(
     })
 }
 
-fn page<T>(
+fn page<T, U>(
     rows: &BTreeMap<Id, T>,
     after: Option<Id>,
     mut include: impl FnMut(&T) -> bool,
-    mut item: impl FnMut(Id, &T) -> Value,
-) -> (Vec<Value>, Option<Id>) {
+    mut item: impl FnMut(Id, &T) -> U,
+) -> (Vec<U>, Option<Id>) {
     let mut remaining = rows
         .range((after.map_or(Unbounded, Excluded), Unbounded))
         .filter(|(_, row)| include(row));

@@ -3440,3 +3440,80 @@ fn review_surfaces_runtime_limit_changes_without_a_function_edit() {
     assert_eq!(reviewed["items"][1]["id"], example);
     assert_eq!(reviewed["items"][1]["change"], "affected");
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn review_replays_superseded_examples_and_reports_which_cannot_run() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let cases: Vec<_> = ["fee", "unfinished", "private_after_edit", "unchanged"]
+        .into_iter()
+        .map(|name| {
+            let body = empty_block(&mut seed);
+            let result = seed.insert(json!({"kind":"i32","value":7}));
+            let function = seed.insert(json!({"kind":"function","name":name,"params":[],
+            "body":body,"result":result,"returns":"i32"}));
+            let requirement = json!({"kind":"requirement","statement":format!("Preserve {name}."),
+            "targets":[function],"exit_code":null,"expected_result":7,"retained":true});
+            let id = seed.insert(requirement.clone());
+            (function, result, id, requirement)
+        })
+        .collect();
+    let exports: Vec<_> = cases.iter().map(|case| case.0.clone()).collect();
+    let module =
+        seed.insert(json!({"kind":"module","name":"fees","functions":exports,"exports":exports}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let base = dir.path().join("base.spg.json");
+    fs::copy(&path, &base).unwrap();
+    let before_bytes = fs::read(&base).unwrap();
+
+    let (fee, result, saved, requirement) = &cases[0];
+    let (unfinished, hole, unfinished_check, _) = &cases[1];
+    let (private, _, private_check, _) = &cases[2];
+    let mut revised = requirement.clone();
+    revised["expected_result"] = json!(8);
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":result,"node":{"kind":"i32","value":8}},
+            {"op":"set_requirement_retained","id":saved,"retained":false},
+            {"op":"replace","id":saved,"node":revised},
+            {"op":"replace","id":hole,"node":{"kind":"hole","ty":"i32"}},
+            {"op":"set_requirement_retained","id":unfinished_check,"retained":false},
+            {"op":"remove","id":unfinished_check},
+            {"op":"set_requirement_retained","id":private_check,"retained":false},
+            {"op":"remove","id":private_check},
+            {"op":"replace","id":module,"node":{"kind":"module","name":"fees","functions":exports,
+                "exports":[fee,unfinished,cases[3].0]}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    assert_eq!(applied["verified_requirements"], json!([saved, cases[3].2]));
+    let candidate_bytes = fs::read(&path).unwrap();
+    let (error, reviewed) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "revision":2,"section":"prior_examples"}),
+    );
+    assert!(!error, "{reviewed}");
+    assert_eq!(reviewed["checked"]["native"], "prior_examples_only");
+    assert_eq!(
+        reviewed["items"],
+        json!([
+            {"id":saved,"status":"failed","observation":{"function":fee,"expected":7,"actual":8,
+            "execution":{"status":"exited","code":0}}},
+            {"id":unfinished_check,"status":"not_run","function":unfinished,"expected":7,"reason":"unfilled_hole"},
+            {"id":private_check,"status":"not_run","function":private,"expected":7,"reason":"incompatible_example"}
+        ])
+    );
+    assert_eq!(candidate_bytes, fs::read(&path).unwrap());
+    assert_eq!(before_bytes, fs::read(&base).unwrap());
+}

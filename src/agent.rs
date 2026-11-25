@@ -163,9 +163,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "review",
-            "Compare the committed SPG with a sibling base snapshot. List changed or affected requirements, public boundaries, or functions. Use requirement_changes for added, revised or removed contracts. Runs static checks only. Continue with next_after.",
+            "Compare with a sibling base snapshot. List changed or affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, or prior_examples to run superseded retained function examples. Continue with next_after.",
             json!({"base":{"type":"string"},"revision":revision,
-                "section":{"enum":["requirements","requirement_changes","boundaries","functions"]},"after":id}),
+                "section":{"enum":["requirements","requirement_changes","prior_examples","boundaries","functions"]},"after":id}),
             &["base"],
             true
         )

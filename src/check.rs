@@ -149,7 +149,7 @@ pub(crate) fn signature_matches(
     })
 }
 
-fn same_example_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
+pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
     let Some(Node::Function {
         params, returns, ..
     }) = graph.nodes.get(&original)
