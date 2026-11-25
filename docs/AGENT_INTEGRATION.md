@@ -80,7 +80,7 @@ SPG の保存と実行ファイルの発行はこの順で行う。確定直後�
 
 たとえば `coctra call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。
 
-応答には両版のリビジョン、ノードの追加・削除・更新件数、影響を受ける要求・公開境界・関数の件数が入る。包含と参照を両版で追い、呼び出し元とその要求まで辿る。既定の `section:"requirements"` では、要求を `added`、`removed`、`revised`、`affected` のいずれかで示す。`affected` は要求の定義が同じで、参照する部分に変更があったことを表す。`section:"requirement_changes"` で定義が変わった要求に絞れる。従来の版で保持されていた要求の改訂・削除件数は `impact.revised_or_removed_retained` に入る。
+応答には両版のリビジョン、ノードの追加・削除・更新件数、影響を受ける要求・公開境界・関数の件数が入る。包含と参照を両版で追い、呼び出し元とその要求まで辿る。既定の `section:"requirements"` では、要求を `added`、`removed`、`revised`、`affected` のいずれかで示す。`affected` は要求の定義が同じで、参照する部分に変更があったことを表す。`section:"requirement_changes"` で定義が変わった要求に絞れる。従来の版で保持されていた要求の改訂・削除件数は `impact.revised_or_removed_retained` に入る。要求や C 公開宣言を改訂した行の `changed_fields` は、期待値・入力・宣言上のシンボルなどが変わった箇所を示す。
 
 `section:"boundaries"` は実行入口、モジュールの公開関数、C 公開宣言を示す。`direct_requirements` は対応する関数を直接指定する要求・実行例の件数。たとえば C 公開宣言の行に実行例があっても、C ABI を通した外部利用側の試験結果は別に確認する。`section:"functions"` は影響を受けた関数の ID を返す。各ページは ID 順に最大 20 件で、続きがある場合は `next_after` を同じ `section` の `after` に渡す。比較中は基準版を固定し、最初の応答のリビジョンを指定する。
 

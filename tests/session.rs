@@ -3309,6 +3309,25 @@ fn review_projects_changed_contracts_and_transitive_public_impact() {
     assert!(output.status.success(), "{output:?}");
     let from_shell: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(from_shell, report);
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":export,"node":{"kind":"c_export","symbol":"new_start","function":entry,"arity":0}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, renamed) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"boundaries","revision":3}),
+    );
+    assert!(!error, "{renamed}");
+    assert_eq!(renamed["items"][1]["change"], "revised");
+    assert_eq!(renamed["items"][1]["changed_fields"], json!(["symbol"]));
 }
 
 #[test]
@@ -3691,6 +3710,16 @@ fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
     );
     assert!(!error, "{applied}");
     let candidate_bytes = fs::read(&path).unwrap();
+    let (error, changes) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"requirement_changes"}),
+    );
+    assert!(!error, "{changes}");
+    assert_eq!(
+        changes["items"][0]["changed_fields"],
+        json!(["delegation", "statement"])
+    );
     let (error, report) = tool(
         &mut mcp,
         "review",

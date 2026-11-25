@@ -1,4 +1,5 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
+mod fields;
 mod prior;
 mod rules;
 
@@ -315,13 +316,15 @@ pub(crate) fn compare(
         .filter(|row| row.before.is_some_and(|before| before.retained))
         .count();
     let mut prior_summary = None;
+    let requirement_row =
+        |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
     let (items, next_after) = match section {
-        Section::Requirements => page(&requirements, after, |_| true, |_, row| json!(row)),
+        Section::Requirements => page(&requirements, after, |_| true, requirement_row),
         Section::RequirementChanges => page(
             &requirements,
             after,
             |row| row.change != Change::Affected,
-            |_, row| json!(row),
+            requirement_row,
         ),
         Section::PriorExamples | Section::PriorSummary => {
             let retained_example = |row: &Item<Requirement>| {
@@ -367,7 +370,12 @@ pub(crate) fn compare(
             let rows = rules::run(candidate, requirements);
             (rows.into_iter().map(|row| json!(row)).collect(), next)
         }
-        Section::Boundaries => page(&boundaries, after, |_| true, |_, row| json!(row)),
+        Section::Boundaries => page(
+            &boundaries,
+            after,
+            |_| true,
+            |id, row| declaration_row(base, candidate, id, row.change, row),
+        ),
         Section::Functions => page(
             &functions,
             after,
@@ -396,6 +404,25 @@ pub(crate) fn compare(
         response["prior_summary"] = json!(summary);
     }
     Ok(response)
+}
+
+fn declaration_row(
+    base: &Graph,
+    candidate: &Graph,
+    id: Id,
+    change: Change,
+    row: &impl Serialize,
+) -> Value {
+    let mut response = json!(row);
+    if change == Change::Revised
+        && let (Some(before), Some(after)) = (base.nodes.get(&id), candidate.nodes.get(&id))
+    {
+        let fields = fields::changed(before, after);
+        if !fields.is_empty() {
+            response["changed_fields"] = json!(fields);
+        }
+    }
+    response
 }
 
 fn analysis(graph: &Graph) -> Outcome<Analysis> {
