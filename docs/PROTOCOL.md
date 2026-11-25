@@ -120,6 +120,16 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 Kernel は対象から到達するスカラー関数を一つの一時試験バイナリにコンパイルする。到達する Hole やファイル・配列操作は生成前に診断する。対象・入力の重複はまとめる。書き込みや外部ファイル効果を持たない関数例は、同じ依存差し替え条件の組を一つのプロセスで試す。試行が 2 秒で完了しないか異常終了した場合は各入力を別プロセスで再実行し、入力ごとの 2 秒制限と診断を保つ。戻り値の全ビットを取得し、要求ごとに `function_checks` へ対象 ID、期待値、実測値、プロセス終了状態、合否を返す。2 秒のタイムアウトや異常終了では実測値は `null`。検証付き編集の失敗では `function_example_failed` 診断の `function_result` に結果を含め、確定版を保持する。有限個の入力での観測なので、すべての呼び出しの経路・互換性を確かめるには別途、構造契約や独立した利用側試験を使う。
 
+### ファイル効果を照会して保存条件にする
+
+MCP またはシェルの `overview {"names":["facade"],"include_file_effects":true}` は、関数ごとに `file_effects` を返す。`read` と `write` は、それぞれ到達し得る読み取りと書き込みを示す。`pending` は到達する Hole の情報。どの項目も、操作のある `function`、`operation`、間接呼び出しの場合は最初の `first_call` を持つ。`file_effect:"write"` または `"read"` で該当する関数を絞り込める。名前・モジュール・`after` で範囲を絞る方法も使える。
+
+```json
+{"kind":"requirement","statement":"入力を読むが書き換えない","targets":[52],"retained":true,"allowed_file_effects":["read"],"exit_code":null}
+```
+
+`targets` は一つ以上の関数 ID を指定する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+
 ### 保存済み入力を再利用して関数例を追加する
 
 既存例 38 の 0 番目の引数を利用し、公開関数 52 を異なる引数順で検査する例。JSON Lines のトランザクション中にこの操作を送るか、MCP・シェルの `apply` の `edits` に含める。

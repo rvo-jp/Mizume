@@ -266,6 +266,7 @@ impl PublicMigration {
                         statement,
                         targets,
                         delegation: Some(spec),
+                        allowed_file_effects: None,
                         expected_result: None,
                         substitute: None,
                         exit_code: None,

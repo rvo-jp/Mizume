@@ -1,7 +1,6 @@
 //! Native return examples for public library functions, independent of the executable entry.
 use super::{FunctionEvidence, execute, link, output_failure};
 use crate::{
-    check::{CheckMode, analyze},
     diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
     library::{emit_library_functions, same_function_slice},
@@ -28,11 +27,6 @@ pub(super) fn verify(
 ) -> Outcome<(Vec<Check>, usize)> {
     if groups.is_empty() {
         return Ok((Vec::new(), 0));
-    }
-    // An unvalidated draft can be missing targets or have a broken body.
-    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
-    if !diagnostics.is_empty() {
-        return Err(diagnostics);
     }
     let mut checks = Vec::new();
     let mut reused = 0;

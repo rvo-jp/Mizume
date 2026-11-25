@@ -173,6 +173,7 @@ impl Kernel {
         self.insert(Node::Requirement {
             retained: spec.retained,
             delegation: None,
+            allowed_file_effects: None,
             statement: spec.statement,
             targets: vec![spec.function],
             expected_result: Some(spec.expected_result),

@@ -1,4 +1,7 @@
-use crate::model::{Delegation, Id, Input, Literal, Substitution, Type};
+use crate::{
+    effects::EffectWitness,
+    model::{Delegation, FileEffect, Id, Input, Literal, Substitution, Type},
+};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -24,6 +27,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<DelegationEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_effect: Option<FileEffectEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub function_result: Option<FunctionResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distinguishing_example: Option<Box<DistinguishingExample>>,
@@ -47,6 +52,7 @@ impl Diagnostic {
             fixture: None,
             call_policy: None,
             delegation: None,
+            file_effect: None,
             function_result: None,
             distinguishing_example: None,
         }
@@ -84,6 +90,13 @@ pub struct DelegationEvidence {
     pub wrapper: Id,
     #[serde(flatten)]
     pub expected: Delegation,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct FileEffectEvidence {
+    pub target: Id,
+    pub effect: FileEffect,
+    pub witness: EffectWitness,
 }
 
 #[derive(Debug, Serialize)]

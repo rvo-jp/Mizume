@@ -540,6 +540,7 @@ pub fn introduce_variant(
                 statement,
                 retained: true,
                 targets: vec![function],
+                allowed_file_effects: None,
                 delegation: Some(Delegation {
                     function: api,
                     default: selected_value(&graph.nodes[&literal]),

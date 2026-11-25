@@ -1,8 +1,9 @@
 use crate::{
     call_policy::{CallPolicy, MAX_EXCEPTIONS},
     check::MAX_DEPTH,
+    effects::EffectIndex,
     kernel::{Kernel, Outcome, failure},
-    model::{BYTE_LIMIT, Graph, Id, Input, Literal, Node},
+    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
@@ -63,8 +64,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. If you need details, use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. Use include_file_effects:true for evidence of reachable file reads/writes; file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -151,6 +152,7 @@ fn node_schema(id: &Value) -> Value {
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},
+            "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"enum":["read","write"]}},
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
                 {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
@@ -223,6 +225,9 @@ struct Overview {
     include_node_guide: bool,
     #[serde(default)]
     include_nodes: bool,
+    #[serde(default)]
+    include_file_effects: bool,
+    file_effect: Option<FileEffect>,
     after: Option<Id>,
     module: Option<Id>,
     #[serde(default)]
@@ -439,7 +444,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let memberships = graph.function_memberships();
     let after = cursor(args.after)?;
-    let roots_only = names.is_empty() && args.module.is_none();
+    let effects = (args.include_file_effects || args.file_effect.is_some())
+        .then(|| EffectIndex::build(graph));
+    let roots_only = names.is_empty() && args.module.is_none() && args.file_effect.is_none();
     let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
         let summary = match node {
             Node::Function { name, returns, params, .. } => {
@@ -453,6 +460,12 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 let mut value = json!({
                     "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
                 });
+                if let Some(index) = &effects {
+                    if args.file_effect.is_some_and(|effect| index.effect(id, effect).is_none()) {
+                        return None;
+                    }
+                    value["file_effects"] = json!(index.report(id));
+                }
                 if let Some(member) = member {
                     value["module"] = json!(member.module);
                     value["exported"] = json!(member.exported);
@@ -578,6 +591,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         exit_code,
         files,
         delegation,
+        allowed_file_effects,
         expected_result,
         substitute,
     } = node
@@ -606,6 +620,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if let Some(spec) = delegation {
         view["delegation"] = json!(spec);
+    }
+    if let Some(allowed) = allowed_file_effects {
+        view["allowed_file_effects"] = json!(allowed);
     }
     if let Some(expected) = expected_result {
         view["expected_result"] = json!(expected);
@@ -1027,6 +1044,9 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             if args.verify && !verified_edit {
                 let report = kernel.verify_graph(kernel.draft()?, args.reuse)?;
                 response["verified_requirements"] = json!(report.passed_requirements()?);
+                if !report.pending_file_effects.is_empty() {
+                    response["pending_file_effects"] = json!(report.pending_file_effects);
+                }
                 if args.reuse {
                     response["reused_function_checks"] = json!(report.reused_function_checks);
                 }

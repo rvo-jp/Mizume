@@ -6,8 +6,9 @@ pub(crate) use literal_repair::{Applied, repair_literal};
 pub(crate) use returns::Check as FunctionCheck;
 
 use crate::{
-    check::Buildable,
+    check::{Buildable, CheckMode, analyze},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
+    effects::PendingFileEffects,
     kernel::{Outcome, failure},
     lower,
     model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
@@ -132,18 +133,26 @@ fn verify_native<'a>(
     directory: Option<&Path>,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
+    let mut analysis = analyze(graph, CheckMode::Validate);
+    if !analysis.diagnostics.is_empty() {
+        return Err(analysis.diagnostics);
+    }
+    let pending_file_effects = std::mem::take(&mut analysis.pending_file_effects);
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
     let mut examples = BTreeMap::new();
     for (&id, node) in &graph.nodes {
-        if matches!(
-            node,
-            Node::Requirement {
-                delegation: Some(_),
-                ..
-            }
-        ) {
+        if let Node::Requirement {
+            delegation,
+            allowed_file_effects,
+            ..
+        } = node
+            && (delegation.is_some() || allowed_file_effects.is_some())
+            && pending_file_effects
+                .binary_search_by_key(&id, |pending| pending.requirement)
+                .is_err()
+        {
             structural.push(id);
         }
         match node {
@@ -170,6 +179,7 @@ fn verify_native<'a>(
             Node::Requirement {
                 exit_code: None,
                 delegation: None,
+                allowed_file_effects: None,
                 ..
             } => manual.push(id),
             _ => {}
@@ -184,6 +194,7 @@ fn verify_native<'a>(
         checks: Vec::new(),
         manual,
         structural,
+        pending_file_effects,
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
         reused_function_checks,
@@ -191,7 +202,7 @@ fn verify_native<'a>(
     if criteria.is_empty() {
         return Ok((report, None));
     }
-    let program = Buildable::new(graph)?;
+    let program = Buildable::from_analysis(graph, analysis)?;
     let staged = StagedBinary::build(&program, directory)?;
     let mut by_fixture = BTreeMap::new();
     let mut workspaces = Vec::new();
@@ -370,6 +381,8 @@ pub struct Verification<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     structural: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pending_file_effects: Vec<PendingFileEffects>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
     #[serde(skip)]
     pub(crate) reused_function_checks: usize,
@@ -398,13 +411,20 @@ impl Verification<'_> {
     pub(crate) fn summary(&self) -> serde_json::Value {
         let total = self.checks.len() + self.function_checks.len();
         let diagnostics = self.passed_requirements().err().unwrap_or_default();
-        serde_json::json!({
+        let mut summary = serde_json::json!({
             "revision":self.revision, "native_checks":total,
             "failed":if total == 0 { 0 } else { diagnostics.len() },
             "structural_checks":self.structural.len(),
             "manual_checks":self.manual.len(),
             "diagnostics":diagnostics.into_iter().take(4).collect::<Vec<_>>(),
-        })
+        });
+        if !self.pending_file_effects.is_empty() {
+            summary["pending_file_effect_count"] =
+                serde_json::json!(self.pending_file_effects.len());
+            summary["pending_file_effects"] =
+                serde_json::json!(self.pending_file_effects.iter().take(4).collect::<Vec<_>>());
+        }
+        summary
     }
 
     pub fn has_unique_literal_repair(&self) -> bool {

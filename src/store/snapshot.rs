@@ -230,6 +230,7 @@ mod tests {
         Node::Requirement {
             retained: true,
             delegation: None,
+            allowed_file_effects: None,
             statement: "saved inputs in order".into(),
             targets: vec![Id(3)],
             expected_result: Some(crate::model::Literal::Integer(4)),

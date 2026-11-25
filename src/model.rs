@@ -21,6 +21,13 @@ impl fmt::Display for Id {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
+pub(crate) enum FileEffect {
+    Read,
+    Write,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
     Bool,
@@ -417,6 +424,8 @@ pub enum Node {
         retained: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        allowed_file_effects: Option<BTreeSet<FileEffect>>,
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1,4 +1,5 @@
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
+use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
     BYTE_LIMIT, Delegation, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
 };
@@ -90,6 +91,8 @@ pub struct Hole {
 pub struct Analysis {
     pub diagnostics: Vec<Diagnostic>,
     pub holes: Vec<Hole>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pending_file_effects: Vec<PendingFileEffects>,
 }
 
 #[derive(Clone, Copy)]
@@ -150,6 +153,10 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
         };
         checker.program();
         analysis = checker.analysis;
+        if analysis.diagnostics.is_empty() {
+            analysis.pending_file_effects =
+                check_file_effect_requirements(graph, &mut analysis.diagnostics);
+        }
     }
     analysis
 }
@@ -162,10 +169,18 @@ pub struct Buildable<'a> {
 
 impl<'a> Buildable<'a> {
     pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
+        Self::from_analysis(graph, analyze(graph, CheckMode::Validate))
+    }
+
+    pub(crate) fn from_analysis(
+        graph: &'a Graph,
+        analysis: Analysis,
+    ) -> Result<Self, Vec<Diagnostic>> {
         let Analysis {
             mut diagnostics,
             holes,
-        } = analyze(graph, CheckMode::Validate);
+            ..
+        } = analysis;
         diagnostics.extend(holes.iter().map(|hole| {
             Diagnostic::new(
                 "unfilled_hole",
@@ -315,6 +330,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 statement,
                 targets,
                 delegation,
+                allowed_file_effects,
                 substitute,
                 expected_result,
                 exit_code,
@@ -322,6 +338,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 files,
             } => {
                 seen.insert(id);
+                if allowed_file_effects.is_some()
+                    && (targets.is_empty()
+                        || targets.iter().any(|target| {
+                            !matches!(graph.nodes.get(target), Some(Node::Function { .. }))
+                        }))
+                {
+                    analysis.error(
+                        "invalid_file_effect_requirement",
+                        id,
+                        "a file effect policy needs one or more function targets",
+                    );
+                }
                 if let Some(spec) = delegation {
                     if !memberships.get(&spec.function).is_some_and(|m| m.exported) {
                         analysis.error(
