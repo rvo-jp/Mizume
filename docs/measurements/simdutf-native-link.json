@@ -1,0 +1,36 @@
+{
+  "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "legacy_links": {
+    "v9.1.0": {
+      "archive_sha256": "a8deaf092588b2e6ce1e13367c26529425dbb21f435e23cc7a078c86aa6c3ad3",
+      "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
+      "legacy_client": {
+        "legacy_counts_and_bounds": 104,
+        "published_legacy_writes": 87
+      }
+    },
+    "v9.2.0": {
+      "archive_sha256": "0be148100ae282dbb1a99b49b75a0e030af8533d5bb66ae4ea0c641983360a59",
+      "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
+      "legacy_client": {
+        "legacy_counts_and_bounds": 104,
+        "published_legacy_writes": 87
+      }
+    }
+  },
+  "one_legacy_object_sha256": "06a0f6c1d79ad4c454aad34b278099a507a403082f5354352bd16957e928a0ec",
+  "with_details": {
+    "declared_c_abi": {
+      "added_symbols": 1,
+      "changed_signatures": 0,
+      "original": 1,
+      "preserved": 1,
+      "removed_symbols": 0
+    },
+    "detailed_client": 104,
+    "legacy_client": {
+      "legacy_counts_and_bounds": 104,
+      "published_legacy_writes": 87
+    }
+  }
+}

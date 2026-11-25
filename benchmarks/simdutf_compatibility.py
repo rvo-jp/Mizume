@@ -187,6 +187,10 @@ def writable(payload, capacity):
 def native_c_facade(binary, source, fixtures, legacy, details, name):
     path = source.with_name(f"{name}.dylib")
     submit(binary, source, [{"op":"compile","artifact":"dylib","output":str(path)}])
+    return check_legacy_c_facade(path, fixtures, legacy, details)
+
+
+def check_legacy_c_facade(path, fixtures, legacy, details):
     lib = ctypes.CDLL(str(path))
     native = lib.convert_prefix
     native.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t)
