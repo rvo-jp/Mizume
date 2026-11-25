@@ -1,0 +1,89 @@
+{
+  "cbmc": "6.11.0",
+  "claims_per_harness": 10,
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "kani": "0.68.0",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "rows": [
+    {
+      "arm": "cpp",
+      "functions": 20,
+      "independent_observations": 320,
+      "mismatches": {},
+      "native_seconds": 0.414189,
+      "proof_seconds": 2.54166,
+      "wrong": null
+    },
+    {
+      "arm": "cpp",
+      "functions": 20,
+      "independent_observations": 320,
+      "mismatches": {
+        "client_14": 8
+      },
+      "native_seconds": 0.41062,
+      "proof_seconds": 2.333992,
+      "wrong": "client_14"
+    },
+    {
+      "arm": "rust",
+      "functions": 20,
+      "independent_observations": 320,
+      "mismatches": {},
+      "native_seconds": 0.885521,
+      "proof_seconds": 3.583701,
+      "wrong": null
+    },
+    {
+      "arm": "rust",
+      "functions": 20,
+      "independent_observations": 320,
+      "mismatches": {
+        "client_14": 8
+      },
+      "native_seconds": 0.464635,
+      "proof_seconds": 3.518447,
+      "wrong": "client_14"
+    },
+    {
+      "arm": "cpp",
+      "functions": 200,
+      "independent_observations": 3200,
+      "mismatches": {},
+      "native_seconds": 0.521468,
+      "proof_seconds": 25.264002,
+      "wrong": null
+    },
+    {
+      "arm": "cpp",
+      "functions": 200,
+      "independent_observations": 3200,
+      "mismatches": {
+        "client_140": 8
+      },
+      "native_seconds": 0.51438,
+      "proof_seconds": 24.971053,
+      "wrong": "client_140"
+    },
+    {
+      "arm": "rust",
+      "functions": 200,
+      "independent_observations": 3200,
+      "mismatches": {},
+      "native_seconds": 1.199268,
+      "proof_seconds": 37.857179,
+      "wrong": null
+    },
+    {
+      "arm": "rust",
+      "functions": 200,
+      "independent_observations": 3200,
+      "mismatches": {
+        "client_140": 8
+      },
+      "native_seconds": 1.124922,
+      "proof_seconds": 37.347995,
+      "wrong": "client_140"
+    }
+  ]
+}

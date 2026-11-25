@@ -55,6 +55,12 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 
 二つの規模を各 3 回計測した。200 件の移行後、上流の C マクロから期待結果を得た独立の利用側で、3,200 件の観測が一致した。1 関数だけ赤と透明度を取り違えるように変更すると、型検査と保存例 8 件を通ったが、保持条件がそれを特定した。反例は `(0, 0, 0, 1)` で、結果は 151 から 143 に変わった。故障を含む比較用ライブラリでは、該当関数だけ 16 観測中 8 件が一致しなかった。公開関数と故障の分布を生成した実験で、モデルの入力・作業時間は測っていない。 [6 件の実行記録](../measurements/qoi-module-equivalence.json)
 
+### C++ と Rust の対照
+
+承認した同じ公開シンボルを使い、C++ の CBMC と Rust の Kani でも200関数すべてを照合した。対照では10関数ずつ再利用可能なハーネスを生成し、各検査が他の成否で入力を狭めないよう、独立に選べる分岐に置いた。両方式は正しい候補を受理し、故障を注入した一つのシンボルだけを拒否した。各方式で独立の C 利用側は正常版の3,200件が一致し、故障版は該当する8件だけが変わった。 [C++ と Rust の実行記録](../measurements/qoi-module-source-controls.json)
+
+200件の正常版を検証した一回の計測では、CBMC が25.264秒、Kani が37.857秒だった。どちらも検証器の起動とハーネスの処理を含み、独立利用側の実行は別に記録した。一つの大きな C++ ハーネスは90秒以内に判定できず、この計測では分割している。検証器の構成、分割、並列化で費用は変わる。Coctra は承認済みの公開範囲の取得、比較式の生成、発行時の再確認を一つの保存条件にまとめる。対照でこの管理を自動化した場合の差は引き続き調べる。
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
@@ -66,4 +72,6 @@ python3 benchmarks/scalar_compatibility.py /path/to/qoi \
 python3 benchmarks/qoi_synthesis.py /path/to/qoi --z3 /path/to/z3
 python3 benchmarks/qoi_record_proof.py /path/to/qoi --z3 /path/to/z3
 python3 benchmarks/qoi_module_proofs.py /path/to/qoi --z3 /path/to/z3 --callers 200
+python3 benchmarks/qoi_module_controls.py /path/to/qoi --callers 200 \
+  --cbmc /path/to/cbmc --kani /path/to/kani-driver
 ```
