@@ -5,13 +5,37 @@ use crate::{
     diagnostic::{CallSynthesisEvidence, Diagnostic, SeparatingExample, SynthesisReturn},
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, Node},
+    model::{Graph, Id, Input, Literal, Node, Type},
     native::{self, FunctionEvidence},
 };
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
 
-const MAX_TRIALS: usize = 8;
+pub(super) const MAX_TRIALS: usize = 8;
+
+pub(super) fn pure_exports(
+    graph: &Graph,
+    exports: &[Id],
+    returns: Type,
+    types: &[Type],
+) -> Vec<Id> {
+    let effects = EffectIndex::build(graph, false);
+    exports
+        .iter()
+        .copied()
+        .filter(|&id| {
+            if !signature_matches(graph, id, returns, types.iter().copied()) {
+                return false;
+            }
+            let report = effects.report(id);
+            report.read.is_none()
+                && report.write.is_none()
+                && report.pending.is_none()
+                && report.external_call.is_none()
+                && !effects.writes_output(id)
+        })
+        .collect()
+}
 
 #[derive(Serialize)]
 pub(crate) struct Completion {
@@ -71,22 +95,7 @@ pub(crate) fn complete(
             ty
         })
         .collect();
-    let effects = EffectIndex::build(graph, false);
-    let candidates: Vec<_> = exports
-        .iter()
-        .copied()
-        .filter(|&id| {
-            if !signature_matches(graph, id, *returns, types.iter().copied()) {
-                return false;
-            }
-            let report = effects.report(id);
-            report.read.is_none()
-                && report.write.is_none()
-                && report.pending.is_none()
-                && report.external_call.is_none()
-                && !effects.writes_output(id)
-        })
-        .collect();
+    let candidates = pure_exports(graph, exports, *returns, &types);
     let candidate_count = candidates.len();
     if candidate_count == 0 || candidate_count > MAX_TRIALS {
         let (code, message) = if candidate_count == 0 {

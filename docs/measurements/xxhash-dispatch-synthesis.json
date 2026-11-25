@@ -1,0 +1,65 @@
+{
+  "binary_sha256": "05993c4eef2c57ab201608118dc2b01ae2b99253ade8ca9d06d21f1b922c0759",
+  "coctra": {
+    "argument_bytes": 112,
+    "complete_seconds": 1.513788207899779,
+    "completion": {
+      "candidate_functions": 2,
+      "flag": 709,
+      "function": 712,
+      "hole": 710,
+      "retained_examples": 2,
+      "when_false": 214,
+      "when_true": 223
+    },
+    "verified_requirements": 496,
+    "saved_input_bytes": {
+      "0": 1048576,
+      "1": 1048576
+    },
+    "external": {
+      "passed": {
+        "0": 120,
+        "1": 120
+      },
+      "with_other_inputs": {
+        "0": 119,
+        "1": 119
+      }
+    }
+  },
+  "controls": {
+    "rust": {
+      "choices": {
+        "0": "XXH32_unseeded",
+        "1": "XXH32_record"
+      },
+      "external": {
+        "passed": {
+          "0": 120,
+          "1": 120
+        },
+        "with_other_inputs": {
+          "0": 119,
+          "1": 119
+        }
+      }
+    },
+    "cpp": {
+      "choices": {
+        "0": "XXH32_unseeded",
+        "1": "XXH32_record"
+      },
+      "external": {
+        "passed": {
+          "0": 120,
+          "1": 120
+        },
+        "with_other_inputs": {
+          "0": 119,
+          "1": 119
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from base64 import b64decode
 from collections import Counter
+import ctypes
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -19,6 +20,7 @@ from xxhash_contracts import fixture_bytes, reference_data
 from xxhash_examples import check, oracle_examples
 
 NEW_SYMBOL = "XXH32_compatibility_profile"
+DISPATCH_SYMBOL = "XXH32_select_profile"
 WRAPPERS = {"XXH32_unseeded":0,"XXH32_record":1}
 
 
@@ -102,13 +104,122 @@ extern "C" XXH32_hash_t {NEW_SYMBOL}(const void *data, size_t size) {{
     return dict(choices=choices,selected=selected,external_calls=grade(binary,arm,project,directory/"checked"))
 
 
+def grade_dispatch(image, saved):
+    symbol = getattr(ctypes.CDLL(str(image.resolve())), DISPATCH_SYMBOL)
+    symbol.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int32)
+    symbol.restype = ctypes.c_uint32
+    totals = Counter()
+    holdouts = Counter()
+    cases = oracle_examples(reference_data()[0], fixture_bytes, WRAPPERS)
+    for row in cases:
+        if row["symbol"] not in WRAPPERS:
+            continue
+        data, flag = row["bytes"], row["seed"]
+        if symbol(data, len(data), flag) != row["expected"]:
+            raise ValueError("the public selector did not match the independent hash")
+        totals[flag] += 1
+        if data != saved[flag]["bytes"]:
+            holdouts[flag] += 1
+    return dict(passed=dict(totals), with_other_inputs=dict(holdouts))
+
+
+def dispatch(binary, root):
+    graph, _ = workload(root / "coctra", binary, 480)
+    initial = json.loads(graph.read_bytes())
+    nodes = initial["nodes"]
+    wrappers = {node["symbol"]: node["function"] for node in nodes.values() if node.get("symbol") in WRAPPERS}
+    library, = [int(id) for id, node in nodes.items()
+                if node["kind"] == "module" and set(wrappers.values()).issubset(node["exports"])]
+    saved = {}
+    for flag in (0, 1):
+        case, wanted = fixture_example(graph, flag)
+        fixture, = initial["byte_fixtures"]["requirements"][str(case)]
+        data = b64decode(initial["byte_fixtures"]["content"][fixture["sha256"]], validate=True)
+        saved[flag] = {"requirement":case,"expected":wanted,"bytes":data}
+    e = GraphEdits(initial["revision"], initial["next_id"])
+    source = e.node("parameter", name="data", ty="byte_view")
+    flag = e.node("parameter", name="recorded", ty="bool")
+    hole = e.node("hole", ty="i32")
+    target = e.function("select_profile", [source, flag], hole)
+    native_source = e.node("parameter", name="data", ty="byte_view")
+    mode, = e.parameters(["mode"])
+    condition = e.binary("equal", e.read(mode), e.integer(1))
+    boundary_function = e.function("dispatch_profile", [native_source, mode],
+                                 e.node("call", function=target, args=[e.read(native_source), condition]))
+    e.node("module", name="selector", functions=[target, boundary_function], exports=[target, boundary_function])
+    boundary = e.node("c_export", symbol=DISPATCH_SYMBOL, function=boundary_function,
+                      signature={"params":["const_bytes","i32"],"returns":"u32"})
+    examples = [dict(op="derive_example", from_requirement=row["requirement"], function=destination,
+                     statement=f"Dispatch mode {mode} matches the approved hash", retained=True,
+                     inputs=[{"from_input":0}, mode_value], expected_result=row["expected"])
+                for mode,row in saved.items() for destination,mode_value in ((target,bool(mode)), (boundary,mode))]
+    reply, stage = call(binary, graph, "apply", dict(revision=initial["revision"], edits=[*e.requests[1:], *examples]))
+    if reply["isError"]:
+        raise ValueError(stage)
+    operation = dict(op="complete_dispatch", function=target, library=library, flag=flag)
+    request = dict(revision=stage["revision"], edits=[operation], receipt="summary")
+    started = monotonic()
+    reply, result = call(binary, graph, "apply", request)
+    seconds = monotonic() - started
+    if reply["isError"]:
+        raise ValueError(result)
+    completed = result["completed_dispatch"]
+    if completed != dict(function=target,hole=hole,flag=flag,when_false=wrappers["XXH32_unseeded"],
+                         when_true=wrappers["XXH32_record"],candidate_functions=2,retained_examples=2):
+        raise ValueError(completed)
+    image = build_library("coctra", graph.parent, root / "coctra-checked", binary)
+    observations = grade_dispatch(image, saved)
+    return {"argument_bytes":len(json.dumps(request,separators=(",",":")).encode()),"complete_seconds":seconds,
+            "completion":completed,"verified_requirements":result["verified_requirements_count"],
+            "saved_input_bytes":{flag:len(row["bytes"]) for flag,row in saved.items()},"external":observations}, saved
+
+
+def dispatch_control(binary, arm, directory, saved):
+    directory.mkdir()
+    _, _, accepted = history(arm, directory)
+    project = directory / "project"
+    restore(ROOT / f"docs/measurements/integrated-maintenance-{arm}.sources", accepted, project)
+    image = build_library(arm, project, directory / "before", binary)
+    choices = {}
+    for flag, case in saved.items():
+        checked = check(image, [dict(symbol=name, bytes=case["bytes"], expected=case["expected"] & 0xffffffff)
+                                for name in WRAPPERS])
+        choices[flag], = [result["symbol"] for result in checked if result["passed"]]
+    default, recorded = choices[0], choices[1]
+    if arm == "rust":
+        path = project / "src/lib.rs"
+        adapter = f'''
+#[no_mangle]
+pub unsafe extern "C" fn {DISPATCH_SYMBOL}(data: *const u8, length: usize, recorded: i32) -> u32 {{
+    unsafe {{ if recorded == 1 {{ {recorded}(data.cast(), length) }} else {{ {default}(data.cast(), length) }} }}
+}}
+'''
+    else:
+        path = project / "unseeded.cpp"
+        adapter = f'''
+extern "C" XXH32_hash_t {DISPATCH_SYMBOL}(const void *data, size_t length, int32_t recorded) {{
+    return recorded == 1 ? {recorded}(data, length) : {default}(data, length);
+}}
+'''
+    with path.open("a") as output:
+        output.write(adapter)
+    library = build_library(arm, project, directory / "checked", binary)
+    return dict(choices=choices, external=grade_dispatch(library, saved))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         root = Path(temp)
         binary = args.binary.resolve()
+        if args.dispatch:
+            coctra, saved = dispatch(binary, root)
+            controls = {arm:dispatch_control(binary, arm, root / arm, saved) for arm in ("rust", "cpp")}
+            print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),coctra=coctra,controls=controls),indent=2))
+            return
         coctra, payload, wanted = experiment(binary,root)
         controls = {arm:control(binary,arm,root/arm,payload,wanted) for arm in ("rust","cpp")}
         print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),coctra=coctra,

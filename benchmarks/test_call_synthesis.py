@@ -99,3 +99,65 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertTrue(reply["isError"],result)
         self.assertEqual(result["diagnostics"][0]["code"],"missing_synthesis_examples")
         self.assertEqual(self.graph.read_bytes(),before)
+
+    def test_dispatch_leaves_an_ambiguous_branch_open_and_reuses_an_observed_input(self):
+        e = self.edits
+        x, = e.parameters(["value"])
+        identity = e.function("identity", [x], e.read(x))
+        x, = e.parameters(["value"])
+        negative = e.function("negate", [x], e.binary("subtract", e.integer(0), e.read(x)))
+        library = e.node("module", name="math", functions=[identity, negative], exports=[identity, negative])
+        flag = e.node("parameter", name="negative", ty="bool")
+        x, = e.parameters(["value"])
+        hole = e.node("hole", ty="i32")
+        target = e.function("dispatch", [flag, x], hole)
+        e.node("module", name="api", functions=[target], exports=[target])
+        first = e.node("requirement", statement="Unchanged zero", targets=[target], retained=True,
+                       inputs=[False, 0], expected_result=0)
+        other = e.node("requirement", statement="Negative mode", targets=[target], retained=True,
+                       inputs=[True, 17], expected_result=-17)
+        e.commit(self.binary, self.graph)
+        solve = dict(op="complete_dispatch", function=target, library=library, flag=flag)
+        before = self.graph.read_bytes()
+        reply, refusal = self.apply(1, solve)
+        self.assertTrue(reply["isError"], refusal)
+        diagnostic, = refusal["diagnostics"]
+        self.assertEqual(diagnostic["code"], "ambiguous_dispatch")
+        self.assertEqual(diagnostic["dispatch_synthesis"], {
+            "candidate_functions": 2, "when_false": [identity, negative], "when_true": [negative],
+            "distinguishing_example": {"from_requirement": other, "flag_position": 0, "flag_value": False,
+                                       "returns": [{"function": identity, "actual": 17},
+                                                   {"function": negative, "actual": -17}]},
+        })
+        self.assertEqual(self.graph.read_bytes(), before)
+        reply, additional = self.apply(1, dict(op="derive_example", from_requirement=other, function=target,
+                                       statement="Unchanged nonzero value", inputs=[False, dict(from_input=1)],
+                                       expected_result=17, retained=True))
+        self.assertFalse(reply["isError"], additional)
+        reply, done = self.apply(2, solve)
+        self.assertFalse(reply["isError"], done)
+        self.assertEqual(done["completed_dispatch"], dict(function=target, hole=hole, flag=flag,
+                         when_false=identity, when_true=negative, candidate_functions=2, retained_examples=3))
+        self.assertEqual(done["verified_requirements"], [first, other, additional["inserted"][0]["id"]])
+        self.assertEqual(json.loads(self.graph.read_bytes())["nodes"][str(hole)]["kind"], "read")
+
+    def test_dispatch_does_not_treat_an_unfinished_candidate_as_a_mismatch(self):
+        _, library, identity, waiting, *_ = self.prepare(candidate="loop")
+        snapshot = json.loads(self.graph.read_bytes())
+        e = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        flag = e.node("parameter", name="mode", ty="bool")
+        data, = e.parameters(["data"])
+        target = e.function("dispatch", [data, flag], e.node("hole", ty="i32"))
+        e.node("module", name="selector", functions=[target], exports=[target])
+        for value, mode in ((17, False), (23, True)):
+            e.node("requirement", statement=f"Keep the result in mode {mode}", targets=[target], retained=True,
+                   inputs=[value, mode], expected_result=value)
+        e.commit(self.binary, self.graph)
+        before = self.graph.read_bytes()
+        reply, refusal = self.apply(2, dict(op="complete_dispatch", function=target, library=library, flag=flag))
+        self.assertTrue(reply["isError"], refusal)
+        diagnostic, = refusal["diagnostics"]
+        self.assertEqual(diagnostic["code"], "dispatch_inconclusive")
+        self.assertEqual(diagnostic["dispatch_synthesis"], {"candidate_functions": 2,
+                         "when_true": [identity], "when_false": [identity], "inconclusive": [waiting]})
+        self.assertEqual(self.graph.read_bytes(), before)

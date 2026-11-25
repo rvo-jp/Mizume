@@ -44,6 +44,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) dispatch_synthesis: Option<Box<DispatchSynthesisEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) release_preservation: Option<Box<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) planned_requirements: Option<Box<serde_json::Value>>,
@@ -77,6 +79,7 @@ impl Diagnostic {
             repair_group: None,
             repair_pair: None,
             call_synthesis: None,
+            dispatch_synthesis: None,
             release_preservation: None,
             planned_requirements: None,
             native_failure_summary: None,
@@ -361,6 +364,25 @@ pub(crate) struct SeparatingExample {
 pub(crate) struct SynthesisReturn {
     pub function: Id,
     pub actual: Literal,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct DispatchSynthesisEvidence {
+    pub candidate_functions: usize,
+    pub when_false: Vec<Id>,
+    pub when_true: Vec<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inconclusive: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distinguishing_example: Option<DispatchExample>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct DispatchExample {
+    pub from_requirement: Id,
+    pub flag_position: usize,
+    pub flag_value: bool,
+    pub returns: Vec<SynthesisReturn>,
 }
 
 #[derive(Debug, Serialize)]

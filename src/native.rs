@@ -325,6 +325,23 @@ enum CheckRun {
 
 const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
 
+pub(crate) fn probe_return_examples(
+    graph: &Graph,
+    examples: &[FunctionExample<'_>],
+) -> Outcome<Option<Vec<FunctionCheck>>> {
+    match returns::probe_group(graph, examples) {
+        Ok(checks) => Ok(Some(checks)),
+        Err(diagnostics)
+            if diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == INCONCLUSIVE_CANDIDATE) =>
+        {
+            Ok(None)
+        }
+        Err(diagnostics) => Err(diagnostics),
+    }
+}
+
 pub(crate) fn verify_candidate<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,

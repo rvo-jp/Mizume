@@ -48,6 +48,11 @@ pub(crate) enum Request {
         function: Id,
         library: Id,
     },
+    CompleteDispatch {
+        function: Id,
+        library: Id,
+        flag: Id,
+    },
     EnforceFilePolicy {
         requirement: Id,
     },
@@ -177,6 +182,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::CompleteCall { function, library } => {
             let (completion, verified) = kernel.complete_call(function, library)?;
             return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
+        }
+        Request::CompleteDispatch {
+            function,
+            library,
+            flag,
+        } => {
+            let (completion, verified) = kernel.complete_dispatch(function, library, flag)?;
+            return Ok(json!({"completed_dispatch":completion,"verified_requirements":verified}));
         }
         Request::EnforceFilePolicy { requirement } => {
             return Ok(json!(kernel.enforce_file_policy(requirement)?));

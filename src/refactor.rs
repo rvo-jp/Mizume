@@ -2,6 +2,7 @@ mod audit;
 pub(crate) mod branch_merge;
 mod call_argument;
 pub(crate) mod delegation;
+pub(crate) mod dispatch;
 pub(crate) mod merge;
 mod result_details;
 pub(crate) mod synthesis;

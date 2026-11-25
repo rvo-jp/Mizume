@@ -223,6 +223,15 @@ impl Kernel {
         crate::refactor::synthesis::complete(self.draft_mut()?, function, library)
     }
 
+    pub(crate) fn complete_dispatch(
+        &mut self,
+        function: Id,
+        library: Id,
+        flag: Id,
+    ) -> Outcome<(crate::refactor::dispatch::Completion, Vec<Id>)> {
+        crate::refactor::dispatch::complete(self.draft_mut()?, function, library, flag)
+    }
+
     pub(crate) fn enforce_file_policy(
         &mut self,
         requirement: Id,

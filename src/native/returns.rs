@@ -160,6 +160,10 @@ pub(crate) fn run_group(
     run_group_with_mode(graph, substitute, examples, CheckRun::Full, None, library)
 }
 
+pub(super) fn probe_group(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Vec<Check>> {
+    run_group_with_mode(graph, None, examples, CheckRun::Candidate, None, None)
+}
+
 pub(super) fn run_with_coverage(
     graph: &Graph,
     substitute: Option<Substitution>,
