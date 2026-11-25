@@ -112,7 +112,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "recover",
-            "Repair a regression in retained public function examples. Finds the nearest passing ancestor of the current tracked Git snapshot, trials a single-expression restoration, and commits only a unique candidate passing all current saved checks. Preserves other changes. On ambiguity returns diagnostics without editing. Optionally pass revision to require an exact starting revision.",
+            "First repair step for a reported regression in a Git-tracked project with retained public function examples. Checks the current failures, finds the nearest passing ancestor, and commits a unique single-expression restoration. A successful receipt confirms that all current saved executable checks passed and every other graph node, including C export declarations and retained requirements, stayed unchanged. Use diagnostics for follow-up if recovery cannot finish. Optionally pass revision to require an exact starting revision.",
             json!({"revision":revision}),
             &[],
             false

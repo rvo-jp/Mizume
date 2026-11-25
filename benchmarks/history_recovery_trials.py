@@ -145,7 +145,7 @@ def preflight(args, root, client, start, expected, faulty):
             raise ValueError("unexpected fixture after creating history")
         audit(graph.parent, "coctra", "fault", binary, client, before)
         timer = time.monotonic()
-        if condition == "existing":
+        if condition == "existing" and args.study == "selection":
             reference = graph.with_name("reference.spg.json")
             reference.write_bytes(git(graph.parent, "show", f"{head}^:{PROJECT}"))
             revision = json.loads(graph.read_bytes())["revision"]
@@ -160,6 +160,20 @@ def preflight(args, root, client, start, expected, faulty):
         observations[condition] = {"head":head, "receipt":receipt, "operation_seconds":seconds, "checks":checks}
     if len({row["head"] for row in observations.values()}) != 1:
         raise ValueError("initial Git heads differ")
+    if args.study == "guidance":
+        before, after = (observations[name] for name in ("existing", "automatic"))
+        if before["receipt"] != after["receipt"] or before["checks"] != after["checks"]:
+            raise ValueError("tool guidance variants differ in recovery behavior")
+        toolsets = [
+            json.loads(subprocess.check_output([binary, "tools"], timeout=20))
+            for binary in (args.baseline, args.binary)
+        ]
+        descriptions = []
+        for toolset in toolsets:
+            recover, = [tool for tool in toolset if tool["name"] == "recover"]
+            descriptions.append(recover.pop("description"))
+        if toolsets[0] != toolsets[1] or descriptions[0] == descriptions[1]:
+            raise ValueError("guidance variants should differ only in the recovery description")
     return observations
 
 
@@ -212,7 +226,8 @@ def grade_trial(args, root, client, row, before, edits, start, expected, head, r
 def regrade(args, root, client, start, expected, faulty, proof, report):
     original, *rows = map(json.loads, args.regrade.read_bytes().splitlines())
     config = original["config"]
-    if (config["preflight"] or config["faulty"] != faulty or config["expected"] != expected
+    if (config["preflight"] or config.get("study", "selection") != args.study
+            or config["faulty"] != faulty or config["expected"] != expected
             or config["fixture"] != start or config["head"] != proof["automatic"]["head"]
             or config["environment"]["coctra_sha256"] != sha(args.binary)
             or config["baseline_sha256"] != sha(args.baseline)):
@@ -253,6 +268,7 @@ def main():
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--codex", default="codex")
+    parser.add_argument("--study", choices=("selection", "guidance"), default="selection")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preflight", action="store_true")
     mode.add_argument("--regrade", type=Path, help="replay a complete report using its local Codex history")
@@ -278,7 +294,7 @@ def main():
         print(json.dumps({"config":{"model":args.model,"seconds_limit":args.seconds,
             "token_limit":args.token_budget,"environment":provenance(args),
             "baseline_sha256":sha(args.baseline),"order":blocks,"prompt":PROMPT,
-            "upstream":UPSTREAM,"expected":expected,"faulty":faulty,"fixture":start,
+            "study":args.study,"upstream":UPSTREAM,"expected":expected,"faulty":faulty,"fixture":start,
             "head":head,"preflight":args.preflight}, "preflight":proof}), file=report, flush=True)
         if args.preflight:
             return
