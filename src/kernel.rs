@@ -151,7 +151,7 @@ impl Kernel {
     }
 
     pub(crate) fn postconditions(&self) -> Vec<proofs::Check> {
-        proofs::check_postconditions(self.store.path(), &self.committed, false)
+        proofs::check_postconditions(self.store.path(), &self.committed, proofs::Selection::All)
     }
 
     pub(crate) fn require_committed_proofs(&self) -> Outcome<proofs::Verified> {

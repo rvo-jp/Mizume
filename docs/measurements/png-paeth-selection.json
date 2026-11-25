@@ -1,0 +1,76 @@
+{
+  "rows": [
+    {
+      "ambiguous_with_saved_examples": 2,
+      "approved_graph_nodes": 111,
+      "bad_candidate_differences": 16,
+      "cases": 4096,
+      "coctra_sha256": "a49f46f84630418fbe64993888e6ab86e2b6f557209a9f6da830f62d1e90ed9b",
+      "known_tie": {
+        "faulty": 1,
+        "input": [
+          0,
+          3,
+          1
+        ],
+        "oracle": 3
+      },
+      "libpng": "1.6.49",
+      "native_trials": 1,
+      "old_source_contains_target": false,
+      "postcondition_trials": 2,
+      "publication_seconds": 2.822676,
+      "repetition": 1,
+      "selected_candidates": 1,
+      "tool_argument_bytes": 141
+    },
+    {
+      "ambiguous_with_saved_examples": 2,
+      "approved_graph_nodes": 111,
+      "bad_candidate_differences": 16,
+      "cases": 4096,
+      "coctra_sha256": "a49f46f84630418fbe64993888e6ab86e2b6f557209a9f6da830f62d1e90ed9b",
+      "known_tie": {
+        "faulty": 1,
+        "input": [
+          0,
+          3,
+          1
+        ],
+        "oracle": 3
+      },
+      "libpng": "1.6.49",
+      "native_trials": 1,
+      "old_source_contains_target": false,
+      "postcondition_trials": 2,
+      "publication_seconds": 2.819565,
+      "repetition": 2,
+      "selected_candidates": 1,
+      "tool_argument_bytes": 141
+    },
+    {
+      "ambiguous_with_saved_examples": 2,
+      "approved_graph_nodes": 111,
+      "bad_candidate_differences": 16,
+      "cases": 4096,
+      "coctra_sha256": "a49f46f84630418fbe64993888e6ab86e2b6f557209a9f6da830f62d1e90ed9b",
+      "known_tie": {
+        "faulty": 1,
+        "input": [
+          0,
+          3,
+          1
+        ],
+        "oracle": 3
+      },
+      "libpng": "1.6.49",
+      "native_trials": 1,
+      "old_source_contains_target": false,
+      "postcondition_trials": 2,
+      "publication_seconds": 2.81264,
+      "repetition": 3,
+      "selected_candidates": 1,
+      "tool_argument_bytes": 141
+    }
+  ]
+}

@@ -28,7 +28,7 @@ pub(crate) struct Check {
     base_commit: String,
     base_predicate: Id,
     #[serde(flatten)]
-    result: Postcondition,
+    pub(crate) result: Postcondition,
 }
 
 pub(crate) fn has_checks(graph: &Graph) -> bool {
@@ -74,7 +74,7 @@ pub(crate) fn require_preserved(
 
 pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Verified> {
     let verified_result_equivalence = result_equivalence::verify(path, candidate)?;
-    let verified_postconditions = check_postconditions(path, candidate, true)
+    let verified_postconditions = check_postconditions(path, candidate, Selection::StopOnFailure)
         .into_iter()
         .map(|check| {
             let (code, message) = match check.result {
@@ -99,7 +99,18 @@ pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Verified> {
     })
 }
 
-pub(crate) fn check_postconditions(path: &Path, candidate: &Graph, stop: bool) -> Vec<Check> {
+#[derive(Clone, Copy)]
+pub(crate) enum Selection {
+    All,
+    StopOnFailure,
+    Function(Id),
+}
+
+pub(crate) fn check_postconditions(
+    path: &Path,
+    candidate: &Graph,
+    selection: Selection,
+) -> Vec<Check> {
     let mut baselines: BTreeMap<String, Result<AlignedBase, &'static str>> = BTreeMap::new();
     let mut checks = Vec::new();
 
@@ -115,6 +126,9 @@ pub(crate) fn check_postconditions(path: &Path, candidate: &Graph, stop: bool) -
         let [function] = targets.as_slice() else {
             unreachable!("validated postcondition has one target");
         };
+        if matches!(selection, Selection::Function(wanted) if *function != wanted) {
+            continue;
+        }
         let commit = condition.commit.to_ascii_lowercase();
         let baseline = baselines
             .entry(commit.clone())
@@ -135,7 +149,7 @@ pub(crate) fn check_postconditions(path: &Path, candidate: &Graph, stop: bool) -
             base_predicate: condition.predicate,
             result,
         });
-        if stop && failed {
+        if failed && matches!(selection, Selection::StopOnFailure) {
             break;
         }
     }

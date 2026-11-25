@@ -1,0 +1,37 @@
+{
+  "libpng": "1.6.49",
+  "rows": [
+    {
+      "arm": "cpp",
+      "fault": false,
+      "native_mismatches": 0,
+      "native_observations": 4096,
+      "proof": "satisfied",
+      "proof_seconds": 1.610559
+    },
+    {
+      "arm": "cpp",
+      "fault": true,
+      "native_mismatches": 16,
+      "native_observations": 4096,
+      "proof": "violated",
+      "proof_seconds": 0.126457
+    },
+    {
+      "arm": "rust",
+      "fault": false,
+      "native_mismatches": 0,
+      "native_observations": 4096,
+      "proof": "satisfied",
+      "proof_seconds": 2.160146
+    },
+    {
+      "arm": "rust",
+      "fault": true,
+      "native_mismatches": 16,
+      "native_observations": 4096,
+      "proof": "violated",
+      "proof_seconds": 0.362799
+    }
+  ]
+}

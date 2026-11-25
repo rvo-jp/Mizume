@@ -12,12 +12,24 @@ QOI の比較式を個別に測ると、従来の算術正規化と SMT の構�
 
 C++ の CBMC と Rust の Kani でも同じ出力条件をハーネスに記述し、正常な版を受理して故障版を拒否できた。条件が自然言語の要求を十分に表すかは、独立した期待値とレビューで確かめる。承認した出力条件を保持要求にすると、発行、統合、履歴修復の確定前にも適用できる。故障を含む QOI の発行を再試行し、保持条件が反例を返して成果物の公開を止めることを確認した。同等の条件を使ったときの三方式の準備・維持費用は今後の比較対象になる。 [対照の実行記録](../measurements/qoi-postcondition-controls.json)
 
+## PNG の同点規則から実装を選ぶ
+
+Paeth 予測は、左・上・左上の値に対して距離を求め、同点の場合は左、上、左上の順に選ぶ。この規則を承認してから、新しい公開関数の Hole と候補となる実装二つを作った。どちらも保存例を通るが、上と左上が同点のときに優先順位を守るのは一方だけ。 [PNG 第三版の Paeth 予測](https://www.w3.org/TR/png/#filter-type-4-paeth)
+
+保存例だけを使う `complete_call` は二つの候補を返した。承認した条件を加えると、Kernel は二つを照合し、違反した方を除いた。残る候補で保存例を実行し、一つの発行要求で動的ライブラリを生成した。4,096個のグレースケール PNG を libpng 1.6.49 で実際にデコードし、選ばれた実装の結果がすべて一致した。除外した候補を単独でビルドすると16件が違った。たとえば左・上・左上が `(0, 3, 1)` のとき、libpng は3、除外した方は1を返した。 [3回の実測](../measurements/png-paeth-selection.json)
+
+発行要求の引数は141バイト、発行までの中央値は2.820秒だった。承認版には距離計算の補助関数などを含む111ノードがあり、条件の構築はこの発行時間に含まれない。条件だけで選べる場合、複数の候補が条件を満たす場合、ソルバーが使えない場合は統合試験で確認した。 [呼び出し構築の試験](../../benchmarks/test_postcondition_synthesis.py)
+
+同じ二つの候補と条件を C++ と Rust でも用意した。CBMC と Kani は正しい方をそれぞれ受理し、同点で誤る方を拒否した。両方式とも、ビルドした正しい候補は libpng の4,096件と一致し、故障版は同じ16件で違った。対照では条件ハーネスと候補の実行をスクリプトで組み合わせた。Coctra では、保存した承認条件を新しい API の確定と発行にそのまま使った。比較には今後、条件と連携手段の準備費用も含める。 [C++ と Rust の対照結果](../measurements/png-paeth-controls.json)
+
 ## 再現
 
-固定版の QOI と Z3 を用意する。 [QOI とソルバーの環境](SCALAR_COMPATIBILITY.md#再現)
+固定版の QOI と Z3 を用意する。PNG の比較では `pkg-config` で選べる libpng を使用し、実際にロードした版の番号を照合する。 [QOI とソルバーの環境](SCALAR_COMPATIBILITY.md#再現)
 
 ```sh
 cargo build --release --locked
 python3 benchmarks/qoi_postcondition.py /path/to/qoi --z3 /path/to/z3
 python3 benchmarks/qoi_postcondition_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
+python3 benchmarks/png_paeth_selection.py --z3 /path/to/z3
+python3 benchmarks/png_paeth_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
 ```

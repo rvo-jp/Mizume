@@ -6,8 +6,11 @@ use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, Node, Type},
-    native::{self, FunctionEvidence, equivalence::Equivalence},
-    review::result_equivalence,
+    native::{
+        self, FunctionEvidence,
+        equivalence::{Equivalence, Postcondition},
+    },
+    review::{proofs, result_equivalence},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -41,6 +44,10 @@ pub(crate) struct Completion {
     equivalence_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     eliminated_by_equivalence: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    postcondition_trials: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eliminated_by_postcondition: Option<usize>,
 }
 
 pub(crate) fn complete(
@@ -60,7 +67,7 @@ pub(crate) fn complete(
     else {
         return Err(expected_stub(target));
     };
-    if !returns.is_native_scalar()
+    if !(returns.is_native_scalar() || matches!(returns, Type::Record(_)))
         || !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
         || !matches!(&graph.nodes[result], Node::Hole { .. })
     {
@@ -83,11 +90,15 @@ pub(crate) fn complete(
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(_), .. }
             if targets.as_slice() == [target])
     });
-    if !examples && !equivalence {
+    let postconditions = graph.nodes.values().any(|node| {
+        matches!(node, Node::Requirement { targets, postcondition: Some(_), .. }
+            if targets.as_slice() == [target])
+    });
+    if !examples && !equivalence && !postconditions {
         return Err(failure(
             "missing_synthesis_examples",
             target,
-            "save a retained return example or approved equivalence for this public function first",
+            "save a retained example or approved proof for this public function first",
         ));
     }
     let native_checks = examples
@@ -146,6 +157,10 @@ pub(crate) fn complete(
     let mut eliminated_by_equivalence = 0;
     let mut result_conflict = None;
     let mut unresolved_proof = None;
+    let mut postcondition_trials = 0;
+    let mut eliminated_by_postcondition = 0;
+    let mut postcondition_conflict = None;
+    let mut unresolved_postcondition = None;
     let mut passing = Vec::new();
     let mut verified = Vec::new();
     for callee in candidates {
@@ -159,6 +174,8 @@ pub(crate) fn complete(
         if validate(&trial).is_err() {
             continue;
         }
+        let mut unresolved_equality_check = None;
+        let mut unresolved_postcondition_check = None;
         if equivalence {
             equivalence_trials += 1;
             let checks = result_equivalence::check(
@@ -178,10 +195,34 @@ pub(crate) fn complete(
                 .iter()
                 .find(|proof| !matches!(proof.result, Equivalence::Equivalent))
             {
-                inconclusive.push(callee);
-                unresolved_proof.get_or_insert_with(|| json!({"candidate":callee,"check":issue}));
+                unresolved_equality_check = Some(json!({"candidate":callee,"check":issue}));
+            }
+        }
+        if postconditions {
+            postcondition_trials += 1;
+            let checks =
+                proofs::check_postconditions(snapshot, &trial, proofs::Selection::Function(target));
+            if let Some(conflict) = checks
+                .iter()
+                .find(|check| matches!(check.result, Postcondition::Violated { .. }))
+            {
+                eliminated_by_postcondition += 1;
+                postcondition_conflict
+                    .get_or_insert_with(|| json!({"candidate":callee,"check":conflict}));
                 continue;
             }
+            if let Some(issue) = checks
+                .iter()
+                .find(|check| !matches!(check.result, Postcondition::Satisfied))
+            {
+                unresolved_postcondition_check = Some(json!({"candidate":callee,"check":issue}));
+            }
+        }
+        if unresolved_equality_check.is_some() || unresolved_postcondition_check.is_some() {
+            inconclusive.push(callee);
+            unresolved_proof = unresolved_proof.or(unresolved_equality_check);
+            unresolved_postcondition = unresolved_postcondition.or(unresolved_postcondition_check);
+            continue;
         }
         if !native_checks {
             passing.push(callee);
@@ -211,6 +252,7 @@ pub(crate) fn complete(
             None,
         );
         diagnostics[0].result_equivalence = unresolved_proof.map(Box::new);
+        diagnostics[0].postcondition = unresolved_postcondition.map(Box::new);
         return Err(diagnostics);
     }
     if passing.len() != 1 {
@@ -238,6 +280,7 @@ pub(crate) fn complete(
         );
         if no_match {
             diagnostics[0].result_equivalence = result_conflict.map(Box::new);
+            diagnostics[0].postcondition = postcondition_conflict.map(Box::new);
         }
         return Err(diagnostics);
     }
@@ -258,6 +301,8 @@ pub(crate) fn complete(
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
             eliminated_by_equivalence: equivalence.then_some(eliminated_by_equivalence),
+            postcondition_trials: postconditions.then_some(postcondition_trials),
+            eliminated_by_postcondition: postconditions.then_some(eliminated_by_postcondition),
         },
         verified,
     ))
@@ -331,6 +376,6 @@ fn expected_stub(id: Id) -> crate::kernel::Failure {
     failure(
         "expected_synthesis_stub",
         id,
-        "select an empty scalar function with a result Hole",
+        "select an empty function with a scalar or record result Hole",
     )
 }
