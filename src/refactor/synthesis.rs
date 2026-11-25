@@ -2,13 +2,16 @@
 use super::delegation::forwarding_reads;
 use crate::{
     check::{signature_matches, validate},
-    diagnostic::{CallSynthesisEvidence, Diagnostic, SeparatingExample, SynthesisReturn},
+    diagnostic::{
+        CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, SeparatingExample,
+        SynthesisReturn,
+    },
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, Node, Type},
+    model::{Graph, Id, Input, Node, ReturnValue, Type},
     native::{
         self, FunctionEvidence,
-        equivalence::{Equivalence, Postcondition},
+        equivalence::{self, Equivalence, Postcondition},
     },
     review::{proofs, result_equivalence},
 };
@@ -274,6 +277,11 @@ pub(crate) fn complete(
             )
         };
         let witness = separating_example(graph, &passing);
+        let computed = if witness.is_none() && !equivalence {
+            computed_example(&mut trial, target, hole, &args, &passing)
+        } else {
+            None
+        };
         let mut diagnostics = diagnose(
             code,
             target,
@@ -283,6 +291,11 @@ pub(crate) fn complete(
             Vec::new(),
             witness,
         );
+        diagnostics[0]
+            .call_synthesis
+            .as_mut()
+            .unwrap()
+            .computed_example = computed;
         if no_match {
             diagnostics[0].result_equivalence = result_conflict.map(Box::new);
             diagnostics[0].postcondition = postcondition_conflict.map(Box::new);
@@ -318,7 +331,7 @@ fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample
         return None;
     }
     // All surviving trials already checked these unsubstituted library observations.
-    let mut inputs_seen = BTreeMap::<&[Input], BTreeMap<Id, (Id, Literal)>>::new();
+    let mut inputs_seen = BTreeMap::<&[Input], BTreeMap<Id, (Id, &ReturnValue)>>::new();
     for (&requirement, node) in &graph.nodes {
         let Node::Requirement {
             inputs,
@@ -333,9 +346,7 @@ fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample
         let [function] = targets.as_slice() else {
             unreachable!("function examples have one target");
         };
-        if passing.contains(function)
-            && let Some(expected) = expected.scalar()
-        {
+        if passing.contains(function) {
             inputs_seen
                 .entry(inputs)
                 .or_default()
@@ -352,9 +363,54 @@ fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample
                 input_count: inputs.len(),
                 returns: by_function
                     .into_iter()
-                    .map(|(function, (_, actual))| SynthesisReturn { function, actual })
+                    .map(|(function, (_, actual))| SynthesisReturn {
+                        function,
+                        actual: actual.clone(),
+                    })
                     .collect(),
             })
+    })
+}
+
+fn computed_example(
+    trial: &mut Graph,
+    target: Id,
+    hole: Id,
+    args: &[Id],
+    choices: &[Id],
+) -> Option<ComputedSynthesisExample> {
+    // A bounded extra proof turns a two-way ambiguity into a decision about
+    // specific inputs. Both observations must also replay in native code.
+    let &[first, second] = choices else {
+        return None;
+    };
+    let call = |function| Node::Call {
+        function,
+        args: args.to_vec(),
+    };
+    trial.nodes.insert(hole, call(first));
+    let baseline = trial.clone();
+    trial.nodes.insert(hole, call(second));
+    let Equivalence::Different {
+        inputs,
+        baseline_result,
+        candidate_result,
+    } = equivalence::compare(&baseline, trial, target).ok()?
+    else {
+        return None;
+    };
+    Some(ComputedSynthesisExample {
+        inputs,
+        returns: [
+            SynthesisReturn {
+                function: first,
+                actual: baseline_result,
+            },
+            SynthesisReturn {
+                function: second,
+                actual: candidate_result,
+            },
+        ],
     })
 }
 
@@ -373,6 +429,7 @@ fn diagnose(
         passing,
         inconclusive,
         separating_example,
+        computed_example: None,
     }));
     vec![diagnostic]
 }

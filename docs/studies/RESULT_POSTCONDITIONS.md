@@ -22,6 +22,12 @@ Paeth 予測は、左・上・左上の値に対して距離を求め、同点�
 
 同じ二つの候補と条件を C++ と Rust でも用意した。CBMC と Kani は正しい方をそれぞれ受理し、同点で誤る方を拒否した。両方式とも、ビルドした正しい候補は libpng の4,096件と一致し、故障版は同じ16件で違った。対照では条件ハーネスと候補の実行をスクリプトで組み合わせた。Coctra では、保存した承認条件を新しい API の確定と発行にそのまま使った。比較には今後、条件と連携手段の準備費用も含める。 [C++ と Rust の対照結果](../measurements/png-paeth-controls.json)
 
+## 候補を区別する入力を求める
+
+上と左上が同点の場合の事後条件を登録せず、同じ Paeth の保存例で二候補が残る状態を検証した。Kernel は戻り値が異なる入力を求め、両候補をネイティブ実行して結果を確認した。入力の下位8ビットは `(117, 150, 128)` で、結果は150と128に分かれた。両候補は入力を8ビットに正規化するため、この組で libpng を実行し、150を受け入れ条件にした。到達不能な戻り値を送る試験では、条件も成果物も保存されなかった。
+
+回答後、保持例の追加と候補の確定・発行を一度の要求で実行した。条件を追加してから別の要求で確定する経路も、同じ回答を与えて動作を照合した。両経路を含む3回の試行では、回答後のツール呼び出しは2回から1回、当初の照会を含む引数は439バイトから415バイトになった。候補を区別する応答は中央値2.014秒、回答から発行までは1.921秒。発行した実装は libpng との4,096件の独立比較に合格した。この経路では一入力に対する期待値を確定しており、全入力の条件は上の試験で扱った。 [実行記録](../measurements/png-paeth-decision.json)・[判断を反映する操作](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)
+
 ## 再現
 
 固定版の QOI と Z3 を用意する。PNG の比較では `pkg-config` で選べる libpng を使用し、実際にロードした版の番号を照合する。 [QOI とソルバーの環境](SCALAR_COMPATIBILITY.md#再現)
@@ -31,5 +37,6 @@ cargo build --release --locked
 python3 benchmarks/qoi_postcondition.py /path/to/qoi --z3 /path/to/z3
 python3 benchmarks/qoi_postcondition_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
 python3 benchmarks/png_paeth_selection.py --z3 /path/to/z3
+python3 benchmarks/png_paeth_decision.py --z3 /path/to/z3
 python3 benchmarks/png_paeth_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
 ```

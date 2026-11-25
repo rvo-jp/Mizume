@@ -1,0 +1,73 @@
+{
+  "coctra_sha256": "f839e927adc598f86d1ec990718a146df735c1345bfcaf526288e46a7448fc31",
+  "libpng": "1.6.49",
+  "median_seconds": {
+    "publish_seconds": 1.920735,
+    "question_seconds": 2.013527
+  },
+  "trials": [
+    {
+      "accepted": 150,
+      "calls_after_answer": 1,
+      "independent_observations": 4096,
+      "libpng_input": [
+        117,
+        150,
+        128
+      ],
+      "publish_seconds": 2.1812,
+      "question_seconds": 2.570523,
+      "raw_input": [
+        -527547787,
+        1124418454,
+        405081472
+      ],
+      "rejected": 128,
+      "separate_argument_bytes": 439,
+      "separate_calls_after_answer": 2,
+      "tool_argument_bytes": 415
+    },
+    {
+      "accepted": 150,
+      "calls_after_answer": 1,
+      "independent_observations": 4096,
+      "libpng_input": [
+        117,
+        150,
+        128
+      ],
+      "publish_seconds": 1.920735,
+      "question_seconds": 1.700424,
+      "raw_input": [
+        -527547787,
+        1124418454,
+        405081472
+      ],
+      "rejected": 128,
+      "separate_argument_bytes": 439,
+      "separate_calls_after_answer": 2,
+      "tool_argument_bytes": 415
+    },
+    {
+      "accepted": 150,
+      "calls_after_answer": 1,
+      "independent_observations": 4096,
+      "libpng_input": [
+        117,
+        150,
+        128
+      ],
+      "publish_seconds": 1.812027,
+      "question_seconds": 2.013527,
+      "raw_input": [
+        -527547787,
+        1124418454,
+        405081472
+      ],
+      "rejected": 128,
+      "separate_argument_bytes": 439,
+      "separate_calls_after_answer": 2,
+      "tool_argument_bytes": 415
+    }
+  ]
+}

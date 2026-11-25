@@ -196,7 +196,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract, optionally projecting a detailed return record. For a field projection, set inherit_examples:true to copy retained examples that already specify that field to the wrappers. Use expose_return_details to publish existing parameter and local values in a record while preserving the old scalar API. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using retained examples, result equivalence or approved postconditions. As a sole edit, complete_dispatch {function,library,flag} uses a Boolean parameter and retained examples to select both branch implementations. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, unchanged native observations and approved proofs can be reused from this session. For two branches with only i32, bool or size literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As a sole edit, restore_result_fields {requirement,reference_commit} restores a unique prior record field association per failing function and checks retained proofs and native examples. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Set inherit_examples:true to copy matching retained cases into the new C boundary. inherit_c_examples {id} copies retained examples from a C export's implementation to the C entry point. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32, bool or size constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (also accepts bool or {size:N}) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract, optionally projecting a detailed return record. For a field projection, set inherit_examples:true to copy retained examples that already specify that field to the wrappers. Use expose_return_details to publish existing parameter and local values in a record while preserving the old scalar API. Place complete_call {function,library} last, alone or after retained examples for that function. It selects the unique pure matching export using examples or approved proofs. When two passing exports disagree, the diagnostic can show a native-confirmed input and both results. Prepend the approved result as a retained example to save it and complete the call atomically. As a sole edit, complete_dispatch {function,library,flag} uses a Boolean parameter and retained examples to select both branch implementations. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, unchanged native observations and approved proofs can be reused from this session. For two branches with only i32, bool or size literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As a sole edit, restore_result_fields {requirement,reference_commit} restores a unique prior record field association per failing function and checks retained proofs and native examples. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Set inherit_examples:true to copy matching retained cases into the new C boundary. inherit_c_examples {id} copies retained examples from a C export's implementation to the C entry point. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32, bool or size constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (also accepts bool or {size:N}) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"diagnostics":diagnostics,"receipt":receipt,
                 "repair_from_base":{"type":"boolean"},"edits":apply_edits,
                 "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
@@ -1493,14 +1493,20 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             format!("send 1 to {MAX_EDITS} edits"),
         ));
     }
+    let complete_call = match args.edits.split_last() {
+        Some((Request::CompleteCall { function, .. }, preceding)) => preceding
+            .iter()
+            .all(|edit| is_direct_acceptance_example(edit, *function)),
+        _ => false,
+    };
     let restores_fields = matches!(args.edits.as_slice(), [Request::RestoreResultFields { .. }]);
     let verified_edit = restores_fields
+        || complete_call
         || matches!(
             args.edits.as_slice(),
             [Request::RepairLiteral {}
                 | Request::RepairFromSnapshot { .. }
                 | Request::MergeLiterals { .. }
-                | Request::CompleteCall { .. }
                 | Request::CompleteDispatch { .. }]
         );
     if verified_edit && mode != DraftMode::Atomic {
@@ -1588,6 +1594,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             match execute(edit, kernel) {
                 Ok(result) => {
                     applied += 1;
+                    if let Some(id) = result.get("id") {
+                        inserted.push(json!({"edit":index,"id":id}));
+                    }
                     if verified_edit {
                         response = result;
                         continue;
@@ -1603,9 +1612,6 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         let mut summary = result.clone();
                         summary["edit"] = json!(index);
                         refactorings.push(summary);
-                    }
-                    if let Some(id) = result.get("id") {
-                        inserted.push(json!({"edit":index,"id":id}));
                     }
                 }
                 Err(mut diagnostics) => {
@@ -1748,6 +1754,23 @@ fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
         ));
     }
     Ok(kernel.directory().join(output))
+}
+
+fn is_direct_acceptance_example(edit: &Request, target: Id) -> bool {
+    match edit {
+        Request::DeriveExample(spec) => spec.retained_direct_for(target),
+        Request::Insert {
+            node:
+                Node::Requirement {
+                    targets,
+                    retained: true,
+                    expected_result: Some(_),
+                    substitute: None,
+                    ..
+                },
+        } => targets.as_slice() == [target],
+        _ => false,
+    }
 }
 
 fn verify_edits(

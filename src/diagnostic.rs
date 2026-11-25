@@ -357,6 +357,14 @@ pub(crate) struct CallSynthesisEvidence {
     pub inconclusive: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub separating_example: Option<SeparatingExample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub computed_example: Option<ComputedSynthesisExample>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ComputedSynthesisExample {
+    pub inputs: Vec<Input>,
+    pub returns: [SynthesisReturn; 2],
 }
 
 #[derive(Debug, Serialize)]
@@ -369,7 +377,7 @@ pub(crate) struct SeparatingExample {
 #[derive(Debug, Serialize)]
 pub(crate) struct SynthesisReturn {
     pub function: Id,
-    pub actual: Literal,
+    pub actual: ReturnValue,
 }
 
 #[derive(Debug, Serialize)]

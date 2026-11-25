@@ -47,6 +47,12 @@ pub(crate) struct DerivedExample {
     retained: bool,
 }
 
+impl DerivedExample {
+    pub(crate) fn retained_direct_for(&self, target: Id) -> bool {
+        self.function == target && self.retained && self.substitute.is_none()
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum DerivedInput {

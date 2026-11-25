@@ -323,13 +323,16 @@ fn choose(
                         .filter_map(|&function| {
                             observed
                                 .get(&(id, function))
-                                .map(|&actual| SynthesisReturn { function, actual })
+                                .map(|&actual| SynthesisReturn {
+                                    function,
+                                    actual: actual.into(),
+                                })
                         })
                         .collect();
-                    let first = returns.first()?.actual;
+                    let first = &returns.first()?.actual;
                     returns
                         .iter()
-                        .any(|item| item.actual != first)
+                        .any(|item| &item.actual != first)
                         .then_some(DispatchExample {
                             from_requirement: id,
                             flag_position,
