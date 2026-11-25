@@ -155,6 +155,7 @@ impl<T: Copy> Item<T> {
 pub(crate) struct Comparison {
     base: Graph,
     candidate: Arc<Graph>,
+    base_members: BTreeMap<Id, Membership>,
     current_members: BTreeMap<Id, Membership>,
     requirements: BTreeMap<Id, Item<Requirement>>,
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
@@ -331,6 +332,7 @@ impl Comparison {
         Ok(Self {
             base,
             candidate,
+            base_members: before_members,
             current_members,
             requirements,
             boundaries,
@@ -339,7 +341,20 @@ impl Comparison {
         })
     }
 
-    pub(crate) fn render(&self, section: Section, after: Option<Id>) -> Outcome<Value> {
+    pub(crate) fn render(
+        &self,
+        section: Section,
+        after: Option<Id>,
+        compare_baseline: bool,
+    ) -> Outcome<Value> {
+        let is_native = matches!(section, Section::PriorExamples | Section::PriorSummary);
+        if compare_baseline && !is_native {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "compare_baseline needs prior_examples or prior_summary",
+            ));
+        }
         if matches!(section, Section::PriorSummary) && after.is_some() {
             return Err(failure(
                 "invalid_arguments",
@@ -350,6 +365,7 @@ impl Comparison {
         let Self {
             base,
             candidate,
+            base_members,
             current_members,
             requirements,
             boundaries,
@@ -357,6 +373,7 @@ impl Comparison {
             summary,
         } = self;
         let mut prior_summary = None;
+        let mut comparison_summary = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (items, next_after) = match section {
@@ -375,25 +392,29 @@ impl Comparison {
                             .is_some_and(|before| before.retained && before.native_example)
                 };
                 let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
-                if matches!(section, Section::PriorSummary) {
+                let (examples, next) = if matches!(section, Section::PriorSummary) {
                     let examples = requirements
                         .values()
                         .filter(|row| retained_example(row))
                         .map(|row| example(row.id, row))
-                        .collect();
-                    let (counts, rows) = prior::summarize(prior::run(
-                        candidate,
-                        base.entry,
-                        current_members,
-                        examples,
-                    ));
-                    prior_summary = Some(counts);
-                    (rows.into_iter().map(|row| json!(row)).collect(), None)
+                        .collect::<Vec<_>>();
+                    (examples, None)
                 } else {
-                    let (examples, next) = page(requirements, after, retained_example, example);
-                    let rows = prior::run(candidate, base.entry, current_members, examples);
-                    (rows.into_iter().map(|row| json!(row)).collect(), next)
-                }
+                    page(requirements, after, retained_example, example)
+                };
+                let baseline =
+                    compare_baseline.then(|| prior::run(base, base.entry, base_members, &examples));
+                let candidate = prior::run(candidate, base.entry, current_members, &examples);
+                let rows = prior::compare(candidate, baseline);
+                let rows = if matches!(section, Section::PriorSummary) {
+                    let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
+                    prior_summary = Some(counts);
+                    comparison_summary = compared;
+                    rows
+                } else {
+                    rows
+                };
+                (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorRules => {
                 let (requirements, next) = page(
@@ -427,11 +448,18 @@ impl Comparison {
         response["section"] = json!(section);
         response["items"] = json!(items);
         response["next_after"] = json!(next_after);
-        if matches!(section, Section::PriorExamples | Section::PriorSummary) {
-            response["checked"]["native"] = json!("prior_examples_only");
+        if is_native {
+            response["checked"]["native"] = if compare_baseline {
+                json!("prior_examples_on_both_versions")
+            } else {
+                json!("prior_examples_only")
+            };
         }
         if let Some(summary) = prior_summary {
             response["prior_summary"] = json!(summary);
+        }
+        if let Some(summary) = comparison_summary {
+            response["baseline_comparison"] = json!(summary);
         }
         Ok(response)
     }

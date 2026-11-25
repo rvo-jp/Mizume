@@ -150,6 +150,19 @@ def inspect_graph(binary, root, oracle):
             or [row["id"] for row in summary["items"]] != sorted(failed)[:4]
             or graph.read_bytes() != recorded):
         raise ValueError("one review summary did not account for the same historical failures")
+    started = monotonic()
+    paired, paired_bytes = graph_query(binary, graph, "review", {
+        "base_commit": scope["base_commit"], "revision": payload["revision"],
+        "section": "prior_summary", "compare_baseline": True,
+    })
+    paired_seconds = monotonic() - started
+    comparison = dict.fromkeys(("candidate_unchecked", "baseline_unchecked", "fails_in_both",
+                                "resolved", "passes_in_both"), 0)
+    comparison["regression"] = len(failed)
+    if (paired["baseline_comparison"] != comparison or paired["prior_summary"] != totals
+            or any(row["baseline"]["observation"]["actual"] != failed[row["id"]]["expected"]
+                   for row in paired["items"]) or graph.read_bytes() != recorded):
+        raise ValueError("paired review did not reproduce the passing baseline")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
             "renamed_c_symbol": renamed_c,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
@@ -158,7 +171,9 @@ def inspect_graph(binary, root, oracle):
             "review_pages": count, "review_bytes": response_bytes,
             "historical_seconds": round(detailed_seconds, 6),
             "summary": {"checks": totals, "examples_shown": len(summary["items"]),
-                        "bytes": summary_bytes, "seconds": round(summary_seconds, 6)}}
+                        "bytes": summary_bytes, "seconds": round(summary_seconds, 6)},
+            "paired_summary": {"comparison": comparison, "bytes": paired_bytes,
+                               "seconds": round(paired_seconds, 6)}}
 
 
 def inspect_text(arm, binary, root, oracle):
@@ -197,11 +212,20 @@ def inspect_text(arm, binary, root, oracle):
     replayed = check(library, changed)
     if not replayed or any(row["passed"] for row in replayed):
         raise ValueError("replaying the Git fixtures did not expose the original behavior")
+    replay_seconds = monotonic() - started
+    started = monotonic()
+    previous = check(native, changed)
+    current = check(library, changed)
+    paired_regressions = sum(old["passed"] and not new["passed"] for old, new in zip(previous, current, strict=True))
+    if paired_regressions != len(replayed):
+        raise ValueError("paired control did not reproduce the passing baseline")
     return {"arm": arm, "baseline_saved": len(baseline), "candidate_abi": {
                 "passed": Counter(row["symbol"] for row in verdict if row["passed"]),
                 "failed": Counter(row["symbol"] for row in fails)},
             "historical_XXH32_failures": len(replayed),
-            "historical_seconds_using_built_library": round(monotonic() - started, 6),
+            "historical_seconds_using_built_library": round(replay_seconds, 6),
+            "paired_XXH32_regressions": paired_regressions,
+            "paired_seconds_using_built_libraries": round(monotonic() - started, 6),
             "git_changed_files": git(project, "diff", "--name-only").stdout.splitlines()}
 
 

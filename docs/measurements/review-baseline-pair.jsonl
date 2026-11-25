@@ -1,0 +1,4 @@
+{"binary_sha256": "4b395ca9fe08d89f14a39bf8b57f3b55c3c10b81e97043b69421b847da589a37", "independent_XXH32_examples": 480}
+{"arm": "coctra", "bytes": 2011, "comparison": {"baseline_unchecked": 0, "candidate_unchecked": 0, "fails_in_both": 0, "passes_in_both": 0, "regression": 293, "resolved": 0}, "paired_XXH32_regressions": 288, "seconds": 0.982044}
+{"arm": "rust", "paired_XXH32_regressions": 288, "paired_seconds_using_built_libraries": 0.133632}
+{"arm": "cpp", "paired_XXH32_regressions": 288, "paired_seconds_using_built_libraries": 0.136268}

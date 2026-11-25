@@ -3547,6 +3547,32 @@ fn review_replays_superseded_examples_and_reports_which_cannot_run() {
     );
     assert_eq!(summary["items"], reviewed["items"]);
     assert_eq!(summary["next_after"], Value::Null);
+    let (error, paired) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","revision":2,"section":"prior_summary","compare_baseline":true}),
+    );
+    assert!(!error, "{paired}");
+    assert_eq!(
+        paired["checked"]["native"],
+        "prior_examples_on_both_versions"
+    );
+    assert_eq!(paired["prior_summary"], summary["prior_summary"]);
+    assert_eq!(
+        paired["baseline_comparison"],
+        json!({"regression":1,"candidate_unchecked":2,
+        "baseline_unchecked":0,"fails_in_both":0,"resolved":0,"passes_in_both":0})
+    );
+    assert_eq!(paired["items"][0]["comparison"], "regression");
+    assert_eq!(paired["items"][0]["baseline"]["observation"]["actual"], 7);
+    assert_eq!(paired["items"][1]["comparison"], "candidate_unchecked");
+    assert_eq!(paired["items"][1]["baseline"]["status"], "passed");
+    let (error, invalid) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"boundaries","compare_baseline":true}),
+    );
+    assert!(error && diagnostic(&invalid, "invalid_arguments"));
     let (error, invalid) = tool(
         &mut mcp,
         "review",
@@ -3844,6 +3870,18 @@ fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes(
             "failed_file_count":1,"failed_files":["out"]
         }}])
     );
+    let (error, paired) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_examples","compare_baseline":true}),
+    );
+    assert!(!error, "{paired}");
+    assert_eq!(paired["items"][0]["comparison"], "regression");
+    assert_eq!(paired["items"][0]["baseline"]["status"], "passed");
+    assert_eq!(
+        paired["items"][0]["baseline"]["executable"]["failed_file_count"],
+        0
+    );
     assert_eq!(candidate_bytes, fs::read(&path).unwrap());
     assert!(!dir.path().join("out").exists());
 
@@ -3868,4 +3906,68 @@ fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes(
         json!([{"id":10,"status":"not_run","function":9,
         "expected":0,"reason":"incompatible_executable_entry"}])
     );
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let mut exports = Vec::new();
+    let mut edits = Vec::new();
+    let mut checks = Vec::new();
+    for (name, old, new) in [
+        ("bad_on_both", json!({"kind":"i32","value":9}), 8),
+        ("fixed", json!({"kind":"i32","value":9}), 7),
+        ("still_passing", json!({"kind":"i32","value":7}), 7),
+        ("unknown_old", json!({"kind":"hole","ty":"i32"}), 8),
+    ] {
+        let body = empty_block(&mut seed);
+        let result = seed.insert(old);
+        let function = seed.insert(json!({"kind":"function","name":name,"params":[],
+            "body":body,"result":result,"returns":"i32"}));
+        let check = seed.insert(
+            json!({"kind":"requirement","statement":format!("Keep {name}"),
+            "targets":[function],"expected_result":7,"retained":true}),
+        );
+        edits.extend([
+            json!({"op":"replace","id":result,"node":{"kind":"i32","value":new}}),
+            json!({"op":"set_requirement_retained","id":check,"retained":false}),
+            json!({"op":"remove","id":check}),
+        ]);
+        exports.push(function);
+        checks.push(check);
+    }
+    seed.insert(json!({"kind":"module","name":"tests","functions":exports,"exports":exports}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, dir.path().join("base.spg.json")).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, applied) = tool(&mut mcp, "apply", json!({"revision":1,"edits":edits}));
+    assert!(!error, "{applied}");
+    let (error, reviewed) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_examples","compare_baseline":true}),
+    );
+    assert!(!error, "{reviewed}");
+    let rows = reviewed["items"].as_array().unwrap();
+    let expected = [
+        "fails_in_both",
+        "resolved",
+        "passes_in_both",
+        "baseline_unchecked",
+    ];
+    assert_eq!(rows.len(), expected.len());
+    for ((row, id), comparison) in rows.iter().zip(checks).zip(expected) {
+        assert_eq!(row["id"], id);
+        assert_eq!(row["comparison"], comparison);
+    }
+    assert_eq!(rows[0]["baseline"]["observation"]["actual"], 9);
+    assert_eq!(rows[0]["observation"]["actual"], 8);
+    assert_eq!(rows[3]["baseline"]["reason"], "unfilled_hole");
 }

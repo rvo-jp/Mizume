@@ -336,6 +336,7 @@ impl Kernel {
         revision: Option<u32>,
         section: Section,
         after: Option<Id>,
+        compare_baseline: bool,
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
@@ -343,7 +344,11 @@ impl Kernel {
         match baseline {
             Baseline::Snapshot(name) => {
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                Comparison::prepare(base, Arc::clone(&self.committed))?.render(section, after)
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render(
+                    section,
+                    after,
+                    compare_baseline,
+                )
             }
             Baseline::Git(reference) => {
                 let requested = if reference == "HEAD" {
@@ -362,7 +367,7 @@ impl Kernel {
                     self.review_cache = Some((commit, prepared));
                 }
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
-                let mut report = prepared.render(section, after)?;
+                let mut report = prepared.render(section, after, compare_baseline)?;
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
             }

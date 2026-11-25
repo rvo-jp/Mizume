@@ -12,9 +12,25 @@ use std::collections::BTreeMap;
 #[derive(Serialize)]
 pub(super) struct Row<'a> {
     id: Id,
+    #[serde(flatten)]
+    result: Observation<'a>,
+}
+
+#[derive(Serialize)]
+struct Observation<'a> {
     status: Status,
     #[serde(flatten)]
     evidence: Evidence<'a>,
+}
+
+#[derive(Serialize)]
+pub(super) struct ComparedRow<'a> {
+    #[serde(flatten)]
+    candidate: Row<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline: Option<Observation<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comparison: Option<Comparison>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -24,6 +40,30 @@ enum Status {
     Failed,
     Inconclusive,
     NotRun,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Comparison {
+    Regression,
+    CandidateUnchecked,
+    BaselineUnchecked,
+    FailsInBoth,
+    Resolved,
+    PassesInBoth,
+}
+
+impl Comparison {
+    fn between(baseline: Status, candidate: Status) -> Self {
+        match (baseline, candidate) {
+            (_, Status::Inconclusive | Status::NotRun) => Self::CandidateUnchecked,
+            (Status::Inconclusive | Status::NotRun, _) => Self::BaselineUnchecked,
+            (Status::Passed, Status::Failed) => Self::Regression,
+            (Status::Failed, Status::Failed) => Self::FailsInBoth,
+            (Status::Failed, Status::Passed) => Self::Resolved,
+            (Status::Passed, Status::Passed) => Self::PassesInBoth,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -51,17 +91,27 @@ pub(super) struct Counts {
     not_run: usize,
 }
 
+#[derive(Default, Serialize)]
+pub(super) struct ComparisonCounts {
+    regression: usize,
+    candidate_unchecked: usize,
+    baseline_unchecked: usize,
+    fails_in_both: usize,
+    resolved: usize,
+    passes_in_both: usize,
+}
+
 pub(super) fn run<'a>(
     candidate: &'a Graph,
     baseline_entry: Option<Id>,
     memberships: &BTreeMap<Id, Membership>,
-    examples: Vec<(Id, &'a Node)>,
+    examples: &[(Id, &'a Node)],
 ) -> Vec<Row<'a>> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
     let entry_types = candidate.entry.and_then(|id| entry_types(candidate, id));
-    for (id, node) in examples {
+    for &(id, node) in examples {
         let Node::Requirement {
             expected_result,
             exit_code,
@@ -182,9 +232,11 @@ fn observation<'a>(check: FunctionCheck) -> Row<'a> {
     };
     Row {
         id: check.requirement,
-        status,
-        evidence: Evidence::Observation {
-            observation: check.result,
+        result: Observation {
+            status,
+            evidence: Evidence::Observation {
+                observation: check.result,
+            },
         },
     }
 }
@@ -199,9 +251,11 @@ fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
     };
     Row {
         id: observed.requirement,
-        status,
-        evidence: Evidence::Executable {
-            executable: observed,
+        result: Observation {
+            status,
+            evidence: Evidence::Executable {
+                executable: observed,
+            },
         },
     }
 }
@@ -209,32 +263,87 @@ fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
 fn unavailable<'a>(id: Id, function: Id, expected: Literal, reason: &'static str) -> Row<'a> {
     Row {
         id,
-        status: Status::NotRun,
-        evidence: Evidence::Unavailable {
-            function,
-            expected,
-            reason,
+        result: Observation {
+            status: Status::NotRun,
+            evidence: Evidence::Unavailable {
+                function,
+                expected,
+                reason,
+            },
         },
     }
 }
 
-pub(super) fn summarize(rows: Vec<Row<'_>>) -> (Counts, Vec<Row<'_>>) {
+pub(super) fn compare<'a>(
+    candidate: Vec<Row<'a>>,
+    baseline: Option<Vec<Row<'a>>>,
+) -> Vec<ComparedRow<'a>> {
+    let mut baseline = baseline.map(Vec::into_iter);
+    candidate
+        .into_iter()
+        .map(|candidate| {
+            let baseline = baseline.as_mut().map(|rows| {
+                let row = rows.next().expect("both versions use the same examples");
+                assert_eq!(row.id, candidate.id);
+                row.result
+            });
+            let comparison = baseline
+                .as_ref()
+                .map(|row| Comparison::between(row.status, candidate.result.status));
+            ComparedRow {
+                candidate,
+                baseline,
+                comparison,
+            }
+        })
+        .collect()
+}
+
+pub(super) fn summarize(
+    rows: Vec<ComparedRow<'_>>,
+    compare_baseline: bool,
+) -> (Counts, Option<ComparisonCounts>, Vec<ComparedRow<'_>>) {
     let mut counts = Counts {
         total: rows.len(),
         ..Counts::default()
     };
+    let mut comparisons = compare_baseline.then(ComparisonCounts::default);
     let mut examples = Vec::new();
     for row in rows {
-        let counter = match row.status {
+        let counter = match row.candidate.result.status {
             Status::Passed => &mut counts.passed,
             Status::Failed => &mut counts.failed,
             Status::Inconclusive => &mut counts.inconclusive,
             Status::NotRun => &mut counts.not_run,
         };
         *counter += 1;
-        if row.status != Status::Passed && examples.len() < 4 {
-            examples.push(row);
+        if let (Some(comparison), Some(counts)) = (row.comparison, comparisons.as_mut()) {
+            let counter = match comparison {
+                Comparison::Regression => &mut counts.regression,
+                Comparison::CandidateUnchecked => &mut counts.candidate_unchecked,
+                Comparison::BaselineUnchecked => &mut counts.baseline_unchecked,
+                Comparison::FailsInBoth => &mut counts.fails_in_both,
+                Comparison::Resolved => &mut counts.resolved,
+                Comparison::PassesInBoth => &mut counts.passes_in_both,
+            };
+            *counter += 1;
+        }
+        let include = row.comparison.map_or(
+            row.candidate.result.status != Status::Passed && examples.len() < 4,
+            |comparison| comparison != Comparison::PassesInBoth,
+        );
+        if include {
+            let key = (row.comparison, row.candidate.id);
+            let at = examples.partition_point(|sample: &ComparedRow<'_>| {
+                (sample.comparison, sample.candidate.id) <= key
+            });
+            if at < 4 {
+                if examples.len() == 4 {
+                    examples.pop();
+                }
+                examples.insert(at, row);
+            }
         }
     }
-    (counts, examples)
+    (counts, comparisons, examples)
 }
