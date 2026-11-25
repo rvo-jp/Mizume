@@ -348,6 +348,18 @@ pub struct Verification<'a> {
 }
 
 impl Verification<'_> {
+    pub(crate) fn summary(&self) -> serde_json::Value {
+        let total = self.checks.len() + self.function_checks.len();
+        let diagnostics = self.passed_requirements().err().unwrap_or_default();
+        serde_json::json!({
+            "revision":self.revision, "native_checks":total,
+            "failed":if total == 0 { 0 } else { diagnostics.len() },
+            "structural_checks":self.structural.len(),
+            "manual_checks":self.manual.len(),
+            "diagnostics":diagnostics.into_iter().take(4).collect::<Vec<_>>(),
+        })
+    }
+
     pub fn has_unique_literal_repair(&self) -> bool {
         !self.literal_repairs.is_empty() && literal_repair::select(self).is_ok()
     }

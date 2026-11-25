@@ -4,7 +4,7 @@ use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
     native,
-    refactor::{CallArgumentChange, LiteralSelection, PublicMigration},
+    refactor::{BindCArgument, CallArgumentChange, LiteralSelection, PublicMigration},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,6 +48,7 @@ pub(crate) enum Request {
         name: String,
     },
     IntroduceVariant(PublicMigration),
+    BindCArgument(BindCArgument),
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -182,6 +183,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             return Ok(
                 json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
             );
+        }
+        Request::BindCArgument(spec) => {
+            return Ok(json!({"id":kernel.bind_c_argument(spec)?}));
         }
         Request::SetEntry { entry } => {
             let entry = match entry {

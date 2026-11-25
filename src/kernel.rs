@@ -4,7 +4,7 @@ use crate::{
     diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Node},
     refactor::{
-        CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
+        BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
     },
     store::{Store, load_snapshot},
@@ -215,6 +215,10 @@ impl Kernel {
 
     pub fn introduce_variant(&mut self, spec: PublicMigration) -> Outcome<(Id, Id, usize)> {
         crate::refactor::introduce_variant(self.draft_mut()?, spec)
+    }
+
+    pub fn bind_c_argument(&mut self, spec: BindCArgument) -> Outcome<Id> {
+        spec.apply(self.draft_mut()?)
     }
 
     pub fn diff(&self, base: Option<&Path>) -> Outcome<Diff> {

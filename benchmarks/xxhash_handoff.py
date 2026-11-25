@@ -12,9 +12,9 @@ from xxhash_history_controls import add_public_wrapper, inject_control_fault, pr
 from xxhash_migration import LIB, UPSTREAM
 
 
-def reference_commit(project):
+def reference_commit(project, paths=(".",)):
     output("git","init","--quiet",cwd=project)
-    output("git","add","--force",".",cwd=project)
+    output("git","add","--force","--",*paths,cwd=project)
     output("git","-c","user.name=Benchmark","-c","user.email=benchmark@example.invalid",
            "-c","commit.gpgsign=false","-c","core.hooksPath=/dev/null",
            "commit","--quiet","-m","Passing compatibility release",cwd=project)

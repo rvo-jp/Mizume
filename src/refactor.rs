@@ -4,7 +4,7 @@ pub(crate) mod merge;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, Graph, Id, Literal, Node, Type},
+    model::{CAbiType, CSignature, Delegation, Graph, Id, Literal, Node, Type},
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
@@ -87,6 +87,122 @@ fn validate(graph: &Graph) -> Outcome<()> {
         Ok(())
     } else {
         Err(diagnostics)
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct BindCArgument {
+    pub symbol: String,
+    pub variant: String,
+    pub argument: usize,
+    pub value: i32,
+}
+
+impl BindCArgument {
+    pub fn apply(self, graph: &mut Graph) -> Outcome<Id> {
+        validate(graph)?;
+        let Self {
+            symbol,
+            variant,
+            argument,
+            value,
+        } = self;
+        let (function, mut signature) = graph
+            .nodes
+            .values()
+            .find_map(|node| match node {
+                Node::CExport {
+                    symbol: name,
+                    function,
+                    arity,
+                    signature,
+                } if *name == symbol => Some((
+                    *function,
+                    signature.clone().unwrap_or_else(|| CSignature {
+                        params: vec![CAbiType::I32; arity.expect("validated C export") as usize],
+                        returns: CAbiType::I32,
+                    }),
+                )),
+                _ => None,
+            })
+            .ok_or_else(|| failure("missing_c_export", None, "select an existing C symbol"))?;
+        if !matches!(
+            signature.params.get(argument),
+            Some(CAbiType::I32 | CAbiType::U32)
+        ) {
+            return Err(failure(
+                "invalid_bound_argument",
+                function,
+                "select a zero-based i32 or u32 parameter in the C signature",
+            ));
+        }
+        signature.params.remove(argument);
+        let module = graph.function_memberships()[&function].module;
+        let Node::Module { functions, .. } = &graph.nodes[&module] else {
+            unreachable!()
+        };
+        if functions
+            .iter()
+            .any(|id| matches!(&graph.nodes[id], Node::Function { name, .. } if *name == variant))
+        {
+            return Err(failure(
+                "invalid_variant_name",
+                module,
+                "choose an unused function name in this module",
+            ));
+        }
+        let Node::Function {
+            params, returns, ..
+        } = &graph.nodes[&function]
+        else {
+            unreachable!()
+        };
+        let returns = *returns;
+        let mut candidate = graph.clone();
+        let mut wrapper_params = Vec::new();
+        let mut args = Vec::new();
+        for (index, id) in params.iter().enumerate() {
+            let expr = if index == argument {
+                Node::I32 { value }
+            } else {
+                let binding = insert_node(&mut candidate, graph.nodes[id].clone())?;
+                wrapper_params.push(binding);
+                Node::Read { binding }
+            };
+            args.push(insert_node(&mut candidate, expr)?);
+        }
+        let result = insert_node(&mut candidate, Node::Call { function, args })?;
+        let body = insert_node(&mut candidate, Node::Block { statements: vec![] })?;
+        let wrapper = insert_node(
+            &mut candidate,
+            Node::Function {
+                name: variant.clone(),
+                params: wrapper_params,
+                body,
+                returns,
+                result,
+            },
+        )?;
+        let export = insert_node(
+            &mut candidate,
+            Node::CExport {
+                symbol: variant,
+                function: wrapper,
+                arity: None,
+                signature: Some(signature),
+            },
+        )?;
+        let Some(Node::Module {
+            functions, exports, ..
+        }) = candidate.nodes.get_mut(&module)
+        else {
+            unreachable!()
+        };
+        functions.push(wrapper);
+        exports.push(wrapper);
+        validate(&candidate)?;
+        *graph = candidate;
+        Ok(export)
     }
 }
 

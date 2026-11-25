@@ -1023,6 +1023,74 @@ fn mcp_queries_use_stable_bounded_pages() {
 }
 
 #[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = [
+        insert(json!({"kind":"parameter","name":"data","ty":"byte_view"})),
+        insert(json!({"kind":"parameter","name":"seed","ty":"i32"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(
+            json!({"kind":"function","name":"seeded","params":[1,2],"body":3,"returns":"i32","result":4}),
+        ),
+        insert(json!({"kind":"module","name":"api","functions":[5],"exports":[5]})),
+        insert(
+            json!({"kind":"c_export","symbol":"seeded","function":5,"signature":{"params":["const_bytes","u32"],"returns":"u32"}}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Keep all seed bits","targets":[5],"inputs":[[], -1],"expected_result":-1}),
+        ),
+    ];
+    let initial = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":edits}),
+    );
+    assert!(!initial.0, "{initial:?}");
+    let mut binding =
+        json!({"op":"bind_c_argument","symbol":"seeded","variant":"bound","argument":0,"value":-1});
+    let before = fs::read(&path).unwrap();
+    let rejected = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[binding]}),
+    );
+    assert!(
+        rejected.0 && diagnostic(&rejected.1, "invalid_bound_argument"),
+        "{rejected:?}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+
+    binding["argument"] = json!(1);
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[binding]}),
+    );
+    assert!(!failed, "{result}");
+    let export = result["inserted"][0]["id"].clone();
+    let read = tool(&mut session, "nodes", json!({"ids":[7,export]})).1;
+    assert_eq!(
+        read["nodes"][0]["node"]["signature"]["params"],
+        json!(["const_bytes", "u32"])
+    );
+    assert_eq!(
+        read["nodes"][1]["node"]["signature"]["params"],
+        json!(["const_bytes"])
+    );
+    let report = tool(&mut session, "verify", json!({"summary":true})).1;
+    assert_eq!(report["native_checks"], 1);
+    assert_eq!(report["failed"], 0);
+    assert!(report.get("function_checks").is_none());
+    session.close();
+}
+
+#[test]
 fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

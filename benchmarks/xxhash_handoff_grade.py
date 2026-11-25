@@ -94,7 +94,7 @@ def protect_graph(binary, graph, approved):
     return sorted(passed)
 
 
-def native_signatures(arm, project, directory):
+def native_signatures(arm, project, directory, expected=None):
     """Check the externally visible machine parameter classes at the registered target."""
     if arm=="rust":
         output("cargo","rustc","--release","--locked","--offline","--target-dir",directory/"build",
@@ -106,13 +106,15 @@ def native_signatures(arm, project, directory):
             ir = directory/(unit+".ll")
             output("clang++","-x","c++","-std=c++17","-O2","-S","-emit-llvm",project/unit,"-o",ir)
             modules.append(ir)
-    expected = {"XXH32":["ptr","i64","i32"], "XXH32_unseeded":["ptr","i64"]}
+    if expected is None:
+        expected = {"XXH32":["ptr","i64","i32"], "XXH32_unseeded":["ptr","i64"]}
+    symbols = "|".join(map(re.escape, expected))
     observed = {}
     for ir in modules:
         for line in ir.read_text().splitlines():
             if not line.startswith("define "):
                 continue
-            match = re.search(r" ([^ ]+) @(XXH32|XXH32_unseeded)\(",line)
+            match = re.search(rf" ([^ ]+) @({symbols})\(",line)
             if not match:
                 continue
             result, symbol = match.groups()
