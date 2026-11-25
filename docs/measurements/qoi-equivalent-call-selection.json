@@ -1,0 +1,34 @@
+{
+  "coctra_sha256": "bef707b532776a50535ed4d3c897913c8cd34c5bba1aceb31c03142e3c2ed759",
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "results": {
+    "multiple": {
+      "native_only_seconds": 0.6001,
+      "seconds": 1.072248,
+      "status": "judgment_needed",
+      "valid_options": 2
+    },
+    "unique": {
+      "completion": {
+        "callee": 48,
+        "eliminated_by_equivalence": 1,
+        "equivalence_trials": 2,
+        "function": 42,
+        "hole": 84,
+        "native_trials": 1
+      },
+      "disqualified": 77,
+      "independent_c_inputs": 256,
+      "native_examples": 4,
+      "native_only_seconds": 0.834751,
+      "prior_passing": [
+        48,
+        77
+      ],
+      "proof_requirement": 86,
+      "seconds": 0.864226,
+      "status": "selected"
+    }
+  }
+}

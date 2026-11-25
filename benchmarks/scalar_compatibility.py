@@ -242,6 +242,18 @@ def native_function(library, name):
     return function
 
 
+def prepare_upstream_index(qoi, work):
+    header = git(qoi, "show", f"{QOI_COMMIT}:qoi.h")
+    (work / "qoi.h").write_bytes(header)
+    client = work / "reference.c"
+    client.write_text(QOI_CLIENT)
+    library = work / "reference.dylib"
+    run(["clang", "-std=c17", "-O2", "-dynamiclib", client, "-o", library],
+        check=True, capture_output=True)
+    upstream = native_function(ctypes.CDLL(str(library)), "upstream_index")
+    return upstream, sha256(header).hexdigest()
+
+
 def measure_control(arm, proof_tool, work, oracle, variant):
     work.mkdir()
     regression = variant == "regression"
@@ -294,18 +306,10 @@ def main():
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
-    qoi = args.qoi.resolve()
-    header = git(qoi,"show",f"{QOI_COMMIT}:qoi.h")
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="coctra-scalar-compatibility-") as tmp:
         work = Path(tmp).resolve()
-        (work / "qoi.h").write_bytes(header)
-        client = work / "reference.c"
-        client.write_text(QOI_CLIENT)
-        library = work / "reference.dylib"
-        run(["clang", "-std=c17", "-O2", "-dynamiclib", client, "-o", library],
-            check=True, capture_output=True)
-        upstream = native_function(ctypes.CDLL(str(library)), "upstream_index")
+        upstream, header_digest = prepare_upstream_index(args.qoi.resolve(), work)
         rng = Random(0)
         results = []
         source_controls = {"cpp":args.cbmc.resolve(),"rust":args.kani.resolve()}
@@ -322,7 +326,7 @@ def main():
                     results.append(dict(repetition=repetition,arm=arm,variant=variant,**observed))
         tools = {"z3":args.z3.resolve(),**source_controls}
         data = dict(coctra_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
-                    upstream_header_sha256=sha256(header).hexdigest(),
+                    upstream_header_sha256=header_digest,
                     verification_tools={arm:run([tool,"--version"],check=True,capture_output=True,text=True).stdout.strip()
                                         for arm,tool in tools.items()},fixtures=FIXTURES,ordering_seed=0,
                     results=results)

@@ -23,7 +23,7 @@ pub(crate) struct Check {
     #[serde(skip_serializing_if = "Option::is_none")]
     base_function: Option<Id>,
     #[serde(flatten)]
-    result: Equivalence,
+    pub(crate) result: Equivalence,
 }
 
 fn baseline(path: &Path, commit: &str, candidate: &Graph) -> Result<AlignedBase, &'static str> {
@@ -70,7 +70,7 @@ pub(crate) fn require_preserved(
     Ok(())
 }
 
-pub(crate) fn check(path: &Path, candidate: &Graph) -> Vec<Check> {
+pub(crate) fn check(path: &Path, candidate: &Graph, only: Option<Id>) -> Vec<Check> {
     let mut baselines = BTreeMap::new();
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
@@ -86,6 +86,9 @@ pub(crate) fn check(path: &Path, candidate: &Graph) -> Vec<Check> {
         let &[function] = targets.as_slice() else {
             unreachable!("result equivalence refers to one validated public function");
         };
+        if only.is_some_and(|wanted| function != wanted) {
+            continue;
+        }
         let commit = commit.to_ascii_lowercase();
         let (base_function, result) = observations
             .entry((commit.clone(), function))

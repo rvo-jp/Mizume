@@ -141,7 +141,7 @@ impl Kernel {
     }
 
     pub(crate) fn result_equivalence(&self) -> Vec<result_equivalence::Check> {
-        result_equivalence::check(self.store.path(), &self.committed)
+        result_equivalence::check(self.store.path(), &self.committed, None)
     }
 
     pub(crate) fn verify_draft_result_equivalence(&self) -> Outcome<Vec<Id>> {
@@ -152,7 +152,11 @@ impl Kernel {
         validate(draft)?;
         let mut candidate = draft.clone();
         candidate.tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        result_equivalence::require(result_equivalence::check(self.store.path(), &candidate))
+        result_equivalence::require(result_equivalence::check(
+            self.store.path(),
+            &candidate,
+            None,
+        ))
     }
 
     pub fn directory(&self) -> &Path {
@@ -285,7 +289,9 @@ impl Kernel {
         function: Id,
         library: Id,
     ) -> Outcome<(crate::refactor::synthesis::Completion, Vec<Id>)> {
-        crate::refactor::synthesis::complete(self.draft_mut()?, function, library)
+        let path = self.store.path();
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        crate::refactor::synthesis::complete(draft, function, library, path)
     }
 
     pub(crate) fn complete_dispatch(
@@ -698,7 +704,7 @@ impl Kernel {
             }
             if check_results {
                 prepared.commit.receipt.verified_result_equivalence = result_equivalence::require(
-                    result_equivalence::check(self.store.path(), &proposed),
+                    result_equivalence::check(self.store.path(), &proposed, None),
                 )?;
             }
         }

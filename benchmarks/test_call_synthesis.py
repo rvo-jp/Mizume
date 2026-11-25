@@ -1,8 +1,11 @@
 """Exercise constrained call construction, ambiguity and unobserved candidates."""
 import json
+import os
 from pathlib import Path
+from shutil import which
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
 from concurrent_git import git
@@ -101,6 +104,47 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertTrue(reply["isError"],result)
         self.assertEqual(result["diagnostics"][0]["code"],"missing_synthesis_examples")
         self.assertEqual(self.graph.read_bytes(),before)
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_approved_equivalence_can_complete_a_call_without_native_examples(self):
+        e = self.edits
+        arg, = e.parameters(("number",))
+        original_result = e.read(arg)
+        target = e.function("published",[arg],original_result)
+        e.node("module",name="public_api",functions=[target],exports=[target])
+        input_id, = e.parameters(("number",))
+        identity = e.function("identity",[input_id],e.read(input_id))
+        difference, = e.parameters(("number",))
+        negation = e.function("negation",[difference],e.binary("subtract",e.integer(0),e.read(difference)))
+        library = e.node("module",name="alternatives",functions=[identity,negation],exports=[identity,negation])
+        e.commit(self.binary,self.graph)
+        git(self.graph.parent,"init","--quiet")
+        git(self.graph.parent,"add","--",self.graph.name)
+        git(self.graph.parent,"commit","--quiet","-m","Approve every result")
+        approved = git(self.graph.parent,"rev-parse","HEAD").stdout.strip()
+        pending = dict(op="replace",id=original_result,node=dict(kind="hole",ty="i32"))
+        rule = dict(op="insert",node=dict(kind="requirement",statement="Keep the approved identity function",
+                    targets=[target],retained=True,preserve_result_from=approved))
+        reply, staged = self.apply(1,pending,rule)
+        self.assertFalse(reply["isError"],staged)
+        requirement = staged["inserted"][0]["id"]
+        solve = dict(op="complete_call",function=target,library=library)
+        before = self.graph.read_bytes()
+        with patch.dict(os.environ,{"COCTRA_Z3":str(self.graph.with_name("missing-z3"))}):
+            reply, blocked = self.apply(2,solve)
+        self.assertTrue(reply["isError"],blocked)
+        diagnostic, = blocked["diagnostics"]
+        self.assertEqual(diagnostic["code"],"synthesis_inconclusive")
+        self.assertEqual(diagnostic["call_synthesis"]["inconclusive"],[identity,negation])
+        self.assertEqual(diagnostic["result_equivalence"]["check"]["reason"],"solver_unavailable")
+        self.assertEqual(self.graph.read_bytes(),before)
+
+        reply, done = self.apply(2,solve)
+        self.assertFalse(reply["isError"],done)
+        self.assertEqual(done["completed_call"],dict(function=target,hole=original_result,callee=identity,
+                         native_trials=0,equivalence_trials=2,eliminated_by_equivalence=1))
+        self.assertEqual(done["verified_result_equivalence"],[requirement])
+        self.assertEqual(done["verified_requirements"],[])
 
     def test_dispatch_leaves_an_ambiguous_branch_open_and_reuses_an_observed_input(self):
         e = self.edits

@@ -32,6 +32,12 @@ Coctra の故障判定は旧版と候補のネイティブ再実行を含む。C
 
 要求者が `0` を特別値にする仕様を別途承認すると、元の要求 ID に新しい参照版を対応させ、別のネイティブ例を維持したまま発行できた。実際の C 入口で `0`、`3`、`-1` を実行し、`255`、`3`、`-1` を確認した。ソルバーが利用できない場合は判断不能として発行を見送る。発行側がどの既承認版と計画を選ぶかは、従来の `preserve_from` と `plan_from` の承認手順に従う。 [発行条件の指定](../PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[統合試験](../../benchmarks/test_result_proofs.py)
 
+## 承認した振る舞いから実装を選ぶ
+
+QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をライブラリに二つ用意した。うち一つが透明度 0 を誤処理する。保存した 4 例による `complete_call` は両方を候補として返した。承認済みの結果同値性を保持して同じ操作を呼ぶと、Kernel が誤った候補を除き、残った転送先を構築した。生成した C 入口は、透明度 0 の 64 入力を含む 256 画素で上流の添字計算と一致した。同値な候補を一つ増やすと二つが残り、未完成の状態を保持した。 [実行記録](../measurements/qoi-equivalent-call-selection.json)
+
+エージェントが候補とするモジュールと承認する振る舞いを選んだあと、判別用の入力の作成と候補ごとの判定を Kernel が行う。保存例がない場合も、承認した同値性だけで呼び出し先を構築できることを別の統合試験で確認した。ソルバーが使えないときは判定不能の理由を返した。 [操作と診断](../PROTOCOL.md#保存例から呼び出し先を選ぶ)・[呼び出し構築の試験](../../benchmarks/test_call_synthesis.py)
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
@@ -40,4 +46,5 @@ macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンド
 cargo build --release --locked
 python3 benchmarks/scalar_compatibility.py /path/to/qoi \
   --z3 /path/to/z3 --cbmc /path/to/cbmc --kani /path/to/kani-driver
+python3 benchmarks/qoi_synthesis.py /path/to/qoi --z3 /path/to/z3
 ```

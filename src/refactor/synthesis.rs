@@ -1,4 +1,4 @@
-//! Complete a pure forwarding call by testing a bounded set of library implementations.
+//! Complete a pure forwarding call from a bounded set of library implementations.
 use super::delegation::forwarding_reads;
 use crate::{
     check::{signature_matches, validate},
@@ -6,10 +6,12 @@ use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, Node, Type},
-    native::{self, FunctionEvidence},
+    native::{self, FunctionEvidence, equivalence::Equivalence},
+    review::result_equivalence,
 };
 use serde::Serialize;
-use std::{collections::BTreeMap, sync::Arc};
+use serde_json::json;
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 pub(super) const MAX_TRIALS: usize = 8;
 
@@ -35,12 +37,17 @@ pub(crate) struct Completion {
     hole: Id,
     callee: Id,
     native_trials: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    equivalence_trials: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    eliminated_by_equivalence: Option<usize>,
 }
 
 pub(crate) fn complete(
     graph: &mut Graph,
     target: Id,
     library: Id,
+    snapshot: &Path,
 ) -> Outcome<(Completion, Vec<Id>)> {
     validate(graph)?;
     let Some(Node::Function {
@@ -67,17 +74,35 @@ pub(crate) fn complete(
             "select a module of reusable functions",
         ));
     };
-    if !graph.nodes.values().any(|node| {
+    let examples = graph.nodes.values().any(|node| {
         matches!(node, Node::Requirement {
             retained: true, targets, expected_result: Some(_), substitute: None, ..
         } if targets.as_slice() == [target])
-    }) {
+    });
+    let equivalence = graph.nodes.values().any(|node| {
+        matches!(node, Node::Requirement { targets, preserve_result_from: Some(_), .. }
+            if targets.as_slice() == [target])
+    });
+    if !examples && !equivalence {
         return Err(failure(
             "missing_synthesis_examples",
             target,
-            "save at least one retained return example of this public function first",
+            "save a retained return example or approved equivalence for this public function first",
         ));
     }
+    let native_checks = examples
+        || graph.nodes.values().any(|node| {
+            matches!(
+                node,
+                Node::Requirement {
+                    expected_result: Some(_),
+                    ..
+                } | Node::Requirement {
+                    exit_code: Some(_),
+                    ..
+                }
+            )
+        });
     let types: Vec<_> = params
         .iter()
         .map(|id| {
@@ -117,6 +142,10 @@ pub(crate) fn complete(
     let mut previous = None;
     let mut inconclusive = Vec::new();
     let mut native_trials = 0;
+    let mut equivalence_trials = 0;
+    let mut eliminated_by_equivalence = 0;
+    let mut result_conflict = None;
+    let mut unresolved_proof = None;
     let mut passing = Vec::new();
     let mut verified = Vec::new();
     for callee in candidates {
@@ -128,6 +157,30 @@ pub(crate) fn complete(
             },
         );
         if validate(&trial).is_err() {
+            continue;
+        }
+        if equivalence {
+            equivalence_trials += 1;
+            let checks = result_equivalence::check(snapshot, &trial, Some(target));
+            if let Some(conflict) = checks
+                .iter()
+                .find(|proof| matches!(proof.result, Equivalence::Different { .. }))
+            {
+                eliminated_by_equivalence += 1;
+                result_conflict.get_or_insert_with(|| json!({"candidate":callee,"check":conflict}));
+                continue;
+            }
+            if let Some(issue) = checks
+                .iter()
+                .find(|proof| !matches!(proof.result, Equivalence::Equivalent))
+            {
+                inconclusive.push(callee);
+                unresolved_proof.get_or_insert_with(|| json!({"candidate":callee,"check":issue}));
+                continue;
+            }
+        }
+        if !native_checks {
+            passing.push(callee);
             continue;
         }
         native_trials += 1;
@@ -144,19 +197,25 @@ pub(crate) fn complete(
         previous = FunctionEvidence::new(Arc::new(trial.clone()), report.function_observations());
     }
     if !inconclusive.is_empty() {
-        return Err(diagnose(
+        let mut diagnostics = diagnose(
             "synthesis_inconclusive",
             target,
-            "at least one candidate did not finish a native check",
+            "at least one candidate could not be verified",
             candidate_count,
             passing,
             inconclusive,
             None,
-        ));
+        );
+        diagnostics[0].result_equivalence = unresolved_proof.map(Box::new);
+        return Err(diagnostics);
     }
     if passing.len() != 1 {
-        let (code, message) = if passing.is_empty() {
-            ("no_satisfying_call", "no candidate passed all saved checks")
+        let no_match = passing.is_empty();
+        let (code, message) = if no_match {
+            (
+                "no_satisfying_call",
+                "no candidate satisfied the saved conditions",
+            )
         } else {
             (
                 "ambiguous_synthesis",
@@ -164,7 +223,7 @@ pub(crate) fn complete(
             )
         };
         let witness = separating_example(graph, &passing);
-        return Err(diagnose(
+        let mut diagnostics = diagnose(
             code,
             target,
             message,
@@ -172,7 +231,11 @@ pub(crate) fn complete(
             passing,
             Vec::new(),
             witness,
-        ));
+        );
+        if no_match {
+            diagnostics[0].result_equivalence = result_conflict.map(Box::new);
+        }
+        return Err(diagnostics);
     }
     let callee = passing[0];
     trial.nodes.insert(
@@ -189,6 +252,8 @@ pub(crate) fn complete(
             hole,
             callee,
             native_trials,
+            equivalence_trials: equivalence.then_some(equivalence_trials),
+            eliminated_by_equivalence: equivalence.then_some(eliminated_by_equivalence),
         },
         verified,
     ))
