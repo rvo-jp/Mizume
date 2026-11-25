@@ -71,6 +71,10 @@ pub(crate) fn has_checks(graph: &Graph) -> bool {
     })
 }
 
+pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Vec<Id>> {
+    require(check(path, candidate, Selection::StopOnModuleFailure))
+}
+
 pub(crate) fn require_preserved(
     committed: &Graph,
     candidate: &Graph,

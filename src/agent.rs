@@ -208,8 +208,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. In maintenance, use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed observations of unchanged function examples in this session.",
-            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"}}),
+            "Run saved acceptance conditions. Use strict:true to fail if saved checks fail or remain unresolved. Use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed observations of unchanged function examples in this session.",
+            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"strict":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"}}),
             &[],
             true
         ),
@@ -580,6 +580,8 @@ struct Verify {
     #[serde(default)]
     summary: bool,
     #[serde(default)]
+    strict: bool,
+    #[serde(default)]
     reuse: bool,
     #[serde(default)]
     export_baseline_evidence: bool,
@@ -764,12 +766,36 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
     } else {
         json!(&report)
     };
-    let proofs = kernel.result_equivalence();
-    if !proofs.is_empty() {
+    if args.strict {
+        if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
+            return Err(failure(
+                "pending_verification_conditions",
+                None,
+                "a saved structural condition is unresolved",
+            ));
+        }
+        report
+            .passed_requirements_with_equivalence(result_equivalence::has_checks(graph))
+            .map_err(|mut diagnostics| {
+                if args.summary {
+                    summarize_native_failures(&mut diagnostics);
+                }
+                diagnostics
+            })?;
+        let verified = kernel.require_committed_result_equivalence()?;
         if args.summary {
-            response["result_equivalence_summary"] = result_equivalence::summary(&proofs);
+            response["verified_result_equivalence_count"] = json!(verified.len());
         } else {
-            response["result_equivalence"] = json!(proofs);
+            response["verified_result_equivalence"] = json!(verified);
+        }
+    } else {
+        let proofs = kernel.result_equivalence();
+        if !proofs.is_empty() {
+            if args.summary {
+                response["result_equivalence_summary"] = result_equivalence::summary(&proofs);
+            } else {
+                response["result_equivalence"] = json!(proofs);
+            }
         }
     }
     if args.export_baseline_evidence {
@@ -1666,13 +1692,8 @@ fn verify_edits(
     response: &mut Value,
 ) -> Outcome<native::Observations> {
     let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
-    let mut passed = report.passed_requirements();
-    if result_equivalence::has_checks(kernel.draft()?)
-        && matches!(&passed, Err(diagnostics) if matches!(diagnostics.as_slice(), [item]
-            if item.code == "no_executable_requirements"))
-    {
-        passed = Ok(Vec::new());
-    }
+    let mut passed = report
+        .passed_requirements_with_equivalence(result_equivalence::has_checks(kernel.draft()?));
     if let Err(diagnostics) = &mut passed
         && checks.repair_from_base
     {

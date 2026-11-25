@@ -9,7 +9,7 @@ Coctra は共有起点で識別子の追跡を有効にしたプログラムに�
 分岐前に共有する SPG で `coctra track-ids project.spg.json` を実行し、その保存版をコミットする。次の設定は Coctra が PATH にある場合。各作業環境で Git のリポジトリローカル設定を行い、属性ファイルを共通起点で共有する。
 
 ```sh
-git config merge.coctra.driver 'coctra merge-driver %O %A %B'
+git config merge.coctra.driver 'coctra merge-driver %O %A %B %P'
 git config merge.coctra.recursive binary
 ```
 
@@ -17,7 +17,7 @@ git config merge.coctra.recursive binary
 *.spg.json merge=coctra
 ```
 
-通常の `git merge` からドライバーが呼ばれる。Git が一つの共通祖先、作業側、取り込み側のファイルを渡し、Coctra が作業側の一時ファイルにだけ、検証済み結果を置く。Git 自身が解決できる早送りや一方だけが変更された場合、ドライバーを呼ばないことがある。その場合の公開前の検証は `coctra call project.spg.json verify '{}'` または CI で行う。共通祖先が複数ある入り組んだ履歴はこの試験の範囲外。 [Git のマージドライバー仕様](https://git-scm.com/docs/gitattributes#_defining_a_custom_merge_driver)
+通常の `git merge` からドライバーが呼ばれる。Git が一つの共通祖先、作業側、取り込み側の一時ファイルと、スナップショットの元のパス `%P` を渡す。Coctra はそのパスの承認済み Git 版を読み、作業側の一時ファイルにだけ検証済み結果を置く。保持した同値性がある場合は、`%P` を含む設定が必要になる。Git 自身が解決できる早送りや一方だけが変更された場合、ドライバーを呼ばないことがある。CI では `coctra call project.spg.json verify '{"strict":true,"summary":true}'` を使い、保存した条件が合格したことを終了状態で判定できる。共通祖先が複数ある入り組んだ履歴はこの試験の範囲外。 [Git のマージドライバー仕様](https://git-scm.com/docs/gitattributes#_defining_a_custom_merge_driver)
 
 ## 自動統合する条件
 
@@ -25,7 +25,7 @@ git config merge.coctra.recursive binary
 - 両側で同じノードを変えた場合は内容が一致すること。モジュールの関数・公開一覧は、残した基点メンバーの相対順を維持していれば追加と削除を合わせる。
 - 片側が削除したノードは、もう一方が改訂しておらず、統合後にそのノードへの参照が残らなければ取り除く。履歴の同一性で削除を判定し、同じ番号を持つ別のノードに付け替わることを防ぐ。
 - 基点で保護した要求は両側とも同じ内容で保持すること。要求の矛盾や同名の追加などは通常の意味解析で検査する。
-- 統合後に保存された実行条件をすべて満たし、構造契約が未確定でないこと。失敗は診断で返し、ドライバーは作業側を書き換えない。
+- 統合後に保存された実行条件と全入力の同値性をすべて満たし、構造契約が未確定でないこと。失敗は診断で返し、ドライバーは作業側を書き換えない。
 
 削除と別側の変更が重なると `merge_delete_conflict`、統合後も別側の参照が残ると `merge_removed_reference` を返す。保護済み要求の改訂と、両側の実装判断が異なるノードは、人またはエージェントが意味を決める。履歴修復が数値 ID を使って比較するときは、同じ番号が別のノードになっている参照版を拒否する。
 
@@ -50,3 +50,7 @@ python3 benchmarks/branch_merge_trials.py --binary CURRENT --mergiraf MERGIRAF
 取り込む枝に公開関数と保持付きの互換方針を加え、作業側で両方の番号を別のノードに割り当てた。統合で関数と方針に新しい番号を付け、方針の参照をその関数へ接続した。統合後に導入した回帰には、保存済みの方針で候補を選び、旧版から生成した新しい例と修復を確定できた。同じ関数に独立した有効方針が二件できる競合では、候補のグラフを拒否し作業側のスナップショットを保持した。 [統合と修復の試験](../benchmarks/test_branch_merge.py)
 
 同じファイルに置いた従来方式では、Mergiraf が Rust の削除と追加を統合し、同じ 840 件に合格した。C++ はこの配置で競合した。異なる翻訳単位に分ける対照と、追加を扱う既存ツールの範囲は前節のとおり。 [検証記録](measurements/branch-retirement.json)・[再現スクリプト](../benchmarks/branch_retirement.py)
+
+### 各枝が単独で通る回帰を統合前に検出する
+
+入力に二つの係数を掛ける関数を用意し、基準では両方を 0 とした。各枝で片方だけを 1 にすると、各枝は全入力で旧版と同じ 0 を返す。統合候補では両方が 1 となり、入力 0 の保存例は合格する一方、Kernel は 0 以外の反例を返して統合を拒否した。空白を含むサブディレクトリでも承認版を取得し、作業側のスナップショットを保持した。影響のない別関数を改訂した枝との組み合わせでは、同値性だけで正常に統合できた。 [統合試験](../benchmarks/test_branch_merge.py)

@@ -24,10 +24,7 @@ impl Store {
     }
 
     pub fn open(path: &Path) -> io::Result<Self> {
-        let Some(name) = path.file_name().filter(|name| {
-            name.to_str()
-                .is_some_and(|s| s.ends_with(".spg.json") && s != ".spg.json")
-        }) else {
+        let Some(name) = snapshot_name(path) else {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "snapshot needs a name ending in .spg.json",
@@ -87,6 +84,13 @@ pub fn parent(path: &Path) -> &Path {
     path.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
+}
+
+pub(crate) fn snapshot_name(path: &Path) -> Option<&std::ffi::OsStr> {
+    path.file_name().filter(|name| {
+        name.to_str()
+            .is_some_and(|s| s.ends_with(".spg.json") && s != ".spg.json")
+    })
 }
 
 fn require_regular_file_if_present(path: &Path) -> io::Result<()> {

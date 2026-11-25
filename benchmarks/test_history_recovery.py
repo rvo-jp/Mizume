@@ -1,6 +1,8 @@
 """Exercise automatic recovery over real Git parents through the MCP entry point."""
 import json
+import os
 from pathlib import Path
+from shutil import which
 import subprocess
 import tempfile
 import unittest
@@ -89,6 +91,24 @@ class HistoryRecoveryTests(unittest.TestCase):
         faulty["nodes"][str(expression)]["op"] = "subtract"
         self.assertEqual(faulty, self.state())
         self.refusal("no_failing_function_example")
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_refuses_runtime_repair_that_violates_a_retained_result(self):
+        e = GraphEdits()
+        value = e.integer(5)
+        function = e.function("observed",[],value)
+        self.seed(e,function,5)
+        self.apply(self.replace(value,"i32",value=7))
+        result_reference = self.checkpoint()
+        approved = dict(kind="requirement",statement="Keep the separately approved result",
+                        retained=True,targets=[function],preserve_result_from=result_reference)
+        self.apply(dict(op="insert",node=approved))
+        self.checkpoint()
+        report = self.refusal("result_equivalence_failed")
+        [diagnostic] = report["diagnostics"]
+        witness = diagnostic["result_equivalence"]
+        self.assertEqual((witness["function"],witness["baseline_result"],witness["candidate_result"]),
+                         (function,7,5))
 
     def test_historical_native_review_reuse_is_reset_by_new_revision(self):
         e = GraphEdits()

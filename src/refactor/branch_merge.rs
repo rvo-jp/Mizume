@@ -5,7 +5,8 @@ use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native,
-    store::{load_snapshot, save_snapshot},
+    review::result_equivalence,
+    store::{load_snapshot, parent, save_snapshot, snapshot_name},
 };
 use serde::Serialize;
 use std::{
@@ -23,6 +24,8 @@ pub(crate) struct Receipt {
     renumbered_nodes: usize,
     renumbered: Vec<Renumbered>,
     verified_requirements: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_result_equivalence: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -31,7 +34,12 @@ struct Renumbered {
     current: Id,
 }
 
-pub(crate) fn driver(base: &Path, current: &Path, incoming: &Path) -> Outcome<Receipt> {
+pub(crate) fn driver(
+    base: &Path,
+    current: &Path,
+    incoming: &Path,
+    project: Option<&Path>,
+) -> Outcome<Receipt> {
     let current_path = fs::canonicalize(current).map_err(load_failed)?;
     if fs::canonicalize(base).map_err(load_failed)? == current_path
         || fs::canonicalize(incoming).map_err(load_failed)? == current_path
@@ -46,6 +54,7 @@ pub(crate) fn driver(base: &Path, current: &Path, incoming: &Path) -> Outcome<Re
         &load_snapshot(base).map_err(load_failed)?,
         &load_snapshot(current).map_err(load_failed)?,
         &load_snapshot(incoming).map_err(load_failed)?,
+        project,
     )?;
     save_snapshot(&current_path, &candidate)
         .map_err(|error| failure("save_failed", None, error.to_string()))?;
@@ -56,7 +65,12 @@ fn load_failed(error: std::io::Error) -> crate::kernel::Failure {
     failure("load_failed", None, error.to_string())
 }
 
-fn merge(base: &Graph, current: &Graph, incoming: &Graph) -> Outcome<(Graph, Receipt)> {
+fn merge(
+    base: &Graph,
+    current: &Graph,
+    incoming: &Graph,
+    project: Option<&Path>,
+) -> Outcome<(Graph, Receipt)> {
     let [Some(base_ids), Some(current_ids), Some(incoming_ids)] =
         [base, current, incoming].map(|graph| graph.tracked_ids.as_ref())
     else {
@@ -130,6 +144,23 @@ fn merge(base: &Graph, current: &Graph, incoming: &Graph) -> Outcome<(Graph, Rec
         resolved,
     )?;
     validate_transition(current, &candidate)?;
+    if result_equivalence::has_checks(&candidate) {
+        let (project, name) = project
+            .and_then(|path| snapshot_name(path).map(|name| (path, name)))
+            .ok_or_else(|| {
+                failure(
+                    "merge_missing_project_path",
+                    None,
+                    "configure the Coctra merge driver to pass %P for retained result checks",
+                )
+            })?;
+        let destination = parent(project)
+            .canonicalize()
+            .map_err(load_failed)?
+            .join(name);
+        let proofs = result_equivalence::verify(&destination, &candidate)?;
+        receipt.verified_result_equivalence = Some(proofs.len());
+    }
     let report = native::verify(&candidate)?;
     if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
         return Err(failure(
@@ -138,7 +169,9 @@ fn merge(base: &Graph, current: &Graph, incoming: &Graph) -> Outcome<(Graph, Rec
             "a saved structural contract is unresolved",
         ));
     }
-    receipt.verified_requirements = report.passed_requirements()?.len();
+    receipt.verified_requirements = report
+        .passed_requirements_with_equivalence(receipt.verified_result_equivalence.is_some())?
+        .len();
     Ok((candidate, receipt))
 }
 
@@ -277,6 +310,7 @@ fn materialize(
         renumbered_nodes: 0,
         renumbered: Vec::new(),
         verified_requirements: 0,
+        verified_result_equivalence: None,
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);

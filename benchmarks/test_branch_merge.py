@@ -1,7 +1,9 @@
 """Exercise allocation identity, Git branch merge, and transactional refusals."""
 import json
+import os
 from pathlib import Path
 import shlex
+from shutil import which
 import subprocess
 import tempfile
 import unittest
@@ -29,7 +31,7 @@ class BranchMergeTests(unittest.TestCase):
         graph.commit(self.binary, self.graph)
         self.cli("track-ids", self.graph)
         git(self.project, "init", "-b", "main", "--quiet")
-        git(self.project, "config", "merge.coctra.driver", f"{shlex.quote(str(self.binary))} merge-driver %O %A %B")
+        git(self.project, "config", "merge.coctra.driver", f"{shlex.quote(str(self.binary))} merge-driver %O %A %B %P")
         git(self.project, "config", "merge.coctra.recursive", "binary")
         (self.project / ".gitattributes").write_text("*.spg.json merge=coctra\n")
         git(self.project, "add", ".gitattributes")
@@ -49,7 +51,7 @@ class BranchMergeTests(unittest.TestCase):
         return body
 
     def commit(self, message):
-        git(self.project, "add", self.graph.name)
+        git(self.project, "add", "--", self.graph.relative_to(self.project).as_posix())
         git(self.project, "commit", "--quiet", "-m", message)
         return git(self.project, "rev-parse", "HEAD").strip()
 
@@ -67,6 +69,89 @@ class BranchMergeTests(unittest.TestCase):
 
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
+
+    def retain_product(self, save_example=True):
+        state = self.state()
+        e = GraphEdits(state["revision"],state["next_id"])
+        argument, = e.parameters(["input"])
+        left,right = e.integer(0),e.integer(0)
+        product = e.binary("multiply",e.read(argument),e.binary("multiply",left,right))
+        function = e.function("scaled",[argument],product)
+        module = e.node("module",name="scaling",functions=[function],exports=[function])
+        if save_example:
+            e.node("requirement",statement="Keep the neutral test input",targets=[function],
+                   retained=True,inputs=[0],expected_result=0)
+        self.apply(*e.requests[1:])
+        approved = self.commit("Approve a zero scaling factor").decode()
+        self.apply(dict(op="insert",node=dict(kind="requirement",statement="Keep every scaled result",
+                  retained=True,targets=[module],preserve_result_from=approved)))
+        self.commit("Require the approved scale for every input")
+        git(self.project,"branch","-f","right","main")
+        return left,right,function
+
+    def checked_scale(self, literal, value):
+        edit = dict(op="replace",id=literal,node=dict(kind="i32",value=value))
+        reply,result = call(self.binary,self.graph,"apply",
+                            dict(revision=self.state()["revision"],verify=True,edits=[edit]))
+        self.assertFalse(reply["isError"],result)
+        self.assertEqual(len(result["verified_result_equivalence"]),1)
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_merge_refuses_combined_regression_and_requires_the_project_path(self):
+        parent = self.project/"project files"
+        parent.mkdir()
+        new_graph = parent/"approved project.spg.json"
+        git(self.project,"mv",self.graph.name,new_graph.relative_to(self.project).as_posix())
+        self.graph = new_graph
+        self.commit("Move the snapshot to a nested project directory")
+        left,right,function = self.retain_product()
+        self.checked_scale(left,1)
+        local = self.commit("Change the left factor while the right is zero")
+        git(self.project,"checkout","--quiet","right")
+        self.checked_scale(right,1)
+        self.commit("Change the right factor while the left is zero")
+        git(self.project,"checkout","--quiet","main")
+        saved = self.graph.read_bytes()
+
+        driver = f"{shlex.quote(str(self.binary))} merge-driver %O %A %B"
+        git(self.project,"config","merge.coctra.driver",driver)
+        with self.assertRaises(subprocess.CalledProcessError) as missing:
+            self.merge()
+        self.assertIn(b"merge_missing_project_path",missing.exception.output)
+        self.assertEqual(self.graph.read_bytes(),saved)
+        git(self.project,"merge","--abort")
+
+        git(self.project,"config","merge.coctra.driver",driver+" %P")
+        with self.assertRaises(subprocess.CalledProcessError) as refused:
+            self.merge()
+        [report] = [json.loads(line) for line in refused.exception.output.splitlines() if line.startswith(b"{")]
+        [diagnostic] = report["diagnostics"]
+        self.assertEqual(diagnostic["code"],"result_equivalence_failed")
+        witness = diagnostic["result_equivalence"]
+        self.assertEqual(witness["function"],function)
+        self.assertEqual(witness["baseline_result"],0)
+        self.assertEqual(witness["candidate_result"],witness["inputs"][0])
+        self.assertNotEqual(witness["candidate_result"],0)
+        self.assertEqual(self.graph.read_bytes(),saved)
+        self.assertEqual(git(self.project,"rev-parse","HEAD").strip(),local)
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_merge_keeps_independent_changes_and_checks_the_approved_scope(self):
+        self.apply(dict(op="set_requirement_retained",id=self.requirement,retained=False),
+                   dict(op="remove",id=self.requirement))
+        left,_,_ = self.retain_product(save_example=False)
+        self.checked_scale(left,1)
+        self.commit("Approve the left factor")
+        git(self.project,"checkout","--quiet","right")
+        self.checked_scale(self.value,11)
+        self.commit("Revise an independent function")
+        git(self.project,"checkout","--quiet","main")
+        output = self.merge()
+        [receipt] = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        self.assertEqual(receipt["verified_result_equivalence"],1)
+        self.assertEqual(receipt["verified_requirements"],0)
+        self.assertEqual(self.state()["nodes"][str(left)]["value"],1)
+        self.assertEqual(self.state()["nodes"][str(self.value)]["value"],11)
 
     def test_merge_rejects_call_added_independently_of_its_scope_rule(self):
         rule = dict(kind="requirement",statement="Do not call the old model from this module",

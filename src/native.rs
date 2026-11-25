@@ -807,7 +807,14 @@ impl Verification<'_> {
     }
 
     pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
-        if self.checks.is_empty() && self.function_checks.is_empty() {
+        self.passed_requirements_with_equivalence(false)
+    }
+
+    pub(crate) fn passed_requirements_with_equivalence(
+        &self,
+        has_equivalence: bool,
+    ) -> Outcome<Vec<Id>> {
+        if self.checks.is_empty() && self.function_checks.is_empty() && !has_equivalence {
             return Err(failure(
                 "no_executable_requirements",
                 None,

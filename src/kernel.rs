@@ -148,6 +148,10 @@ impl Kernel {
         )
     }
 
+    pub(crate) fn require_committed_result_equivalence(&self) -> Outcome<Vec<Id>> {
+        result_equivalence::verify(self.store.path(), &self.committed)
+    }
+
     pub(crate) fn verify_draft_result_equivalence(&self) -> Outcome<Vec<Id>> {
         let draft = self.draft()?;
         if !result_equivalence::has_checks(draft) {
@@ -156,11 +160,7 @@ impl Kernel {
         validate(draft)?;
         let mut candidate = draft.clone();
         candidate.tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        result_equivalence::require(result_equivalence::check(
-            self.store.path(),
-            &candidate,
-            result_equivalence::Selection::StopOnModuleFailure,
-        ))
+        result_equivalence::verify(self.store.path(), &candidate)
     }
 
     pub fn directory(&self) -> &Path {
@@ -581,6 +581,7 @@ impl Kernel {
                 let id = self.insert(example)?;
                 debug_assert_eq!(id, expected);
             }
+            self.verify_draft_result_equivalence()?;
             let unchanged = self.store.load().map_err(|_| {
                 failure(
                     "history_anchor_changed",
@@ -718,11 +719,7 @@ impl Kernel {
             }
             if check_results {
                 prepared.commit.receipt.verified_result_equivalence =
-                    result_equivalence::require(result_equivalence::check(
-                        self.store.path(),
-                        &proposed,
-                        result_equivalence::Selection::StopOnModuleFailure,
-                    ))?;
+                    result_equivalence::verify(self.store.path(), &proposed)?;
             }
         }
         Ok(prepared)

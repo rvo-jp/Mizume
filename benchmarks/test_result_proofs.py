@@ -1,9 +1,11 @@
 """Check that retained return-equivalence conditions survive later publication."""
 
 import ctypes
+import json
 import os
 from pathlib import Path
 from shutil import which
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -94,6 +96,11 @@ class RetainedEquivalenceTests(unittest.TestCase):
             status = summary["result_equivalence_summary"]
             self.assertEqual((status["total"],status["equivalent"],status["different"],status["unresolved"]),(1,0,1,0))
             self.assertEqual(status["samples"][0]["inputs"],[0])
+            gate = run([self.binary,"call",graph,"verify",'{"strict":true,"summary":true}'],
+                       capture_output=True,text=True,check=False)
+            self.assertNotEqual(gate.returncode,0)
+            [diagnostic] = json.loads(gate.stdout)["diagnostics"]
+            self.assertEqual(diagnostic["code"],"result_equivalence_failed")
             desired = checkpoint("Approve zero as the sentinel")
             replacement = [
                 dict(op="set_requirement_retained",id=proof,retained=False),
@@ -156,6 +163,14 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual(report["manual_checks"],0)
             self.assertEqual(report["native_checks"],0)
             self.assertEqual(report["result_equivalence_summary"]["equivalent"],1)
+            command = [self.binary,"call",graph,"verify",'{"strict":true,"summary":true}']
+            valid = run(command,capture_output=True,text=True,check=True)
+            self.assertEqual(json.loads(valid.stdout)["verified_result_equivalence_count"],1)
+            with patch.dict(os.environ,{"COCTRA_Z3":str(root / "unavailable")}):
+                blocked = run(command,capture_output=True,text=True,check=False)
+            self.assertNotEqual(blocked.returncode,0)
+            [diagnostic] = json.loads(blocked.stdout)["diagnostics"]
+            self.assertEqual(diagnostic["code"],"result_equivalence_unresolved")
 
     def test_module_obligation_uses_the_approved_set_of_public_functions(self):
         with TemporaryDirectory() as directory:

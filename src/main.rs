@@ -29,7 +29,7 @@ const USAGE: &str = "Usage: coctra session <project.spg.json>
        coctra tools [--compact|--full]
        coctra call <project.spg.json> <tool> <json-arguments|->
        coctra track-ids <project.spg.json>
-       coctra merge-driver <base> <current> <incoming>";
+       coctra merge-driver <base> <current> <incoming> [project.spg.json]";
 
 fn write_outcome(result: Outcome<Value>, diagnostic_limit: usize) -> ExitCode {
     match result {
@@ -143,15 +143,20 @@ fn main() -> ExitCode {
             }),
             usize::MAX,
         ),
-        [command, base, current, incoming] if command == "merge-driver" => write_outcome(
-            refactor::branch_merge::driver(
-                Path::new(base),
-                Path::new(current),
-                Path::new(incoming),
+        [command, base, current, incoming, project @ ..]
+            if command == "merge-driver" && project.len() <= 1 =>
+        {
+            write_outcome(
+                refactor::branch_merge::driver(
+                    Path::new(base),
+                    Path::new(current),
+                    Path::new(incoming),
+                    project.first().map(Path::new),
+                )
+                .map(|receipt| json!(receipt)),
+                8,
             )
-            .map(|receipt| json!(receipt)),
-            8,
-        ),
+        }
         [flag] if flag == "--help" => {
             println!("{USAGE}");
             ExitCode::SUCCESS
