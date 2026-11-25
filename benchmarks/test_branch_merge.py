@@ -146,6 +146,61 @@ class BranchMergeTests(unittest.TestCase):
         self.assertIn(b"merge_retained_requirement",error.exception.output)
         self.assertEqual(self.graph.read_bytes(),saved)
 
+    def test_renumbered_policy_continues_to_govern_the_added_public_function(self):
+        for i in range(3):
+            self.new_function(f"left_{i}",self.model,3)
+        self.commit("Add independent public functions")
+        git(self.project,"checkout","--quiet","right")
+        state = self.state()
+        module = state["nodes"][str(self.module)]
+        e = GraphEdits(state["revision"],state["next_id"])
+        seed = e.node("parameter",name="seed",ty="i32")
+        a,b = e.integer(0),e.integer(0)
+        formula = e.binary("multiply",a,e.binary("add",e.read(seed),b))
+        original = e.function("right_compatible",[seed],formula)
+        e.node("requirement",statement="At seed zero this result stays zero",retained=True,
+               targets=[original],inputs=[0],expected_result=0)
+        statement = "Preserve the old result when choosing between otherwise acceptable repairs"
+        initial_policy = e.node("requirement",statement=statement,retained=True,preserve_reference=True,
+                                targets=[original])
+        self.apply(*e.requests[1:],dict(op="replace",id=self.module,node=dict(
+            module,functions=[*module["functions"],original],exports=[*module["exports"],original])))
+        self.commit("Add a public function with its compatibility policy")
+        git(self.project,"checkout","--quiet","main")
+        self.merge()
+        state = self.state()["nodes"]
+        (function,node), = [(int(id),node) for id,node in state.items() if node.get("name")=="right_compatible"]
+        (policy,requirement), = [(int(id),node) for id,node in state.items() if node.get("preserve_reference")]
+        self.assertNotEqual(function,original)
+        self.assertNotEqual(policy,initial_policy)
+        self.assertEqual(requirement["targets"],[function])
+        product = state[str(node["result"])]
+        summed = state[str(product["right"])]
+        left,right = product["left"],summed["right"]
+        self.apply(*(dict(op="replace",id=id,node=dict(kind="i32",value=1)) for id in (left,right)))
+        self.commit("Introduce a reportable failure after the merge")
+        reply, receipt = call(self.binary,self.graph,"recover",{})
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["reference_policies"],[policy])
+        self.assertEqual(receipt["snapshot_repair"]["node"],left)
+        retained = self.state()["nodes"][str(receipt["snapshot_repair"]["retained_example"])]
+        self.assertEqual(retained["targets"],[function])
+        self.assertEqual(retained["statement"],statement)
+
+    def test_duplicate_recovery_authorities_prevent_automatic_branch_merge(self):
+        policy = dict(kind="requirement",retained=True,preserve_reference=True,targets=[self.stable])
+        self.apply(dict(op="insert",node=dict(policy,statement="Preserve the old contract here")))
+        self.commit("Retain a compatibility policy")
+        before = self.graph.read_bytes()
+        git(self.project,"checkout","--quiet","right")
+        self.apply(dict(op="insert",node=dict(policy,statement="Keep the observed results across releases")))
+        self.commit("Retain an independently allocated policy for the same function")
+        git(self.project,"checkout","--quiet","main")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.merge()
+        self.assertIn(b"duplicate_reference_policy",error.exception.output)
+        self.assertEqual(self.graph.read_bytes(),before)
+
     def test_two_merges_follow_prior_incoming_id_after_renumbering(self):
         before = self.graph.read_bytes()
         self.assertEqual(self.cli("track-ids", self.graph), {"revision":2})
