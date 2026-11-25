@@ -6,7 +6,7 @@ pub(crate) use literal_repair::{Applied, repair_literal};
 pub(crate) use returns::Check as FunctionCheck;
 
 use crate::{
-    check::{Buildable, CheckMode, analyze},
+    check::{Buildable, CheckMode, PendingDelegation, analyze},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
@@ -138,6 +138,7 @@ fn verify_native<'a>(
         return Err(analysis.diagnostics);
     }
     let pending_file_effects = std::mem::take(&mut analysis.pending_file_effects);
+    let pending_delegations = std::mem::take(&mut analysis.pending_delegations);
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
@@ -150,6 +151,9 @@ fn verify_native<'a>(
         } = node
             && (delegation.is_some() || allowed_file_effects.is_some())
             && pending_file_effects
+                .binary_search_by_key(&id, |pending| pending.requirement)
+                .is_err()
+            && pending_delegations
                 .binary_search_by_key(&id, |pending| pending.requirement)
                 .is_err()
         {
@@ -195,6 +199,7 @@ fn verify_native<'a>(
         manual,
         structural,
         pending_file_effects,
+        pending_delegations,
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
         reused_function_checks,
@@ -383,6 +388,8 @@ pub struct Verification<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_file_effects: Vec<PendingFileEffects>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pending_delegations: Vec<PendingDelegation>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
     #[serde(skip)]
     pub(crate) reused_function_checks: usize,
@@ -423,6 +430,11 @@ impl Verification<'_> {
                 serde_json::json!(self.pending_file_effects.len());
             summary["pending_file_effects"] =
                 serde_json::json!(self.pending_file_effects.iter().take(4).collect::<Vec<_>>());
+        }
+        if !self.pending_delegations.is_empty() {
+            summary["pending_delegation_count"] = serde_json::json!(self.pending_delegations.len());
+            summary["pending_delegations"] =
+                serde_json::json!(self.pending_delegations.iter().take(4).collect::<Vec<_>>());
         }
         summary
     }

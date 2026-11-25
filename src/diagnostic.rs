@@ -90,6 +90,8 @@ pub struct DelegationEvidence {
     pub wrapper: Id,
     #[serde(flatten)]
     pub expected: Delegation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prior_requirement: Option<Id>,
 }
 
 #[derive(Debug, Serialize)]

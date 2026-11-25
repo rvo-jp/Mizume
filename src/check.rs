@@ -36,6 +36,102 @@ fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool 
         && graph.nodes.get(last).and_then(|node| expected.default.matches(node)) == Some(true)
 }
 
+fn delegation_stub(graph: &Graph, wrapper: Id, expected: &Delegation) -> Option<Id> {
+    let Node::Function {
+        params,
+        returns,
+        body,
+        result,
+        ..
+    } = graph.nodes.get(&wrapper)?
+    else {
+        return None;
+    };
+    if wrapper == expected.function
+        || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
+        || !matches!(graph.nodes.get(result), Some(Node::Hole { ty }) if ty == returns)
+    {
+        return None;
+    }
+    let mut types: Vec<_> = params
+        .iter()
+        .map(|param| match graph.nodes.get(param) {
+            Some(Node::Parameter { ty, .. }) => Some(*ty),
+            _ => None,
+        })
+        .collect::<Option<_>>()?;
+    types.push(expected.default.ty());
+    signature_matches(graph, expected.function, *returns, types.into_iter()).then_some(*result)
+}
+
+fn check_delegation_requirement<'a>(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    analysis: &mut Analysis,
+    recorded: &mut BTreeMap<Id, (Id, &'a Delegation)>,
+    requirement: Id,
+    targets: &[Id],
+    expected: &'a Delegation,
+) {
+    if !memberships
+        .get(&expected.function)
+        .is_some_and(|m| m.exported)
+    {
+        analysis.error(
+            "invalid_delegation",
+            requirement,
+            "the delegate must be a module export",
+        );
+        return;
+    }
+    for wrapper in targets.iter().copied().collect::<BTreeSet<_>>() {
+        let public = memberships.get(&wrapper).is_some_and(|m| m.exported);
+        let complete = public && checks_delegation(graph, wrapper, expected);
+        let stub = public
+            .then(|| delegation_stub(graph, wrapper, expected))
+            .flatten();
+        let prior_requirement = recorded
+            .get(&wrapper)
+            .and_then(|&(id, spec)| (spec != expected).then_some(id));
+        if let Some(prior) = prior_requirement {
+            let mut diagnostic = Diagnostic::new(
+                "conflicting_delegation_requirements",
+                requirement,
+                "a wrapper cannot satisfy two different forwarding contracts",
+            );
+            diagnostic.delegation = Some(DelegationEvidence {
+                wrapper,
+                expected: expected.clone(),
+                prior_requirement: Some(prior),
+            });
+            analysis.diagnostics.push(diagnostic);
+            return;
+        }
+        if !complete && stub.is_none() {
+            let mut diagnostic = Diagnostic::new(
+                "delegation_mismatch",
+                requirement,
+                "expected a public wrapper that forwards its parameters in order and appends the specified default",
+            );
+            diagnostic.delegation = Some(DelegationEvidence {
+                wrapper,
+                expected: expected.clone(),
+                prior_requirement: None,
+            });
+            analysis.diagnostics.push(diagnostic);
+            return;
+        }
+        recorded.entry(wrapper).or_insert((requirement, expected));
+        if let Some(hole) = stub {
+            analysis.pending_delegations.push(PendingDelegation {
+                requirement,
+                wrapper,
+                hole,
+            });
+        }
+    }
+}
+
 fn signature_matches(
     graph: &Graph,
     function: Id,
@@ -94,6 +190,15 @@ pub struct Analysis {
     pub holes: Vec<Hole>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_file_effects: Vec<PendingFileEffects>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pending_delegations: Vec<PendingDelegation>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PendingDelegation {
+    pub requirement: Id,
+    pub wrapper: Id,
+    pub hole: Id,
 }
 
 #[derive(Clone, Copy)]
@@ -134,6 +239,50 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
         Ok(())
     } else {
         Err(diagnostics)
+    }
+}
+
+pub(crate) fn validate_transition(base: &Graph, draft: &Graph) -> Result<(), Vec<Diagnostic>> {
+    let mut analysis = analyze(draft, CheckMode::Validate);
+    if analysis.diagnostics.is_empty() {
+        for pending in &analysis.pending_delegations {
+            let Some(Node::Requirement {
+                targets,
+                delegation: Some(prior),
+                ..
+            }) = base.nodes.get(&pending.requirement)
+            else {
+                continue;
+            };
+            let Node::Requirement {
+                delegation: Some(expected),
+                ..
+            } = &draft.nodes[&pending.requirement]
+            else {
+                unreachable!("pending delegation identifies a delegation requirement");
+            };
+            if prior == expected
+                && targets.contains(&pending.wrapper)
+                && checks_delegation(base, pending.wrapper, prior)
+            {
+                let mut diagnostic = Diagnostic::new(
+                    "delegation_reopened",
+                    pending.requirement,
+                    "a completed forwarding contract cannot become pending again",
+                );
+                diagnostic.delegation = Some(DelegationEvidence {
+                    wrapper: pending.wrapper,
+                    expected: expected.clone(),
+                    prior_requirement: None,
+                });
+                analysis.diagnostics.push(diagnostic);
+            }
+        }
+    }
+    if analysis.diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(analysis.diagnostics)
     }
 }
 
@@ -280,6 +429,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut symbols = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut delegations = BTreeMap::new();
     for (&id, node) in &graph.nodes {
         match node {
             Node::CExport {
@@ -361,27 +511,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
                 if let Some(spec) = delegation {
-                    if !memberships.get(&spec.function).is_some_and(|m| m.exported) {
-                        analysis.error(
-                            "invalid_delegation",
-                            id,
-                            "the delegate must be a module export",
-                        );
-                    } else if let Some(wrapper) = targets.iter().find(|wrapper| {
-                        !memberships.get(wrapper).is_some_and(|m| m.exported)
-                            || !checks_delegation(graph, **wrapper, spec)
-                    }) {
-                        let mut diagnostic = Diagnostic::new(
-                            "delegation_mismatch",
-                            id,
-                            "expected a public wrapper that forwards its parameters in order and appends the specified default",
-                        );
-                        diagnostic.delegation = Some(DelegationEvidence {
-                            wrapper: *wrapper,
-                            expected: spec.clone(),
-                        });
-                        analysis.diagnostics.push(diagnostic);
-                    }
+                    check_delegation_requirement(
+                        graph,
+                        memberships,
+                        analysis,
+                        &mut delegations,
+                        id,
+                        targets,
+                        spec,
+                    );
                 }
                 if let Some(expected) = expected_result {
                     let compatible = matches!(targets.as_slice(), [function]

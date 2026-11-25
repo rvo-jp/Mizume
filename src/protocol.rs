@@ -39,6 +39,9 @@ pub(crate) enum Request {
         id: Id,
     },
     DeriveExample(DerivedExample),
+    ImplementDelegation {
+        requirement: Id,
+    },
     EnforceFilePolicy {
         requirement: Id,
     },
@@ -160,6 +163,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
+        Request::ImplementDelegation { requirement } => {
+            return Ok(json!(kernel.implement_delegation(requirement)?));
+        }
         Request::EnforceFilePolicy { requirement } => {
             return Ok(json!(kernel.enforce_file_policy(requirement)?));
         }

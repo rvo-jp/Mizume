@@ -1,5 +1,6 @@
 mod audit;
 mod call_argument;
+pub(crate) mod delegation;
 pub(crate) mod merge;
 use crate::{
     check::{CheckMode, analyze},
@@ -464,7 +465,6 @@ pub fn introduce_variant(
     let mut candidate = graph.clone();
     let mut bindings = BTreeMap::new();
     let mut new_params = Vec::with_capacity(params.len());
-    let mut forwarded = Vec::with_capacity(params.len());
     for &param in params {
         let fresh = insert_node(&mut candidate, graph.nodes[&param].clone())?;
         bindings.insert(param, fresh);
@@ -488,9 +488,7 @@ pub fn introduce_variant(
             returns: *returns,
         },
     )?;
-    for &param in params {
-        forwarded.push(insert_node(&mut candidate, Node::Read { binding: param })?);
-    }
+    let forwarded = delegation::forwarding_reads(&mut candidate, params)?;
     let wrapper_body = insert_node(&mut candidate, Node::Block { statements: vec![] })?;
     let wrapper_result = insert_node(
         &mut candidate,

@@ -54,14 +54,14 @@ pub fn tools() -> Value {
             "required":["from_input"],"additionalProperties":false}]}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","extract_parameter","introduce_variant","bind_c_argument","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","extract_parameter","introduce_variant","bind_c_argument","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":literal,"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
                     "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},{"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},{"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},{"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},{"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
                     {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
-                    {"if":{"properties":{"op":{"const":"enforce_file_policy"}}},"then":{"required":["requirement"]}}],"additionalProperties":false}});
+                    {"if":{"properties":{"op":{"enum":["enforce_file_policy","implement_delegation"]}}},"then":{"required":["requirement"]}}],"additionalProperties":false}});
     json!([
         tool(
             "overview",
@@ -91,7 +91,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route direct file operations to the unique permitted argument from a saved policy. Set verify:true to check saved examples. With reuse:true, unchanged function examples can reuse native observations from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route direct file operations to the unique permitted argument from a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. Set verify:true to check saved examples. With reuse:true, unchanged function examples can reuse native observations from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
@@ -997,6 +997,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                     | Request::SetRequirementRetained { .. }
                     | Request::DeriveExample(_)
                     | Request::EnforceFilePolicy { .. }
+                    | Request::ImplementDelegation { .. }
                     | Request::ExtractParameter { .. }
                     | Request::ChangeCallArgument(_)
                     | Request::IntroduceVariant(_)
@@ -1006,7 +1007,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, extract_parameter, introduce_variant, bind_c_argument, change_call_argument, or a sole repair_literal, repair_from_snapshot or merge_literals edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, implement_delegation, extract_parameter, introduce_variant, bind_c_argument, change_call_argument, or a sole repair_literal, repair_from_snapshot or merge_literals edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -1032,6 +1033,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                     }
                     if result.get("updated_calls").is_some()
                         || result.get("routed_file_operations").is_some()
+                        || result.get("implemented_wrappers").is_some()
                     {
                         let mut summary = result.clone();
                         summary["edit"] = json!(index);
@@ -1065,6 +1067,9 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 response["verified_requirements"] = json!(report.passed_requirements()?);
                 if !report.pending_file_effects.is_empty() {
                     response["pending_file_effects"] = json!(report.pending_file_effects);
+                }
+                if !report.pending_delegations.is_empty() {
+                    response["pending_delegations"] = json!(report.pending_delegations);
                 }
                 if args.reuse {
                     response["reused_function_checks"] = json!(report.reused_function_checks);

@@ -1,6 +1,6 @@
 use crate::{
     call_policy::CallPolicy,
-    check::validate,
+    check::{validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
     model::{Graph, Id, Input, Literal, Node, Substitution},
     native::{self, FunctionCheck, FunctionEvidence, Verification},
@@ -134,6 +134,13 @@ impl Kernel {
 
     pub fn insert(&mut self, node: Node) -> Outcome<Id> {
         insert_node(self.draft_mut()?, node)
+    }
+
+    pub(crate) fn implement_delegation(
+        &mut self,
+        requirement: Id,
+    ) -> Outcome<crate::refactor::delegation::SynthesizedDelegations> {
+        crate::refactor::delegation::implement(self.draft_mut()?, requirement)
     }
 
     pub(crate) fn enforce_file_policy(
@@ -363,7 +370,7 @@ impl Kernel {
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
         let draft = self.draft()?;
-        validate(draft)?;
+        validate_transition(&self.committed, draft)?;
         let checked_calls = policy
             .map(|p| p.check(&self.committed, draft))
             .transpose()?;

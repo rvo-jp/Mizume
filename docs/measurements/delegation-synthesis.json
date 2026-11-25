@@ -1,0 +1,36 @@
+{
+  "binary_sha256": "1dd0e18899ce6a978fa9567ae2f2ff16b00197cddddc8aaa207797624f4f8748",
+  "pending": [
+    {
+      "requirement": 708,
+      "wrapper": 214,
+      "hole": 212
+    },
+    {
+      "requirement": 709,
+      "wrapper": 223,
+      "hole": 221
+    }
+  ],
+  "pending_compile": "unfilled_hole",
+  "synthesized": [
+    {
+      "edit": 0,
+      "implemented_wrappers": 1,
+      "requirement": 708
+    },
+    {
+      "edit": 1,
+      "implemented_wrappers": 1,
+      "requirement": 709
+    }
+  ],
+  "native_examples": 492,
+  "seconds": 1.2414153330028057,
+  "external_cases": {
+    "XXH32": 480,
+    "XXH32_unseeded": 120,
+    "XXH32_record": 120
+  },
+  "unchanged_nodes": 701
+}
