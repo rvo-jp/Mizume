@@ -105,10 +105,10 @@ def text_examples(arm, project, offset, examples):
 def review_graph(binary, project, bindings, offset, add_example, weaken):
     path = project / ARTIFACTS["coctra"]
     changes, change_bytes = graph_query(binary, path, "review", {
-        "base": "review-base.spg.json", "section": "requirement_changes",
+        "base_commit": "HEAD", "section": "requirement_changes",
     })
     public, public_bytes = graph_query(binary, path, "review", {
-        "base": "review-base.spg.json", "section": "boundaries", "revision": changes["revision"],
+        "base_commit": changes["base_commit"], "section": "boundaries", "revision": changes["revision"],
     })
     want = {bindings["routes", f"route_{offset:04d}"]: int(add_example)}
     if weaken:
@@ -130,7 +130,7 @@ def prior_replay(arm, project, binary, offset, weaken):
     if arm == "coctra":
         path = project / ARTIFACTS[arm]
         report, _ = graph_query(binary, path, "review", {
-            "base": "review-base.spg.json", "section": "prior_examples",
+            "base_commit": "HEAD", "section": "prior_examples",
         })
         rows = report["items"]
         if report["next_after"] is not None or len(rows) != int(weaken):
@@ -162,14 +162,12 @@ def calibrate(binary, callers, unrelated):
             initial = add_saved_examples(arm, base, binary, offset, add_example=False, weaken=False)
             if not all(saved_checks(arm, base, binary, offset, initial)):
                 raise ValueError("baseline saved examples fail")
-            if arm != "coctra":
-                git(base, "init", "--quiet")
-                commit(base, "Record baseline")
+            git(base, "init", "--quiet")
+            (base / ".git/info/exclude").write_text(".coctra.lock\n")
+            commit(base, "Record baseline")
             for case, (add_example, weaken) in CASES.items():
                 project = root / case
                 shutil.copytree(base, project)
-                if arm == "coctra":
-                    shutil.copyfile(base / ARTIFACTS[arm], project / "review-base.spg.json")
                 change_route(arm, project, binary, offset)
                 if weaken:
                     inject_in_copy(arm, project, binary)

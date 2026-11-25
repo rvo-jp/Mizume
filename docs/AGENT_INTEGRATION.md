@@ -78,7 +78,7 @@ SPG の保存と実行ファイルの発行はこの順で行う。確定直後�
 
 ### 変更範囲と検証状況を確認する
 
-たとえば `coctra call candidate.spg.json review '{"base":"before.spg.json","revision":2}'` で二つのスナップショットを比較できる。MCP にも同じ引数を渡せる。基準版は候補と同じディレクトリにある `.spg.json` ファイル。別の作業ツリーで編集する場合は、レビュー時に比較したい両版を用意する。
+たとえば `coctra call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。
 
 応答には両版のリビジョン、ノードの追加・削除・更新件数、影響を受ける要求・公開境界・関数の件数が入る。包含と参照を両版で追い、呼び出し元とその要求まで辿る。既定の `section:"requirements"` では、要求を `added`、`removed`、`revised`、`affected` のいずれかで示す。`affected` は要求の定義が同じで、参照する部分に変更があったことを表す。`section:"requirement_changes"` で定義が変わった要求に絞れる。従来の版で保持されていた要求の改訂・削除件数は `impact.revised_or_removed_retained` に入る。
 

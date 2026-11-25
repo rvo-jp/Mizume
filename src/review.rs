@@ -16,6 +16,11 @@ use std::{
 
 const PAGE: usize = 20;
 
+pub(crate) enum Baseline<'a> {
+    Snapshot(&'a str),
+    Git(&'a str),
+}
+
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Section {

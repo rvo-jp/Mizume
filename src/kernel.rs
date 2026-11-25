@@ -329,7 +329,7 @@ impl Kernel {
 
     pub(crate) fn review(
         &self,
-        base: &str,
+        baseline: crate::review::Baseline<'_>,
         revision: Option<u32>,
         section: crate::review::Section,
         after: Option<Id>,
@@ -337,8 +337,18 @@ impl Kernel {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
         }
-        let base = self.neighbor_snapshot(base, "invalid_review_base")?;
-        crate::review::compare(&base, &self.committed, section, after)
+        match baseline {
+            crate::review::Baseline::Snapshot(name) => {
+                let base = self.neighbor_snapshot(name, "invalid_review_base")?;
+                crate::review::compare(&base, &self.committed, section, after)
+            }
+            crate::review::Baseline::Git(reference) => {
+                let (commit, base) = crate::history::snapshot_at(self.store.path(), reference)?;
+                let mut report = crate::review::compare(&base, &self.committed, section, after)?;
+                report["base_commit"] = serde_json::json!(commit);
+                Ok(report)
+            }
+        }
     }
 
     pub fn recover(

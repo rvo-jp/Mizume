@@ -8,7 +8,7 @@ use crate::{
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
-    review::Section as ReviewSection,
+    review::{Baseline, Section as ReviewSection},
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -92,6 +92,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                     {"if":{"properties":{"op":{"const":"complete_call"}}},"then":{"properties":{"function":id},"required":["function","library"]}}],"additionalProperties":false}});
     let mut apply_edits = edits.clone();
     apply_edits["minItems"] = json!(0);
+    let mut review = tool(
+        "review",
+        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, or prior_examples to run superseded retained function examples. Continue with next_after.",
+        json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
+            "section":{"enum":["requirements","requirement_changes","prior_examples","boundaries","functions"]},"after":id}),
+        &[],
+        true,
+    );
+    review["inputSchema"]["oneOf"] = json!([{"required":["base"]},{"required":["base_commit"]}]);
     let mut tools = json!([
         tool(
             "overview",
@@ -161,14 +170,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             &[],
             false
         ),
-        tool(
-            "review",
-            "Compare with a sibling base snapshot. List changed or affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, or prior_examples to run superseded retained function examples. Continue with next_after.",
-            json!({"base":{"type":"string"},"revision":revision,
-                "section":{"enum":["requirements","requirement_changes","prior_examples","boundaries","functions"]},"after":id}),
-            &["base"],
-            true
-        )
+        review
     ]);
     for tool in tools.as_array_mut().expect("the catalog is an array") {
         let name = tool["name"].as_str().expect("every tool has a name");
@@ -417,7 +419,8 @@ struct Verify {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Review {
-    base: String,
+    base: Option<String>,
+    base_commit: Option<String>,
     revision: Option<u32>,
     #[serde(default)]
     section: ReviewSection,
@@ -477,7 +480,18 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
         "review" => with_args(args, |args: Review| {
-            kernel.review(&args.base, args.revision, args.section, args.after)
+            let baseline = match (args.base.as_deref(), args.base_commit.as_deref()) {
+                (Some(name), None) => Baseline::Snapshot(name),
+                (None, Some(reference)) => Baseline::Git(reference),
+                _ => {
+                    return Err(failure(
+                        "invalid_arguments",
+                        None,
+                        "select base or base_commit",
+                    ));
+                }
+            };
+            kernel.review(baseline, args.revision, args.section, args.after)
         }),
         "recover" => with_args(args, |args: Recover| {
             let (receipt, revision) = kernel.recover(

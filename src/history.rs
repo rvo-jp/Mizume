@@ -1,4 +1,4 @@
-//! Read a bounded prefix of the existing first-parent Git history for one snapshot.
+//! Read a tracked snapshot at a specific commit or along its first-parent history.
 use crate::{
     kernel::{Outcome, failure},
     model::Graph,
@@ -25,13 +25,7 @@ pub(crate) struct History<'a> {
 
 impl<'a> History<'a> {
     pub fn open(path: &'a Path, current: &Graph) -> Outcome<Self> {
-        let directory = path.parent().expect("store path is absolute");
-        let prefix = line(directory, &["rev-parse", "--show-prefix"])?;
-        let name = path
-            .file_name()
-            .and_then(OsStr::to_str)
-            .expect("store snapshot name is UTF-8");
-        let pathspec = format!("{prefix}{name}");
+        let (directory, pathspec) = location(path)?;
         let head = head(directory)?;
         let depth = format!("--max-count={MAX_COMMITS}");
         let chain = line(directory, &["rev-list", "--first-parent", &depth, &head])?;
@@ -74,6 +68,46 @@ impl<'a> History<'a> {
         }
         Ok(None)
     }
+}
+
+pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Graph)> {
+    if reference != "HEAD" && !valid_oid(reference) {
+        return Err(failure(
+            "invalid_review_base",
+            None,
+            "use HEAD or a full Git commit ID",
+        ));
+    }
+    let (directory, pathspec) = location(path)?;
+    let commit = if reference == "HEAD" {
+        head(directory)?
+    } else {
+        let spec = format!("{reference}^{{commit}}");
+        let commit = line(
+            directory,
+            &["rev-parse", "--verify", "--end-of-options", &spec],
+        )?;
+        if !valid_oid(&commit) || !reference.eq_ignore_ascii_case(&commit) {
+            return Err(failure(
+                "invalid_review_base",
+                None,
+                "use the exact ID of a commit, without a tag or abbreviated ID",
+            ));
+        }
+        commit
+    };
+    let blob = regular_blob(directory, &commit, &pathspec)?;
+    Ok((commit, read_graph(directory, &blob)?))
+}
+
+fn location(path: &Path) -> Outcome<(&Path, String)> {
+    let directory = path.parent().expect("store path is absolute");
+    let prefix = line(directory, &["rev-parse", "--show-prefix"])?;
+    let name = path
+        .file_name()
+        .and_then(OsStr::to_str)
+        .expect("store snapshot name is UTF-8");
+    Ok((directory, format!("{prefix}{name}")))
 }
 
 pub(crate) fn head(directory: &Path) -> Outcome<String> {

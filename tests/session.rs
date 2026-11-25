@@ -3517,3 +3517,100 @@ fn review_replays_superseded_examples_and_reports_which_cannot_run() {
     assert_eq!(candidate_bytes, fs::read(&path).unwrap());
     assert_eq!(before_bytes, fs::read(&base).unwrap());
 }
+
+#[test]
+fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let child = dir.path().join("nested workspace");
+    fs::create_dir(&child).unwrap();
+    let path = child.join("candidate.spg.json");
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(dir.path())
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args([
+                "-c",
+                "user.name=Coctra Test",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "--quiet"]);
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut seed);
+    let literal = seed.insert(json!({"kind":"i32","value":7}));
+    let entry = seed.insert(json!({"kind":"function","name":"run","params":[],
+        "body":body,"result":literal,"returns":"i32"}));
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let track = || git(&["add", "--", "nested workspace/candidate.spg.json"]);
+    track();
+    git(&["commit", "--quiet", "-m", "Approved baseline"]);
+    let baseline = git(&["rev-parse", "HEAD"]);
+
+    let mut server = Session::open_as("mcp", &path);
+    initialize(&mut server, "2025-06-18");
+    let (error, applied) = tool(
+        &mut server,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":literal,"node":{"kind":"i32","value":8}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, review) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":"HEAD",
+        "revision":2,"section":"boundaries"}),
+    );
+    assert!(!error, "{review}");
+    assert_eq!(review["base_commit"], baseline);
+    assert_eq!(review["changes"]["updated"], 1);
+    assert_eq!(review["items"][0]["id"], entry);
+    assert_eq!(review["items"][0]["change"], "affected");
+    server.close();
+
+    track();
+    git(&["commit", "--quiet", "-m", "New revision"]);
+    let mut server = Session::open_as("mcp", &path);
+    initialize(&mut server, "2025-06-18");
+    let (error, pinned) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":baseline,
+        "revision":2,"section":"boundaries"}),
+    );
+    assert!(!error, "{pinned}");
+    assert_eq!(pinned, review);
+    let (error, current) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":"HEAD","revision":2}),
+    );
+    assert!(!error, "{current}");
+    assert_eq!(current["changes"]["updated"], 0);
+    assert_ne!(current["base_commit"], baseline);
+    let (error, invalid) = tool(&mut server, "review", json!({"base_commit":"HEAD^"}));
+    assert!(
+        error && diagnostic(&invalid, "invalid_review_base"),
+        "{invalid}"
+    );
+    let (error, invalid) = tool(
+        &mut server,
+        "review",
+        json!({"base_commit":"HEAD","base":"base.spg.json"}),
+    );
+    assert!(
+        error && diagnostic(&invalid, "invalid_arguments"),
+        "{invalid}"
+    );
+}
