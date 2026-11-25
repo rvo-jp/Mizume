@@ -5,6 +5,18 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
 
 type Origins = BTreeSet<Option<Id>>;
 
+fn origins(
+    values: &BTreeMap<Id, Origins>,
+    expression: Id,
+) -> impl Iterator<Item = Option<Id>> + '_ {
+    let known = values.get(&expression);
+    known
+        .into_iter()
+        .flatten()
+        .copied()
+        .chain(known.is_none_or(BTreeSet::is_empty).then_some(None))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Operation {
     pub kind: FileEffect,
@@ -156,6 +168,7 @@ pub(crate) struct UsePage {
 
 pub(crate) struct PathIndex {
     pub(super) direct: Vec<DirectUse>,
+    values: BTreeMap<Id, Origins>,
     uses: BTreeMap<(Id, FileEffect, Option<Id>), EffectWitness>,
 }
 
@@ -176,20 +189,12 @@ impl PathIndex {
             .map(|(index, &param)| (param, index))
             .collect();
         let values = solve(graph, &param_index);
-        let origins = |expression| {
-            let known = values.get(&expression);
-            known
-                .into_iter()
-                .flatten()
-                .copied()
-                .chain(known.is_none_or(BTreeSet::is_empty).then_some(None))
-        };
 
         let mut uses = BTreeMap::new();
         let mut direct = Vec::new();
         for operation in operations {
             let witness = operation.witness;
-            let origins: Origins = origins(operation.path).collect();
+            let origins: Origins = origins(&values, operation.path).collect();
             for &parameter in &origins {
                 uses.entry((witness.function, operation.kind, parameter))
                     .and_modify(|prior: &mut EffectWitness| {
@@ -210,7 +215,7 @@ impl PathIndex {
                 };
                 // Unknown origins remain unknown in callers. Known origins
                 // refer to the callee parameter's corresponding argument.
-                let actual = parameter.map(|param| origins(args[param_index[&param]]));
+                let actual = parameter.map(|param| origins(&values, args[param_index[&param]]));
                 for origin in actual
                     .into_iter()
                     .flatten()
@@ -227,7 +232,19 @@ impl PathIndex {
                 }
             }
         }
-        Self { uses, direct }
+        Self {
+            uses,
+            direct,
+            values,
+        }
+    }
+
+    pub(super) fn origins(&self, expression: Id) -> impl Iterator<Item = Option<Id>> + '_ {
+        origins(&self.values, expression)
+    }
+
+    pub(super) fn has_use(&self, function: Id, effect: FileEffect, parameter: Option<Id>) -> bool {
+        self.uses.contains_key(&(function, effect, parameter))
     }
 
     pub(crate) fn uses(

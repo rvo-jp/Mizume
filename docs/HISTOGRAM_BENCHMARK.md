@@ -108,8 +108,18 @@ python3 benchmarks/histogram_file_paths.py --binary CURRENT
 
 ### 方針を使った自動修復
 
-種類だけの契約の下で意図的に壊した版に、出力引数へ書く保存条件を追加し、同じ `apply` に `enforce_file_policy` を含めた。Kernel は既存のパス式 ID 一つを付け替え、ほかの既存ノードを保った。保存例 9 件に加え、故障を起こした 9 バイトを含む独立した CLI 検査 19 件が通った。後続のトランザクションで同じ故障を再導入すると、保存条件が拒否した。別の試験で、200 件の直接書き込みの一括付け替えと、パスを計算する呼び出し・共有した呼び出し先・許可先が複数ある場合の拒否を確認した。 [修復の記録](measurements/histogram-file-routing.json)
+種類だけの契約の下で意図的に壊した版に、出力引数へ書く保存条件を追加し、同じ `apply` に `enforce_file_policy` を含めた。Kernel は既存のパス式 ID 一つを付け替え、ほかの既存ノードを保った。保存例 9 件に加え、故障を起こした 9 バイトを含む独立した CLI 検査 19 件が通った。後続のトランザクションで同じ故障を再導入すると、保存条件が拒否した。別の試験で、200 件の直接書き込みの一括付け替えと、パスを計算する呼び出しや許可先が複数ある場合の拒否を確認した。 [修復の記録](measurements/histogram-file-routing.json)
 
 ```sh
 python3 benchmarks/histogram_file_paths.py --binary CURRENT --repair-only
+```
+
+### 共通の実装を使う呼び出しを方針から直す
+
+公開済みの頻度表の集計と書き込みを一つの共通関数に移し、入口と別の呼び出し元から利用するようにした。入口だけ、9 バイトのときに入力を出力として渡すようにした。この版は保存例 9 件を通り、公開した独立入力では入力を上書きした。直接操作だけを修復する旧版 `20b488b` は、入口の呼び出し経路を診断して編集を拒否した。
+
+入口の読み取り元と書き込み先を指定すると、Kernel は共通関数を意味解析し、入口の出力実引数を一つだけ付け替えた。共通関数、別の呼び出し元、その保存条件は同じだった。保存例 9 件と独立した CLI 検査 19 件に合格した。誤った引数が読み取りにも使われる場合、パスを返す場合、Hole がある場合は付け替えを拒否した。これは既存成果物を使った故障注入試験で、Rust・C++ との利用コストは計測していない。 [結果](measurements/histogram-shared-paths.json)・[再現を行うスクリプト](../benchmarks/histogram_shared_paths.py)
+
+```sh
+python3 benchmarks/histogram_shared_paths.py BASELINE --binary CURRENT
 ```

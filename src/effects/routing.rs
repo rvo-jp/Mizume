@@ -2,15 +2,21 @@ use super::EffectIndex;
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure},
-    model::{FilePermission, Graph, Id, Node},
+    model::{FileEffect, FilePermission, Graph, Id, Node, Type},
 };
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 #[derive(Serialize)]
 pub(crate) struct Routing {
     requirement: Id,
     routed_file_operations: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    routed_call_arguments: usize,
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
@@ -31,55 +37,30 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let targets: BTreeSet<_> = targets.iter().copied().collect();
     validate(&trial)?;
     let index = EffectIndex::build(&trial, true);
-    let paths = index.paths.expect("the index was built with path origins");
+    let paths = index
+        .paths
+        .as_ref()
+        .expect("the index was built with path origins");
     let mut routed = 0;
-    for use_ in paths.direct {
+    for use_ in &paths.direct {
         let operation = use_.operation;
         let function = operation.witness.function;
-        let effect = operation.kind;
-        if !targets.contains(&function) || allowed.contains(&FilePermission::Any(effect)) {
+        if !targets.contains(&function) {
             continue;
         }
-        if use_.origins.contains(&None)
-            || use_.origins.iter().all(|parameter| {
-                parameter.is_some_and(|parameter| {
-                    allowed.contains(&FilePermission::Parameter { effect, parameter })
-                })
-            })
-        {
-            continue;
+        if let Some(destination) = destination(
+            &trial,
+            &allowed,
+            function,
+            operation.kind,
+            operation.witness.operation,
+            use_.origins.iter().copied(),
+        )? {
+            retarget(&mut trial, operation.path, destination)?;
+            routed += 1;
         }
-        let Node::Function { params, .. } = &trial.nodes[&function] else {
-            unreachable!("a direct effect has a function owner");
-        };
-        let mut approved = params.iter().copied().filter(|&parameter| {
-            allowed.contains(&FilePermission::Parameter { effect, parameter })
-        });
-        let Some(destination) = approved.next() else {
-            // Final validation will report an effect that the caller did not permit.
-            continue;
-        };
-        if approved.next().is_some() {
-            return Err(failure(
-                "ambiguous_file_destination",
-                operation.witness.operation,
-                "the file policy permits multiple arguments for this operation",
-            ));
-        }
-        let node = trial
-            .nodes
-            .get_mut(&operation.path)
-            .expect("validated file operand");
-        let Node::Read { binding } = node else {
-            return Err(failure(
-                "file_path_evaluation_required",
-                operation.path,
-                "routing this path would remove the evaluation of an expression",
-            ));
-        };
-        *binding = destination;
-        routed += 1;
     }
+    let call_arguments = route_calls(&mut trial, &index, &targets, &allowed)?;
     let Some(Node::Requirement {
         allowed_file_effects,
         ..
@@ -107,7 +88,138 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     Ok(Routing {
         requirement,
         routed_file_operations: routed,
+        routed_call_arguments: call_arguments,
     })
+}
+
+fn destination(
+    graph: &Graph,
+    allowed: &BTreeSet<FilePermission>,
+    function: Id,
+    effect: FileEffect,
+    witness: Id,
+    origins: impl Iterator<Item = Option<Id>>,
+) -> Outcome<Option<Id>> {
+    if allowed.contains(&FilePermission::Any(effect)) {
+        return Ok(None);
+    }
+    let mut disallowed = false;
+    for origin in origins {
+        let Some(parameter) = origin else {
+            return Ok(None);
+        };
+        disallowed |= !allowed.contains(&FilePermission::Parameter { effect, parameter });
+    }
+    if !disallowed {
+        return Ok(None);
+    }
+    let Node::Function { params, .. } = &graph.nodes[&function] else {
+        unreachable!("a file effect has a function owner");
+    };
+    let mut approved = params
+        .iter()
+        .copied()
+        .filter(|&parameter| allowed.contains(&FilePermission::Parameter { effect, parameter }));
+    let choice = approved.next();
+    if approved.next().is_some() {
+        return Err(failure(
+            "ambiguous_file_destination",
+            witness,
+            "the file policy permits multiple arguments for this operation",
+        ));
+    }
+    Ok(choice)
+}
+
+fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
+    let Some(Node::Read { binding }) = graph.nodes.get_mut(&path) else {
+        return Err(failure(
+            "file_path_evaluation_required",
+            path,
+            "routing this path would remove the evaluation of an expression",
+        ));
+    };
+    *binding = destination;
+    Ok(())
+}
+
+fn route_calls(
+    graph: &mut Graph,
+    index: &EffectIndex,
+    targets: &BTreeSet<Id>,
+    allowed: &BTreeSet<FilePermission>,
+) -> Outcome<usize> {
+    let paths = index
+        .paths
+        .as_ref()
+        .expect("the index was built with path origins");
+    // A callee that reaches a modified function could acquire a different effect summary.
+    let mut affected = targets.clone();
+    let mut pending = VecDeque::from_iter(targets.iter().copied());
+    while let Some(function) = pending.pop_front() {
+        for &(caller, _) in index.callers.get(&function).into_iter().flatten() {
+            if affected.insert(caller) {
+                pending.push_back(caller);
+            }
+        }
+    }
+    let mut replacements = Vec::new();
+    for (&callee, calls) in &index.callers {
+        if affected.contains(&callee) || !calls.iter().any(|(caller, _)| targets.contains(caller)) {
+            continue;
+        }
+        let Node::Function {
+            params, returns, ..
+        } = &graph.nodes[&callee]
+        else {
+            unreachable!("incoming edges have a function target");
+        };
+        if *returns == Type::Path
+            || index.report(callee).pending.is_some()
+            || paths.has_use(callee, FileEffect::Read, None)
+            || paths.has_use(callee, FileEffect::Write, None)
+        {
+            continue;
+        }
+        // In the current closed graph, Path cannot be compared or passed to foreign code.
+        // A parameter that only flows to one kind of file operation has no other observable use.
+        for (position, &parameter) in params.iter().enumerate() {
+            let effect = match (
+                paths.has_use(callee, FileEffect::Read, Some(parameter)),
+                paths.has_use(callee, FileEffect::Write, Some(parameter)),
+            ) {
+                (true, false) => FileEffect::Read,
+                (false, true) => FileEffect::Write,
+                _ => continue,
+            };
+            for &(caller, call) in calls {
+                if !targets.contains(&caller) {
+                    continue;
+                }
+                let Node::Call { args, .. } = &graph.nodes[&call] else {
+                    unreachable!("incoming edges identify calls");
+                };
+                let argument = args[position];
+                if !matches!(graph.nodes[&argument], Node::Read { .. }) {
+                    continue;
+                }
+                if let Some(destination) = destination(
+                    graph,
+                    allowed,
+                    caller,
+                    effect,
+                    call,
+                    paths.origins(argument),
+                )? {
+                    replacements.push((argument, destination));
+                }
+            }
+        }
+    }
+    for &(argument, destination) in &replacements {
+        retarget(graph, argument, destination)?;
+    }
+    Ok(replacements.len())
 }
 
 fn expected_policy(requirement: Id) -> crate::kernel::Failure {

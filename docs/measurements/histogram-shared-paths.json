@@ -1,0 +1,87 @@
+{
+  "binary_sha256": "314fab677e7fce2c80c13046721c9af3e2c3fa4cf7f948c1dd810bf238f64e21",
+  "baseline_sha256": "1dd0e18899ce6a978fa9567ae2f2ff16b00197cddddc8aaa207797624f4f8748",
+  "roles": {
+    "entry": 203,
+    "source": 377,
+    "output": 378,
+    "helper": 369,
+    "alternate": 376,
+    "call": 393,
+    "argument": 391,
+    "before": {
+      "exit": 0,
+      "stdout": "",
+      "input_hex": "363509350a363609340a",
+      "output_hex": "70726576696f7573"
+    }
+  },
+  "baseline_diagnostic": {
+    "code": "file_path_not_allowed",
+    "edit": 1,
+    "file_effect": {
+      "effect": "write",
+      "parameter": 377,
+      "target": 203,
+      "witness": {
+        "first_call": 393,
+        "function": 369,
+        "operation": 193
+      }
+    },
+    "message": "a file operation may use an argument outside its saved policy",
+    "node": 396
+  },
+  "receipt": {
+    "inserted": [
+      {
+        "edit": 0,
+        "id": 396
+      }
+    ],
+    "refactorings": [
+      {
+        "edit": 1,
+        "requirement": 396,
+        "routed_call_arguments": 1,
+        "routed_file_operations": 0
+      }
+    ],
+    "revision": 10,
+    "verified_requirements": [
+      333,
+      334,
+      335,
+      336,
+      337,
+      338,
+      366,
+      367,
+      368
+    ]
+  },
+  "changed": [
+    391
+  ],
+  "passed": [
+    "no_arguments",
+    "one_argument",
+    "extra_argument",
+    "empty_absent",
+    "empty_existing",
+    "single_nul",
+    "tie_high_low",
+    "rank_change",
+    "ties_in_two_groups",
+    "all_once_reverse",
+    "decimal_boundaries",
+    "missing_input",
+    "output_is_directory",
+    "just_below_limit",
+    "exact_limit",
+    "oversize_existing",
+    "oversize_absent",
+    "throughput",
+    "wrong_shared_destination_for_nine_bytes"
+  ]
+}

@@ -35,6 +35,7 @@ pub(crate) struct FunctionEffects {
 
 pub(crate) struct EffectIndex {
     witnesses: BTreeMap<(Id, Signal), EffectWitness>,
+    callers: BTreeMap<Id, Vec<(Id, Id)>>,
     pub(crate) paths: Option<PathIndex>,
 }
 
@@ -97,7 +98,11 @@ impl EffectIndex {
             }
         }
         let paths = include_paths.then(|| PathIndex::build(graph, &callers, operations));
-        Self { witnesses, paths }
+        Self {
+            witnesses,
+            callers,
+            paths,
+        }
     }
 
     pub(crate) fn effect(&self, function: Id, kind: FileEffect) -> Option<EffectWitness> {

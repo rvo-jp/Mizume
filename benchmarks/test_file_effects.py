@@ -212,6 +212,74 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(changed,reads)
         self.assertTrue(all(after["nodes"][str(i)]==dict(kind="read",binding=output) for i in reads))
 
+    def test_reroutes_one_caller_through_a_shared_write_chain(self):
+        e = GraphEdits()
+        destination = e.node("parameter", name="destination", ty="path")
+        buffer = e.node("byte_buffer", name="buffer")
+        append = e.node("append_byte", buffer=buffer, value=e.integer(74))
+        save = e.node("save_bytes", buffer=buffer, path=e.read(destination))
+        writer = e.node("function", name="writer", params=[destination], returns="i32",
+                        body=e.node("block", statements=[buffer,append,save]), result=e.integer(0))
+        forwarded = e.node("parameter", name="forwarded", ty="path")
+        relay = e.function("relay", [forwarded], e.node("call", function=writer, args=[e.read(forwarded)]))
+        original = e.node("parameter", name="original", ty="path")
+        output = e.node("parameter", name="output", ty="path")
+        wrong = e.read(original)
+        entry = e.function("main", [original,output], e.node("call", function=relay, args=[wrong]))
+        other_path = e.node("parameter", name="other_path", ty="path")
+        e.function("other", [other_path], e.node("call", function=relay, args=[e.read(other_path)]))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        native = e.node("requirement", statement="Publish only to the output file", targets=[entry],
+                        inputs=["in","out"], exit_code=0, files={"setup":{"in":"old"},
+                                                               "expect":{"in":"old","out":"J"}})
+        e.commit(self.binary, self.graph)
+        before = json.loads(self.graph.read_bytes())
+        policy = dict(kind="requirement", statement="The output role is the sole destination", targets=[entry],
+                      allowed_file_effects=[dict(effect="write",parameter=output)], retained=True)
+        result = self.success("apply", revision=1, verify=True, edits=[
+            dict(op="insert",node=policy),dict(op="enforce_file_policy",requirement=e.next_id),
+        ])
+        self.assertEqual(result["verified_requirements"], [native])
+        route, = result["refactorings"]
+        self.assertEqual(route["routed_file_operations"], 0)
+        self.assertEqual(route["routed_call_arguments"], 1)
+        after = json.loads(self.graph.read_bytes())
+        self.assertEqual([int(id) for id,node in before["nodes"].items() if node!=after["nodes"].get(id)], [wrong])
+        self.assertEqual(after["nodes"][str(wrong)],dict(kind="read",binding=output))
+
+    def test_rejects_call_arguments_that_also_affect_reads_or_escape_in_paths(self):
+        for returns, reads, partial in (("i32",True,False),("path",False,False),("i32",False,True)):
+            with self.subTest(returns=returns, reads=reads, partial=partial):
+                self.graph.unlink(missing_ok=True)
+                e = GraphEdits()
+                destination = e.node("parameter", name="destination", ty="path")
+                init = dict(source=e.read(destination)) if reads else {}
+                buffer = e.node("byte_buffer", name="buffer", **init)
+                save = e.node("save_bytes", buffer=buffer, path=e.read(destination))
+                result = (e.read(destination) if returns=="path" else
+                          e.node("hole",ty="i32") if partial else e.integer(0))
+                writer = e.node("function", name="writer", params=[destination], returns=returns,
+                                body=e.node("block",statements=[buffer,save]), result=result)
+                source = e.node("parameter", name="source", ty="path")
+                output = e.node("parameter", name="output", ty="path")
+                forwarded = e.node("call", function=writer, args=[e.read(source)])
+                if returns=="path":
+                    binding = e.node("let", name="path", ty="path", value=forwarded)
+                    root = e.node("function", name="root", params=[source,output], returns="i32",
+                                  body=e.node("block",statements=[binding]), result=e.integer(0))
+                else:
+                    root = e.function("root", [source,output], forwarded)
+                e.commit(self.binary,self.graph)
+                before = self.graph.read_bytes()
+                policy = dict(kind="requirement",statement="Only publish to the output",targets=[root],
+                              allowed_file_effects=["read",dict(effect="write",parameter=output)])
+                failed, body = self.tool("apply",revision=1,edits=[
+                    dict(op="insert",node=policy),dict(op="enforce_file_policy",requirement=e.next_id),
+                ])
+                self.assertTrue(failed)
+                self.assertEqual(body["diagnostics"][0]["code"],"file_path_not_allowed")
+                self.assertEqual(self.graph.read_bytes(),before)
+
     def test_routing_preserves_evaluation_of_a_computed_path(self):
         e = GraphEdits()
         param = e.node("parameter",name="path",ty="path")
