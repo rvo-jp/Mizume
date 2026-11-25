@@ -57,7 +57,7 @@ class Converter(GraphEdits):
         unit = self.binary("add", low, self.binary("multiply", high, self.integer(256)))
         return self.routine("read_unit_le", [source, index], "i32", unit)
 
-    def convert(self, read_unit, record, fields):
+    def convert(self, read_unit):
         e = self
         i32, size = e.integer, e.size
         read, binary = e.read, e.binary
@@ -131,42 +131,42 @@ class Converter(GraphEdits):
         adjustment = size(0)
         report_consumed = e.branch(is_status("surrogate"),
                                   [e.assign(consumed, binary("size_add", read(consumed), adjustment))])
-        result = e.node("record_value", record=record, fields=[{"field": field, "value": read(binding)}
-                        for field, binding in zip(fields, (status, consumed, written), strict=True)])
-        detail = e.routine("convert_details", [source, output], {"record": record}, result,
-                           [length, capacity, cursor, consumed, written, status, low_bits, decode, report_consumed])
-        return detail, adjustment
-
-    def projection(self, record, fields):
-        status, _, written = fields
-        detail = self.parameter("detail", {"record": record})
-        code = self.node("record_get", value=self.read(detail), field=status)
-        count = self.bind("count", "size", self.size(0))
-        copy = self.assign(count, self.node("record_get", value=self.read(detail), field=written))
-        checked = self.branch(self.binary("less_than", code, self.integer(STATUS["surrogate"])), [copy])
-        return self.routine("project_legacy_count", [detail], "size", self.read(count), [count, checked])
+        count = e.bind("legacy_count", "size", size(0))
+        successful = binary("less_than", read(status), i32(STATUS["surrogate"]))
+        project = e.branch(successful, [e.assign(count, read(written))])
+        facade = e.routine("convert_prefix", [source, output], "size", read(count),
+                           [length, capacity, cursor, consumed, written, status, low_bits,
+                            decode, report_consumed, count, project])
+        return facade, adjustment, (status, consumed, written)
 
 
 def build_converter(binary, source):
     graph = Converter()
-    fields = [graph.node("record_field", name=name, ty=ty)
-              for name, ty in (("status", "i32"), ("consumed", "size"), ("written", "size"))]
-    record = graph.node("record_type", name="Conversion", fields=fields)
     read_unit = graph.unit_reader()
-    detailed, adjustment = graph.convert(read_unit, record, fields)
-    projector = graph.projection(record, fields)
-    params = [graph.parameter("source", "byte_view"), graph.parameter("output", "byte_output")]
-    facade = graph.routine("convert_prefix", params, "size", graph.node("hole", ty="size"))
-    graph.node("module", name="utf16", functions=[read_unit, detailed, projector, facade], exports=[detailed, facade])
+    facade, adjustment, observations = graph.convert(read_unit)
+    graph.node("module", name="utf16", functions=[read_unit, facade], exports=[facade])
     graph.node("c_export", function=facade, symbol="convert_prefix",
                signature={"params": ["const_bytes", "mutable_bytes"], "returns": "size"})
-    delegation = graph.node("requirement", statement="Call the detailed conversion once and project its legacy count",
-                            targets=[facade], retained=True, delegation={"function":detailed,"project":projector})
     graph.commit(binary, source)
-    applied = request(binary, source, "apply", revision=1, edits=[{"op":"implement_delegation","requirement":delegation}])
-    if applied["refactorings"] != [{"edit":0,"requirement":delegation,"implemented_wrappers":1}]:
-        raise ValueError("legacy facade was not generated")
-    return facade, detailed, record, fields, adjustment
+    return facade, adjustment, observations
+
+
+def introduce_details(binary, source, facade, observations, legacy_checks):
+    snapshot = json.loads(source.read_bytes())
+    graph = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    fields = [graph.node("record_field", name=name, ty=ty)
+              for name, ty in (("status", "i32"), ("consumed", "size"), ("written", "size"))]
+    legacy_field = graph.node("record_field", name="legacy_count", ty="size")
+    record = graph.node("record_type", name="Conversion", fields=[*fields,legacy_field])
+    edit = dict(op="expose_return_details", function=facade, variant="convert_details", record=record,
+                legacy_field=legacy_field, retain_delegation="Return the existing count from one conversion",
+                bindings=[dict(field=field,binding=binding) for field,binding in zip(fields,observations,strict=True)])
+    receipt = request(binary, source, "apply", revision=snapshot["revision"], verify=True, edits=[*graph.requests[1:],edit])
+    refactoring, = receipt["refactorings"]
+    if refactoring["legacy"] != facade or len(receipt["verified_requirements"]) != legacy_checks:
+        raise ValueError(f"old expectations were not preserved by the migration: {receipt}")
+    return (refactoring["detailed"], record, fields), {"record_declaration_edits":len(graph.requests)-1,
+            "migration_edits":1,"legacy_cases_verified":legacy_checks}
 
 
 def request(binary, source, tool, **arguments):
@@ -209,37 +209,35 @@ def native_c_facade(binary, source, fixtures, legacy, details, name):
     return dict(cases)
 
 
-def install_examples(binary, source, fixtures, legacy, details, converter):
-    public, detailed, record, fields, _ = converter
-    phases = {}
-    for phase, rows in (("legacy", legacy), ("detailed", details)):
-        revision = json.loads(source.read_bytes())["revision"]
-        function = public if phase == "legacy" else detailed
-        edits = []
-        for (label, limit), row in rows.items():
-            capacity = int(limit)
-            if phase == "detailed":
-                _, _, reason, count, written, _, payload = row
-                values = [STATUS[reason], {"size":int(count)}, {"size":int(written)}]
-                expected = {"record":record,"fields":dict(zip(map(str, fields), values, strict=True))}
-                output = writable(bytes.fromhex(payload), capacity)
+def install_examples(binary, source, fixtures, legacy, details, public, detailed=None):
+    phase = "legacy" if detailed is None else "detailed"
+    revision = json.loads(source.read_bytes())["revision"]
+    edits = []
+    for (label, limit), row in details.items():
+        capacity = int(limit)
+        if detailed is not None:
+            function, record, fields = detailed
+            _, _, reason, count, written, _, payload = row
+            values = [STATUS[reason], {"size":int(count)}, {"size":int(written)}]
+            expected = {"record":record,"fields":dict(zip(map(str, fields), values, strict=True))}
+            output = writable(bytes.fromhex(payload), capacity)
+        else:
+            function = public
+            count, payload = legacy[label, limit]
+            expected = {"size":int(count)}
+            # The legacy API does not report any prefix already written on invalid input.
+            if row[2] == "surrogate":
+                output = {"output": {"initial": [SENTINEL] * capacity}}
             else:
-                count, payload = row
-                expected = {"size":int(count)}
-                # The legacy API does not report any prefix already written on invalid input.
-                if details[label, limit][2] == "surrogate":
-                    output = {"output": {"initial": [SENTINEL] * capacity}}
-                else:
-                    output = writable(bytes.fromhex(payload), capacity)
-            edits.append({"op":"insert","node":{"kind":"requirement","targets":[function],"retained":True,
-                          "statement":f"{phase} {label} output capacity {limit}",
-                          "inputs":[list(fixtures[label]), output],"expected_result":expected}})
-        accepted = request(binary, source, "apply", revision=revision, verify=True, edits=edits)
-        checked = len(accepted["verified_requirements"])
-        if checked != len(rows) + (len(legacy) if phase == "detailed" else 0):
-            raise ValueError(f"expected all {phase} requirements to be verified: {accepted}")
-        phases[phase] = {"new_cases":len(edits),"verified_requirements":checked}
-    return phases
+                output = writable(bytes.fromhex(payload), capacity)
+        edits.append({"op":"insert","node":{"kind":"requirement","targets":[function],"retained":True,
+                      "statement":f"{phase} {label} output capacity {limit}",
+                      "inputs":[list(fixtures[label]), output],"expected_result":expected}})
+    accepted = request(binary, source, "apply", revision=revision, verify=True, edits=edits)
+    checked = len(accepted["verified_requirements"])
+    if checked != len(edits) + (len(legacy) if detailed is not None else 0):
+        raise ValueError(f"expected all {phase} requirements to be verified: {accepted}")
+    return {"new_cases":len(edits),"verified_requirements":checked}
 
 
 def replay_fault(binary, source, adjustment, cases, failures):
@@ -306,19 +304,28 @@ def main():
                 raise ValueError(f"upstream legacy expectation changed at {key}")
 
         source = root / "conversion.spg.json"
-        converter = build_converter(binary, source)
-        phases = install_examples(binary, source, fixtures, legacy, details, converter)
+        facade, adjustment, observations = build_converter(binary, source)
+        phases = {"legacy":install_examples(binary, source, fixtures, legacy, details, facade)}
+        legacy_snapshot = source.with_name("legacy.spg.json")
+        legacy_snapshot.write_bytes(source.read_bytes())
+        original = native_c_facade(binary, source, fixtures, legacy, details, "legacy")
+        detailed, migration = introduce_details(binary, source, facade, observations, len(legacy))
+        declaration = request(binary, source, "review", base=legacy_snapshot.name, section="prior_c_abi")
+        if declaration["items"] or declaration["prior_c_abi"]["preserved"] != 1:
+            raise ValueError("the old C declaration was not preserved")
+        migration["declared_c_abi"] = declaration["prior_c_abi"]
+        phases["detailed"] = install_examples(binary, source, fixtures, legacy, details, facade, detailed)
         graph_nodes = len(json.loads(source.read_bytes())["nodes"])
         native = native_c_facade(binary, source, fixtures, legacy, details, "good")
         controls = source_controls(probe, root, fixtures, details, args.rustc)
-        comparison = replay_fault(binary, source, converter[-1], len(legacy) + len(details), controls["changed_details"])
+        comparison = replay_fault(binary, source, adjustment, len(legacy) + len(details), controls["changed_details"])
         after_mutation = native_c_facade(binary, source, fixtures, legacy, details, "mutated")
-        if native != after_mutation:
-            raise ValueError("legacy view detected the controlled mutation")
+        if native != original or native != after_mutation:
+            raise ValueError("legacy outcomes changed during migration or the controlled mutation")
 
     print(json.dumps({"versions": {version:{"commit":VERSIONS[version][0],"probe_stdout_sha256":checksum}
                      for version, checksum in ((LEGACY_VERSION, older_sha), (DETAILS_VERSION, newer_sha))},
-                     "coctra_graph_nodes":graph_nodes,"phases":phases,
+                     "coctra_graph_nodes":graph_nodes,"phases":phases,"coctra_result_migration":migration,
                      "external_legacy_c_abi_before_and_after_mutation":native,
                      "reported_consumed_units_incremented_on_surrogate_error":comparison,
                      "source_controls_same_observations":{"rust":controls,"cpp":controls},
