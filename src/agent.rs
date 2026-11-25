@@ -10,7 +10,7 @@ use crate::{
     refactor::PublicMigration,
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
-        plan::MAX_REQUIREMENT_REVISIONS,
+        plan::MAX_REQUIREMENT_REVISIONS, result_equivalence,
     },
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
@@ -65,7 +65,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
     let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
     let receipt = json!({"enum":["full","summary"],"description":"Use summary to count verified requirements and changes in a successful receipt."});
-    let git_commit = json!({"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"});
+    let git_commit = commit_schema();
     let selection = json!({"oneOf":[id,{"type":"object","required":["value"],"properties":{"value":literal},"additionalProperties":false}]});
     let policy = json!({"type":"object","required":["function","argument","value"],"additionalProperties":false,
         "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
@@ -265,6 +265,10 @@ fn size_schema() -> Value {
     json!({"type":["integer","string"],"minimum":0,"maximum":u64::MAX,"pattern":"^(0|[1-9][0-9]{0,19})$"})
 }
 
+fn commit_schema() -> Value {
+    json!({"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"})
+}
+
 fn literal_schema() -> Value {
     json!({"type":["integer","boolean","object"],"minimum":i32::MIN,"maximum":i32::MAX,
         "properties":{"size":size_schema()},"required":["size"],"additionalProperties":false})
@@ -326,6 +330,7 @@ fn node_schema(id: &Value) -> Value {
     });
     fields["non_null_empty"] =
         json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
+    fields["preserve_result_from"] = commit_schema();
     fields["forbid_calls"] = json!({"type":"object","required":["modules"],"additionalProperties":false,
         "properties":{"modules":{"type":"array","items":id,"minItems":1,"uniqueItems":true},
             "except_callers":{"type":"array","items":id,"uniqueItems":true}}});
@@ -758,6 +763,14 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
     } else {
         json!(&report)
     };
+    let proofs = kernel.result_equivalence();
+    if !proofs.is_empty() {
+        if args.summary {
+            response["result_equivalence_summary"] = result_equivalence::summary(&proofs);
+        } else {
+            response["result_equivalence"] = json!(proofs);
+        }
+    }
     if args.export_baseline_evidence {
         let evidence = crate::review::evidence::Evidence::observe(graph, report.function_checks())?;
         response["baseline_evidence"] = json!(evidence);
@@ -866,9 +879,10 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             Node::RecordType { name, fields } if roots_only => json!({
                 "id":id,"kind":"record_type","name":name,"field_count":fields.len()
             }),
-            Node::Requirement { retained, .. } if roots_only => {
+            Node::Requirement { retained, preserve_result_from, .. } if roots_only => {
                 let mut summary = json!({"id":id,"kind":"requirement"});
                 if *retained { summary["retained"] = json!(true); }
+                if preserve_result_from.is_some() { summary["result_equivalence"] = json!(true); }
                 summary
             },
             _ => return None,
@@ -971,6 +985,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     let Node::Requirement {
         retained,
         preserve_reference,
+        preserve_result_from,
         statement,
         targets,
         inputs,
@@ -1029,6 +1044,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if *preserve_reference {
         view["preserve_reference"] = json!(true);
+    }
+    if let Some(commit) = preserve_result_from {
+        view["preserve_result_from"] = json!(commit);
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(
@@ -1547,7 +1565,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             } else {
                 None
             };
-            let commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            let proofs = if checks.verify || verified_edit {
+                kernel.verify_draft_result_equivalence()?
+            } else {
+                Vec::new()
+            };
+            let mut commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+            commit.verified_result_equivalence = proofs;
             if let Some(observations) = observations {
                 kernel.remember_verification(observations);
             }
@@ -1566,6 +1590,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if let Some(receipt) = commit.planned_requirements {
             response["planned_requirements"] = receipt;
         }
+        if !commit.verified_result_equivalence.is_empty() {
+            response["verified_result_equivalence"] = json!(commit.verified_result_equivalence);
+        }
         if let Some((publication, binary)) = binary {
             let path = publication.path;
             // After the commit a publication race must leave the graph and existing file intact.
@@ -1576,17 +1603,23 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 }
             };
         }
-        if matches!(args.receipt, ResponseDetail::Summary)
-            && let Some(confirmed) = response
-                .as_object_mut()
-                .unwrap()
-                .remove("verified_requirements")
-        {
-            let count = confirmed
-                .as_array()
-                .expect("verified requirements are IDs")
-                .len();
-            response["verified_requirements_count"] = json!(count);
+        if matches!(args.receipt, ResponseDetail::Summary) {
+            for (requirements, count) in [
+                ("verified_requirements", "verified_requirements_count"),
+                (
+                    "verified_result_equivalence",
+                    "verified_result_equivalence_count",
+                ),
+            ] {
+                if let Some(confirmed) = response.as_object_mut().unwrap().remove(requirements) {
+                    response[count] = json!(
+                        confirmed
+                            .as_array()
+                            .expect("verified requirements are IDs")
+                            .len()
+                    );
+                }
+            }
         }
         Ok(response)
     })();
@@ -1631,6 +1664,12 @@ fn verify_edits(
 ) -> Outcome<native::Observations> {
     let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
     let mut passed = report.passed_requirements();
+    if result_equivalence::has_checks(kernel.draft()?)
+        && matches!(&passed, Err(diagnostics) if matches!(diagnostics.as_slice(), [item]
+            if item.code == "no_executable_requirements"))
+    {
+        passed = Ok(Vec::new());
+    }
     if let Err(diagnostics) = &mut passed
         && checks.repair_from_base
     {

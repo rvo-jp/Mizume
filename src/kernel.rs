@@ -11,7 +11,7 @@ use crate::{
         MigrationReceipt, PackParameters, PackedParameters, PublicMigration,
         ReferenceRecordExamples,
     },
-    review::{Baseline, Comparison, Projection, Section, evidence, plan},
+    review::{Baseline, Comparison, Projection, Section, evidence, plan, result_equivalence},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -138,6 +138,21 @@ impl Kernel {
 
     pub(crate) fn remember_verification(&mut self, observed: Observations) {
         self.session_evidence = SessionEvidence::new(Arc::clone(&self.committed), observed);
+    }
+
+    pub(crate) fn result_equivalence(&self) -> Vec<result_equivalence::Check> {
+        result_equivalence::check(self.store.path(), &self.committed)
+    }
+
+    pub(crate) fn verify_draft_result_equivalence(&self) -> Outcome<Vec<Id>> {
+        let draft = self.draft()?;
+        if !result_equivalence::has_checks(draft) {
+            return Ok(Vec::new());
+        }
+        validate(draft)?;
+        let mut candidate = draft.clone();
+        candidate.tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
+        result_equivalence::require(result_equivalence::check(self.store.path(), &candidate))
     }
 
     pub fn directory(&self) -> &Path {
@@ -345,6 +360,7 @@ impl Kernel {
             file_read_limits: None,
             forbid_calls: None,
             preserve_reference: false,
+            preserve_result_from: None,
             statement: spec.statement,
             targets: vec![spec.function],
             expected_result: Some(spec.expected_result),
@@ -656,25 +672,34 @@ impl Kernel {
         release: ReleaseChecks<'a>,
     ) -> Outcome<PreparedRelease<'a>> {
         let commit = self.prepare_commit(policy, migration)?;
+        let draft = self.draft()?;
+        result_equivalence::require_preserved(&self.committed, draft, release.revise_requirements)?;
+        let check_results = result_equivalence::has_checks(draft);
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
             plan: None,
             revisions: release.revise_requirements,
         };
-        if release.plan.is_some() || release.baseline.is_some() {
-            let mut proposed = self.draft()?.clone();
+        if release.plan.is_some() || release.baseline.is_some() || check_results {
+            let mut proposed = draft.clone();
             proposed.tracked_ids = prepared.commit.tracked_ids.clone();
             proposed.revision = prepared.commit.receipt.revision;
+            let proposed = Arc::new(proposed);
             if let Some(reference) = release.plan {
                 let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
                 prepared.plan = Some(plan::prepare(commit, plan, &proposed)?);
             }
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
-                let comparison = Comparison::prepare(baseline, Arc::new(proposed))?;
+                let comparison = Comparison::prepare(baseline, Arc::clone(&proposed))?;
                 comparison.validate_revisions(prepared.plan.as_ref(), prepared.revisions)?;
                 prepared.comparison = Some((commit, comparison));
+            }
+            if check_results {
+                prepared.commit.receipt.verified_result_equivalence = result_equivalence::require(
+                    result_equivalence::check(self.store.path(), &proposed),
+                )?;
             }
         }
         Ok(prepared)
@@ -687,7 +712,10 @@ impl Kernel {
         verified: &native::VerifiedRequirements,
     ) -> Outcome<Commit> {
         if let Some(plan) = prepared.plan {
-            prepared.commit.receipt.planned_requirements = Some(plan.verify(verified)?);
+            prepared.commit.receipt.planned_requirements = Some(plan.verify(
+                verified,
+                &prepared.commit.receipt.verified_result_equivalence,
+            )?);
         }
         if let Some((commit, comparison)) = prepared.comparison {
             prepared.commit.receipt.preservation =
@@ -724,6 +752,7 @@ impl Kernel {
                 verified_migration,
                 preservation: None,
                 planned_requirements: None,
+                verified_result_equivalence: Vec::new(),
             },
             tracked_ids,
         })
@@ -757,6 +786,8 @@ pub struct Commit {
     pub(crate) preservation: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) planned_requirements: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) verified_result_equivalence: Vec<Id>,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

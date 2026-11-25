@@ -391,6 +391,7 @@ fn inherited_example(
     Node::Requirement {
         retained: true,
         preserve_reference: false,
+        preserve_result_from: None,
         delegation: None,
         allowed_file_effects: None,
         file_read_limits: None,

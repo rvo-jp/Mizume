@@ -1,0 +1,158 @@
+"""Check that retained return-equivalence conditions survive later publication."""
+
+import ctypes
+import os
+from pathlib import Path
+from shutil import which
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from api_migration import GraphEdits, ROOT
+from history_recovery_trials import git
+from literal_repair_replay import call
+
+
+@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+class RetainedEquivalenceTests(unittest.TestCase):
+    binary = ROOT / "target/release/coctra"
+
+    def test_publication_preserves_equivalence_until_approved_revision(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "project.spg.json"
+            e = GraphEdits()
+            value, = e.parameters(["value"])
+            selected = e.node("let",name="result",ty="i32",value=e.read(value))
+            result = e.read(selected)
+            body = e.node("block",statements=[selected])
+            function = e.node("function",name="compute",params=[value],returns="i32",body=body,result=result)
+            e.node("module",name="api",functions=[function],exports=[function])
+            boundary = e.node("c_export",function=function,symbol="compute",arity=1)
+            example = e.node("requirement",statement="Preserve an ordinary invocation",targets=[boundary],
+                             retained=True,inputs=[3],expected_result=3)
+            e.commit(self.binary,graph)
+            git(root,"init","--quiet")
+
+            def checkpoint(message):
+                git(root,"add",graph.name)
+                git(root,"commit","--quiet","-m",message)
+                return git(root,"rev-parse","HEAD").decode().strip()
+
+            reference = checkpoint("Approve the original behavior")
+            proof = e.next_id
+            rule = dict(kind="requirement",statement="Preserve each result of the approved computation",
+                        targets=[function],retained=True,preserve_result_from=reference)
+            add_proof = dict(op="insert",node=rule)
+            result, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[add_proof]))
+            self.assertFalse(result["isError"],accepted)
+            self.assertEqual(accepted["verified_requirements"],[example])
+            self.assertEqual(accepted["verified_result_equivalence"],[proof])
+            approved = checkpoint("Approve proof as a release condition")
+            baseline = graph.read_bytes()
+
+            altered = GraphEdits(revision=2,next_id=proof+1)
+            zero = altered.binary("equal",altered.read(value),altered.integer(0))
+            assign = altered.node("set",binding=selected,value=altered.integer(255))
+            if_zero = altered.node("if",condition=zero,then_block=altered.node("block",statements=[assign]),
+                                  else_block=altered.node("block",statements=[]))
+            alternate = [*altered.requests[1:],dict(op="replace",id=body,node=dict(kind="block",
+                                                                                  statements=[selected,if_zero]))]
+            publish = dict(revision=2,edits=alternate,artifact="dylib",output="proposed.dylib")
+            result, refused = call(self.binary,graph,"deliver",publish)
+            self.assertTrue(result["isError"],refused)
+            issue, = refused["diagnostics"]
+            self.assertEqual(issue["code"],"result_equivalence_failed")
+            result_details = issue["result_equivalence"]
+            self.assertEqual((result_details["requirement"],result_details["base_commit"]),(proof,reference))
+            self.assertEqual((result_details["inputs"],result_details["baseline_result"],result_details["candidate_result"]),
+                             ([0],0,255))
+            self.assertFalse((root / publish["output"]).exists())
+            self.assertEqual(graph.read_bytes(),baseline)
+
+            remove = [dict(op="set_requirement_retained",id=proof,retained=False),dict(op="remove",id=proof)]
+            result, refused = call(self.binary,graph,"deliver",dict(publish,edits=alternate+remove))
+            self.assertTrue(result["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_requirement_changed")
+            self.assertEqual(graph.read_bytes(),baseline)
+            result, refused = call(self.binary,graph,"deliver",dict(publish,edits=alternate+remove,
+                preserve_from=approved,plan_from=approved,revise_requirements=[proof]))
+            self.assertTrue(result["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_requirement_changed")
+            self.assertEqual(graph.read_bytes(),baseline)
+
+            # The approved behavior may change deliberately. Preserve the old plan ID and
+            # allow the new snapshot only through the independently selected release plan.
+            result, staged = call(self.binary,graph,"apply",dict(revision=2,edits=alternate))
+            self.assertFalse(result["isError"],staged)
+            result, verification = call(self.binary,graph,"verify",{})
+            self.assertFalse(result["isError"],verification)
+            self.assertTrue(all(case["passed"] for case in verification["function_checks"]))
+            self.assertEqual(verification["result_equivalence"][0]["status"],"different")
+            result, summary = call(self.binary,graph,"verify",dict(summary=True))
+            self.assertFalse(result["isError"],summary)
+            status = summary["result_equivalence_summary"]
+            self.assertEqual((status["total"],status["equivalent"],status["different"],status["unresolved"]),(1,0,1,0))
+            self.assertEqual(status["samples"][0]["inputs"],[0])
+            desired = checkpoint("Approve zero as the sentinel")
+            replacement = [
+                dict(op="set_requirement_retained",id=proof,retained=False),
+                dict(op="replace",id=proof,node=dict(rule,preserve_result_from=desired)),
+            ]
+            result, staged = call(self.binary,graph,"apply",dict(revision=3,edits=replacement))
+            self.assertFalse(result["isError"],staged)
+            plan = checkpoint("Approve the revised proof obligation")
+            graph.write_bytes(baseline)
+
+            result, refused = call(self.binary,graph,"deliver",dict(publish,edits=alternate+replacement,
+                                                                   preserve_from=approved))
+            self.assertTrue(result["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_requirement_changed")
+            self.assertEqual(graph.read_bytes(),baseline)
+            result, accepted = call(self.binary,graph,"deliver",dict(publish,edits=alternate+replacement,
+                preserve_from=approved,plan_from=plan,revise_requirements=[proof]))
+            self.assertFalse(result["isError"],accepted)
+            self.assertEqual(accepted["artifact"]["status"],"published")
+            self.assertEqual(accepted["verified_result_equivalence"],[proof])
+            self.assertEqual(accepted["planned_requirements"]["satisfied"],2)
+            candidate = ctypes.CDLL(str(root / publish["output"])).compute
+            candidate.argtypes = [ctypes.c_int32]
+            candidate.restype = ctypes.c_int32
+            self.assertEqual([candidate(n) for n in (0,3,-1)],[255,3,-1])
+
+            with patch.dict(os.environ,{"COCTRA_Z3":str(root / "unavailable")}):
+                result, refused = call(self.binary,graph,"deliver",dict(revision=3,edits=[
+                    dict(op="insert",node=dict(kind="requirement",statement="Publish an annotated revision",targets=[function])),
+                ],artifact="dylib",output="missing-verifier.dylib"))
+            self.assertTrue(result["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_unresolved")
+            self.assertFalse((root / "missing-verifier.dylib").exists())
+
+    def test_equivalence_can_be_the_only_verified_requirement(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "pure.spg.json"
+            edits = GraphEdits()
+            answer = edits.function("answer",[],edits.integer(4))
+            edits.node("module",name="api",exports=[answer],functions=[answer])
+            edits.commit(self.binary,graph)
+            git(root,"init","--quiet")
+            git(root,"add",graph.name)
+            git(root,"commit","--quiet","-m","Approve the pure API")
+            commit = git(root,"rev-parse","HEAD").decode().strip()
+            rule = dict(kind="requirement",retained=True,statement="Return the approved value",
+                        targets=[answer],preserve_result_from=commit)
+            bad = dict(op="insert",node=dict(rule,preserve_result_from="HEAD"))
+            result, refusal = call(self.binary,graph,"apply",dict(revision=1,edits=[bad]))
+            self.assertTrue(result["isError"],refusal)
+            self.assertEqual(refusal["diagnostics"][0]["code"],"invalid_result_equivalence")
+            add = dict(op="insert",node=rule)
+            result, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,receipt="summary",edits=[add]))
+            self.assertFalse(result["isError"],accepted)
+            self.assertEqual(accepted["verified_result_equivalence_count"],1)
+            self.assertEqual(accepted["verified_requirements_count"],0)
+            result, report = call(self.binary,graph,"verify",dict(summary=True))
+            self.assertFalse(result["isError"],report)
+            self.assertEqual(report["manual_checks"],0)
+            self.assertEqual(report["native_checks"],0)
+            self.assertEqual(report["result_equivalence_summary"]["equivalent"],1)

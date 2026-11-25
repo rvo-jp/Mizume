@@ -250,6 +250,7 @@ mod tests {
             file_read_limits: None,
             forbid_calls: None,
             preserve_reference: false,
+            preserve_result_from: None,
             statement: "saved inputs in order".into(),
             targets: vec![Id(3)],
             expected_result: Some(crate::model::Literal::Integer(4).into()),

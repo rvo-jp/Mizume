@@ -909,6 +909,8 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         preserve_reference: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        preserve_result_from: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         allowed_file_effects: Option<BTreeSet<FilePermission>>,

@@ -270,6 +270,7 @@ impl PublicMigration {
                         file_read_limits: None,
                         forbid_calls: None,
                         preserve_reference: false,
+                        preserve_result_from: None,
                         expected_result: None,
                         substitute: None,
                         exit_code: None,

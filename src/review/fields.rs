@@ -16,6 +16,7 @@ pub(super) fn changed(before: &Node, after: &Node) -> Vec<&'static str> {
     compare!(Requirement {
         retained => new_retained,
         preserve_reference => new_reference,
+        preserve_result_from => new_result_commit,
         delegation => new_delegation,
         allowed_file_effects => new_effects,
         file_read_limits => new_limits,

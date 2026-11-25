@@ -22,6 +22,7 @@ struct PlannedCheck {
     original: Id,
     native: bool,
     structural: bool,
+    result_equivalence: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -33,6 +34,7 @@ struct Checks<'a> {
     file_effects: bool,
     read_limits: bool,
     call_scope: bool,
+    result_equivalence: bool,
 }
 
 impl<'a> Checks<'a> {
@@ -46,6 +48,7 @@ impl<'a> Checks<'a> {
             allowed_file_effects,
             file_read_limits,
             forbid_calls,
+            preserve_result_from,
             ..
         } = node
         else {
@@ -59,6 +62,7 @@ impl<'a> Checks<'a> {
             file_effects: allowed_file_effects.is_some(),
             read_limits: file_read_limits.is_some(),
             call_scope: forbid_calls.is_some(),
+            result_equivalence: preserve_result_from.is_some(),
         })
     }
 
@@ -85,7 +89,7 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
         let Some(checks) = Checks::retained(requirement) else {
             continue;
         };
-        if !checks.native() && !checks.structural() {
+        if !checks.native() && !checks.structural() && !checks.result_equivalence {
             prepared.manual += 1;
             continue;
         }
@@ -105,6 +109,7 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
                     original: plan.source_id(id),
                     native: checks.native(),
                     structural: checks.structural(),
+                    result_equivalence: checks.result_equivalence,
                 });
                 continue;
             }
@@ -129,12 +134,18 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
 }
 
 impl PreparedPlan {
-    pub(crate) fn verify(self, verified: &VerifiedRequirements) -> Outcome<Value> {
+    pub(crate) fn verify(
+        self,
+        verified: &VerifiedRequirements,
+        result_equivalence: &[Id],
+    ) -> Outcome<Value> {
         let mut unchecked = 0;
         let mut items = Vec::new();
         for check in &self.checks {
             if (check.native && verified.native.binary_search(&check.id).is_err())
                 || (check.structural && verified.structural.binary_search(&check.id).is_err())
+                || (check.result_equivalence
+                    && result_equivalence.binary_search(&check.id).is_err())
             {
                 unchecked += 1;
                 if items.len() < 4 {

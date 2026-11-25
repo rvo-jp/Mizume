@@ -581,6 +581,7 @@ fn verify_native<'a>(
                 file_read_limits: None,
                 forbid_calls: None,
                 preserve_reference: false,
+                preserve_result_from: None,
                 ..
             } => manual.push(id),
             _ => {}

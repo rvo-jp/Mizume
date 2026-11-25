@@ -185,7 +185,7 @@ pub(crate) fn head(directory: &Path) -> Outcome<String> {
     Ok(head)
 }
 
-fn valid_oid(text: &str) -> bool {
+pub(crate) fn valid_oid(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

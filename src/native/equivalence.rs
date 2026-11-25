@@ -10,7 +10,7 @@ use crate::{
 };
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub(crate) enum Equivalence {
     Equivalent,

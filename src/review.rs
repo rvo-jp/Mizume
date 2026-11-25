@@ -8,6 +8,7 @@ pub(crate) mod plan;
 mod preservation;
 mod prior;
 mod replay_cache;
+pub(crate) mod result_equivalence;
 mod rules;
 
 use self::alignment::AlignedBase;
@@ -95,6 +96,8 @@ struct Requirement {
     runtime_read_limit: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     preserve_reference: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    result_equivalence: bool,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -109,6 +112,7 @@ impl Requirement {
         let Node::Requirement {
             retained,
             preserve_reference,
+            preserve_result_from,
             delegation,
             allowed_file_effects,
             file_read_limits,
@@ -132,6 +136,7 @@ impl Requirement {
             }),
             runtime_read_limit: file_read_limits.is_some(),
             preserve_reference: *preserve_reference,
+            result_equivalence: preserve_result_from.is_some(),
         })
     }
 }
@@ -700,17 +705,8 @@ impl Comparison {
             }
             Section::Equivalence => {
                 let target = target.expect("equivalence has a target");
-                if !base.nodes.contains_key(&target) {
-                    return Err(failure(
-                        "invalid_equivalence_target",
-                        target,
-                        "select a public function with the same allocation in both snapshots",
-                    ));
-                }
                 let prior = baseline.historical();
-                let prior_target = baseline.source_id(target);
-                let result =
-                    crate::native::equivalence::compare(prior, candidate, prior_target, target)?;
+                let (prior_target, result) = baseline.equivalence(candidate, target)?;
                 return Ok(
                     json!({"section":section,"target":target,"revision":candidate.revision,
                                  "base_revision":prior.revision,"base_target":prior_target,"equivalence":result}),

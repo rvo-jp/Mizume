@@ -1075,6 +1075,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             Node::Requirement {
                 retained,
                 preserve_reference,
+                preserve_result_from,
                 statement,
                 targets,
                 delegation,
@@ -1088,6 +1089,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 ..
             } => {
                 seen.insert(id);
+                if let Some(commit) = preserve_result_from {
+                    let valid = *retained
+                        && crate::history::valid_oid(commit)
+                        && matches!(targets.as_slice(), [target]
+                            if memberships.get(target).is_some_and(|member| member.exported)
+                            && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
+                                if returns.is_native_scalar() && params.iter().all(|param|
+                                    matches!(graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if ty.is_native_scalar()))));
+                    if !valid {
+                        analysis.error("invalid_result_equivalence", id,
+                            "retain the exact approved Git commit and one public function with a scalar signature");
+                    }
+                }
                 if *preserve_reference {
                     let valid = *retained && !targets.is_empty() && targets.iter().all(|target| {
                         memberships.get(target).is_some_and(|m| m.exported)

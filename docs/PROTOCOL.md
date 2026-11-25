@@ -417,6 +417,18 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 再利用は処理系の同じセッションの直近の一版に限る。セッションを開き直す場合や、`reuse` を省略する場合は改めて実行する。同じセッションでもバックエンドの実行環境を変更した場合は、再利用を省いて検証する。修復・統合操作と `deliver` は各操作が発行する版をネイティブ実行で検証する。 [CLI の測定](benchmarks/HISTOGRAM_BENCHMARK.md#変更のない実行条件を再利用する)
 
+### 承認した戻り値の互換性を発行条件にする
+
+公開 SPG 関数の戻り値を全入力で維持する方針は、保持要求に `preserve_result_from` を加えて保存できる。値は承認したローカル Git コミットの完全な ID。同じパスの SPG を読み、両版の同じ公開関数を対応付ける。`targets` は `i32`、`bool`、`size` の引数と結果を持つ公開関数一つ。ループ、再帰、実行時の外部効果を含まない解析範囲は `review` と共通。 [全入力比較の条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+
+```json
+{"kind":"requirement","retained":true,"statement":"承認した版と同じ添字を返す","targets":[52],"preserve_result_from":"0123456789abcdef0123456789abcdef01234567"}
+```
+
+`verify` は `result_equivalence` に要求 ID、比較先、判定を返す。`summary:true` の場合は `result_equivalence_summary` に同値、相違、判断不能の件数と、同値以外の先頭 4 件を返す。`apply` の `verify:true` と `deliver` は条件を再実行し、相違や判断不能があれば確定を拒否する。成功時の `verified_result_equivalence` は条件の ID。`receipt:"summary"` では `verified_result_equivalence_count` を返す。発行ではこの条件に加え、成果物の種類に対応するネイティブ試験にも合格する必要がある。
+
+`deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と `revise_requirements` によって改訂対象を指定する。比較対象の関数と条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。
+
 ### 承認済みの旧実行結果を引き継ぐ
 
 実行環境を管理する側は、新規の `verify` に `export_baseline_evidence:true` を指定して、`baseline_evidence` の内容を SPG と同じディレクトリの JSON ファイルに保存できる。対象は合格した保持例のうち、純粋な公開関数を直接呼び、出力バッファと依存の差し替えを使わない例。1件から65,536件までを記録する。外部挙動や現行版の発行結果は別に検証する。

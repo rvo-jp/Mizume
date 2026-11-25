@@ -109,6 +109,24 @@ impl AlignedBase {
         self.source_ids.get(&key).copied().unwrap_or(key)
     }
 
+    pub(super) fn equivalence(
+        &self,
+        candidate: &Graph,
+        target: Id,
+    ) -> Outcome<(Id, crate::native::equivalence::Equivalence)> {
+        if !self.graph.nodes.contains_key(&target) {
+            return Err(failure(
+                "invalid_equivalence_target",
+                target,
+                "select a public function with the same allocation in both snapshots",
+            ));
+        }
+        let prior = self.source_id(target);
+        let result =
+            crate::native::equivalence::compare(self.historical(), candidate, prior, target)?;
+        Ok((prior, result))
+    }
+
     pub(super) fn annotate(&self, items: &mut [Value]) {
         if !self.has_translation() {
             return;
