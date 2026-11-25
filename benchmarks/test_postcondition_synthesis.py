@@ -123,3 +123,55 @@ class PostconditionSynthesisTests(unittest.TestCase):
             ]))
             self.assertEqual(result["completed_call"]["callee"],variants[0])
             self.assertEqual(result["verified_postconditions"],[obligation])
+
+    def test_a_failed_saved_example_excludes_a_candidate_with_an_unsupported_proof(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root/"selection.spg.json"
+            e = GraphEdits()
+            arg, = e.parameters(["x"])
+            good = e.function("identity",[arg],e.read(arg))
+            ignored, = e.parameters(["x"])
+            loop = e.node("while",condition=e.node("bool",value=False),
+                          body=e.node("block",statements=[]))
+            other = e.node("function",name="constant_after_loop",params=[ignored],returns="i32",
+                           body=e.node("block",statements=[loop]),result=e.integer(19))
+            library = e.node("module",name="library",functions=[good,other],exports=[good,other])
+            x, result = e.parameters(["x","result"])
+            rule = e.node("function",name="identity_rule",params=[x,result],returns="bool",
+                          body=e.node("block",statements=[]),
+                          result=e.binary("equal",e.read(x),e.read(result)))
+            e.node("module",name="rules",functions=[rule],exports=[rule])
+            e.commit(self.binary,graph)
+            git(root,"init","--quiet")
+            approved = checkpoint(graph,"Approve that each input is returned directly")
+
+            batch = GraphEdits(revision=1,next_id=e.next_id)
+            x, = batch.parameters(["x"])
+            target = batch.function("target",[x],batch.node("hole",ty="i32"))
+            batch.node("module",name="api",functions=[target],exports=[target])
+            batch.node("requirement",statement="Keep the approved identity behavior",targets=[target],
+                       retained=True,postcondition=dict(commit=approved,predicate=rule))
+            example=dict(kind="requirement",statement="Check a known output",targets=[target],
+                         retained=True,inputs=[19],expected_result=19)
+            observed = batch.node(**example)
+            batch.commit(self.binary,graph)
+            select = dict(op="complete_call",function=target,library=library)
+
+            before = graph.read_bytes()
+            reply, unresolved = call(self.binary,graph,"apply",dict(revision=2,edits=[select]))
+            self.assertTrue(reply["isError"],unresolved)
+            [diagnostic] = unresolved["diagnostics"]
+            self.assertEqual(diagnostic["code"],"synthesis_inconclusive")
+            self.assertEqual(diagnostic["call_synthesis"]["inconclusive"],[other])
+            self.assertEqual(diagnostic["postcondition"]["check"]["status"],"unsupported")
+            self.assertEqual(graph.read_bytes(),before)
+
+            checked(self.binary,graph,"apply",dict(revision=2,edits=[
+                dict(op="set_requirement_retained",id=observed,retained=False),
+                dict(op="replace",id=observed,node=dict(example,inputs=[0],expected_result=0)),
+            ]))
+            accepted=checked(self.binary,graph,"apply",dict(revision=3,edits=[select]))
+            self.assertEqual(accepted["completed_call"]["callee"],good)
+            self.assertEqual(accepted["completed_call"]["native_trials"],2)
+            self.assertIn(observed,accepted["verified_requirements"])

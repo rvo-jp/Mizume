@@ -226,28 +226,38 @@ pub(crate) fn complete(
                 unresolved_postcondition_check = Some(json!({"candidate":callee,"check":issue}));
             }
         }
-        if unresolved_equality_check.is_some() || unresolved_postcondition_check.is_some() {
-            inconclusive.push(callee);
-            unresolved_proof = unresolved_proof.or(unresolved_equality_check);
-            unresolved_postcondition = unresolved_postcondition.or(unresolved_postcondition_check);
-            continue;
-        }
-        if !native_checks {
-            passing.push(callee);
-            continue;
-        }
-        native_trials += 1;
-        let Some(report) = native::verify_candidate(&trial, previous.as_ref())? else {
-            inconclusive.push(callee);
-            continue;
+        let native_verified = if native_checks {
+            native_trials += 1;
+            if let Some(report) = native::verify_candidate(&trial, previous.as_ref())? {
+                let requirements = report.passed_requirements();
+                previous =
+                    FunctionEvidence::new(Arc::new(trial.clone()), report.function_observations());
+                let Ok(requirements) = requirements else {
+                    continue;
+                };
+                Some(requirements)
+            } else {
+                None
+            }
+        } else {
+            Some(Vec::new())
         };
-        if let Ok(requirements) = report.passed_requirements() {
+        if let Some(requirements) = native_verified
+            && unresolved_equality_check.is_none()
+            && unresolved_postcondition_check.is_none()
+        {
             if passing.is_empty() {
                 verified = requirements;
             }
             passing.push(callee);
+        } else {
+            // A definite failure in any condition rejects a candidate. When
+            // the completed conditions passed, an unproven one still blocks
+            // selection and retains its diagnostic.
+            inconclusive.push(callee);
+            unresolved_proof = unresolved_proof.or(unresolved_equality_check);
+            unresolved_postcondition = unresolved_postcondition.or(unresolved_postcondition_check);
         }
-        previous = FunctionEvidence::new(Arc::new(trial.clone()), report.function_observations());
     }
     if !inconclusive.is_empty() {
         let mut diagnostics = diagnose(
