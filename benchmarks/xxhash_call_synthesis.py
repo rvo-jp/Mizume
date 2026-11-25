@@ -11,11 +11,13 @@ from time import monotonic
 
 from api_migration import GraphEdits, ROOT
 from branch_merge_trials import fixture_example
+from concurrent_git import git
 from history_patch_controls import history
 from integrated_maintenance import build_library
 from literal_repair_replay import call
 from migration_replay import restore
-from native_example_batch_trials import workload
+from native_example_batch_trials import semantic_snapshot, workload
+from review_calibration import graph_query
 from xxhash_contracts import fixture_bytes, reference_data
 from xxhash_examples import check, oracle_examples
 
@@ -104,23 +106,32 @@ extern "C" XXH32_hash_t {NEW_SYMBOL}(const void *data, size_t size) {{
     return dict(choices=choices,selected=selected,external_calls=grade(binary,arm,project,directory/"checked"))
 
 
-def grade_dispatch(image, saved):
+def grade_dispatch(image, saved, changed_mode=None):
     symbol = getattr(ctypes.CDLL(str(image.resolve())), DISPATCH_SYMBOL)
     symbol.argtypes = (ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int32)
     symbol.restype = ctypes.c_uint32
     totals = Counter()
     holdouts = Counter()
+    failures = Counter()
     cases = oracle_examples(reference_data()[0], fixture_bytes, WRAPPERS)
     for row in cases:
         if row["symbol"] not in WRAPPERS:
             continue
         data, flag = row["bytes"], row["seed"]
         if symbol(data, len(data), flag) != row["expected"]:
-            raise ValueError("the public selector did not match the independent hash")
+            if flag != changed_mode:
+                raise ValueError("an unaffected mode disagrees with the independent hash")
+            failures[flag] += 1
+            continue
+        if flag == changed_mode:
+            raise ValueError("a changed mode unexpectedly matches the approved hash")
         totals[flag] += 1
         if data != saved[flag]["bytes"]:
             holdouts[flag] += 1
-    return dict(passed=dict(totals), with_other_inputs=dict(holdouts))
+    observed = dict(passed=dict(totals), with_other_inputs=dict(holdouts))
+    if failures:
+        observed["failed"] = dict(failures)
+    return observed
 
 
 def dispatch(binary, root):
@@ -219,14 +230,92 @@ extern "C" XXH32_hash_t {DISPATCH_SYMBOL}(const void *data, size_t length, int32
     return dict(choices=choices, external=grade_dispatch(library, saved))
 
 
+def review_dispatch(binary, before_binary, root, completion, saved):
+    project = root / "coctra"
+    graph = project / "solution.spg.json"
+    target = completion["function"]
+    snapshot = semantic_snapshot(graph)
+    original_hash, = [node["function"] for node in snapshot["nodes"].values() if node.get("symbol") == "XXH32"]
+    cases = {False: [], True: []}
+    edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    for id, node in snapshot["nodes"].items():
+        if node.get("targets") != [original_hash] or not node.get("retained") or node.get("substitute"):
+            continue
+        if not node["statement"].startswith("Upstream XXH32 "):
+            continue
+        inputs = node.get("inputs", [])
+        if len(inputs) != 2 or inputs[1] not in (0, 1):
+            continue
+        flag = bool(inputs[1])
+        cases[flag].append(edits.next_id)
+        edits.next_id += 1
+        edits.requests.append(dict(op="derive_example", from_requirement=int(id), function=target,
+                                   statement=f"Retain published case {id}", inputs=[{"from_input":0}, flag],
+                                   expected_result=node["expected_result"], retained=True))
+    edits.commit(binary, graph)
+    old, _ = graph_query(binary, graph, "verify", {})
+    failures = [row["requirement"] for row in old["function_checks"] if not row["passed"]]
+    if failures or any(len(ids) != 120 for ids in cases.values()):
+        raise ValueError(f"unexpected expanded baseline: case counts={[len(group) for group in cases.values()]}, failures={failures}")
+    git(project, "init", "--quiet")
+    git(project, "add", "--", graph.name)
+    git(project, "commit", "--quiet", "-m", "Approve both saved dispatch routes")
+    reference = git(project, "rev-parse", "HEAD").stdout.strip()
+    snapshot = semantic_snapshot(graph)
+    nodes = snapshot["nodes"]
+    wrapper = nodes[str(completion["when_true"])]
+    fixed = nodes[str(wrapper["result"])]["args"][-1]
+    if nodes[str(fixed)] != {"kind":"i32","value":1}:
+        raise ValueError("the selected source wrapper should use seed one")
+    change = dict(op="replace", id=fixed, node=dict(kind="i32", value=2))
+    applied,_ = graph_query(binary, graph, "apply", dict(revision=snapshot["revision"], edits=[change]))
+    conditions, _ = graph_query(binary, graph, "verify", {})
+    failed = {row["requirement"] for row in conditions["function_checks"] if not row["passed"]}
+    if not set(cases[True]).issubset(failed) or set(cases[False]).intersection(failed):
+        raise ValueError("a fault in the true branch must leave every false case unchanged")
+    artifact = build_library("coctra", project, root / "fault-trial", binary)
+    external = grade_dispatch(artifact, saved, changed_mode=1)
+    query = dict(base_commit=reference, revision=applied["revision"], section="prior_summary",
+                 compare_baseline=True, example_scope="affected")
+    binaries = {"graph_scope":before_binary, "proven_branch":binary}
+    results = {}
+    trials = []
+    for repetition in range(5):
+        order = tuple(binaries) if repetition % 2 == 0 else tuple(reversed(binaries))
+        trial = {}
+        for mode in order:
+            start = monotonic()
+            report, _ = graph_query(binaries[mode], graph, "review", query)
+            trial[mode] = round(monotonic() - start, 6)
+            results.setdefault(mode, report)
+            if report != results[mode] or report["baseline_comparison"]["regression"] != len(failed):
+                raise ValueError("affected historical checks disagreed with the separate full verification")
+        trials.append(dict(order=order, seconds=trial))
+    old_scope = results["graph_scope"]["example_scope"]
+    new_scope = results["proven_branch"]["example_scope"]
+    if old_scope["selected"] - new_scope["selected"] != new_scope["unchanged_dispatch_examples"]:
+        raise ValueError("the reported branch impact did not account for the selection difference")
+    return {"binaries":{name:sha256(path.read_bytes()).hexdigest() for name,path in binaries.items()},
+            "full_candidate_cases":len(conditions["function_checks"]),"regressions":len(failed),
+            "scopes":{mode:report["example_scope"] for mode,report in results.items()},
+            "independent_consumer":external,"trials":trials}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
     parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
+    parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
+                        help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         root = Path(temp)
         binary = args.binary.resolve()
+        if args.compare_dispatch_review is not None:
+            assembled, saved = dispatch(binary, root)
+            result = review_dispatch(binary, args.compare_dispatch_review.resolve(), root, assembled["completion"], saved)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return
         if args.dispatch:
             coctra, saved = dispatch(binary, root)
             controls = {arm:dispatch_control(binary, arm, root / arm, saved) for arm in ("rust", "cpp")}

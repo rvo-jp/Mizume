@@ -1,6 +1,7 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
 mod alignment;
 mod c_abi;
+mod dispatch_cases;
 mod fields;
 mod impact;
 pub(crate) mod plan;
@@ -190,6 +191,7 @@ pub(crate) struct Comparison {
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
     pending_checks: usize,
+    unchanged_dispatch_examples: BTreeSet<Id>,
     baseline_observations: replay_cache::Observations,
     candidate_observations: replay_cache::Observations,
     summary: Value,
@@ -364,6 +366,13 @@ impl Comparison {
         } else {
             before_members
         };
+        let unchanged_dispatch_examples = dispatch_cases::unchanged(
+            &baseline,
+            &candidate,
+            &requirements,
+            &before_pending,
+            &current_pending,
+        );
         Ok(Self {
             baseline,
             candidate,
@@ -374,6 +383,7 @@ impl Comparison {
             boundaries,
             functions,
             pending_checks: current.holes.len() + current_pending.len(),
+            unchanged_dispatch_examples,
             baseline_observations: Default::default(),
             candidate_observations: Default::default(),
             summary,
@@ -531,8 +541,10 @@ impl Comparison {
                 requirement_row,
             ),
             Section::PriorExamples | Section::PriorSummary => {
-                let retained_example =
-                    |row: &Item<Requirement>| retained_example(row, example_scope);
+                let retained_example = |row: &Item<Requirement>| {
+                    retained_example(row, example_scope)
+                        && !self.unchanged_dispatch_examples.contains(&row.id)
+                };
                 if example_scope == ExampleScope::Affected {
                     let selected = requirements
                         .values()
@@ -556,11 +568,16 @@ impl Comparison {
                             )
                         })
                         .count();
-                    retained_scope = Some(json!({
+                    let mut scope = json!({
                         "kind":example_scope,
                         "selected":selected,
                         "outside_impact":retained - selected,
-                    }));
+                    });
+                    if !self.unchanged_dispatch_examples.is_empty() {
+                        scope["unchanged_dispatch_examples"] =
+                            json!(self.unchanged_dispatch_examples.len());
+                    }
+                    retained_scope = Some(scope);
                 }
                 let example = |id, _: &Item<Requirement>| (id, &base.nodes[&id]);
                 let (examples, next) = if matches!(section, Section::PriorSummary) {

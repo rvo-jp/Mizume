@@ -24,15 +24,7 @@ pub(super) fn pure_exports(
         .iter()
         .copied()
         .filter(|&id| {
-            if !signature_matches(graph, id, returns, types.iter().copied()) {
-                return false;
-            }
-            let report = effects.report(id);
-            report.read.is_none()
-                && report.write.is_none()
-                && report.pending.is_none()
-                && report.external_call.is_none()
-                && !effects.writes_output(id)
+            signature_matches(graph, id, returns, types.iter().copied()) && effects.is_pure(id)
         })
         .collect()
 }

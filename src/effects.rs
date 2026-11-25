@@ -145,6 +145,15 @@ impl EffectIndex {
         self.witnesses
             .contains_key(&(function, Signal::OutputWrite))
     }
+
+    pub(crate) fn is_pure(&self, function: Id) -> bool {
+        let report = self.report(function);
+        report.read.is_none()
+            && report.write.is_none()
+            && report.pending.is_none()
+            && report.external_call.is_none()
+            && !self.writes_output(function)
+    }
 }
 
 #[derive(Debug, Serialize)]

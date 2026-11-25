@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from api_migration import GraphEdits, ROOT
+from concurrent_git import git
 from literal_repair_replay import call
 
 
@@ -105,7 +106,8 @@ class CallSynthesisTests(unittest.TestCase):
         x, = e.parameters(["value"])
         identity = e.function("identity", [x], e.read(x))
         x, = e.parameters(["value"])
-        negative = e.function("negate", [x], e.binary("subtract", e.integer(0), e.read(x)))
+        zero = e.integer(0)
+        negative = e.function("negate", [x], e.binary("subtract", zero, e.read(x)))
         library = e.node("module", name="math", functions=[identity, negative], exports=[identity, negative])
         flag = e.node("parameter", name="negative", ty="bool")
         x, = e.parameters(["value"])
@@ -167,6 +169,29 @@ class CallSynthesisTests(unittest.TestCase):
         reply, checked = call(self.binary, self.graph, "verify", {})
         self.assertFalse(reply["isError"], checked)
         self.assertEqual(checked["structural"], [requirement, new_rule])
+
+        git(self.graph.parent, "init", "--quiet")
+        git(self.graph.parent, "add", "--", self.graph.name)
+        git(self.graph.parent, "commit", "--quiet", "-m", "Approve both branches")
+        baseline = git(self.graph.parent, "rev-parse", "HEAD").stdout.strip()
+        reply, changed = self.apply(5, dict(op="replace", id=zero, node=dict(kind="i32", value=1)))
+        self.assertFalse(reply["isError"], changed)
+        request = dict(base_commit=baseline, section="prior_summary", example_scope="affected", compare_baseline=True)
+        reply, scope = call(self.binary, self.graph, "review", request)
+        self.assertFalse(reply["isError"], scope)
+        self.assertEqual(scope["example_scope"]["unchanged_dispatch_examples"], 2)
+        self.assertEqual(scope["prior_summary"]["total"], 1)
+        self.assertEqual(scope["items"][0]["id"], other)
+        self.assertEqual(scope["baseline_comparison"]["regression"], 1)
+
+        reply, changed = self.apply(6, dict(op="set_requirement_retained", id=requirement, retained=False),
+                                    dict(op="remove", id=requirement))
+        self.assertFalse(reply["isError"], changed)
+        reply, scope = call(self.binary, self.graph, "review", request)
+        self.assertFalse(reply["isError"], scope)
+        self.assertNotIn("unchanged_dispatch_examples", scope["example_scope"])
+        self.assertEqual(scope["prior_summary"]["total"], 3)
+        self.assertEqual(scope["baseline_comparison"]["regression"], 1)
 
     def test_dispatch_does_not_treat_an_unfinished_candidate_as_a_mismatch(self):
         _, library, identity, waiting, *_ = self.prepare(candidate="loop")

@@ -1,0 +1,84 @@
+{
+  "binaries": {
+    "graph_scope": "a101cc271ce160b6af651029e0f41acbb6f5d3d33d74215af2a03ca9e323f556",
+    "proven_branch": "94255f653c4d0e978e4629a5b50d1b19c79b853e27260e2f228462437bf2c042"
+  },
+  "full_candidate_cases": 736,
+  "independent_consumer": {
+    "failed": {
+      "1": 120
+    },
+    "passed": {
+      "0": 120
+    },
+    "with_other_inputs": {
+      "0": 119
+    }
+  },
+  "regressions": 125,
+  "scopes": {
+    "graph_scope": {
+      "kind": "affected",
+      "outside_impact": 489,
+      "selected": 247
+    },
+    "proven_branch": {
+      "kind": "affected",
+      "outside_impact": 610,
+      "selected": 126,
+      "unchanged_dispatch_examples": 121
+    }
+  },
+  "trials": [
+    {
+      "order": [
+        "graph_scope",
+        "proven_branch"
+      ],
+      "seconds": {
+        "graph_scope": 2.968481,
+        "proven_branch": 2.136328
+      }
+    },
+    {
+      "order": [
+        "proven_branch",
+        "graph_scope"
+      ],
+      "seconds": {
+        "graph_scope": 2.268104,
+        "proven_branch": 2.140015
+      }
+    },
+    {
+      "order": [
+        "graph_scope",
+        "proven_branch"
+      ],
+      "seconds": {
+        "graph_scope": 2.362529,
+        "proven_branch": 2.128126
+      }
+    },
+    {
+      "order": [
+        "proven_branch",
+        "graph_scope"
+      ],
+      "seconds": {
+        "graph_scope": 2.343865,
+        "proven_branch": 2.345453
+      }
+    },
+    {
+      "order": [
+        "graph_scope",
+        "proven_branch"
+      ],
+      "seconds": {
+        "graph_scope": 2.216119,
+        "proven_branch": 2.23773
+      }
+    }
+  ]
+}
