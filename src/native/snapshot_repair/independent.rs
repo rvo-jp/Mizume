@@ -1,6 +1,6 @@
 use super::{
     AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, reachable, returns,
-    verify,
+    scalar_restoration, verify,
 };
 use crate::{
     check::validate,
@@ -45,12 +45,7 @@ pub(super) fn select(
     }
     // A changed call target, binding, or shape can introduce new dependencies.
     // This search keeps the reachable program structure fixed for every trial.
-    if pool.iter().any(|id| {
-        !matches!(
-            graph.nodes[id],
-            Node::I32 { .. } | Node::Bool { .. } | Node::Size { .. } | Node::Binary { .. }
-        )
-    }) {
+    if pool.iter().any(|id| !scalar_restoration(&graph.nodes[id])) {
         return Ok(None);
     }
     if pool.len() > MAX_TRIALS {
@@ -145,9 +140,10 @@ pub(super) fn select(
     Ok(Some((
         Repair {
             reference_revision: reference.revision,
-            selection: Selection::Independent { nodes: selected },
+            selection: Selection::Multiple { nodes: selected },
             candidates: pool.len(),
             native_trials,
+            pair_trials: None,
             retained_example: None,
         },
         passed,

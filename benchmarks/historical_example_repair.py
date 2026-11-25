@@ -20,7 +20,7 @@ from xxhash_migration import wrap
 SYMBOL = "XXH32_historical_profile"
 
 
-def prepare(binary, directory):
+def prepare(binary, directory, both_required=False):
     path, _ = workload(directory,binary,480)
     seed = json.loads(path.read_bytes())
     delegate, = [n for n in seed["nodes"].values() if n.get("symbol") == "XXH32_record"]
@@ -32,8 +32,9 @@ def prepare(binary, directory):
     offset = e.node("let",name="offset",ty="i32",value=e.integer(0))
     length = e.node("view_len",view=e.read(param))
     small = e.binary("size_less_than",length,e.node("size",value=4))
-    apply_short = e.node("set",binding=offset,value=e.binary("multiply",e.read(a),e.read(b)))
-    apply_long = e.node("set",binding=offset,value=e.read(a))
+    for_short = e.read(a) if both_required else e.binary("multiply",e.read(a),e.read(b))
+    apply_short = e.node("set",binding=offset,value=for_short)
+    apply_long = e.node("set",binding=offset,value=e.read(b if both_required else a))
     adjust = e.node("if",condition=small,then_block=e.node("block",statements=[apply_short]),
                     else_block=e.node("block",statements=[apply_long]))
     normal = e.node("call",function=delegate["function"],args=[e.read(param)])
@@ -48,7 +49,8 @@ def prepare(binary, directory):
            inputs=[[]],expected_result=small_answer,retained=True)
     source, expected = fixture_example(path,1)
     big = dict(op="derive_example",from_requirement=source,function=function,inputs=[dict(from_input=0)],
-               expected_result=expected,statement="Preserve the recorded hash on this existing fixture")
+               expected_result=expected,statement="Preserve the recorded hash on this existing fixture",
+               retained=both_required)
     reply,body = call(binary,path,"apply",dict(revision=seed_revision(path),verify=True,edits=[*e.requests[1:],big]))
     if reply["isError"] or len(body["verified_requirements"])!=494:
         raise ValueError(body)

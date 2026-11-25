@@ -1,6 +1,7 @@
 //! Trial historical expressions against current contracts. The reference is read once.
 mod independent;
-use super::{Verification, returns, verify};
+mod pairs;
+use super::{Verification, returns, verify, verify_candidate};
 use crate::{
     check::{signature_matches, validate},
     diagnostic::{Diagnostic, DistinguishingExample, DistinguishingInputs},
@@ -21,6 +22,8 @@ pub(crate) struct Repair {
     candidates: usize,
     native_trials: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pair_trials: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) retained_example: Option<Id>,
 }
 
@@ -36,14 +39,14 @@ pub(crate) struct ReferenceExample {
 #[serde(untagged)]
 enum Selection {
     Single { node: Id },
-    Independent { nodes: Vec<Id> },
+    Multiple { nodes: Vec<Id> },
 }
 
 impl Repair {
     pub(crate) fn nodes(&self) -> &[Id] {
         match &self.selection {
             Selection::Single { node } => std::slice::from_ref(node),
-            Selection::Independent { nodes } => nodes,
+            Selection::Multiple { nodes } => nodes,
         }
     }
 }
@@ -428,11 +431,7 @@ fn select_restoration(
             if let Ok(passed) = report.passed_requirements() {
                 solutions.push((id, passed));
             } else if !report.exited_normally() {
-                return Err(failure(
-                    "inconclusive_repair_trial",
-                    id,
-                    "candidate verification did not exit normally",
-                ));
+                return Err(inconclusive_trial(id));
             }
         }
         trial.nodes.insert(id, graph.nodes[&id].clone());
@@ -448,11 +447,16 @@ fn select_restoration(
         ));
     }
     let Some((id, passed)) = solutions.pop() else {
+        if let Some(result) =
+            pairs::select(&mut trial, graph, reference, &candidates, native_trials)?
+        {
+            return Ok(result);
+        }
         return Err(failure(
             "no_snapshot_repair",
             None,
             format!(
-                "no single restoration among {} eligible expressions passed",
+                "no supported restoration among {} eligible expressions passed",
                 candidates.len()
             ),
         ));
@@ -463,10 +467,26 @@ fn select_restoration(
             selection: Selection::Single { node: id },
             candidates: candidates.len(),
             native_trials,
+            pair_trials: None,
             retained_example: None,
         },
         passed,
     ))
+}
+
+fn scalar_restoration(node: &Node) -> bool {
+    matches!(
+        node,
+        Node::I32 { .. } | Node::Bool { .. } | Node::Size { .. } | Node::Binary { .. }
+    )
+}
+
+fn inconclusive_trial(id: Id) -> crate::kernel::Failure {
+    failure(
+        "inconclusive_repair_trial",
+        id,
+        "candidate verification did not exit normally",
+    )
 }
 
 fn ambiguous(

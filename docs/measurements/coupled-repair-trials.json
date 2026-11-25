@@ -1,0 +1,79 @@
+{
+  "binary_sha256": "466b5ff02635d1fad832b1bec3fbf75b11c6c8b1def46a328a392b2649afe849",
+  "baseline_sha256": "ed5dfbadd8a4be9a47d875557ba19511125c2e5e0ce2326def830193de1aeb58",
+  "coctra": {
+    "baseline": {
+      "code": "no_snapshot_repair",
+      "message": "no single restoration among 2 eligible expressions passed"
+    },
+    "pair": {
+      "candidates": 2,
+      "native_trials": 3,
+      "nodes": [
+        709,
+        710
+      ],
+      "pair_trials": 1,
+      "reference_revision": 11
+    },
+    "passed": {
+      "XXH32": 480,
+      "XXH32_unseeded": 120,
+      "XXH32_record": 120,
+      "XXH32_historical_profile": 120
+    },
+    "verified": 494
+  },
+  "controls": {
+    "rust": {
+      "hunks": 2,
+      "selected": 0,
+      "trials": [
+        {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_record": 120,
+            "XXH32_historical_profile": 120
+          },
+          "failures": {}
+        },
+        {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_record": 120
+          },
+          "failures": {
+            "XXH32_historical_profile": 120
+          }
+        }
+      ]
+    },
+    "cpp": {
+      "hunks": 2,
+      "selected": 0,
+      "trials": [
+        {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_record": 120,
+            "XXH32_historical_profile": 120
+          },
+          "failures": {}
+        },
+        {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_record": 120
+          },
+          "failures": {
+            "XXH32_historical_profile": 120
+          }
+        }
+      ]
+    }
+  }
+}

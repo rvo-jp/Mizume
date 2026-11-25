@@ -74,10 +74,10 @@ class SnapshotRepairTests(unittest.TestCase):
 
     def test_no_solution_or_invalid_reference_preserves_interactive_draft(self):
         e = self.e
-        a, b = e.integer(1), e.integer(2)
-        fn = e.function("sum", [], e.binary("add",a,b))
-        self.save([fn], fn, 3)
-        self.apply([{"op":"replace","id":i,"node":{"kind":"i32","value":10}} for i in (a,b)])
+        a, b, c = [e.integer(value) for value in (1,2,3)]
+        fn = e.function("sum", [], e.binary("add",e.binary("add",a,b),c))
+        self.save([fn], fn, 6)
+        self.apply([{"op":"replace","id":i,"node":{"kind":"i32","value":10}} for i in (a,b,c)])
         committed = self.graph.read_bytes()
         requests = [{"op":"begin","revision":2},{"op":"insert","node":{"kind":"requirement","targets":[fn],"statement":"draft"}},
                     {"op":"inspect","view":"draft"},{"op":"repair_from_snapshot","reference":self.reference.name},
@@ -158,6 +158,62 @@ class SnapshotRepairTests(unittest.TestCase):
         before = self.graph.read_bytes()
         self.assertEqual(self.repair()["diagnostics"][0]["code"], "no_matching_regression_example")
         self.assertEqual(before, self.graph.read_bytes())
+
+    def test_a_pair_of_changes_can_be_the_only_repair(self):
+        e = self.e
+        values = [e.integer(0),e.integer(0)]
+        target = e.function("total",[],e.binary("add",*values))
+        self.save([target],target,0)
+        self.apply([dict(op="replace",id=id,node=dict(kind="i32",value=i))
+                    for i,id in enumerate(values,1)])
+        before = json.loads(self.graph.read_bytes())
+        result = self.repair()
+        self.assertEqual(result["snapshot_repair"],dict(nodes=values,reference_revision=1,
+                         candidates=2,native_trials=3,pair_trials=1))
+        self.assertEqual(result["verified_requirements"],[self.req])
+        before["revision"] += 1
+        for id in values:
+            before["nodes"][str(id)]["value"] = 0
+        self.assertEqual(json.loads(self.graph.read_bytes()),before)
+
+    def test_refuses_all_passing_pairs_when_the_choice_is_ambiguous(self):
+        e = self.e
+        values = [e.integer(0) for _ in range(3)]
+        equations = e.binary("add",e.binary("add",values[0],values[1]),values[2])
+        output = e.binary("less_than",equations,e.integer(2))
+        target = e.node("function",name="allowed",params=[],returns="bool",
+                        body=e.node("block",statements=[]),result=output)
+        self.save([target],target,True)
+        self.apply([dict(op="replace",id=id,node=dict(kind="i32",value=1)) for id in values])
+        before = self.graph.read_bytes()
+        diagnostics = self.repair()["diagnostics"]
+        self.assertEqual([d["repair_pair"] for d in diagnostics],
+                         [[values[0],values[1]],[values[0],values[2]],[values[1],values[2]]])
+        self.assertTrue(all(d["code"]=="ambiguous_repair_pair" for d in diagnostics))
+        self.assertEqual(self.graph.read_bytes(),before)
+
+    def test_a_pair_cannot_break_a_new_passing_example(self):
+        e = self.e
+        flag = e.node("parameter",name="single",ty="bool")
+        a,b = e.integer(0),e.integer(0)
+        left = e.node("let",name="left",ty="i32",value=a)
+        right = e.node("let",name="right",ty="i32",value=b)
+        result = e.node("let",name="result",ty="i32",value=e.read(left))
+        sum_ = e.node("set",binding=result,value=e.binary("add",e.read(left),e.read(right)))
+        select = e.node("if",condition=e.read(flag),then_block=e.node("block",statements=[]),
+                        else_block=e.node("block",statements=[sum_]))
+        target = e.node("function",name="value",params=[flag],returns="i32",
+                        body=e.node("block",statements=[left,right,result,select]),result=e.read(result))
+        self.save([target],target,0,inputs=(False,))
+        self.apply([
+            dict(op="replace",id=a,node=dict(kind="i32",value=1)),
+            dict(op="replace",id=b,node=dict(kind="i32",value=2)),
+            dict(op="insert",node=dict(kind="requirement",retained=True,statement="Keep the newly published value",
+                                       targets=[target],inputs=[True],expected_result=1)),
+        ])
+        before = self.graph.read_bytes()
+        self.assertEqual(self.repair()["diagnostics"][0]["code"],"no_snapshot_repair")
+        self.assertEqual(self.graph.read_bytes(),before)
 
     def test_ambiguous_policy_supplies_a_question_for_a_later_session(self):
         e = self.e
