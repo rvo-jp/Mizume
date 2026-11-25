@@ -31,6 +31,7 @@ POLICY = {
 }
 TSV_PROBE = file_cli.Case("max-regression", b"D\t100\n", "existing")
 FILE_CONTRACTS = {contract.TASK: contract for contract in (hex_decode, rle_decode, histogram, frame_filter)}
+SPEC_DIR = ROOT / "docs" / "benchmarks"
 PROVIDED_TASKS = (rle_decode.TASK, histogram.TASK)
 PROBED_TASKS = (*PROVIDED_TASKS, frame_filter.TASK)
 
@@ -196,12 +197,12 @@ def repair_policy_probe(contract, arm, source, binary, executable, directory):
 def agent_prompt(task, phase, arm):
     file_contract = FILE_CONTRACTS.get(task)
     if file_contract:
-        spec = (ROOT / "docs" / file_contract.SPEC).read_text()
+        spec = (SPEC_DIR / file_contract.SPEC).read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 新規構築・変更・復旧", 1)[0].strip()
         action = file_contract.ACTIONS[phase]
         validation = file_contract.VALIDATION
     else:
-        spec = (ROOT / "docs" / "TSV_BENCHMARK.md").read_text()
+        spec = (SPEC_DIR / "TSV_BENCHMARK.md").read_text()
         contract = spec.split("## 実行契約\n", 1)[1].split("## 独立した採点と試行", 1)[0].strip()
         action = {
             "initial": "Implement the initial LF-only version. The existing policy is the starter for a new application.",

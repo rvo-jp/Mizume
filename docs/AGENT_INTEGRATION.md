@@ -79,7 +79,7 @@ SPG の保存と実行ファイルの発行はこの順で行う。確定直後�
 
 通常の `apply` は失敗すると作業版を破棄する。大きな編集には `"draft":"keep"` を指定できる。編集処理の失敗なら失敗の直前までに適用した部分、型検査や実行検証の失敗なら検査直前の作業版を、その MCP 接続内だけに保持する。最初の診断に `draft.revision`、`draft.next_id`、今回の `draft.applied_edits` が入る。必要な場合は `nodes` に `draft:true` と個別の `ids` を渡して読む。既定の照会やビルドは確定版に対して行う。
 
-同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `coctra call` は通常の確定方式を使う。 [頻度表での再実行](HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
+同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `coctra call` は通常の確定方式を使う。 [頻度表での再実行](benchmarks/HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
 
