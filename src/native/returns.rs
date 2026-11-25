@@ -267,8 +267,8 @@ fn run_linked_batch(
     let boundaries: BTreeMap<_, _> = cases
         .keys()
         .filter_map(|(id, _)| {
-            let (symbol, function, _) = c_export(graph.nodes.get(id)?)?;
-            Some((*id, (symbol, function)))
+            let (symbol, function, signature) = c_export(graph.nodes.get(id)?)?;
+            Some((*id, (symbol, function, signature)))
         })
         .collect();
     if probes.is_some() && !boundaries.is_empty() {
@@ -312,7 +312,11 @@ fn run_linked_batch(
         ));
     }
     if let Some(library) = staged_library {
-        c_abi::loader(&mut ir, &library.artifact.binary, &boundaries);
+        c_abi::loader(
+            &mut ir,
+            &library.artifact.binary,
+            boundaries.iter().map(|(&id, &(symbol, _, _))| (id, symbol)),
+        );
     }
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;
@@ -404,8 +408,8 @@ entry:
     }
     for (index, ((function, inputs), case)) in cases.iter().enumerate() {
         writeln!(ir, "case{index}:").unwrap();
-        let c_boundary = boundaries.contains_key(function);
-        let call_target = if c_boundary {
+        let signature = boundaries.get(function).map(|&(_, _, signature)| signature);
+        let call_target = if signature.is_some() {
             c_abi::lookup(&mut ir, index, *function)
         } else {
             format!("@coctra.fn.{function}")
@@ -432,19 +436,31 @@ entry:
                 }
                 Input::Path(_) => unreachable!("validated library example"),
             };
-            if c_boundary && input.ty().is_borrowed_bytes() {
-                args.extend(c_abi::expand_view(&mut ir, index, argument, &operand));
+            if let Some(signature) = signature
+                && input.ty().is_borrowed_bytes()
+            {
+                let counted = signature
+                    .result()
+                    .and_then(|result| result.length_field(argument))
+                    .is_some();
+                args.extend(c_abi::expand_view(
+                    &mut ir, index, argument, &operand, counted,
+                ));
             } else {
                 args.push(operand);
             }
         }
-        writeln!(
-            ir,
-            "  %r{index} = call {} {call_target}({})",
-            llvm_type(case.ty),
-            args.join(", "),
-        )
-        .unwrap();
+        if let Some(signature) = signature {
+            c_abi::invoke(graph, &mut ir, index, &call_target, signature, &args);
+        } else {
+            writeln!(
+                ir,
+                "  %r{index} = call {} {call_target}({})",
+                llvm_type(case.ty),
+                args.join(", "),
+            )
+            .unwrap();
+        }
         if let Type::Record(record_type) = case.ty {
             print_record(graph, &mut ir, record_type, index, probes.is_some());
         } else {
@@ -649,7 +665,7 @@ finish:
                     substitute,
                     function: boundaries
                         .get(&function)
-                        .map_or(function, |(_, target)| *target),
+                        .map_or(function, |(_, target, _)| *target),
                     c_export: boundaries.contains_key(&function).then_some(function),
                     expected: expected.clone(),
                     actual,

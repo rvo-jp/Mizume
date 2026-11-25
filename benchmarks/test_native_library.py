@@ -8,6 +8,7 @@ import tempfile
 import unittest
 
 from api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
+from concurrent_git import git
 from public_migration import make_public
 
 
@@ -218,6 +219,142 @@ class NativeLibraryTests(unittest.TestCase):
             report = self.call(graph,"review",base=base.name,section="preservation")
             self.assertEqual(report["preservation"]["status"],"failed")
             self.assertEqual(report["preservation"]["c_abi"]["removed_symbols"],1)
+
+    def test_counted_c_results_preserve_old_physical_output_slots(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            status = e.node("record_field", name="status", ty="i32")
+            consumed = e.node("record_field", name="consumed", ty="size")
+            written = e.node("record_field", name="written", ty="size")
+            record = e.node("record_type", name="Report", fields=[written, status, consumed])
+            source = e.node("parameter", name="input", ty="byte_view")
+            flag = e.node("parameter", name="flag", ty="i32")
+            destination = e.node("parameter", name="output", ty="byte_output")
+            read = e.node("view_byte", view=e.read(source), index=e.node("size", value=0))
+            write = e.node("view_write_byte", view=e.read(destination), index=e.node("size", value=0), value=read)
+            operation = e.node("let", name="written", ty="bool", value=write)
+            consumed_value = e.node("view_len", view=e.read(source))
+            written_value = e.node("size", value="4294967301")
+            fields = [
+                {"field":status, "value":e.read(flag)},
+                {"field":consumed, "value":consumed_value},
+                {"field":written, "value":written_value},
+            ]
+            result = e.node("record_value", record=record, fields=fields)
+            implementation = e.node("function", name="inspect", params=[source,flag,destination],
+                                    returns={"record":record}, result=result,
+                                    body=e.node("block",statements=[operation]))
+            scalar_source = e.node("parameter",name="input",ty="byte_view")
+            scalar_flag = e.node("parameter",name="flag",ty="i32")
+            scalar_output = e.node("parameter",name="output",ty="byte_output")
+            scalar = e.function("scalar", [scalar_source,scalar_flag,scalar_output], e.read(scalar_flag))
+            exports = [implementation,scalar]
+            e.node("module", name="api", functions=exports, exports=exports)
+            signature = {"params":["const_u8_bytes","i32","mutable_u8_bytes"], "returns":"i32"}
+            lengths = [{"parameter":0, "field":consumed}, {"parameter":2, "field":written}]
+            result_binding = {"record":record, "returned":status, "lengths":lengths}
+            declaration = dict(kind="c_export", function=implementation, symbol="inspect", signature=signature,
+                               result=result_binding)
+            boundary = e.node(**declaration)
+            expected = {"record":record, "fields":{
+                str(status):-9, str(consumed):{"size":3}, str(written):{"size":4294967301},
+            }}
+            inputs = [[97,101,103], -9, {"output":{"initial":[0,7],"expected":[97,7]}}]
+            example = e.node("requirement", statement="Keep both C size outputs", targets=[boundary],
+                             retained=True, inputs=inputs, expected_result=expected)
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the native API")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            base = graph.with_name("base.spg.json")
+            base.write_bytes(graph.read_bytes())
+            verified = self.call(graph,"verify")
+            self.assertNotIn("diagnostics", verified)
+            outputs = verified["function_checks"]
+            self.assertEqual([(row["passed"],row["actual"]) for row in outputs], [(True,expected)])
+            self.assertEqual(outputs[0]["outputs"], [{"argument":2,"bytes":2}])
+            self.assertNotIn("diagnostics", self.call(graph,"build",artifact="c_header",output="billing.h"))
+            self.assertIn("int32_t inspect(const uint8_t *, size_t *, int32_t, uint8_t *, size_t *);",
+                          (root / "billing.h").read_text())
+            build = {"artifact":"dylib","output":"libbilling.dylib"}
+            self.assertNotIn("diagnostics", self.call(graph,"build",**build))
+            executable = self.link(root, "client", """
+                #include "billing.h"
+                int main(void) {
+                    const uint8_t input[3] = {97,101,103};
+                    uint8_t output[4] = {33,0,7,44};
+                    size_t consumed = 3, written = 2;
+                    int32_t status = inspect(input, &consumed, -9, output+1, &written);
+                    return !(status == -9 && consumed == 3 && written == UINT64_C(4294967301)
+                        && output[0] == 33 && output[1] == 97 && output[2] == 7 && output[3] == 44);
+                }""")
+            self.assertEqual(run([executable], root, 3)[0], 0)
+            (root / build["output"]).rename(root / "original.dylib")
+
+            swapped = dict(result_binding, lengths=[{"parameter":0,"field":written},{"parameter":2,"field":consumed}])
+            edits = [dict(op="replace",id=boundary,node=dict(declaration,result=swapped))]
+            refused = self.call(graph,"deliver",revision=1,edits=edits,artifact="dylib",output="wrong.dylib",
+                                preserve_from=approval)
+            self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed", refused)
+            self.assertEqual(graph.read_bytes(), base.read_bytes())
+            self.assertFalse((root / "wrong.dylib").exists())
+            receipt = self.call(graph,"apply",revision=1,verify=True,edits=edits)
+            self.assertEqual(receipt.get("verified_requirements"), [example], receipt)
+            compare = dict(base=base.name,section="prior_summary",example_scope="affected",compare_baseline=True)
+            review = self.call(graph,"review",**compare)
+            self.assertEqual(review["baseline_comparison"]["regression"], 1, review)
+            self.assertNotIn("diagnostics", self.call(graph,"build",**build))
+            self.assertEqual(run([executable], root, 3)[0], 1)
+            review = self.call(graph,"review",base=base.name,section="preservation")
+            self.assertEqual(review["preservation"]["c_abi"]["preserved"], 1)
+            self.assertEqual(review["preservation"]["status"], "failed")
+            before = graph.read_bytes()
+            invalid = dict(result_binding, lengths=[lengths[0], {"parameter":1,"field":written}])
+            refused = self.call(graph,"apply",revision=2,edits=[
+                dict(op="replace",id=boundary,node=dict(declaration,result=invalid)),
+            ])
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_c_export_result")
+            self.assertEqual(graph.read_bytes(), before)
+
+            response = self.call(graph,"apply",revision=2,edits=[
+                dict(op="replace",id=result,node=dict(kind="record_value",record=record,fields=[
+                    fields[0], {"field":consumed,"value":written_value}, {"field":written,"value":consumed_value},
+                ])),
+            ])
+            self.assertNotIn("diagnostics", response)
+            review = self.call(graph,"review",**compare)
+            self.assertEqual(review["baseline_comparison"]["passes_in_both"], 1, review)
+
+            restored = self.call(graph,"apply",revision=3,verify=True,edits=[
+                dict(op="replace",id=boundary,node=declaration),
+                dict(op="replace",id=result,node=dict(kind="record_value",record=record,fields=fields)),
+                dict(op="bind_c_argument",symbol="inspect", variant="inspect_default", argument=1, value=-9,
+                     inherit_examples=True),
+            ])
+            inherited, = restored["refactorings"]
+            self.assertEqual(inherited["inherited_examples"], 1)
+            self.assertEqual(len(restored["verified_requirements"]), 2)
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            bound = nodes[str(inherited["id"])]
+            self.assertEqual(bound["result"]["lengths"], [lengths[0], {"parameter":1,"field":written}])
+
+            incompatible = {key: value for key, value in declaration.items() if key != "result"}
+            receipt = self.call(graph,"apply",revision=4,edits=[
+                dict(op="set_requirement_retained",id=example,retained=False),
+                dict(op="remove",id=example),
+                dict(op="replace",id=boundary,node=dict(incompatible,function=scalar)),
+            ])
+            self.assertNotIn("diagnostics", receipt)
+            review = self.call(graph,"review",base=base.name,section="prior_c_abi")
+            self.assertEqual(review["prior_c_abi"]["changed_signatures"], 1)
+            self.assertEqual([(row["argument"],row["length_passing"]) for row in review["items"][0]["parameters"]],
+                             [(0,{"before":"pointer","after":"value"}),(2,{"before":"pointer","after":"value"})])
+            review = self.call(graph,"review",**compare)
+            self.assertEqual(review["baseline_comparison"]["candidate_unchecked"], 1)
+            self.assertEqual(review["items"][0]["reason"], "incompatible_c_boundary")
 
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):

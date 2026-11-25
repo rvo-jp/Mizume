@@ -123,13 +123,13 @@ pub struct CSignature {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct CImportResult {
+pub struct CBufferResult {
     pub record: Id,
     pub returned: Id,
     pub lengths: Vec<CLengthResult>,
 }
 
-impl CImportResult {
+impl CBufferResult {
     pub(crate) fn length_field(&self, parameter: usize) -> Option<Id> {
         self.lengths
             .iter()
@@ -148,14 +148,18 @@ pub struct CLengthResult {
 #[derive(Clone, Copy)]
 pub(crate) enum CSignatureRef<'a> {
     Legacy(u32),
-    Typed(&'a CSignature),
+    Typed(&'a CSignature, Option<&'a CBufferResult>),
 }
 
 impl<'a> CSignatureRef<'a> {
-    pub fn declared(arity: Option<u32>, signature: Option<&'a CSignature>) -> Option<Self> {
-        match (arity, signature) {
-            (Some(count), None) => Some(Self::Legacy(count)),
-            (None, Some(signature)) => Some(Self::Typed(signature)),
+    pub fn declared(
+        arity: Option<u32>,
+        signature: Option<&'a CSignature>,
+        result: Option<&'a CBufferResult>,
+    ) -> Option<Self> {
+        match (arity, signature, result) {
+            (Some(count), None, None) => Some(Self::Legacy(count)),
+            (None, Some(signature), result) => Some(Self::Typed(signature, result)),
             _ => None,
         }
     }
@@ -163,19 +167,43 @@ impl<'a> CSignatureRef<'a> {
     pub fn params(self) -> impl ExactSizeIterator<Item = CAbiType> + 'a {
         let count = match self {
             Self::Legacy(count) => count as usize,
-            Self::Typed(signature) => signature.params.len(),
+            Self::Typed(signature, _) => signature.params.len(),
         };
         (0..count).map(move |index| match self {
             Self::Legacy(_) => CAbiType::I32,
-            Self::Typed(signature) => signature.params[index],
+            Self::Typed(signature, _) => signature.params[index],
         })
     }
 
     pub fn returns(self) -> CAbiType {
         match self {
             Self::Legacy(_) => CAbiType::I32,
-            Self::Typed(signature) => signature.returns,
+            Self::Typed(signature, _) => signature.returns,
         }
+    }
+
+    pub fn result(self) -> Option<&'a CBufferResult> {
+        match self {
+            Self::Legacy(_) => None,
+            Self::Typed(_, result) => result,
+        }
+    }
+
+    pub fn graph_returns(self) -> Type {
+        self.result().map_or(self.returns().graph_type(), |result| {
+            Type::Record(result.record)
+        })
+    }
+
+    pub fn abi_parameters(self) -> impl ExactSizeIterator<Item = (CAbiType, bool)> + 'a {
+        self.params().enumerate().map(move |(index, ty)| {
+            (
+                ty,
+                self.result()
+                    .and_then(|result| result.length_field(index))
+                    .is_some(),
+            )
+        })
     }
 }
 
@@ -538,7 +566,7 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         archive: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        result: Option<CImportResult>,
+        result: Option<CBufferResult>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         non_null_empty: Vec<usize>,
     },
@@ -549,6 +577,8 @@ pub enum Node {
         arity: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         signature: Option<CSignature>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<CBufferResult>,
     },
     Module {
         name: String,
@@ -799,6 +829,23 @@ macro_rules! type_reference {
     };
 }
 
+macro_rules! c_result_references {
+    ($result:expr, $reference:ident) => {
+        if let Some(CBufferResult {
+            record,
+            returned,
+            lengths,
+        }) = $result
+        {
+            $reference!(record);
+            $reference!(returned);
+            for CLengthResult { field, .. } in lengths {
+                $reference!(field);
+            }
+        }
+    };
+}
+
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident, $return_fields:ident) => {
         match $node {
@@ -960,8 +1007,11 @@ macro_rules! node_edges {
             Node::ByteLen { buffer } | Node::BufferView { buffer, .. } => {
                 $reference!(buffer);
             }
-            Node::CExport { function, .. } => {
+            Node::CExport {
+                function, result, ..
+            } => {
                 $reference!(function);
+                c_result_references!(result, $reference);
             }
             Node::Requirement {
                 targets,
@@ -1030,22 +1080,10 @@ macro_rules! node_edges {
             Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
             }
-            Node::CImport {
-                result:
-                    Some(CImportResult {
-                        record,
-                        returned,
-                        lengths,
-                    }),
-                ..
-            } => {
-                $reference!(record);
-                $reference!(returned);
-                for CLengthResult { field, .. } in lengths {
-                    $reference!(field);
-                }
+            Node::CImport { result, .. } => {
+                c_result_references!(result, $reference);
             }
-            Node::CImport { .. } | Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
+            Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
         }
     };
 }

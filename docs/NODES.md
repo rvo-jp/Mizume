@@ -6,7 +6,7 @@
 
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
-| C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。引数の `const_bytes` と `mutable_bytes` は C のポインタ・長さの組を `byte_view` と `byte_output` に束ねる。 |
+| C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。バイト引数は C のポインタ・長さの組を `byte_view` または `byte_output` に束ねる。`signature` には任意の `result`（C の戻り値と更新する長さの対応表）を併記できる。 [宣言と利用側の条件](PROTOCOL.md#c-の利用側へバイト長を返す) |
 | C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブの SHA-256、小文字の 16 進数 64 桁）、任意の `result`（C が更新する長さを含むレコード）、任意の `non_null_empty`（空のとき有効なアドレスを渡すバイト引数位置）。 |
 | レコード型 | `record_type` | `name`、`fields`（レイアウト順の `record_field` ID 配列）。型を参照する値は `{"record":型ID}` を使う。 |
 | フィールド | `record_field` | `name`（同じ型の中で一意）、`ty`（`i32`・`bool`・`size`）。 |
@@ -46,7 +46,7 @@
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。
 
-関数例の `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":期待値}}` も指定できる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果を照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
+関数例の `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":期待値}}` も指定できる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
 
 `c_import.result` の形式は `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}`。`parameter` は 0 始まりのバイト引数位置。指定した引数の長さを C へ `size_t *` で渡し、呼び出し後に対応する `size` フィールドへ取り込む。C 戻り値と長さの一覧でレコードの全フィールドを一度ずつ指定する。`const_u8_bytes` と `mutable_u8_bytes` は C で `uint8_t` へのポインタを使う。 [検証と実行の範囲](PROTOCOL.md#外部-c-が更新するバイト長)
 

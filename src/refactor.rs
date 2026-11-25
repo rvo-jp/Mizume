@@ -143,6 +143,14 @@ impl BindCArgument {
             ));
         }
         signature.params.remove(argument);
+        let mut c_result = original.result().cloned();
+        if let Some(result) = &mut c_result {
+            for length in &mut result.lengths {
+                if length.parameter > argument {
+                    length.parameter -= 1;
+                }
+            }
+        }
         let module = graph.function_memberships()[&function].module;
         let Node::Module { functions, .. } = &graph.nodes[&module] else {
             unreachable!()
@@ -196,6 +204,7 @@ impl BindCArgument {
                 function: wrapper,
                 arity: None,
                 signature: Some(signature),
+                result: c_result,
             },
         )?;
         let Some(Node::Module {

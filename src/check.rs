@@ -6,7 +6,7 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    BYTE_LIMIT, CImportResult, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission,
+    BYTE_LIMIT, CBufferResult, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission,
     FileReadLimit, Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue, Role, Type,
     USAGE_EXIT,
 };
@@ -22,7 +22,7 @@ fn c_byte_parameter(signature: &CSignature, index: usize) -> bool {
         .is_some_and(|parameter| parameter.graph_type().is_borrowed_bytes())
 }
 
-fn c_import_result_matches(graph: &Graph, signature: &CSignature, result: &CImportResult) -> bool {
+fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBufferResult) -> bool {
     let Some(fields) = graph.record_fields(result.record) else {
         return false;
     };
@@ -292,7 +292,7 @@ pub(crate) fn example_target_matches(
     inputs: &[Input],
 ) -> bool {
     if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::library::c_export) {
-        return signature.returns().graph_type() == returns
+        return signature.graph_returns() == returns
             && signature
                 .params()
                 .map(|param| param.graph_type())
@@ -803,26 +803,37 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 function,
                 arity,
                 signature,
+                result,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
                 let compatible =
-                    CSignatureRef::declared(*arity, signature.as_ref()).is_some_and(|sig| {
-                        sig.returns().graph_type().is_native_scalar()
-                            && signature_matches(
-                                graph,
-                                *function,
-                                sig.returns().graph_type(),
-                                sig.params().map(|p| p.graph_type()),
-                            )
-                    });
+                    CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref())
+                        .is_some_and(|sig| {
+                            sig.returns().graph_type().is_native_scalar()
+                                && signature_matches(
+                                    graph,
+                                    *function,
+                                    sig.graph_returns(),
+                                    sig.params().map(|p| p.graph_type()),
+                                )
+                        });
                 if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",
                         id,
-                        "provide exactly one arity or signature matching a module export with a scalar C result",
+                        "provide an arity or C signature matching a module export and its result",
+                    );
+                }
+                if let (Some(signature), Some(result)) = (signature, result)
+                    && !c_buffer_result_matches(graph, signature, result)
+                {
+                    analysis.error(
+                        "invalid_c_export_result",
+                        id,
+                        "map the C return value and distinct byte-parameter lengths to all fields of a compatible record",
                     );
                 }
             }
@@ -845,7 +856,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 if let Some(result) = result
-                    && !c_import_result_matches(graph, signature, result)
+                    && !c_buffer_result_matches(graph, signature, result)
                 {
                     analysis.error(
                         "invalid_c_import_result",

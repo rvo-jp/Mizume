@@ -7,14 +7,62 @@ use crate::{
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
     library,
-    model::{Graph, Id, Literal, Membership, Node, ReturnValue, Substitution},
+    model::{
+        CSignatureRef, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Substitution,
+    },
     native::{
         self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
         VerifiedArtifact,
     },
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::{borrow::Cow, collections::BTreeMap};
+
+struct HistoricalExample<'a> {
+    id: Id,
+    targets: &'a [Id],
+    inputs: &'a [Input],
+    expected: Cow<'a, ReturnValue>,
+}
+
+impl HistoricalExample<'_> {
+    fn example(&self) -> FunctionExample<'_> {
+        (self.id, self.targets, self.inputs, &self.expected)
+    }
+}
+
+fn rebind_c_result<'a>(
+    previous: CSignatureRef<'_>,
+    current: CSignatureRef<'_>,
+    expected: &'a ReturnValue,
+) -> Cow<'a, ReturnValue> {
+    let (Some(before), Some(after), ReturnValue::Record { fields, .. }) =
+        (previous.result(), current.result(), expected)
+    else {
+        return Cow::Borrowed(expected);
+    };
+    if before == after {
+        return Cow::Borrowed(expected);
+    }
+    // A C client observes the scalar return and physical length slots. Rebind
+    // the old expectations by slot even if the candidate reassigns field IDs.
+    let mut translated = BTreeMap::new();
+    if let Some(&value) = fields.get(&before.returned) {
+        translated.insert(after.returned, value);
+    }
+    for length in &before.lengths {
+        if let Some(&value) = fields.get(&length.field) {
+            let field = after
+                .length_field(length.parameter)
+                .expect("compatible C declarations have the same counted parameters");
+            translated.insert(field, value);
+        }
+    }
+    Cow::Owned(ReturnValue::Record {
+        record: after.record,
+        fields: translated,
+    })
+}
 
 #[derive(Clone, Serialize)]
 pub(super) struct Row {
@@ -121,7 +169,7 @@ pub(super) fn run(
     examples: &[(Id, &Node)],
     verified: Option<&VerifiedArtifact>,
 ) -> Vec<Row> {
-    let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
+    let mut groups = BTreeMap::<Option<Substitution>, Vec<HistoricalExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
     let dylib = match verified {
@@ -175,7 +223,7 @@ pub(super) fn run(
         let [old_target] = targets.as_slice() else {
             unreachable!("the historical snapshot was validated");
         };
-        let target =
+        let (target, expected) =
             if let Some((symbol, _, previous)) = library::c_export(&baseline.nodes[old_target]) {
                 let exports = current_exports
                     .as_ref()
@@ -190,7 +238,7 @@ pub(super) fn run(
                     continue;
                 };
                 if signature.returns() != previous.returns()
-                    || !signature.params().eq(previous.params())
+                    || !signature.abi_parameters().eq(previous.abi_parameters())
                 {
                     rows.push(unavailable(
                         id,
@@ -200,7 +248,7 @@ pub(super) fn run(
                     ));
                     continue;
                 }
-                target
+                (target, rebind_c_result(previous, *signature, expected))
             } else {
                 if !matches!(candidate.nodes.get(old_target), Some(Node::Function { .. })) {
                     rows.push(unavailable(
@@ -211,7 +259,7 @@ pub(super) fn run(
                     ));
                     continue;
                 }
-                old_target
+                (old_target, Cow::Borrowed(expected))
             };
         let same_public_signature =
             example_target_matches(candidate, memberships, *target, expected.ty(), inputs);
@@ -221,32 +269,33 @@ pub(super) fn run(
         });
         if same_public_signature
             && same_substitution
-            && return_value_compatible(candidate, expected)
+            && return_value_compatible(candidate, &expected)
         {
-            let example = (
+            let historical = HistoricalExample {
                 id,
-                std::slice::from_ref(target),
-                inputs.as_slice(),
+                targets: std::slice::from_ref(target),
+                inputs,
                 expected,
-            );
+            };
             if let Some(checked) =
-                dylib.and_then(|dylib| dylib.matching_example(candidate, example))
+                dylib.and_then(|dylib| dylib.matching_example(candidate, historical.example()))
             {
                 rows.push(observation(checked));
             } else {
-                groups.entry(*substitute).or_default().push(example);
+                groups.entry(*substitute).or_default().push(historical);
             }
         } else {
             rows.push(unavailable(
                 id,
                 *target,
-                expected.clone(),
+                expected.into_owned(),
                 "incompatible_example",
             ));
         }
     }
     let library = dylib.map(|verified| &verified.library);
-    for (substitute, group) in groups {
+    for (substitute, historical) in groups {
+        let group: Vec<_> = historical.iter().map(HistoricalExample::example).collect();
         let result = native::run_function_examples(candidate, substitute, &group, library);
         let contains_unbuildable_target = result.as_ref().err().is_some_and(|diagnostics| {
             diagnostics.iter().any(|diagnostic| {

@@ -89,6 +89,27 @@ struct ParameterDifference {
     argument: usize,
     #[serde(flatten)]
     change: TypeDifference,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length_passing: Option<LengthPassingDifference>,
+}
+
+#[derive(Serialize)]
+struct LengthPassingDifference {
+    before: LengthPassing,
+    after: LengthPassing,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum LengthPassing {
+    Value,
+    Pointer,
+}
+
+impl From<bool> for LengthPassing {
+    fn from(counted: bool) -> Self {
+        if counted { Self::Pointer } else { Self::Value }
+    }
 }
 
 #[derive(Serialize)]
@@ -108,13 +129,23 @@ pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTree
         let difference = if let Some((current_id, after)) = current.remove(symbol) {
             let mut parameters = Vec::new();
             let mut changed_parameter_types = 0;
-            for (argument, (before, after)) in before.params().zip(after.params()).enumerate() {
-                if before != after {
+            for (argument, ((before, before_counted), (after, after_counted))) in before
+                .abi_parameters()
+                .zip(after.abi_parameters())
+                .enumerate()
+            {
+                if before != after || before_counted != after_counted {
                     changed_parameter_types += 1;
                     if parameters.len() < 4 {
                         parameters.push(ParameterDifference {
                             argument,
                             change: TypeDifference { before, after },
+                            length_passing: (before_counted != after_counted).then(|| {
+                                LengthPassingDifference {
+                                    before: before_counted.into(),
+                                    after: after_counted.into(),
+                                }
+                            }),
                         });
                     }
                 }

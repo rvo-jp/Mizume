@@ -32,6 +32,7 @@ pub(super) fn changed(before: &Node, after: &Node) -> Vec<&'static str> {
         function => new_function,
         arity => new_arity,
         signature => new_signature,
+        result => new_result,
     });
     changed
 }

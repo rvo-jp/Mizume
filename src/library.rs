@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
-    model::{CAbiType, CSignatureRef, Graph, Id, Node, Substitution},
+    model::{CSignatureRef, Graph, Id, Node, Substitution},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -31,6 +31,7 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
         function,
         arity,
         signature,
+        result,
     } = node
     else {
         return None;
@@ -38,7 +39,7 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
     Some((
         symbol,
         *function,
-        CSignatureRef::declared(*arity, signature.as_ref())?,
+        CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref())?,
     ))
 }
 
@@ -56,13 +57,12 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
             {
                 declarations.insert(
                     symbol.as_str(),
-                    (CSignatureRef::Typed(signature), result.as_ref()),
+                    CSignatureRef::Typed(signature, result.as_ref()),
                 );
             }
         }
     } else {
-        declarations
-            .extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, (signature, None))));
+        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, signature)));
     }
     if declarations.is_empty() {
         return Err(if imports {
@@ -78,24 +78,16 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
         "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n",
         "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n#endif\n\n",
     ));
-    for (symbol, (signature, result)) in declarations {
+    for (symbol, signature) in declarations {
         let params = if signature.params().len() == 0 {
             "void".into()
         } else {
             signature
-                .params()
-                .enumerate()
-                .map(|(index, parameter)| {
+                .abi_parameters()
+                .map(|(parameter, counted)| {
                     let spelling = parameter.c_spelling();
                     if parameter.graph_type().is_borrowed_bytes() {
-                        let length = if result
-                            .and_then(|capture| capture.length_field(index))
-                            .is_some()
-                        {
-                            "size_t *"
-                        } else {
-                            "size_t"
-                        };
+                        let length = if counted { "size_t *" } else { "size_t" };
                         format!("{spelling}, {length}")
                     } else {
                         spelling.to_owned()
@@ -116,42 +108,45 @@ pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)>
     if !analysis.diagnostics.is_empty() {
         return Err(analysis.diagnostics);
     }
-    let mut module = String::new();
-    let mut pending = Vec::new();
-    for (_, symbol, function, signature) in exports(graph) {
-        emit_c_export(
-            &mut module,
-            symbol,
-            function,
-            signature.params(),
-            signature.returns(),
-        );
-        pending.push(function);
-    }
-    if pending.is_empty() {
+    let boundaries: Vec<_> = exports(graph).collect();
+    if boundaries.is_empty() {
         return Err(failure(
             "missing_c_exports",
             None,
             "declare at least one c_export",
         ));
     }
+    let mut module = String::new();
+    let pending = boundaries
+        .iter()
+        .map(|&(_, _, function, _)| function)
+        .collect();
     let imports = emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
+    for (_, symbol, function, signature) in boundaries {
+        emit_c_export(graph, &mut module, symbol, function, signature);
+    }
     Ok((module, imports))
 }
 
 fn emit_c_export(
+    graph: &Graph,
     module: &mut String,
     symbol: &str,
     function: Id,
-    parameters: impl Iterator<Item = CAbiType>,
-    result: CAbiType,
+    signature: CSignatureRef<'_>,
 ) {
     let mut params = Vec::new();
     let mut args = Vec::new();
     let mut setup = String::new();
-    for (i, param) in parameters.enumerate() {
+    for (i, (param, counted)) in signature.abi_parameters().enumerate() {
         if param.graph_type().is_borrowed_bytes() {
-            params.extend([format!("ptr %p{i}"), format!("i64 %len{i}")]);
+            params.push(format!("ptr %p{i}"));
+            if counted {
+                params.push(format!("ptr %count{i}"));
+                writeln!(setup, "  %len{i} = load i64, ptr %count{i}").unwrap();
+            } else {
+                params.push(format!("i64 %len{i}"));
+            }
             writeln!(setup, "  %ptr{i} = insertvalue {{ ptr, i64 }} poison, ptr %p{i}, 0\n  %view{i} = insertvalue {{ ptr, i64 }} %ptr{i}, i64 %len{i}, 1").unwrap();
             args.push(format!("{{ ptr, i64 }} %view{i}"));
         } else {
@@ -160,8 +155,38 @@ fn emit_c_export(
             args.push(operand);
         }
     }
-    let ty = lower::llvm_type(result.graph_type());
-    writeln!(module, "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {ty} @coctra.fn.{function}({})\n  ret {ty} %r\n}}", params.join(", "), args.join(", ")).unwrap();
+    let ty = lower::llvm_type(signature.returns().graph_type());
+    let graph_ty = lower::llvm_type(signature.graph_returns());
+    writeln!(module,
+        "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {graph_ty} @coctra.fn.{function}({})",
+        params.join(", "), args.join(", ")
+    ).unwrap();
+    if let Some(result) = signature.result() {
+        let fields = graph
+            .record_fields(result.record)
+            .expect("validated C result record");
+        let position = |field| {
+            fields
+                .iter()
+                .position(|&id| id == field)
+                .expect("validated C result field")
+        };
+        for length in &result.lengths {
+            let argument = length.parameter;
+            let index = position(length.field);
+            writeln!(module,
+                "  %result_len{argument} = extractvalue {graph_ty} %r, {index}\n  store i64 %result_len{argument}, ptr %count{argument}"
+            ).unwrap();
+        }
+        writeln!(
+            module,
+            "  %status = extractvalue {graph_ty} %r, {}\n  ret {ty} %status\n}}",
+            position(result.returned)
+        )
+        .unwrap();
+    } else {
+        writeln!(module, "  ret {ty} %r\n}}").unwrap();
+    }
 }
 
 /// A successful scalar example can be reused only when its transitive program

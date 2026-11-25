@@ -1,7 +1,7 @@
 use crate::{
     check::Buildable,
     entry,
-    model::{FieldValue, Graph, Id, Node, Operator, Type},
+    model::{CSignatureRef, FieldValue, Graph, Id, Node, Operator, Type},
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -120,19 +120,12 @@ pub(crate) fn declare_imports(
         else {
             unreachable!("C imports were validated")
         };
+        let signature = CSignatureRef::Typed(signature, result.as_ref());
         let mut params = Vec::new();
-        for (index, param) in signature.params.iter().enumerate() {
+        for (param, counted) in signature.abi_parameters() {
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
-                let length = if result
-                    .as_ref()
-                    .and_then(|capture| capture.length_field(index))
-                    .is_some()
-                {
-                    "ptr"
-                } else {
-                    "i64"
-                };
+                let length = if counted { "ptr" } else { "i64" };
                 params.extend([Cow::Borrowed("ptr"), Cow::Borrowed(length)]);
             } else {
                 params.push(llvm_type(ty));
@@ -141,7 +134,7 @@ pub(crate) fn declare_imports(
         writeln!(
             module,
             "declare {} @{symbol}({})",
-            llvm_type(signature.returns.graph_type()),
+            llvm_type(signature.returns().graph_type()),
             params.join(", ")
         )
         .unwrap();
@@ -589,8 +582,11 @@ write_done_{id}:"#
         else {
             unreachable!("C calls were validated")
         };
+        let signature = CSignatureRef::Typed(signature, result.as_ref());
         let mut operands = Vec::new();
-        for (index, (&arg, param)) in args.iter().zip(&signature.params).enumerate() {
+        for (index, (&arg, (param, counted))) in
+            args.iter().zip(signature.abi_parameters()).enumerate()
+        {
             let value = self.expression(arg);
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
@@ -607,11 +603,7 @@ write_done_{id}:"#
                     format!("%c_ptr_{id}_{index}")
                 };
                 operands.push(format!("ptr {pointer}"));
-                if result
-                    .as_ref()
-                    .and_then(|capture| capture.length_field(index))
-                    .is_some()
-                {
+                if counted {
                     writeln!(self.allocas, "  %c_count_{id}_{index} = alloca i64").unwrap();
                     writeln!(
                         self.body,
@@ -630,7 +622,7 @@ write_done_{id}:"#
         writeln!(
             self.body,
             "  {value} = call {} @{symbol}({})",
-            llvm_type(signature.returns.graph_type()),
+            llvm_type(signature.returns().graph_type()),
             operands.join(", ")
         )
         .unwrap();
