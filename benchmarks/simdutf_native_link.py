@@ -4,8 +4,10 @@ import argparse
 import ctypes
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
 from provenance.simdutf_observations import VERSIONS, build_probe, read_observations, run, utf16_inputs
@@ -15,7 +17,7 @@ from simdutf_compatibility import DETAILS_VERSION, LEGACY_VERSION, SENTINEL, STA
 ADAPTER = Path(__file__).with_name("provenance") / "simdutf_ffi.cpp"
 
 
-def declare_route(graph, name, imported, extra_output=False):
+def declare_route(graph, name, imported, extra_output=False, archive=None):
     abi = ["const_bytes", "mutable_bytes"]
     types = [("source", "byte_view"), ("output", "byte_output")]
     returns = "size"
@@ -24,7 +26,8 @@ def declare_route(graph, name, imported, extra_output=False):
         types.append(("metadata", "byte_output"))
         returns = "i32"
     signature = dict(params=abi, returns=returns)
-    target = graph.node("c_import", symbol=imported, signature=signature)
+    dependency = {} if archive is None else {"archive":archive}
+    target = graph.node("c_import", symbol=imported, signature=signature, **dependency)
     parameters = [graph.node("parameter", name=param, ty=ty) for param, ty in types]
     result = graph.node("unsafe_c_call", **{"import":target,"args":[graph.read(p) for p in parameters]})
     function = graph.node("function", name=name, params=parameters, returns=returns,
@@ -60,6 +63,82 @@ def check_details(path, reference, fixtures):
                 or counts.raw[0] != SENTINEL or counts.raw[-1] != SENTINEL):
             raise ValueError(f"incorrect linked detailed observation at {label} capacity {capacity}")
     return len(reference)
+
+
+def prepare_archive(cxx, version_directory, authorized, details):
+    adapter = version_directory / "adapter.o"
+    combined = version_directory / "adapter.a"
+    run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
+        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", ADAPTER, "-o", adapter)
+    run("libtool", "-static", "-o", combined, adapter, version_directory / "out/src/libsimdutf.a")
+    digest = sha256(combined.read_bytes()).hexdigest()
+    combined.rename(authorized / f"{digest}.a")
+    return digest
+
+
+def add_pinned_examples(graph, target, fixtures, legacy, details, detailed):
+    for (label, limit), row in details.items():
+        capacity = int(limit)
+        reason, consumed, written, _, output = row[2:]
+        if detailed:
+            counts = int(consumed).to_bytes(8,"little") + int(written).to_bytes(8,"little")
+            inputs = [writable(bytes.fromhex(output), capacity), writable(counts,16)]
+            expected = STATUS[reason]
+        else:
+            count, output = legacy[label, limit]
+            output_fixture = (writable(bytes.fromhex(output), capacity) if reason != "surrogate"
+                              else {"output":{"initial":[SENTINEL]*capacity}})
+            inputs = [output_fixture]
+            expected = {"size":int(count)}
+        graph.node("requirement", statement=f"Keep {label} capacity {limit}", targets=[target],
+                   inputs=[list(fixtures[label]),*inputs], expected_result=expected, retained=True)
+
+
+def verify_pinned(binary, root, cxx, fixtures, legacy, details):
+    authorized = root / "authorized"
+    authorized.mkdir()
+    previous, next_ = (prepare_archive(cxx, root / version, authorized, version == DETAILS_VERSION)
+                       for version in (LEGACY_VERSION, DETAILS_VERSION))
+    graph = root / "pinned.spg.json"
+    start = GraphEdits()
+    public = declare_route(start, "convert_prefix", "coctra_simdutf_legacy", archive=previous)
+    module = start.node("module", name="codec", functions=[public], exports=[public])
+    add_pinned_examples(start, public, fixtures, legacy, details, detailed=False)
+    start.commit(binary,graph)
+    baseline = root / "old-pinned.spg.json"
+    baseline.write_bytes(graph.read_bytes())
+    original = json.loads(baseline.read_bytes())
+    prior_import, = [int(key) for key,node in original["nodes"].items() if node["kind"] == "c_import"]
+    repin = dict(op="replace",id=prior_import,node={**original["nodes"][str(prior_import)],"archive":next_})
+    with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(authorized)}):
+        initial = request(binary,graph,"verify",summary=True)
+        if initial["native_checks"] != len(legacy) or initial["failed"]:
+            raise ValueError("the pinned baseline did not reproduce the released legacy checks")
+        transition = request(binary,graph,"apply",revision=1,verify=True,edits=[repin])
+        if len(transition["verified_requirements"]) != len(legacy):
+            raise ValueError("pin change must verify all existing contracts")
+        history = request(binary,graph,"review",base=baseline.name,section="prior_summary",
+                          example_scope="affected",compare_baseline=True)
+        if history["example_scope"]["selected"] != len(legacy) or history["baseline_comparison"]["passes_in_both"] != len(legacy):
+            raise ValueError("the review should execute each archived dependency revision")
+
+        snapshot = json.loads(graph.read_bytes())
+        edits = GraphEdits(snapshot["revision"],snapshot["next_id"])
+        detailed = declare_route(edits,"convert_details","coctra_simdutf_details",extra_output=True,archive=next_)
+        add_pinned_examples(edits,detailed,fixtures,legacy,details,detailed=True)
+        exports = [public,detailed]
+        edits.requests.append(dict(op="replace",id=module,node=dict(snapshot["nodes"][str(module)],
+                                  functions=exports,exports=exports)))
+        accepted = request(binary,graph,"apply",revision=2,verify=True,edits=edits.requests[1:])
+        if len(accepted["verified_requirements"]) != len(legacy) + len(details):
+            raise ValueError("recorded old and detailed outputs must both pass before committing")
+        library = root / "pinned.dylib"
+        request(binary,graph,"build",artifact="dylib",output=library.name)
+        return {"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
+                "verified_after_migration":len(accepted["verified_requirements"]),
+                "review_of_pin_change":history["baseline_comparison"],
+                "external_legacy_client":check_legacy_c_facade(library,fixtures,legacy,details),
+                "external_detailed_client":check_details(library,details,fixtures)}
 
 
 def main():
@@ -114,8 +193,10 @@ def main():
         link(args.cxx, root / DETAILS_VERSION, upgraded, linked, True)
         extra = {"declared_c_abi":report["prior_c_abi"],"legacy_client":check_legacy_c_facade(linked, fixtures, legacy, details),
                  "detailed_client":check_details(linked, details, fixtures)}
+        pinned = verify_pinned(binary,root,args.cxx,fixtures,legacy,details)
 
     print(json.dumps({"one_legacy_object_sha256":same_object,"legacy_links":outcomes,"with_details":extra,
+                      "pinned_kernel_verification":pinned,
                       "cxx":run(args.cxx,"--version").decode().splitlines()[0]},indent=2,sort_keys=True))
 
 
