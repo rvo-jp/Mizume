@@ -202,7 +202,7 @@ fn node_schema(id: &Value) -> Value {
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
                     "required":["effect","parameter"],"additionalProperties":false}]}},
             "file_read_limits":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
-                "required":["parameter","max_bytes"],"properties":{"parameter":id,
+                "required":["max_bytes"],"properties":{"parameter":id,
                     "scope":{"enum":["per_read","per_invocation"],"default":"per_read"},
                     "max_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX}}}},
             "inputs":{"type":"array","items":{"oneOf":[
@@ -1044,9 +1044,9 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
                     FilePermission::Parameter { parameter, .. } if *parameter == target)
                 })
             })
-            || file_read_limits
-                .as_ref()
-                .is_some_and(|limits| limits.iter().any(|limit| limit.parameter == target)) =>
+            || file_read_limits.as_ref().is_some_and(|limits| {
+                limits.iter().any(|limit| limit.parameter == Some(target))
+            }) =>
         {
             return Some("requirement");
         }

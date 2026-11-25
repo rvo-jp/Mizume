@@ -48,13 +48,13 @@ class FileReadLimitTests(unittest.TestCase):
         return dict(kind="requirement",statement="Limit file size along this argument",retained=True,
                     targets=[target or self.entry],file_read_limits=list(limits))
 
-    def native(self, first, pick, expected, alias=False):
-        setup = {"b":"XYZ"}
+    def native(self, first, pick, expected, alias=False, second="XYZ"):
+        setup = {"b":second}
         if first is not None:
             setup["a"] = first
         return dict(kind="requirement",statement="Observe the selected limit",retained=True,
                     targets=[self.entry],exit_code=expected,inputs=["a","a" if alias else "b",pick],
-                    files={"setup":setup,"expect":{"a":first,"b":"XYZ"}})
+                    files={"setup":setup,"expect":{"a":first,"b":second}})
 
     def test_path_budget_survives_a_mutable_binding_and_a_return(self):
         broad = self.policy(dict(parameter=self.a,max_bytes=2))
@@ -79,13 +79,19 @@ class FileReadLimitTests(unittest.TestCase):
         self.assertFalse(reply["isError"],outcome)
         self.assertEqual(len(outcome["verified_requirements"]),2)
 
-    def test_per_invocation_limit_is_shared_by_calls_and_applied_at_each_read(self):
+    def double_read(self, revision=1, next_id=None):
         original = json.loads(self.graph.read_bytes())
         current = original["nodes"][str(self.entry)]
-        e = GraphEdits(1,self.first_id)
+        e = GraphEdits(revision,self.first_id if next_id is None else next_id)
         first_pass = e.node("call",function=self.other,args=[e.read(self.a)])
         first_length = e.node("let",name="prefix_length",ty="i32",value=first_pass)
         combined = e.binary("add",e.read(first_length),self.length)
+        return [
+            *e.requests[1:],dict(op="replace",id=current["body"],node=dict(kind="block",statements=[first_length])),
+            dict(op="replace",id=self.entry,node=dict(current,result=combined)),
+        ]
+
+    def test_per_invocation_limit_is_shared_by_calls_and_applied_at_each_read(self):
         rule = self.policy(
             dict(parameter=self.a,max_bytes=3),
             dict(parameter=self.a,max_bytes=4,scope="per_invocation"),
@@ -99,12 +105,53 @@ class FileReadLimitTests(unittest.TestCase):
             self.native("ABC",False,6,alias=True),
         )
         response, receipt = call(self.binary,self.graph,"apply",dict(revision=1,verify=True,edits=[
-            *e.requests[1:],dict(op="replace",id=current["body"],node=dict(kind="block",statements=[first_length])),
-            dict(op="replace",id=self.entry,node=dict(current,result=combined)),
+            *self.double_read(),
             *(dict(op="insert",node=node) for node in (rule,*test_cases)),
         ]))
         self.assertFalse(response["isError"],receipt)
         self.assertEqual(len(receipt["verified_requirements"]),len(test_cases))
+
+    def test_shared_total_combines_with_independent_argument_limits(self):
+        rule = self.policy(
+            dict(max_bytes=3),
+            dict(max_bytes=5,scope="per_invocation"),
+            dict(parameter=self.a,max_bytes=3,scope="per_invocation"),
+        )
+        test_cases = (
+            self.native("AB",False,5),
+            self.native("ABC",False,65),
+            self.native("AB",True,65),
+            self.native("AB",False,4,alias=True),
+            self.native("ABCD",False,65),
+            self.native("",False,65,second="WXYZ"),
+            self.native("",False,0,second=""),
+        )
+        response, receipt = call(self.binary,self.graph,"apply",dict(revision=1,verify=True,edits=[
+            *self.double_read(),
+            *(dict(op="insert",node=node) for node in (rule,*test_cases)),
+        ]))
+        self.assertFalse(response["isError"],receipt)
+        self.assertEqual(len(receipt["verified_requirements"]),len(test_cases))
+        added = receipt["inserted"][-(len(test_cases)+1)]["id"]
+        response, result = call(self.binary,self.graph,"nodes",{"ids":[added]})
+        self.assertFalse(response["isError"],result)
+        self.assertEqual(result["nodes"][0]["node"]["file_read_limits"],rule["file_read_limits"])
+
+    def test_later_file_read_is_subject_to_the_saved_total(self):
+        rule = self.policy(dict(max_bytes=5,scope="per_invocation"))
+        unchanged = self.native("",False,3)
+        response, result = self.apply(rule,unchanged,verify=True)
+        self.assertFalse(response["isError"],result)
+        policy_id = str(self.first_id)
+        before = json.loads(self.graph.read_bytes())["nodes"][policy_id]
+        cases = [self.native("AB",False,5),self.native("ABC",False,65)]
+        response, result = call(self.binary,self.graph,"apply",dict(revision=2,verify=True,edits=[
+            *self.double_read(revision=2,next_id=self.first_id+2),
+            *(dict(op="insert",node=node) for node in cases),
+        ]))
+        self.assertFalse(response["isError"],result)
+        self.assertEqual(len(result["verified_requirements"]),3)
+        self.assertEqual(json.loads(self.graph.read_bytes())["nodes"][policy_id],before)
 
     def test_invalid_limit_scope_keeps_the_previous_program(self):
         before = self.graph.read_bytes()
@@ -113,6 +160,7 @@ class FileReadLimitTests(unittest.TestCase):
             self.policy(good,target=self.other),
             self.policy(dict(parameter=self.pick,max_bytes=2)),
             self.policy(good,dict(good,max_bytes=3)),
+            self.policy(dict(max_bytes=2),dict(max_bytes=3)),
             self.policy(dict(parameter=self.a,max_bytes=8*1024*1024+1)),
         ):
             with self.subTest(rule=rule):

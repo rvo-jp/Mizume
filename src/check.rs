@@ -190,11 +190,13 @@ fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit
     limits.iter().all(|limit| {
         (limit.scope == ReadLimitScope::PerInvocation || limit.max_bytes as usize <= BYTE_LIMIT)
             && seen.insert((limit.parameter, limit.scope))
-            && params.contains(&limit.parameter)
-            && matches!(
-                graph.nodes.get(&limit.parameter),
-                Some(Node::Parameter { ty: Type::Path, .. })
-            )
+            && limit.parameter.is_none_or(|id| {
+                params.contains(&id)
+                    && matches!(
+                        graph.nodes.get(&id),
+                        Some(Node::Parameter { ty: Type::Path, .. })
+                    )
+            })
     })
 }
 
@@ -539,7 +541,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_file_read_limit",
                         id,
-                        "select a path parameter of the executable entry and give one valid size per scope",
+                        "give one valid size per scope for the executable entry or one of its path parameters",
                     );
                 }
                 if let Some(spec) = delegation {

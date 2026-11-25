@@ -20,6 +20,7 @@ struct bytes {
 struct read_budget {
     uint64_t per_read;
     uint64_t remaining;
+    uint64_t *shared_remaining;
 };
 
 void coctra_bytes_drop(struct bytes *buffer) {
@@ -111,14 +112,22 @@ struct bytes *coctra_bytes_new(struct bytes *old, const char *path, struct read_
     uint64_t limit = byte_limit;
     if (budget != NULL) {
         limit = budget->per_read < budget->remaining ? budget->per_read : budget->remaining;
+        if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
+            limit = *budget->shared_remaining;
+        }
     }
     int status = path == NULL ? 0 : read_file(buffer, path, limit);
     if (status != 0) {
         coctra_bytes_drop(buffer);
         _Exit(status);
     }
-    if (budget != NULL && budget->remaining != UINT64_MAX) {
-        budget->remaining -= buffer->len;
+    if (budget != NULL) {
+        if (budget->remaining != UINT64_MAX) {
+            budget->remaining -= buffer->len;
+        }
+        if (budget->shared_remaining != NULL) {
+            *budget->shared_remaining -= buffer->len;
+        }
     }
     return buffer;
 }

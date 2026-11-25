@@ -36,7 +36,8 @@ pub(crate) enum FilePermission {
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileReadLimit {
-    pub parameter: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameter: Option<Id>,
     pub max_bytes: u32,
     #[serde(default, skip_serializing_if = "ReadLimitScope::is_per_read")]
     pub scope: ReadLimitScope,
@@ -638,8 +639,14 @@ macro_rules! node_edges {
                     $permissions!(entries);
                 }
                 if let Some(limits) = file_read_limits {
-                    for FileReadLimit { parameter, .. } in limits {
-                        $reference!(parameter);
+                    for limit in limits {
+                        if let FileReadLimit {
+                            parameter: Some(parameter),
+                            ..
+                        } = limit
+                        {
+                            $reference!(parameter);
+                        }
                     }
                 }
             }

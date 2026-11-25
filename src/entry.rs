@@ -28,9 +28,21 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         unreachable!("validated executable entry");
     };
     let read_limits = read_limits(program);
+    let shared = read_limits.get(&None);
+    writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
+    let shared_remaining = if let Some(total) = shared.and_then(|limits| limits.per_invocation) {
+        writeln!(
+            ir,
+            "  %shared_remaining = alloca i64\n  store i64 {total}, ptr %shared_remaining"
+        )
+        .unwrap();
+        "%shared_remaining"
+    } else {
+        "null"
+    };
     writeln!(
         ir,
-        "define i32 @main(i32 %argc, ptr %argv) {{\nentry:\n  %argc_ok = icmp eq i32 %argc, {argc}\n  br i1 %argc_ok, label %read_0, label %invalid"
+        "  %argc_ok = icmp eq i32 %argc, {argc}\n  br i1 %argc_ok, label %read_0, label %invalid"
     )
     .unwrap();
     let mut operands = Vec::new();
@@ -52,12 +64,13 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             Type::Bool => "coctra_arg_bool",
             Type::Size | Type::ByteView => unreachable!("entry parameter types were checked"),
             Type::Path => {
-                let budget = read_limits.get(&params[index]).map_or_else(|| "null".into(), |limits| {
-                    let per_read = limits.per_read.unwrap_or(BYTE_LIMIT as u32);
-                    let total = limits.per_invocation.map_or(u64::MAX, u64::from);
-                    writeln!(ir, "  %budget_{index} = alloca {{ i64, i64 }}\n  store {{ i64, i64 }} {{ i64 {per_read}, i64 {total} }}, ptr %budget_{index}").unwrap();
-                    format!("%budget_{index}")
-                });
+                let budget = emit_budget(
+                    ir,
+                    index,
+                    read_limits.get(&Some(params[index])),
+                    shared,
+                    shared_remaining,
+                );
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
@@ -86,8 +99,8 @@ struct ReadLimits {
     per_invocation: Option<u32>,
 }
 
-fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, ReadLimits> {
-    let mut limits = BTreeMap::<Id, ReadLimits>::new();
+fn read_limits(program: &Buildable<'_>) -> BTreeMap<Option<Id>, ReadLimits> {
+    let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
     for node in program.graph().nodes.values() {
         if let Node::Requirement {
             file_read_limits: Some(entries),
@@ -105,6 +118,31 @@ fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, ReadLimits> {
         }
     }
     limits
+}
+
+fn emit_budget(
+    ir: &mut String,
+    index: usize,
+    argument: Option<&ReadLimits>,
+    shared: Option<&ReadLimits>,
+    shared_remaining: &str,
+) -> String {
+    if argument.is_none() && shared.is_none() {
+        return "null".into();
+    }
+    let per_read = [argument, shared]
+        .into_iter()
+        .flatten()
+        .filter_map(|limits| limits.per_read)
+        .min()
+        .unwrap_or(BYTE_LIMIT as u32);
+    let total = argument
+        .and_then(|limits| limits.per_invocation)
+        .map_or(u64::MAX, u64::from);
+    writeln!(ir,
+        "  %budget_{index} = alloca {{ i64, i64, ptr }}\n  %budget_value_{index} = insertvalue {{ i64, i64, ptr }} {{ i64 {per_read}, i64 {total}, ptr null }}, ptr {shared_remaining}, 2\n  store {{ i64, i64, ptr }} %budget_value_{index}, ptr %budget_{index}"
+    ).unwrap();
+    format!("%budget_{index}")
 }
 
 // argv supplies NUL-terminated strings. The loop advances only after a digit,
