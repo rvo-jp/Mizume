@@ -1,0 +1,93 @@
+{
+  "after": {
+    "coctra_sha256": "37c75bbb87206e622bb876b58396901d157149c32be9746dd6c0590b00e3f632",
+    "publication_edits": 2,
+    "publication_request_bytes": 738
+  },
+  "archive_sha256": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a",
+  "before": {
+    "coctra_sha256": "898cbda6f94b24e3d8bdcb5e2357a06dfc97beceeafe731f1e80c48763886b46",
+    "publication_edits": 118,
+    "publication_request_bytes": 32027
+  },
+  "fixtures": 117,
+  "independent_client": {
+    "decode_consumed": {
+      "failed": 0,
+      "passed": 126
+    },
+    "decode_counts": {
+      "failed": 0,
+      "passed": 126
+    },
+    "decode_stream": {
+      "failed": 0,
+      "passed": 126
+    }
+  },
+  "native_examples": 468,
+  "source_controls": {
+    "cpp": {
+      "counted_client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "wrong_count_mapping_client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_counts": {
+          "failed": 126,
+          "passed": 0
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      }
+    },
+    "rust": {
+      "counted_client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "wrong_count_mapping_client": {
+        "decode_consumed": {
+          "failed": 0,
+          "passed": 126
+        },
+        "decode_counts": {
+          "failed": 126,
+          "passed": 0
+        },
+        "decode_stream": {
+          "failed": 0,
+          "passed": 126
+        }
+      }
+    }
+  },
+  "wrong_count_mapping_rejected": "release_preservation_failed",
+  "zlib": "uncompress2_z"
+}

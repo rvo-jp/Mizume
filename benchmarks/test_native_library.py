@@ -356,6 +356,44 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(review["baseline_comparison"]["candidate_unchecked"], 1)
             self.assertEqual(review["items"][0]["reason"], "incompatible_c_boundary")
 
+    def test_inherit_c_examples_copies_only_relevant_retained_observations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            graph = Path(temp) / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            original = e.function("fixed", [], e.integer(1))
+            replacement = e.function("replacement", [], e.integer(7))
+            n, = e.parameters(["number"])
+            result = e.binary("add",e.read(n),e.node("call",function=original,args=[]))
+            function = e.function("entry", [n], result)
+            boundary = e.node("c_export", symbol="entry", function=function, arity=1)
+            e.node("module",name="module",functions=[original,replacement,function],exports=[original,function])
+
+            def case(target, number, expected, retained=True, **options):
+                return e.node("requirement", statement="Observe an entry point", targets=[target],
+                              inputs=[number], expected_result=expected, retained=retained, **options)
+
+            case(function, 0, 1)
+            case(function, 0, 1)
+            case(function, 1, 2)
+            case(boundary, 1, 2)
+            case(function, 2, 3, retained=False)
+            case(function, 3, 10, substitute={"function":original,"replacement":replacement})
+            e.commit(self.binary, graph)
+            edit = dict(op="inherit_c_examples",id=boundary)
+            refusal = self.call(graph,"apply",revision=1,edits=[dict(edit,id=function)])
+            self.assertEqual(refusal["diagnostics"][0]["code"], "expected_c_export")
+            result = self.call(graph,"apply",revision=1,edits=[edit],verify=True)
+            self.assertEqual(result.get("refactorings"), [
+                {"edit":0,"c_export":boundary,"inherited_examples":1},
+            ],result)
+            self.assertEqual(len(result["verified_requirements"]), 7)
+            inherited, = [node for node in json.loads(graph.read_bytes())["nodes"].values()
+                          if node.get("statement","").startswith("Check C entry point")]
+            self.assertEqual((inherited["targets"],inherited["inputs"],inherited["expected_result"]),
+                             ([boundary],[0],1))
+            replay = self.call(graph,"apply",revision=2,edits=[edit])
+            self.assertEqual(replay["refactorings"][0]["inherited_examples"],0)
+
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:

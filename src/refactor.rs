@@ -259,9 +259,65 @@ fn inherit_bound_examples(
     argument: usize,
     value: i32,
 ) -> Outcome<usize> {
-    let mut cases = BTreeMap::<Vec<Input>, Vec<_>>::new();
-    let mut count = 0;
-    for node in base.nodes.values() {
+    copy_retained_examples(base, candidate, &[export], |example| {
+        if !sources.contains(&example.target)
+            || example.inputs.get(argument) != Some(&Input::I32(value))
+        {
+            return None;
+        }
+        let mut inputs = example.inputs.to_vec();
+        inputs.remove(argument);
+        Some((
+            example.statement.to_owned(),
+            inputs,
+            example.expected.clone(),
+        ))
+    })
+}
+
+#[derive(Serialize)]
+pub(crate) struct InheritedCExamples {
+    c_export: Id,
+    inherited_examples: usize,
+}
+
+pub(crate) fn inherit_c_examples(graph: &mut Graph, export: Id) -> Outcome<InheritedCExamples> {
+    validate(graph)?;
+    let Some((_, function, _)) = graph.nodes.get(&export).and_then(library::c_export) else {
+        return Err(failure(
+            "expected_c_export",
+            export,
+            "select an existing C export",
+        ));
+    };
+    let mut trial = graph.clone();
+    let inherited_examples = copy_retained_examples(graph, &mut trial, &[export], |example| {
+        (example.target == function).then(|| {
+            (
+                format!("Check C entry point using retained example {}", example.id),
+                example.inputs.to_vec(),
+                example.expected.clone(),
+            )
+        })
+    })?;
+    validate(&trial)?;
+    *graph = trial;
+    Ok(InheritedCExamples {
+        c_export: export,
+        inherited_examples,
+    })
+}
+
+struct SavedExample<'a> {
+    id: Id,
+    target: Id,
+    statement: &'a str,
+    inputs: &'a [Input],
+    expected: &'a ReturnValue,
+}
+
+fn retained_examples(graph: &Graph) -> impl Iterator<Item = SavedExample<'_>> {
+    graph.nodes.iter().filter_map(|(&id, node)| {
         let Node::Requirement {
             retained: true,
             statement,
@@ -272,25 +328,48 @@ fn inherit_bound_examples(
             ..
         } = node
         else {
-            continue;
+            return None;
         };
-        if !matches!(targets.as_slice(), [target] if sources.contains(target))
-            || inputs.get(argument) != Some(&Input::I32(value))
-        {
-            continue;
+        let [target] = targets.as_slice() else {
+            return None;
+        };
+        Some(SavedExample {
+            id,
+            target: *target,
+            statement,
+            inputs,
+            expected,
+        })
+    })
+}
+
+fn copy_retained_examples(
+    base: &Graph,
+    candidate: &mut Graph,
+    targets: &[Id],
+    project: impl Fn(SavedExample<'_>) -> Option<(String, Vec<Input>, ReturnValue)>,
+) -> Outcome<usize> {
+    let mut cases = BTreeMap::<(Id, Vec<Input>), Vec<ReturnValue>>::new();
+    for example in retained_examples(base).filter(|example| targets.contains(&example.target)) {
+        cases
+            .entry((example.target, example.inputs.to_vec()))
+            .or_default()
+            .push(example.expected.clone());
+    }
+    let mut count = 0;
+    for (statement, inputs, expected) in retained_examples(base).filter_map(project) {
+        for &target in targets {
+            let seen = cases.entry((target, inputs.clone())).or_default();
+            if seen.contains(&expected) {
+                continue;
+            }
+            seen.push(expected.clone());
+            insert_node(
+                candidate,
+                inherited_example(target, statement.clone(), inputs.clone(), expected.clone()),
+            )?;
+            count += 1;
         }
-        let mut inputs = inputs.clone();
-        inputs.remove(argument);
-        let seen = cases.entry(inputs.clone()).or_default();
-        if seen.contains(&expected) {
-            continue;
-        }
-        seen.push(expected);
-        insert_node(
-            candidate,
-            inherited_example(export, statement.clone(), inputs, expected.clone()),
-        )?;
-        count += 1;
     }
     Ok(count)
 }

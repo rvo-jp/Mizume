@@ -216,6 +216,13 @@ impl Kernel {
         crate::refactor::delegation::implement(self.draft_mut()?, requirement, inherit_examples)
     }
 
+    pub(crate) fn inherit_c_examples(
+        &mut self,
+        id: Id,
+    ) -> Outcome<crate::refactor::InheritedCExamples> {
+        crate::refactor::inherit_c_examples(self.draft_mut()?, id)
+    }
+
     pub(crate) fn complete_call(
         &mut self,
         function: Id,

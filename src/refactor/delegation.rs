@@ -1,10 +1,9 @@
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, Graph, Id, Input, Literal, Node, ReturnValue},
+    model::{Delegation, Graph, Id, Node, ReturnValue},
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(crate) struct SynthesizedDelegations {
@@ -88,63 +87,20 @@ fn inherit_field_examples(
     field: Id,
     targets: &[Id],
 ) -> Outcome<usize> {
-    let mut known = BTreeMap::<(Id, &[Input]), Vec<Literal>>::new();
-    for node in base.nodes.values() {
-        let Node::Requirement {
-            retained: true,
-            targets: example_targets,
-            inputs,
-            expected_result: Some(ReturnValue::Scalar(expected)),
-            substitute: None,
-            ..
-        } = node
-        else {
-            continue;
-        };
-        if let [wrapper] = example_targets.as_slice()
-            && targets.contains(wrapper)
-        {
-            known.entry((*wrapper, inputs)).or_default().push(*expected);
+    super::copy_retained_examples(base, trial, targets, |example| {
+        if example.target != source {
+            return None;
         }
-    }
-    let mut inherited = 0;
-    for (&id, node) in &base.nodes {
-        let Node::Requirement {
-            retained: true,
-            targets: example_targets,
-            inputs,
-            expected_result: Some(ReturnValue::Record { fields, .. }),
-            substitute: None,
-            ..
-        } = node
-        else {
-            continue;
+        let ReturnValue::Record { fields, .. } = example.expected else {
+            return None;
         };
-        if example_targets.as_slice() != [source] {
-            continue;
-        }
-        let Some(&expected) = fields.get(&field) else {
-            continue;
-        };
-        for &wrapper in targets {
-            let seen = known.entry((wrapper, inputs)).or_default();
-            if seen.contains(&expected) {
-                continue;
-            }
-            seen.push(expected);
-            insert_node(
-                trial,
-                super::inherited_example(
-                    wrapper,
-                    format!("Check field {field} from retained example {id}"),
-                    inputs.clone(),
-                    expected.into(),
-                ),
-            )?;
-            inherited += 1;
-        }
-    }
-    Ok(inherited)
+        let expected = *fields.get(&field)?;
+        Some((
+            format!("Check field {field} from retained example {}", example.id),
+            example.inputs.to_vec(),
+            expected.into(),
+        ))
+    })
 }
 
 pub(super) fn forwarding_result(

@@ -19,6 +19,7 @@ from zlib_count_contract import FILL, GUARD, RELEASES, bind, build, command, fix
 
 LEGACY = "decode_stream"
 DETAIL = "decode_consumed"
+COUNTS = "decode_counts"
 C_PARAMS = ["mutable_u8_bytes", "const_u8_bytes"]
 GRAPH_PARAMS = [("out", "byte_output"), ("input", "byte_view")]
 
@@ -136,7 +137,44 @@ def grade(image, cases, observed, details, wrong_field=False):
     return results
 
 
-def cpp_control(symbol, details, field):
+def grade_counts(image, cases, observed, swapped=False):
+    library = ctypes.CDLL(str(image))
+    function = getattr(library, COUNTS)
+    count = ctypes.c_size_t
+    pointer = ctypes.POINTER(count)
+    function.argtypes = (ctypes.c_void_p, pointer, ctypes.c_void_p, pointer)
+    function.restype = ctypes.c_int32
+    passed = 0
+    failed = 0
+    for (_, payload, tail, capacity), expected in zip(cases, observed, strict=True):
+        source = payload + tail
+        incoming = (ctypes.c_ubyte * len(source)).from_buffer_copy(source)
+        initial = GUARD + FILL * capacity + GUARD
+        target = (ctypes.c_ubyte * len(initial)).from_buffer_copy(initial)
+        addresses = [ctypes.byref(target, len(GUARD))]
+        if capacity == 0:
+            addresses.append(None)
+        for address in addresses:
+            written, consumed = count(capacity), count(len(source))
+            status = function(address, ctypes.byref(written), incoming, ctypes.byref(consumed))
+            body = bytes(target)
+            digest = sha256(body[len(GUARD):-len(GUARD)]).hexdigest()
+            actual = (status, written.value, consumed.value, digest)
+            if swapped:
+                expected_status, expected_written, expected_consumed, expected_digest = expected
+                wanted = (expected_status, expected_consumed, expected_written, expected_digest)
+            else:
+                wanted = expected
+            if actual != wanted:
+                raise ValueError("a C client observed an incorrect result or counted length")
+            if bytes(incoming) != source or body[:len(GUARD)] != GUARD or body[-len(GUARD):] != GUARD:
+                raise ValueError("a counted decode changed the input or a guard byte")
+            passed += actual == expected
+            failed += actual != expected
+    return {COUNTS: {"passed": passed, "failed": failed}}
+
+
+def cpp_control(symbol, details, field, counted):
     length = "z_size_t" if symbol.endswith("_z") else "uLong"
     source_argument = "&used" if details else "used"
     text = f'''
@@ -162,10 +200,20 @@ extern "C" std::size_t {DETAIL}(uint8_t *out, std::size_t capacity, const uint8_
     return decode(out, capacity, in, total).{field};
 }}
 '''
+    if counted:
+        first, second = counted
+        text += f'''
+extern "C" int32_t {COUNTS}(uint8_t *out, std::size_t *capacity, const uint8_t *in, std::size_t *total) {{
+    const auto result = decode(out, *capacity, in, *total);
+    *capacity = result.{first};
+    *total = result.{second};
+    return result.status;
+}}
+'''
     return text
 
 
-def rust_control(symbol, details, field):
+def rust_control(symbol, details, field, counted):
     length = "usize" if symbol.endswith("_z") else "std::ffi::c_ulong"
     input_parameter = "*mut Count" if details else "Count"
     source_argument = "&mut used" if details else "used"
@@ -196,28 +244,41 @@ pub unsafe extern "C" fn {DETAIL}(out: *mut u8, capacity: usize, input: *const u
     unsafe {{ decode(out, capacity, input, total).{selection} }}
 }}
 '''
+    if counted:
+        first, second = counted
+        text += f'''
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {COUNTS}(out: *mut u8, capacity: *mut usize, input: *const u8, total: *mut usize) -> i32 {{
+    let (status, written, consumed) = unsafe {{ decode(out, *capacity, input, *total) }};
+    unsafe {{ *capacity = {first}; *total = {second}; }}
+    status
+}}
+'''
     return text
 
 
-def native_control(arm, directory, release, cases, details, wrong_field=False):
+def native_control(arm, directory, release, cases, details, wrong_field=False, counted=None):
     directory.mkdir()
     image = directory / "decoder.dylib"
     symbol = release["symbol"]
     field = "written" if wrong_field else "consumed"
     if arm == "cpp":
         path = directory / "decoder.cpp"
-        path.write_text(cpp_control(symbol, details, field))
+        path.write_text(cpp_control(symbol, details, field, counted))
         command(["clang++", "-std=c++17", "-O2", "-dynamiclib", "-I", release["source"],
                  path, release["archive"], "-o", image], directory)
     else:
         path = directory / "decoder.rs"
-        path.write_text(rust_control(symbol, details, field))
+        path.write_text(rust_control(symbol, details, field, counted))
         command(["rustc", "--edition=2024", "--crate-type", "cdylib", "-O", path,
                  "-C", f"link-arg={release['archive']}", "-o", image], directory)
-    return grade(image, cases, release["observed"], details, wrong_field)
+    results = grade(image, cases, release["observed"], details, wrong_field)
+    if counted:
+        results.update(grade_counts(image, cases, release["observed"], counted[0] == "consumed"))
+    return results
 
 
-def coctra_versions(binary, directory, versions, cases, automatic_inheritance):
+def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts):
     first, second, third = versions
     graph = directory / "decode.spg.json"
     e = GraphEdits()
@@ -313,7 +374,58 @@ def coctra_versions(binary, directory, versions, cases, automatic_inheritance):
     if (not outcome["isError"] or first_diagnostic["code"] != "delegation_mismatch"
             or first_diagnostic["node"] != policy or graph.read_bytes() != passing):
         raise ValueError("the saved projection must prevent selecting the number of bytes written")
-    return results, first_diagnostic["code"]
+    counted = None
+    if public_counts:
+        counted = publish_counts(binary, graph, cases, third, decode, record, status, written, consumed,
+                                 public_counts)
+    return results, first_diagnostic["code"], counted
+
+
+def publish_counts(binary, graph, cases, release, decode, record, status, written, consumed, mode):
+    approval = checkpoint(graph, "Approve the dependency update before publishing both lengths")
+    snapshot = semantic_snapshot(graph)
+    boundary = snapshot["next_id"]
+    binding = {"record":record, "returned":status, "lengths":[
+        {"parameter":0, "field":written}, {"parameter":1, "field":consumed},
+    ]}
+    declaration = dict(kind="c_export", symbol=COUNTS, function=decode,
+                       signature=dict(params=C_PARAMS, returns="i32"), result=binding)
+    edits = [dict(op="insert", node=declaration)]
+    if mode == "inherit":
+        edits.append(dict(op="inherit_c_examples", id=boundary))
+    else:
+        for identifier, node in snapshot["nodes"].items():
+            expected = node.get("expected_result")
+            if node["kind"] == "requirement" and node.get("targets") == [decode] and expected:
+                edits.append(dict(op="derive_example", from_requirement=int(identifier), function=boundary,
+                                  statement="Keep both exposed length slots and output bytes",
+                                  inputs=[{"from_input":0}, {"from_input":1}], expected_result=expected,
+                                  retained=True))
+    published, wire = publish(binary, graph, snapshot["revision"], edits, "public-counts.dylib", approval)
+    if (len(published["verified_requirements"]) != 4 * len(cases)
+            or published["preservation"]["checks"]["c_abi"]["preserved"] != 2):
+        raise ValueError("the additional C export must verify every recorded case")
+    if mode == "inherit" and published["refactorings"][0]["inherited_examples"] != len(cases):
+        raise ValueError("the kernel should copy each detailed observation once")
+    image = graph.parent / "public-counts.dylib"
+    client = grade(image, cases, release["observed"], True)
+    client.update(grade_counts(image, cases, release["observed"]))
+
+    approved = checkpoint(graph, "Approve the physical output slots at the new C boundary")
+    before = graph.read_bytes()
+    incorrect = dict(binding, lengths=[{"parameter":0,"field":consumed},{"parameter":1,"field":written}])
+    mutation = dict(op="replace", id=boundary, node=dict(declaration,result=incorrect))
+    outcome, refused, _ = request(
+        binary, graph, "deliver", dict(revision=published["revision"], artifact="dylib",
+                                       output="wrong-counts.dylib", edits=[mutation], preserve_from=approved),
+    )
+    diagnostic = refused["diagnostics"][0]
+    if (not outcome["isError"] or diagnostic["code"] != "release_preservation_failed"
+            or graph.read_bytes() != before or graph.with_name("wrong-counts.dylib").exists()):
+        raise ValueError("swapping the C lengths must be rejected against the approved observations")
+    return {"mode":mode, "native_examples":len(published["verified_requirements"]), "client":client,
+            "publication_edits":len(edits), "publication_request_bytes":wire,
+            "wrong_count_mapping_rejected":diagnostic["code"]}
 
 
 def main():
@@ -321,6 +433,7 @@ def main():
     parser.add_argument("repository", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--automatic-inheritance", action="store_true")
+    parser.add_argument("--public-counts", choices=("derive", "inherit"))
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
@@ -340,7 +453,9 @@ def main():
             versions.append(dict(version=version, symbol=symbol, source=source, digest=digest, archive=library_path,
                                  observed=[function(case) for case in cases]))
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
-            releases, refusal = coctra_versions(binary, project_dir, versions, cases, args.automatic_inheritance)
+            releases, refusal, counted = coctra_versions(
+                binary, project_dir, versions, cases, args.automatic_inheritance, args.public_counts
+            )
         controls = {}
         for arm in ("rust", "cpp"):
             observations = [
@@ -353,10 +468,23 @@ def main():
             if wrong[LEGACY]["failed"] != 0 or wrong[DETAIL]["failed"] == 0:
                 raise ValueError("the independent client did not isolate the wrong projection")
             controls[arm] = {"client": observations, "wrong_field_client": wrong}
+            if counted is not None:
+                client = native_control(arm, root / f"{arm}-counted", versions[-1], cases, True,
+                                        counted=("written", "consumed"))
+                if client != counted["client"]:
+                    raise ValueError(f"{arm} did not match the counted public ABI")
+                controls[arm]["counted_client"] = client
+                wrong = native_control(arm, root / f"{arm}-wrong-counts", versions[-1], cases, True,
+                                       counted=("consumed", "written"))
+                if wrong[LEGACY] != client[LEGACY] or wrong[DETAIL] != client[DETAIL] or not wrong[COUNTS]["failed"]:
+                    raise ValueError("the independent client did not isolate the swapped length outputs")
+                controls[arm]["wrong_count_mapping_client"] = wrong
         data = {"coctra_sha256": sha256(binary.read_bytes()).hexdigest(),
                 "archives": {version["version"]:version["digest"] for version in versions},
                 "cases": len(cases), "coctra_releases": releases, "wrong_field_rejected": refusal,
                 "source_controls": controls}
+        if counted is not None:
+            data["counted_publication"] = counted
     print(json.dumps(data, indent=2, sort_keys=True))
 
 

@@ -71,6 +71,9 @@ pub(crate) enum Request {
     IntroduceVariant(PublicMigration),
     ExposeReturnDetails(ExposeResultDetails),
     BindCArgument(BindCArgument),
+    InheritCExamples {
+        id: Id,
+    },
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -179,6 +182,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
+        Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
         Request::ImplementDelegation {
             requirement,
             inherit_examples,
