@@ -1,0 +1,188 @@
+"""Compare review reachability and historical tests on the archived XXH32 implementation."""
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+from time import monotonic
+
+from api_migration import ROOT
+from branch_merge_trials import EXISTING, grade
+from concurrent_git import commit, git
+from history_patch_controls import history
+from integrated_maintenance import build_library
+from migration_replay import restore
+from native_example_batch_trials import workload
+from review_calibration import graph_query
+from xxhash_contracts import example_edits, fixture_bytes, reference_data
+from xxhash_examples import check, oracle_examples
+from xxhash_history import inject_graph_fault
+from xxhash_history_controls import CRATE, inject_control_fault
+
+MEASUREMENTS = ROOT / "docs/measurements"
+MANIFEST = "review-examples.json"
+
+
+def existing_unit(arm, project):
+    if arm == "rust":
+        return project / CRATE / "src/xxh32_common.rs", ".rotate_left(13)"
+    return project / "xxhash.h", "XXH_rotl32(acc, 13)"
+
+
+def graph_checks(binary, graph):
+    report, _ = graph_query(binary, graph, "verify", {})
+    checks = report["function_checks"]
+    if not checks or any(row["actual"] is None for row in checks):
+        raise ValueError("native examples did not all finish with a result")
+    return checks
+
+
+def abi_grade(arm, project, directory, binary):
+    checks = grade(arm, project, directory, binary, {})
+    return {"passed": checks["passes"], "failed": checks["failures"]}
+
+
+def review_pages(binary, graph, section):
+    request = {"base_commit": "HEAD", "section": section}
+    seen = set()
+    while True:
+        report, length = graph_query(binary, graph, "review", request)
+        ids = [item["id"] for item in report["items"]]
+        if ids != sorted(set(ids)) or seen.intersection(ids):
+            raise ValueError("review returned duplicate or unordered results")
+        seen.update(ids)
+        yield report, length
+        after = report["next_after"]
+        if after is None:
+            break
+        if not ids or after != ids[-1]:
+            raise ValueError("invalid continuation")
+        request = dict(request, base_commit=report["base_commit"], after=after, revision=report["revision"])
+
+
+def inspect_graph(binary, root, oracle):
+    project = root / "coctra"
+    graph, expected = workload(project, binary, len(oracle))
+    initial = graph_checks(binary, graph)
+    if [row["actual"] for row in initial[-len(expected):]] != expected or not all(row["passed"] for row in initial):
+        raise ValueError("invalid prepared XXH32 examples")
+    git(project, "init", "--quiet")
+    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    commit(project, "Preserve approved XXH32 and its examples")
+    previous = abi_grade("coctra", project, root / "coctra-before", binary)
+    _, location, _ = example_edits(graph, oracle)
+    inject_graph_fault(binary, graph, location)
+
+    scope, _ = graph_query(binary, graph, "review", {"base_commit": "HEAD", "section": "boundaries"})
+    if scope["changes"]["updated"] != 1 or scope["next_after"] is not None:
+        raise ValueError("expected one private edit with a finite public impact list")
+    corrupted = graph_checks(binary, graph)
+    failed = {row["requirement"]: row for row in corrupted if not row["passed"]}
+    if not failed or scope["impact"]["requirements"] != len(initial):
+        raise ValueError("scope omitted affected retained examples")
+    abi = abi_grade("coctra", project, root / "coctra-candidate", binary)
+    if not abi["failed"] or previous["failed"]:
+        raise ValueError("independent C ABI grading did not distinguish the block round fault")
+
+    # Construct a staged snapshot where every currently failing expectation
+    # has been changed to the candidate's actual result. Keep fixtures and IDs.
+    payload = json.loads(graph.read_bytes())
+    for identifier, check_row in failed.items():
+        node = payload["nodes"][str(identifier)]
+        if not node["retained"] or node["expected_result"] != check_row["expected"]:
+            raise ValueError("test specimen did not change only retained expectations")
+        node["expected_result"] = check_row["actual"]
+    payload["revision"] += 1
+    graph.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
+    if not all(row["passed"] for row in graph_checks(binary, graph)):
+        raise ValueError("the intentionally rewritten expectations should pass")
+    recorded = graph.read_bytes()
+    checked = set()
+    count = response_bytes = 0
+    started = monotonic()
+    for report, length in review_pages(binary, graph, "prior_examples"):
+        count += 1
+        response_bytes += length
+        for row in report["items"]:
+            old = failed[row["id"]]
+            result = row["observation"]
+            if (row["status"], result["expected"], result["actual"]) != ("failed", old["expected"], old["actual"]):
+                raise ValueError("historical replay did not reproduce the original failure")
+            checked.add(row["id"])
+    if checked != set(failed) or graph.read_bytes() != recorded:
+        raise ValueError("historical replay missed an example or changed its candidate")
+    return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
+            "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
+            "historical_failures": len(failed), "historical_XXH32_failures": sum(
+                row["requirement"] in failed for row in corrupted[-len(expected):]),
+            "review_pages": count, "review_bytes": response_bytes,
+            "historical_seconds": round(monotonic() - started, 6)}
+
+
+def inspect_text(arm, binary, root, oracle):
+    origin = root / f"{arm}-archives"
+    _, _, archive = history(arm, origin)
+    project = root / arm
+    restore(MEASUREMENTS / f"integrated-maintenance-{arm}.sources", archive, project)
+    seeds = oracle_examples(oracle, fixture_bytes, EXISTING)
+    tests = [row for row in seeds if row["symbol"] == "XXH32"]
+    for row in tests:
+        row["bytes"] = list(row["bytes"])
+    (project / MANIFEST).write_text(json.dumps(tests, separators=(",", ":")) + "\n")
+    git(project, "init", "--quiet")
+    commit(project, "Preserve approved XXH32 and its examples")
+    native = build_library(arm, project, root / f"{arm}-before", binary)
+    if not all(row["passed"] for row in check(native, seeds)):
+        raise ValueError("archived independent public consumer failed against the baseline")
+
+    source, rotation = existing_unit(arm, project)
+    inject_control_fault(source, rotation)
+    library = build_library(arm, project, root / f"{arm}-candidate", binary)
+    verdict = check(library, seeds)
+    fails = [row for row in verdict if not row["passed"]]
+    if not fails:
+        raise ValueError("runtime checker did not identify the private rotation fault")
+    expected = check(library, tests)
+    for test, row in zip(tests, expected, strict=True):
+        test["expected"] = row["actual"]
+    (project / MANIFEST).write_text(json.dumps(tests, separators=(",", ":")) + "\n")
+    if not all(row["passed"] for row in check(library, tests)):
+        raise ValueError("rewritten current tests should pass")
+    started = monotonic()
+    baseline = json.loads(git(project, "show", f"HEAD:{MANIFEST}").stdout)
+    changed = [previous for previous, current in zip(baseline, tests, strict=True)
+               if previous["expected"] != current["expected"]]
+    replayed = check(library, changed)
+    if not replayed or any(row["passed"] for row in replayed):
+        raise ValueError("replaying the Git fixtures did not expose the original behavior")
+    return {"arm": arm, "baseline_saved": len(baseline), "candidate_abi": {
+                "passed": Counter(row["symbol"] for row in verdict if row["passed"]),
+                "failed": Counter(row["symbol"] for row in fails)},
+            "historical_XXH32_failures": len(replayed),
+            "historical_seconds_using_built_library": round(monotonic() - started, 6),
+            "git_changed_files": git(project, "diff", "--name-only").stdout.splitlines()}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    oracle, _ = reference_data()
+    print(json.dumps({"binary_sha256": sha256(binary.read_bytes()).hexdigest(),
+                      "independent_XXH32_examples": len(oracle)}), flush=True)
+    with tempfile.TemporaryDirectory(prefix="review-xxhash-") as directory:
+        root = Path(directory)
+        graph = inspect_graph(binary, root, oracle)
+        print(json.dumps(graph, sort_keys=True), flush=True)
+        for arm in ("rust", "cpp"):
+            control = inspect_text(arm, binary, root, oracle)
+            if any(control[key] != graph[key] for key in ("candidate_abi", "historical_XXH32_failures")):
+                raise ValueError("the native controls disagree about the known rotation regression")
+            print(json.dumps(control, sort_keys=True), flush=True)
+
+
+if __name__ == "__main__":
+    main()
