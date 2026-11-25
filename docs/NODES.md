@@ -7,7 +7,7 @@
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
 | C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。引数の `const_bytes` と `mutable_bytes` は C のポインタ・長さの組を `byte_view` と `byte_output` に束ねる。 |
-| C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブの SHA-256、小文字の 16 進数 64 桁）、任意の `result`（C が更新する長さを含むレコード）。 |
+| C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブの SHA-256、小文字の 16 進数 64 桁）、任意の `result`（C が更新する長さを含むレコード）、任意の `non_null_empty`（空のとき有効なアドレスを渡すバイト引数位置）。 |
 | レコード型 | `record_type` | `name`、`fields`（レイアウト順の `record_field` ID 配列）。型を参照する値は `{"record":型ID}` を使う。 |
 | フィールド | `record_field` | `name`（同じ型の中で一意）、`ty`（`i32`・`bool`・`size`）。 |
 | モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |

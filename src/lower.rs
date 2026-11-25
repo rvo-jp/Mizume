@@ -583,6 +583,7 @@ write_done_{id}:"#
             symbol,
             signature,
             result,
+            non_null_empty,
             ..
         } = &self.graph.nodes[&import]
         else {
@@ -594,7 +595,18 @@ write_done_{id}:"#
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
                 writeln!(self.body, "  %c_ptr_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 1").unwrap();
-                operands.push(format!("ptr %c_ptr_{id}_{index}"));
+                let pointer = if non_null_empty.contains(&index) {
+                    writeln!(self.allocas, "  %c_empty_{id}_{index} = alloca i8").unwrap();
+                    writeln!(self.body, r#"  store i8 0, ptr %c_empty_{id}_{index}
+  %c_zero_{id}_{index} = icmp eq i64 %c_len_{id}_{index}, 0
+  %c_null_{id}_{index} = icmp eq ptr %c_ptr_{id}_{index}, null
+  %c_needs_address_{id}_{index} = and i1 %c_zero_{id}_{index}, %c_null_{id}_{index}
+  %c_address_{id}_{index} = select i1 %c_needs_address_{id}_{index}, ptr %c_empty_{id}_{index}, ptr %c_ptr_{id}_{index}"#).unwrap();
+                    format!("%c_address_{id}_{index}")
+                } else {
+                    format!("%c_ptr_{id}_{index}")
+                };
+                operands.push(format!("ptr {pointer}"));
                 if result
                     .as_ref()
                     .and_then(|capture| capture.length_field(index))

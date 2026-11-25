@@ -539,6 +539,8 @@ pub enum Node {
         archive: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<CImportResult>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        non_null_empty: Vec<usize>,
     },
     CExport {
         symbol: String,

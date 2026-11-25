@@ -533,12 +533,21 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     let listed = rpc(&mut session, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
+    let node = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"];
+    assert_eq!(node["required"], json!(["kind"]));
+    let fields = &node["properties"];
     assert_eq!(
-        tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["required"],
-        json!(["kind"])
+        fields["result"]["oneOf"][1]["required"],
+        json!(["record", "returned", "lengths"])
     );
-    let files = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["properties"]
-        ["files"]["properties"];
+    assert!(
+        fields["signature"]["properties"]["params"]["items"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("mutable_u8_bytes"))
+    );
+    assert_eq!(fields["non_null_empty"]["uniqueItems"], true);
+    let files = &fields["files"]["properties"];
     for (field, types) in [
         ("setup", json!(["string", "array"])),
         ("expect", json!(["string", "array", "null"])),

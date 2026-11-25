@@ -36,6 +36,7 @@ class NativeArchiveTests(unittest.TestCase):
                 #include <stddef.h>
                 #include <stdint.h>
                 int32_t host_measure(uint8_t *out, size_t *written, const uint8_t *in, size_t *consumed) {
+                    if (!in || !out) return -8;
                     if (written == consumed || !*consumed || !*written) return -7;
                     if (in[0] == 119) {
                         *consumed = UINT64_C(4294967301);
@@ -57,7 +58,8 @@ class NativeArchiveTests(unittest.TestCase):
                 dict(parameter=1, field=consumed), dict(parameter=0, field=written),
             ])
             signature = dict(params=["mutable_u8_bytes", "const_u8_bytes"], returns="i32")
-            declaration = dict(kind="c_import", symbol="host_measure", signature=signature, archive=digest, result=capture)
+            declaration = dict(kind="c_import", symbol="host_measure", signature=signature, archive=digest,
+                               result=capture, non_null_empty=[0,1])
             imported = e.node(**declaration)
             outputs = e.node("parameter", name="out", ty="byte_output")
             source = e.node("parameter", name="input", ty="byte_view")
@@ -66,15 +68,16 @@ class NativeArchiveTests(unittest.TestCase):
                               body=e.node("block", statements=[]), result=returned)
             e.node("module", name="api", functions=[function], exports=[function])
             requirements = []
-            for data, bytes_out, counts in (
-                ([65,66], [65,49], (0,1,1)),
-                ([], [48,49], (-7,0,2)),
-                ([119], [48,49], (9,4294967301,0)),
+            for initial, data, bytes_out, counts in (
+                ([48,49], [65,66], [65,49], (0,1,1)),
+                ([48,49], [], [48,49], (-7,0,2)),
+                ([], [65], [], (-7,1,0)),
+                ([48,49], [119], [48,49], (9,4294967301,0)),
             ):
                 code, used, size = counts
                 requirements.append(e.node(
                     "requirement", statement="Observe the C result and both initialized lengths", targets=[function],
-                    inputs=[{"output":{"initial":[48,49], "expected":bytes_out}}, data],
+                    inputs=[{"output":{"initial":initial, "expected":bytes_out}}, data],
                     expected_result={"record":record,"fields":{str(status):code,str(consumed):{"size":used},
                                                                 str(written):{"size":size}}}, retained=True,
                 ))
@@ -104,6 +107,23 @@ class NativeArchiveTests(unittest.TestCase):
                     self.assertTrue(reply["isError"], result)
                     self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_import_result")
                     self.assertEqual(graph.read_bytes(), before)
+                for positions in ([0,0], [2]):
+                    malformed = dict(declaration, non_null_empty=positions)
+                    reply, result = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=imported, node=malformed),
+                    ]))
+                    self.assertTrue(reply["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_empty_pointer_policy")
+                    self.assertEqual(graph.read_bytes(), before)
+                without_policy = dict(declaration, non_null_empty=[])
+                reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                    dict(op="replace", id=imported, node=without_policy),
+                ]))
+                self.assertFalse(reply["isError"], applied)
+                reply, checked = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], checked)
+                self.assertEqual([row["actual"]["fields"][str(status)] for row in checked["function_checks"]],
+                                 [0,-8,-8,9])
 
     def test_pin_selects_the_archive_and_isolates_native_examples(self):
         with TemporaryDirectory() as tmp:

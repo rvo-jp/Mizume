@@ -248,7 +248,7 @@ fn node_schema(id: &Value) -> Value {
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "archive":{"type":"string","pattern":"^[0-9a-f]{64}$"},
             "signature":{"type":"object","properties":{
-                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes"]}},
+                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "record":id,"field":id,"fields":{"type":"array","items":{"oneOf":[id,
@@ -277,6 +277,12 @@ fn node_schema(id: &Value) -> Value {
                 "properties":{"function":id,"replacement":id}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
     });
+    fields["non_null_empty"] =
+        json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
+    fields["result"] = json!({"oneOf":[id,{"type":"object","required":["record","returned","lengths"],"additionalProperties":false,
+        "properties":{"record":id,"returned":id,"lengths":{"type":"array","minItems":1,
+            "items":{"type":"object","required":["parameter","field"],"additionalProperties":false,
+                "properties":{"parameter":{"type":"integer","minimum":0},"field":id}}}}}]});
     fields["delegation"] = json!({"type":"object","additionalProperties":false,
         "oneOf":[{"required":["function","default"],"maxProperties":2},{"required":["function","argument","value"],"maxProperties":3},
             {"required":["function","project"],"maxProperties":2},{"required":["function","field"],"maxProperties":2},
@@ -296,7 +302,6 @@ fn node_schema(id: &Value) -> Value {
     }
     for name in [
         "body",
-        "result",
         "binding",
         "condition",
         "array",

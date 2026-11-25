@@ -15,6 +15,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_DEPTH: usize = 128;
 
+fn c_byte_parameter(signature: &CSignature, index: usize) -> bool {
+    signature
+        .params
+        .get(index)
+        .is_some_and(|parameter| parameter.graph_type().is_borrowed_bytes())
+}
+
 fn c_import_result_matches(graph: &Graph, signature: &CSignature, result: &CImportResult) -> bool {
     let Some(fields) = graph.record_fields(result.record) else {
         return false;
@@ -26,10 +33,7 @@ fn c_import_result_matches(graph: &Graph, signature: &CSignature, result: &CImpo
     let mut mapped = BTreeMap::from([(result.returned, signature.returns.graph_type())]);
     for length in &result.lengths {
         if !parameters.insert(length.parameter)
-            || !signature
-                .params
-                .get(length.parameter)
-                .is_some_and(|parameter| parameter.graph_type().is_borrowed_bytes())
+            || !c_byte_parameter(signature, length.parameter)
             || mapped.insert(length.field, Type::Size).is_some()
         {
             return false;
@@ -827,6 +831,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 signature,
                 archive,
                 result,
+                non_null_empty,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
@@ -846,6 +851,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_import_result",
                         id,
                         "map the C return value and distinct byte-parameter lengths to all fields of a compatible record",
+                    );
+                }
+                let mut positions = BTreeSet::new();
+                if !non_null_empty.iter().all(|&position| {
+                    c_byte_parameter(signature, position) && positions.insert(position)
+                }) {
+                    analysis.error(
+                        "invalid_c_empty_pointer_policy",
+                        id,
+                        "select distinct byte parameters for non-null addresses on empty input",
                     );
                 }
                 if archive.as_ref().is_some_and(|sha| {
