@@ -22,7 +22,7 @@ class BranchMergeTests(unittest.TestCase):
         graph = GraphEdits()
         self.value = graph.integer(3)
         self.model = graph.function("model", [], self.value)
-        answer = graph.function("stable", [], graph.integer(5))
+        answer = self.stable = graph.function("stable", [], graph.integer(5))
         self.module = graph.node("module", name="api", functions=[self.model, answer], exports=[self.model, answer])
         self.requirement = graph.node("requirement", statement="Stable remains five", targets=[answer],
                                       retained=True, expected_result=5)
@@ -53,20 +53,98 @@ class BranchMergeTests(unittest.TestCase):
         git(self.project, "commit", "--quiet", "-m", message)
         return git(self.project, "rev-parse", "HEAD").strip()
 
-    def new_function(self, label, target, expected):
+    def new_function(self, label, target, expected, retained=True):
         state = self.state()
         exports = state["nodes"][str(self.module)]
         e = GraphEdits(state["revision"], state["next_id"])
         result = e.node("call", function=target, args=[])
         wrapper = e.function(label, [], result)
         requirement = e.node("requirement", statement=label, targets=[wrapper],
-                             retained=True, expected_result=expected)
+                             retained=retained, expected_result=expected)
         self.apply(*e.requests[1:], dict(op="replace", id=self.module, node=dict(
             exports, functions=[*exports["functions"], wrapper], exports=[*exports["exports"], wrapper])))
         return wrapper, requirement
 
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
+
+    def shared_obsolete(self, retained=False):
+        function, requirement = self.new_function("obsolete",self.model,3,retained=retained)
+        self.commit("define obsolete helper")
+        git(self.project,"branch","-f","right","main")
+        return function,requirement
+
+    def retire(self, function, requirement, release=False):
+        nodes = self.state()["nodes"]
+        scope = nodes[str(self.module)]
+        wrapper = nodes[str(function)]
+        edits = []
+        if release:
+            edits.append(dict(op="set_requirement_retained",id=requirement,retained=False))
+        new_scope = dict(scope,functions=[id for id in scope["functions"] if id!=function],
+                         exports=[id for id in scope["exports"] if id!=function])
+        edits.append(dict(op="replace",id=self.module,node=new_scope))
+        edits.extend(dict(op="remove",id=id) for id in (function,wrapper["body"],wrapper["result"],requirement))
+        self.apply(*edits)
+        self.commit("retire obsolete helper")
+
+    def test_removal_combines_with_independent_addition_to_the_same_module(self):
+        obsolete, old_case = self.shared_obsolete()
+        added,_ = self.new_function("new_api",self.model,3)
+        self.commit("add a separate function")
+        git(self.project,"checkout","--quiet","right")
+        self.retire(obsolete,old_case)
+        git(self.project,"checkout","--quiet","main")
+        output = self.merge()
+        receipt, = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        self.assertEqual(receipt["removed_nodes"],4)
+        self.assertEqual(receipt["verified_requirements"],2)
+        state = self.state()
+        self.assertNotIn(str(obsolete),state["nodes"])
+        self.assertNotIn(str(old_case),state["tracked_ids"]["origins"])
+        self.assertIn(added,state["nodes"][str(self.module)]["exports"])
+
+    def test_does_not_delete_a_target_of_an_incoming_call(self):
+        obsolete, old_case = self.shared_obsolete()
+        self.retire(obsolete,old_case)
+        before = self.graph.read_bytes()
+        git(self.project,"checkout","--quiet","right")
+        self.new_function("new_consumer",obsolete,3)
+        self.commit("use the existing helper")
+        git(self.project,"checkout","--quiet","main")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.merge()
+        self.assertIn(b"merge_removed_reference",error.exception.output)
+        self.assertEqual(self.graph.read_bytes(),before)
+
+    def test_removal_conflicts_with_a_branch_editing_the_implementation(self):
+        obsolete, old_case = self.shared_obsolete()
+        before = self.state()
+        self.retire(obsolete,old_case)
+        saved = self.graph.read_bytes()
+        git(self.project,"checkout","--quiet","right")
+        result = before["nodes"][str(obsolete)]["result"]
+        self.apply(dict(op="replace",id=result,node=dict(kind="call",function=self.stable,args=[])),
+                   dict(op="replace",id=old_case,node=dict(before["nodes"][str(old_case)],expected_result=5)))
+        self.commit("change the existing helper")
+        git(self.project,"checkout","--quiet","main")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.merge()
+        self.assertIn(b"merge_delete_conflict",error.exception.output)
+        self.assertEqual(self.graph.read_bytes(),saved)
+
+    def test_does_not_automatically_merge_retirement_of_a_retained_requirement(self):
+        obsolete, old_case = self.shared_obsolete(retained=True)
+        self.new_function("unrelated",self.model,3)
+        self.commit("unrelated addition")
+        saved = self.graph.read_bytes()
+        git(self.project,"checkout","--quiet","right")
+        self.retire(obsolete,old_case,release=True)
+        git(self.project,"checkout","--quiet","main")
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.merge()
+        self.assertIn(b"merge_retained_requirement",error.exception.output)
+        self.assertEqual(self.graph.read_bytes(),saved)
 
     def test_two_merges_follow_prior_incoming_id_after_renumbering(self):
         before = self.graph.read_bytes()

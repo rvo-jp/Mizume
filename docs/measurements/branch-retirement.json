@@ -1,0 +1,46 @@
+{
+  "binary_sha256": "127e41880dd04fa95ee37138623de0a575ede3fc86d4a4f21f08e224c8f7bb68",
+  "right": "2e828da8f43ba84fccf8c84b5dcfad3881ed5d8a",
+  "removed": [
+    708,
+    709,
+    710
+  ],
+  "public_function": 716,
+  "retained_example": 718,
+  "receipt": {
+    "imported_nodes": 0,
+    "removed_nodes": 3,
+    "renumbered": [],
+    "renumbered_nodes": 0,
+    "revision": 15,
+    "updated_nodes": 1,
+    "verified_requirements": 493
+  },
+  "external": {
+    "XXH32": 480,
+    "XXH32_unseeded": 120,
+    "XXH32_next_profile": 120,
+    "XXH32_record": 120
+  },
+  "controls": {
+    "rust": {
+      "tool": "mergiraf",
+      "merged": true,
+      "private_helper_removed": true,
+      "external": {
+        "passes": {
+          "XXH32": 480,
+          "XXH32_unseeded": 120,
+          "XXH32_next_profile": 120,
+          "XXH32_record": 120
+        },
+        "failures": {}
+      }
+    },
+    "cpp": {
+      "tool": "mergiraf",
+      "merged": false
+    }
+  }
+}

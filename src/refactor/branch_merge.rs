@@ -1,7 +1,7 @@
 //! Merge validated Git snapshots while preserving the current branch's node IDs.
 use crate::{
     check::{validate, validate_transition},
-    identity::Identity,
+    identity::{Identity, TrackedIds},
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native,
@@ -19,6 +19,7 @@ pub(crate) struct Receipt {
     revision: u32,
     imported_nodes: usize,
     updated_nodes: usize,
+    removed_nodes: usize,
     renumbered_nodes: usize,
     renumbered: Vec<Renumbered>,
     verified_requirements: usize,
@@ -74,31 +75,6 @@ fn merge(base: &Graph, current: &Graph, incoming: &Graph) -> Outcome<(Graph, Rec
         validate(graph)?;
     }
 
-    let current_by_key: BTreeMap<Identity, Id> = current
-        .nodes
-        .keys()
-        .map(|&id| (current_ids.of(id), id))
-        .collect();
-    let incoming_keys: BTreeSet<_> = incoming
-        .nodes
-        .keys()
-        .map(|&id| incoming_ids.of(id))
-        .collect();
-    let mut base_to_current = BTreeMap::new();
-    for &id in base.nodes.keys() {
-        let key = base_ids.of(id);
-        let Some(&local) = current_by_key
-            .get(&key)
-            .filter(|_| incoming_keys.contains(&key))
-        else {
-            return Err(failure(
-                "merge_deleted_node",
-                id,
-                "automatic branch merge requires the nodes of the common base on both sides",
-            ));
-        };
-        base_to_current.insert(id, local);
-    }
     let base_entry = base.entry.map(|id| base_ids.of(id));
     if current.entry.map(|id| current_ids.of(id)) != base_entry
         || incoming.entry.map(|id| incoming_ids.of(id)) != base_entry
@@ -121,140 +97,158 @@ fn merge(base: &Graph, current: &Graph, incoming: &Graph) -> Outcome<(Graph, Rec
                 "no more revisions are available",
             )
         })?;
-    let mut candidate = current.clone();
-    candidate.revision = revision;
-    candidate.next_id = current.next_id.max(incoming.next_id);
-    let mut receipt = Receipt {
-        revision,
-        imported_nodes: 0,
-        updated_nodes: 0,
-        renumbered_nodes: 0,
-        renumbered: Vec::new(),
-        verified_requirements: 0,
-    };
-    let mut incoming_to_current = BTreeMap::new();
-    for &id in incoming.nodes.keys() {
-        let key = incoming_ids.of(id);
-        let local = if let Some(&known) = current_by_key.get(&key) {
-            known
-        } else if id.0 >= current.next_id {
-            id
-        } else {
-            let allocated = Id(candidate.next_id);
-            candidate.next_id = candidate
-                .next_id
-                .checked_add(1)
-                .ok_or_else(|| failure("id_exhausted", None, "no more node IDs are available"))?;
-            allocated
-        };
-        if local != id {
-            receipt.renumbered_nodes += 1;
-            if receipt.renumbered.len() < 8 {
-                receipt.renumbered.push(Renumbered {
-                    incoming: id,
-                    current: local,
-                });
-            }
+    let keys = unified_keys([
+        (base, base_ids),
+        (current, current_ids),
+        (incoming, incoming_ids),
+    ])?;
+    let base_view = Indexed::new(base, base_ids, &keys);
+    let current_view = Indexed::new(current, current_ids, &keys);
+    let incoming_view = Indexed::new(incoming, incoming_ids, &keys);
+    let mut resolved = BTreeMap::new();
+    for (&identity, &key) in &keys {
+        let label = current_view
+            .handle(key)
+            .or_else(|| incoming_view.handle(key))
+            .or_else(|| base_view.handle(key))
+            .expect("union identities have a source");
+        if let Some(node) = select(
+            label,
+            base_view.node(key),
+            current_view.node(key),
+            incoming_view.node(key),
+        )? {
+            resolved.insert(key, (identity, node));
         }
-        incoming_to_current.insert(id, local);
     }
 
-    let mut originals = translate(base, &base_to_current);
-    for (&id, node) in &incoming.nodes {
-        let local_id = incoming_to_current[&id];
-        let mut remote = node.clone();
-        remote.map_ids(|other| incoming_to_current[&other]);
-        match (originals.remove(&local_id), current.nodes.get(&local_id)) {
-            (Some(original), Some(local)) => {
-                if matches!(original, Node::Requirement { retained: true, .. })
-                    && (local != &original || remote != original)
-                {
-                    return Err(failure(
-                        "merge_retained_requirement",
-                        local_id,
-                        "a retained requirement revision needs an explicit decision",
-                    ));
-                }
-                if let Some(merged) = combine(local_id, original, local, remote)? {
-                    candidate.nodes.insert(local_id, merged);
-                    receipt.updated_nodes += 1;
-                }
-            }
-            (None, Some(local)) if *local == remote => {}
-            (None, Some(_)) => return Err(conflict(local_id)),
-            (None, None) => {
-                let Identity::Allocated(origin) = incoming_ids.of(id) else {
-                    return Err(no_lineage());
-                };
-                candidate.nodes.insert(local_id, remote);
-                candidate
-                    .tracked_ids
-                    .as_mut()
-                    .expect("lineage was checked")
-                    .origins
-                    .insert(local_id, origin);
-                receipt.imported_nodes += 1;
-            }
-            (Some(_), None) => unreachable!("all base nodes have a local counterpart"),
-        }
-    }
+    let (candidate, mut receipt) = materialize(
+        &current_view,
+        &incoming_view,
+        &base_view,
+        revision,
+        resolved,
+    )?;
     validate_transition(current, &candidate)?;
     let report = native::verify(&candidate)?;
     if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
         return Err(failure(
             "merge_pending_contract",
             None,
-            "a retained structural contract is unresolved",
+            "a saved structural contract is unresolved",
         ));
     }
     receipt.verified_requirements = report.passed_requirements()?.len();
     Ok((candidate, receipt))
 }
 
-fn translate(graph: &Graph, mapping: &BTreeMap<Id, Id>) -> BTreeMap<Id, Node> {
-    graph
-        .nodes
-        .iter()
-        .map(|(&id, node)| {
-            let mut translated = node.clone();
-            translated.map_ids(|other| mapping[&other]);
-            (mapping[&id], translated)
+/// Compare branches in a common ID space before assigning actual output numbers.
+/// Identities of nodes removed by both sides require no output allocation.
+fn unified_keys(branches: [(&Graph, &TrackedIds); 3]) -> Outcome<BTreeMap<Identity, Id>> {
+    let mut identities = BTreeSet::new();
+    for (graph, ids) in branches {
+        identities.extend(graph.nodes.keys().map(|&id| ids.of(id)));
+    }
+    identities
+        .into_iter()
+        .enumerate()
+        .map(|(at, identity)| {
+            let id = u32::try_from(at + 1).map_err(|_| exhausted_ids())?;
+            Ok((identity, Id(id)))
         })
         .collect()
 }
 
-fn combine(id: Id, base: Node, local: &Node, remote: Node) -> Outcome<Option<Node>> {
-    if local.role() != base.role() || remote.role() != base.role() {
+struct Indexed<'a> {
+    graph: &'a Graph,
+    handles: BTreeMap<Id, Id>,
+    unified: BTreeMap<Id, Id>,
+}
+
+impl<'a> Indexed<'a> {
+    fn new(graph: &'a Graph, ids: &TrackedIds, keys: &BTreeMap<Identity, Id>) -> Self {
+        let unified: BTreeMap<_, _> = graph
+            .nodes
+            .keys()
+            .map(|&id| (id, keys[&ids.of(id)]))
+            .collect();
+        let handles = unified.iter().map(|(&id, &key)| (key, id)).collect();
+        Self {
+            graph,
+            handles,
+            unified,
+        }
+    }
+
+    fn handle(&self, key: Id) -> Option<Id> {
+        self.handles.get(&key).copied()
+    }
+
+    fn node(&self, key: Id) -> Option<Node> {
+        let mut node = self.graph.nodes[&self.handle(key)?].clone();
+        node.map_ids(|id| self.unified[&id]);
+        Some(node)
+    }
+}
+
+fn select(
+    id: Id,
+    base: Option<Node>,
+    local: Option<Node>,
+    incoming: Option<Node>,
+) -> Outcome<Option<Node>> {
+    if matches!(base, Some(Node::Requirement { retained: true, .. }))
+        && (local != base || incoming != base)
+    {
+        return Err(failure(
+            "merge_retained_requirement",
+            id,
+            "a retained requirement revision needs an explicit decision",
+        ));
+    }
+    if let Some(original) = base.as_ref()
+        && [local.as_ref(), incoming.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|node| node.role() != original.role())
+    {
         return Err(conflict(id));
     }
-    if *local == remote || base == remote {
-        return Ok(None);
+    if local == incoming || incoming == base {
+        return Ok(local);
     }
-    if *local == base {
-        return Ok(Some(remote));
+    if local == base {
+        return Ok(incoming);
+    }
+    if base.is_some() && (local.is_none() || incoming.is_none()) {
+        return Err(failure(
+            "merge_delete_conflict",
+            id,
+            "one branch removed the node modified by the other",
+        ));
     }
     if let (
-        Node::Module {
+        Some(Node::Module {
             name,
             functions: original_functions,
             exports: original_exports,
-        },
-        Node::Module {
+        }),
+        Some(Node::Module {
             name: local_name,
             functions: local_functions,
             exports: local_exports,
-        },
-        Node::Module {
+        }),
+        Some(Node::Module {
             name: remote_name,
             functions: remote_functions,
             exports: remote_exports,
-        },
-    ) = (base, local, remote)
-        && name == *local_name
+        }),
+    ) = (base, local, incoming)
+        && name == local_name
         && name == remote_name
         && let Some(functions) =
-            merge_members(&original_functions, local_functions, &remote_functions)
-        && let Some(exports) = merge_members(&original_exports, local_exports, &remote_exports)
+            merge_members(&original_functions, &local_functions, &remote_functions)
+        && let Some(exports) = merge_members(&original_exports, &local_exports, &remote_exports)
     {
         return Ok(Some(Node::Module {
             name,
@@ -265,23 +259,123 @@ fn combine(id: Id, base: Node, local: &Node, remote: Node) -> Outcome<Option<Nod
     Err(conflict(id))
 }
 
-fn merge_members(base: &[Id], local: &[Id], incoming: &[Id]) -> Option<Vec<Id>> {
-    let preserves_order = |members: &[Id]| {
-        let mut remaining = base.iter().peekable();
-        for member in members {
-            if remaining.peek() == Some(&member) {
-                remaining.next();
+fn materialize(
+    local: &Indexed<'_>,
+    remote: &Indexed<'_>,
+    base: &Indexed<'_>,
+    revision: u32,
+    resolved: BTreeMap<Id, (Identity, Node)>,
+) -> Outcome<(Graph, Receipt)> {
+    let current = local.graph;
+    let mut next_id = current.next_id.max(remote.graph.next_id);
+    let mut ids = BTreeMap::new();
+    let mut receipt = Receipt {
+        revision,
+        imported_nodes: 0,
+        updated_nodes: 0,
+        removed_nodes: 0,
+        renumbered_nodes: 0,
+        renumbered: Vec::new(),
+        verified_requirements: 0,
+    };
+    for &key in resolved.keys() {
+        let from = remote.handle(key);
+        let id = if let Some(id) = local.handle(key) {
+            id
+        } else if let Some(id) = from.filter(|id| id.0 >= current.next_id) {
+            id
+        } else {
+            let id = Id(next_id);
+            next_id = next_id.checked_add(1).ok_or_else(exhausted_ids)?;
+            id
+        };
+        if let Some(original) = from.filter(|original| *original != id) {
+            receipt.renumbered_nodes += 1;
+            if receipt.renumbered.len() < 8 {
+                receipt.renumbered.push(Renumbered {
+                    incoming: original,
+                    current: id,
+                });
             }
         }
-        remaining.peek().is_none()
+        ids.insert(key, id);
+    }
+    let mut candidate = Graph {
+        format: current.format,
+        revision,
+        next_id,
+        entry: current.entry,
+        nodes: BTreeMap::new(),
+        tracked_ids: current.tracked_ids.clone(),
+    };
+    let tracked = candidate.tracked_ids.as_mut().expect("lineage was checked");
+    tracked.origins.clear();
+    for (key, (identity, mut node)) in resolved {
+        let handle = ids[&key];
+        let mut missing = None;
+        node.map_ids(|reference| {
+            ids.get(&reference).copied().unwrap_or_else(|| {
+                missing.get_or_insert(reference);
+                Id(0)
+            })
+        });
+        if let Some(reference) = missing {
+            let removed = base
+                .handle(reference)
+                .or_else(|| local.handle(reference))
+                .or_else(|| remote.handle(reference))
+                .expect("resolved nodes use a source reference");
+            return Err(failure(
+                "merge_removed_reference",
+                local.handle(key).unwrap_or(handle),
+                format!("the merged node still refers to removed node {removed}"),
+            ));
+        }
+        match current.nodes.get(&handle) {
+            Some(prior) if prior != &node => receipt.updated_nodes += 1,
+            None => receipt.imported_nodes += 1,
+            _ => {}
+        }
+        if let Identity::Allocated(origin) = identity {
+            tracked.origins.insert(handle, origin);
+        } else if local.handle(key).is_none() {
+            return Err(no_lineage());
+        }
+        candidate.nodes.insert(handle, node);
+    }
+    receipt.removed_nodes = current.nodes.len() + receipt.imported_nodes - candidate.nodes.len();
+    Ok((candidate, receipt))
+}
+
+fn merge_members(base: &[Id], local: &[Id], incoming: &[Id]) -> Option<Vec<Id>> {
+    let positions: BTreeMap<_, _> = base.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+    let preserves_order = |members: &[Id]| {
+        members
+            .iter()
+            .filter_map(|id| positions.get(id))
+            .is_sorted()
     };
     if !preserves_order(local) || !preserves_order(incoming) {
         return None;
     }
-    let mut seen: BTreeSet<_> = local.iter().copied().collect();
-    let mut merged = local.to_vec();
-    merged.extend(incoming.iter().copied().filter(|&id| seen.insert(id)));
+    let right: BTreeSet<_> = incoming.iter().copied().collect();
+    let mut merged: Vec<_> = local
+        .iter()
+        .copied()
+        .filter(|id| !positions.contains_key(id) || right.contains(id))
+        .collect();
+    let mut seen: BTreeSet<_> = merged.iter().copied().collect();
+    merged.extend(
+        incoming
+            .iter()
+            .copied()
+            .filter(|id| !positions.contains_key(id) && seen.insert(*id)),
+    );
     Some(merged)
+}
+
+fn exhausted_ids() -> crate::kernel::Failure {
+    failure("id_exhausted", None, "no more node IDs are available")
 }
 
 fn no_lineage() -> crate::kernel::Failure {

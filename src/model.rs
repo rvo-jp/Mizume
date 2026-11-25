@@ -689,7 +689,7 @@ impl Node {
         node_edges!(self, child, ignore, ignore);
     }
 
-    pub(crate) fn map_ids(&mut self, map: impl Fn(Id) -> Id) {
+    pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
         macro_rules! reference {
             ($id:expr) => {
                 *$id = map(*$id)
