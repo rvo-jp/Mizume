@@ -14,6 +14,23 @@ demo_dir="$(mktemp -d)"
 
 [作成と更新のデモ](../README.md#再現)では、`create.jsonl` と `update.jsonl` を順に適用し、二つの実行ファイルの終了コードを比較します。
 
+## 変更のレビュー
+
+作成直後の SPG を基準版として保存し、仕様変更後に影響する公開境界を取得します。上の準備から続けて実行できます。
+
+```sh
+review_dir="$(mktemp -d)"
+(
+  cd "$review_dir" || exit 1
+  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/create.jsonl" > /dev/null &&
+  cp demo.spg.json before.spg.json &&
+  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/update.jsonl" > /dev/null &&
+  "$repo/target/debug/coctra" call demo.spg.json review '{"base":"before.spg.json","section":"boundaries"}'
+)
+```
+
+この変更では 2 ノードが更新され、実行入口 1 件が影響を受けます。静的検査の結果と、外部利用側の未検証状態が応答に入ります。Git のコミットを基準に比較する方法もあります。[レビューの操作](../docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+
 ## 実行時入力と配列
 
 [配列を使う集計例](tally.jsonl) は、選んだ区分のカウントを更新した結果を返します。入力は区分番号、増分、有効化フラグです。この例は `tally.spg.json` に保存します。
