@@ -1,0 +1,694 @@
+{
+  "coctra_sha256": "4e41fc0535ff758fa7192cf23b290c985fbc4d614a1031c54273d2d5d955b99d",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "logical_cpus": 8,
+  "machine": "arm64",
+  "platform": "darwin",
+  "rows": [
+    {
+      "cpu_seconds": 0.220374,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 3,
+      "wall_seconds": 0.4021,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.215188,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 3,
+      "wall_seconds": 0.220103,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.221754,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 3,
+      "wall_seconds": 0.226034,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.306866,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 3,
+      "wall_seconds": 1.313488,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.310351,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 3,
+      "wall_seconds": 1.318579,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.275962,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 3,
+      "wall_seconds": 1.283661,
+      "workers": 0
+    },
+    {
+      "block_seconds": 6.817149,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 800,
+          "passed": true
+        }
+      ],
+      "concurrent_compilations": 0,
+      "policy": "coctra",
+      "repetition": 3,
+      "wall_seconds": 2.044318,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.365112,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 1,
+      "wall_seconds": 0.414716,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.383821,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 1,
+      "wall_seconds": 0.455833,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.313904,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 1,
+      "wall_seconds": 0.351593,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 1.568405,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "wall_timeout",
+      "policy": "wall_2s",
+      "repetition": 1,
+      "wall_seconds": 2.005046,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.645597,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 1,
+      "wall_seconds": 3.411912,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.003718,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "cpu_limit",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 1,
+      "wall_seconds": 2.711903,
+      "workers": 8
+    },
+    {
+      "block_seconds": 13.880621,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "status": "timed_out"
+          },
+          "iterations": 800,
+          "passed": false
+        }
+      ],
+      "concurrent_compilations": 107,
+      "policy": "coctra",
+      "repetition": 1,
+      "wall_seconds": 2.999332,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.451565,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 3,
+      "wall_seconds": 0.563559,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.303393,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 3,
+      "wall_seconds": 0.303646,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.305512,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 3,
+      "wall_seconds": 0.305594,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.664314,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 3,
+      "wall_seconds": 3.186092,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 1.561464,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "wall_timeout",
+      "policy": "wall_2s",
+      "repetition": 3,
+      "wall_seconds": 2.00463,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.004838,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "cpu_limit",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 3,
+      "wall_seconds": 2.763718,
+      "workers": 8
+    },
+    {
+      "block_seconds": 13.606345,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "status": "timed_out"
+          },
+          "iterations": 800,
+          "passed": false
+        }
+      ],
+      "concurrent_compilations": 101,
+      "policy": "coctra",
+      "repetition": 3,
+      "wall_seconds": 2.883779,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.221443,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 2,
+      "wall_seconds": 0.22645,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.21404,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 2,
+      "wall_seconds": 0.219781,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.221139,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 2,
+      "wall_seconds": 0.226526,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.274381,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 2,
+      "wall_seconds": 1.280658,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.283029,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 2,
+      "wall_seconds": 1.287866,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.265979,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 2,
+      "wall_seconds": 1.267901,
+      "workers": 0
+    },
+    {
+      "block_seconds": 6.544422,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 800,
+          "passed": true
+        }
+      ],
+      "concurrent_compilations": 0,
+      "policy": "coctra",
+      "repetition": 2,
+      "wall_seconds": 2.027032,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.257767,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 1,
+      "wall_seconds": 0.269051,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.218922,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 1,
+      "wall_seconds": 0.220178,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.213578,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 1,
+      "wall_seconds": 0.220013,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.299854,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 1,
+      "wall_seconds": 1.304611,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.263461,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 1,
+      "wall_seconds": 1.267646,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.25312,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 1,
+      "wall_seconds": 1.256341,
+      "workers": 0
+    },
+    {
+      "block_seconds": 6.657707,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 800,
+          "passed": true
+        }
+      ],
+      "concurrent_compilations": 0,
+      "policy": "coctra",
+      "repetition": 1,
+      "wall_seconds": 2.111032,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.482403,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 2,
+      "wall_seconds": 0.663208,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.393786,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 2,
+      "wall_seconds": 0.431068,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.36361,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 2,
+      "wall_seconds": 0.374771,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.613236,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 2,
+      "wall_seconds": 3.21473,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.003663,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "cpu_limit",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 2,
+      "wall_seconds": 2.390061,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 1.661608,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "wall_timeout",
+      "policy": "wall_2s",
+      "repetition": 2,
+      "wall_seconds": 2.00271,
+      "workers": 8
+    },
+    {
+      "block_seconds": 13.513188,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "status": "timed_out"
+          },
+          "iterations": 800,
+          "passed": false
+        }
+      ],
+      "concurrent_compilations": 100,
+      "policy": "coctra",
+      "repetition": 2,
+      "wall_seconds": 2.918079,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.4218,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 4,
+      "wall_seconds": 0.513059,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.314838,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 4,
+      "wall_seconds": 0.3172,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.3692,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 4,
+      "wall_seconds": 0.377831,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.740173,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 4,
+      "wall_seconds": 3.416857,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 2.00381,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "cpu_limit",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 4,
+      "wall_seconds": 2.533248,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 1.593545,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "wall_timeout",
+      "policy": "wall_2s",
+      "repetition": 4,
+      "wall_seconds": 2.001775,
+      "workers": 8
+    },
+    {
+      "block_seconds": 13.814853,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "status": "timed_out"
+          },
+          "iterations": 800,
+          "passed": false
+        }
+      ],
+      "concurrent_compilations": 100,
+      "policy": "coctra",
+      "repetition": 4,
+      "wall_seconds": 2.98374,
+      "workers": 8
+    },
+    {
+      "cpu_seconds": 0.241889,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 4,
+      "wall_seconds": 0.243691,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.275981,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 4,
+      "wall_seconds": 0.310248,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 0.265299,
+      "iterations": 125,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 4,
+      "wall_seconds": 0.289143,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.408493,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s",
+      "repetition": 4,
+      "wall_seconds": 1.416389,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.427811,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_4s_cpu_2s",
+      "repetition": 4,
+      "wall_seconds": 1.437491,
+      "workers": 0
+    },
+    {
+      "cpu_seconds": 1.430022,
+      "iterations": 800,
+      "observed_pause": false,
+      "outcome": "completed",
+      "policy": "wall_2s",
+      "repetition": 4,
+      "wall_seconds": 1.439606,
+      "workers": 0
+    },
+    {
+      "block_seconds": 7.184547,
+      "checks": [
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 125,
+          "passed": true
+        },
+        {
+          "execution": {
+            "code": 0,
+            "status": "exited"
+          },
+          "iterations": 800,
+          "passed": true
+        }
+      ],
+      "concurrent_compilations": 0,
+      "policy": "coctra",
+      "repetition": 4,
+      "wall_seconds": 2.038739,
+      "workers": 0
+    }
+  ],
+  "zstandard": "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
+}
