@@ -503,11 +503,14 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
     }
 
 
-def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False):
+def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False,
+              persist_session=False):
     command = [
-        args.codex, "exec", "--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check",
+        args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
     ]
+    if not persist_session:
+        command.append("--ephemeral")
     if arm == "coctra":
         project = workspace / "solution.spg.json"
         command += [
