@@ -32,6 +32,12 @@ pub(crate) struct Check {
     pub(super) reusable: bool,
 }
 
+impl Check {
+    pub(crate) fn reusable_observation(&self) -> bool {
+        self.reusable && matches!(self.result.execution, Execution::Exited { code: 0 })
+    }
+}
+
 #[derive(Eq, Ord, PartialEq, PartialOrd)]
 enum Linkage {
     Direct,

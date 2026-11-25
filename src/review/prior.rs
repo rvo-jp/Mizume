@@ -31,6 +31,47 @@ impl HistoricalExample<'_> {
     }
 }
 
+struct Counterpart<'a> {
+    graph: &'a Graph,
+    rows: &'a [Row],
+    same_slice: BTreeMap<(Id, Option<Substitution>), bool>,
+}
+
+impl Counterpart<'_> {
+    fn share(
+        &mut self,
+        graph: &Graph,
+        example: &HistoricalExample<'_>,
+        substitute: Option<Substitution>,
+    ) -> Option<Row> {
+        let index = self
+            .rows
+            .binary_search_by_key(&example.id, |row| row.id)
+            .ok()?;
+        let row = &self.rows[index];
+        let Evidence::Observation { observation } = &row.result.evidence else {
+            return None;
+        };
+        let function = example.targets[0];
+        if row.source != ObservationSource::PureFunction
+            || observation.function != function
+            || observation.expected != *example.expected
+            || observation.substitute != substitute
+        {
+            return None;
+        }
+        self.same_slice
+            .entry((function, substitute))
+            .or_insert_with(|| {
+                library::same_function_slice(self.graph, graph, function, substitute)
+            })
+            .then(|| Row {
+                source: ObservationSource::Shared,
+                ..row.clone()
+            })
+    }
+}
+
 fn rebind_c_result<'a>(
     previous: CSignatureRef<'_>,
     current: CSignatureRef<'_>,
@@ -69,12 +110,25 @@ pub(super) struct Row {
     pub(super) id: Id,
     #[serde(flatten)]
     result: Observation,
+    #[serde(skip)]
+    source: ObservationSource,
 }
 
 impl Row {
     pub(super) fn completed(&self) -> bool {
         matches!(self.result.status, Status::Passed | Status::Failed)
     }
+
+    pub(super) fn shared(&self) -> bool {
+        self.source == ObservationSource::Shared
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ObservationSource {
+    Independent,
+    PureFunction,
+    Shared,
 }
 
 #[derive(Clone, Serialize)]
@@ -92,6 +146,8 @@ pub(super) struct ComparedRow {
     baseline: Option<Observation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     comparison: Option<Comparison>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    baseline_shared: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -168,10 +224,16 @@ pub(super) fn run(
     memberships: &BTreeMap<Id, Membership>,
     examples: &[(Id, &Node)],
     verified: Option<&VerifiedArtifact>,
+    counterpart: Option<(&Graph, &[Row])>,
 ) -> Vec<Row> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<HistoricalExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
+    let mut counterpart = counterpart.map(|(graph, rows)| Counterpart {
+        graph,
+        rows,
+        same_slice: BTreeMap::new(),
+    });
     let dylib = match verified {
         Some(VerifiedArtifact::Dylib(library)) => Some(library),
         _ => None,
@@ -281,6 +343,11 @@ pub(super) fn run(
                 dylib.and_then(|dylib| dylib.matching_example(candidate, historical.example()))
             {
                 rows.push(observation(checked));
+            } else if let Some(shared) = counterpart
+                .as_mut()
+                .and_then(|proof| proof.share(candidate, &historical, *substitute))
+            {
+                rows.push(shared);
             } else {
                 groups.entry(*substitute).or_default().push(historical);
             }
@@ -370,8 +437,14 @@ fn observation(check: FunctionCheck) -> Row {
     } else {
         Status::Inconclusive
     };
+    let source = if check.reusable_observation() {
+        ObservationSource::PureFunction
+    } else {
+        ObservationSource::Independent
+    };
     Row {
         id: check.requirement,
+        source,
         result: Observation {
             status,
             evidence: Evidence::Observation {
@@ -391,6 +464,7 @@ fn executable_observation(observed: ExecutableObservation) -> Row {
     };
     Row {
         id: observed.requirement,
+        source: ObservationSource::Independent,
         result: Observation {
             status,
             evidence: Evidence::Executable {
@@ -403,6 +477,7 @@ fn executable_observation(observed: ExecutableObservation) -> Row {
 fn unavailable(id: Id, function: Id, expected: ReturnValue, reason: &'static str) -> Row {
     Row {
         id,
+        source: ObservationSource::Independent,
         result: Observation {
             status: Status::NotRun,
             evidence: Evidence::Unavailable {
@@ -419,9 +494,11 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
     candidate
         .into_iter()
         .map(|candidate| {
+            let mut baseline_shared = false;
             let baseline = baseline.as_mut().map(|rows| {
                 let row = rows.next().expect("both versions use the same examples");
                 assert_eq!(row.id, candidate.id);
+                baseline_shared = row.shared();
                 row.result
             });
             let comparison = baseline
@@ -431,6 +508,7 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
                 candidate,
                 baseline,
                 comparison,
+                baseline_shared,
             }
         })
         .collect()

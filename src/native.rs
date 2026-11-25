@@ -371,9 +371,7 @@ impl FunctionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, checks: Vec<FunctionCheck>) -> Option<Self> {
         let checks: BTreeMap<_, _> = checks
             .into_iter()
-            .filter(|check| {
-                check.reusable && matches!(check.result.execution, Execution::Exited { code: 0 })
-            })
+            .filter(FunctionCheck::reusable_observation)
             .map(|check| (check.requirement, check))
             .collect();
         (!checks.is_empty()).then_some(Self { graph, checks })

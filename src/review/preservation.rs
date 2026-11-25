@@ -30,6 +30,8 @@ pub(super) struct Assessment {
     unchanged_dispatch_examples: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shared_library_examples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared_function_examples: Option<usize>,
 }
 
 pub(super) fn summarize(
@@ -125,6 +127,8 @@ pub(super) fn summarize(
                 .then_some(comparison.unchanged_dispatch_examples.len()),
             shared_library_examples: (comparison.shared_library_examples != 0)
                 .then_some(comparison.shared_library_examples),
+            shared_function_examples: (reused.shared_functions != 0)
+                .then_some(reused.shared_functions),
         },
         samples,
         reused,

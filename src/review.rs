@@ -423,20 +423,6 @@ impl Comparison {
     ) -> (Vec<prior::ComparedRow>, replay_cache::ReusedExamples) {
         let reuse = reuse && verified.is_none();
         let mut reused = replay_cache::ReusedExamples::default();
-        let baseline_rows = compare_baseline.then(|| {
-            let historic = self.baseline.historical();
-            let examples = examples
-                .iter()
-                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
-                .collect::<Vec<_>>();
-            let (rows, count) =
-                self.baseline_observations
-                    .replay(historic, reuse, &examples, |selected| {
-                        prior::run(historic, historic, &self.base_members, selected, None)
-                    });
-            reused.baseline = count;
-            rows
-        });
         let (candidate, count) =
             self.candidate_observations
                 .replay(&self.candidate, reuse, examples, |selected| {
@@ -446,9 +432,32 @@ impl Comparison {
                         &self.current_members,
                         selected,
                         verified,
+                        None,
                     )
                 });
         reused.candidate = count;
+        let baseline_rows = compare_baseline.then(|| {
+            let historic = self.baseline.historical();
+            let examples = examples
+                .iter()
+                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
+                .collect::<Vec<_>>();
+            let (rows, count) =
+                self.baseline_observations
+                    .replay(historic, reuse, &examples, |selected| {
+                        prior::run(
+                            historic,
+                            historic,
+                            &self.base_members,
+                            selected,
+                            None,
+                            Some((&self.candidate, &candidate)),
+                        )
+                    });
+            reused.baseline = count;
+            reused.shared_functions = rows.iter().filter(|row| row.shared()).count();
+            rows
+        });
         (prior::compare(candidate, baseline_rows), reused)
     }
 
@@ -554,6 +563,7 @@ impl Comparison {
         let mut c_abi_summary = None;
         let mut preservation_summary = None;
         let mut reused_examples = None;
+        let mut shared_function_examples = 0;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -618,6 +628,7 @@ impl Comparison {
                     page(requirements, after, retained_example, example)
                 };
                 let (rows, reused) = self.replay(&examples, compare_baseline, None, reuse);
+                shared_function_examples = reused.shared_functions;
                 reused_examples = reuse.then_some(reused);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
@@ -694,6 +705,9 @@ impl Comparison {
         }
         if let Some(reused) = reused_examples {
             response["reused_native_examples"] = json!(reused);
+        }
+        if shared_function_examples != 0 {
+            response["shared_function_examples"] = json!(shared_function_examples);
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;

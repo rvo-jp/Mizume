@@ -10,6 +10,8 @@ const MAX_OBSERVATIONS: usize = 4096;
 pub(super) struct ReusedExamples {
     pub(super) baseline: usize,
     pub(super) candidate: usize,
+    #[serde(skip)]
+    pub(super) shared_functions: usize,
 }
 
 #[derive(Default)]

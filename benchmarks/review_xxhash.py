@@ -592,6 +592,90 @@ def measure_review_reuse(binary, root, oracle):
             "queries_per_session":len(calls),"reused_each_side_by_request":want,"trials":timings}
 
 
+def measure_paired_replay(binary, previous, root, oracle):
+    graph, _ = workload(root / "coctra", binary, len(oracle))
+    project = graph.parent
+    snapshot = semantic_snapshot(graph)
+    nodes = snapshot["nodes"]
+    old_symbol = "XXH32_unseeded"
+    changed_symbol = "XXH32_record"
+    targets = {node["symbol"]:node["function"] for node in nodes.values() if node["kind"] == "c_export"}
+    edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    fixed_targets = {targets[old_symbol], targets[changed_symbol]}
+    known = {(node["targets"][0], bytes(node["inputs"][0])) for node in nodes.values()
+             if node.get("expected_result") is not None and node["targets"][0] in fixed_targets}
+    for case in oracle_examples(oracle, fixture_bytes, EXISTING):
+        if case["symbol"] == "XXH32":
+            continue
+        target = targets[case["symbol"]]
+        key = (target, case["bytes"])
+        if key not in known:
+            known.add(key)
+            edits.node("requirement", statement="Preserve the independently computed fixed-seed output",
+                       targets=[target], inputs=[list(case["bytes"])], expected_result=wrap(case["expected"]),
+                       retained=True)
+    edits.commit(binary, graph)
+    initial = graph_checks(binary, graph)
+    if not all(check["passed"] for check in initial):
+        raise ValueError("paired replay needs an approved starting graph")
+    git(project, "init", "--quiet")
+    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    baseline = commit(project, "Approve both fixed-seed hash APIs")
+    snapshot = semantic_snapshot(graph)
+    nodes = snapshot["nodes"]
+    unchanged = [row["requirement"] for row in initial if row["function"] == targets[old_symbol]]
+    changed = [row["requirement"] for row in initial if row["function"] == targets[changed_symbol]]
+    seed = nodes[str(nodes[str(targets[changed_symbol])]["result"])]["args"][-1]
+    if nodes[str(seed)] != {"kind":"i32","value":1} or len(unchanged) + len(changed) < len(known):
+        raise ValueError("unexpected archived API contracts")
+    notes = []
+    for identifier in unchanged:
+        case = nodes[str(identifier)]
+        notes.extend([dict(op="set_requirement_retained",id=identifier,retained=False),
+                      dict(op="replace",id=identifier,node=dict(case,statement=f"Preserve {old_symbol} case {identifier}"))])
+    initial_graph = graph.read_bytes()
+    scenarios = {}
+    seed_edit = dict(op="replace",id=seed,node={"kind":"i32","value":2})
+    for label, edits, regressions, failures in (
+        ("requirements", notes, 0, {}),
+        ("requirements_and_code", [seed_edit,*notes], len(changed), {changed_symbol:120}),
+    ):
+        graph.write_bytes(initial_graph)
+        request = {"revision":snapshot["revision"],"edits":edits}
+        _, events, replies = exchange(binary, graph, [("apply", request)])
+        receipt, = replies
+        if events[0]["result"]["isError"]:
+            raise ValueError(receipt)
+        saved = graph.read_bytes()
+        request = dict(base_commit=baseline, revision=receipt["revision"], section="prior_summary",
+                       compare_baseline=True, example_scope="affected")
+        reports = {}
+        timings = {"separate": [], "shared": []}
+        for repeat in range(5):
+            builds = ((previous,"separate"),(binary,"shared"))
+            for engine, name in builds if repeat % 2 == 0 else reversed(builds):
+                started = monotonic()
+                response, _ = graph_query(engine, graph, "review", request)
+                timings[name].append(round(monotonic() - started, 6))
+                if response.pop("shared_function_examples", 0) != (len(unchanged) if name == "shared" else 0):
+                    raise ValueError("unexpected number of equivalent observations")
+                if graph.read_bytes() != saved or reports.setdefault(name, response) != response:
+                    raise ValueError("the repeated comparison changed its evidence")
+        if reports["separate"] != reports["shared"]:
+            raise ValueError("sharing observations changed the paired results")
+        comparison = reports["shared"]["baseline_comparison"]
+        if comparison["regression"] != regressions or comparison["passes_in_both"] != len(unchanged):
+            raise ValueError("the paired comparisons must distinguish equivalence and regressions")
+        client = abi_grade("coctra", project, root / label, binary)
+        if client["failed"] != failures:
+            raise ValueError("the independent client did not match the expected output changes")
+        scenarios[label] = {
+            "shared_examples":len(unchanged),"comparison":comparison,"independent_client":client,"seconds":timings,
+            "normalized_review_sha256":sha256(json.dumps(reports["shared"],sort_keys=True).encode()).hexdigest(),
+        }
+    return {"baseline":baseline,"previous_binary_sha256":sha256(previous.read_bytes()).hexdigest(),
+            "scenarios":scenarios}
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
@@ -600,6 +684,8 @@ def main():
     mode.add_argument("--c-boundary", action="store_true", help="redirect one C symbol without changing its declared ABI")
     mode.add_argument("--inherit-c", action="store_true", help="inherit existing examples into a C wrapper")
     mode.add_argument("--reuse-native", action="store_true", help="compare repeated native reviews within one session")
+    mode.add_argument("--compare-paired-replay", type=Path,
+                      help="compare fresh paired reviews with a binary that runs both sides")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -615,6 +701,10 @@ def main():
             return
         if args.reuse_native:
             print(json.dumps(measure_review_reuse(binary,root,oracle),sort_keys=True),flush=True)
+            return
+        if args.compare_paired_replay:
+            print(json.dumps(measure_paired_replay(binary,args.compare_paired_replay.resolve(),root,oracle),
+                             sort_keys=True),flush=True)
             return
         if args.selection:
             for row in inspect_selection(binary, root, oracle):

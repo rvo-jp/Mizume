@@ -410,6 +410,61 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual([row["requirement"] for row in all_cases["function_checks"] if row["passed"]],
                                  [direct])
 
+    def test_paired_review_shares_only_completed_unchanged_direct_slices(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+            digest = self.make_archive(root, assets, "counting", """
+                #include <stdio.h>
+                #include <stdlib.h>
+                int count_once(void) {
+                    const char *trace = getenv("COCTRA_TEST_TRACE");
+                    if (!trace) return -1;
+                    FILE *file = fopen(trace, "a");
+                    if (!file) return -1;
+                    int ok = fputc('x', file) != EOF;
+                    return fclose(file) == 0 && ok ? 42 : -1;
+                }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            dependency = e.function("dependency", [], e.integer(7))
+            pure = e.function("pure", [], e.node("call", function=dependency, args=[]))
+            edited = e.integer(6)
+            modified = e.function("modified", [], edited)
+            imported = e.node("c_import", symbol="count_once", archive=digest,
+                              signature={"params":[],"returns":"i32"})
+            foreign = e.function("foreign", [], e.node("unsafe_c_call", **{"import":imported,"args":[]}))
+            exports = [pure,modified,foreign]
+            e.node("module",name="test",functions=[dependency,*exports],exports=exports)
+            criteria = {}
+            for target, value in ((pure,7),(modified,6),(foreign,42)):
+                requirement = dict(kind="requirement",statement="Original notes",targets=[target],
+                                   expected_result=value,retained=True)
+                criteria[e.node(**requirement)] = requirement
+            e.commit(self.binary, graph)
+            baseline = graph.with_name("base.spg.json")
+            baseline.write_bytes(graph.read_bytes())
+            edits = [dict(op="replace",id=edited,node=dict(kind="i32",value=9))]
+            for identifier, requirement in criteria.items():
+                edits += [dict(op="set_requirement_retained",id=identifier,retained=False),
+                          dict(op="replace",id=identifier,node=dict(requirement,statement="Updated notes"))]
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+                reply, applied = call(self.binary, graph, "apply", dict(revision=1,edits=edits))
+                self.assertFalse(reply["isError"], applied)
+                request = dict(base=baseline.name,section="prior_examples",compare_baseline=True)
+                for _ in range(2):
+                    reply, result = call(self.binary, graph, "review", request)
+                    self.assertFalse(reply["isError"], result)
+                    self.assertEqual(result["shared_function_examples"], 1, result)
+                    self.assertEqual([row["comparison"] for row in result["items"]],
+                                     ["passes_in_both","regression","passes_in_both"])
+                    self.assertEqual([row["id"] for row in result["items"] if row.get("baseline_shared")],
+                                     [next(iter(criteria))])
+                self.assertEqual(trace.read_text(), "xxxx")
+
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
