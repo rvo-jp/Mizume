@@ -103,3 +103,59 @@ class ScalarEquivalenceTests(unittest.TestCase):
             rotated = ((bits << shift_mod) | (bits >> (32-shift_mod))) & 0xffffffff
             self.assertEqual(witness["baseline_result"] & 0xffffffff,rotated)
             self.assertEqual(witness["candidate_result"] & 0xffffffff,bits >> shift_mod)
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_internal_records_project_values_by_field_identity(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "program.spg.json"
+            e = GraphEdits()
+            flag = e.node("record_field",name="flag",ty="bool")
+            narrow = e.node("record_field",name="narrow",ty="i32")
+            wide = e.node("record_field",name="wide",ty="size")
+            record = e.node("record_type",name="Options",fields=[flag,narrow,wide])
+            unit = e.node("record_type",name="Unit",fields=[])
+            incoming = e.node("parameter",name="source",ty=dict(record=record))
+            empty = e.node("parameter",name="unit",ty=dict(record=unit))
+            forward = e.node("function",name="forward",params=[incoming,empty],returns=dict(record=record),
+                             body=e.node("block",statements=[]),result=e.read(incoming))
+            left, = e.parameters(("left",))
+            enabled = e.node("parameter",name="enabled",ty="bool")
+            right = e.node("parameter",name="right",ty="size")
+            read_flag = e.read(enabled)
+            arg = e.node("record_value",record=record,fields=[dict(field=wide,value=e.read(right)),
+                         dict(field=flag,value=read_flag),dict(field=narrow,value=e.read(left))])
+            empty_value = e.node("record_value",record=unit,fields=[])
+            copied = e.node("call",function=forward,args=[arg,empty_value])
+            options = e.node("let",name="options",ty=dict(record=record),value=copied)
+            fallback = e.node("record_get",value=e.read(options),field=wide)
+            selected = e.node("let",name="selected",ty="i32",value=e.node("size_low_i32",value=fallback))
+            condition = e.node("record_get",value=e.read(options),field=flag)
+            chosen = e.node("record_get",value=e.read(options),field=narrow)
+            assign = e.node("set",value=chosen,binding=selected)
+            branch = e.node("if",condition=condition,then_block=e.node("block",statements=[assign]),
+                            else_block=e.node("block",statements=[]))
+            root = e.node("function",name="read_options",params=[left,enabled,right],returns="i32",
+                          body=e.node("block",statements=[options,selected,branch]),result=e.read(selected))
+            e.node("module",name="api",exports=[root],functions=[root,forward])
+            base = self.commit(graph,e)
+            arguments = dict(base_commit=base,section="equivalence",target=root)
+
+            reorder = dict(op="replace",id=record,node=dict(kind="record_type",name="Options",
+                                                              fields=[wide,flag,narrow]))
+            reply, result = call(self.binary,graph,"apply",dict(revision=1,edits=[reorder]))
+            self.assertFalse(reply["isError"],result)
+            reply, result = call(self.binary,graph,"review",arguments)
+            self.assertFalse(reply["isError"],result)
+            self.assertEqual(result["equivalence"],dict(status="equivalent"))
+
+            discard = dict(op="replace",id=read_flag,node=dict(kind="bool",value=False))
+            reply, result = call(self.binary,graph,"apply",dict(revision=2,edits=[discard]))
+            self.assertFalse(reply["isError"],result)
+            reply, result = call(self.binary,graph,"review",arguments)
+            self.assertFalse(reply["isError"],result)
+            witness = result["equivalence"]
+            self.assertEqual(witness["status"],"different",witness)
+            ordinary, chosen, large = witness["inputs"]
+            self.assertTrue(chosen)
+            self.assertEqual(witness["baseline_result"],ordinary)
+            self.assertEqual(witness["candidate_result"] & 0xffffffff,int(large["size"]) & 0xffffffff)

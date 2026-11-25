@@ -109,7 +109,7 @@ pub extern "C" fn proposed_index(r: u32, g: u32, b: u32, a: u32) -> u32 {
 '''
 
 
-def original_graph(binary, graph, oracle):
+def original_graph(binary, graph, oracle, fixtures=FIXTURES):
     e = GraphEdits()
     red, green, blue, alpha = e.parameters(("red", "green", "blue", "alpha"))
     effective = e.node("let", name="effective_alpha", ty="i32", value=e.read(alpha))
@@ -131,7 +131,7 @@ def original_graph(binary, graph, oracle):
     function = e.node("function", name="color_index", params=params, returns="i32",
                       body=e.node("block", statements=[hashed]), result=low)
     e.node("module", name="qoi", functions=[helper,function], exports=[function])
-    for rgba in FIXTURES:
+    for rgba in fixtures:
         e.node("requirement", statement="Keep the upstream color table index", targets=[function],
                retained=True, inputs=list(rgba), expected_result=oracle(*rgba))
     e.commit(binary, graph)

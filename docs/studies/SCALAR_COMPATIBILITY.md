@@ -38,6 +38,12 @@ QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をラ�
 
 エージェントが候補とするモジュールと承認する振る舞いを選んだあと、判別用の入力の作成と候補ごとの判定を Kernel が行う。保存例がない場合も、承認した同値性だけで呼び出し先を構築できることを別の統合試験で確認した。ソルバーが使えないときは判定不能の理由を返した。 [操作と診断](../PROTOCOL.md#保存例から呼び出し先を選ぶ)・[呼び出し構築の試験](../../benchmarks/test_call_synthesis.py)
 
+## スカラー入口を維持して内部の引数をレコードにする
+
+到達する純粋な処理では、スカラーだけを持つレコードの生成、受け渡し、フィールド取得も解析する。フィールド ID に従って値を固定幅のビット列に配置し、宣言順に対応する部分を取り出す。`bool` のフィールドは 1 ビットで扱う。フィールドの並べ替えや空レコード、中間関数から返るレコードは統合試験で確認した。 [レコードの検証試験](../../benchmarks/test_scalar_equivalence.py)
+
+QOI の公開入口を保ったまま、内部の実装を RGBA のレコード引数に移した。`pack_parameters` 一件で移行し、保持した戻り値の同値性を発行条件として通過した。生成された C 入口は 256 画素すべてで上流と一致した。旧入口の赤と透明度の値を交換すると型検査と保存例 12 件はすべて通ったが、同値性の検査が反例 `(0, 0, 0, 1)` を見つけた。添字は 11 から 3 に変わり、候補を発行する操作は拒否された。独立した C 利用側も、故障を含む制御用ライブラリの 128 画素で不一致を検出した。 [発行試験の記録](../measurements/qoi-record-equivalence.json)
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
@@ -47,4 +53,5 @@ cargo build --release --locked
 python3 benchmarks/scalar_compatibility.py /path/to/qoi \
   --z3 /path/to/z3 --cbmc /path/to/cbmc --kani /path/to/kani-driver
 python3 benchmarks/qoi_synthesis.py /path/to/qoi --z3 /path/to/z3
+python3 benchmarks/qoi_record_proof.py /path/to/qoi --z3 /path/to/z3
 ```

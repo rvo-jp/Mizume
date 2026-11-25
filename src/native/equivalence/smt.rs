@@ -8,6 +8,7 @@ use std::{
 const MAX_VISITS: usize = 4096;
 const MAX_DEPTH: usize = 64;
 const MAX_PARAMETERS: usize = 16;
+const MAX_RECORD_BITS: u32 = 4096;
 
 pub(super) type Lowered<T> = Result<T, Unsupported>;
 
@@ -31,6 +32,10 @@ pub(super) struct Signature {
 
 impl Signature {
     pub(super) fn for_function(graph: &Graph, id: Id) -> Lowered<Self> {
+        Self::read(graph, id, false)
+    }
+
+    fn read(graph: &Graph, id: Id, records: bool) -> Lowered<Self> {
         let Some(Node::Function {
             params, returns, ..
         }) = graph.nodes.get(&id)
@@ -40,14 +45,13 @@ impl Signature {
         if params.len() > MAX_PARAMETERS {
             return Unsupported::at(id, "parameter_limit");
         }
-        sort(*returns).ok_or(Unsupported {
-            node: id,
-            reason: "non_scalar_return",
-        })?;
+        if !supported_type(*returns, records) {
+            return Unsupported::at(id, "non_scalar_return");
+        }
         let params = params
             .iter()
             .map(|&param| match graph.nodes.get(&param) {
-                Some(Node::Parameter { ty, .. }) if sort(*ty).is_some() => Ok(*ty),
+                Some(Node::Parameter { ty, .. }) if supported_type(*ty, records) => Ok(*ty),
                 _ => Unsupported::at(param, "non_scalar_parameter"),
             })
             .collect::<Lowered<_>>()?;
@@ -56,6 +60,10 @@ impl Signature {
             returns: *returns,
         })
     }
+}
+
+fn supported_type(ty: Type, records: bool) -> bool {
+    ty.is_native_scalar() || records && matches!(ty, Type::Record(_))
 }
 
 fn sort(ty: Type) -> Option<&'static str> {
@@ -111,6 +119,15 @@ struct Lower<'a> {
     defined: BTreeSet<Id>,
     definitions: String,
     visits: usize,
+    record_widths: BTreeMap<Id, u32>,
+    packed_fields: BTreeMap<Id, PackedField>,
+}
+
+#[derive(Clone, Copy)]
+struct PackedField {
+    ty: Type,
+    offset: u32,
+    width: u32,
 }
 
 impl<'a> Lower<'a> {
@@ -122,6 +139,8 @@ impl<'a> Lower<'a> {
             defined: BTreeSet::new(),
             definitions: String::new(),
             visits: 0,
+            record_widths: BTreeMap::new(),
+            packed_fields: BTreeMap::new(),
         }
     }
 
@@ -137,6 +156,46 @@ impl<'a> Lower<'a> {
         format!("{}_f{function}", self.phase)
     }
 
+    fn record_width(&mut self, record: Id) -> Lowered<u32> {
+        if let Some(&width) = self.record_widths.get(&record) {
+            return Ok(width);
+        }
+        let fields = self
+            .graph
+            .record_fields(record)
+            .expect("record was validated");
+        let mut offset = 0;
+        // The last declared component occupies the least significant bits.
+        for &field in fields.iter().rev() {
+            let Node::RecordField { ty, .. } = self.graph.nodes[&field] else {
+                unreachable!("record field was validated");
+            };
+            let width = match ty {
+                Type::I32 => 32,
+                Type::Bool => 1,
+                Type::Size => 64,
+                _ => unreachable!("record fields are validated scalars"),
+            };
+            if offset + width > MAX_RECORD_BITS {
+                return Unsupported::at(record, "record_width_limit");
+            }
+            self.packed_fields
+                .insert(field, PackedField { ty, offset, width });
+            offset += width;
+        }
+        let width = offset.max(1); // The empty record has one possible value.
+        self.record_widths.insert(record, width);
+        Ok(width)
+    }
+
+    fn type_sort(&mut self, ty: Type) -> Lowered<String> {
+        if let Type::Record(record) = ty {
+            Ok(format!("(_ BitVec {})", self.record_width(record)?))
+        } else {
+            Ok(sort(ty).expect("function signature was checked").to_owned())
+        }
+    }
+
     fn function(&mut self, id: Id, depth: usize) -> Lowered<()> {
         self.visit(id, depth)?;
         if self.defined.contains(&id) {
@@ -145,7 +204,7 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let signature = Signature::for_function(self.graph, id)?;
+        let signature = Signature::read(self.graph, id, true)?;
         let Node::Function {
             params,
             body,
@@ -158,6 +217,12 @@ impl<'a> Lower<'a> {
         let formals: Vec<_> = (0..params.len())
             .map(|position| format!("p{position}"))
             .collect();
+        let formal_sorts = signature
+            .params
+            .iter()
+            .map(|&ty| self.type_sort(ty))
+            .collect::<Lowered<Vec<_>>>()?;
+        let return_sort = self.type_sort(signature.returns)?;
         let mut env = params
             .iter()
             .copied()
@@ -168,15 +233,10 @@ impl<'a> Lower<'a> {
         let result = self.expression(*result, &env, &mut slots, depth + 1)?;
         let name = self.symbol(id);
         write!(&mut self.definitions, "(define-fun {name} (").unwrap();
-        for (name, ty) in formals.iter().zip(signature.params) {
-            write!(&mut self.definitions, "({name} {})", sort(ty).unwrap()).unwrap();
+        for (name, sort) in formals.iter().zip(formal_sorts) {
+            write!(&mut self.definitions, "({name} {sort})").unwrap();
         }
-        writeln!(
-            &mut self.definitions,
-            ") {}",
-            sort(signature.returns).unwrap()
-        )
-        .unwrap();
+        writeln!(&mut self.definitions, ") {return_sort}").unwrap();
         slots.write(&mut self.definitions, &result);
         self.definitions.push_str(")\n");
         self.active.remove(&id);
@@ -198,7 +258,7 @@ impl<'a> Lower<'a> {
         for &statement in statements {
             self.visit(statement, depth)?;
             match self.graph.nodes[&statement] {
-                Node::Let { ty, value, .. } if sort(ty).is_some() => {
+                Node::Let { ty, value, .. } if supported_type(ty, true) => {
                     let initialized = self.expression(value, env, values, depth + 1)?;
                     env.insert(statement, initialized);
                 }
@@ -253,6 +313,42 @@ impl<'a> Lower<'a> {
             Node::SizeLowI32 { value } => {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ extract 31 0) {term})")
+            }
+            Node::RecordValue { record, fields } => {
+                self.record_width(*record)?;
+                let mut items = BTreeMap::new();
+                for field in fields {
+                    let term = self.expression(field.value, env, values, depth + 1)?;
+                    let term = if self.packed_fields[&field.field].ty == Type::Bool {
+                        format!("(ite {term} #b1 #b0)")
+                    } else {
+                        term
+                    };
+                    items.insert(field.field, term);
+                }
+                let order = self
+                    .graph
+                    .record_fields(*record)
+                    .expect("record was validated");
+                match order {
+                    [] => return Ok("#b0".to_owned()),
+                    [field] => items.remove(field).expect("field was validated"),
+                    fields => {
+                        let ordered: Vec<_> = fields.iter().map(|id| items[id].as_str()).collect();
+                        format!("(concat {})", ordered.join(" "))
+                    }
+                }
+            }
+            Node::RecordGet { value, field } => {
+                let term = self.expression(*value, env, values, depth + 1)?;
+                let layout = self.packed_fields[field];
+                let highest = layout.offset + layout.width - 1;
+                let extracted = format!("((_ extract {highest} {}) {term})", layout.offset);
+                if layout.ty == Type::Bool {
+                    format!("(= {extracted} #b1)")
+                } else {
+                    extracted
+                }
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left, env, values, depth + 1)?;
