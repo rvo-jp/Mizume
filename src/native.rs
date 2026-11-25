@@ -82,19 +82,27 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 _ => unreachable!("library artifact"),
             };
-            let relocatable = matches!(artifact, Artifact::Object);
-            let (ir, imports) = crate::library::llvm(graph, relocatable)?;
-            let directory = tempfile::tempdir_in(directory).map_err(output_failure)?;
-            let libraries = if relocatable {
-                Vec::new()
-            } else {
-                archives::stage(graph, &imports, directory.path(), &[])?
-            };
-            let binary = generate(ir, false, backend, directory.path(), &libraries)?;
-            StagedBinary { binary, directory }
+            stage_library(graph, &directory, backend)?.0
         }
     };
     staged.publish(&destination)
+}
+
+fn stage_library(
+    graph: &Graph,
+    parent: &Path,
+    backend: BackendArtifact<'_>,
+) -> Outcome<(StagedBinary, bool)> {
+    let relocatable = matches!(backend, BackendArtifact::Object);
+    let (ir, imports) = crate::library::llvm(graph, relocatable)?;
+    let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
+    let libraries = if relocatable {
+        Vec::new()
+    } else {
+        archives::stage(graph, &imports, directory.path(), &[])?
+    };
+    let binary = generate(ir, false, backend, directory.path(), &libraries)?;
+    Ok((StagedBinary { binary, directory }, !imports.is_empty()))
 }
 
 fn publish_c_header(

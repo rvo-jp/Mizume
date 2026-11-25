@@ -1,15 +1,16 @@
 //! Native return examples for public library functions, independent of the executable entry.
+mod c_abi;
 mod output;
 
 use super::{
     BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, archives, execute,
-    generate, output_failure,
+    generate, output_failure, stage_library,
 };
 use crate::{
     check::return_value_compatible,
     diagnostic::{Execution, FunctionResult, OutputCheck},
     kernel::{Outcome, failure},
-    library::{emit_library_functions, same_function_slice},
+    library::{c_export, emit_library_functions, same_function_slice},
     lower::llvm_type,
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
@@ -114,17 +115,19 @@ pub(super) fn verify(
         let mut pending = Vec::new();
         for &example in examples {
             let (requirement, targets, _, _) = example;
-            let prior = previous.and_then(|evidence| {
-                let outcome = evidence.checks.get(&requirement)?;
-                if evidence.graph.nodes.get(&requirement) != graph.nodes.get(&requirement) {
-                    return None;
-                }
-                let function = targets[0];
-                let same = unchanged.entry(function).or_insert_with(|| {
-                    same_function_slice(&evidence.graph, graph, function, substitute)
+            let prior = previous
+                .filter(|_| !matches!(graph.nodes.get(&targets[0]), Some(Node::CExport { .. })))
+                .and_then(|evidence| {
+                    let outcome = evidence.checks.get(&requirement)?;
+                    if evidence.graph.nodes.get(&requirement) != graph.nodes.get(&requirement) {
+                        return None;
+                    }
+                    let function = targets[0];
+                    let same = unchanged.entry(function).or_insert_with(|| {
+                        same_function_slice(&evidence.graph, graph, function, substitute)
+                    });
+                    same.then_some(outcome)
                 });
-                same.then_some(outcome)
-            });
             if let Some(result) = prior {
                 checks.push(result.clone());
                 reused += 1;
@@ -186,22 +189,52 @@ fn run_group_with_mode(
         .iter()
         .map(|(_, targets, inputs, expected)| ((targets[0], *inputs), expected.ty()))
         .collect();
+    let boundaries: BTreeMap<_, _> = cases
+        .keys()
+        .filter_map(|(id, _)| {
+            let (symbol, function, _) = c_export(graph.nodes.get(id)?)?;
+            Some((*id, (symbol, function)))
+        })
+        .collect();
+    if probes.is_some() && !boundaries.is_empty() {
+        return Err(failure(
+            INCONCLUSIVE_CANDIDATE,
+            None,
+            "internal traces do not instrument a separate C library",
+        ));
+    }
 
     let mut ir = String::new();
     let imports = emit_library_functions(
         graph,
-        cases.keys().map(|(id, _)| *id).collect(),
+        cases
+            .keys()
+            .map(|(id, _)| *id)
+            .filter(|id| !boundaries.contains_key(id))
+            .collect(),
         substitute,
         &mut ir,
         probes,
         false,
     )?;
-    if !imports.is_empty() && mode == CheckRun::Candidate {
+    let directory = tempfile::tempdir().map_err(output_failure)?;
+    let path = directory.path().canonicalize().map_err(output_failure)?;
+    let staged_library = (!boundaries.is_empty())
+        .then(|| stage_library(graph, &path, BackendArtifact::Dylib("coctra-test.dylib")))
+        .transpose()?;
+    let has_external = !imports.is_empty()
+        || staged_library
+            .as_ref()
+            .is_some_and(|(_, external)| *external);
+    if has_external && mode == CheckRun::Candidate {
         return Err(failure(
             INCONCLUSIVE_CANDIDATE,
             None,
             "repair trials cannot evaluate external C effects",
         ));
+    }
+    if let Some((library, _)) = &staged_library {
+        c_abi::loader(&mut ir, &library.binary, &boundaries);
     }
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;
@@ -293,13 +326,18 @@ entry:
     }
     for (index, ((function, inputs), ty)) in cases.iter().enumerate() {
         writeln!(ir, "case{index}:").unwrap();
+        let c_boundary = boundaries.contains_key(function);
+        let call_target = if c_boundary {
+            c_abi::lookup(&mut ir, index, *function)
+        } else {
+            format!("@coctra.fn.{function}")
+        };
         if probes.is_some() {
             ir.push_str("  store i64 0, ptr @coctra.coverage\n");
         }
-        let args = inputs
-            .iter()
-            .enumerate()
-            .map(|(argument, input)| match input {
+        let mut args = Vec::new();
+        for (argument, input) in inputs.iter().enumerate() {
+            let operand = match input {
                 Input::I32(n) => format!("i32 {n}"),
                 Input::Bool(b) => format!("i1 {b}"),
                 Input::Size { size } => format!("i64 {size}"),
@@ -315,13 +353,18 @@ entry:
                     output::setup(&mut ir, index, argument, output, &buffers)
                 }
                 Input::Path(_) => unreachable!("validated library example"),
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+            };
+            if c_boundary && input.ty().is_borrowed_bytes() {
+                args.extend(c_abi::expand_view(&mut ir, index, argument, &operand));
+            } else {
+                args.push(operand);
+            }
+        }
         writeln!(
             ir,
-            "  %r{index} = call {} @coctra.fn.{function}({args})",
-            llvm_type(*ty)
+            "  %r{index} = call {} {call_target}({})",
+            llvm_type(*ty),
+            args.join(", "),
         )
         .unwrap();
         if let Type::Record(record_type) = ty {
@@ -355,13 +398,18 @@ single:
 batch:
   br label %loop
 loop:
-  %index = phi i64 [0, %batch], [%next, %run]
+  %index = phi i64 [0, %batch], [%next, %advance]
   %done = icmp eq i64 %index, {}
   br i1 %done, label %finish, label %run
 run:
-  call i32 @coctra.test.case(i64 %index)
+  %observed = call i32 @coctra.test.case(i64 %index)
+  %ok = icmp eq i32 %observed, 0
+  br i1 %ok, label %advance, label %unavailable
+advance:
   %next = add i64 %index, 1
   br label %loop
+unavailable:
+  ret i32 %observed
 finish:
   ret i32 0
 }}
@@ -369,16 +417,13 @@ finish:
         cases.len()
     )
     .unwrap();
-    let directory = tempfile::tempdir().map_err(output_failure)?;
-    let path = directory.path().canonicalize().map_err(output_failure)?;
-    let libraries = archives::stage(
-        graph,
-        &imports,
-        &path,
-        &[
-            "main", "printf", "putchar", "malloc", "free", "memcmp", "_Exit", "strtol",
-        ],
-    )?;
+    let mut reserved = vec![
+        "main", "printf", "putchar", "malloc", "free", "memcmp", "_Exit", "strtol",
+    ];
+    if !boundaries.is_empty() {
+        reserved.extend(["dlopen", "dlsym"]);
+    }
+    let libraries = archives::stage(graph, &imports, &path, &reserved)?;
     let binary = generate(ir, false, BackendArtifact::Executable, &path, &libraries)?;
     let capture = path.join("result");
     // Library functions have only local state and immutable inputs. A batch that
@@ -386,7 +431,7 @@ finish:
     // Retry isolated cases if the batch times out or traps to identify the culprit.
     let mut batch = None;
     let success = Execution::Exited { code: 0 };
-    if cases.len() > 1 && imports.is_empty() {
+    if cases.len() > 1 && !has_external {
         let output = fs::File::create(&capture).map_err(output_failure)?;
         let execution =
             execute(&binary, [], &path, output.into()).map_err(|error| run_failure(None, error))?;
@@ -424,7 +469,7 @@ finish:
                 success,
             ),
             None => {
-                let isolated = (!imports.is_empty())
+                let isolated = has_external
                     .then(|| tempfile::tempdir_in(&path))
                     .transpose()
                     .map_err(output_failure)?;
@@ -502,7 +547,10 @@ finish:
                 coverage: returned.as_ref().and_then(|observed| observed.coverage),
                 result: FunctionResult {
                     substitute,
-                    function,
+                    function: boundaries
+                        .get(&function)
+                        .map_or(function, |(_, target)| *target),
+                    c_export: boundaries.contains_key(&function).then_some(function),
                     expected: expected.clone(),
                     actual,
                     execution: *execution,

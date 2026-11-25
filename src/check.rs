@@ -275,6 +275,26 @@ pub(crate) fn signature_matches(
     })
 }
 
+pub(crate) fn example_target_matches(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    target: Id,
+    returns: Type,
+    inputs: &[Input],
+) -> bool {
+    if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::library::c_export) {
+        return signature.returns().graph_type() == returns
+            && signature
+                .params()
+                .map(|param| param.graph_type())
+                .eq(inputs.iter().map(Input::ty));
+    }
+    memberships
+        .get(&target)
+        .is_some_and(|member| member.exported)
+        && signature_matches(graph, target, returns, inputs.iter().map(Input::ty))
+}
+
 pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: Id) -> bool {
     let Some(Node::Function {
         params, returns, ..
@@ -890,21 +910,23 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 if let Some(expected) = expected_result {
-                    let compatible = matches!(targets.as_slice(), [function]
-                        if memberships.get(function).is_some_and(|m| m.exported)
-                            && inputs.iter().all(|input| input.ty() != Type::Path)
-                            && signature_matches(graph, *function, expected.ty(), inputs.iter().map(Input::ty)));
+                    let compatible = matches!(targets.as_slice(), [target]
+                        if inputs.iter().all(|input| input.ty() != Type::Path)
+                            && example_target_matches(graph, memberships, *target, expected.ty(), inputs));
                     if !compatible
                         || !return_value_compatible(graph, expected)
                         || exit_code.is_some()
                         || files.is_some()
                     {
                         analysis.error("invalid_function_example", id,
-                            "expected_result needs one module export with matching inputs and a typed scalar or record result, without exit_code or files");
+                            "expected_result needs one public function or C export with matching inputs and a typed result, without exit_code or files");
                     }
                 }
                 if let Some(spec) = substitute
                     && (expected_result.is_none()
+                        || targets.iter().any(|target| {
+                            matches!(graph.nodes.get(target), Some(Node::CExport { .. }))
+                        })
                         || spec.function == spec.replacement
                         || targets.contains(&spec.function)
                         || !memberships.get(&spec.function).is_some_and(|m| m.exported)

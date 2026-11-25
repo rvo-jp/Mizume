@@ -8,15 +8,16 @@ from pathlib import Path
 import tempfile
 from time import monotonic
 
-from api_migration import ROOT
+from api_migration import GraphEdits, ROOT
 from branch_merge_trials import EXISTING, grade
 from concurrent_git import commit, git
 from history_patch_controls import history
 from integrated_maintenance import build_library
+from literal_repair_replay import call
 from migration_replay import restore
 from native_example_batch_trials import semantic_snapshot, workload
 from review_calibration import graph_query
-from xxhash_contracts import example_edits, fixture_bytes, reference_data
+from xxhash_contracts import example_edits, fixture_bytes, reference_data, wrap
 from xxhash_examples import check, oracle_examples
 from xxhash_history import inject_graph_fault
 from xxhash_history_controls import CRATE, inject_control_fault
@@ -352,10 +353,61 @@ def inspect_selection(binary, root, oracle):
         yield {"arm":arm, "public_failures":by_symbol, "equivalent_filtered_cases":len(fixture_cases)}
 
 
+def inspect_c_boundary(binary, root, oracle):
+    project = root / "coctra"
+    graph, _ = workload(project,binary,len(oracle))
+    snapshot = json.loads(graph.read_bytes())
+    exports = {node["symbol"]:(int(identifier),node) for identifier,node in snapshot["nodes"].items()
+               if node["kind"] == "c_export"}
+    symbol = "XXH32_unseeded"
+    exported, declaration = exports[symbol]
+    _, other = exports["XXH32_record"]
+    if declaration["signature"] != other["signature"]:
+        raise ValueError("the two real C entries must have the same declared signature")
+    cases = [case for case in oracle_examples(oracle,fixture_bytes,EXISTING) if case["symbol"] == symbol]
+    additions = GraphEdits(snapshot["revision"],snapshot["next_id"])
+    ids = {additions.node("requirement",retained=True,statement=f"Old C entry input {index+1}",targets=[exported],
+                          inputs=[list(case["bytes"])],expected_result=wrap(case["expected"]))
+           for index,case in enumerate(cases)}
+    additions.commit(binary,graph)
+    git(project,"init","--quiet")
+    (project/".git/info/exclude").write_text(".coctra.lock\n")
+    base = commit(project,"Approve the public C boundary examples")
+    old = graph.read_bytes()
+    prior = graph_checks(binary,graph)
+    if not all(check["passed"] for check in prior):
+        raise ValueError("the approved revision must pass all its native observations")
+    revision = snapshot["revision"]+1
+    change = dict(op="replace",id=exported,node=dict(declaration,function=other["function"]))
+    rejected, diagnostics = call(binary,graph,"apply",dict(revision=revision,verify=True,edits=[change]))
+    if (not rejected["isError"] or {d["node"] for d in diagnostics["diagnostics"]} != ids
+            or graph.read_bytes() != old):
+        raise ValueError("native C requirements did not prevent a same-signature boundary redirection")
+    receipt, _ = graph_query(binary,graph,"apply",dict(revision=revision,edits=[change]))
+    changed = graph_checks(binary,graph)
+    failed = [row for row in changed if not row["passed"]]
+    if ({row["requirement"] for row in failed} != ids or any(row.get("c_export") != exported
+            or row["function"] != other["function"] for row in failed)):
+        raise ValueError("the implementation functions should still satisfy the graph-level examples")
+    boundary, length = graph_query(binary,graph,"review",dict(section="preservation",base_commit=base,revision=receipt["revision"]))
+    review = boundary["preservation"]
+    if (review["status"] != "failed" or review["c_abi"]["preserved"] != len(exports)
+            or review["baseline_comparison"]["regression"] != len(ids) or review["old_examples"]["total"] != len(ids)):
+        raise ValueError("the old C examples must detect the redirection with the complete ABI preserved")
+    outside = abi_grade("coctra",project,root/"redirected",binary)
+    if outside["failed"] != {symbol:len(ids)}:
+        raise ValueError("an independent C client did not match the Kernel's boundary results")
+    return {"baseline":"approved XXH32 C examples","base_commit":base,"confirmed_internal_examples":len(changed)-len(failed),
+            "retargeted_symbol":symbol,"replacement_symbol":other["symbol"],"declared_abi":review["c_abi"],
+            "rejected_verified_edit":True,"preservation":review,"response_bytes":length,"independent_failures":outside["failed"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
-    parser.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
+    mode.add_argument("--c-boundary", action="store_true", help="redirect one C symbol without changing its declared ABI")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -363,6 +415,9 @@ def main():
                       "independent_XXH32_examples": len(oracle)}), flush=True)
     with tempfile.TemporaryDirectory(prefix="review-xxhash-") as directory:
         root = Path(directory)
+        if args.c_boundary:
+            print(json.dumps(inspect_c_boundary(binary,root,oracle),sort_keys=True),flush=True)
+            return
         if args.selection:
             for row in inspect_selection(binary, root, oracle):
                 print(json.dumps(row, sort_keys=True), flush=True)

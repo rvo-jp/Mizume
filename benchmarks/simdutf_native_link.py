@@ -33,8 +33,8 @@ def declare_route(graph, name, imported, extra_output=False, archive=None):
     result = graph.node("unsafe_c_call", **{"import":target,"args":[graph.read(p) for p in parameters]})
     function = graph.node("function", name=name, params=parameters, returns=returns,
                           body=graph.node("block", statements=[]), result=result)
-    graph.node("c_export", symbol=name, function=function, signature=signature)
-    return function
+    boundary = graph.node("c_export", symbol=name, function=function, signature=signature)
+    return function, boundary
 
 
 def link(cxx, version_directory, object_file, destination, details, interface):
@@ -173,9 +173,9 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
                        for version in (LEGACY_VERSION, DETAILS_VERSION))
     graph = root / "pinned.spg.json"
     start = GraphEdits()
-    public = declare_route(start, "convert_prefix", "coctra_simdutf_legacy", archive=previous)
+    public, legacy_boundary = declare_route(start, "convert_prefix", "coctra_simdutf_legacy", archive=previous)
     module = start.node("module", name="codec", functions=[public], exports=[public])
-    add_pinned_examples(start, public, fixtures, legacy, details, detailed=False)
+    add_pinned_examples(start, legacy_boundary, fixtures, legacy, details, detailed=False)
     start.commit(binary,graph)
     baseline = root / "old-pinned.spg.json"
     baseline.write_bytes(graph.read_bytes())
@@ -196,8 +196,9 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
 
         snapshot = json.loads(graph.read_bytes())
         edits = GraphEdits(snapshot["revision"],snapshot["next_id"])
-        detailed = declare_route(edits,"convert_details","coctra_simdutf_details",extra_output=True,archive=next_)
-        add_pinned_examples(edits,detailed,fixtures,legacy,details,detailed=True)
+        detailed, detailed_boundary = declare_route(edits,"convert_details","coctra_simdutf_details",
+                                                    extra_output=True,archive=next_)
+        add_pinned_examples(edits,detailed_boundary,fixtures,legacy,details,detailed=True)
         exports = [public,detailed]
         edits.requests.append(dict(op="replace",id=module,node=dict(snapshot["nodes"][str(module)],
                                   functions=exports,exports=exports)))
@@ -208,6 +209,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
         request(binary,graph,"build",artifact="dylib",output=library.name)
         return {"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
                 "verified_after_migration":len(accepted["verified_requirements"]),
+                "c_boundaries_exercised":["convert_prefix","convert_details"],
                 "review_of_pin_change":history["baseline_comparison"],
                 "external_legacy_client":check_legacy_c_facade(library,fixtures,legacy,details),
                 "external_detailed_client":check_details(library,details,fixtures),
@@ -251,7 +253,7 @@ def main():
 
         graph = root / "simdutf.spg.json"
         initial = GraphEdits()
-        public = declare_route(initial, "convert_prefix", "coctra_simdutf_legacy")
+        public, _ = declare_route(initial, "convert_prefix", "coctra_simdutf_legacy")
         initial.node("module", name="codec", functions=[public], exports=[public])
         initial.commit(binary, graph)
         baseline = root / "legacy.spg.json"
@@ -271,7 +273,7 @@ def main():
 
         snapshot = json.loads(graph.read_bytes())
         edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
-        extended = declare_route(edits, "convert_details", "coctra_simdutf_details", extra_output=True)
+        extended, _ = declare_route(edits, "convert_details", "coctra_simdutf_details", extra_output=True)
         module, = [int(k) for k,n in snapshot["nodes"].items() if n["kind"] == "module"]
         edits.requests.append(dict(op="replace",id=module,node=dict(kind="module",name="codec",
                                    functions=[public,extended],exports=[public,extended])))

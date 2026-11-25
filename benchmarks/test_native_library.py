@@ -163,6 +163,62 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(header["diagnostics"][0]["code"],"invalid_c_header")
             self.assertFalse((root/"invalid.h").exists())
 
+    def test_c_examples_replay_by_symbol_on_a_separate_library(self):
+        with tempfile.TemporaryDirectory(prefix="coctra ABI examples ") as temp:
+            root = Path(temp).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            source = e.node("parameter",name="source",ty="byte_view")
+            destination = e.node("parameter",name="destination",ty="byte_output")
+            read = e.node("view_byte",view=e.read(source),index=e.node("size",value=0))
+            write = e.node("view_write_byte",view=e.read(destination),index=e.node("size",value=0),value=read)
+            checked = e.node("let",name="written",ty="bool",value=write)
+            function = e.node("function",name="copy_first",params=[source,destination],returns="size",
+                              body=e.node("block",statements=[checked]),result=e.node("view_len",view=e.read(source)))
+            e.node("module",name="api",functions=[function],exports=[function])
+            declaration = dict(kind="c_export",symbol="copy_first",function=function,
+                               signature=dict(params=["const_bytes","mutable_bytes"],returns="size"))
+            boundary = e.node(**declaration)
+            inputs = [[255,8],{"output":{"initial":[0,7],"expected":[255,7]}}]
+            example = dict(kind="requirement",statement="Preserve the C buffer contract",targets=[boundary],
+                           inputs=inputs,expected_result={"size":2},retained=True)
+            requirement = e.node(**example)
+            empty = e.node("requirement",statement="Allow empty buffers",targets=[boundary],retained=True,
+                           inputs=[[],{"output":{"initial":[],"expected":[]}}],expected_result={"size":0})
+            internal = e.node("requirement",statement="Check the graph route too",targets=[function],
+                              inputs=inputs,expected_result={"size":2})
+            e.commit(self.binary,graph)
+            base = graph.with_name("base.spg.json")
+            base.write_bytes(graph.read_bytes())
+            report = self.call(graph,"verify")
+            self.assertTrue(all(row["passed"] for row in report["function_checks"]),report)
+            self.assertEqual([row.get("c_export") for row in report["function_checks"]],[boundary,boundary,None])
+            self.assertTrue(all(row["function"] == function for row in report["function_checks"]))
+            self.assertEqual(report["function_checks"][0]["outputs"],[{"argument":1,"bytes":2}])
+
+            # The replacement has a new graph ID, but the old C name is the same.
+            replacement = e.next_id
+            state = json.loads(base.read_bytes())["nodes"]
+            args = [{"op":"remove","id":boundary},{"op":"insert","node":declaration}]
+            for identifier in (requirement,empty):
+                args.extend([{"op":"set_requirement_retained","id":identifier,"retained":False},
+                             {"op":"replace","id":identifier,"node":{**state[str(identifier)],"targets":[replacement]}}])
+            accepted = self.call(graph,"apply",revision=1,edits=args,verify=True)
+            self.assertEqual(accepted.get("verified_requirements"),[requirement,empty,internal],accepted)
+            compare = dict(base=base.name,section="prior_summary",example_scope="affected",compare_baseline=True)
+            retained = self.call(graph,"review",**compare)
+            self.assertEqual(retained["baseline_comparison"]["passes_in_both"],2)
+
+            moved = self.call(graph,"apply",revision=2,verify=True,edits=[
+                dict(op="replace",id=replacement,node=dict(declaration,symbol="new_copy"))])
+            self.assertNotIn("diagnostics",moved)
+            lost = self.call(graph,"review",**compare)
+            self.assertEqual(lost["baseline_comparison"]["candidate_unchecked"],2)
+            self.assertEqual({item["reason"] for item in lost["items"]},{"missing_c_boundary"})
+            report = self.call(graph,"review",base=base.name,section="preservation")
+            self.assertEqual(report["preservation"]["status"],"failed")
+            self.assertEqual(report["preservation"]["c_abi"]["removed_symbols"],1)
+
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:

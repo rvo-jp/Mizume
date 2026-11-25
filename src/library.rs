@@ -19,20 +19,27 @@ pub fn valid_symbol(symbol: &str) -> bool {
 }
 
 pub(crate) fn exports(graph: &Graph) -> impl Iterator<Item = (Id, &str, Id, CSignatureRef<'_>)> {
-    graph.nodes.iter().filter_map(|(&id, node)| match node {
-        Node::CExport {
-            symbol,
-            function,
-            arity,
-            signature,
-        } => Some((
-            id,
-            symbol.as_str(),
-            *function,
-            CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export"),
-        )),
-        _ => None,
+    graph.nodes.iter().filter_map(|(&id, node)| {
+        let (symbol, function, signature) = c_export(node)?;
+        Some((id, symbol, function, signature))
     })
+}
+
+pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
+    let Node::CExport {
+        symbol,
+        function,
+        arity,
+        signature,
+    } = node
+    else {
+        return None;
+    };
+    Some((
+        symbol,
+        *function,
+        CSignatureRef::declared(*arity, signature.as_ref())?,
+    ))
 }
 
 pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {

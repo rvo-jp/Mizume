@@ -148,6 +148,8 @@ pub struct FunctionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub substitute: Option<Substitution>,
     pub function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub c_export: Option<Id>,
     pub expected: ReturnValue,
     pub actual: Option<ReturnValue>,
     pub execution: Execution,

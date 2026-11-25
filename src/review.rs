@@ -386,17 +386,11 @@ impl Comparison {
                 .iter()
                 .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
                 .collect::<Vec<_>>();
-            prior::run(
-                historic,
-                historic.entry,
-                &self.base_members,
-                &examples,
-                None,
-            )
+            prior::run(historic, historic, &self.base_members, &examples, None)
         });
         let candidate = prior::run(
             &self.candidate,
-            self.baseline.graph.entry,
+            &self.baseline.graph,
             &self.current_members,
             examples,
             verified,

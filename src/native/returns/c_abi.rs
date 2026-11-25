@@ -1,0 +1,82 @@
+//! Load each tested C symbol from the separately generated Mach-O library.
+use crate::model::Id;
+use std::{collections::BTreeMap, fmt::Write, path::Path};
+
+pub(super) fn loader(ir: &mut String, path: &Path, boundaries: &BTreeMap<Id, (&str, Id)>) {
+    emit_string(
+        ir,
+        "coctra.test.library_path",
+        path.as_os_str().as_encoded_bytes(),
+    );
+    for (&id, (symbol, _)) in boundaries {
+        emit_string(ir, &format!("coctra.test.name.{id}"), symbol.as_bytes());
+    }
+    // Darwin's RTLD_NOW | RTLD_LOCAL | RTLD_FIRST. Resolve symbols in the
+    // requested library, even when an equally named symbol is already loaded.
+    ir.push_str(
+        r#"
+declare ptr @dlopen(ptr, i32)
+declare ptr @dlsym(ptr, ptr)
+@coctra.test.library = internal global ptr null
+define internal ptr @coctra.test.symbol(ptr %name) {
+entry:
+  %handle = load ptr, ptr @coctra.test.library
+  %loaded = icmp ne ptr %handle, null
+  br i1 %loaded, label %lookup, label %load
+load:
+  %opened = call ptr @dlopen(ptr @coctra.test.library_path, i32 262)
+  %ok = icmp ne ptr %opened, null
+  br i1 %ok, label %ready, label %failure
+ready:
+  store ptr %opened, ptr @coctra.test.library
+  br label %lookup
+lookup:
+  %library = phi ptr [ %handle, %entry ], [ %opened, %ready ]
+  %function = call ptr @dlsym(ptr %library, ptr %name)
+  ret ptr %function
+failure:
+  ret ptr null
+}
+"#,
+    );
+}
+
+fn emit_string(ir: &mut String, name: &str, bytes: &[u8]) {
+    write!(
+        ir,
+        "@{name} = private constant [{} x i8] c\"",
+        bytes.len() + 1
+    )
+    .unwrap();
+    for byte in bytes {
+        write!(ir, "\\{byte:02X}").unwrap();
+    }
+    ir.push_str("\\00\"\n");
+}
+
+pub(super) fn lookup(ir: &mut String, case: usize, id: Id) -> String {
+    writeln!(
+        ir,
+        r#"  %cfn{case} = call ptr @coctra.test.symbol(ptr @coctra.test.name.{id})
+  %present{case} = icmp ne ptr %cfn{case}, null
+  br i1 %present{case}, label %c_boundary{case}, label %invalid
+c_boundary{case}:"#
+    )
+    .unwrap();
+    format!("%cfn{case}")
+}
+
+pub(super) fn expand_view(
+    ir: &mut String,
+    case: usize,
+    argument: usize,
+    operand: &str,
+) -> [String; 2] {
+    let name = format!("%c_view{case}_{argument}");
+    writeln!(
+        ir,
+        "  {name}.address = extractvalue {operand}, 0\n  {name}.length = extractvalue {operand}, 1"
+    )
+    .unwrap();
+    [format!("ptr {name}.address"), format!("i64 {name}.length")]
+}

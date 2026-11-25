@@ -1,12 +1,13 @@
 //! Re-run the historical inputs and expectations against the current candidate.
 use crate::{
     check::{
-        entry_types, executable_inputs_match, return_value_compatible, same_example_signature,
-        signature_matches,
+        entry_types, example_target_matches, executable_inputs_match, return_value_compatible,
+        same_example_signature,
     },
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
-    model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue, Substitution},
+    library,
+    model::{Graph, Id, Literal, Membership, Node, ReturnValue, Substitution},
     native::{
         self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
         VerifiedExecutable,
@@ -109,7 +110,7 @@ pub(super) struct ComparisonCounts {
 
 pub(super) fn run<'a>(
     candidate: &'a Graph,
-    baseline_entry: Option<Id>,
+    baseline: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     examples: &[(Id, &'a Node)],
     verified: Option<&VerifiedExecutable>,
@@ -117,6 +118,15 @@ pub(super) fn run<'a>(
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
+    let has_c_examples = examples.iter().any(|(_, node)| {
+        matches!(node, Node::Requirement { targets, .. } if targets.iter().any(|id| matches!(baseline.nodes[id], Node::CExport { .. })))
+    });
+    let current_exports = has_c_examples.then(|| {
+        library::exports(candidate)
+            .map(|(id, name, _, signature)| (name, (id, signature)))
+            .collect::<BTreeMap<_, _>>()
+    });
+    let baseline_entry = baseline.entry;
     let entry_types = candidate.entry.and_then(|id| entry_types(candidate, id));
     for &(id, node) in examples {
         let Node::Requirement {
@@ -152,16 +162,49 @@ pub(super) fn run<'a>(
         let expected = expected_result
             .as_ref()
             .expect("the review selected a native example");
-        let [function] = targets.as_slice() else {
+        let [old_target] = targets.as_slice() else {
             unreachable!("the historical snapshot was validated");
         };
-        let same_public_signature = memberships.get(function).is_some_and(|m| m.exported)
-            && signature_matches(
-                candidate,
-                *function,
-                expected.ty(),
-                inputs.iter().map(Input::ty),
-            );
+        let target =
+            if let Some((symbol, _, previous)) = library::c_export(&baseline.nodes[old_target]) {
+                let exports = current_exports
+                    .as_ref()
+                    .expect("historical C examples select the symbol table");
+                let Some((target, signature)) = exports.get(symbol) else {
+                    rows.push(unavailable(
+                        id,
+                        *old_target,
+                        expected.clone(),
+                        "missing_c_boundary",
+                    ));
+                    continue;
+                };
+                if signature.returns() != previous.returns()
+                    || !signature.params().eq(previous.params())
+                {
+                    rows.push(unavailable(
+                        id,
+                        *old_target,
+                        expected.clone(),
+                        "incompatible_c_boundary",
+                    ));
+                    continue;
+                }
+                target
+            } else {
+                if !matches!(candidate.nodes.get(old_target), Some(Node::Function { .. })) {
+                    rows.push(unavailable(
+                        id,
+                        *old_target,
+                        expected.clone(),
+                        "incompatible_example",
+                    ));
+                    continue;
+                }
+                old_target
+            };
+        let same_public_signature =
+            example_target_matches(candidate, memberships, *target, expected.ty(), inputs);
         let same_substitution = substitute.is_none_or(|alias| {
             memberships.get(&alias.function).is_some_and(|m| m.exported)
                 && same_example_signature(candidate, alias.function, alias.replacement)
@@ -170,14 +213,16 @@ pub(super) fn run<'a>(
             && same_substitution
             && return_value_compatible(candidate, expected)
         {
-            groups
-                .entry(*substitute)
-                .or_default()
-                .push((id, targets, inputs, expected));
+            groups.entry(*substitute).or_default().push((
+                id,
+                std::slice::from_ref(target),
+                inputs,
+                expected,
+            ));
         } else {
             rows.push(unavailable(
                 id,
-                *function,
+                *target,
                 expected.clone(),
                 "incompatible_example",
             ));

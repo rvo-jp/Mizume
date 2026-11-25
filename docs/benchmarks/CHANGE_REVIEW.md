@@ -70,6 +70,10 @@ Coctra の構造レビューは、影響する 3 個の公開関数と 3 個の 
 
 200 呼び出しの校正では、許可した例外と新しい保存例の追加漏れで、どちらも旧契約の照合結果は `passed` だった。弱体化した旧例は `failed` で、文面だけが変わった保持要求は別試験で `needs_review` となった。新しい例の漏れは、依頼の受け入れ条件を独立に確認して初めて検出できた。 [一括照合の記録](../measurements/review-preservation.json)・[照会の仕様](../AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
 
+### 公開名と型が同じまま別の動作を公開する場合
+
+XXH32 の `XXH32_unseeded` 宣言を、同じ C 署名を持つ `XXH32_record` の実装に結び付けた。両方の関数本体と公開宣言 3 件の名前・型を保ったため、SPG 内の関数例 492 件はすべて合格した。C 宣言を対象に保存した 120 件は、別にビルドした動的ライブラリの旧名を呼び、すべて不一致になった。`verify:true` のトランザクションは確定を拒否し、比較用に確定した候補は `preservation` の 1,700 バイトの応答で、旧 C 宣言をすべて保持したまま 120 件で回帰と判定した。独立の C 利用側も同じ 120 件で差を検出した。 [保持例の測定](../measurements/review-c-boundary-examples.jsonl)・[再現コマンド](#再現)
+
 ## 定義が同じ旧例を選んで実行する
 
 XXH32 のラッパー `XXH32_unseeded` に限って既定値を 0 から 1 に変え、保存例をすべて保持した。`example_scope:"affected"` は 492 件の保持例から該当する 2 件を選び、両方の不一致を報告した。全例を実行しても不一致は同じ 2 件で、独立した ABI 検査では同名の入口で 120 件失敗した。Rust・C++ の対照も、影響する入口名を与えて同じ 2 件に絞ると不一致を確認でき、全 ABI 検査も一致した。
@@ -116,6 +120,7 @@ macOS arm64 で `cargo build --release --locked --offline` を実行した後、
 python3 benchmarks/review_calibration.py
 python3 benchmarks/review_xxhash.py
 python3 benchmarks/review_xxhash.py --selection
+python3 benchmarks/review_xxhash.py --c-boundary
 python3 benchmarks/review_scaling.py
 python3 benchmarks/review_scaling.py --session
 python3 benchmarks/review_scaling.py --large
