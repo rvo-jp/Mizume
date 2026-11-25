@@ -1,0 +1,94 @@
+{
+  "blocks": 12,
+  "coctra": {
+    "cases_inherited": 12,
+    "edits_for_migration": 1,
+    "fixed_argument": 1,
+    "original": {
+      "decode_prefix": {
+        "failed": 0,
+        "passed": 48
+      }
+    },
+    "published": {
+      "decode_head": {
+        "failed": 0,
+        "passed": 12
+      },
+      "decode_prefix": {
+        "failed": 0,
+        "passed": 48
+      }
+    },
+    "static_rejection": "delegation_mismatch",
+    "verified_retained_and_new": 60
+  },
+  "coctra_sha256": "3597a08864e5eee2e3b5056b66f0f0fb5f92de0ec47b288bb656024d40ad6b79",
+  "pinned_archive_sha256": "8654f1c72bd7295a6c1db6a3dd2f254b59702bab0941c132f54dd289e46e9ed2",
+  "prefix_lengths": [
+    16,
+    32,
+    64,
+    128
+  ],
+  "release": "v1.10.0",
+  "source_controls": {
+    "cpp": {
+      "changed": {
+        "native": {
+          "decode_head": {
+            "failed": 12,
+            "passed": 0
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "static_argument_matches_approval": false
+      },
+      "published": {
+        "native": {
+          "decode_head": {
+            "failed": 0,
+            "passed": 12
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "static_argument_matches_approval": true
+      }
+    },
+    "rust": {
+      "changed": {
+        "native": {
+          "decode_head": {
+            "failed": 12,
+            "passed": 0
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "static_argument_matches_approval": false
+      },
+      "published": {
+        "native": {
+          "decode_head": {
+            "failed": 0,
+            "passed": 12
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "static_argument_matches_approval": true
+      }
+    }
+  },
+  "upstream_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f"
+}

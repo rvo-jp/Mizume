@@ -1,0 +1,240 @@
+"""Carry a saved LZ4 prefix contract into an additional C ABI entry point."""
+import argparse
+import ctypes
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from api_migration import GraphEdits, ROOT
+from concurrent_git import git
+from literal_repair_replay import call
+from lz4_partial_contract import GUARD, encode, plaintexts
+from provenance.simdutf_observations import run
+from review_calibration import graph_query
+
+
+PREFIX = 64
+SIZES = (16, 32, PREFIX, 128)
+HOST = "host_decode_prefix"
+API = "decode_prefix"
+FIXED = "decode_head"
+SIGNATURE = dict(params=["const_bytes", "i32", "mutable_bytes"], returns="i32")
+
+ADAPTER = r'''
+#include <limits.h>
+#include "lz4.h"
+#if LZ4_VERSION_NUMBER != 11000
+#error "Expected LZ4 1.10.0 headers"
+#endif
+
+int32_t host_decode_prefix(const void *source, size_t bytes, int32_t requested,
+                           void *output, size_t capacity) {
+    if (bytes > INT_MAX || capacity > INT_MAX || requested < 0 || (size_t)requested > capacity)
+        return -1;
+    if (requested == 0) return 0;
+    return LZ4_decompress_safe_partial(source, output, (int)bytes, requested, (int)capacity);
+}
+'''
+
+CPP = r'''
+#include "host.h"
+extern "C" int32_t decode_prefix(const void *data, size_t bytes, int32_t requested,
+                                 void *output, size_t capacity) {
+    return host_decode_prefix(data, bytes, requested, output, capacity);
+}
+extern "C" int32_t decode_head(const void *data, size_t bytes, void *output, size_t capacity) {
+    return decode_prefix(data, bytes, FIXED_BYTES, output, capacity);
+}
+'''
+
+RUST = r'''
+use std::ffi::c_void;
+unsafe extern "C" {
+    fn host_decode_prefix(data: *const c_void, bytes: usize, requested: i32,
+                          output: *mut c_void, capacity: usize) -> i32;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn decode_prefix(data: *const c_void, bytes: usize, requested: i32,
+                                       output: *mut c_void, capacity: usize) -> i32 {
+    unsafe { host_decode_prefix(data, bytes, requested, output, capacity) }
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn decode_head(data: *const c_void, bytes: usize,
+                                     output: *mut c_void, capacity: usize) -> i32 {
+    unsafe { decode_prefix(data, bytes, FIXED_BYTES, output, capacity) }
+}
+'''
+
+
+def inputs(library_path):
+    api = ctypes.CDLL(str(library_path))
+    api.LZ4_versionNumber.argtypes = ()
+    api.LZ4_versionNumber.restype = ctypes.c_int
+    if api.LZ4_versionNumber() != 11000:
+        raise ValueError("the recorded workload requires LZ4 1.10.0")
+    api.LZ4_compressBound.argtypes = (ctypes.c_int,)
+    api.LZ4_compressBound.restype = ctypes.c_int
+    api.LZ4_compress_default.argtypes = (ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int)
+    api.LZ4_compress_default.restype = ctypes.c_int
+    return [(encode(api, data), data) for _, data in plaintexts() if len(data) >= max(SIZES)]
+
+
+def observe(path, blocks, fixed):
+    library = ctypes.CDLL(str(path))
+    raw = [ctypes.c_void_p, ctypes.c_size_t]
+    prefix = getattr(library, API)
+    prefix.argtypes = (*raw, ctypes.c_int32, *raw)
+    prefix.restype = ctypes.c_int32
+    if fixed:
+        head = getattr(library, FIXED)
+        head.argtypes = (*raw, *raw)
+        head.restype = ctypes.c_int32
+    checks = {API: [], FIXED: []}
+    for compressed, plaintext in blocks:
+        for requested in SIZES:
+            for name in (API, FIXED) if fixed and requested == PREFIX else (API,):
+                guard = len(GUARD)
+                output = ctypes.create_string_buffer(GUARD + b"\0" * requested + GUARD)
+                start = [compressed, len(compressed)]
+                end = [ctypes.byref(output, guard), requested]
+                written = prefix(*start, requested, *end) if name == API else head(*start, *end)
+                actual = output.raw[:guard + requested + guard]
+                if actual[:guard] != GUARD or actual[-guard:] != GUARD:
+                    raise ValueError("a consumer's surrounding capacity was changed")
+                checks[name].append(written == requested and actual[guard:-guard] == plaintext[:requested])
+    return {name: {"passed": sum(values), "failed": len(values) - sum(values)}
+            for name, values in checks.items() if values}
+
+
+def prepare_graph(binary, project, blocks):
+    e = GraphEdits()
+    imported = dict(kind="c_import", symbol=HOST, signature=SIGNATURE)
+    binding = e.node(**imported)
+    params = [e.node("parameter", name=name, ty=ty) for name,ty in
+              (("input", "byte_view"), ("requested", "i32"), ("output", "byte_output"))]
+    target = e.function(API, params, e.node("unsafe_c_call", **{"import":binding,"args":[e.read(p) for p in params]}))
+    e.node("module", name="api", functions=[target], exports=[target])
+    boundary = e.node("c_export", symbol=API, function=target, signature=SIGNATURE)
+    for number, (compressed, plaintext) in enumerate(blocks, 1):
+        for requested in SIZES:
+            e.node("requirement", statement=f"Block {number} prefix of {requested} bytes", targets=[boundary], retained=True,
+                   inputs=[list(compressed), requested, {"output":{"initial":[0] * requested,
+                                                    "expected":list(plaintext[:requested])}}], expected_result=requested)
+    graph = project / "codec.spg.json"
+    e.commit(binary, graph)
+    graph_query(binary, graph, "build", dict(artifact="c_import_header", output="host.h"))
+    return graph, imported, binding
+
+
+def coctra(binary, project, graph, imported, binding, digest, blocks):
+    pin = dict(op="replace", id=binding, node=dict(imported, archive=digest))
+    first, _ = graph_query(binary, graph, "deliver", dict(revision=1, artifact="dylib", output="first.dylib", edits=[pin]))
+    if first["artifact"]["status"] != "published" or len(first["verified_requirements"]) != len(blocks)*len(SIZES):
+        raise ValueError("the original C library did not pass its saved cases")
+    baseline_results = observe(project / "first.dylib", blocks, fixed=False)
+    git(project, "init", "--quiet")
+    git(project, "add", "--", graph.name)
+    git(project, "commit", "--quiet", "-m", "Approve the variable LZ4 prefix API")
+    baseline = git(project, "rev-parse", "HEAD").stdout.strip()
+    variant = dict(op="bind_c_argument", symbol=API, variant=FIXED, argument=1, value=PREFIX, inherit_examples=True,
+                   retain_delegation="Decode the first 64 bytes using the same decoder")
+    second, _ = graph_query(binary, graph, "deliver", dict(revision=2, artifact="dylib", output="second.dylib",
+                            preserve_from=baseline, edits=[variant]))
+    if (second["artifact"]["status"] != "published" or second["refactorings"][0]["inherited_examples"] != len(blocks)
+            or second["preservation"]["checks"]["c_abi"]["preserved"] != 1
+            or len(second["verified_requirements"]) != len(blocks)*(len(SIZES)+1)):
+        raise ValueError("the new C library did not inherit the selected cases")
+    compatible_results = observe(project / "second.dylib", blocks, fixed=True)
+    original = graph.read_bytes()
+    nodes = json.loads(original)["nodes"]
+    boundary = second["inserted"][0]["id"]
+    wrapper = nodes[str(nodes[str(boundary)]["function"])]
+    literal = nodes[str(wrapper["result"])]["args"][1]
+    if nodes[str(literal)] != {"kind":"i32","value":PREFIX}:
+        raise ValueError("the fixed position is not the middle C parameter")
+    fault = dict(op="replace", id=literal, node=dict(kind="i32",value=PREFIX//2))
+    reply, refusal = call(binary, graph, "apply", dict(revision=second["revision"], edits=[fault]))
+    if (not reply["isError"] or refusal["diagnostics"][0]["code"] != "delegation_mismatch"
+            or graph.read_bytes() != original):
+        raise ValueError("the changed length should be rejected before native verification")
+    return {"original":baseline_results,"published":compatible_results,"verified_retained_and_new":len(second["verified_requirements"]),
+            "cases_inherited":len(blocks),"edits_for_migration":1,"fixed_argument":1,"static_rejection":refusal["diagnostics"][0]["code"]}
+
+
+def control(arm, root, header, archive, blocks):
+    spec, suffix = (RUST, "rs") if arm == "rust" else (CPP, "cpp")
+    source = root / f"control.{suffix}"
+    results = {}
+    for name, requested in (("published", PREFIX), ("changed", PREFIX // 2)):
+        source.write_text(spec.replace("FIXED_BYTES", str(requested)))
+        artifact = root / f"{arm}-{name}.dylib"
+        lowered = root / f"{arm}-{name}.ll"
+        if arm == "rust":
+            run("rustc", "--edition=2024", "-O", "--crate-type=cdylib", source,
+                "-C", f"link-arg={archive}", "-o", artifact)
+            run("rustc", "--edition=2024", "--crate-type=cdylib", "--emit=llvm-ir", source, "-o", lowered)
+        else:
+            run("clang++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-dynamiclib", "-I", header.parent,
+                source, archive, "-o", artifact)
+            run("clang++", "-std=c++17", "-S", "-emit-llvm", "-I", header.parent, source, "-o", lowered)
+        # A deliberate strong baseline for this wrapper shape. The constants
+        # are read from the compiled C call, not the source fixture generator.
+        lowered_text = lowered.read_text()
+        section, = re.findall(r"(?m)^define[^\n]*@decode_head\([^\n]*\{\n(.*?)^\}", lowered_text, re.DOTALL)
+        (arguments,) = re.findall(r"\bcall\s+i32\s+@decode_prefix\(([^)]*)\)", section)
+        middle = arguments.split(",")[2].strip().split()
+        if middle[0] != "i32" or int(middle[-1]) != requested:
+            raise ValueError("the source control's middle argument was not observed in LLVM IR")
+        results[name] = {"native":observe(artifact, blocks, fixed=True),
+                         "static_argument_matches_approval":int(middle[-1]) == PREFIX}
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("prefix", type=Path, help="an installed LZ4 1.10.0 prefix with include/ and lib/")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
+    include = args.prefix.resolve() / "include"
+    library = args.prefix.resolve() / "lib"
+    blocks = inputs(library / "liblz4.dylib")
+    with TemporaryDirectory(prefix="coctra-lz4-c-") as folder:
+        root = Path(folder).resolve()
+        project = root / "coctra"
+        assets = root / "archives"
+        project.mkdir()
+        assets.mkdir()
+        graph, imported, binding = prepare_graph(binary, project, blocks)
+        header = project / "host.h"
+        adapter, obj, archive = (root / f"shim.{suffix}" for suffix in ("c", "o", "a"))
+        adapter.write_text(ADAPTER)
+        static_library = library / "liblz4.a"
+        run("clang", "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", include,
+            "-include", header, "-c", adapter, "-o", obj)
+        run("libtool", "-static", "-D", "-o", archive, obj, static_library)
+        digest = sha256(archive.read_bytes()).hexdigest()
+        installed = assets / f"{digest}.a"
+        archive.rename(installed)
+        with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+            graph_result = coctra(binary, project, graph, imported, binding, digest, blocks)
+        controls = {arm: control(arm, root, header, installed, blocks) for arm in ("rust", "cpp")}
+        positive = {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}
+        negative = {**positive,FIXED:{"passed":0,"failed":len(blocks)}}
+        if graph_result["original"] != {API:positive[API]} or graph_result["published"] != positive or any(
+                report["published"] != {"native":positive,"static_argument_matches_approval":True}
+                or report["changed"] != {"native":negative,"static_argument_matches_approval":False}
+                for report in controls.values()):
+            raise ValueError("the independent C clients gave unexpected results")
+        print(json.dumps({"release":"v1.10.0","blocks":len(blocks),"prefix_lengths":SIZES,
+                          "coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
+                          "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
+                          "pinned_archive_sha256":digest,"coctra":graph_result,"source_controls":controls},indent=2,sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
