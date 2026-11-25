@@ -4,7 +4,7 @@ mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
     check::{signature_matches, validate},
-    diagnostic::{Diagnostic, DistinguishingExample, DistinguishingInputs},
+    diagnostic::{ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs},
     identity::keeps_old_numbers,
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Input, Literal, Node, Role, Substitution, Type},
@@ -33,6 +33,7 @@ pub(crate) struct ReferenceExample {
     from_requirement: Id,
     expected_result: Option<Literal>,
     statement: Option<String>,
+    pub(crate) with_argument: Option<ArgumentOverride>,
 }
 
 #[derive(Serialize)]
@@ -216,29 +217,139 @@ fn distinguish_prior(
     None
 }
 
+// Ask about one saved failed example. Probe at most eight input tuples and only
+// alter one scalar at a time. The other arguments (including any bytes) are shared.
+fn distinguish_derived(
+    trial: &mut Graph,
+    reference: &Graph,
+    checks: &[returns::Check],
+    candidates: [Id; 2],
+) -> Option<[DistinguishingExample; 2]> {
+    let (check, variants) = checks
+        .iter()
+        .filter(|check| !check.passed)
+        .find_map(|check| {
+            let Node::Requirement {
+                inputs,
+                retained: true,
+                ..
+            } = &trial.nodes[&check.requirement]
+            else {
+                return None;
+            };
+            let variants: Vec<_> = inputs
+                .iter()
+                .enumerate()
+                .flat_map(|(position, input)| {
+                    probe_values(input).map(move |value| ArgumentOverride { position, value })
+                })
+                .take(8)
+                .map(|change| {
+                    let mut arguments = inputs.clone();
+                    arguments[change.position] = override_input(change.value);
+                    (change, arguments)
+                })
+                .collect();
+            (!variants.is_empty()).then_some((check, variants))
+        })?;
+    let function = [check.result.function];
+    let substitute = check.result.substitute;
+    let examples: Vec<_> = variants
+        .iter()
+        .map(|(_, inputs)| {
+            (
+                check.requirement,
+                function.as_slice(),
+                inputs.as_slice(),
+                check.result.expected,
+            )
+        })
+        .collect();
+    let (index, observed) = different_returns(trial, reference, candidates, substitute, &examples)?;
+    Some(observed.map(|value| DistinguishingExample {
+        function: function[0],
+        substitute,
+        input_source: DistinguishingInputs::Derived {
+            revision: trial.revision,
+            from_requirement: check.requirement,
+            with_argument: variants[index].0,
+        },
+        observed: value,
+    }))
+}
+
+fn probe_values(input: &Input) -> impl Iterator<Item = Literal> {
+    let mut values = [None; 4];
+    match input {
+        Input::I32(value) => {
+            for (slot, trial) in values.iter_mut().zip([0, 1, -1, i32::MIN]) {
+                *slot = (trial != *value).then_some(Literal::Integer(trial));
+            }
+        }
+        Input::Bool(value) => values[0] = Some(Literal::Boolean(!value)),
+        _ => {}
+    }
+    values.into_iter().flatten()
+}
+
+fn override_input(value: Literal) -> Input {
+    match value {
+        Literal::Integer(value) => Input::I32(value),
+        Literal::Boolean(value) => Input::Bool(value),
+    }
+}
+
 pub(crate) fn stage_example(
     graph: &mut Graph,
     reference: &Graph,
     choice: &ReferenceExample,
 ) -> Outcome<Id> {
     check_reference(graph, reference)?;
+    let source = if choice.with_argument.is_some() {
+        &*graph
+    } else {
+        reference
+    };
     let Some(Node::Requirement {
+        retained,
         targets,
         inputs,
         expected_result: Some(expected),
         substitute,
         statement,
         ..
-    }) = reference.nodes.get(&choice.from_requirement)
+    }) = source.nodes.get(&choice.from_requirement)
     else {
         return Err(failure(
             "invalid_reference_example",
             choice.from_requirement,
-            "select a function return example from the reference snapshot",
+            "select a function return example from the specified snapshot",
         ));
     };
     let required = choice.expected_result.unwrap_or(*expected);
-    if required != *expected
+    let mut inputs = inputs.clone();
+    if let Some(change) = choice.with_argument {
+        if !retained || choice.expected_result.is_none() {
+            return Err(failure(
+                "invalid_derived_repair_example",
+                choice.from_requirement,
+                "select a retained current example and give the expected result for the modified inputs",
+            ));
+        }
+        let replacement = override_input(change.value);
+        let Some(argument) = inputs
+            .get_mut(change.position)
+            .filter(|argument| argument.ty() == replacement.ty() && **argument != replacement)
+        else {
+            return Err(failure(
+                "invalid_derived_repair_argument",
+                choice.from_requirement,
+                "select a zero-based scalar argument and supply a different value of the same type",
+            ));
+        };
+        *argument = replacement;
+    }
+    if (required != *expected || choice.with_argument.is_some())
         && choice
             .statement
             .as_ref()
@@ -247,7 +358,7 @@ pub(crate) fn stage_example(
         return Err(failure(
             "missing_reference_statement",
             choice.from_requirement,
-            "provide the new requirement statement when changing its historical expected result",
+            "provide the new requirement statement for modified inputs or a modified historical result",
         ));
     }
     insert_node(
@@ -256,7 +367,7 @@ pub(crate) fn stage_example(
             retained: true,
             statement: choice.statement.as_ref().unwrap_or(statement).clone(),
             targets: targets.clone(),
-            inputs: inputs.clone(),
+            inputs,
             expected_result: Some(required),
             substitute: *substitute,
             exit_code: None,
@@ -503,6 +614,7 @@ fn ambiguous(
     if let [a, b] = candidates
         && let Some(observations) = distinguish(trial, reference, checks, [*a, *b])
             .or_else(|| distinguish_prior(trial, reference, checks, [*a, *b]))
+            .or_else(|| distinguish_derived(trial, reference, checks, [*a, *b]))
     {
         for (diagnostic, observed) in diagnostics.iter_mut().zip(observations) {
             diagnostic.distinguishing_example = Some(Box::new(observed));

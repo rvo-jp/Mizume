@@ -102,6 +102,50 @@ class HistoryRecoveryTests(unittest.TestCase):
         result = self.refusal("ambiguous_snapshot_repair")
         self.assertEqual([d["node"] for d in result["diagnostics"]], [left, right])
 
+    def test_derives_and_keeps_a_discriminating_scalar_example(self):
+        e = GraphEdits()
+        parameter = e.node("parameter",name="seed",ty="i32")
+        left,right = e.integer(0),e.integer(0)
+        weighted = e.binary("add",e.read(parameter),right)
+        f = e.function("adjust",[parameter],e.binary("multiply",left,weighted))
+        e.node("module",name="api",functions=[f],exports=[f])
+        requirement = e.node("requirement",retained=True,statement="Zero seed must stay zero",
+                             targets=[f],inputs=[0],expected_result=0)
+        e.commit(self.binary,self.graph)
+        reference = self.checkpoint()
+        self.apply(self.replace(left,"i32",value=1),self.replace(right,"i32",value=1))
+        self.checkpoint()
+        # Either restoration passes seed zero. Seed one distinguishes them.
+        result = self.refusal("ambiguous_snapshot_repair")
+        diagnostics = result["diagnostics"]
+        self.assertEqual([d["node"] for d in diagnostics],[left,right])
+        self.assertEqual([d["recovery_reference"] for d in diagnostics],[reference,reference])
+        argument = {"position":0,"value":1}
+        revision = self.state()["revision"]
+        for diagnostic, expected in zip(diagnostics,(0,1),strict=True):
+            self.assertEqual(diagnostic["distinguishing_example"],{
+                "function":f,"revision":revision,"from_requirement":requirement,
+                "with_argument":argument,"observed":expected,
+            })
+        example = {"from_requirement":requirement,"with_argument":argument,"expected_result":0,
+                   "statement":"The seed does not affect this disabled adjustment"}
+        request = {"reference_commit":reference,"example":example}
+        self.refusal("missing_recovery_revision", retain_example=request)
+        self.refusal("stale_revision", revision=revision-1, retain_example=request)
+        for bad_arg in ({"position":1,"value":1},{"position":0,"value":True},{"position":0,"value":0}):
+            self.refusal("invalid_derived_repair_argument",revision=revision,
+                         retain_example=dict(request,example=dict(example,with_argument=bad_arg)))
+        self.refusal("missing_reference_statement",revision=revision,
+                     retain_example=dict(request,example=dict(example,statement=" ")))
+        response, receipt = self.recover(revision=revision,retain_example=request)
+        self.assertFalse(response["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["node"],left)
+        new = str(receipt["snapshot_repair"]["retained_example"])
+        saved = self.state()["nodes"][new]
+        self.assertEqual(saved["inputs"],[1])
+        self.assertEqual(saved["expected_result"],0)
+        self.assertTrue(saved["retained"])
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)

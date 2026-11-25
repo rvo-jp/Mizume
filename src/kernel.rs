@@ -330,6 +330,13 @@ impl Kernel {
         revision: Option<u32>,
         approval: Option<&crate::native::history_repair::Approval>,
     ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
+        if revision.is_none() && approval.is_some_and(|approval| approval.derived()) {
+            return Err(failure(
+                "missing_recovery_revision",
+                None,
+                "require the exact revision of the saved input used to generate the example",
+            ));
+        }
         self.begin(revision.unwrap_or(self.committed.revision))?;
         let result = (|| {
             let plan = crate::native::history_repair::propose(

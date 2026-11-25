@@ -28,6 +28,12 @@ pub(crate) struct Approval {
     example: snapshot_repair::ReferenceExample,
 }
 
+impl Approval {
+    pub(crate) fn derived(&self) -> bool {
+        self.example.with_argument.is_some()
+    }
+}
+
 pub(crate) struct RecoveryPlan {
     pub receipt: Recovery,
     pub replacements: Vec<(Id, Node)>,
@@ -117,6 +123,7 @@ pub(crate) fn propose(
                                             matches!(
                                                 observed.input_source,
                                                 DistinguishingInputs::Reference { .. }
+                                                    | DistinguishingInputs::Derived { .. }
                                             )
                                         },
                                     ) {

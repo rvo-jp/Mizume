@@ -1,0 +1,87 @@
+{
+  "binary_sha256": "8b742ab1f7ea59d14e38a022242a38ae89a6537625114a5f7ce66b272e801e41",
+  "baseline_sha256": "a72602ba0b77d7e38cac8bf3ceb91e6e74b99a7aef5b3e94d675ddbb3d4c6920",
+  "buffer_bytes": 1048576,
+  "buffer_sha256": "5a685212849462fe830eb2aaddee3daa5fdef8f552db235178648e65703d333d",
+  "baseline_question": {
+    "diagnostics": [
+      {
+        "code": "ambiguous_snapshot_repair",
+        "message": "restoring this expression passes the saved checks",
+        "node": 710
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "message": "restoring this expression passes the saved checks",
+        "node": 711
+      }
+    ]
+  },
+  "question": {
+    "diagnostics": [
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 735,
+          "function": 732,
+          "observed": 784838698,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the saved checks",
+        "node": 710,
+        "recovery_reference": "744f235d3a917618cd54f68912e09fcc47a288aa"
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "from_requirement": 735,
+          "function": 732,
+          "observed": 784838699,
+          "revision": 12,
+          "with_argument": {
+            "position": 1,
+            "value": 1
+          }
+        },
+        "message": "restoring this expression passes the saved checks",
+        "node": 711,
+        "recovery_reference": "744f235d3a917618cd54f68912e09fcc47a288aa"
+      }
+    ]
+  },
+  "answer": {
+    "revision": 12,
+    "retain_example": {
+      "reference_commit": "744f235d3a917618cd54f68912e09fcc47a288aa",
+      "example": {
+        "from_requirement": 735,
+        "with_argument": {
+          "position": 1,
+          "value": 1
+        },
+        "expected_result": 784838698,
+        "statement": "The disabled profile keeps the original hash at seed one"
+      }
+    }
+  },
+  "question_bytes": 647,
+  "answer_bytes": 271,
+  "repair": {
+    "candidates": 2,
+    "native_trials": 2,
+    "node": 710,
+    "reference_revision": 11,
+    "retained_example": 736
+  },
+  "verified": 494,
+  "external": {
+    "XXH32": 480,
+    "XXH32_unseeded": 120,
+    "XXH32_record": 120,
+    "XXH32_profile_seed": 480
+  }
+}

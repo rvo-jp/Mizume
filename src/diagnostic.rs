@@ -2,7 +2,7 @@ use crate::{
     effects::EffectWitness,
     model::{Delegation, FileEffect, Id, Input, Literal, Substitution, Type},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize)]
 pub struct Diagnostic {
@@ -168,6 +168,18 @@ pub(crate) enum DistinguishingInputs {
         reference_expected: Literal,
         input_count: usize,
     },
+    Derived {
+        revision: u32,
+        from_requirement: Id,
+        with_argument: ArgumentOverride,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ArgumentOverride {
+    pub position: usize,
+    pub value: Literal,
 }
 
 #[derive(Debug, Serialize)]

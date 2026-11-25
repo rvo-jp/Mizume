@@ -216,6 +216,14 @@ MCP・シェルではバッチの唯一の編集として指定する。JSON Lin
 
 確認した過去の例を修復と同じトランザクションで保持するには、`repair_from_snapshot` に `"retain_example":{"from_requirement":ID}` を指定する。Git の `recover` では `"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":ID}}` を使う。選ばれた参照のコミットが異なると拒否する。以前とは異なる `expected_result` を選ぶときは、意図を表す `statement` も渡す。付け加えた例を含む全実行条件で一意の修復を検証し、同時に保存した例の ID を `snapshot_repair.retained_example` に返す。 [XXH32 での再現](HISTORY_RECOVERY.md#候補を区別する過去の入力を参照する)
 
+過去の例でも区別できず、二候補が残る場合は、現在の保持付き失敗例を一件選び、`i32` または `bool` の引数を一つだけ変えた入力を最大 8 件試す。両候補から異なる戻り値が観測できた入力は、`distinguishing_example` に `revision`、`from_requirement`、`with_argument`、各 `observed` を返す。元のバイト列など、残りの入力は変更せずに使う。診断から選んだ新しい結果を保存する場合は、現在の例の ID と `with_argument`、明示的な `expected_result` と `statement` を `retain_example` に含める。引数位置は 0 始まり。Git の `recover` は質問に含まれた `revision` と `recovery_reference` も要求する。
+
+```json
+{"revision":12,"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":735,"with_argument":{"position":1,"value":1},"expected_result":17,"statement":"既定のハッシュはシード 1 の場合も変えない"}}}
+```
+
+この探索は候補の違いを示す具体例を探す。候補が同じ結果を返し続けた場合も同値性は判定せず、未確定のまま候補 ID を返す。 [ネイティブ検証](HISTORY_RECOVERY.md#現在の入力から候補を区別する質問を作る)
+
 MCP またはシェルの `verify` に `{"reference":"passing.spg.json"}` を渡すと、現在の検証結果と、参照版から復元した候補の試験結果を一度に取得できる。参照版は呼び出し側が選ぶ。現在の版を一度実行し、同じ失敗例を使って上記の候補を調べる。一意に通る場合、`snapshot_repair` に候補数・試験数・ID、`verified_candidate_requirements` に候補で合格した実行条件、`suggested_call` に基準リビジョンと `verify:true` を持つ `apply` を返す。この応答中の `function_checks` は現在の版の観測値。提示した置換は具体的なノード値を保持し、適用時点に再び全条件を検査する。基準リビジョンが進んだ場合は拒否する。照会後に参照ファイルが変更されても置換の意味は変わらない。候補が一意に決まらない場合や参照が無効な場合は、通常の検証結果に `snapshot_diagnostics` を添える。照会でプロジェクトを更新することはない。
 
 `summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。参照版を併用したときも修復候補と `suggested_call` を返す。

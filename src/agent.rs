@@ -74,7 +74,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"type":"object","properties":{"from_input":{"type":"integer","minimum":0}},
             "required":["from_input"],"additionalProperties":false}]}});
     let reference_example = json!({"type":"object","additionalProperties":false,"required":["from_requirement"],
-        "properties":{"from_requirement":id,"expected_result":literal,"statement":{"type":"string","minLength":1}}});
+        "properties":{"from_requirement":id,"expected_result":literal,"statement":{"type":"string","minLength":1},
+            "with_argument":{"type":"object","additionalProperties":false,"required":["position","value"],
+                "properties":{"position":{"type":"integer","minimum":0},"value":literal}}},
+        "dependentRequired":{"with_argument":["expected_result","statement"]}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","extract_parameter","introduce_variant","bind_c_argument","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
@@ -147,7 +150,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree on a reference example, retain_example can pin its commit and preserve its expected result without sending the input. The receipt lists the changed nodes and any additional retained example. Optionally pass revision to require an exact starting revision.",
+            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree on an example, retain_example can pin the reference commit and reuse saved inputs. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. The receipt lists changed nodes and any additional retained example.",
             json!({"revision":revision,"retain_example":{"type":"object","additionalProperties":false,
                 "required":["reference_commit","example"],"properties":{"reference_commit":{"type":"string"},"example":reference_example}}}),
             &[],
