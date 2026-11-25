@@ -47,10 +47,12 @@ class NativeLibraryTests(unittest.TestCase):
             edits.commit(self.binary, graph)
             output = "libbilling.dylib"
             build = {"artifact": "dylib", "output": output}
+            header = {"artifact":"c_header", "output":"billing.h"}
             self.assertNotIn("diagnostics", self.call(graph, "build", **build))
+            self.assertNotIn("diagnostics", self.call(graph, "build", **header))
 
             old = self.link(v1, "old", """
-                extern int32_t billing_fee(int32_t);
+                #include "billing.h"
                 int main(void) {
                     return !(billing_fee(0) == 3 && billing_fee(INT32_MAX) == INT32_MIN + 2);
                 }""")
@@ -71,10 +73,11 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertNotIn("diagnostics", result)
             submit(self.binary, graph, [{"op": "compile", "artifact": "dylib", "output": str(v2 / output)}])
             self.assertEqual(self.call(graph, "build", **build)["diagnostics"][0]["code"], "output_exists")
+            self.assertNotIn("diagnostics", self.call(graph, "build", **header))
+            self.assertEqual(self.call(graph, "build", **header)["diagnostics"][0]["code"], "output_exists")
 
             new = self.link(v2, "new", """
-                extern int32_t billing_fee(int32_t);
-                extern int32_t billing_adjustable(int32_t, int32_t);
+                #include "billing.h"
                 int main(void) {
                     return !(billing_fee(-4) == -1 && billing_adjustable(INT32_MIN, -1) == INT32_MAX);
                 }""")
@@ -127,7 +130,7 @@ class NativeLibraryTests(unittest.TestCase):
             hole = edits.node("hole", ty="i32")
             edits.function("unfinished", [], hole)
             edits.node("module", name="rates", functions=[price], exports=[price])
-            edits.node("c_export", symbol="price", arity=0, function=price)
+            binding = edits.node("c_export", symbol="price", arity=0, function=price)
             edits.commit(self.binary, graph)
             self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output="first.dylib"))
 
@@ -149,6 +152,16 @@ class NativeLibraryTests(unittest.TestCase):
             failure = self.call(graph, "build", artifact="dylib", output="next.dylib")
             self.assertEqual(failure["diagnostics"][0]["code"], "unfilled_hole")
             self.assertFalse((root / "next.dylib").exists())
+            self.assertNotIn("diagnostics",self.call(graph,"build",artifact="c_header",output="price.h"))
+            self.assertIn("int32_t price(void);",(root/"price.h").read_text())
+            state, _ = inspect_solution(self.binary, graph)
+            incompatible = {**state["nodes"][str(binding)],"symbol":"class"}
+            renamed = self.call(graph,"apply",revision=state["revision"],edits=[
+                {"op":"replace","id":binding,"node":incompatible}])
+            self.assertNotIn("diagnostics",renamed)
+            header = self.call(graph,"build",artifact="c_header",output="invalid.h")
+            self.assertEqual(header["diagnostics"][0]["code"],"invalid_c_header")
+            self.assertFalse((root/"invalid.h").exists())
 
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):

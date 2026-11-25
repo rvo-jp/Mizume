@@ -23,7 +23,7 @@
 | `diff` | 任意の `base` | ID を昇順の `added`、`removed`、`updated` で返す。入口が変われば `entry.before` と `entry.after` を返す。 |
 | `commit` | 任意の `call_policy` | 作業版を検証して保存し、新しい `revision` を返す。 |
 | `rollback` | なし | 作業版を破棄する。 |
-| `compile` | `output`、任意の `artifact`（既定は `executable`、[C 公開宣言](DESIGN.md#c-から呼べる動的ライブラリ) から `dylib` は `.dylib`、`object` は `.o` を生成） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
+| `compile` | `output`、任意の `artifact`（既定は `executable`。ほかに `dylib`、`object`、`c_header`、`c_import_header`） | 確定版の `revision` と生成先 `output` を返す。出力先ディレクトリは事前に用意し、ファイル名は空いているものを指定する。 |
 | `verify` | なし | 確定版の `revision`、`execution`、`checks`、手動確認の要求 ID 配列 `manual` を返す。入力またはファイル条件がある実行では `runs` を含む。 |
 
 `inspect` と `check` の `view` は `committed`（既定）または `draft`。`check` は対象を解析できた場合、検証上の問題があっても応答の `ok` は `true` とし、`result.diagnostics` に問題を返す。包含関係をたどれない場合は壊れた辺の診断を返し、到達不能なノードの診断は包含関係が整った時点で行う。
@@ -37,6 +37,12 @@
 ファイルを検証する要求は `files.setup` で実行前のファイルを、`files.expect` で実行後の期待値を指定できる。ファイル内容は UTF-8 文字列、0～255 の整数配列、または同じ 1 バイトを繰り返す `{"byte":128,"count":1048576}` の形で指定する。反復の `byte` は 0～255 の整数、`count` は 0 以上の整数で、上限は展開後の長さに適用する。各ファイルの内容は最大 8 MiB。`expect` の `null` はファイルの不存在を表し、空の配列は長さ 0 のファイルを表す。たとえば `"expect":{"out.bin":[0,255]}` は NUL と 0xff の二バイトを検査する。反復形式で渡した内容は保存時・通常の照会時も同じ形式を保つ。文字列または配列で渡した内容は UTF-8 として有効なら文字列、それ以外なら整数配列で表す。同じバイト列の初期状態は同じ実行を共有する。`inputs` のパスとファイル名は、英数字で始まる 128 バイト以下の英数字・`.`・`_`・`-` の名前を使う。条件ごとの結果は `checks[].files` の `name` と `passed` に入り、終了コードと全ファイル条件が一致すると要求の `passed` が `true` になる。
 
 ノードの型とフィールドは [SPG ノード](NODES.md) を参照。
+
+## C および C++ 向けヘッダーを生成する
+
+`build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして `.dylib` や `.o` とリンクできる。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
+
+ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](../benchmarks/test_byte_view.py)
 
 ## 外部アーカイブの版を固定する
 

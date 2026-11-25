@@ -95,14 +95,10 @@ class ByteViewTests(unittest.TestCase):
             self.assertFalse(result["isError"], payload)
             self.assertEqual(mcp_graph.read_bytes(), original)
             submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            submit(self.binary, graph, [{"op":"compile","artifact":"c_header","output":str(root / "bytes.h")}])
             client = root / "client.c"
-            client.write_text("""#include <stddef.h>
-#include <stdint.h>
+            client.write_text("""#include "bytes.h"
 #include <sys/mman.h>
-extern int32_t get_byte(const void *, size_t, size_t);
-extern size_t length(const void *, size_t);
-extern size_t next(size_t);
-extern uint32_t word(const void *, size_t, size_t);
 int main(void) {
     unsigned char bytes[] = {0, 128, 255};
     if (next(SIZE_MAX) != 0 || next(UINT32_MAX) != (size_t)UINT32_MAX+1 ||
@@ -436,15 +432,21 @@ int main(void) {
 
             reply, built = call(self.binary,graph,"build",dict(artifact="object",output="coctra.o"))
             self.assertFalse(reply["isError"],built)
-            (root / "host.c").write_text("""#include <stddef.h>
-#include <stdint.h>
+            for artifact, name in (("c_header","api.h"),("c_import_header","shim.h")):
+                reply, header = call(self.binary,graph,"build",dict(artifact=artifact,output=name))
+                self.assertFalse(reply["isError"],header)
+                self.assertEqual(header["revision"],1)
+            self.assertNotIn("host_transform",(root / "api.h").read_text())
+            self.assertNotIn(" convert(",(root / "shim.h").read_text())
+            host = root / "host.c"
+            host.write_text("""#include "api.h"
+#include "shim.h"
 size_t host_transform(const void *input, size_t length, void *output, size_t capacity, uint32_t mask) {
     if (length > capacity) return 0;
     for (size_t i = 0; i < length; ++i)
         ((uint8_t *)output)[i] = ((const uint8_t *)input)[i] ^ (uint8_t)mask;
     return length;
 }
-extern size_t convert(const void *, size_t, void *, size_t, uint32_t);
 int main(void) {
     const uint8_t input[] = {1, 7, 128};
     uint8_t output[] = {0, 0, 0, 0, 42};
@@ -453,6 +455,14 @@ int main(void) {
 }
 """)
             for command in (["clang", "-std=c17", "-O2", "-Wall", "-Werror", "host.c", "coctra.o", "-o", "client"],
+                            ["clang++", "-std=c++17", "-O2", "-Wall", "-Werror", "-x", "c++", "host.c", "-x", "none",
+                             "coctra.o", "-o", "cpp-client"],
+                            [root / "cpp-client"],
                             [root / "client"]):
                 code, _, error, _ = run(command,root,30)
                 self.assertEqual(code,0,error)
+            host.write_text(host.read_text().replace("uint32_t mask", "int32_t mask"))
+            code, _, error, _ = run(["clang","-std=c17","-fsyntax-only",host],root,30)
+            self.assertNotEqual(code,0)
+            self.assertIn("conflicting types for 'host_transform'",error)
+            self.assertEqual(graph.read_bytes(),original)

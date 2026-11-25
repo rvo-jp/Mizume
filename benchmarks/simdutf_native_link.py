@@ -36,10 +36,10 @@ def declare_route(graph, name, imported, extra_output=False, archive=None):
     return function
 
 
-def link(cxx, version_directory, object_file, destination, details):
+def link(cxx, version_directory, object_file, destination, details, interface):
     archive = version_directory / "out/src/libsimdutf.a"
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-dynamiclib",
-        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include",
+        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", "-include", interface,
         object_file, ADAPTER, archive, "-o", destination)
     return {"commit":VERSIONS[version_directory.name][0],"archive_sha256":sha256(archive.read_bytes()).hexdigest()}
 
@@ -65,10 +65,12 @@ def check_details(path, reference, fixtures):
     return len(reference)
 
 
-def prepare_archive(cxx, version_directory, authorized, details):
+def prepare_archive(cxx, version_directory, authorized, details, interface=None):
     adapter = version_directory / "adapter.o"
+    declarations = [] if interface is None else ["-include", interface]
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
-        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", ADAPTER, "-o", adapter)
+        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", *declarations,
+        ADAPTER, "-o", adapter)
     with TemporaryDirectory(prefix=".simdutf-", dir=authorized) as stage:
         combined = Path(stage) / "adapter.a"
         run("libtool", "-static", "-D", "-o", combined, adapter, version_directory / "out/src/libsimdutf.a")
@@ -154,10 +156,10 @@ def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
             "published_executables_checked":2}
 
 
-def verify_pinned(binary, root, cxx, fixtures, legacy, details):
+def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
     authorized = root / "authorized"
     authorized.mkdir()
-    previous, next_ = (prepare_archive(cxx, root / version, authorized, version == DETAILS_VERSION)
+    previous, next_ = (prepare_archive(cxx, root / version, authorized, version == DETAILS_VERSION, interfaces[version])
                        for version in (LEGACY_VERSION, DETAILS_VERSION))
     graph = root / "pinned.spg.json"
     start = GraphEdits()
@@ -246,11 +248,13 @@ def main():
         baseline.write_bytes(graph.read_bytes())
         object_file = root / "legacy.o"
         request(binary, graph, "build", artifact="object", output=object_file.name)
+        legacy_imports = root / "legacy-imports.h"
+        request(binary, graph, "build", artifact="c_import_header", output=legacy_imports.name)
         same_object = sha256(object_file.read_bytes()).hexdigest()
         outcomes = {}
         for version in versions:
             library = root / f"legacy-{version}.dylib"
-            outcomes[version] = link(args.cxx, root / version, object_file, library, False)
+            outcomes[version] = link(args.cxx, root / version, object_file, library, False, legacy_imports)
             outcomes[version]["legacy_client"] = check_legacy_c_facade(library, fixtures, legacy, details)
         if sha256(object_file.read_bytes()).hexdigest() != same_object or graph.read_bytes() != baseline.read_bytes():
             raise ValueError("the legacy object and its SPG should be unchanged across linking")
@@ -267,15 +271,21 @@ def main():
             raise ValueError("adding an API should preserve the old declaration")
         upgraded = root / "detailed.o"
         request(binary, graph, "build", artifact="object", output=upgraded.name)
+        detail_imports = root / "detailed-imports.h"
+        request(binary, graph, "build", artifact="c_import_header", output=detail_imports.name)
         linked = root / "with-details.dylib"
-        link(args.cxx, root / DETAILS_VERSION, upgraded, linked, True)
+        link(args.cxx, root / DETAILS_VERSION, upgraded, linked, True, detail_imports)
         extra = {"declared_c_abi":report["prior_c_abi"],"legacy_client":check_legacy_c_facade(linked, fixtures, legacy, details),
                  "detailed_client":check_details(linked, details, fixtures)}
-        pinned = verify_pinned(binary,root,args.cxx,fixtures,legacy,details)
+        pinned = verify_pinned(binary,root,args.cxx,fixtures,legacy,details,
+                               {LEGACY_VERSION:legacy_imports,DETAILS_VERSION:detail_imports})
+        headers = {name:sha256(header.read_bytes()).hexdigest()
+                   for name,header in (("legacy",legacy_imports),("detailed",detail_imports))}
 
     print(json.dumps({"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
                       "one_legacy_object_sha256":same_object,"legacy_links":outcomes,"with_details":extra,
                       "pinned_kernel_verification":pinned,
+                      "generated_c_import_headers":headers,
                       "cxx":run(args.cxx,"--version").decode().splitlines()[0]},indent=2,sort_keys=True))
 
 

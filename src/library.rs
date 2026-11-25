@@ -18,6 +18,69 @@ pub fn valid_symbol(symbol: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+pub(crate) fn exports(graph: &Graph) -> impl Iterator<Item = (Id, &str, Id, CSignatureRef<'_>)> {
+    graph.nodes.iter().filter_map(|(&id, node)| match node {
+        Node::CExport {
+            symbol,
+            function,
+            arity,
+            signature,
+        } => Some((
+            id,
+            symbol.as_str(),
+            *function,
+            CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export"),
+        )),
+        _ => None,
+    })
+}
+
+pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
+    // A validated snapshot may still have holes or lack its native archives.
+    let mut declarations = BTreeMap::new();
+    if imports {
+        for node in graph.nodes.values() {
+            if let Node::CImport {
+                symbol, signature, ..
+            } = node
+            {
+                declarations.insert(symbol.as_str(), CSignatureRef::Typed(signature));
+            }
+        }
+    } else {
+        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, signature)));
+    }
+    if declarations.is_empty() {
+        return Err(if imports {
+            failure("missing_c_imports", None, "declare at least one c_import")
+        } else {
+            failure("missing_c_exports", None, "declare at least one c_export")
+        });
+    }
+
+    let mut header = String::from(concat!(
+        "/* Generated from Coctra C declarations. */\n",
+        "#pragma once\n#include <stddef.h>\n#include <stdint.h>\n\n",
+        "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n",
+        "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n#endif\n\n",
+    ));
+    for (symbol, signature) in declarations {
+        let params = if signature.params().len() == 0 {
+            "void".into()
+        } else {
+            signature
+                .params()
+                .map(CAbiType::c_spelling)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        writeln!(header, "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\n{} {symbol}({params});",
+            signature.returns().c_spelling()).unwrap();
+    }
+    header.push_str("\n#ifdef __cplusplus\n}\n#endif\n");
+    Ok(header)
+}
+
 pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
     let analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
@@ -25,25 +88,15 @@ pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)>
     }
     let mut module = String::new();
     let mut pending = Vec::new();
-    for node in graph.nodes.values() {
-        if let Node::CExport {
+    for (_, symbol, function, signature) in exports(graph) {
+        emit_c_export(
+            &mut module,
             symbol,
             function,
-            arity,
-            signature,
-        } = node
-        {
-            let signature =
-                CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export");
-            emit_c_export(
-                &mut module,
-                symbol,
-                *function,
-                signature.params(),
-                signature.returns(),
-            );
-            pending.push(*function);
-        }
+            signature.params(),
+            signature.returns(),
+        );
+        pending.push(function);
     }
     if pending.is_empty() {
         return Err(failure(

@@ -1,5 +1,8 @@
 //! Compare the public C declarations by link name, independent of graph IDs.
-use crate::model::{CAbiType, CSignatureRef, Graph, Id, Node};
+use crate::{
+    library::exports,
+    model::{CAbiType, Graph, Id},
+};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -49,30 +52,13 @@ struct TypeDifference {
     after: CAbiType,
 }
 
-fn exports(graph: &Graph) -> impl Iterator<Item = (Id, &str, CSignatureRef<'_>)> {
-    graph.nodes.iter().filter_map(|(&id, node)| {
-        let Node::CExport {
-            symbol,
-            arity,
-            signature,
-            ..
-        } = node
-        else {
-            return None;
-        };
-        let signature =
-            CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export");
-        Some((id, symbol.as_str(), signature))
-    })
-}
-
 pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTreeMap<Id, Row<'a>>) {
     let mut current: BTreeMap<_, _> = exports(candidate)
-        .map(|(id, symbol, sig)| (symbol, (id, sig)))
+        .map(|(id, symbol, _, sig)| (symbol, (id, sig)))
         .collect();
     let mut summary = Summary::default();
     let mut rows = BTreeMap::new();
-    for (id, symbol, before) in exports(base) {
+    for (id, symbol, _, before) in exports(base) {
         summary.original += 1;
         let difference = if let Some((current_id, after)) = current.remove(symbol) {
             let mut parameters = Vec::new();

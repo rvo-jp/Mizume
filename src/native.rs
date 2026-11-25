@@ -36,6 +36,8 @@ pub(crate) enum Artifact {
     Executable,
     Dylib,
     Object,
+    CHeader,
+    CImportHeader,
 }
 
 enum BackendArtifact<'a> {
@@ -52,6 +54,14 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
     let destination = directory.join(name);
     let staged = match artifact {
         Artifact::Executable => StagedBinary::build(&Buildable::new(graph)?, Some(&directory))?,
+        Artifact::CHeader | Artifact::CImportHeader => {
+            return publish_c_header(
+                graph,
+                &directory,
+                &destination,
+                matches!(artifact, Artifact::CImportHeader),
+            );
+        }
         Artifact::Dylib | Artifact::Object => {
             let backend = match (artifact, name.to_str()) {
                 (Artifact::Dylib, Some(filename)) if filename.ends_with(".dylib") => {
@@ -70,7 +80,7 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 (Artifact::Object, _) => {
                     return Err(failure("invalid_output", None, "use a UTF-8 .o filename"));
                 }
-                (Artifact::Executable, _) => unreachable!("library artifact"),
+                _ => unreachable!("library artifact"),
             };
             let relocatable = matches!(artifact, Artifact::Object);
             let (ir, imports) = crate::library::llvm(graph, relocatable)?;
@@ -85,6 +95,48 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
         }
     };
     staged.publish(&destination)
+}
+
+fn publish_c_header(
+    graph: &Graph,
+    directory: &Path,
+    destination: &Path,
+    imports: bool,
+) -> Outcome<()> {
+    if destination
+        .extension()
+        .and_then(|extension| extension.to_str())
+        != Some("h")
+    {
+        return Err(failure("invalid_output", None, "use a .h filename"));
+    }
+    let text = crate::library::c_header(graph, imports)?;
+    let stage = tempfile::tempdir_in(directory).map_err(output_failure)?;
+    let header = stage.path().join("interface.h");
+    fs::write(&header, text).map_err(output_failure)?;
+    for (standard, language) in [("c17", "c-header"), ("c++17", "c++-header")] {
+        let validation = Command::new("clang")
+            .arg(format!("-std={standard}"))
+            .args([
+                "-x",
+                language,
+                "-fsyntax-only",
+                "-pedantic-errors",
+                "-Werror",
+                "-ferror-limit=2",
+            ])
+            .arg(&header)
+            .output()
+            .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
+        if !validation.status.success() {
+            return Err(failure(
+                "invalid_c_header",
+                None,
+                String::from_utf8_lossy(&validation.stderr),
+            ));
+        }
+    }
+    fs::hard_link(header, destination).map_err(output_failure)
 }
 
 pub struct StagedBinary {

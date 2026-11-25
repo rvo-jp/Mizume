@@ -90,6 +90,16 @@ pub enum CAbiType {
 }
 
 impl CAbiType {
+    pub(crate) fn c_spelling(self) -> &'static str {
+        match self {
+            Self::I32 => "int32_t",
+            Self::U32 => "uint32_t",
+            Self::Size => "size_t",
+            Self::ConstBytes => "const void *, size_t",
+            Self::MutableBytes => "void *, size_t",
+        }
+    }
+
     pub fn graph_type(self) -> Type {
         match self {
             Self::I32 | Self::U32 => Type::I32,

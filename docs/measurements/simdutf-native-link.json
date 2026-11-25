@@ -1,9 +1,13 @@
 {
-  "coctra_sha256": "f291a8278898bfc7c00de41b81ded64d0a1eefc5d9796ee2aad433640a064d84",
+  "coctra_sha256": "3a4d823793990628a3eebbe9350cc4c2228c314832d89de5df446680ec17845d",
   "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "generated_c_import_headers": {
+    "detailed": "97ea7c523e3ae638d5d1f99609e00bbc8009ebe40023add53e4a6c525e666c0e",
+    "legacy": "5eaa496bb58a7171d6b5a93c8b735d6916513f3867c77ce77d91746c186ba7ca"
+  },
   "legacy_links": {
     "v9.1.0": {
-      "archive_sha256": "28dd1980f576339f9ffb4f9276eb52ed529a75e42e0202b8e16f2e9a4c7c4fc3",
+      "archive_sha256": "e6f42bacedcaa81c019578664310e2c52efca245d7b1d57cc87b7ac6a527eaaf",
       "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -11,7 +15,7 @@
       }
     },
     "v9.2.0": {
-      "archive_sha256": "8c4ffa7143427d55f75a584425a2f638250248df8bada8d144b0d445f4967aa1",
+      "archive_sha256": "b2d4d08b92137eff6605fe2dbd2ada8f97b2fa9ec9f80fab374446f375c8e2e3",
       "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
