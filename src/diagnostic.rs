@@ -215,7 +215,7 @@ pub struct AcceptanceFailure {
     pub failed_files: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Execution {
     Exited { code: i32 },

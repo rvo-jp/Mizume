@@ -243,9 +243,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             let report = kernel.verify_graph(kernel.committed(), reuse)?;
             let mut body = json!(&report);
             if reuse {
-                body["reused_function_checks"] = json!(report.reused_function_checks);
+                report.add_reuse_counts(&mut body);
             }
-            kernel.remember_verification(report.function_observations());
+            kernel.remember_verification(report.into_observations());
             return Ok(body);
         }
     }

@@ -56,6 +56,8 @@ def sessions(binary, graph, revision, edits, reuse):
         raise ValueError("incomplete session")
     bodies = [tool_body(event["result"]) for event in loaded[1:]]
     counts = [body.pop("reused_function_checks",0) for body in bodies]
+    if any(body.pop("reused_executable_checks",0) for body in bodies):
+        raise ValueError("the public function benchmark does not verify an executable")
     if not all(checks["passed"] for body in (bodies[0], bodies[2]) for checks in body["function_checks"]):
         raise ValueError("an issued acceptance check failed")
     if len(bodies[1]["verified_requirements"]) != len(bodies[2]["function_checks"]):

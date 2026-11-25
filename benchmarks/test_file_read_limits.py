@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from api_migration import GraphEdits, ROOT
+from draft_recovery import exchange
 from literal_repair_replay import call
 
 
@@ -152,6 +153,40 @@ class FileReadLimitTests(unittest.TestCase):
         self.assertFalse(response["isError"],result)
         self.assertEqual(len(result["verified_requirements"]),3)
         self.assertEqual(json.loads(self.graph.read_bytes())["nodes"][policy_id],before)
+
+    def test_reuses_executable_observations_only_for_the_same_program_and_fixture(self):
+        first = self.native("A",True,1)
+        second = self.native("A",False,3)
+        duplicate = dict(first,statement="This is another assertion on the first native run")
+        response, receipt = self.apply(first,second,duplicate,verify=True)
+        self.assertFalse(response["isError"],receipt)
+        note = dict(kind="requirement",statement="Record another maintenance note",targets=[self.entry])
+        new_check = dict(first,statement="Check the same fixture in one more saved requirement")
+        bad = dict(first,files=dict(first["files"],expect={"b":"wrong bytes"}))
+        policy = self.policy(dict(max_bytes=3))
+        verify = ("verify",dict(reuse=True))
+
+        def edit(revision, node):
+            return ("apply",dict(revision=revision,verify=True,reuse=True,
+                                 edits=[dict(op="insert",node=node)]))
+
+        _, events, results = exchange(self.binary,self.graph,[
+            verify,verify,edit(2,note),edit(3,new_check),edit(4,bad),verify,edit(4,policy),verify,
+        ])
+        self.assertEqual([event["result"]["isError"] for event in events],
+                         [False,False,False,False,True,False,False,False])
+        self.assertEqual([result.get("reused_executable_checks") for result in results],
+                         [0,3,3,1,None,4,0,4])
+        cold,warm,*_ = results
+        self.assertEqual(cold["runs"],warm["runs"])
+        self.assertEqual(cold["checks"],warm["checks"])
+        self.assertEqual([case["run"] for case in warm["checks"]],[0,1,0])
+        self.assertEqual(results[4]["diagnostics"][0]["code"],"acceptance_failed")
+        self.assertEqual(results[5]["revision"],4)
+        response, cold_again = call(self.binary,self.graph,"verify",dict(reuse=True))
+        self.assertFalse(response["isError"],cold_again)
+        self.assertEqual(cold_again["reused_executable_checks"],0)
+        self.assertEqual(cold_again["checks"],results[-1]["checks"])
 
     def test_invalid_limit_scope_keeps_the_previous_program(self):
         before = self.graph.read_bytes()

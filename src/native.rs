@@ -1,3 +1,4 @@
+mod executable;
 pub(crate) mod history_repair;
 mod literal_repair;
 mod returns;
@@ -10,7 +11,6 @@ use crate::{
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
-    lower,
     model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
     store::parent,
 };
@@ -62,13 +62,19 @@ pub struct StagedBinary {
 
 impl StagedBinary {
     fn build(program: &Buildable<'_>, parent: Option<&Path>) -> Outcome<Self> {
+        Self::from_code(&executable::Code::new(program), parent)
+    }
+
+    fn from_code(code: &executable::Code, parent: Option<&Path>) -> Outcome<Self> {
         let directory = match parent {
             Some(path) => tempfile::tempdir_in(path),
             None => tempfile::tempdir(),
         }
         .map_err(output_failure)?;
-        let binary = build(
-            program,
+        let binary = link(
+            &code.llvm,
+            code.file_runtime,
+            None,
             &directory.path().canonicalize().map_err(output_failure)?,
         )?;
         Ok(Self { binary, directory })
@@ -96,7 +102,21 @@ pub(crate) fn verify_with_evidence<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Verification<'a>> {
-    Ok(verify_native(graph, None, previous, CheckRun::Full)?.0)
+    Ok(verify_native(graph, None, previous, None, CheckRun::Full)?.0)
+}
+
+pub(crate) fn verify_in_session<'a>(
+    graph: &'a Graph,
+    previous: Option<&SessionEvidence>,
+) -> Outcome<Verification<'a>> {
+    let functions = previous.and_then(|evidence| evidence.functions.as_ref());
+    let executable = previous.and_then(|evidence| {
+        evidence
+            .executable
+            .as_ref()
+            .map(|exec| (evidence.graph.as_ref(), exec))
+    });
+    Ok(verify_native(graph, None, functions, executable, CheckRun::Full)?.0)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -111,7 +131,7 @@ pub(crate) fn verify_candidate<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Option<Verification<'a>>> {
-    match verify_native(graph, None, previous, CheckRun::Candidate) {
+    match verify_native(graph, None, previous, None, CheckRun::Candidate) {
         Ok((report, _)) => Ok(Some(report)),
         Err(diagnostics)
             if diagnostics
@@ -140,8 +160,30 @@ impl FunctionEvidence {
     }
 }
 
+pub(crate) struct Observations {
+    functions: Vec<FunctionCheck>,
+    executable: Option<executable::Evidence>,
+}
+
+pub(crate) struct SessionEvidence {
+    graph: Arc<Graph>,
+    functions: Option<FunctionEvidence>,
+    executable: Option<executable::Evidence>,
+}
+
+impl SessionEvidence {
+    pub(crate) fn new(graph: Arc<Graph>, observed: Observations) -> Option<Self> {
+        let functions = FunctionEvidence::new(Arc::clone(&graph), observed.functions);
+        (functions.is_some() || observed.executable.is_some()).then_some(Self {
+            graph,
+            functions,
+            executable: observed.executable,
+        })
+    }
+}
+
 pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
-    let (report, binary) = verify_native(graph, Some(directory), None, CheckRun::Full)?;
+    let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full)?;
     let passed = report.passed_requirements()?;
     let binary = binary.ok_or_else(|| {
         failure(
@@ -157,6 +199,7 @@ fn verify_native<'a>(
     graph: &'a Graph,
     directory: Option<&Path>,
     previous: Option<&FunctionEvidence>,
+    previous_executable: Option<(&Graph, &executable::Evidence)>,
     mode: CheckRun,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut analysis = analyze(graph, CheckMode::Validate);
@@ -234,74 +277,20 @@ fn verify_native<'a>(
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
         reused_function_checks,
+        reused_executable_checks: 0,
+        executable_observations: None,
     };
     if criteria.is_empty() {
         return Ok((report, None));
     }
     let program = Buildable::from_analysis(graph, analysis)?;
-    let staged = StagedBinary::build(&program, directory)?;
-    let mut by_fixture = BTreeMap::new();
-    let mut workspaces = Vec::new();
-    let legacy_execution =
-        program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
-    for (requirement, inputs, expected, file_check) in criteria {
-        let run_failure = |error: io::Error| failure("run_failed", requirement, error.to_string());
-        let setup = file_check.into_iter().flat_map(|files| &files.setup);
-        let initial_files: Vec<_> = setup
-            .clone()
-            .map(|(name, value)| (name, value.key()))
-            .collect();
-        let index = match by_fixture.entry((inputs, initial_files)) {
-            std::collections::btree_map::Entry::Occupied(existing) => *existing.get(),
-            std::collections::btree_map::Entry::Vacant(new) => {
-                let work = tempfile::tempdir_in(staged.directory.path()).map_err(run_failure)?;
-                for (name, contents) in setup {
-                    fs::write(work.path().join(name), contents.bytes()).map_err(run_failure)?;
-                }
-                let execution = run(&staged.binary, inputs, work.path()).map_err(run_failure)?;
-                if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
-                    return Err(failure(
-                        INCONCLUSIVE_CANDIDATE,
-                        requirement,
-                        "candidate did not finish a native run",
-                    ));
-                }
-                let index = report.runs.len();
-                report.runs.push(Run { inputs, execution });
-                workspaces.push(work);
-                *new.insert(index)
-            }
-        };
-        let mut files = Vec::new();
-        if let Some(file_check) = file_check {
-            for (name, contents) in &file_check.expect {
-                let path = workspaces[index].path().join(name);
-                let matched = file_matches(&path, contents.as_ref()).map_err(run_failure)?;
-                files.push(VerifiedFile {
-                    name,
-                    passed: matched,
-                });
-            }
-        }
-        let passed = matches!(report.runs[index].execution,
-            Execution::Exited { code } if code == i32::from(expected))
-            && files.iter().all(|file| file.passed);
-        report.checks.push(Acceptance {
-            requirement,
-            expected,
-            passed,
-            run: (!legacy_execution).then_some(index),
-            files,
-        });
-    }
-    if legacy_execution
-        && let [run] = report.runs.as_slice()
-        && run.inputs.is_empty()
-    {
-        report.execution = Some(run.execution);
-        report.runs.clear();
-    }
-    Ok((report, Some(staged)))
+    let executable = executable::verify(&program, directory, criteria, previous_executable, mode)?;
+    report.execution = executable.execution;
+    report.runs = executable.runs;
+    report.checks = executable.checks;
+    report.reused_executable_checks = executable.reused;
+    report.executable_observations = Some(executable.evidence);
+    Ok((report, executable.binary))
 }
 
 fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool> {
@@ -319,16 +308,12 @@ fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool
     Ok(bytes.matches(&fs::read(path)?))
 }
 
-fn build(program: &Buildable<'_>, directory: &Path) -> Outcome<PathBuf> {
-    let files = program
-        .graph()
-        .nodes
-        .values()
-        .any(|n| matches!(n, Node::ByteBuffer { .. }));
-    link(lower::llvm(program), files, None, directory)
-}
-
-fn link(module: String, files: bool, dylib: Option<&str>, directory: &Path) -> Outcome<PathBuf> {
+fn link(
+    module: impl AsRef<[u8]>,
+    files: bool,
+    dylib: Option<&str>,
+    directory: &Path,
+) -> Outcome<PathBuf> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         return Err(failure(
             "unsupported_host",
@@ -430,12 +415,28 @@ pub struct Verification<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
     #[serde(skip)]
-    pub(crate) reused_function_checks: usize,
+    reused_function_checks: usize,
+    #[serde(skip)]
+    reused_executable_checks: usize,
+    #[serde(skip)]
+    executable_observations: Option<executable::Evidence>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     literal_repairs: Vec<literal_repair::Suggestion>,
 }
 
 impl Verification<'_> {
+    pub(crate) fn add_reuse_counts(&self, response: &mut serde_json::Value) {
+        response["reused_function_checks"] = serde_json::json!(self.reused_function_checks);
+        response["reused_executable_checks"] = serde_json::json!(self.reused_executable_checks);
+    }
+
+    pub(crate) fn into_observations(self) -> Observations {
+        Observations {
+            functions: self.function_checks,
+            executable: self.executable_observations,
+        }
+    }
+
     pub(crate) fn function_observations(&self) -> Vec<FunctionCheck> {
         self.function_checks.clone()
     }

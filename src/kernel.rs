@@ -4,7 +4,7 @@ use crate::{
     diagnostic::{Diagnostic, RevisionConflict},
     identity::{self, TrackedIds},
     model::{Graph, Id, Input, Literal, Node, Substitution},
-    native::{self, FunctionCheck, FunctionEvidence, Verification},
+    native::{self, Observations, SessionEvidence, Verification},
     refactor::{
         BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
         PublicMigration,
@@ -50,7 +50,7 @@ pub struct Kernel {
     committed: Arc<Graph>,
     draft: Option<Graph>,
     held_checks: Option<EditChecks>,
-    function_evidence: Option<FunctionEvidence>,
+    session_evidence: Option<SessionEvidence>,
 }
 
 #[derive(Clone)]
@@ -80,7 +80,7 @@ impl Kernel {
             committed: Arc::new(committed),
             draft: None,
             held_checks: None,
-            function_evidence: None,
+            session_evidence: None,
         })
     }
 
@@ -104,12 +104,12 @@ impl Kernel {
         graph: &'a Graph,
         reuse: bool,
     ) -> Outcome<Verification<'a>> {
-        let evidence = self.function_evidence.as_ref().filter(|_| reuse);
-        native::verify_with_evidence(graph, evidence)
+        let evidence = self.session_evidence.as_ref().filter(|_| reuse);
+        native::verify_in_session(graph, evidence)
     }
 
-    pub(crate) fn remember_verification(&mut self, checks: Vec<FunctionCheck>) {
-        self.function_evidence = FunctionEvidence::new(Arc::clone(&self.committed), checks);
+    pub(crate) fn remember_verification(&mut self, observed: Observations) {
+        self.session_evidence = SessionEvidence::new(Arc::clone(&self.committed), observed);
     }
 
     pub fn directory(&self) -> &Path {

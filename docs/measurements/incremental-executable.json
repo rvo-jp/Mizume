@@ -1,0 +1,133 @@
+{
+  "binary_sha256": "36b960d53933a2a969a687848a8ff0acf323182933c7474804612179b97d050e",
+  "checks_before_edit": 19,
+  "checks_after_edit": 20,
+  "external_cases": 18,
+  "final_snapshot_sha256": "d731b539275f131ff47a2921a502a9a6df16ca19341787ac5b3e3b6625b9a4c3",
+  "median_seconds": {
+    "fresh": 1.6364400829188526,
+    "reuse": 1.082961832988076
+  },
+  "observations": [
+    {
+      "reuse": false,
+      "repetition": 1,
+      "reused_checks": [
+        0,
+        0,
+        0
+      ],
+      "request_bytes": 943,
+      "response_bytes": 10105,
+      "seconds": 1.6201264159753919
+    },
+    {
+      "reuse": true,
+      "repetition": 1,
+      "reused_checks": [
+        0,
+        19,
+        20
+      ],
+      "request_bytes": 941,
+      "response_bytes": 10227,
+      "seconds": 1.082961832988076
+    },
+    {
+      "reuse": true,
+      "repetition": 2,
+      "reused_checks": [
+        0,
+        19,
+        20
+      ],
+      "request_bytes": 941,
+      "response_bytes": 10227,
+      "seconds": 1.0921229160157964
+    },
+    {
+      "reuse": false,
+      "repetition": 2,
+      "reused_checks": [
+        0,
+        0,
+        0
+      ],
+      "request_bytes": 943,
+      "response_bytes": 10105,
+      "seconds": 1.7065133340656757
+    },
+    {
+      "reuse": false,
+      "repetition": 3,
+      "reused_checks": [
+        0,
+        0,
+        0
+      ],
+      "request_bytes": 943,
+      "response_bytes": 10105,
+      "seconds": 2.1944892921019346
+    },
+    {
+      "reuse": true,
+      "repetition": 3,
+      "reused_checks": [
+        0,
+        19,
+        20
+      ],
+      "request_bytes": 941,
+      "response_bytes": 10227,
+      "seconds": 1.0631615419406444
+    },
+    {
+      "reuse": true,
+      "repetition": 4,
+      "reused_checks": [
+        0,
+        19,
+        20
+      ],
+      "request_bytes": 941,
+      "response_bytes": 10227,
+      "seconds": 1.0679912080522627
+    },
+    {
+      "reuse": false,
+      "repetition": 4,
+      "reused_checks": [
+        0,
+        0,
+        0
+      ],
+      "request_bytes": 943,
+      "response_bytes": 10105,
+      "seconds": 1.6364400829188526
+    },
+    {
+      "reuse": false,
+      "repetition": 5,
+      "reused_checks": [
+        0,
+        0,
+        0
+      ],
+      "request_bytes": 943,
+      "response_bytes": 10105,
+      "seconds": 1.628046540892683
+    },
+    {
+      "reuse": true,
+      "repetition": 5,
+      "reused_checks": [
+        0,
+        19,
+        20
+      ],
+      "request_bytes": 941,
+      "response_bytes": 10227,
+      "seconds": 1.0847357920138165
+    }
+  ]
+}
