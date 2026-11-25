@@ -61,7 +61,7 @@ pub(crate) fn restore_fields(
         ));
     }
 
-    let failures: Vec<_> = check(path, graph, Selection::Requirement(requirement))
+    let failures: Vec<_> = check(path, graph, Selection::Requirement(requirement), None)
         .into_iter()
         .filter(|check| !matches!(check.result, Equivalence::Equivalent))
         .collect();

@@ -1,0 +1,363 @@
+{
+  "coctra_sha256": "b3607648271a5490e8a287e66a3306c1763cc080f88229fb66f482d13112c1bf",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "results": [
+    {
+      "consumers": 20,
+      "median_seconds": {
+        "approved_fresh": 0.184173,
+        "approved_reused": 0.058819,
+        "local_equivalent": 0.070382,
+        "local_fault": 0.656556,
+        "local_fresh": 0.17513,
+        "shared_equivalent": 0.197275,
+        "shared_fresh": 0.243137
+      },
+      "trials": [
+        {
+          "fault": {
+            "base_commit": "9388b6642c70ff32e6eb6a6b7219859064b81e00",
+            "base_function": 186,
+            "baseline_result": 10,
+            "candidate_result": 123456,
+            "function": 186,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 304,
+            "requirement": 305,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 0.232385,
+            "approved_reused": 0.064479,
+            "local_equivalent": 0.070382,
+            "local_fault": 0.868475,
+            "local_fresh": 0.17513,
+            "shared_equivalent": 0.197275,
+            "shared_fresh": 0.173396
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 20,
+            "local_equivalent": 19,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "9388b6642c70ff32e6eb6a6b7219859064b81e00",
+            "base_function": 186,
+            "baseline_result": 10,
+            "candidate_result": 123456,
+            "function": 186,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 304,
+            "requirement": 305,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 0.184173,
+            "approved_reused": 0.058819,
+            "local_equivalent": 0.07178,
+            "local_fault": 0.513691,
+            "local_fresh": 0.17241,
+            "shared_equivalent": 0.191566,
+            "shared_fresh": 0.249942
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 20,
+            "local_equivalent": 19,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "9388b6642c70ff32e6eb6a6b7219859064b81e00",
+            "base_function": 186,
+            "baseline_result": 10,
+            "candidate_result": 123456,
+            "function": 186,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 304,
+            "requirement": 305,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 0.170427,
+            "approved_reused": 0.053223,
+            "local_equivalent": 0.069233,
+            "local_fault": 0.656556,
+            "local_fresh": 0.183292,
+            "shared_equivalent": 0.207811,
+            "shared_fresh": 0.243137
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 20,
+            "local_equivalent": 19,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        }
+      ]
+    },
+    {
+      "consumers": 200,
+      "median_seconds": {
+        "approved_fresh": 1.453905,
+        "approved_reused": 0.06344,
+        "local_equivalent": 0.080166,
+        "local_fault": 0.822169,
+        "local_fresh": 1.303324,
+        "shared_equivalent": 1.282681,
+        "shared_fresh": 1.254607
+      },
+      "trials": [
+        {
+          "fault": {
+            "base_commit": "8625ca022b2aa13f53da7cc5434b97f334819b4c",
+            "base_function": 1356,
+            "baseline_result": 100,
+            "candidate_result": 123456,
+            "function": 1356,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 2644,
+            "requirement": 2645,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 1.453905,
+            "approved_reused": 0.080901,
+            "local_equivalent": 0.075674,
+            "local_fault": 1.248301,
+            "local_fresh": 1.499924,
+            "shared_equivalent": 1.580088,
+            "shared_fresh": 1.254607
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 200,
+            "local_equivalent": 199,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "8625ca022b2aa13f53da7cc5434b97f334819b4c",
+            "base_function": 1356,
+            "baseline_result": 100,
+            "candidate_result": 123456,
+            "function": 1356,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 2644,
+            "requirement": 2645,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 1.454162,
+            "approved_reused": 0.062283,
+            "local_equivalent": 0.082466,
+            "local_fault": 0.822169,
+            "local_fresh": 1.25832,
+            "shared_equivalent": 1.247667,
+            "shared_fresh": 1.278957
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 200,
+            "local_equivalent": 199,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "8625ca022b2aa13f53da7cc5434b97f334819b4c",
+            "base_function": 1356,
+            "baseline_result": 100,
+            "candidate_result": 123456,
+            "function": 1356,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 2644,
+            "requirement": 2645,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 1.422075,
+            "approved_reused": 0.06344,
+            "local_equivalent": 0.080166,
+            "local_fault": 0.57366,
+            "local_fresh": 1.303324,
+            "shared_equivalent": 1.282681,
+            "shared_fresh": 1.241059
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 200,
+            "local_equivalent": 199,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        }
+      ]
+    },
+    {
+      "consumers": 1000,
+      "median_seconds": {
+        "approved_fresh": 6.693158,
+        "approved_reused": 0.088894,
+        "local_equivalent": 0.122864,
+        "local_fault": 1.083725,
+        "local_fresh": 7.113336,
+        "shared_equivalent": 6.888085,
+        "shared_fresh": 6.743411
+      },
+      "trials": [
+        {
+          "fault": {
+            "base_commit": "7a53084e9edfa01bcbf8f1fb41c45ecb4973a818",
+            "base_function": 6556,
+            "baseline_result": 500,
+            "candidate_result": 123456,
+            "function": 6556,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 13044,
+            "requirement": 13045,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 6.693158,
+            "approved_reused": 0.09944,
+            "local_equivalent": 0.143595,
+            "local_fault": 1.083725,
+            "local_fresh": 7.113336,
+            "shared_equivalent": 6.888085,
+            "shared_fresh": 6.638485
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 1000,
+            "local_equivalent": 999,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "7a53084e9edfa01bcbf8f1fb41c45ecb4973a818",
+            "base_function": 6556,
+            "baseline_result": 500,
+            "candidate_result": 123456,
+            "function": 6556,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 13044,
+            "requirement": 13045,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 6.396438,
+            "approved_reused": 0.073526,
+            "local_equivalent": 0.109406,
+            "local_fault": 1.39205,
+            "local_fresh": 7.616286,
+            "shared_equivalent": 11.109805,
+            "shared_fresh": 6.743411
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 1000,
+            "local_equivalent": 999,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        },
+        {
+          "fault": {
+            "base_commit": "7a53084e9edfa01bcbf8f1fb41c45ecb4973a818",
+            "base_function": 6556,
+            "baseline_result": 500,
+            "candidate_result": 123456,
+            "function": 6556,
+            "inputs": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "module": 13044,
+            "requirement": 13045,
+            "status": "different"
+          },
+          "measured_seconds": {
+            "approved_fresh": 7.409382,
+            "approved_reused": 0.088894,
+            "local_equivalent": 0.122864,
+            "local_fault": 0.857206,
+            "local_fresh": 6.634426,
+            "shared_equivalent": 6.446988,
+            "shared_fresh": 7.751608
+          },
+          "reused": {
+            "approved_fresh": 0,
+            "approved_reused": 1000,
+            "local_equivalent": 999,
+            "local_fresh": 0,
+            "shared_equivalent": 0,
+            "shared_fresh": 0
+          }
+        }
+      ]
+    }
+  ]
+}

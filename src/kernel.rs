@@ -60,6 +60,7 @@ pub struct Kernel {
     draft: Option<Graph>,
     held_checks: Option<EditChecks>,
     session_evidence: Option<SessionEvidence>,
+    proof_evidence: Option<proofs::Evidence>,
     review_cache: Option<(String, Comparison)>,
 }
 
@@ -110,6 +111,7 @@ impl Kernel {
             draft: None,
             held_checks: None,
             session_evidence: None,
+            proof_evidence: None,
             review_cache: None,
         })
     }
@@ -142,23 +144,52 @@ impl Kernel {
         self.session_evidence = SessionEvidence::new(Arc::clone(&self.committed), observed);
     }
 
-    pub(crate) fn result_equivalence(&self) -> Vec<result_equivalence::Check> {
+    pub(crate) fn result_equivalence(
+        &self,
+        reuse: bool,
+        strict: bool,
+    ) -> Vec<result_equivalence::Check> {
+        let selection = if strict {
+            result_equivalence::Selection::StopOnModuleFailure
+        } else {
+            result_equivalence::Selection::All
+        };
         result_equivalence::check(
             self.store.path(),
             &self.committed,
-            result_equivalence::Selection::All,
+            selection,
+            self.proof_evidence(reuse),
         )
     }
 
-    pub(crate) fn postconditions(&self) -> Vec<proofs::Check> {
-        proofs::check_postconditions(self.store.path(), &self.committed, proofs::Selection::All)
+    pub(crate) fn postconditions(&self, reuse: bool, strict: bool) -> Vec<proofs::Check> {
+        let selection = if strict {
+            proofs::Selection::StopOnFailure
+        } else {
+            proofs::Selection::All
+        };
+        proofs::check_postconditions(
+            self.store.path(),
+            &self.committed,
+            selection,
+            self.proof_evidence(reuse),
+        )
     }
 
-    pub(crate) fn require_committed_proofs(&self) -> Outcome<proofs::Verified> {
-        proofs::verify(self.store.path(), &self.committed)
+    pub(crate) fn remember_proof_checks(
+        &mut self,
+        equality: &[result_equivalence::Check],
+        postconditions: &[proofs::Check],
+    ) {
+        self.proof_evidence =
+            proofs::Evidence::new(Arc::clone(&self.committed), equality, postconditions);
     }
 
-    pub(crate) fn verify_draft_proofs(&self) -> Outcome<proofs::Verified> {
+    fn proof_evidence(&self, reuse: bool) -> Option<&proofs::Evidence> {
+        self.proof_evidence.as_ref().filter(|_| reuse)
+    }
+
+    pub(crate) fn verify_draft_proofs(&self, reuse: bool) -> Outcome<proofs::Verified> {
         let draft = self.draft()?;
         if !proofs::has_checks(draft) {
             return Ok(proofs::Verified::default());
@@ -166,7 +197,7 @@ impl Kernel {
         validate(draft)?;
         let mut candidate = draft.clone();
         candidate.tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        proofs::verify(self.store.path(), &candidate)
+        proofs::verify(self.store.path(), &candidate, self.proof_evidence(reuse))
     }
 
     pub fn directory(&self) -> &Path {
@@ -590,7 +621,7 @@ impl Kernel {
                 let id = self.insert(example)?;
                 debug_assert_eq!(id, expected);
             }
-            self.verify_draft_proofs()?;
+            self.verify_draft_proofs(false)?;
             let unchanged = self.store.load().map_err(|_| {
                 failure(
                     "history_anchor_changed",
@@ -727,7 +758,8 @@ impl Kernel {
                 prepared.comparison = Some((commit, comparison));
             }
             if check_results {
-                prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed)?;
+                prepared.commit.receipt.proofs =
+                    proofs::verify(self.store.path(), &proposed, None)?;
             }
         }
         Ok(prepared)

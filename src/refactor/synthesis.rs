@@ -182,6 +182,7 @@ pub(crate) fn complete(
                 snapshot,
                 &trial,
                 result_equivalence::Selection::DirectFunction(target),
+                None,
             );
             if let Some(conflict) = checks
                 .iter()
@@ -200,8 +201,12 @@ pub(crate) fn complete(
         }
         if postconditions {
             postcondition_trials += 1;
-            let checks =
-                proofs::check_postconditions(snapshot, &trial, proofs::Selection::Function(target));
+            let checks = proofs::check_postconditions(
+                snapshot,
+                &trial,
+                proofs::Selection::Function(target),
+                None,
+            );
             if let Some(conflict) = checks
                 .iter()
                 .find(|check| matches!(check.result, Postcondition::Violated { .. }))

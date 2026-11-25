@@ -160,7 +160,7 @@ fn merge(
             .canonicalize()
             .map_err(load_failed)?
             .join(name);
-        let checked = proofs::verify(&destination, &candidate)?;
+        let checked = proofs::verify(&destination, &candidate, None)?;
         if !checked.verified_result_equivalence.is_empty() {
             receipt.verified_result_equivalence = Some(checked.verified_result_equivalence.len());
         }

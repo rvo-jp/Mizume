@@ -3,6 +3,7 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
+    library::same_function_slice,
     model::{Graph, Id, Node},
     native::equivalence::Postcondition,
 };
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
+    sync::Arc,
 };
 
 #[derive(Default, Serialize)]
@@ -19,6 +21,10 @@ pub(crate) struct Verified {
     pub(crate) verified_result_equivalence: Vec<Id>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) verified_postconditions: Vec<Id>,
+    #[serde(skip)]
+    pub(crate) reused_result_equivalence: usize,
+    #[serde(skip)]
+    pub(crate) reused_postconditions: usize,
 }
 
 #[derive(Serialize)]
@@ -27,8 +33,55 @@ pub(crate) struct Check {
     function: Id,
     base_commit: String,
     base_predicate: Id,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) reused: bool,
     #[serde(flatten)]
     pub(crate) result: Postcondition,
+}
+
+pub(crate) struct Evidence {
+    graph: Arc<Graph>,
+    equality: BTreeSet<(String, Id, Id)>,
+    postconditions: BTreeSet<(String, Id, Id)>,
+}
+
+impl Evidence {
+    pub(crate) fn new(
+        graph: Arc<Graph>,
+        equality: &[result_equivalence::Check],
+        postconditions: &[Check],
+    ) -> Option<Self> {
+        let equality = equality
+            .iter()
+            .filter_map(result_equivalence::Check::evidence_key)
+            .collect();
+        let postconditions = postconditions
+            .iter()
+            .filter(|check| matches!(check.result, Postcondition::Satisfied))
+            .map(|check| {
+                (
+                    check.base_commit.clone(),
+                    check.base_predicate,
+                    check.function,
+                )
+            })
+            .collect();
+        let evidence = Self {
+            graph,
+            equality,
+            postconditions,
+        };
+        (!evidence.equality.is_empty() || !evidence.postconditions.is_empty()).then_some(evidence)
+    }
+
+    pub(super) fn equality(&self, key: &(String, Id, Id), candidate: &Graph) -> bool {
+        self.equality.contains(key) && same_function_slice(&self.graph, candidate, key.2, None)
+    }
+
+    fn satisfies(&self, key: &(String, Id, Id), candidate: &Graph) -> bool {
+        self.postconditions.contains(key)
+            && same_function_slice(&self.graph, candidate, key.2, None)
+    }
 }
 
 pub(crate) fn has_checks(graph: &Graph) -> bool {
@@ -72,10 +125,31 @@ pub(crate) fn require_preserved(
     Ok(())
 }
 
-pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Verified> {
-    let verified_result_equivalence = result_equivalence::verify(path, candidate)?;
-    let verified_postconditions = check_postconditions(path, candidate, Selection::StopOnFailure)
-        .into_iter()
+pub(crate) fn verify(
+    path: &Path,
+    candidate: &Graph,
+    evidence: Option<&Evidence>,
+) -> Outcome<Verified> {
+    let equality = result_equivalence::check(
+        path,
+        candidate,
+        result_equivalence::Selection::StopOnModuleFailure,
+        evidence,
+    );
+    let verified_result_equivalence = result_equivalence::require(&equality)?;
+    let postconditions = check_postconditions(path, candidate, Selection::StopOnFailure, evidence);
+    let verified_postconditions = require_postconditions(&postconditions)?;
+    Ok(Verified {
+        verified_result_equivalence,
+        verified_postconditions,
+        reused_result_equivalence: equality.iter().filter(|check| check.reused).count(),
+        reused_postconditions: postconditions.iter().filter(|check| check.reused).count(),
+    })
+}
+
+pub(crate) fn require_postconditions(checks: &[Check]) -> Outcome<Vec<Id>> {
+    checks
+        .iter()
         .map(|check| {
             let (code, message) = match check.result {
                 Postcondition::Satisfied => return Ok(check.requirement),
@@ -92,11 +166,7 @@ pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Verified> {
             diagnostic.postcondition = Some(Box::new(json!(check)));
             Err(vec![diagnostic])
         })
-        .collect::<Outcome<_>>()?;
-    Ok(Verified {
-        verified_result_equivalence,
-        verified_postconditions,
-    })
+        .collect()
 }
 
 #[derive(Clone, Copy)]
@@ -110,6 +180,7 @@ pub(crate) fn check_postconditions(
     path: &Path,
     candidate: &Graph,
     selection: Selection,
+    evidence: Option<&Evidence>,
 ) -> Vec<Check> {
     let mut baselines: BTreeMap<String, Result<AlignedBase, &'static str>> = BTreeMap::new();
     let mut checks = Vec::new();
@@ -133,7 +204,11 @@ pub(crate) fn check_postconditions(
         let baseline = baselines
             .entry(commit.clone())
             .or_insert_with(|| result_equivalence::baseline(path, &commit, candidate));
+        let key = (commit.clone(), condition.predicate, *function);
+        let reused =
+            baseline.is_ok() && evidence.is_some_and(|prior| prior.satisfies(&key, candidate));
         let result = match baseline {
+            Ok(_) if reused => Postcondition::Satisfied,
             Ok(reference) => reference
                 .postcondition(candidate, *function, condition.predicate)
                 .unwrap_or(Postcondition::Inconclusive {
@@ -147,6 +222,7 @@ pub(crate) fn check_postconditions(
             function: *function,
             base_commit: commit,
             base_predicate: condition.predicate,
+            reused,
             result,
         });
         if failed && matches!(selection, Selection::StopOnFailure) {

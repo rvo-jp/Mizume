@@ -3,7 +3,7 @@ mod repair;
 
 pub(crate) use repair::{Repair, restore_fields};
 
-use super::alignment::AlignedBase;
+use super::{alignment::AlignedBase, proofs::Evidence};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -29,11 +29,24 @@ pub(crate) struct Check {
     base_commit: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     base_function: Option<Id>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) reused: bool,
     #[serde(flatten)]
     pub(crate) result: Equivalence,
 }
 
 impl Check {
+    pub(super) fn evidence_key(&self) -> Option<(String, Id, Id)> {
+        if !matches!(self.result, Equivalence::Equivalent) {
+            return None;
+        }
+        Some((
+            self.base_commit.clone(),
+            self.base_function?,
+            self.function?,
+        ))
+    }
+
     fn diagnostic(&self) -> Option<Diagnostic> {
         let (code, message) = match self.result {
             Equivalence::Equivalent => return None,
@@ -61,10 +74,6 @@ pub(super) fn baseline(
         history::snapshot_at(path, commit).map_err(|_| "approved_snapshot_unavailable")?;
     validate(&graph).map_err(|_| "invalid_approved_snapshot")?;
     AlignedBase::prepare(graph, candidate).map_err(|_| "unrelated_approved_snapshot")
-}
-
-pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Vec<Id>> {
-    require(check(path, candidate, Selection::StopOnModuleFailure))
 }
 
 pub(crate) fn require_preserved(
@@ -101,7 +110,12 @@ pub(crate) enum Selection {
     Requirement(Id),
 }
 
-pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec<Check> {
+pub(crate) fn check(
+    path: &Path,
+    candidate: &Graph,
+    selection: Selection,
+    evidence: Option<&Evidence>,
+) -> Vec<Check> {
     let mut baselines = BTreeMap::new();
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
@@ -130,12 +144,13 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
         let baseline = baselines
             .entry(commit.clone())
             .or_insert_with(|| baseline(path, &commit, candidate));
-        let row = |function, base_function, result| Check {
+        let row = |function, base_function, reused, result| Check {
             requirement,
             function,
             module,
             base_commit: commit.clone(),
             base_function,
+            reused,
             result,
         };
         let reference = match baseline {
@@ -144,6 +159,7 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
                 checks.push(row(
                     module.is_none().then_some(scope),
                     None,
+                    false,
                     Equivalence::Inconclusive { reason },
                 ));
                 if stop {
@@ -164,6 +180,7 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
                     checks.push(row(
                         None,
                         None,
+                        false,
                         Equivalence::Inconclusive {
                             reason: "no_approved_module_exports",
                         },
@@ -183,6 +200,7 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
                 checks.push(row(
                     Some(function),
                     Some(reference.source_id(function)),
+                    false,
                     Equivalence::Inconclusive {
                         reason: "required_module_export_unavailable",
                     },
@@ -192,18 +210,29 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
                 }
                 continue;
             }
-            let (prior, result) = observations
+            let (prior, reused, result) = observations
                 .entry((commit.clone(), function))
-                .or_insert_with(|| match reference.equivalence(candidate, function) {
-                    Ok((prior, result)) => (Some(prior), result),
-                    Err(_) => (
-                        None,
-                        Equivalence::Inconclusive {
-                            reason: "required_function_unavailable",
-                        },
-                    ),
+                .or_insert_with(|| {
+                    let prior = reference.source_id(function);
+                    if reference.graph.nodes.contains_key(&function)
+                        && evidence.is_some_and(|previous| {
+                            previous.equality(&(commit.clone(), prior, function), candidate)
+                        })
+                    {
+                        return (Some(prior), true, Equivalence::Equivalent);
+                    }
+                    match reference.equivalence(candidate, function) {
+                        Ok((prior, result)) => (Some(prior), false, result),
+                        Err(_) => (
+                            None,
+                            false,
+                            Equivalence::Inconclusive {
+                                reason: "required_function_unavailable",
+                            },
+                        ),
+                    }
                 });
-            checks.push(row(Some(function), *prior, result.clone()));
+            checks.push(row(Some(function), *prior, *reused, result.clone()));
             if stop && !matches!(result, Equivalence::Equivalent) {
                 break 'requirements;
             }
@@ -233,7 +262,7 @@ pub(crate) fn summary(checks: &[Check]) -> serde_json::Value {
            "unresolved":checks.len()-equivalent-different,"samples":samples})
 }
 
-pub(crate) fn require(checks: Vec<Check>) -> Outcome<Vec<Id>> {
+pub(crate) fn require(checks: &[Check]) -> Outcome<Vec<Id>> {
     let mut passed = Vec::with_capacity(checks.len());
     let mut diagnostics = Vec::new();
     for check in checks {
