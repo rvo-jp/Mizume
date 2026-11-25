@@ -11,6 +11,10 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn directory(&self) -> &Path {
         parent(&self.path)
     }

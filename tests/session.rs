@@ -562,7 +562,7 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
-            "overview", "nodes", "describe", "apply", "build", "verify", "deliver"
+            "overview", "nodes", "describe", "apply", "build", "verify", "deliver", "recover"
         ]
     );
     assert_eq!(

@@ -1,5 +1,5 @@
 //! Trial single expression changes against the current contracts. The reference file is read once.
-use super::{Execution, Verification, returns, verify};
+use super::{Verification, returns, verify};
 use crate::{
     check::validate,
     diagnostic::{Diagnostic, DistinguishingExample},
@@ -144,6 +144,28 @@ pub(crate) fn propose(
             &fresh
         }
     };
+    let roots = affected_roots(graph, reference, current)?;
+    verify(reference)?.passed_requirements()?;
+    select_restoration(graph, reference, current, roots)
+}
+
+/// The automatic history path has validated and verified this reference while selecting it.
+pub(super) fn propose_against_passing(
+    graph: &Graph,
+    reference: &Graph,
+    current: &Verification<'_>,
+) -> Outcome<(Repair, Vec<Id>)> {
+    let roots = affected_roots(graph, reference, current)?;
+    select_restoration(graph, reference, current, roots)
+}
+
+type AffectedRoots = BTreeMap<(Id, Option<Substitution>), bool>;
+
+fn affected_roots(
+    graph: &Graph,
+    reference: &Graph,
+    current: &Verification<'_>,
+) -> Outcome<AffectedRoots> {
     let mut roots = BTreeMap::new();
     for check in current.function_checks.iter().filter(|c| !c.passed) {
         let id = check.requirement;
@@ -166,8 +188,15 @@ pub(crate) fn propose(
             "at least one failing example must be unchanged from the passing reference",
         ));
     }
-    verify(reference)?.passed_requirements()?;
+    Ok(roots)
+}
 
+fn select_restoration(
+    graph: &Graph,
+    reference: &Graph,
+    current: &Verification<'_>,
+    roots: AffectedRoots,
+) -> Outcome<(Repair, Vec<Id>)> {
     let mut candidates: BTreeSet<_> = graph
         .nodes
         .iter()
@@ -215,18 +244,7 @@ pub(crate) fn propose(
             let report = verify(&trial)?;
             if let Ok(passed) = report.passed_requirements() {
                 solutions.push((id, passed));
-            } else if report
-                .function_checks
-                .iter()
-                .any(|c| !matches!(c.result.execution, Execution::Exited { .. }))
-                || report
-                    .runs
-                    .iter()
-                    .any(|r| !matches!(r.execution, Execution::Exited { .. }))
-                || report
-                    .execution
-                    .is_some_and(|e| !matches!(e, Execution::Exited { .. }))
-            {
+            } else if !report.exited_normally() {
                 return Err(failure(
                     "inconclusive_repair_trial",
                     id,

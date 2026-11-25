@@ -117,7 +117,7 @@ fn dispatch(
                 "serverInfo":{"name":"coctra","version":env!("CARGO_PKG_VERSION")},
                 "capabilities":{"tools":{}},
                 "instructions":format!(
-                    "The graph opened at revision {} with next_id {}. Use that revision for the first edit when the request identifies the change. After a commit use the returned revision. Use overview to locate unfamiliar definitions and verify to run saved examples. For targeted reads select names or subtrees.",
+                    "The graph opened at revision {} with next_id {}. For a regression against retained examples in a tracked Git snapshot, use recover to find and verify a repair using local history. Use the current revision for other edits. After a commit use the returned revision. Use overview to locate unfamiliar definitions and verify to run saved examples. For targeted reads select names or subtrees.",
                     kernel.committed().revision, kernel.committed().next_id)
             }))
         }

@@ -172,6 +172,37 @@ impl Kernel {
         self.neighbor_snapshot(name, "invalid_repair_reference")
     }
 
+    pub fn recover(
+        &mut self,
+        revision: Option<u32>,
+    ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
+        self.begin(revision.unwrap_or(self.committed.revision))?;
+        let result = (|| {
+            let (receipt, replacement) =
+                crate::native::history_repair::propose(&self.committed, self.store.path())?;
+            self.replace(receipt.snapshot_repair.node, replacement)?;
+            let unchanged = self.store.load().map_err(|_| {
+                failure(
+                    "history_anchor_changed",
+                    None,
+                    "could not re-read the locked snapshot",
+                )
+            })? == self.committed;
+            if !unchanged || crate::history::head(self.directory())? != receipt.anchor_commit {
+                return Err(failure(
+                    "history_anchor_changed",
+                    None,
+                    "the snapshot or Git HEAD changed during recovery",
+                ));
+            }
+            Ok((receipt, self.commit(None, None)?.revision))
+        })();
+        if result.is_err() {
+            self.rollback().expect("failed recovery retains its draft");
+        }
+        result
+    }
+
     pub fn merge_literals(
         &mut self,
         base: &str,

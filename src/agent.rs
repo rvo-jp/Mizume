@@ -109,6 +109,13 @@ pub fn tools() -> Value {
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration}),
             &["revision", "edits", "output"],
             false
+        ),
+        tool(
+            "recover",
+            "Repair a regression in retained public function examples. Finds the nearest passing ancestor of the current tracked Git snapshot, trials a single-expression restoration, and commits only a unique candidate passing all current saved checks. Preserves other changes. On ambiguity returns diagnostics without editing. Optionally pass revision to require an exact starting revision.",
+            json!({"revision":revision}),
+            &[],
+            false
         )
     ])
 }
@@ -308,6 +315,12 @@ struct Verify {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Recover {
+    revision: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Empty {}
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
@@ -345,6 +358,12 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
+        "recover" => with_args(args, |args: Recover| {
+            let (receipt, revision) = kernel.recover(args.revision)?;
+            let mut body = json!(receipt);
+            body["revision"] = json!(revision);
+            Ok(body)
+        }),
         _ => return None,
     })
 }

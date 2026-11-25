@@ -1,0 +1,149 @@
+"""Exercise automatic recovery over real Git parents through the MCP entry point."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from api_migration import GraphEdits, ROOT
+from literal_repair_replay import call
+
+
+class HistoryRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.repo = Path(temp.name)
+        directory = self.repo / "project files"
+        directory.mkdir()
+        self.graph = directory / "current.spg.json"
+        self.relative = self.graph.relative_to(self.repo).as_posix()
+        self.binary = ROOT / "target/release/coctra"
+        self.git("init", "--quiet")
+
+    def git(self, *args):
+        return subprocess.check_output([
+            "git", "-c", "user.name=Coctra test", "-c", "user.email=test@example.invalid",
+            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
+        ], cwd=self.repo, text=True).strip()
+
+    def checkpoint(self):
+        self.git("add", "--", self.relative)
+        self.git("commit", "--quiet", "-m", "Snapshot for recovery")
+        return self.git("rev-parse", "HEAD")
+
+    def state(self):
+        return json.loads(self.graph.read_bytes())
+
+    def apply(self, *edits):
+        response, result = call(self.binary, self.graph, "apply",
+                                {"revision":self.state()["revision"], "edits":list(edits)})
+        self.assertFalse(response["isError"], result)
+
+    def recover(self, **args):
+        return call(self.binary, self.graph, "recover", args)
+
+    def refusal(self, code, **args):
+        saved = self.graph.read_bytes()
+        response, result = self.recover(**args)
+        self.assertTrue(response["isError"], result)
+        self.assertIn(code, [d["code"] for d in result["diagnostics"]])
+        self.assertEqual(self.graph.read_bytes(), saved)
+        return result
+
+    def seed(self, edits, function, expected, *, retained=True):
+        edits.node("module", name="api", functions=[function], exports=[function])
+        self.requirement = edits.node("requirement", retained=retained, statement="verified example",
+                                      targets=[function], inputs=[], expected_result=expected)
+        edits.commit(self.binary, self.graph)
+        return self.checkpoint()
+
+    @staticmethod
+    def replace(id, kind, **fields):
+        return {"op":"replace", "id":id, "node":{"kind":kind, **fields}}
+
+    def test_selects_passing_parent_and_preserves_later_changes(self):
+        e = GraphEdits()
+        left, right = e.integer(7), e.integer(3)
+        expression = e.binary("subtract", left, right)
+        function = e.function("difference", [], expression)
+        reference = self.seed(e, function, 4)
+        self.apply(self.replace(expression, "binary", op="add", left=left, right=right))
+        self.refusal("history_head_mismatch")
+        interim = self.checkpoint()
+        self.assertNotEqual(reference, interim)
+        self.apply({"op":"insert","node":{"kind":"requirement","statement":"keep the new note",
+                                        "targets":[function]}})
+        anchor = self.checkpoint()
+        faulty = self.state()
+        self.refusal("stale_revision", revision=faulty["revision"] - 1)
+        envelope, result = self.recover()
+        self.assertFalse(envelope["isError"], result)
+        self.assertEqual(result["anchor_commit"], anchor)
+        self.assertEqual(result["reference_commit"], reference)
+        self.assertEqual(result["inspected_snapshots"], 2)
+        self.assertEqual(result["snapshot_repair"]["node"], expression)
+        self.assertEqual(result["verified_requirements"], [self.requirement])
+        faulty["revision"] += 1
+        faulty["nodes"][str(expression)]["op"] = "subtract"
+        self.assertEqual(faulty, self.state())
+        self.refusal("no_failing_function_example")
+
+    def test_keeps_ambiguity_at_the_nearest_passing_reference(self):
+        e = GraphEdits()
+        left, right = [e.node("bool", value=value) for value in (False, True)]
+        function = e.node("function", name="policy", params=[], returns="bool",
+                          body=e.node("block", statements=[]), result=e.binary("and", left, right))
+        self.seed(e, function, False)
+        self.apply(self.replace(right, "bool", value=False))
+        self.checkpoint()
+        self.apply(*(self.replace(id, "bool", value=True) for id in (left, right)))
+        self.checkpoint()
+        result = self.refusal("ambiguous_snapshot_repair")
+        self.assertEqual([d["node"] for d in result["diagnostics"]], [left, right])
+
+    def test_does_not_restore_across_changed_or_unretained_contracts(self):
+        e = GraphEdits()
+        value = e.integer(5)
+        function = e.function("example", [], value)
+        self.seed(e, function, 5)
+        self.apply(
+            {"op":"set_requirement_retained", "id":self.requirement,"retained":False},
+            self.replace(self.requirement, "requirement", statement="new intention", retained=True,
+                         targets=[function], inputs=[], expected_result=6),
+        )
+        self.checkpoint()
+        self.refusal("changed_recovery_contract")
+        self.apply({"op":"set_requirement_retained", "id":self.requirement,"retained":False})
+        self.checkpoint()
+        self.refusal("unretained_recovery_example")
+
+    def test_does_not_cross_a_deleted_snapshot(self):
+        e = GraphEdits()
+        value = e.integer(5)
+        function = e.function("example", [], value)
+        self.seed(e, function, 5)
+        snapshot = self.graph.read_bytes()
+        self.graph.unlink()
+        self.checkpoint()
+        self.graph.write_bytes(snapshot)
+        self.apply(self.replace(value, "i32", value=6))
+        self.checkpoint()
+        self.refusal("history_snapshot_unavailable")
+
+    def test_rejects_reusing_a_retired_id(self):
+        e = GraphEdits()
+        value = e.integer(5)
+        function = e.function("example", [], value)
+        self.seed(e, function, 5)
+        retired = self.state()["next_id"]
+        note = {"kind":"requirement","statement":"later deleted", "targets":[function]}
+        self.apply({"op":"insert","node":note})
+        self.apply({"op":"remove","id":retired})
+        self.checkpoint()
+        self.apply(self.replace(value, "i32", value=6))
+        fault = self.state()
+        fault["nodes"][str(retired)] = note
+        self.graph.write_text(json.dumps(fault))
+        self.checkpoint()
+        self.refusal("invalid_repair_lineage")

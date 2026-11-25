@@ -1,3 +1,4 @@
+pub(crate) mod history_repair;
 mod literal_repair;
 mod returns;
 pub(crate) mod snapshot_repair;
@@ -348,6 +349,19 @@ pub struct Verification<'a> {
 }
 
 impl Verification<'_> {
+    fn exited_normally(&self) -> bool {
+        self.function_checks
+            .iter()
+            .all(|check| matches!(check.result.execution, Execution::Exited { .. }))
+            && self
+                .runs
+                .iter()
+                .all(|run| matches!(run.execution, Execution::Exited { .. }))
+            && self
+                .execution
+                .is_none_or(|e| matches!(e, Execution::Exited { .. }))
+    }
+
     pub(crate) fn summary(&self) -> serde_json::Value {
         let total = self.checks.len() + self.function_checks.len();
         let diagnostics = self.passed_requirements().err().unwrap_or_default();

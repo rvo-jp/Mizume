@@ -5,6 +5,7 @@ mod call_policy;
 mod check;
 mod diagnostic;
 mod entry;
+mod history;
 mod kernel;
 mod library;
 mod lower;

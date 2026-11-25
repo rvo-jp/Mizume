@@ -37,6 +37,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `{"artifact":"dylib","output":"libbilling.dylib"}` で動的ライブラリを生成できる。 |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した委譲条件の結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](PROTOCOL.md#一意な修正の検証付き適用) |
 | `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルを指定名で発行する。 |
+| `recover` | Git HEAD と一致する SPG の保持済み公開関数例が失敗した場合に、参照版を履歴から選び、検証済みの一意な復元を確定する。 [探索・確定条件](PROTOCOL.md#git-履歴から参照版を選んで回帰を直す) |
 
 一覧は ID 昇順で、包含部分木は既定で最大 64 件、ルートや参照元は最大 20 件ずつ返す。応答の `next_after` を次の問い合わせの `after` に送る。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
 
