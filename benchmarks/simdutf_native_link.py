@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
+from concurrent_git import git
 from provenance.simdutf_observations import VERSIONS, build_library, build_probe, read_observations, run, utf16_inputs
 from simdutf_compatibility import DETAILS_VERSION, LEGACY_VERSION, SENTINEL, STATUS, check_legacy_c_facade, request, writable
 
@@ -103,6 +104,8 @@ def add_pinned_examples(graph, target, fixtures, legacy, details, detailed):
 
 
 def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
+    root = root / "converter"
+    root.mkdir()
     source = root / "converter.spg.json"
     graph = GraphEdits()
     signature = dict(params=["const_bytes","mutable_bytes"],returns="size")
@@ -133,17 +136,24 @@ def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
                    files={"setup":{"input.utf16le":list(fixtures[label])},
                           "expect":{"output.utf8":list(bytes.fromhex(output))}})
     old = request(binary,source,"deliver",revision=1,output="convert-v91",edits=cases.requests[1:])
-    baseline = root / "converter-v91.spg.json"
-    baseline.write_bytes(source.read_bytes())
+    git(root,"init","--quiet")
+    git(root,"add","--",source.name)
+    git(root,"commit","--quiet","-m","Approve converter using simdutf v9.1.0")
+    baseline = git(root,"rev-parse","HEAD").stdout.strip()
     new = request(binary,source,"deliver",revision=2,output="convert-v92",
+                  preserve_from=baseline,
                   edits=[dict(op="replace",id=foreign,node=dict(imported,archive=next_))])
     for publication in (old,new):
         if publication["artifact"]["status"] != "published" or len(publication["verified_requirements"]) != len(legacy):
             raise ValueError("all accepted output files must be verified in the published executable")
-    history = request(binary,source,"review",base=baseline.name,section="prior_summary",
+    history = request(binary,source,"review",base_commit=baseline,section="prior_summary",
                       example_scope="affected",compare_baseline=True)
     if history["baseline_comparison"]["passes_in_both"] != len(legacy):
         raise ValueError("executable review did not compare all unchanged file requirements")
+    approved = new["preservation"]
+    if (approved["base_commit"] != baseline or approved["checks"]["status"] != "passed" or
+            approved["checks"]["baseline_comparison"] != history["baseline_comparison"]):
+        raise ValueError("the release did not receive the same verification against its approved baseline")
 
     example = root / "user-file.utf16le"
     example.write_bytes(fixtures["mixed"])
@@ -153,7 +163,7 @@ def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
         if output.read_bytes() != bytes.fromhex(legacy["mixed","7"][1]):
             raise ValueError("the published program produced a different output file")
     return {"verified_file_examples_per_release":len(legacy),"paired_review":history["baseline_comparison"],
-            "published_executables_checked":2}
+            "published_executables_checked":2,"approved_baseline":approved}
 
 
 def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):

@@ -76,7 +76,7 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
         return Err(failure(
             "invalid_review_base",
             None,
-            "use HEAD or a full Git commit ID",
+            "use a full Git commit ID",
         ));
     }
     let (directory, pathspec) = location(path)?;

@@ -10,6 +10,7 @@ mod rules;
 use self::alignment::AlignedBase;
 use crate::{
     check::{self, Analysis, CheckMode},
+    diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
 };
@@ -394,6 +395,30 @@ impl Comparison {
         prior::compare(candidate, baseline_rows)
     }
 
+    pub(crate) fn require_preservation(&self, commit: String) -> Outcome<Value> {
+        let (assessment, mut items) = preservation::summarize(self);
+        if assessment.status == preservation::Status::Passed {
+            return Ok(json!({"base_commit":commit,"checks":assessment}));
+        }
+        self.baseline.annotate(&mut items);
+        let (code, message) = if assessment.status == preservation::Status::Failed {
+            (
+                "release_preservation_failed",
+                "the proposed release violates a baseline contract",
+            )
+        } else {
+            (
+                "release_preservation_needs_review",
+                "the proposed release has baseline obligations that need review",
+            )
+        };
+        let mut diagnostic = Diagnostic::new(code, None, message);
+        diagnostic.release_preservation = Some(Box::new(json!({
+            "base_commit":commit,"checks":assessment,"items":items,
+        })));
+        Err(vec![diagnostic])
+    }
+
     pub(crate) fn render(&self, projection: Projection) -> Outcome<Value> {
         let Projection {
             section,
@@ -579,7 +604,7 @@ impl Comparison {
         }
         if let Some(summary) = preservation_summary {
             response["checked"]["native"] = json!("prior_examples_on_both_versions");
-            response["preservation"] = summary;
+            response["preservation"] = json!(summary);
         }
         Ok(response)
     }

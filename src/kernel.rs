@@ -489,6 +489,15 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
+        self.commit_preserving(policy, migration, None)
+    }
+
+    pub(crate) fn commit_preserving(
+        &mut self,
+        policy: Option<&CallPolicy>,
+        migration: Option<&PublicMigration>,
+        preserve_from: Option<&str>,
+    ) -> Outcome<Commit> {
         let draft = self.draft()?;
         validate_transition(&self.committed, draft)?;
         let checked_calls = policy
@@ -505,6 +514,15 @@ impl Kernel {
             )
         })?;
         let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
+        let preservation = if let Some(reference) = preserve_from {
+            let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+            let mut proposed = draft.clone();
+            proposed.tracked_ids = tracked_ids.clone();
+            proposed.revision = revision;
+            Some(Comparison::prepare(baseline, Arc::new(proposed))?.require_preservation(commit)?)
+        } else {
+            None
+        };
         let mut candidate = self.draft.take().expect("active transaction was validated");
         let prior_ids = std::mem::replace(&mut candidate.tracked_ids, tracked_ids);
         candidate.revision = revision;
@@ -521,6 +539,7 @@ impl Kernel {
             revision,
             checked_calls,
             verified_migration,
+            preservation,
         })
     }
 }
@@ -532,6 +551,8 @@ pub struct Commit {
     pub checked_calls: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified_migration: Option<MigrationReceipt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preservation: Option<serde_json::Value>,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

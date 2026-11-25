@@ -8,7 +8,25 @@ use serde_json::{Value, json};
 
 const SAMPLES_PER_CATEGORY: usize = 2;
 
-pub(super) fn summarize(comparison: &Comparison) -> (Value, Vec<Value>) {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Status {
+    Passed,
+    NeedsReview,
+    Failed,
+}
+
+#[derive(Serialize)]
+pub(super) struct Assessment {
+    pub(super) status: Status,
+    changed_retained_requirements: usize,
+    c_abi: c_abi::Summary,
+    old_rules: rules::Counts,
+    old_examples: prior::Counts,
+    baseline_comparison: prior::ComparisonCounts,
+}
+
+pub(super) fn summarize(comparison: &Comparison) -> (Assessment, Vec<Value>) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
@@ -36,7 +54,7 @@ pub(super) fn summarize(comparison: &Comparison) -> (Value, Vec<Value>) {
         || declarations.removed_symbols != 0
         || declarations.changed_signatures != 0
     {
-        "failed"
+        Status::Failed
     } else if changed_count != 0
         || paired.candidate_unchecked != 0
         || paired.baseline_unchecked != 0
@@ -45,9 +63,9 @@ pub(super) fn summarize(comparison: &Comparison) -> (Value, Vec<Value>) {
         || structural.not_run != 0
         || comparison.pending_checks != 0
     {
-        "needs_review"
+        Status::NeedsReview
     } else {
-        "passed"
+        Status::Passed
     };
     let mut samples = Vec::new();
     samples.extend(
@@ -75,8 +93,14 @@ pub(super) fn summarize(comparison: &Comparison) -> (Value, Vec<Value>) {
         )
     }));
     (
-        json!({"status":status,"changed_retained_requirements":changed_count,"c_abi":declarations,
-            "old_rules":structural,"old_examples":observations,"baseline_comparison":paired}),
+        Assessment {
+            status,
+            changed_retained_requirements: changed_count,
+            c_abi: declarations,
+            old_rules: structural,
+            old_examples: observations,
+            baseline_comparison: paired,
+        },
         samples,
     )
 }

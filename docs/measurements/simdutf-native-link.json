@@ -1,5 +1,5 @@
 {
-  "coctra_sha256": "3a4d823793990628a3eebbe9350cc4c2228c314832d89de5df446680ec17845d",
+  "coctra_sha256": "c8500c33d421db9a32bbd5785d58724ddd94eb53c36db0299ece3af59ff9259d",
   "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
   "generated_c_import_headers": {
     "detailed": "97ea7c523e3ae638d5d1f99609e00bbc8009ebe40023add53e4a6c525e666c0e",
@@ -7,7 +7,7 @@
   },
   "legacy_links": {
     "v9.1.0": {
-      "archive_sha256": "e6f42bacedcaa81c019578664310e2c52efca245d7b1d57cc87b7ac6a527eaaf",
+      "archive_sha256": "fb64a0bfd2e14e8a61e6afaa8ff16a5ee76efabeffb97fd1ced890d208c5c796",
       "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -15,7 +15,7 @@
       }
     },
     "v9.2.0": {
-      "archive_sha256": "b2d4d08b92137eff6605fe2dbd2ada8f97b2fa9ec9f80fab374446f375c8e2e3",
+      "archive_sha256": "3e2826395b0c09b13a2a78cfda725ac425851629da989f766cb9e2c66fb51a78",
       "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -26,6 +26,41 @@
   "one_legacy_object_sha256": "06a0f6c1d79ad4c454aad34b278099a507a403082f5354352bd16957e928a0ec",
   "pinned_kernel_verification": {
     "executable": {
+      "approved_baseline": {
+        "base_commit": "b1c595f1cbb1ef99c709de839ae6af4b770449b5",
+        "checks": {
+          "baseline_comparison": {
+            "baseline_unchecked": 0,
+            "candidate_unchecked": 0,
+            "fails_in_both": 0,
+            "passes_in_both": 104,
+            "regression": 0,
+            "resolved": 0
+          },
+          "c_abi": {
+            "added_symbols": 0,
+            "changed_signatures": 0,
+            "original": 0,
+            "preserved": 0,
+            "removed_symbols": 0
+          },
+          "changed_retained_requirements": 0,
+          "old_examples": {
+            "failed": 0,
+            "inconclusive": 0,
+            "not_run": 0,
+            "passed": 104,
+            "total": 104
+          },
+          "old_rules": {
+            "failed": 0,
+            "not_run": 0,
+            "passed": 0,
+            "pending": 0
+          },
+          "status": "passed"
+        }
+      },
       "paired_review": {
         "baseline_unchecked": 0,
         "candidate_unchecked": 0,

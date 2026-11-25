@@ -72,6 +72,8 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。発行する実行ファイルに対する終了コード条件が少なくとも 1 件あり、関数の戻り値を含む全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した実行ファイルがある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
 
+承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。意図的に契約を改訂する場合は、承認を得た改訂版を基準として選ぶ。条件の追加漏れは別の受け入れ検証で確認する。
+
 SPG の保存と実行ファイルの発行はこの順で行う。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。この場合は同じリビジョンを `build` で新しい名前に発行できる。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 
 個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。

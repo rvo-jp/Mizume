@@ -167,8 +167,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify all native conditions including at least one executable exit-code requirement, commit and publish the tested native binary to a new filename. Use for the final edit batch. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
-            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration}),
+            "Apply ordered edits, verify all native conditions including at least one executable exit-code requirement, commit and publish the tested native binary to a new filename. Optionally set preserve_from to the full Git ID of an approved baseline to require its inherited contracts before commit. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
+            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,
+                "preserve_from":{"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"}}),
             &["revision", "edits", "output"],
             false
         ),
@@ -440,6 +441,12 @@ struct Deliver {
     public_migration: Option<PublicMigration>,
     edits: Vec<Request>,
     output: String,
+    preserve_from: Option<String>,
+}
+
+struct Publication<'a> {
+    path: &'a Path,
+    preserve_from: Option<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -515,7 +522,10 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     edits: args.edits,
                 },
                 kernel,
-                Some(&path),
+                Some(Publication {
+                    path: &path,
+                    preserve_from: args.preserve_from.as_deref(),
+                }),
             )
         }),
         "build" => with_args(args, |args| build(args, kernel)),
@@ -1176,7 +1186,7 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
     None
 }
 
-fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Value> {
+fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>) -> Outcome<Value> {
     let mode = args.draft;
     if matches!(mode, DraftMode::Resume | DraftMode::Discard)
         && (args.verify
@@ -1327,18 +1337,22 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             response["refactorings"] = json!(refactorings);
         }
         let mut observations = None;
-        let binary = if let Some(path) = output {
+        let binary = if let Some(publication) = &publication {
             let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
             response["verified_requirements"] = json!(passed);
             response["changes"] = json!(kernel.diff(None)?);
-            Some((binary, path))
+            Some((binary, publication.path))
         } else {
             if checks.verify && !verified_edit {
                 observations = Some(verify_edits(kernel, &checks, &mut response)?);
             }
             None
         };
-        let commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
+        let commit = kernel.commit_preserving(
+            checks.policy.as_ref(),
+            checks.migration.as_ref(),
+            publication.as_ref().and_then(|output| output.preserve_from),
+        )?;
         if let Some(checks) = observations {
             kernel.remember_verification(checks);
         }
@@ -1348,6 +1362,9 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
         }
         if let Some(receipt) = commit.verified_migration {
             response["verified_migration"] = json!(receipt);
+        }
+        if let Some(receipt) = commit.preservation {
+            response["preservation"] = receipt;
         }
         if let Some((binary, path)) = binary {
             // After the commit a publication race must leave the graph and existing file intact.

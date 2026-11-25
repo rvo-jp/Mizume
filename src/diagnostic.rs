@@ -42,6 +42,8 @@ pub struct Diagnostic {
     pub(crate) repair_pair: Option<[Id; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) release_preservation: Option<Box<serde_json::Value>>,
 }
 
 impl Diagnostic {
@@ -70,6 +72,7 @@ impl Diagnostic {
             repair_group: None,
             repair_pair: None,
             call_synthesis: None,
+            release_preservation: None,
         }
     }
 }

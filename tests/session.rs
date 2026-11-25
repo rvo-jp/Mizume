@@ -2260,6 +2260,114 @@ exec /usr/bin/clang "$@"
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
+fn delivery_checks_the_approved_git_baseline_before_commit() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let snapshot = root.join("app.spg.json");
+    let requirement = |statement, code| {
+        json!({"kind":"requirement","statement":statement,
+        "targets":[3],"exit_code":code,"retained":true})
+    };
+    let mut seed = Session::open(&snapshot);
+    seed.ok(json!({"op":"begin","revision":0}));
+    seed.insert(json!({"kind":"i32","value":42}));
+    empty_block(&mut seed);
+    seed.insert(
+        json!({"kind":"function","name":"run","params":[],"body":2,"returns":"i32","result":1}),
+    );
+    seed.ok(json!({"op":"set_entry","entry":3}));
+    assert_eq!(seed.insert(requirement("Return the approved code", 42)), 4);
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let tracking = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        .args(["track-ids", snapshot.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(tracking.status.success(), "{tracking:?}");
+    let original = fs::read(&snapshot).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(root)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args([
+                "-c",
+                "user.name=Coctra Test",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "--quiet"]);
+    git(&["add", "--", "app.spg.json"]);
+    git(&["commit", "--quiet", "-m", "Approve exit 42"]);
+    let baseline = git(&["rev-parse", "HEAD"]);
+
+    let mut session = Session::open_as("mcp", &snapshot);
+    initialize(&mut session, "2025-06-18");
+    let deliver = |session: &mut Session, edits: &[Value], reference: &str| {
+        tool(
+            session,
+            "deliver",
+            json!({"revision":2,"edits":edits,"output":"release","preserve_from":reference}),
+        )
+    };
+    let changed_receipt = |code| {
+        [
+            json!({"op":"replace","id":1,"node":{"kind":"i32","value":code}}),
+            json!({"op":"set_requirement_retained","id":4,"retained":false}),
+            json!({"op":"replace","id":4,"node":requirement("Revise the stored exit code",code)}),
+        ]
+    };
+    for (code, expected, status) in [
+        (43, "release_preservation_failed", "failed"),
+        (42, "release_preservation_needs_review", "needs_review"),
+    ] {
+        let (error, result) = deliver(&mut session, &changed_receipt(code), &baseline);
+        assert!(error && diagnostic(&result, expected), "{result}");
+        let evidence = &result["diagnostics"][0]["release_preservation"];
+        assert_eq!(evidence["base_commit"], baseline);
+        assert_eq!(evidence["checks"]["status"], status);
+        assert_eq!(
+            evidence["checks"]["baseline_comparison"]["regression"],
+            usize::from(code != 42)
+        );
+        assert_eq!(fs::read(&snapshot).unwrap(), original);
+        assert!(!root.join("release").exists());
+    }
+    let edits = [
+        insert(json!({"kind":"i32","value":40})),
+        insert(json!({"kind":"i32","value":2})),
+        json!({"op":"replace","id":1,"node":{"kind":"binary","op":"add","left":5,"right":6}}),
+    ];
+    let (error, result) = deliver(&mut session, &edits, "HEAD");
+    assert!(
+        error && diagnostic(&result, "invalid_review_base"),
+        "{result}"
+    );
+    assert!(!root.join("release").exists());
+    let (error, result) = deliver(&mut session, &edits, &baseline);
+    assert!(!error, "{result}");
+    assert_eq!(result["revision"], 3);
+    assert_eq!(result["preservation"]["base_commit"], baseline);
+    assert_eq!(
+        result["preservation"]["checks"]["baseline_comparison"]["passes_in_both"],
+        1
+    );
+    assert_eq!(result["artifact"]["status"], "published");
+    assert_eq!(
+        Command::new(root.join("release")).status().unwrap().code(),
+        Some(42)
+    );
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
 fn retained_file_intent_survives_a_hole_and_separate_implementation_session() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();
