@@ -42,7 +42,10 @@ pub(crate) enum Artifact {
 
 enum BackendArtifact<'a> {
     Executable,
-    Dylib(&'a str),
+    Dylib {
+        filename: &'a str,
+        exports: &'a Path,
+    },
     Object,
 }
 
@@ -63,13 +66,9 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
             );
         }
         Artifact::Dylib | Artifact::Object => {
-            let backend = match (artifact, name.to_str()) {
-                (Artifact::Dylib, Some(filename)) if filename.ends_with(".dylib") => {
-                    BackendArtifact::Dylib(filename)
-                }
-                (Artifact::Object, Some(filename)) if filename.ends_with(".o") => {
-                    BackendArtifact::Object
-                }
+            let dylib = match (artifact, name.to_str()) {
+                (Artifact::Dylib, Some(filename)) if filename.ends_with(".dylib") => Some(filename),
+                (Artifact::Object, Some(filename)) if filename.ends_with(".o") => None,
                 (Artifact::Dylib, _) => {
                     return Err(failure(
                         "invalid_output",
@@ -82,7 +81,7 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 _ => unreachable!("library artifact"),
             };
-            stage_library(graph, &directory, backend)?.0
+            stage_library(graph, &directory, dylib)?.0
         }
     };
     staged.publish(&destination)
@@ -91,15 +90,25 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
 fn stage_library(
     graph: &Graph,
     parent: &Path,
-    backend: BackendArtifact<'_>,
+    dylib: Option<&str>,
 ) -> Outcome<(StagedBinary, bool)> {
-    let relocatable = matches!(backend, BackendArtifact::Object);
-    let (ir, imports) = crate::library::llvm(graph, relocatable)?;
+    let (ir, imports) = crate::library::llvm(graph, dylib.is_none())?;
     let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
-    let libraries = if relocatable {
-        Vec::new()
+    let exports = directory.path().join("exports.txt");
+    let (backend, libraries) = if let Some(filename) = dylib {
+        let names = crate::library::exports(graph)
+            .map(|(_, symbol, _, _)| format!("_{symbol}\n"))
+            .collect::<String>();
+        fs::write(&exports, names).map_err(output_failure)?;
+        (
+            BackendArtifact::Dylib {
+                filename,
+                exports: &exports,
+            },
+            archives::stage(graph, &imports, directory.path(), &[])?,
+        )
     } else {
-        archives::stage(graph, &imports, directory.path(), &[])?
+        (BackendArtifact::Object, Vec::new())
     };
     let binary = generate(ir, false, backend, directory.path(), &libraries)?;
     Ok((StagedBinary { binary, directory }, !imports.is_empty()))
@@ -555,10 +564,12 @@ fn generate(
         BackendArtifact::Object => {
             command.arg("-c");
         }
-        BackendArtifact::Dylib(filename) => {
+        BackendArtifact::Dylib { filename, exports } => {
             command
                 .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
-                .arg(format!("@rpath/{filename}"));
+                .arg(format!("@rpath/{filename}"))
+                .args(["-Xlinker", "-exported_symbols_list", "-Xlinker"])
+                .arg(exports);
         }
     }
     if files {

@@ -220,7 +220,7 @@ fn run_group_with_mode(
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
     let staged_library = (!boundaries.is_empty())
-        .then(|| stage_library(graph, &path, BackendArtifact::Dylib("coctra-test.dylib")))
+        .then(|| stage_library(graph, &path, Some("coctra-test.dylib")))
         .transpose()?;
     let has_external = !imports.is_empty()
         || staged_library

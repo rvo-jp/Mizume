@@ -67,6 +67,9 @@ class NativeArchiveTests(unittest.TestCase):
                 reply, linked = call(self.binary,graph,"build",dict(artifact="dylib",output="linked.dylib"))
                 self.assertFalse(reply["isError"],linked)
                 self.assertTrue((root/"linked.dylib").is_file())
+                code, exports, error, _ = run(["nm","-gjU",root/"linked.dylib"],root,30)
+                self.assertEqual(code,0,error)
+                self.assertEqual(exports.splitlines(),["_counter"])
 
                 for change, diagnostic in ((dict(symbol="missing_count"),"missing_native_symbol"),
                                            (dict(archive="../host.a"),"invalid_archive_digest")):

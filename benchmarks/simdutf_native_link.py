@@ -207,9 +207,13 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
             raise ValueError("recorded old and detailed outputs must both pass before committing")
         library = root / "pinned.dylib"
         request(binary,graph,"build",artifact="dylib",output=library.name)
+        exported = sorted(run("nm","-gjU",library).decode().splitlines())
+        if exported != ["_convert_details","_convert_prefix"]:
+            raise ValueError("the distributed library must export exactly the declared C entry points")
         return {"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
                 "verified_after_migration":len(accepted["verified_requirements"]),
                 "c_boundaries_exercised":["convert_prefix","convert_details"],
+                "exported_mach_o_symbols":exported,
                 "review_of_pin_change":history["baseline_comparison"],
                 "external_legacy_client":check_legacy_c_facade(library,fixtures,legacy,details),
                 "external_detailed_client":check_details(library,details,fixtures),
