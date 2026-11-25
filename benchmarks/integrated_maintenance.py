@@ -175,8 +175,9 @@ def deliver(arm, phase, args):
                if arm == "rust" else "clang++ -x c++ -std=c++17 -O2 -dynamiclib xxhash.c unseeded.cpp "
                                      "-o check.dylib && python3 check.py check.dylib")
     history = " Git HEAD is the earlier passing reference." if phase == "recovery" else ""
+    layout = "Place C++ wrapper definitions in unseeded.cpp. " if arm == "cpp" else ""
     return ("Use local editors, Git, batch changes, compilers, and saved examples. "
-            f"Place C++ wrapper definitions in unseeded.cpp. Run {command}. "
+            f"{layout}Keep the supplied examples.json and check.py unchanged. Run {command}. "
             f"Language server: {server}. The optional lsp_query.py supports reference queries." + history)
 
 
@@ -362,6 +363,8 @@ def main():
     for name in ("checkout", "crate", "baseline", "integrated"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--condition", choices=("baseline", "integrated", "rust", "cpp"),
+                        help="run one specified condition with the same phase budgets")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--rust-analyzer", default="rust-analyzer")
     parser.add_argument("--clangd", default="clangd")
@@ -380,6 +383,8 @@ def main():
     oracle = reference_data()[0]
     order = ["baseline", "integrated", "rust", "cpp"]
     random.Random(0).shuffle(order)
+    if args.condition:
+        order = [args.condition]
     with args.output.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-maintenance-") as temp:
         root = Path(temp)
         upstream = root / "upstream"
