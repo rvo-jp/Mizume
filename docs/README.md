@@ -30,7 +30,7 @@
 
 - **Unicode とライブラリ互換性** [Unicode の規則更新](studies/UNICODE_MAINTENANCE.md)、[LZ4 の部分展開](studies/LZ4_COMPATIBILITY.md)、[simdutf の詳細 API](studies/SIMDUTF_OBSERVATIONS.md)、[zlib の入出力長](studies/ZLIB_COUNTS.md)、[Zstandard の資源管理](studies/ZSTD_RESOURCES.md)、[C ヘッダーからの宣言生成](studies/C_HEADER_BINDINGS.md)
 - **設定や引数が変更に与える影響** [引数の位置](studies/ARGUMENT_ORIGIN.md)、[設定の有効範囲](studies/CONFIGURATION_SCOPE.md)、[設定値の由来](studies/VALUE_PROVENANCE.md)、[出力幅の定義](studies/DERIVED_OUTPUT_WIDTH.md)、[200か所の引数をレコードにまとめる](studies/QOI_PARAMETER_MIGRATION.md)
-- **型と実行経路** [全入力に対するスカラー関数の互換性](studies/SCALAR_COMPATIBILITY.md)、[クロック API の移行](studies/CLOCK_DISPATCH.md)、[クロック変更の統合](studies/CLOCK_INTEGRATION.md)、[型によるフォーマッターの選択](studies/FORMATTER_DISPATCH.md)、[fmt の範囲表示](studies/FMT_RANGE_HISTORY.md)、[fmt の出力例による修復](studies/FMT_REPAIR.md)
+- **型と実行経路** [全入力に対する戻り値の互換性](studies/SCALAR_COMPATIBILITY.md)、[承認した出力条件の検証](studies/RESULT_POSTCONDITIONS.md)、[クロック API の移行](studies/CLOCK_DISPATCH.md)、[クロック変更の統合](studies/CLOCK_INTEGRATION.md)、[型によるフォーマッターの選択](studies/FORMATTER_DISPATCH.md)、[fmt の範囲表示](studies/FMT_RANGE_HISTORY.md)、[fmt の出力例による修復](studies/FMT_REPAIR.md)
 - **Git の変更を再利用する方法** [文字列複製の一括変更](studies/GIT_CHANGE_RULE.md)、[旧版からの変更箇所と互換条件](studies/GIT_PACKET_BOUNDARY.md)、[push の利用側契約](studies/GIT_REPORT_CONTRACT.md)
 - **bat のページャー設定** [ヘルプの別名による修正](studies/PAGING_MAINTENANCE.md)、[旧実行ファイルからの契約抽出](studies/PAGING_CONTRACT_TRANSFER.md)、[上流の変更との統合](studies/PAGING_INTEGRATION.md)
 - **保守で使う証拠** [エージェントの探索費用](studies/MAINTENANCE_TRACES.md)、[変更位置への判断の保存](studies/MAINTENANCE_ANCHORS.md)、[依頼例からの検査条件と修正位置](studies/MAINTENANCE_ISSUE_CHECKS.md)

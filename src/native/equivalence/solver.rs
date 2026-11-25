@@ -1,6 +1,6 @@
 use super::{
     shape::{Boundary, ValueShape, field_symbol},
-    smt::{AFTER, BEFORE, arguments},
+    smt::arguments,
 };
 use crate::{
     diagnostic::Execution,
@@ -16,23 +16,36 @@ use std::{
 
 const MAX_REPLY: u64 = 16 * 1024;
 
-pub(super) enum Answer {
-    Equal,
-    Distinct {
-        inputs: Vec<Input>,
-        before: ReturnValue,
-        after: ReturnValue,
-    },
+pub(super) struct Counterexample {
+    pub(super) inputs: Vec<Input>,
+    pub(super) outputs: Vec<ReturnValue>,
 }
 
-pub(super) fn solve(mut query: String, signature: &Boundary) -> Result<Answer, &'static str> {
+pub(super) enum Strategy {
+    Equality,
+    Postcondition,
+}
+
+pub(super) fn solve(
+    mut query: String,
+    signature: &Boundary,
+    outputs: &[(&str, &ValueShape)],
+    strategy: Strategy,
+) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    // Normalize commuted arithmetic and let SMT simplify the bit-vector theory
-    // before reducing every bit of intermediate products to Boolean clauses.
-    query.push_str("(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n");
+    // Equivalent expressions benefit from arithmetic normalization. Range and
+    // bit predicates also benefit from propagation in the dedicated QF_BV tactic.
+    query.push_str(match strategy {
+        Strategy::Equality => {
+            "(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n"
+        }
+        Strategy::Postcondition => {
+            "(check-sat-using (then (using-params simplify :bv_sort_ac true) qfbv))\n"
+        }
+    });
     match run(&executable, directory.path(), &query)?.trim() {
-        "unsat" => return Ok(Answer::Equal),
+        "unsat" => return Ok(None),
         "unknown" | "timeout" => return Err("solver_unknown"),
         "sat" => {}
         _ => return Err("unexpected_solver_answer"),
@@ -40,19 +53,27 @@ pub(super) fn solve(mut query: String, signature: &Boundary) -> Result<Answer, &
     let args = arguments(signature);
     let requested = args
         .iter()
+        .map(String::as_str)
         .zip(&signature.params)
+        .chain(outputs.iter().copied())
         .flat_map(|(name, shape)| shape.scalars(name))
-        .chain(signature.returns.scalars(BEFORE))
-        .chain(signature.returns.scalars(AFTER))
         .map(|(symbol, _)| symbol)
         .collect::<Vec<_>>()
         .join(" ");
+    if requested.is_empty() {
+        return Ok(Some(
+            decode(&mut "".split_ascii_whitespace(), &args, signature, outputs)
+                .expect("an empty model only has empty records"),
+        ));
+    }
     query.push_str(&format!("(get-value ({requested}))\n"));
     let output = run(&executable, directory.path(), &query)?;
     if matches!(output.lines().next(), Some("unknown" | "timeout")) {
         return Err("solver_unknown");
     }
-    parse(&output, &args, signature).ok_or("unexpected_solver_model")
+    parse(&output, &args, signature, outputs)
+        .map(Some)
+        .ok_or("unexpected_solver_model")
 }
 
 fn solver() -> Result<PathBuf, &'static str> {
@@ -100,30 +121,37 @@ fn run(executable: &Path, work: &Path, query: &str) -> Result<String, &'static s
     Ok(answer)
 }
 
-fn parse(output: &str, arguments: &[String], signature: &Boundary) -> Option<Answer> {
+fn parse(
+    output: &str,
+    arguments: &[String],
+    signature: &Boundary,
+    outputs: &[(&str, &ValueShape)],
+) -> Option<Counterexample> {
     let separated = output.replace('(', " ( ").replace(')', " ) ");
     let mut tokens = separated.split_ascii_whitespace();
     if tokens.next()? != "sat" || tokens.next()? != "(" {
         return None;
     }
-    let mut inputs = Vec::with_capacity(arguments.len());
-    for (name, shape) in arguments.iter().zip(&signature.params) {
-        inputs.push(match value(&mut tokens, name, shape)? {
-            ReturnValue::Scalar(Literal::Integer(v)) => Input::I32(v),
-            ReturnValue::Scalar(Literal::Boolean(v)) => Input::Bool(v),
-            ReturnValue::Scalar(Literal::Size { size }) => Input::Size { size },
-            ReturnValue::Record { record, fields } => Input::Record { record, fields },
-        });
-    }
-    let before = value(&mut tokens, BEFORE, &signature.returns)?;
-    let after = value(&mut tokens, AFTER, &signature.returns)?;
-    (before != after && tokens.next()? == ")" && tokens.next().is_none()).then_some(
-        Answer::Distinct {
-            inputs,
-            before,
-            after,
-        },
-    )
+    let counterexample = decode(&mut tokens, arguments, signature, outputs)?;
+    (tokens.next()? == ")" && tokens.next().is_none()).then_some(counterexample)
+}
+
+fn decode(
+    tokens: &mut std::str::SplitAsciiWhitespace<'_>,
+    arguments: &[String],
+    signature: &Boundary,
+    outputs: &[(&str, &ValueShape)],
+) -> Option<Counterexample> {
+    let inputs = arguments
+        .iter()
+        .zip(&signature.params)
+        .map(|(name, shape)| value(tokens, name, shape).map(Input::from))
+        .collect::<Option<_>>()?;
+    let outputs = outputs
+        .iter()
+        .map(|(name, shape)| value(tokens, name, shape))
+        .collect::<Option<_>>()?;
+    Some(Counterexample { inputs, outputs })
 }
 
 fn value(
@@ -183,7 +211,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn counterexample_has_exact_types_and_distinct_results() {
+    fn counterexample_has_exact_types_and_outputs() {
         let signature = Boundary {
             params: [Type::I32, Type::Size, Type::Bool]
                 .into_iter()
@@ -195,11 +223,12 @@ mod tests {
         let output = "sat\n((arg0 (_ bv4294967295 32))\n\
           (arg1 (_ bv18446744073709551615 64)) (arg2 true)\n\
           (output_before false) (output_after true))";
-        let Some(Answer::Distinct {
-            inputs,
-            before,
-            after,
-        }) = parse(output, &names, &signature)
+        let output_shapes = [
+            ("output_before", &signature.returns),
+            ("output_after", &signature.returns),
+        ];
+        let Some(Counterexample { inputs, outputs }) =
+            parse(output, &names, &signature, &output_shapes)
         else {
             panic!("the solver model should decode");
         };
@@ -212,19 +241,18 @@ mod tests {
             ]
         );
         assert_eq!(
-            (before, after),
-            (
+            outputs,
+            vec![
                 Literal::Boolean(false).into(),
                 Literal::Boolean(true).into()
-            )
+            ]
         );
         for invalid in [
             output.replace("4294967295 32", "4294967296 32"),
             output.replace("4294967295 32", "4294967295 64"),
-            output.replace("output_after true", "output_after false"),
             format!("{output} unexpected"),
         ] {
-            assert!(parse(&invalid, &names, &signature).is_none());
+            assert!(parse(&invalid, &names, &signature, &output_shapes).is_none());
         }
     }
 }

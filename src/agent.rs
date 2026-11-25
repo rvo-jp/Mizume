@@ -150,9 +150,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
         "review",
-        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
+        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence"]},"after":id,"target":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence","postcondition"]},"after":id,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"}}),
         &[],
         true,
     );
@@ -161,6 +161,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "if":{"required":["section"],"properties":{"section":{"const":"equivalence"}}},
         "then":{"required":["base_commit","target"],"properties":{"base_commit":git_commit},
                 "not":{"required":["after"]}}
+    },{
+        "if":{"required":["section"],"properties":{"section":{"const":"postcondition"}}},
+        "then":{"required":["base_commit","target","base_predicate"],"properties":{"base_commit":git_commit},
+                "not":{"required":["after"]}},
+        "else":{"not":{"required":["base_predicate"]}}
     }]);
     let mut tools = json!([
         tool(
@@ -598,6 +603,7 @@ struct Review {
     section: ReviewSection,
     after: Option<Id>,
     target: Option<Id>,
+    base_predicate: Option<Id>,
     #[serde(default)]
     compare_baseline: bool,
     #[serde(default)]
@@ -718,6 +724,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     section: args.section,
                     after: args.after,
                     target: args.target,
+                    base_predicate: args.base_predicate,
                     compare_baseline: args.compare_baseline,
                     reuse: args.reuse,
                     example_scope: args.example_scope,

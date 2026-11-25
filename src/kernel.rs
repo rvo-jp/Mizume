@@ -488,13 +488,15 @@ impl Kernel {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
         }
-        if matches!(projection.section, Section::Equivalence)
-            && !matches!(&baseline, Baseline::Git(reference) if *reference != "HEAD")
+        if matches!(
+            projection.section,
+            Section::Equivalence | Section::Postcondition
+        ) && !matches!(&baseline, Baseline::Git(reference) if *reference != "HEAD")
         {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "equivalence requires an exact Git base_commit",
+                "proof review requires an exact Git base_commit",
             ));
         }
         match baseline {

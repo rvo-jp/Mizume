@@ -522,6 +522,17 @@ pub enum Input {
     },
 }
 
+impl From<ReturnValue> for Input {
+    fn from(value: ReturnValue) -> Self {
+        match value {
+            ReturnValue::Scalar(Literal::Integer(value)) => Self::I32(value),
+            ReturnValue::Scalar(Literal::Boolean(value)) => Self::Bool(value),
+            ReturnValue::Scalar(Literal::Size { size }) => Self::Size { size },
+            ReturnValue::Record { record, fields } => Self::Record { record, fields },
+        }
+    }
+}
+
 impl Input {
     pub fn ty(&self) -> Type {
         match self {

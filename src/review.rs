@@ -49,6 +49,7 @@ pub(crate) enum Section {
     Boundaries,
     Functions,
     Equivalence,
+    Postcondition,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -63,6 +64,7 @@ pub(crate) struct Projection {
     pub section: Section,
     pub after: Option<Id>,
     pub target: Option<Id>,
+    pub base_predicate: Option<Id>,
     pub compare_baseline: bool,
     pub reuse: bool,
     pub example_scope: ExampleScope,
@@ -530,6 +532,7 @@ impl Comparison {
             section,
             after,
             target,
+            base_predicate,
             compare_baseline,
             reuse,
             example_scope,
@@ -566,12 +569,22 @@ impl Comparison {
                 },
             ));
         }
-        let needs_target = matches!(section, Section::ImpactPath | Section::Equivalence);
+        let needs_target = matches!(
+            section,
+            Section::ImpactPath | Section::Equivalence | Section::Postcondition
+        );
         if needs_target != target.is_some() || needs_target && after.is_some() {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "impact_path and equivalence require target without a page cursor",
+                "impact_path, equivalence and postcondition require target without a page cursor",
+            ));
+        }
+        if matches!(section, Section::Postcondition) != base_predicate.is_some() {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "base_predicate is required for postcondition review",
             ));
         }
         let Self {
@@ -710,6 +723,15 @@ impl Comparison {
                 return Ok(
                     json!({"section":section,"target":target,"revision":candidate.revision,
                                  "base_revision":prior.revision,"base_target":prior_target,"equivalence":result}),
+                );
+            }
+            Section::Postcondition => {
+                let target = target.expect("postcondition has a target");
+                let predicate = base_predicate.expect("postcondition has a predicate");
+                let result = baseline.postcondition(candidate, target, predicate)?;
+                return Ok(
+                    json!({"section":section,"target":target,"revision":candidate.revision,
+                                 "base_revision":base.revision,"base_predicate":predicate,"postcondition":result}),
                 );
             }
             Section::Boundaries => page(

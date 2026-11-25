@@ -138,6 +138,43 @@ impl AlignedBase {
         Ok((prior, result))
     }
 
+    pub(super) fn postcondition(
+        &self,
+        candidate: &Graph,
+        target: Id,
+        base_predicate: Id,
+    ) -> Outcome<crate::native::equivalence::Postcondition> {
+        use crate::native::equivalence::{Postcondition, verify_postcondition};
+
+        if !self
+            .historical()
+            .function_memberships()
+            .get(&base_predicate)
+            .is_some_and(|member| member.exported)
+        {
+            return Err(failure(
+                "invalid_postcondition_predicate",
+                base_predicate,
+                "select a public predicate in the approved commit",
+            ));
+        }
+        let predicate = self
+            .source_ids
+            .iter()
+            .find_map(|(&key, &source)| (source == base_predicate).then_some(key))
+            .unwrap_or(base_predicate);
+        let mut result = verify_postcondition(&self.graph, predicate, candidate, target)?;
+        if let Postcondition::Unsupported {
+            side: "predicate",
+            node,
+            ..
+        } = &mut result
+        {
+            *node = self.source_id(*node);
+        }
+        Ok(result)
+    }
+
     pub(super) fn annotate(&self, items: &mut [Value]) {
         if !self.has_translation() {
             return;

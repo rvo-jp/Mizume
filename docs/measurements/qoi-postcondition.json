@@ -1,0 +1,18 @@
+{
+  "actual_alpha": 255,
+  "approved_predicate_status": "violated",
+  "coctra_sha256": "4e41fc0535ff758fa7192cf23b290c985fbc4d614a1031c54273d2d5d955b99d",
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "independent_alpha": 10,
+  "legacy_equivalence": "equivalent",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "saved_examples_that_passed": 8,
+  "valid_status": "satisfied",
+  "witness_instruction": 83,
+  "witness_rgba": [
+    0,
+    192,
+    3,
+    10
+  ]
+}

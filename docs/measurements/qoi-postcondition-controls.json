@@ -1,0 +1,29 @@
+{
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "rows": [
+    {
+      "arm": "cpp",
+      "fault": false,
+      "seconds": 0.06885,
+      "status": "satisfied"
+    },
+    {
+      "arm": "cpp",
+      "fault": true,
+      "seconds": 0.077798,
+      "status": "violated"
+    },
+    {
+      "arm": "rust",
+      "fault": false,
+      "seconds": 0.785537,
+      "status": "satisfied"
+    },
+    {
+      "arm": "rust",
+      "fault": true,
+      "seconds": 0.252432,
+      "status": "violated"
+    }
+  ]
+}

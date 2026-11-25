@@ -503,14 +503,7 @@ pub(super) fn query(
         .map_err(|failure| ("candidate", failure))?;
 
     let args = arguments(signature);
-    let mut query = "(set-logic QF_BV)\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n".to_owned();
-    query.push_str(&before.definitions);
-    query.push_str(&after.definitions);
-    for (name, shape) in args.iter().zip(&signature.params) {
-        for (symbol, ty) in shape.scalars(name) {
-            writeln!(query, "(declare-const {symbol} {})", sort(ty).unwrap()).unwrap();
-        }
-    }
+    let mut query = preamble(signature, &args, &before, &after);
     output_terms(&mut query, BEFORE, &mut before, target, signature, &args)
         .map_err(|failure| ("baseline", failure))?;
     output_terms(&mut query, AFTER, &mut after, target, signature, &args)
@@ -530,4 +523,59 @@ pub(super) fn query(
     };
     writeln!(query, "(assert {condition})").unwrap();
     Ok(query)
+}
+
+pub(super) fn postcondition_query(
+    approved: &Graph,
+    predicate: Id,
+    candidate: &Graph,
+    target: Id,
+    signature: &Boundary,
+) -> Result<String, (&'static str, Unsupported)> {
+    let mut rules = Lower::new(approved, "predicate");
+    let mut implementation = Lower::new(candidate, "candidate");
+    rules
+        .function(predicate, 0)
+        .map_err(|failure| ("predicate", failure))?;
+    implementation
+        .function(target, 0)
+        .map_err(|failure| ("candidate", failure))?;
+    let args = arguments(signature);
+    let mut query = preamble(signature, &args, &rules, &implementation);
+    output_terms(
+        &mut query,
+        AFTER,
+        &mut implementation,
+        target,
+        signature,
+        &args,
+    )
+    .map_err(|failure| ("candidate", failure))?;
+    let predicate_inputs: Vec<_> = args
+        .iter()
+        .map(String::as_str)
+        .zip(&signature.params)
+        .chain(std::iter::once((AFTER, &signature.returns)))
+        .map(|(name, shape)| input_term(&rules, name, shape))
+        .collect();
+    let condition = invoke(&rules.symbol(predicate), &predicate_inputs);
+    writeln!(query, "(assert (not {condition}))").unwrap();
+    Ok(query)
+}
+
+fn preamble(
+    signature: &Boundary,
+    args: &[String],
+    first: &Lower<'_>,
+    second: &Lower<'_>,
+) -> String {
+    let mut query = "(set-logic QF_BV)\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n".to_owned();
+    query.push_str(&first.definitions);
+    query.push_str(&second.definitions);
+    for (name, shape) in args.iter().zip(&signature.params) {
+        for (symbol, ty) in shape.scalars(name) {
+            writeln!(query, "(declare-const {symbol} {})", sort(ty).unwrap()).unwrap();
+        }
+    }
+    query
 }

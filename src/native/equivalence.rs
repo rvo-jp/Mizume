@@ -1,5 +1,8 @@
 //! Compare exact return values of an explicitly selected pure public function.
+mod postcondition;
 mod shape;
+
+pub(crate) use postcondition::{Postcondition, verify_postcondition};
 mod smt;
 mod solver;
 
@@ -31,13 +34,7 @@ pub(crate) enum Equivalence {
 }
 
 pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<Equivalence> {
-    let export = |graph: &Graph, target| {
-        graph
-            .function_memberships()
-            .get(&target)
-            .is_some_and(|entry| entry.exported)
-    };
-    if !export(prior, target) || !export(candidate, target) {
+    if !is_public_function(prior, target) || !is_public_function(candidate, target) {
         return Err(failure(
             "invalid_equivalence_target",
             target,
@@ -63,17 +60,26 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
         Ok(query) => query,
         Err((side, issue)) => return Ok(unsupported(side, issue)),
     };
-    match solver::solve(query, &signature) {
-        Ok(solver::Answer::Equal) => Ok(Equivalence::Equivalent),
-        Ok(solver::Answer::Distinct {
-            inputs,
-            before,
-            after,
-        }) => {
-            if replay(prior, target, &inputs, &before) && replay(candidate, target, &inputs, &after)
+    let model = solver::solve(
+        query,
+        &signature,
+        &[
+            (smt::BEFORE, &signature.returns),
+            (smt::AFTER, &signature.returns),
+        ],
+        solver::Strategy::Equality,
+    );
+    match model {
+        Ok(None) => Ok(Equivalence::Equivalent),
+        Ok(Some(model)) => {
+            let [before, after]: [ReturnValue; 2] =
+                model.outputs.try_into().expect("two requested outputs");
+            if before != after
+                && replay(prior, target, &model.inputs, &before)
+                && replay(candidate, target, &model.inputs, &after)
             {
                 Ok(Equivalence::Different {
-                    inputs,
+                    inputs: model.inputs,
                     baseline_result: before,
                     candidate_result: after,
                 })
@@ -85,6 +91,13 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
         }
         Err(reason) => Ok(Equivalence::Inconclusive { reason }),
     }
+}
+
+fn is_public_function(graph: &Graph, id: Id) -> bool {
+    graph
+        .function_memberships()
+        .get(&id)
+        .is_some_and(|entry| entry.exported)
 }
 
 fn unsupported(side: &'static str, issue: smt::Unsupported) -> Equivalence {
