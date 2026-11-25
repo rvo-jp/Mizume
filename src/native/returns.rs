@@ -9,6 +9,7 @@ use super::{
 use crate::{
     check::{dispatch::UnchangedDispatches, return_value_compatible},
     diagnostic::{Execution, FunctionResult},
+    effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
     lower::llvm_type,
@@ -27,6 +28,15 @@ pub(crate) struct Check {
     pub result: FunctionResult,
     #[serde(skip)]
     pub(super) coverage: Option<u64>,
+    #[serde(skip)]
+    pub(super) reusable: bool,
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+enum Linkage {
+    Direct,
+    NativeTarget(Id),
+    PublicLibrary,
 }
 
 struct Case<'a> {
@@ -189,6 +199,43 @@ pub(super) fn run_with_coverage(
 }
 
 fn run_group_with_mode(
+    graph: &Graph,
+    substitute: Option<Substitution>,
+    examples: &[Example<'_>],
+    mode: CheckRun,
+    probes: Option<&BTreeMap<Id, u64>>,
+    library: Option<&StagedLibrary>,
+) -> Outcome<Vec<Check>> {
+    if examples.len() < 2 || !graph.has_c_imports() {
+        return run_linked_batch(graph, substitute, examples, mode, probes, library);
+    }
+    let effects = EffectIndex::build(graph, false);
+    let external = |id| effects.report(id).external_call.is_some();
+    let replacement_external = substitute.is_some_and(|alias| external(alias.replacement));
+    let mut batches = BTreeMap::<Linkage, (Vec<usize>, Vec<_>)>::new();
+    for (position, &example) in examples.iter().enumerate() {
+        let target = example.1[0];
+        let linkage = if matches!(graph.nodes.get(&target), Some(Node::CExport { .. })) {
+            Linkage::PublicLibrary
+        } else if replacement_external || external(target) {
+            Linkage::NativeTarget(target)
+        } else {
+            Linkage::Direct
+        };
+        let (positions, cases) = batches.entry(linkage).or_default();
+        positions.push(position);
+        cases.push(example);
+    }
+    let mut checks = Vec::with_capacity(examples.len());
+    for (positions, cases) in batches.into_values() {
+        let results = run_linked_batch(graph, substitute, &cases, mode, probes, library)?;
+        checks.extend(positions.into_iter().zip(results));
+    }
+    checks.sort_unstable_by_key(|(position, _)| *position);
+    Ok(checks.into_iter().map(|(_, check)| check).collect())
+}
+
+fn run_linked_batch(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
@@ -455,7 +502,24 @@ finish:
         reserved.extend(["dlopen", "dlsym"]);
     }
     let libraries = archives::stage(graph, &imports, &path, &reserved)?;
-    let binary = generate(ir, false, BackendArtifact::Executable, &path, &libraries)?;
+    // LLVM can eliminate calls for the specific fixtures in this test binary.
+    // Keep the target's native startup environment independent of those inputs.
+    let symbols: Vec<_> = imports
+        .iter()
+        .map(|id| {
+            let Node::CImport { symbol, .. } = &graph.nodes[id] else {
+                unreachable!("the test import set contains C imports");
+            };
+            symbol.as_str()
+        })
+        .collect();
+    let binary = generate(
+        ir,
+        false,
+        BackendArtifact::TestExecutable { imports: &symbols },
+        &path,
+        &libraries,
+    )?;
     let capture = path.join("result");
     // Library functions have only local state and immutable inputs. A batch that
     // finishes within the normal per-case timeout meets every case's time limit.
@@ -580,6 +644,7 @@ finish:
                         .iter()
                         .all(|output| output.first_difference.is_none()),
                 coverage: returned.as_ref().and_then(|observed| observed.coverage),
+                reusable: !has_external && !boundaries.contains_key(&function),
                 result: FunctionResult {
                     substitute,
                     function: boundaries

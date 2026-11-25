@@ -22,17 +22,23 @@ pub(crate) struct UnchangedDispatches<'a> {
 
 impl<'a> UnchangedDispatches<'a> {
     pub(crate) fn between(before: &'a Graph, candidate: &'a Graph) -> Self {
-        let dispatches = if before.has_pinned_c_imports() || candidate.has_pinned_c_imports() {
-            // Linkage can run initializers from code in an unselected branch.
-            BTreeMap::new()
-        } else {
-            preserved_dispatches(before, candidate)
-        };
+        let mut dispatches = preserved_dispatches(before, candidate);
+        // An unselected branch can affect process startup through its native
+        // imports. Both complete wrappers must be free of them.
+        if !dispatches.is_empty() && before.has_c_imports() {
+            let index = EffectIndex::build(before, false);
+            dispatches.retain(|&id, _| index.report(id).external_call.is_none());
+        }
+        let effects = (!dispatches.is_empty() && candidate.has_c_imports())
+            .then(|| EffectIndex::build(candidate, false));
+        if let Some(index) = &effects {
+            dispatches.retain(|&id, _| index.report(id).external_call.is_none());
+        }
         Self {
             before,
             candidate,
             dispatches,
-            effects: None,
+            effects,
             unchanged: BTreeMap::new(),
         }
     }

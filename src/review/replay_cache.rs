@@ -36,10 +36,7 @@ impl Observations {
             return (run(examples), 0);
         }
         let stored = stored.get_or_insert_with(|| Stored {
-            eligible: !graph
-                .nodes
-                .values()
-                .any(|node| matches!(node, Node::CImport { .. })),
+            eligible: !graph.has_c_imports(),
             rows: BTreeMap::new(),
         });
         if !stored.eligible {

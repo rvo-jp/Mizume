@@ -50,6 +50,9 @@ pub(crate) enum DeliveryArtifact {
 
 enum BackendArtifact<'a> {
     Executable,
+    TestExecutable {
+        imports: &'a [&'a str],
+    },
     Dylib {
         filename: &'a str,
         exports: &'a Path,
@@ -366,12 +369,11 @@ pub(crate) struct FunctionEvidence {
 
 impl FunctionEvidence {
     pub(crate) fn new(graph: Arc<Graph>, checks: Vec<FunctionCheck>) -> Option<Self> {
-        if graph.has_pinned_c_imports() {
-            return None;
-        }
         let checks: BTreeMap<_, _> = checks
             .into_iter()
-            .filter(|check| matches!(check.result.execution, Execution::Exited { code: 0 }))
+            .filter(|check| {
+                check.reusable && matches!(check.result.execution, Execution::Exited { code: 0 })
+            })
             .map(|check| (check.requirement, check))
             .collect();
         (!checks.is_empty()).then_some(Self { graph, checks })
@@ -578,9 +580,6 @@ fn verify_native<'a>(
         }
     }
 
-    // Native archives can run initializers in a test process before the
-    // selected Coctra function is called, including for unrelated examples.
-    let previous = previous.filter(|_| !graph.has_pinned_c_imports());
     let (function_checks, reused_function_checks) =
         returns::verify(graph, &examples, previous, mode, library)?;
     let mut report = Verification {
@@ -657,6 +656,13 @@ fn generate(
         .arg(&binary);
     match artifact {
         BackendArtifact::Executable => {}
+        BackendArtifact::TestExecutable { imports } => {
+            for symbol in imports {
+                command
+                    .args(["-Xlinker", "-u", "-Xlinker"])
+                    .arg(format!("_{symbol}"));
+            }
+        }
         BackendArtifact::Object => {
             command.arg("-c");
         }

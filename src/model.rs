@@ -1157,16 +1157,10 @@ pub struct Graph {
 }
 
 impl Graph {
-    pub(crate) fn has_pinned_c_imports(&self) -> bool {
-        self.nodes.values().any(|node| {
-            matches!(
-                node,
-                Node::CImport {
-                    archive: Some(_),
-                    ..
-                }
-            )
-        })
+    pub(crate) fn has_c_imports(&self) -> bool {
+        self.nodes
+            .values()
+            .any(|node| matches!(node, Node::CImport { .. }))
     }
 
     pub(crate) fn record_fields(&self, record: Id) -> Option<&[Id]> {

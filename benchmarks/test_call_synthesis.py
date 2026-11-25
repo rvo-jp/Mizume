@@ -163,6 +163,8 @@ class CallSynthesisTests(unittest.TestCase):
         planned.node("module", name="planned", functions=[stub], exports=[stub])
         new_rule = planned.node("requirement", statement="Planned dispatch", targets=[stub], retained=True,
                                 delegation=dict(flag=new_flag, when_false=identity, when_true=negative))
+        planned.node("c_import", symbol="unrelated_archive", archive="1" * 64,
+                     signature=dict(params=[], returns="i32"))
         planned.commit(self.binary, self.graph)
         reply, ready = self.apply(4, dict(op="implement_delegation", requirement=new_rule))
         self.assertFalse(reply["isError"], ready)

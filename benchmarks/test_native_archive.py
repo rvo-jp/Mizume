@@ -167,7 +167,7 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(item["baseline"]["executable"]["execution"]["code"],42)
                 self.assertEqual(item["executable"]["execution"]["code"],43)
 
-    def test_archive_initialization_invalidates_direct_and_branch_evidence(self):
+    def test_archive_initialization_is_scoped_to_its_direct_target(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             assets = root / "archives"
@@ -177,6 +177,7 @@ class NativeArchiveTests(unittest.TestCase):
                 __attribute__((constructor)) static void initialize(void) { _Exit(73); }
                 int step(int arg) { return arg; }
             """)
+            other_digest = self.make_archive(root, assets, "other", "int other(int arg) { return arg + 1; }")
             graph = root / "program.spg.json"
             e = GraphEdits()
             x, = e.parameters(["x"])
@@ -210,17 +211,27 @@ class NativeArchiveTests(unittest.TestCase):
             argument = edits.read(y)
             edits.requests.append(dict(op="replace", id=right_result,
                                        node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
+            other = edits.node("c_import", symbol="other",
+                               signature=dict(params=["i32"], returns="i32"), archive=other_digest)
+            q, = edits.parameters(["input"])
+            call_other = edits.node("unsafe_c_call", **{"import":other, "args":[edits.read(q)]})
+            healthy = edits.function("independent_import", [q], call_other)
+            edits.node("module", name="independent", functions=[healthy], exports=[healthy])
+            uses_other = edits.node("requirement", statement="Keep the second archive's result", targets=[healthy],
+                                    retained=True, inputs=[11], expected_result=12)
 
             with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
                 verify = ("verify", dict(reuse=True))
                 apply = ("apply", dict(revision=snapshot["revision"], edits=edits.requests[1:]))
-                _, events, reports = exchange(self.binary, graph, [verify, apply, verify])
+                _, events, reports = exchange(self.binary, graph, [verify, apply, verify, verify, ("verify", {})])
                 self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
                 self.assertTrue(all(row["passed"] for row in reports[0]["function_checks"]))
-                self.assertEqual(reports[2]["reused_function_checks"], 0)
-                failed = reports[2]["function_checks"]
-                self.assertEqual([row["requirement"] for row in failed if not row["passed"]], [*examples, direct])
-                self.assertEqual([row["execution"]["code"] for row in failed], [73, 73, 73])
+                self.assertEqual([r["reused_function_checks"] for r in reports[2:4]], [1, 1])
+                checked = reports[4]["function_checks"]
+                self.assertEqual([row["requirement"] for row in checked if row["passed"]], [direct, uses_other])
+                self.assertEqual([row["requirement"] for row in checked if not row["passed"]], examples)
+                self.assertEqual([row["execution"]["code"] for row in checked if not row["passed"]], [73, 73])
+                self.assertTrue(all(report["function_checks"] == checked for report in reports[2:4]))
 
                 reply, reviewed = call(self.binary, graph, "review", dict(
                     base_commit=approval, section="prior_summary", example_scope="affected", compare_baseline=True,
@@ -230,6 +241,16 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(reviewed["baseline_comparison"]["candidate_unchecked"], 2)
                 self.assertEqual([row["id"] for row in reviewed["items"]], examples)
                 self.assertEqual([row["observation"]["execution"]["code"] for row in reviewed["items"]], [73, 73])
+
+                reply, removed = call(self.binary, graph, "apply", dict(revision=snapshot["revision"] + 1, edits=[
+                    dict(op="set_requirement_retained", id=examples[1], retained=False),
+                    dict(op="remove", id=examples[1]),
+                ]))
+                self.assertFalse(reply["isError"], removed)
+                reply, single_branch = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], single_branch)
+                row = next(row for row in single_branch["function_checks"] if row["requirement"] == examples[0])
+                self.assertEqual(row["execution"]["code"], 73)
 
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:
