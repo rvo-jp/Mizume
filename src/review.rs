@@ -423,6 +423,20 @@ impl Comparison {
     ) -> (Vec<prior::ComparedRow>, replay_cache::ReusedExamples) {
         let reuse = reuse && verified.is_none();
         let mut reused = replay_cache::ReusedExamples::default();
+        let historic = self.baseline.historical();
+        let baseline_rows = compare_baseline.then(|| {
+            let examples = examples
+                .iter()
+                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
+                .collect::<Vec<_>>();
+            let (rows, count) =
+                self.baseline_observations
+                    .replay(historic, reuse, &examples, |selected| {
+                        prior::run(historic, historic, &self.base_members, selected, None, None)
+                    });
+            reused.baseline = count;
+            rows
+        });
         let (candidate, count) =
             self.candidate_observations
                 .replay(&self.candidate, reuse, examples, |selected| {
@@ -432,32 +446,11 @@ impl Comparison {
                         &self.current_members,
                         selected,
                         verified,
-                        None,
+                        baseline_rows.as_deref().map(|rows| (historic, rows)),
                     )
                 });
         reused.candidate = count;
-        let baseline_rows = compare_baseline.then(|| {
-            let historic = self.baseline.historical();
-            let examples = examples
-                .iter()
-                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
-                .collect::<Vec<_>>();
-            let (rows, count) =
-                self.baseline_observations
-                    .replay(historic, reuse, &examples, |selected| {
-                        prior::run(
-                            historic,
-                            historic,
-                            &self.base_members,
-                            selected,
-                            None,
-                            Some((&self.candidate, &candidate)),
-                        )
-                    });
-            reused.baseline = count;
-            reused.shared_functions = rows.iter().filter(|row| row.shared()).count();
-            rows
-        });
+        reused.shared_functions = candidate.iter().filter(|row| row.shared()).count();
         (prior::compare(candidate, baseline_rows), reused)
     }
 

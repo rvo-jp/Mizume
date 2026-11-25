@@ -494,11 +494,10 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
     candidate
         .into_iter()
         .map(|candidate| {
-            let mut baseline_shared = false;
+            let baseline_shared = baseline.is_some() && candidate.shared();
             let baseline = baseline.as_mut().map(|rows| {
                 let row = rows.next().expect("both versions use the same examples");
                 assert_eq!(row.id, candidate.id);
-                baseline_shared = row.shared();
                 row.result
             });
             let comparison = baseline
