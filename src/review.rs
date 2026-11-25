@@ -3,6 +3,7 @@ mod alignment;
 mod c_abi;
 mod fields;
 mod impact;
+pub(crate) mod plan;
 mod preservation;
 mod prior;
 mod rules;

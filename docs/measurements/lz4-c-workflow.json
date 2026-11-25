@@ -24,10 +24,16 @@
         "passed": 48
       }
     },
+    "release_acceptance_plan": {
+      "accepted_checks": 62,
+      "accepted_native_examples": 61,
+      "omission_detected": true,
+      "planned_input": 48
+    },
     "static_rejection": "delegation_mismatch",
     "verified_retained_and_new": 60
   },
-  "coctra_sha256": "5487a7502caf3a08c357040de44be8cf393368dd8d46f569ac88201ccf7e5aa7",
+  "coctra_sha256": "0fe8fb1b81ea7444c1c16f1f8dbf3817378b96eefbc8aa850030cbb8757f8ae1",
   "pinned_archive_sha256": "8654f1c72bd7295a6c1db6a3dd2f254b59702bab0941c132f54dd289e46e9ed2",
   "prefix_lengths": [
     16,
@@ -62,6 +68,11 @@
             "passed": 48
           }
         },
+        "release_acceptance_plan": {
+          "accepted_native_examples": 1,
+          "omission_detected": true,
+          "planned_input": 48
+        },
         "static_argument_matches_approval": true
       }
     },
@@ -89,6 +100,11 @@
             "failed": 0,
             "passed": 48
           }
+        },
+        "release_acceptance_plan": {
+          "accepted_native_examples": 1,
+          "omission_detected": true,
+          "planned_input": 48
         },
         "static_argument_matches_approval": true
       }

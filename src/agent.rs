@@ -3,7 +3,7 @@ use crate::{
     check::MAX_DEPTH,
     diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
-    kernel::{EditChecks, Kernel, Outcome, failure},
+    kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, failure},
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node, Type},
     native,
     protocol::{Request, execute},
@@ -61,6 +61,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]});
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
     let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
+    let git_commit = json!({"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"});
     let selection = json!({"oneOf":[id,{"type":"object","required":["value"],"properties":{"value":literal},"additionalProperties":false}]});
     let policy = json!({"type":"object","required":["function","argument","value"],"additionalProperties":false,
         "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
@@ -169,10 +170,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Optionally set preserve_from to the full Git ID of an approved baseline. If publication fails after commit, retry build on that revision with a new name.",
+            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. If publication fails after commit, retry build on that revision with a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,
                 "artifact":{"enum":["executable","dylib"]},
-                "preserve_from":{"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"}}),
+                "preserve_from":git_commit,"plan_from":git_commit}),
             &["revision", "edits", "output"],
             false
         ),
@@ -456,6 +457,7 @@ struct Deliver {
     edits: Vec<Request>,
     output: String,
     preserve_from: Option<String>,
+    plan_from: Option<String>,
     #[serde(default)]
     artifact: native::DeliveryArtifact,
     #[serde(default)]
@@ -465,6 +467,7 @@ struct Deliver {
 struct Publication<'a> {
     path: &'a Path,
     preserve_from: Option<&'a str>,
+    plan_from: Option<&'a str>,
     artifact: native::DeliveryArtifact,
 }
 
@@ -545,6 +548,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Some(Publication {
                     path: &path,
                     preserve_from: args.preserve_from.as_deref(),
+                    plan_from: args.plan_from.as_deref(),
                     artifact: args.artifact,
                 }),
             )
@@ -1361,25 +1365,27 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         }
         let mut observations = None;
         let binary = if let Some(publication) = &publication {
-            let (passed, binary) =
+            let (verified, binary) =
                 native::verified_artifact(kernel.draft()?, publication.path, publication.artifact)?;
-            response["verified_requirements"] = json!(passed);
+            response["verified_requirements"] = json!(verified.native);
             response["changes"] = json!(kernel.diff(None)?);
-            Some((publication, binary))
+            Some((publication, verified, binary))
         } else {
             if checks.verify && !verified_edit {
                 observations = Some(verify_edits(kernel, &checks, &mut response)?);
             }
             None
         };
-        let preserve = binary.as_ref().and_then(|(publication, binary)| {
-            publication.preserve_from.map(|baseline| (baseline, binary))
-        });
-        let commit = kernel.commit_preserving(
-            checks.policy.as_ref(),
-            checks.migration.as_ref(),
-            preserve,
-        )?;
+        let release = binary
+            .as_ref()
+            .map(|(publication, verified, binary)| ReleaseChecks {
+                baseline: publication.preserve_from,
+                plan: publication.plan_from,
+                artifact: binary,
+                verified,
+            });
+        let commit =
+            kernel.commit_release(checks.policy.as_ref(), checks.migration.as_ref(), release)?;
         if let Some(checks) = observations {
             kernel.remember_verification(checks);
         }
@@ -1393,7 +1399,10 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if let Some(receipt) = commit.preservation {
             response["preservation"] = receipt;
         }
-        if let Some((publication, binary)) = binary {
+        if let Some(receipt) = commit.planned_requirements {
+            response["planned_requirements"] = receipt;
+        }
+        if let Some((publication, _, binary)) = binary {
             let path = publication.path;
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {

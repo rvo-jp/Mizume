@@ -10,7 +10,7 @@ use crate::{
         ExposeResultDetails, ExposedResultDetails, LiteralSelection, MigrationReceipt,
         PublicMigration,
     },
-    review::{Baseline, Comparison, Projection},
+    review::{Baseline, Comparison, Projection, plan},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,13 @@ pub(crate) struct EditChecks {
     pub repair_from_base: bool,
     pub policy: Option<CallPolicy>,
     pub migration: Option<PublicMigration>,
+}
+
+pub(crate) struct ReleaseChecks<'a> {
+    pub(crate) baseline: Option<&'a str>,
+    pub(crate) plan: Option<&'a str>,
+    pub(crate) artifact: &'a native::VerifiedArtifact,
+    pub(crate) verified: &'a native::VerifiedRequirements,
 }
 
 impl Kernel {
@@ -490,14 +497,14 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        self.commit_preserving(policy, migration, None)
+        self.commit_release(policy, migration, None)
     }
 
-    pub(crate) fn commit_preserving(
+    pub(crate) fn commit_release(
         &mut self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
-        release: Option<(&str, &native::VerifiedArtifact)>,
+        release: Option<ReleaseChecks<'_>>,
     ) -> Outcome<Commit> {
         let draft = self.draft()?;
         validate_transition(&self.committed, draft)?;
@@ -515,17 +522,31 @@ impl Kernel {
             )
         })?;
         let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-        let preservation = if let Some((reference, verified)) = release {
-            let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
+        let (planned_requirements, preservation) = if let Some(release) = release
+            && (release.plan.is_some() || release.baseline.is_some())
+        {
             let mut proposed = draft.clone();
             proposed.tracked_ids = tracked_ids.clone();
             proposed.revision = revision;
-            Some(
-                Comparison::prepare(baseline, Arc::new(proposed))?
-                    .require_preservation(commit, verified)?,
-            )
+            let planned = release
+                .plan
+                .map(|reference| {
+                    let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
+                    plan::require(commit, plan, &proposed, release.verified)
+                })
+                .transpose()?;
+            let preservation = release
+                .baseline
+                .map(|reference| {
+                    let (commit, baseline) =
+                        crate::history::snapshot_at(self.store.path(), reference)?;
+                    Comparison::prepare(baseline, Arc::new(proposed))?
+                        .require_preservation(commit, release.artifact)
+                })
+                .transpose()?;
+            (planned, preservation)
         } else {
-            None
+            (None, None)
         };
         let mut candidate = self.draft.take().expect("active transaction was validated");
         let prior_ids = std::mem::replace(&mut candidate.tracked_ids, tracked_ids);
@@ -544,6 +565,7 @@ impl Kernel {
             checked_calls,
             verified_migration,
             preservation,
+            planned_requirements,
         })
     }
 }
@@ -557,6 +579,8 @@ pub struct Commit {
     pub verified_migration: Option<MigrationReceipt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preservation: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) planned_requirements: Option<serde_json::Value>,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

@@ -433,6 +433,11 @@ pub(crate) enum VerifiedArtifact {
     Dylib(VerifiedLibrary),
 }
 
+pub(crate) struct VerifiedRequirements {
+    pub(crate) native: Vec<Id>,
+    pub(crate) structural: Vec<Id>,
+}
+
 impl VerifiedArtifact {
     pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
         match self {
@@ -446,7 +451,7 @@ pub(crate) fn verified_artifact(
     graph: &Graph,
     output: &Path,
     artifact: DeliveryArtifact,
-) -> Outcome<(Vec<Id>, VerifiedArtifact)> {
+) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
         let filename = output
@@ -461,7 +466,10 @@ pub(crate) fn verified_artifact(
         }
         let library = stage_library(graph, directory, Some(filename))?;
         let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
-        let passed = report.passed_requirements()?;
+        let passed = VerifiedRequirements {
+            native: report.passed_requirements()?,
+            structural: report.structural,
+        };
         let checks = report
             .function_checks
             .into_iter()
@@ -474,7 +482,10 @@ pub(crate) fn verified_artifact(
         ));
     }
     let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full, None)?;
-    let passed = report.passed_requirements()?;
+    let passed = VerifiedRequirements {
+        native: report.passed_requirements()?,
+        structural: report.structural,
+    };
     let binary = binary.ok_or_else(|| {
         failure(
             "no_executable_requirements",

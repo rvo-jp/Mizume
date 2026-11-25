@@ -19,6 +19,7 @@ from review_calibration import graph_query
 
 PREFIX = 64
 SIZES = (16, 32, PREFIX, 128)
+PLANNED_LENGTH = 48
 HOST = "host_decode_prefix"
 API = "decode_prefix"
 FIXED = "decode_head"
@@ -83,7 +84,7 @@ def inputs(library_path):
     return [(encode(api, data), data) for _, data in plaintexts() if len(data) >= max(SIZES)]
 
 
-def observe(path, blocks, fixed):
+def observe(path, blocks, fixed, lengths=SIZES):
     library = ctypes.CDLL(str(path))
     raw = [ctypes.c_void_p, ctypes.c_size_t]
     prefix = getattr(library, API)
@@ -95,7 +96,7 @@ def observe(path, blocks, fixed):
         head.restype = ctypes.c_int32
     checks = {API: [], FIXED: []}
     for compressed, plaintext in blocks:
-        for requested in SIZES:
+        for requested in lengths:
             for name in (API, FIXED) if fixed and requested == PREFIX else (API,):
                 guard = len(GUARD)
                 output = ctypes.create_string_buffer(GUARD + b"\0" * requested + GUARD)
@@ -128,6 +129,48 @@ def prepare_graph(binary, project, blocks):
     e.commit(binary, graph)
     graph_query(binary, graph, "build", dict(artifact="c_import_header", output="host.h"))
     return graph, imported, binding
+
+
+def check_planned_release(binary, project, graph, old_release, boundary, blocks):
+    compressed, plaintext = blocks[0]
+    length = PLANNED_LENGTH
+    original = json.loads(graph.read_bytes())
+    proposal = GraphEdits(original["revision"], original["next_id"])
+    case = proposal.node("requirement", statement="Also verify the released 48-byte configuration", targets=[boundary],
+                         inputs=[list(compressed), length, {"output":{"initial":[0] * length,
+                                                                     "expected":list(plaintext[:length])}}],
+                         expected_result=length, retained=True)
+    proposal.commit(binary, graph)
+    git(project, "add", "--", graph.name)
+    git(project, "commit", "--quiet", "-m", "Approve a new prefix test for the next release")
+    approval = git(project, "rev-parse", "HEAD").stdout.strip()
+    planned = graph.read_bytes()
+    revision = original["revision"] + 1
+    drop = [dict(op="set_requirement_retained", id=case, retained=False), dict(op="remove", id=case)]
+    arguments = dict(revision=revision, artifact="dylib", preserve_from=old_release, edits=drop)
+    previous, _ = graph_query(binary, graph, "deliver", dict(arguments, output="without-plan.dylib"))
+    if (previous["artifact"]["status"] != "published" or case in previous["verified_requirements"]
+            or observe(project / "without-plan.dylib", blocks[:1], False, [length])[API]["passed"] != 1):
+        raise ValueError("the legacy release check should allow omission of the new example")
+    graph.write_bytes(planned)
+    reply, refused = call(binary, graph, "deliver", dict(arguments, plan_from=approval, output="missing.dylib"))
+    first, = refused["diagnostics"]
+    if (not reply["isError"] or first["code"] != "planned_requirements_unmet"
+            or first["planned_requirements"]["items"] != [{"id":case,"status":"missing"}]
+            or graph.read_bytes() != planned or (project / "missing.dylib").exists()):
+        raise ValueError("the gate should detect the omission of the planned example")
+    note = dict(op="insert", node=dict(kind="requirement", statement="Check the release notes", targets=[boundary]))
+    accepted, _ = graph_query(binary, graph, "deliver", dict(arguments, plan_from=approval, output="with-plan.dylib",
+                                                           edits=[note]))
+    evidence = accepted["planned_requirements"]
+    # The saved forwarding rule is one condition in addition to the native examples.
+    if (accepted["artifact"]["status"] != "published" or case not in accepted["verified_requirements"]
+            or evidence["satisfied"] != len(accepted["verified_requirements"]) + 1):
+        raise ValueError("the approved new example was not verified")
+    if observe(project / "with-plan.dylib", blocks[:1], False, [length])[API]["passed"] != 1:
+        raise ValueError("the released plan did not match the independent C client")
+    return {"planned_input":length,"accepted_checks":evidence["satisfied"],
+            "accepted_native_examples":len(accepted["verified_requirements"]),"omission_detected":True}
 
 
 def coctra(binary, project, graph, imported, binding, digest, blocks):
@@ -184,10 +227,13 @@ def coctra(binary, project, graph, imported, binding, digest, blocks):
     if (not reply["isError"] or refused["diagnostics"][0]["code"] != "delegation_mismatch"
             or graph.read_bytes() != refactored_graph):
         raise ValueError("a changed constant component must still fail static forwarding")
+    old_boundary, = [int(identifier) for identifier, node in nodes.items() if node.get("symbol") == API]
+    plan = check_planned_release(binary, project, graph, baseline, old_boundary, blocks)
     return {"original":baseline_results,"published":compatible_results,"verified_retained_and_new":len(second["verified_requirements"]),
             "cases_inherited":len(blocks),"edits_for_migration":1,"fixed_argument":1,"static_rejection":refusal["diagnostics"][0]["code"],
             "equivalent_local_bindings":{"verified": len(refactored["verified_requirements"]),
-                                         "changed_component": refused["diagnostics"][0]["code"]}}
+                                         "changed_component": refused["diagnostics"][0]["code"]},
+            "release_acceptance_plan":plan}
 
 
 def control(arm, root, header, archive, blocks):
@@ -216,7 +262,34 @@ def control(arm, root, header, archive, blocks):
             raise ValueError("the source control's middle argument was not observed in LLVM IR")
         results[name] = {"native":observe(artifact, blocks, fixed=True),
                          "static_argument_matches_approval":int(middle[-1]) == PREFIX}
+        if name == "published":
+            results[name]["release_acceptance_plan"] = check_source_plan(arm, root, artifact, blocks)
     return results
+
+
+def check_source_plan(arm, root, artifact, blocks):
+    project = root / f"{arm}-fixtures"
+    project.mkdir()
+    git(project, "init", "--quiet")
+    source, plaintext = blocks[0]
+    fixture = {"export":API,"source":list(source),"length":PLANNED_LENGTH,"prefix":list(plaintext[:PLANNED_LENGTH])}
+    path = project / "fixtures.json"
+    path.write_text(json.dumps([fixture]))
+    git(project, "add", "--", path.name)
+    git(project, "commit", "--quiet", "-m", "Approve the same prefix test in the source control")
+    approved = json.loads(git(project, "show", f"HEAD:{path.name}").stdout)
+
+    def permitted():
+        return json.loads(path.read_text()) == approved
+
+    included = permitted()
+    case, = approved
+    native = observe(artifact, [(bytes(case["source"]), bytes(case["prefix"]))], False, [case["length"]])
+    path.write_text("[]")
+    omitted = permitted()
+    if not included or omitted or native[API] != {"passed":1,"failed":0}:
+        raise ValueError("the shared source-language release check did not recognize the planned fixture")
+    return {"planned_input":case["length"],"accepted_native_examples":1,"omission_detected":not omitted}
 
 
 def main():
@@ -251,7 +324,7 @@ def main():
         positive = {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}
         negative = {**positive,FIXED:{"passed":0,"failed":len(blocks)}}
         if graph_result["original"] != {API:positive[API]} or graph_result["published"] != positive or any(
-                report["published"] != {"native":positive,"static_argument_matches_approval":True}
+                report["published"]["native"] != positive or not report["published"]["static_argument_matches_approval"]
                 or report["changed"] != {"native":negative,"static_argument_matches_approval":False}
                 for report in controls.values()):
             raise ValueError("the independent C clients gave unexpected results")
