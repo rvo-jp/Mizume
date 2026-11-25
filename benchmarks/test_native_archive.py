@@ -53,6 +53,10 @@ class NativeArchiveTests(unittest.TestCase):
             baseline = graph.with_name("baseline.spg.json")
             original = graph.read_bytes()
             baseline.write_bytes(original)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the pinned archive")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
 
             env = {"COCTRA_NATIVE_ARCHIVES":str(assets)}
             with patch.dict(os.environ,env):
@@ -100,6 +104,13 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(reviewed["baseline_comparison"]["regression"],2)
                 self.assertEqual([row["baseline"]["observation"]["actual"] for row in reviewed["items"]],[1,6])
                 self.assertEqual([row["observation"]["actual"] for row in reviewed["items"]],[2,7])
+                request = dict(base_commit=approval, section="prior_summary", example_scope="affected",
+                               compare_baseline=True, reuse=True)
+                _, events, reports = exchange(self.binary, graph, [("review", request)] * 2)
+                self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+                self.assertEqual(reports[0], reports[1])
+                self.assertEqual(reports[1]["reused_native_examples"], {"baseline": 0, "candidate": 0})
+                self.assertEqual(reports[1]["baseline_comparison"]["regression"], 2)
 
             with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":"relative"}):
                 reply, unavailable = call(self.binary,graph,"verify",{})

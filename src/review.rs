@@ -6,6 +6,7 @@ mod impact;
 pub(crate) mod plan;
 mod preservation;
 mod prior;
+mod replay_cache;
 mod rules;
 
 use self::alignment::AlignedBase;
@@ -60,6 +61,7 @@ pub(crate) struct Projection {
     pub after: Option<Id>,
     pub target: Option<Id>,
     pub compare_baseline: bool,
+    pub reuse: bool,
     pub example_scope: ExampleScope,
 }
 
@@ -188,6 +190,8 @@ pub(crate) struct Comparison {
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
     pending_checks: usize,
+    baseline_observations: replay_cache::Observations,
+    candidate_observations: replay_cache::Observations,
     summary: Value,
 }
 
@@ -370,32 +374,48 @@ impl Comparison {
             boundaries,
             functions,
             pending_checks: current.holes.len() + current_pending.len(),
+            baseline_observations: Default::default(),
+            candidate_observations: Default::default(),
             summary,
         })
     }
 
-    fn replay<'a>(
-        &'a self,
-        examples: &[(Id, &'a Node)],
+    fn replay(
+        &self,
+        examples: &[(Id, &Node)],
         compare_baseline: bool,
         verified: Option<&VerifiedArtifact>,
-    ) -> Vec<prior::ComparedRow<'a>> {
+        reuse: bool,
+    ) -> (Vec<prior::ComparedRow>, replay_cache::ReusedExamples) {
+        let reuse = reuse && verified.is_none();
+        let mut reused = replay_cache::ReusedExamples::default();
         let baseline_rows = compare_baseline.then(|| {
             let historic = self.baseline.historical();
             let examples = examples
                 .iter()
                 .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
                 .collect::<Vec<_>>();
-            prior::run(historic, historic, &self.base_members, &examples, None)
+            let (rows, count) =
+                self.baseline_observations
+                    .replay(historic, reuse, &examples, |selected| {
+                        prior::run(historic, historic, &self.base_members, selected, None)
+                    });
+            reused.baseline = count;
+            rows
         });
-        let candidate = prior::run(
-            &self.candidate,
-            &self.baseline.graph,
-            &self.current_members,
-            examples,
-            verified,
-        );
-        prior::compare(candidate, baseline_rows)
+        let (candidate, count) =
+            self.candidate_observations
+                .replay(&self.candidate, reuse, examples, |selected| {
+                    prior::run(
+                        &self.candidate,
+                        &self.baseline.graph,
+                        &self.current_members,
+                        selected,
+                        verified,
+                    )
+                });
+        reused.candidate = count;
+        (prior::compare(candidate, baseline_rows), reused)
     }
 
     pub(crate) fn require_preservation(
@@ -403,7 +423,7 @@ impl Comparison {
         commit: String,
         verified: &VerifiedArtifact,
     ) -> Outcome<Value> {
-        let (assessment, mut items) = preservation::summarize(self, Some(verified));
+        let (assessment, mut items, _) = preservation::summarize(self, Some(verified), false);
         if assessment.status == preservation::Status::Passed {
             return Ok(json!({"base_commit":commit,"checks":assessment}));
         }
@@ -432,9 +452,17 @@ impl Comparison {
             after,
             target,
             compare_baseline,
+            reuse,
             example_scope,
         } = projection;
         let is_native = matches!(section, Section::PriorExamples | Section::PriorSummary);
+        if reuse && !is_native && !matches!(section, Section::Preservation) {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "reuse applies to sections that execute historical examples",
+            ));
+        }
         if (compare_baseline || example_scope != ExampleScope::Superseded) && !is_native {
             return Err(failure(
                 "invalid_arguments",
@@ -478,6 +506,7 @@ impl Comparison {
         let mut retained_scope = None;
         let mut c_abi_summary = None;
         let mut preservation_summary = None;
+        let mut reused_examples = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -531,7 +560,8 @@ impl Comparison {
                 } else {
                     page(requirements, after, retained_example, example)
                 };
-                let rows = self.replay(&examples, compare_baseline, None);
+                let (rows, reused) = self.replay(&examples, compare_baseline, None, reuse);
+                reused_examples = reuse.then_some(reused);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
                     prior_summary = Some(counts);
@@ -555,8 +585,9 @@ impl Comparison {
                 page(&rows, after, |_| true, |_, row| json!(row))
             }
             Section::Preservation => {
-                let (summary, cases) = preservation::summarize(self, None);
+                let (summary, cases, reused) = preservation::summarize(self, None, reuse);
                 preservation_summary = Some(summary);
+                reused_examples = reuse.then_some(reused);
                 (cases, None)
             }
             Section::ImpactPath => {
@@ -602,6 +633,9 @@ impl Comparison {
         }
         if let Some(summary) = comparison_summary {
             response["baseline_comparison"] = json!(summary);
+        }
+        if let Some(reused) = reused_examples {
+            response["reused_native_examples"] = json!(reused);
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;

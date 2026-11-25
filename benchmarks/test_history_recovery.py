@@ -90,6 +90,26 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(faulty, self.state())
         self.refusal("no_failing_function_example")
 
+    def test_historical_native_review_reuse_is_reset_by_new_revision(self):
+        e = GraphEdits()
+        value = e.integer(7)
+        function = e.function("observed", [], value)
+        reference = self.seed(e, function, 7)
+        self.apply(self.replace(value, "i32", value=8))
+        request = dict(base_commit=reference, section="prior_summary", example_scope="affected",
+                       compare_baseline=True, reuse=True)
+        changed = ("apply", dict(revision=2, edits=[self.replace(value, "i32", value=9)]))
+        _, events, reports = exchange(self.binary, self.graph,
+                                      [("review", request), ("review", request), changed, ("review", request)])
+        self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+        first, reused, _, last = reports
+        self.assertEqual(first["reused_native_examples"], {"baseline": 0, "candidate": 0})
+        self.assertEqual(reused["reused_native_examples"], {"baseline": 1, "candidate": 1})
+        self.assertEqual(last["reused_native_examples"], {"baseline": 0, "candidate": 0})
+        self.assertEqual(first["items"], reused["items"])
+        self.assertEqual(first["items"][0]["observation"]["actual"], 8)
+        self.assertEqual(last["items"][0]["observation"]["actual"], 9)
+
     def test_keeps_ambiguity_at_the_nearest_passing_reference(self):
         e = GraphEdits()
         left, right = [e.node("bool", value=value) for value in (False, True)]

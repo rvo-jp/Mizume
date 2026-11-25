@@ -1,7 +1,7 @@
 //! A bounded review summary of the contracts inherited from the baseline.
 use super::{
-    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, retained_example, rules,
-    superseded_rule,
+    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, replay_cache::ReusedExamples,
+    retained_example, rules, superseded_rule,
 };
 use crate::native::VerifiedArtifact;
 use serde::Serialize;
@@ -30,7 +30,8 @@ pub(super) struct Assessment {
 pub(super) fn summarize(
     comparison: &Comparison,
     verified: Option<&VerifiedArtifact>,
-) -> (Assessment, Vec<Value>) {
+    reuse: bool,
+) -> (Assessment, Vec<Value>, ReusedExamples) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
@@ -39,8 +40,8 @@ pub(super) fn summarize(
         .filter(|row| retained_example(row, ExampleScope::Affected))
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
-    let (observations, paired, examples) =
-        prior::summarize(comparison.replay(&examples, true, verified), true);
+    let (rows, reused) = comparison.replay(&examples, true, verified, reuse);
+    let (observations, paired, examples) = prior::summarize(rows, true);
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements
         .values()
@@ -110,6 +111,7 @@ pub(super) fn summarize(
             baseline_comparison: paired,
         },
         samples,
+        reused,
     )
 }
 

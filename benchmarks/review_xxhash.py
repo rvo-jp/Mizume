@@ -12,6 +12,7 @@ from time import monotonic
 from api_migration import GraphEdits, ROOT
 from branch_merge_trials import EXISTING, grade
 from concurrent_git import commit, git
+from draft_recovery import exchange
 from history_patch_controls import history
 from integrated_maintenance import build_library
 from literal_repair_replay import call
@@ -542,6 +543,55 @@ def measure_inherited_wrapper(binary, root, oracle):
                                 "target_c_symbol":guard["variant"],"native_examples_for_target":0}}
 
 
+def measure_review_reuse(binary, root, oracle):
+    project = root / "coctra"
+    graph, _ = workload(project, binary, len(oracle))
+    initial = graph_checks(binary, graph)
+    if not all(row["passed"] for row in initial):
+        raise ValueError("the archived reference examples must pass")
+    git(project, "init", "--quiet")
+    base = commit(project, "Approve the existing hash implementation")
+    _, location, _ = example_edits(graph, oracle)
+    inject_graph_fault(binary, graph, location)
+    snapshot = graph.read_bytes()
+    revision = json.loads(snapshot)["revision"]
+    ids = [row["requirement"] for row in initial]
+    if ids != sorted(ids) or len(ids) < 80:
+        raise ValueError("the workload must have enough retained examples for four complete pages")
+    prior = dict(base_commit=base, revision=revision, compare_baseline=True, example_scope="affected")
+    calls = [dict(base_commit=base, revision=revision, section="preservation"),
+             dict(prior, section="prior_summary"), dict(prior, section="prior_examples")]
+    calls.extend(dict(prior, section="prior_examples", after=ids[index]) for index in (19,39,59))
+    want = [0, len(ids), 20, 20, 20, 20]
+    observations = {}
+    timings = []
+    for number in range(5):
+        order = (False, True) if number % 2 == 0 else (True, False)
+        seconds = {}
+        for reuse in order:
+            arguments = [dict(query, reuse=True) if reuse else query for query in calls]
+            wire, events, reports = exchange(binary, graph, [("review", query) for query in arguments])
+            if any(event["result"]["isError"] for event in events) or graph.read_bytes() != snapshot:
+                raise ValueError("a read-only review failed or changed the saved revision")
+            if reuse:
+                actual = [report.pop("reused_native_examples") for report in reports]
+                if actual != [{"baseline":n,"candidate":n} for n in want]:
+                    raise ValueError(f"unexpected reuse counts: {actual}")
+            label = "reused" if reuse else "executed"
+            observations.setdefault(label, reports)
+            if observations[label] != reports:
+                raise ValueError("identical queries produced different review evidence")
+            seconds[label] = round(wire["seconds"], 6)
+        timings.append({"order": ["reused" if reuse else "executed" for reuse in order], "seconds": seconds})
+    if observations["reused"] != observations["executed"]:
+        raise ValueError("the results changed when reusing evidence")
+    review = observations["executed"][0]["preservation"]
+    if review["old_examples"]["total"] != len(ids) or review["baseline_comparison"]["regression"] < 1:
+        raise ValueError("the retained cases did not cover the injected fault")
+    return {"git_baseline":base,"retained_examples":len(ids),"regressions":review["baseline_comparison"]["regression"],
+            "queries_per_session":len(calls),"reused_each_side_by_request":want,"trials":timings}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
@@ -549,6 +599,7 @@ def main():
     mode.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
     mode.add_argument("--c-boundary", action="store_true", help="redirect one C symbol without changing its declared ABI")
     mode.add_argument("--inherit-c", action="store_true", help="inherit existing examples into a C wrapper")
+    mode.add_argument("--reuse-native", action="store_true", help="compare repeated native reviews within one session")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -561,6 +612,9 @@ def main():
             return
         if args.inherit_c:
             print(json.dumps(measure_inherited_wrapper(binary,root,oracle),sort_keys=True),flush=True)
+            return
+        if args.reuse_native:
+            print(json.dumps(measure_review_reuse(binary,root,oracle),sort_keys=True),flush=True)
             return
         if args.selection:
             for row in inspect_selection(binary, root, oracle):

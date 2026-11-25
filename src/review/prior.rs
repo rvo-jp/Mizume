@@ -16,26 +16,32 @@ use crate::{
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[derive(Serialize)]
-pub(super) struct Row<'a> {
-    id: Id,
+#[derive(Clone, Serialize)]
+pub(super) struct Row {
+    pub(super) id: Id,
     #[serde(flatten)]
-    result: Observation<'a>,
+    result: Observation,
 }
 
-#[derive(Serialize)]
-struct Observation<'a> {
+impl Row {
+    pub(super) fn completed(&self) -> bool {
+        matches!(self.result.status, Status::Passed | Status::Failed)
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct Observation {
     status: Status,
     #[serde(flatten)]
-    evidence: Evidence<'a>,
+    evidence: Evidence,
 }
 
 #[derive(Serialize)]
-pub(super) struct ComparedRow<'a> {
+pub(super) struct ComparedRow {
     #[serde(flatten)]
-    candidate: Row<'a>,
+    candidate: Row,
     #[serde(skip_serializing_if = "Option::is_none")]
-    baseline: Option<Observation<'a>>,
+    baseline: Option<Observation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     comparison: Option<Comparison>,
 }
@@ -73,14 +79,14 @@ impl Comparison {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(untagged)]
-enum Evidence<'a> {
+enum Evidence {
     Observation {
         observation: FunctionResult,
     },
     Executable {
-        executable: ExecutableObservation<'a>,
+        executable: ExecutableObservation,
     },
     Unavailable {
         function: Id,
@@ -108,13 +114,13 @@ pub(super) struct ComparisonCounts {
     passes_in_both: usize,
 }
 
-pub(super) fn run<'a>(
-    candidate: &'a Graph,
+pub(super) fn run(
+    candidate: &Graph,
     baseline: &Graph,
     memberships: &BTreeMap<Id, Membership>,
-    examples: &[(Id, &'a Node)],
+    examples: &[(Id, &Node)],
     verified: Option<&VerifiedArtifact>,
-) -> Vec<Row<'a>> {
+) -> Vec<Row> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
@@ -295,7 +301,7 @@ pub(super) fn run<'a>(
 }
 
 fn append_rows(
-    rows: &mut Vec<Row<'_>>,
+    rows: &mut Vec<Row>,
     examples: &[FunctionExample<'_>],
     checked: Outcome<Vec<FunctionCheck>>,
 ) {
@@ -307,7 +313,7 @@ fn append_rows(
     }
 }
 
-fn observation<'a>(check: FunctionCheck) -> Row<'a> {
+fn observation(check: FunctionCheck) -> Row {
     let status = if check.passed {
         Status::Passed
     } else if check.result.actual.is_some() {
@@ -326,7 +332,7 @@ fn observation<'a>(check: FunctionCheck) -> Row<'a> {
     }
 }
 
-fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
+fn executable_observation(observed: ExecutableObservation) -> Row {
     let status = if observed.passed {
         Status::Passed
     } else if matches!(observed.execution, Execution::Exited { .. }) {
@@ -345,7 +351,7 @@ fn executable_observation(observed: ExecutableObservation<'_>) -> Row<'_> {
     }
 }
 
-fn unavailable<'a>(id: Id, function: Id, expected: ReturnValue, reason: &'static str) -> Row<'a> {
+fn unavailable(id: Id, function: Id, expected: ReturnValue, reason: &'static str) -> Row {
     Row {
         id,
         result: Observation {
@@ -359,10 +365,7 @@ fn unavailable<'a>(id: Id, function: Id, expected: ReturnValue, reason: &'static
     }
 }
 
-pub(super) fn compare<'a>(
-    candidate: Vec<Row<'a>>,
-    baseline: Option<Vec<Row<'a>>>,
-) -> Vec<ComparedRow<'a>> {
+pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<ComparedRow> {
     let mut baseline = baseline.map(Vec::into_iter);
     candidate
         .into_iter()
@@ -385,9 +388,9 @@ pub(super) fn compare<'a>(
 }
 
 pub(super) fn summarize(
-    rows: Vec<ComparedRow<'_>>,
+    rows: Vec<ComparedRow>,
     compare_baseline: bool,
-) -> (Counts, Option<ComparisonCounts>, Vec<ComparedRow<'_>>) {
+) -> (Counts, Option<ComparisonCounts>, Vec<ComparedRow>) {
     let mut counts = Counts {
         total: rows.len(),
         ..Counts::default()
@@ -419,7 +422,7 @@ pub(super) fn summarize(
         );
         if include {
             let key = (row.comparison, row.candidate.id);
-            let at = examples.partition_point(|sample: &ComparedRow<'_>| {
+            let at = examples.partition_point(|sample: &ComparedRow| {
                 (sample.comparison, sample.candidate.id) <= key
             });
             if at < 4 {

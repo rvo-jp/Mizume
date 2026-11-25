@@ -111,9 +111,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
         "review",
-        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions.",
+        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions"]},"after":id,"target":id,"compare_baseline":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions"]},"after":id,"target":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]}}),
         &[],
         true,
     );
@@ -499,6 +499,8 @@ struct Review {
     #[serde(default)]
     compare_baseline: bool,
     #[serde(default)]
+    reuse: bool,
+    #[serde(default)]
     example_scope: ExampleScope,
 }
 
@@ -562,6 +564,13 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
         "review" => with_args(args, |args: Review| {
+            if args.reuse && args.base_commit.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "review reuse requires a Git base_commit",
+                ));
+            }
             let baseline = match (args.base.as_deref(), args.base_commit.as_deref()) {
                 (Some(name), None) => Baseline::Snapshot(name),
                 (None, Some(reference)) => Baseline::Git(reference),
@@ -581,6 +590,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     after: args.after,
                     target: args.target,
                     compare_baseline: args.compare_baseline,
+                    reuse: args.reuse,
                     example_scope: args.example_scope,
                 },
             )

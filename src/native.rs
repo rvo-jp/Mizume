@@ -244,8 +244,8 @@ pub fn verify(graph: &Graph) -> Outcome<Verification<'_>> {
     verify_with_evidence(graph, None)
 }
 
-#[derive(Serialize)]
-pub(crate) struct ExecutableObservation<'a> {
+#[derive(Clone, Serialize)]
+pub(crate) struct ExecutableObservation {
     #[serde(skip)]
     pub requirement: Id,
     #[serde(skip)]
@@ -253,14 +253,14 @@ pub(crate) struct ExecutableObservation<'a> {
     pub execution: Execution,
     expected_exit_code: u8,
     failed_file_count: usize,
-    failed_files: Vec<&'a str>,
+    failed_files: Vec<String>,
 }
 
 pub(crate) fn run_executable_examples<'a>(
     graph: &'a Graph,
     criteria: &[ExecutableExample<'a>],
     verified: Option<&VerifiedExecutable>,
-) -> Outcome<Vec<ExecutableObservation<'a>>> {
+) -> Outcome<Vec<ExecutableObservation>> {
     let program = Buildable::new(graph)?;
     let report = executable::verify(
         &program,
@@ -281,14 +281,9 @@ pub(crate) fn run_executable_examples<'a>(
                 },
                 |index| report.runs[index].execution,
             );
-            let mut failed_files: Vec<_> = check
-                .files
-                .iter()
-                .filter(|file| !file.passed)
-                .map(|file| file.name)
-                .collect();
-            let failed_file_count = failed_files.len();
-            failed_files.truncate(4);
+            let failed = check.files.iter().filter(|file| !file.passed);
+            let failed_file_count = failed.clone().count();
+            let failed_files = failed.take(4).map(|file| file.name.to_owned()).collect();
             ExecutableObservation {
                 requirement: check.requirement,
                 passed: check.passed,
