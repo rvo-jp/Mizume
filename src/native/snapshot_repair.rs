@@ -1,4 +1,5 @@
-//! Trial single expression changes against the current contracts. The reference file is read once.
+//! Trial historical expressions against current contracts. The reference is read once.
+mod independent;
 use super::{Verification, returns, verify};
 use crate::{
     check::validate,
@@ -14,9 +15,26 @@ const MAX_TRIALS: usize = 8;
 #[derive(Serialize)]
 pub(crate) struct Repair {
     reference_revision: u32,
-    pub(crate) node: Id,
+    #[serde(flatten)]
+    selection: Selection,
     candidates: usize,
     native_trials: usize,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Selection {
+    Single { node: Id },
+    Independent { nodes: Vec<Id> },
+}
+
+impl Repair {
+    pub(crate) fn nodes(&self) -> &[Id] {
+        match &self.selection {
+            Selection::Single { node } => std::slice::from_ref(node),
+            Selection::Independent { nodes } => nodes,
+        }
+    }
 }
 
 // A validated graph has unique containment. Calls add a separate transitive edge.
@@ -115,9 +133,9 @@ fn distinguish(
 pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, Vec<Id>)> {
     validate(graph)?;
     let (repair, passed) = propose(graph, reference, None)?;
-    graph
-        .nodes
-        .insert(repair.node, reference.nodes[&repair.node].clone());
+    for &id in repair.nodes() {
+        graph.nodes.insert(id, reference.nodes[&id].clone());
+    }
     Ok((repair, passed))
 }
 
@@ -197,7 +215,7 @@ fn select_restoration(
     current: &Verification<'_>,
     roots: AffectedRoots,
 ) -> Outcome<(Repair, Vec<Id>)> {
-    let mut candidates: BTreeSet<_> = graph
+    let eligible: BTreeSet<_> = graph
         .nodes
         .iter()
         .filter_map(|(&id, node)| {
@@ -210,7 +228,8 @@ fn select_restoration(
             .then_some(id)
         })
         .collect();
-    for ((root, substitute), historical) in roots {
+    let mut candidates = eligible.clone();
+    for (&(root, substitute), &historical) in &roots {
         if candidates.is_empty() {
             break;
         }
@@ -222,6 +241,11 @@ fn select_restoration(
                     .is_none_or(|prior| prior.get(id) == Some(owner))
             })
         });
+    }
+    if candidates.is_empty()
+        && let Some(result) = independent::select(graph, reference, current, &roots, &eligible)?
+    {
+        return Ok(result);
     }
     if candidates.len() > MAX_TRIALS {
         return Err(failure(
@@ -255,25 +279,14 @@ fn select_restoration(
         trial.nodes.insert(id, graph.nodes[&id].clone());
     }
     if solutions.len() > 1 {
-        let mut diagnostics: Vec<_> = solutions
-            .iter()
-            .map(|(id, _)| {
-                Diagnostic::new(
-                    "ambiguous_snapshot_repair",
-                    *id,
-                    "restoring this expression passes the saved checks",
-                )
-            })
-            .collect();
-        if let [(a, _), (b, _)] = solutions.as_slice()
-            && let Some(observations) =
-                distinguish(&mut trial, reference, &current.function_checks, [*a, *b])
-        {
-            for (diagnostic, observed) in diagnostics.iter_mut().zip(observations) {
-                diagnostic.distinguishing_example = Some(Box::new(observed));
-            }
-        }
-        return Err(diagnostics);
+        let ids: Vec<_> = solutions.iter().map(|&(id, _)| id).collect();
+        return Err(ambiguous(
+            &mut trial,
+            reference,
+            &current.function_checks,
+            &ids,
+            "restoring this expression passes the saved checks",
+        ));
     }
     let Some((id, passed)) = solutions.pop() else {
         return Err(failure(
@@ -288,10 +301,31 @@ fn select_restoration(
     Ok((
         Repair {
             reference_revision: reference.revision,
-            node: id,
+            selection: Selection::Single { node: id },
             candidates: candidates.len(),
             native_trials,
         },
         passed,
     ))
+}
+
+fn ambiguous(
+    trial: &mut Graph,
+    reference: &Graph,
+    checks: &[returns::Check],
+    candidates: &[Id],
+    message: &str,
+) -> crate::kernel::Failure {
+    let mut diagnostics: Vec<_> = candidates
+        .iter()
+        .map(|&id| Diagnostic::new("ambiguous_snapshot_repair", id, message))
+        .collect();
+    if let [a, b] = candidates
+        && let Some(observations) = distinguish(trial, reference, checks, [*a, *b])
+    {
+        for (diagnostic, observed) in diagnostics.iter_mut().zip(observations) {
+            diagnostic.distinguishing_example = Some(Box::new(observed));
+        }
+    }
+    diagnostics
 }

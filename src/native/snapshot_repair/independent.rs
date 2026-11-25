@@ -1,0 +1,194 @@
+use super::{
+    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, reachable, returns,
+    verify,
+};
+use crate::{
+    check::validate,
+    diagnostic::Execution,
+    kernel::{Outcome, failure},
+    model::{Graph, Id, Node, Substitution},
+};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
+
+type Root = (Id, Option<Substitution>);
+type Scopes = BTreeMap<Root, BTreeSet<Id>>;
+
+pub(super) fn select(
+    graph: &Graph,
+    reference: &Graph,
+    current: &Verification<'_>,
+    roots: &AffectedRoots,
+    eligible: &BTreeSet<Id>,
+) -> Outcome<Option<(Repair, Vec<Id>)>> {
+    if roots.len() < 2 || !current.exited_normally() {
+        return Ok(None);
+    }
+
+    // A restoration requires evidence from an unchanged failing example.
+    // Track the prior owner just as in the single-restoration search.
+    let mut pool = BTreeSet::new();
+    for (&(root, substitute), &historical) in roots {
+        if !historical {
+            continue;
+        }
+        let now = reachable(graph, root, substitute);
+        let old = reachable(reference, root, substitute);
+        pool.extend(
+            eligible
+                .iter()
+                .copied()
+                .filter(|id| now.get(id).is_some_and(|owner| old.get(id) == Some(owner))),
+        );
+    }
+    if pool.len() < 2 {
+        return Ok(None);
+    }
+    // A changed call target, binding, or shape can introduce new dependencies.
+    // This search keeps the reachable program structure fixed for every trial.
+    if pool.iter().any(|id| {
+        !matches!(
+            graph.nodes[id],
+            Node::I32 { .. } | Node::Bool { .. } | Node::Size { .. } | Node::Binary { .. }
+        )
+    }) {
+        return Ok(None);
+    }
+    if pool.len() > MAX_TRIALS {
+        return Err(failure(
+            "repair_search_limit",
+            None,
+            format!(
+                "{} eligible expressions exceed the limit of {MAX_TRIALS}",
+                pool.len()
+            ),
+        ));
+    }
+
+    let mut scopes = Scopes::new();
+    for check in &current.function_checks {
+        let root = (check.result.function, check.result.substitute);
+        if let Entry::Vacant(scope) = scopes.entry(root) {
+            let reachable = reachable(graph, root.0, root.1);
+            scope.insert(
+                pool.iter()
+                    .copied()
+                    .filter(|id| reachable.contains_key(id))
+                    .collect(),
+            );
+        }
+        if !check.passed && scopes[&root].is_empty() {
+            return Ok(None);
+        }
+    }
+    // Include passing observations: a passing caller can couple two failures
+    // that look independent from the failing roots alone.
+    let components = components(&pool, &scopes);
+    if components.len() < 2 {
+        return Ok(None);
+    }
+
+    let mut work = graph.clone();
+    let mut selected = Vec::new();
+    let mut native_trials = 0;
+    for component in &components {
+        let examples: Vec<_> = current
+            .function_checks
+            .iter()
+            .filter(|check| {
+                !component.is_disjoint(&scopes[&(check.result.function, check.result.substitute)])
+            })
+            .cloned()
+            .collect();
+        let mut solutions = Vec::new();
+        for &id in component {
+            work.nodes.insert(id, reference.nodes[&id].clone());
+            if validate(&work).is_ok() {
+                native_trials += 1;
+                let checks = observations(&work, &examples)?;
+                if !checks
+                    .iter()
+                    .all(|check| matches!(check.result.execution, Execution::Exited { .. }))
+                {
+                    return Err(failure(
+                        "inconclusive_repair_trial",
+                        id,
+                        "candidate verification did not exit normally",
+                    ));
+                }
+                if checks.iter().all(|check| check.passed) {
+                    solutions.push(id);
+                }
+            }
+            work.nodes.insert(id, graph.nodes[&id].clone());
+        }
+        match solutions.as_slice() {
+            [id] => selected.push(*id),
+            [] => return Ok(None),
+            _ => {
+                return Err(ambiguous(
+                    &mut work,
+                    reference,
+                    &examples,
+                    &solutions,
+                    "restoring this expression passes the connected function examples",
+                ));
+            }
+        }
+    }
+
+    selected.sort_unstable();
+    for &id in &selected {
+        work.nodes.insert(id, reference.nodes[&id].clone());
+    }
+    // Observe all current contracts in one full native run before publishing.
+    let passed = verify(&work)?.passed_requirements()?;
+    Ok(Some((
+        Repair {
+            reference_revision: reference.revision,
+            selection: Selection::Independent { nodes: selected },
+            candidates: pool.len(),
+            native_trials,
+        },
+        passed,
+    )))
+}
+
+fn components(pool: &BTreeSet<Id>, scopes: &Scopes) -> Vec<BTreeSet<Id>> {
+    let mut groups: Vec<_> = pool.iter().map(|&id| BTreeSet::from([id])).collect();
+    for scope in scopes.values().filter(|scope| scope.len() > 1) {
+        let mut joined = BTreeSet::new();
+        groups.retain(|group| {
+            if group.is_disjoint(scope) {
+                true
+            } else {
+                joined.extend(group);
+                false
+            }
+        });
+        groups.push(joined);
+    }
+    groups
+}
+
+fn observations(graph: &Graph, examples: &[returns::Check]) -> Outcome<Vec<returns::Check>> {
+    let mut groups = BTreeMap::new();
+    for check in examples {
+        let Node::Requirement {
+            expected_result: Some(expected),
+            targets,
+            inputs,
+            substitute,
+            ..
+        } = &graph.nodes[&check.requirement]
+        else {
+            unreachable!("observed function examples are still present");
+        };
+        groups.entry(*substitute).or_insert_with(Vec::new).push((
+            check.requirement,
+            targets.as_slice(),
+            inputs.as_slice(),
+            *expected,
+        ));
+    }
+    returns::verify(graph, &groups, None).map(|(checked, _)| checked)
+}

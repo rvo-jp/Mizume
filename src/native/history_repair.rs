@@ -19,7 +19,7 @@ pub(crate) struct Recovery {
     verified_requirements: Vec<Id>,
 }
 
-pub(crate) fn propose(graph: &Graph, path: &Path) -> Outcome<(Recovery, Node)> {
+pub(crate) fn propose(graph: &Graph, path: &Path) -> Outcome<(Recovery, Vec<(Id, Node)>)> {
     let current = verify(graph)?;
     let failed: Vec<_> = current
         .function_checks
@@ -70,7 +70,11 @@ pub(crate) fn propose(graph: &Graph, path: &Path) -> Outcome<(Recovery, Node)> {
                 // Keep ambiguity and unsupported cases visible to the caller.
                 let (repair, passed) =
                     snapshot_repair::propose_against_passing(graph, &reference, &current)?;
-                let replacement = reference.nodes[&repair.node].clone();
+                let replacements = repair
+                    .nodes()
+                    .iter()
+                    .map(|&id| (id, reference.nodes[&id].clone()))
+                    .collect();
                 return Ok((
                     Recovery {
                         anchor_commit: history.anchor().to_owned(),
@@ -79,7 +83,7 @@ pub(crate) fn propose(graph: &Graph, path: &Path) -> Outcome<(Recovery, Node)> {
                         snapshot_repair: repair,
                         verified_requirements: passed,
                     },
-                    replacement,
+                    replacements,
                 ));
             }
         }

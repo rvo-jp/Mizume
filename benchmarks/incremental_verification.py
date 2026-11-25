@@ -13,7 +13,7 @@ from literal_repair_replay import call
 from migration_transport import rpc_requests, tool_body
 from native_example_batch_trials import semantic_snapshot, workload
 from xxhash_contracts import fixture_bytes, reference_data
-from xxhash_examples import check
+from xxhash_examples import check, oracle_examples
 
 REPETITIONS = 5
 
@@ -67,16 +67,7 @@ def external(binary, snapshot, oracle):
     reply, built = call(binary,snapshot,"build",{"artifact":"dylib","output":"checked.dylib"})
     if reply["isError"]:
         raise ValueError(built)
-    evidence = []
-    payloads = {}
-    for (length,offset,seed),expected in oracle.items():
-        key = (length,offset)
-        if key not in payloads:
-            payloads[key] = bytes(fixture_bytes(length,offset))
-        pair = dict(bytes=payloads[key], seed=seed, expected=expected & 0xffffffff)
-        evidence.append(dict(symbol="XXH32", **pair))
-        if seed == 0:
-            evidence.extend(dict(symbol=name, **pair) for name in ("XXH32_unseeded","XXH32_record"))
+    evidence = oracle_examples(oracle, fixture_bytes, {"XXH32_unseeded":0,"XXH32_record":0})
     rows = check(snapshot.parent/"checked.dylib",evidence)
     if not all(row["passed"] for row in rows):
         raise ValueError("a native calling-convention or behavior check failed")

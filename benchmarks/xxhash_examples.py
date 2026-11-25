@@ -23,6 +23,18 @@ def check(library, examples):
                      "passed":value == case["expected"]})
     return rows
 
+def oracle_examples(oracle, fixture_bytes, wrapper_seeds):
+    cases = []
+    payloads = {}
+    for (length,offset,seed), expected in oracle.items():
+        key = (length,offset)
+        if key not in payloads:
+            payloads[key] = bytes(fixture_bytes(length,offset))
+        pair = dict(bytes=payloads[key], seed=seed, expected=expected & 0xffffffff)
+        cases.append(dict(symbol="XXH32", **pair))
+        cases.extend(dict(symbol=name, **pair) for name,default in wrapper_seeds.items() if seed==default)
+    return cases
+
 
 if __name__ == "__main__":
     rows = check(Path(sys.argv[1]), json.loads(Path(__file__).with_name("examples.json").read_bytes()))

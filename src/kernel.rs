@@ -269,9 +269,11 @@ impl Kernel {
     ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
         self.begin(revision.unwrap_or(self.committed.revision))?;
         let result = (|| {
-            let (receipt, replacement) =
+            let (receipt, replacements) =
                 crate::native::history_repair::propose(&self.committed, self.store.path())?;
-            self.replace(receipt.snapshot_repair.node, replacement)?;
+            for (id, node) in replacements {
+                self.replace(id, node)?;
+            }
             let unchanged = self.store.load().map_err(|_| {
                 failure(
                     "history_anchor_changed",

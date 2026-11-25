@@ -119,7 +119,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "recover",
-            "First repair step for a reported regression in a Git-tracked project with retained public function examples. Checks the current failures, finds the nearest passing ancestor, and commits a unique single-expression restoration. A successful receipt confirms that all current saved executable checks passed and every other graph node, including C export declarations and retained requirements, stayed unchanged. Use diagnostics for follow-up if recovery cannot finish. Optionally pass revision to require an exact starting revision.",
+            "First repair step for a reported regression in a Git-tracked project with retained public function examples. Checks the current failures, finds the nearest passing ancestor, and commits a unique restoration, including disjoint scalar regressions when their saved checks separate them. A successful receipt confirms that all current saved executable checks passed and every other graph node, including C export declarations and retained requirements, stayed unchanged. Use diagnostics for follow-up if recovery cannot finish. Optionally pass revision to require an exact starting revision.",
             json!({"revision":revision}),
             &[],
             false
@@ -400,15 +400,19 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
         let proposal = kernel.repair_reference(name).and_then(|prior| {
             let (repair, verified) =
                 native::snapshot_repair::propose(graph, &prior, Some(&report))?;
-            let edit = json!({"op":"replace","id":repair.node,"node":prior.nodes[&repair.node]});
-            Ok((repair, verified, edit))
+            let edits: Vec<_> = repair
+                .nodes()
+                .iter()
+                .map(|id| json!({"op":"replace","id":id,"node":prior.nodes[id]}))
+                .collect();
+            Ok((repair, verified, edits))
         });
         match proposal {
-            Ok((repair, verified, edit)) => {
+            Ok((repair, verified, edits)) => {
                 response["snapshot_repair"] = json!(repair);
                 response["verified_candidate_requirements"] = json!(verified);
                 response["suggested_call"] = json!({"tool":"apply",
-                    "arguments":{"revision":graph.revision,"verify":true,"edits":[edit]}});
+                    "arguments":{"revision":graph.revision,"verify":true,"edits":edits}});
             }
             Err(diagnostics) => response["snapshot_diagnostics"] = json!(diagnostics),
         }

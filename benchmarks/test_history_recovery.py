@@ -189,3 +189,88 @@ class HistoryRecoveryTests(unittest.TestCase):
         response, verified = call(self.binary, self.graph, "verify", {})
         self.assertFalse(response["isError"], verified)
         self.assertEqual([check["actual"] for check in verified["function_checks"]], [9, 10])
+
+    def independent_examples(self, *, caller=False, executable=False):
+        e = GraphEdits()
+        a,b = e.integer(2),e.integer(4)
+        f,g = e.function("left",[],a),e.function("right",[],b)
+        exports = [f,g]
+        if caller or executable:
+            sum_ = e.binary("add",e.node("call",function=f,args=[]),e.node("call",function=g,args=[]))
+            aggregate = e.function("aggregate",[],sum_)
+            exports.append(aggregate)
+        e.node("module",name="api",functions=exports,exports=exports)
+        reqs = [
+            e.node("requirement",retained=True,statement="left stays two",targets=[f],expected_result=2),
+            e.node("requirement",retained=True,statement="right stays four",targets=[g],expected_result=4),
+        ]
+        extra = None
+        if caller:
+            extra = e.node("requirement",retained=True,statement="two paths stay balanced",targets=[aggregate],
+                           expected_result=6)
+        if executable:
+            e.requests.append(dict(op="set_entry",entry=aggregate))
+            extra = e.node("requirement",statement="command returns the combined score",targets=[aggregate],
+                           exit_code=6)
+        e.commit(self.binary,self.graph)
+        return (a,b),reqs,extra,self.checkpoint()
+
+    def test_repairs_disjoint_regressions_after_one_verified_preview(self):
+        (a,b),reqs,_,reference = self.independent_examples()
+        parent = self.graph.parent/"passing.spg.json"
+        parent.write_bytes(self.graph.read_bytes())
+        self.apply(self.replace(a,"i32",value=3),self.replace(b,"i32",value=5))
+        fault = self.state()
+        self.checkpoint()
+        saved = self.graph.read_bytes()
+        reply, preview = call(self.binary,self.graph,"verify",{"reference":parent.name})
+        self.assertFalse(reply["isError"],preview)
+        self.assertEqual(preview["snapshot_repair"]["nodes"],[a,b])
+        self.assertNotIn("node",preview["snapshot_repair"])
+        self.assertEqual([edit["id"] for edit in preview["suggested_call"]["arguments"]["edits"]],[a,b])
+        self.assertEqual(self.graph.read_bytes(),saved)
+        reply, applied = self.recover()
+        self.assertFalse(reply["isError"],applied)
+        self.assertEqual(applied["reference_commit"],reference)
+        self.assertEqual(applied["snapshot_repair"]["nodes"],[a,b])
+        self.assertEqual(applied["snapshot_repair"]["native_trials"],2)
+        self.assertEqual(applied["verified_requirements"],reqs)
+        fault["revision"]+=1
+        fault["nodes"][str(a)]["value"]=2
+        fault["nodes"][str(b)]["value"]=4
+        self.assertEqual(self.state(),fault)
+
+    def test_a_passing_caller_can_join_two_failed_roots(self):
+        (a,b),_,_,_ = self.independent_examples(caller=True)
+        self.apply(self.replace(a,"i32",value=3),self.replace(b,"i32",value=3))
+        self.checkpoint()
+        self.refusal("no_snapshot_repair")
+
+    def test_combined_repair_must_preserve_the_new_execution_contract(self):
+        (a,b),_,extra,_ = self.independent_examples(executable=True)
+        self.apply(self.replace(a,"i32",value=3),self.replace(b,"i32",value=5))
+        expected = self.state()["nodes"][str(extra)]
+        expected["exit_code"] = 8
+        self.apply(dict(op="replace",id=extra,node=expected))
+        self.checkpoint()
+        self.refusal("acceptance_failed")
+
+    def test_ambiguity_in_one_component_preserves_all_faults(self):
+        e = GraphEdits()
+        a,b = [e.node("bool",value=False) for _ in range(2)]
+        flag = e.binary("and",a,b)
+        f = e.node("function",name="confirm",params=[],returns="bool",
+                   body=e.node("block",statements=[]),result=flag)
+        other = e.integer(2)
+        g = e.function("score",[],other)
+        e.node("module",name="api",functions=[f,g],exports=[f,g])
+        for function,value in ((f,False),(g,2)):
+            e.node("requirement",retained=True,statement="preserve an output",
+                   targets=[function],expected_result=value)
+        e.commit(self.binary,self.graph)
+        self.checkpoint()
+        self.apply(self.replace(a,"bool",value=True),self.replace(b,"bool",value=True),
+                   self.replace(other,"i32",value=3))
+        self.checkpoint()
+        result = self.refusal("ambiguous_snapshot_repair")
+        self.assertEqual([node["node"] for node in result["diagnostics"]],[a,b])
