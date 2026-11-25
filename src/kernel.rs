@@ -553,7 +553,8 @@ impl Kernel {
         &mut self,
         spec: ExposeResultDetails,
     ) -> Outcome<ExposedResultDetails> {
-        spec.apply(self.draft_mut()?)
+        let base = Arc::clone(&self.committed);
+        spec.apply(self.draft_mut()?, &base)
     }
 
     pub fn bind_c_argument(&mut self, spec: BindCArgument) -> Outcome<BoundCArgument> {

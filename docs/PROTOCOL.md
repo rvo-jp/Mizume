@@ -206,6 +206,8 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を一度評価してから、追加の値を読む。旧関数は詳細関数を一度呼び、`legacy_field` を返す。旧関数とその仮引数の ID、呼び出し側、C 公開宣言を維持する。`retain_delegation` を指定するとフィールドを固定する保持要求も作る。`apply` の `refactorings` は `legacy`、`detailed`、`legacy_field` と、保持条件を作った場合は `requirement` を返す。`verify:true` を指定すると旧来の保存例も確定前に実行する。変換方式や新たに計算する値の判断は別途必要になる。 [ネイティブでの再現](studies/SIMDUTF_OBSERVATIONS.md#coctra-での再現と対照)
 
+`observe_retained_examples:true` を加えると、確定版で旧関数を直接呼んだ保持例の入力を使い、指定したフィールドの各値を Kernel が観測する。旧関数と到達する依存は確定版と内容が一致している必要がある。ファイル操作、外部 C 呼び出し、Hole、依存の差し替えを含む例は利用できない。旧結果と既存の出力条件に合った例から詳細レコード全体と既存の出力条件を保持する。同じ入力と結果は一件にまとめ、`examples` に `source_revision`、`observed_examples`、`retained_examples` を返す。観測が旧例に合わないときは `observation_source_mismatch` になる。旧版が規定していなかった出力バイトや、どの束縛をどのフィールドに割り当てるべきかは、新 API の要求に基づいて別に検証する。
+
 ### 保存例から呼び出し先を選ぶ
 
 `{"op":"complete_call","function":52,"library":14}` は、関数 52 の戻り値の Hole を、モジュール 14 の公開関数への呼び出しで埋める。対象には空の本体と、直接呼び出した場合の保持済み戻り値例が必要。引数を宣言順で転送でき、同じスカラー型の結果を返し、ファイル効果・出力引数への書き込み・Hole がない公開関数を最大 8 件まで検査する。作業版や MCP の単独編集として使用し、合格した場合は `completed_call` と検証済み要求 ID を返す。

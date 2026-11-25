@@ -325,9 +325,12 @@ pub(crate) fn verify_in_session<'a>(
 enum CheckRun {
     Full,
     Candidate,
+    ObserveRecord,
 }
 
 const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
+
+pub(crate) use returns::observe_records;
 
 pub(crate) fn probe_return_examples(
     graph: &Graph,

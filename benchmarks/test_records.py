@@ -73,6 +73,64 @@ class RecordTests(unittest.TestCase):
             self.assertFalse(reply["isError"], accepted)
             self.assertEqual(len(accepted["verified_requirements"]),2)
 
+    def test_observe_details_uses_committed_examples_and_rejects_changed_source(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "observations.spg.json"
+            edits = GraphEdits()
+            old_field = edits.node("record_field", name="legacy", ty="i32")
+            field = edits.node("record_field", name="detail", ty="i32")
+            record = edits.node("record_type", name="Details", fields=[old_field, field])
+            param, = edits.parameters(["argument"])
+            constant = edits.integer(5)
+            reported = edits.node("let", name="reported", ty="i32",
+                                  value=edits.binary("add", edits.read(param), constant))
+            legacy = edits.node("function", name="legacy", params=[param], returns="i32",
+                                body=edits.node("block",statements=[reported]), result=edits.read(param))
+            edits.node("module", name="api", functions=[legacy], exports=[legacy])
+            kept = dict(kind="requirement",statement="The scalar returns the input",targets=[legacy],
+                        inputs=[12],expected_result=12,retained=True)
+            first = edits.node(**kept)
+            duplicate = edits.node(**dict(kept,statement="An additional matching condition"))
+            edits.commit(self.binary, graph)
+            before = graph.read_bytes()
+            swap = dict(op="expose_return_details",function=legacy,variant="details",record=record,
+                        legacy_field=old_field,bindings=[dict(field=field,binding=reported)],
+                        observe_retained_examples=True)
+
+            replacement = dict(op="replace",id=constant,node=dict(kind="i32",value=6))
+            reply, failure = call(self.binary, graph, "apply",
+                                  dict(revision=1,verify=True,edits=[replacement, swap]))
+            self.assertTrue(reply["isError"], failure)
+            self.assertEqual(failure["diagnostics"][0]["code"],"changed_observation_source")
+            self.assertEqual(graph.read_bytes(),before)
+
+            bad_source = graph.with_name("bad-source.spg.json")
+            damaged = json.loads(before)
+            damaged["nodes"][str(first)]["expected_result"] = 13
+            bad_snapshot = json.dumps(damaged).encode()
+            bad_source.write_bytes(bad_snapshot)
+            reply, failure = call(self.binary, bad_source, "apply",dict(revision=1,edits=[swap]))
+            self.assertTrue(reply["isError"], failure)
+            self.assertEqual(failure["diagnostics"][0]["code"],"observation_source_mismatch")
+            self.assertEqual(failure["diagnostics"][0]["node"],first)
+            self.assertEqual(bad_source.read_bytes(),bad_snapshot)
+
+            new_draft_case = dict(op="insert",node=dict(kept,inputs=[99],expected_result=99))
+            reply, receipt = call(self.binary, graph, "apply",
+                                  dict(revision=1,verify=True,edits=[new_draft_case,swap]))
+            self.assertFalse(reply["isError"], receipt)
+            proof, = receipt["refactorings"]
+            self.assertEqual(proof["examples"],dict(source_revision=1,observed_examples=2,retained_examples=1))
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            generated, = [node for node in nodes.values() if node.get("targets") == [proof["detailed"]]]
+            self.assertEqual(generated["inputs"],[12])
+            self.assertTrue(generated["retained"])
+            self.assertEqual(generated["expected_result"],{
+                "record": record, "fields": {str(old_field):12,str(field):17},
+            })
+            self.assertIn(first,receipt["verified_requirements"])
+            self.assertIn(duplicate,receipt["verified_requirements"])
+
     def test_field_identity_survives_layout_order_changes(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "records.spg.json"

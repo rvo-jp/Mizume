@@ -1,9 +1,15 @@
 //! Expose existing result observations while retaining the original scalar API.
-use super::{PublicFunction, delegation, public_targets, rebind_parameters};
+use super::{
+    PublicFunction, copy_retained_examples, delegation, public_targets, rebind_parameters,
+    retained_examples,
+};
 use crate::{
     check::validate,
+    effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, FieldValue, Graph, Id, Node, Type},
+    library::same_function_slice,
+    model::{Delegation, FieldValue, Graph, Id, Node, ReturnValue, Type},
+    native::observe_records,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -17,6 +23,8 @@ pub(crate) struct ExposeResultDetails {
     legacy_field: Id,
     bindings: Vec<ResultBinding>,
     retain_delegation: Option<String>,
+    #[serde(default)]
+    observe_retained_examples: bool,
 }
 
 #[derive(Deserialize)]
@@ -33,10 +41,19 @@ pub(crate) struct ExposedResultDetails {
     legacy_field: Id,
     #[serde(skip_serializing_if = "Option::is_none")]
     requirement: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    examples: Option<ObservedExamples>,
+}
+
+#[derive(Serialize)]
+struct ObservedExamples {
+    source_revision: u32,
+    observed_examples: usize,
+    retained_examples: usize,
 }
 
 impl ExposeResultDetails {
-    pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<ExposedResultDetails> {
+    pub(crate) fn apply(self, graph: &mut Graph, base: &Graph) -> Outcome<ExposedResultDetails> {
         validate(graph)?;
         let Self {
             function,
@@ -45,6 +62,7 @@ impl ExposeResultDetails {
             legacy_field,
             bindings,
             retain_delegation,
+            observe_retained_examples,
         } = self;
         let (legacy, _) = public_targets(graph, &function, &[])?;
         let Some(Node::Function {
@@ -144,6 +162,9 @@ impl ExposeResultDetails {
                 "select a source for every additional return field",
             ));
         }
+        if observe_retained_examples {
+            check_observation_source(base, graph, legacy)?;
+        }
 
         let mut candidate = graph.clone();
         let rebound = rebind_parameters(&mut candidate, params)?;
@@ -203,12 +224,112 @@ impl ExposeResultDetails {
             .map(|statement| delegation::retain(&mut candidate, legacy, statement, forwarding))
             .transpose()?;
         validate(&candidate)?;
+        let examples = observe_retained_examples
+            .then(|| {
+                observe_and_retain(base, &mut candidate, legacy, detailed, record, legacy_field)
+            })
+            .transpose()?;
         *graph = candidate;
         Ok(ExposedResultDetails {
             legacy,
             detailed,
             legacy_field,
             requirement,
+            examples,
         })
     }
+}
+
+fn check_observation_source(base: &Graph, draft: &Graph, legacy: Id) -> Outcome<()> {
+    if !same_function_slice(base, draft, legacy, None) {
+        return Err(failure(
+            "changed_observation_source",
+            legacy,
+            "the function and its dependencies must match the committed revision",
+        ));
+    }
+    let effects = EffectIndex::build(base, false).report(legacy);
+    if effects.external_call.is_some()
+        || effects.read.is_some()
+        || effects.write.is_some()
+        || effects.pending.is_some()
+    {
+        return Err(failure(
+            "unsupported_observation_source",
+            legacy,
+            "observation sources can only use their inputs and local or fixture output storage",
+        ));
+    }
+    Ok(())
+}
+
+fn observe_and_retain(
+    base: &Graph,
+    draft: &mut Graph,
+    legacy: Id,
+    detailed: Id,
+    record: Id,
+    legacy_field: Id,
+) -> Outcome<ObservedExamples> {
+    let targets = [detailed];
+    let source_examples: Vec<_> = retained_examples(base)
+        .filter(|example| example.target == legacy)
+        .filter_map(|example| {
+            let value = example.expected.scalar()?;
+            let seed = ReturnValue::Record {
+                record,
+                fields: BTreeMap::from([(legacy_field, value)]),
+            };
+            Some((example, seed))
+        })
+        .collect();
+    if source_examples.is_empty() {
+        return Err(failure(
+            "missing_observation_examples",
+            legacy,
+            "retain a direct function example in the committed revision before observing details",
+        ));
+    }
+    let examples: Vec<_> = source_examples
+        .iter()
+        .map(|(example, seed)| (example.id, targets.as_slice(), example.inputs, seed))
+        .collect();
+    let observations = observe_records(draft, &examples)?;
+    let observed_examples = observations.len();
+    let mut expected = BTreeMap::new();
+    for check in observations {
+        if !check.passed {
+            let mut issue = failure(
+                "observation_source_mismatch",
+                check.requirement,
+                "the observed record must preserve the previous return value and output checks",
+            );
+            issue[0].function_result = Some(check.result);
+            return Err(issue);
+        }
+        expected.insert(
+            check.requirement,
+            check
+                .result
+                .actual
+                .expect("a passing native call returned a record"),
+        );
+    }
+    let retained_examples = copy_retained_examples(base, draft, &targets, |example| {
+        expected.get(&example.id).map(|result| {
+            (
+                format!(
+                    "Preserve details observed from retained example {}",
+                    example.id
+                ),
+                example.inputs.to_vec(),
+                result.clone(),
+            )
+        })
+    })?;
+    Ok(ObservedExamples {
+        source_revision: base.revision,
+        observed_examples,
+        retained_examples,
+    })
 }

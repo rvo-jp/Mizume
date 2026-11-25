@@ -188,6 +188,11 @@ pub(super) fn probe_group(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Ve
     run_group_with_mode(graph, None, examples, CheckRun::Candidate, None, None)
 }
 
+/// Match the supplied partial contracts while returning the complete observed records.
+pub(crate) fn observe_records(graph: &Graph, examples: &[Example<'_>]) -> Outcome<Vec<Check>> {
+    run_group_with_mode(graph, None, examples, CheckRun::ObserveRecord, None, None)
+}
+
 pub(super) fn run_with_coverage(
     graph: &Graph,
     substitute: Option<Substitution>,
@@ -310,7 +315,7 @@ fn run_linked_batch(
     };
     let has_external =
         !imports.is_empty() || staged_library.is_some_and(|library| library.has_external);
-    if has_external && mode == CheckRun::Candidate {
+    if has_external && mode != CheckRun::Full {
         return Err(failure(
             INCONCLUSIVE_CANDIDATE,
             None,
@@ -628,7 +633,7 @@ finish:
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
             let (returned, execution) = &results[&(function, output::arguments(inputs))];
-            let actual = returned
+            let projected = returned
                 .as_ref()
                 .map(|observed| match (&observed.value, expected) {
                     (
@@ -654,12 +659,18 @@ finish:
                         .collect()
                 })
                 .unwrap_or_default();
+            let passed = projected.as_ref() == Some(expected)
+                && outputs
+                    .iter()
+                    .all(|output| output.first_difference.is_none());
+            let actual = if mode == CheckRun::ObserveRecord {
+                returned.as_ref().map(|value| value.value.clone())
+            } else {
+                projected
+            };
             Check {
                 requirement,
-                passed: actual.as_ref() == Some(expected)
-                    && outputs
-                        .iter()
-                        .all(|output| output.first_difference.is_none()),
+                passed,
                 coverage: returned.as_ref().and_then(|observed| observed.coverage),
                 reusable: !has_external && !boundaries.contains_key(&function),
                 result: FunctionResult {

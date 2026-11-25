@@ -1,0 +1,139 @@
+{
+  "coctra_graph_nodes": 608,
+  "coctra_result_migration": {
+    "declared_c_abi": {
+      "added_symbols": 0,
+      "changed_signatures": 0,
+      "original": 1,
+      "preserved": 1,
+      "removed_symbols": 0
+    },
+    "legacy_cases_verified": 104,
+    "migration_edits": 1,
+    "record_declaration_edits": 5,
+    "request_bytes": 1013
+  },
+  "compilers": {
+    "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  },
+  "external_legacy_c_abi_before_and_after_mutation": {
+    "legacy_counts_and_bounds": 104,
+    "published_legacy_writes": 87
+  },
+  "observation_migration": {
+    "manual": {
+      "edits": 110,
+      "independent_case_mismatches": 0,
+      "migration": {
+        "legacy_cases_verified": 104,
+        "migration_edits": 1,
+        "record_declaration_edits": 5,
+        "request_bytes": 1013
+      },
+      "regression": {
+        "review": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 191,
+          "regression": 17,
+          "resolved": 0
+        },
+        "verified_apply_rolled_back": true
+      },
+      "request_bytes": 30208,
+      "requests": 2
+    },
+    "observed": {
+      "edits": 6,
+      "independent_case_mismatches": 0,
+      "migration": {
+        "legacy_cases_verified": 104,
+        "migration_edits": 1,
+        "observational_proof": {
+          "observed_examples": 104,
+          "retained_examples": 104,
+          "source_revision": 2
+        },
+        "record_declaration_edits": 5,
+        "request_bytes": 1046
+      },
+      "regression": {
+        "review": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 191,
+          "regression": 17,
+          "resolved": 0
+        },
+        "verified_apply_rolled_back": true
+      },
+      "request_bytes": 1046,
+      "requests": 1
+    },
+    "swapped_sources": {
+      "edits": 6,
+      "independent_case_mismatches": 40,
+      "migration": {
+        "legacy_cases_verified": 104,
+        "migration_edits": 1,
+        "observational_proof": {
+          "observed_examples": 104,
+          "retained_examples": 104,
+          "source_revision": 2
+        },
+        "record_declaration_edits": 5,
+        "request_bytes": 1046
+      },
+      "request_bytes": 1046,
+      "requests": 1
+    }
+  },
+  "phases": {
+    "detailed": {
+      "new_cases": 104,
+      "request_bytes": 34214,
+      "verified_requirements": 208
+    },
+    "legacy": {
+      "new_cases": 104,
+      "request_bytes": 27305,
+      "verified_requirements": 104
+    }
+  },
+  "reported_consumed_units_incremented_on_surrogate_error": {
+    "review": {
+      "baseline_unchecked": 0,
+      "candidate_unchecked": 0,
+      "fails_in_both": 0,
+      "passes_in_both": 191,
+      "regression": 17,
+      "resolved": 0
+    },
+    "verified_apply_rolled_back": true
+  },
+  "source_controls_same_observations": {
+    "cpp": {
+      "cases": 104,
+      "changed_details": 17,
+      "changed_legacy": 0
+    },
+    "rust": {
+      "cases": 104,
+      "changed_details": 17,
+      "changed_legacy": 0
+    }
+  },
+  "versions": {
+    "v9.1.0": {
+      "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
+      "probe_stdout_sha256": "4e16d63fb8ad0445cfdfab03d893f34ec2cb30d7672a0163d310c0776fabfd34"
+    },
+    "v9.2.0": {
+      "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
+      "probe_stdout_sha256": "780ad4bec145fce8596758c3714141df98356a901f17f0ddc628ecb4730caebd"
+    }
+  }
+}

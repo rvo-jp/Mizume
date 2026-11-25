@@ -128,6 +128,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                     "record":id,"legacy_field":id,"bindings":result_bindings
                 },"allOf":edit_requirements,"additionalProperties":false}});
     edits["items"]["properties"]["inherit_examples"] = json!({"type":"boolean"});
+    edits["items"]["properties"]["observe_retained_examples"] = json!({"type":"boolean"});
     edits["items"]["properties"]["flag"] = id.clone();
     edits["items"]["properties"]["header"] = json!({"type":"string"});
     edits["items"]["properties"]["imports"] = c_imports;

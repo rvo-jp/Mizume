@@ -29,6 +29,14 @@ UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で�
 
 旧契約は異常時に書き込み先の内容を規定しないので、その場合は同じバッファを渡して戻り値だけを確認した。Coctra が自動で公開した詳細値は、基準版が既に計算していた。新たな診断や観測を加える場合は、どの値を計算すべきかを決める工程が残る。対照で同じ API 移行を行う費用と、複数の変更を通じて契約を維持する費用は未計測。 [出力条件の保存](../PROTOCOL.md#戻り値と出力バッファを同時に検査する)・[変更レビューの評価](../EVALUATION.md#変更レビューの評価)
 
+### 保持例から詳細値を観測する
+
+確定済みのスカラー変換が既に計算していた三つの値に対し、Kernel が旧例の 104 入力を再利用し、詳細レコードの保持例を生成した。旧 API の戻り値と保存済みの出力チェックに照らして観測し、詳細用のフィールド全体と旧出力条件を保存する。比較手順でも `derive_example` で各旧入力を ID 参照し、新しい期待値だけを個別に渡した。同じ範囲の条件を作る編集は 110 件から 6 件、MCP 要求は 2 回・30,208 バイトから 1 回・1,046 バイトになった。旧版を構築する費用、モデルの入出力トークン、Rust・C++ の API 移行費用はこの差に含まれない。 [再実測](../measurements/simdutf-observation-migration.json)・[操作仕様](../PROTOCOL.md#旧-api-を保って詳細結果を公開する)
+
+どちらの手順も、公開 simdutf v9.2.0 から独立に得た詳細値 104 件と一致し、旧条件を合わせた 208 件のうち、消費量だけを誤らせた変更を同じ 17 件で検出した。保存済みの出力チェックを引き継いだのは 87 件。旧契約に出力チェックのない 17 件のバイト列は、新 API の契約として追加する場合に独立した期待値が要る。
+
+消費量と出力量に割り当てる同じ型の束縛を入れ替えると、旧関数は 104 件に合格し、観測した詳細 104 件も自身の結果とは整合した。一方、上流 v9.2.0 に対する独立採点では 40 件が不一致だった。Kernel が再利用できるのは確定版が計算した値と旧条件で、フィールドの意味の選択を照合するには新 API の要求や独立した基準が必要になる。
+
 ## 外部ビルドで simdutf を差し替える
 
 同じ Coctra オブジェクトを、実際にビルドした v9.1.0 と v9.2.0 の静的ライブラリに別々にリンクした。C++ の薄いアダプターは UTF-16LE のバイト列を上流 API のコード単位へ変換する。旧 API の外部利用側は各版で 104 件のカウントと容量境界、87 件の書き込みに合格した。SPG とオブジェクトは二つのリンクで同一。 [リンクの再現](../../benchmarks/simdutf_native_link.py)・[アーカイブと試験の記録](../measurements/simdutf-native-link.json)
@@ -64,6 +72,7 @@ export COCTRA_NATIVE_ARCHIVES="$PWD/authorized-archives"
 python3 benchmarks/provenance/simdutf_observations.py /path/to/simdutf
 cargo build --release --locked
 python3 benchmarks/simdutf_compatibility.py /path/to/simdutf
+python3 benchmarks/simdutf_compatibility.py /path/to/simdutf --compare-observed-migration
 python3 benchmarks/simdutf_native_link.py /path/to/simdutf
 ```
 
