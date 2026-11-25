@@ -107,7 +107,9 @@ def measure_session(binary, unrelated):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
-    parser.add_argument("--session", action="store_true", help="measure repeat queries in one MCP connection")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--session", action="store_true", help="measure repeat queries in one MCP connection")
+    mode.add_argument("--large", action="store_true", help="use a Git baseline larger than 16 MiB")
     args = parser.parse_args()
     binary = args.binary.resolve()
     print(json.dumps({"binary_sha256": sha256(binary.read_bytes()).hexdigest(),
@@ -115,6 +117,11 @@ def main():
     if args.session:
         for unrelated in (0, 20000):
             print(json.dumps(measure_session(binary, unrelated), sort_keys=True), flush=True)
+    elif args.large:
+        report = measure(binary, 2, 60000)
+        if report["base_snapshot_bytes"] <= 16 * 1024 * 1024:
+            raise ValueError("the large case did not exceed the previous Git baseline limit")
+        print(json.dumps(report, sort_keys=True), flush=True)
     else:
         for affected, unrelated in CASES:
             print(json.dumps(measure(binary, affected, unrelated), sort_keys=True), flush=True)

@@ -7,6 +7,7 @@ use crate::{
 use std::{
     env,
     ffi::OsStr,
+    io::BufReader,
     path::Path,
     process::{Command, Stdio},
     vec::IntoIter,
@@ -92,7 +93,7 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
         ));
     }
     let blob = regular_blob(directory, &commit, &pathspec)?;
-    Ok((commit, read_graph(directory, &blob)?))
+    Ok((commit, read_review_graph(directory, &blob)?))
 }
 
 fn location(path: &Path) -> Outcome<(&Path, String)> {
@@ -164,6 +165,39 @@ fn read_graph(directory: &Path, oid: &str) -> Outcome<Graph> {
     })
 }
 
+fn read_review_graph(directory: &Path, oid: &str) -> Outcome<Graph> {
+    // Review reads one explicit baseline. Use the same streaming decoder as
+    // the worktree store instead of buffering the whole Git object.
+    let mut process = git_command(directory)
+        .args(["cat-file", "blob", oid])
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|_| failure("invalid_review_base", None, "could not start Git"))?;
+    let stdout = process.stdout.take().expect("Git stdout was piped");
+    let graph = read_snapshot(BufReader::new(stdout));
+    let status = process.wait().map_err(|_| {
+        failure(
+            "invalid_review_base",
+            None,
+            "could not finish reading the Git baseline",
+        )
+    })?;
+    if !status.success() {
+        return Err(failure(
+            "invalid_review_base",
+            None,
+            "Git did not deliver the complete baseline",
+        ));
+    }
+    graph.map_err(|error| {
+        failure(
+            "invalid_review_base",
+            None,
+            format!("invalid Git baseline SPG: {error}"),
+        )
+    })
+}
+
 fn line(directory: &Path, args: &[&str]) -> Outcome<String> {
     let mut text = String::from_utf8(git(directory, args)?)
         .map_err(|_| invalid_history("invalid Git output"))?;
@@ -174,22 +208,8 @@ fn line(directory: &Path, args: &[&str]) -> Outcome<String> {
 }
 
 fn git(directory: &Path, args: &[&str]) -> Outcome<Vec<u8>> {
-    let mut command = Command::new("git");
-    // Resolve the repository from the locked project's directory. Git may inherit
-    // caller overrides that would redirect objects, refs, or the work tree.
-    for (name, _) in env::vars_os() {
-        if name.as_encoded_bytes().starts_with(b"GIT_") {
-            command.env_remove(name);
-        }
-    }
-    let output = command
-        .current_dir(directory)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .args(["--no-replace-objects", "--literal-pathspecs"])
+    let output = git_command(directory)
         .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
         .output()
         .map_err(|_| invalid_history("could not start Git to read project history"))?;
     if !output.status.success() {
@@ -198,6 +218,25 @@ fn git(directory: &Path, args: &[&str]) -> Outcome<Vec<u8>> {
         ));
     }
     Ok(output.stdout)
+}
+
+fn git_command(directory: &Path) -> Command {
+    let mut command = Command::new("git");
+    // Resolve the repository from the locked project's directory. Git may inherit
+    // caller overrides that would redirect objects, refs, or the work tree.
+    for (name, _) in env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .current_dir(directory)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(["--no-replace-objects", "--literal-pathspecs"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null());
+    command
 }
 
 fn invalid_history(message: &'static str) -> crate::kernel::Failure {

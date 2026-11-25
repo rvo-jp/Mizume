@@ -3591,6 +3591,16 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
     seed.ok(json!({"op":"set_entry","entry":entry}));
     seed.ok(json!({"op":"commit"}));
     seed.close();
+    // A review should decode an explicitly selected Git snapshot larger
+    // than the independent first-parent recovery search limit.
+    {
+        let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let padding = [b' '; 64 * 1024];
+        for _ in 0..256 {
+            file.write_all(&padding).unwrap();
+        }
+        assert!(file.metadata().unwrap().len() > 16 * 1024 * 1024);
+    }
     let track = || git(&["add", "--", "nested workspace/candidate.spg.json"]);
     track();
     git(&["commit", "--quiet", "-m", "Approved baseline"]);

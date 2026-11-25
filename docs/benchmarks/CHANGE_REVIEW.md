@@ -73,6 +73,8 @@ Coctra の構造レビューは、影響する 3 個の公開関数と 3 個の 
 
 同じ Git 基準・候補で、要求、要求の改訂、公開境界、関数の照会を一つの MCP 接続で 3 周した。影響する公開関数は 200 件。無関係な関数が 2 万件ある条件では、12 照会の中央値が比較を再利用する前の 3.329 秒から、再利用後の 0.377 秒になった。無関係な関数が 0 件の条件では 1.248 秒から 0.128 秒。両条件で再利用の前後の全応答が一致した。測定には接続と最初の比較を含み、保存例のネイティブ実行は含まない。 [各 3 接続の結果と応答ハッシュ](../measurements/review-session-scaling.jsonl)
 
+さらに、レビュー専用の Git 基準版読み込みを作業ツリーと同じストリーム型のデコーダーに切り替えた。無関係な関数 6 万件で約 18.7 MB の基準版を読み、影響先 2 件の応答は 755 バイト、冷起動 5 回の中央値は 0.933 秒だった。多数の祖先を調べる回帰修復の上限とは独立した経路になる。 [大きな Git 基準版の計測](../measurements/review-large-baseline.jsonl)
+
 ## 再現
 
 macOS arm64 で `cargo build --release --locked --offline` を実行した後、リポジトリのルートから実行する。
@@ -82,6 +84,7 @@ python3 benchmarks/review_calibration.py
 python3 benchmarks/review_xxhash.py
 python3 benchmarks/review_scaling.py
 python3 benchmarks/review_scaling.py --session
+python3 benchmarks/review_scaling.py --large
 ```
 
 `--callers 2 --unrelated 0` で小さい同等ケースを確認できる。候補、ビルドした利用側、Git 対照は一時ディレクトリに作られる。

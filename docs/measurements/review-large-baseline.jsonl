@@ -1,0 +1,2 @@
+{"binary_sha256": "ad9dea9c27077f4974c8b5d64fe3c7a68c471afc279fe06089c3f037f35c67b6", "repeats": 5}
+{"affected_public_functions": 2, "base_snapshot_bytes": 18679562, "items": 2, "median_seconds": 0.933241, "response_bytes": 755, "seconds": [0.93785, 0.932449, 0.93109, 0.933241, 0.935196], "unrelated_functions": 60000}
