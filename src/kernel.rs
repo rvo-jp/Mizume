@@ -211,8 +211,9 @@ impl Kernel {
     pub(crate) fn implement_delegation(
         &mut self,
         requirement: Id,
+        inherit_examples: bool,
     ) -> Outcome<crate::refactor::delegation::SynthesizedDelegations> {
-        crate::refactor::delegation::implement(self.draft_mut()?, requirement)
+        crate::refactor::delegation::implement(self.draft_mut()?, requirement, inherit_examples)
     }
 
     pub(crate) fn complete_call(

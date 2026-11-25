@@ -10,7 +10,7 @@ use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
     library,
-    model::{CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Node},
+    model::{CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Node, ReturnValue},
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
@@ -279,24 +279,33 @@ fn inherit_bound_examples(
         seen.push(expected);
         insert_node(
             candidate,
-            Node::Requirement {
-                retained: true,
-                preserve_reference: false,
-                delegation: None,
-                allowed_file_effects: None,
-                file_read_limits: None,
-                statement: statement.clone(),
-                targets: vec![export],
-                expected_result: Some(expected.clone()),
-                substitute: None,
-                exit_code: None,
-                inputs,
-                files: None,
-            },
+            inherited_example(export, statement.clone(), inputs, expected.clone()),
         )?;
         count += 1;
     }
     Ok(count)
+}
+
+fn inherited_example(
+    target: Id,
+    statement: String,
+    inputs: Vec<Input>,
+    expected: ReturnValue,
+) -> Node {
+    Node::Requirement {
+        retained: true,
+        preserve_reference: false,
+        delegation: None,
+        allowed_file_effects: None,
+        file_read_limits: None,
+        statement,
+        targets: vec![target],
+        expected_result: Some(expected),
+        substitute: None,
+        exit_code: None,
+        inputs,
+        files: None,
+    }
 }
 
 /// Lift one pure constant into a parameter, preserving every existing call.

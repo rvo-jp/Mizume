@@ -217,7 +217,7 @@ def native_control(arm, directory, release, cases, details, wrong_field=False):
     return grade(image, cases, release["observed"], details, wrong_field)
 
 
-def coctra_versions(binary, directory, versions, cases):
+def coctra_versions(binary, directory, versions, cases, automatic_inheritance):
     first, second, third = versions
     graph = directory / "decode.spg.json"
     e = GraphEdits()
@@ -262,10 +262,15 @@ def coctra_versions(binary, directory, versions, cases):
                            functions=[decode, legacy, detail], exports=[decode, legacy, detail])))
     for source, (code, count, used, _) in zip(source_examples, second["observed"], strict=True):
         values = {str(status):code, str(written):{"size":count}, str(consumed):{"size":used}}
-        for target, expected in ((decode, {"record":record, "fields":values}), (detail_c, {"size":used})):
+        derived = [(decode, {"record": record, "fields": values})]
+        if not automatic_inheritance:
+            derived.append((detail_c, {"size": used}))
+        for target, expected in derived:
             e.requests.append(dict(op="derive_example", from_requirement=source, function=target,
                                    statement="Keep the observed decode length and output bytes",
                                    inputs=[{"from_input":0}, {"from_input":1}], expected_result=expected, retained=True))
+    if automatic_inheritance:
+        e.requests.append(dict(op="implement_delegation", requirement=policy, inherit_examples=True))
     edits = e.requests[1:]
     release, wire = publish(binary, graph, e.requests[0]["revision"], edits, "counts.dylib", approval)
     preservation = release["preservation"]["checks"]
@@ -274,11 +279,17 @@ def coctra_versions(binary, directory, versions, cases):
         raise ValueError("the additional field should preserve the legacy checks and C symbol")
     results.append({
         "zlib": second["symbol"], "native_examples": len(release["verified_requirements"]),
-        "derived_examples": 2 * len(cases), "publication_edits": len(edits), "publication_request_bytes": wire,
+        "derived_examples": len(cases) * (1 if automatic_inheritance else 2),
+        "publication_edits": len(edits), "publication_request_bytes": wire,
         "old_examples_rechecked": release["preservation"]["checks"]["old_examples"]["passed"],
         "client": grade(directory / "counts.dylib", cases, second["observed"], True),
         "header_sha256": check_header(binary, graph, second["source"], "counts-imports.h"),
     })
+    if automatic_inheritance:
+        inherited, = release["refactorings"]
+        if inherited["inherited_examples"] != len(cases) or inherited["requirement"] != policy:
+            raise ValueError("the kernel should inherit every distinct record observation")
+        results[-1]["inherited_examples"] = inherited["inherited_examples"]
     approval = checkpoint(graph, "Approve both outputs of the verified stream decoder")
     edit = dict(op="replace", id=imported, node=decode_import(third["symbol"], third["digest"], record,
                                                             status, written, consumed))
@@ -309,6 +320,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--automatic-inheritance", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
@@ -328,7 +340,7 @@ def main():
             versions.append(dict(version=version, symbol=symbol, source=source, digest=digest, archive=library_path,
                                  observed=[function(case) for case in cases]))
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
-            releases, refusal = coctra_versions(binary, project_dir, versions, cases)
+            releases, refusal = coctra_versions(binary, project_dir, versions, cases, args.automatic_inheritance)
         controls = {}
         for arm in ("rust", "cpp"):
             observations = [

@@ -258,3 +258,73 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(review["baseline_comparison"]["regression"], 1)
             self.assertEqual(review["baseline_comparison"]["passes_in_both"], 2)
             self.assertEqual(review["items"][0]["id"], requirement)
+
+    def test_delegate_copies_only_retained_unsubstituted_field_observations(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "projection.spg.json"
+            e = GraphEdits()
+            selected = e.node("record_field", name="count", ty="i32")
+            marker = e.node("record_field", name="marker", ty="i32")
+            record = e.node("record_type", name="Observation", fields=[selected, marker])
+            count = e.function("count", [], e.integer(3))
+            replacement = e.function("alternate_count", [], e.integer(7))
+
+            def output():
+                return e.node("parameter", name="out", ty="byte_output")
+
+            destination = output()
+            write = e.node("view_write_byte", view=e.read(destination),
+                           index=e.node("size", value=0), value=e.integer(65))
+            result = e.node("record_value", record=record, fields=[
+                {"field":selected, "value":e.node("call", function=count, args=[])},
+                {"field":marker, "value":e.integer(9)},
+            ])
+            source = e.node("function", name="details", params=[destination], returns={"record":record}, result=result,
+                            body=e.node("block", statements=[e.node("let", name="wrote", ty="bool", value=write)]))
+            direct = e.function("direct_count", [output()], e.node("hole", ty="i32"))
+            wrapper = e.function("native_count", [output()], e.node("hole", ty="i32"))
+            boundary = e.node("c_export", function=wrapper, symbol="native_count",
+                              signature={"params":["mutable_u8_bytes"], "returns":"i32"})
+            exports = [source, direct, wrapper]
+            e.node("module", name="api", functions=[count, replacement, *exports], exports=[count, *exports])
+            rule = e.node("requirement", statement="Expose the count through both entry points",
+                          targets=[direct,boundary], retained=True, delegation={"function":source,"field":selected})
+
+            def inputs(initial):
+                return [{"output":{"initial":[initial,42],"expected":[65,42]}}]
+
+            def observe(initial, fields, retained=True, **extra):
+                return e.node("requirement", statement="Observe a record", targets=[source], inputs=inputs(initial),
+                              retained=retained, expected_result={"record":record,"fields":fields}, **extra)
+
+            observe(0, {str(selected):3,str(marker):9})
+            observe(0, {str(selected):3})
+            observe(1, {str(selected):3})
+            observe(2, {str(marker):9})
+            observe(3, {str(selected):3}, retained=False)
+            observe(4, {str(selected):7}, substitute={"function":count, "replacement":replacement})
+            e.node("requirement", statement="Existing native observation", targets=[boundary],
+                   retained=True, inputs=inputs(0), expected_result=3)
+            e.commit(self.binary, graph)
+
+            edit = {"op":"implement_delegation","requirement":rule,"inherit_examples":True}
+            reply, applied = call(self.binary, graph, "apply", {"revision":1,"edits":[edit],"verify":True})
+            self.assertFalse(reply["isError"], applied)
+            self.assertEqual(applied["refactorings"], [
+                {"edit":0,"requirement":rule,"implemented_wrappers":2,"inherited_examples":3},
+            ])
+            nodes = json.loads(graph.read_bytes())["nodes"]
+            checks = [(int(i), n) for i,n in nodes.items() if n.get("statement", "").startswith("Check field ")]
+            observed = {(n["targets"][0], n["inputs"][0]["output"]["initial"][0]) for _, n in checks}
+            self.assertEqual(observed, {(direct,0),(direct,1),(boundary,1)})
+            for identifier, node in checks:
+                self.assertIn(identifier, applied["verified_requirements"])
+                self.assertTrue(node["retained"])
+                self.assertEqual(node["expected_result"], 3)
+                self.assertEqual(node["inputs"][0]["output"]["expected"], [65,42])
+
+            reply, replay = call(self.binary, graph, "apply", {"revision":2,"edits":[edit]})
+            self.assertFalse(reply["isError"], replay)
+            self.assertEqual(replay["refactorings"], [
+                {"edit":0,"requirement":rule,"implemented_wrappers":0,"inherited_examples":0},
+            ])

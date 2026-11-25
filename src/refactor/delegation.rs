@@ -1,19 +1,27 @@
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure, insert_node},
-    model::{Delegation, Graph, Id, Node},
+    model::{Delegation, Graph, Id, Input, Literal, Node, ReturnValue},
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(crate) struct SynthesizedDelegations {
     requirement: Id,
     implemented_wrappers: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inherited_examples: Option<usize>,
 }
 
-pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<SynthesizedDelegations> {
+pub(crate) fn implement(
+    graph: &mut Graph,
+    requirement: Id,
+    inherit_examples: bool,
+) -> Outcome<SynthesizedDelegations> {
     let Some(Node::Requirement {
         delegation: Some(spec),
+        targets,
         ..
     }) = graph.nodes.get(&requirement)
     else {
@@ -32,7 +40,8 @@ pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<Synthesiz
         .into_iter()
         .filter(|pending| pending.requirement == requirement)
         .collect();
-    if !stubs.is_empty() {
+    let mut inherited_examples = None;
+    if !stubs.is_empty() || inherit_examples {
         let mut trial = graph.clone();
         for stub in &stubs {
             if let Delegation::Dispatch {
@@ -50,13 +59,92 @@ pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<Synthesiz
             let projection = forwarding_result(&mut trial, params, spec)?;
             trial.nodes.insert(stub.hole, projection);
         }
+        if inherit_examples {
+            let Delegation::Field { function, field } = *spec else {
+                return Err(failure(
+                    "unsupported_example_inheritance",
+                    requirement,
+                    "select a delegation that projects a field of a return record",
+                ));
+            };
+            inherited_examples = Some(inherit_field_examples(
+                graph, &mut trial, function, field, targets,
+            )?);
+        }
         validate(&trial)?;
         *graph = trial;
     }
     Ok(SynthesizedDelegations {
         requirement,
         implemented_wrappers: stubs.len(),
+        inherited_examples,
     })
+}
+
+fn inherit_field_examples(
+    base: &Graph,
+    trial: &mut Graph,
+    source: Id,
+    field: Id,
+    targets: &[Id],
+) -> Outcome<usize> {
+    let mut known = BTreeMap::<(Id, &[Input]), Vec<Literal>>::new();
+    for node in base.nodes.values() {
+        let Node::Requirement {
+            retained: true,
+            targets: example_targets,
+            inputs,
+            expected_result: Some(ReturnValue::Scalar(expected)),
+            substitute: None,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if let [wrapper] = example_targets.as_slice()
+            && targets.contains(wrapper)
+        {
+            known.entry((*wrapper, inputs)).or_default().push(*expected);
+        }
+    }
+    let mut inherited = 0;
+    for (&id, node) in &base.nodes {
+        let Node::Requirement {
+            retained: true,
+            targets: example_targets,
+            inputs,
+            expected_result: Some(ReturnValue::Record { fields, .. }),
+            substitute: None,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if example_targets.as_slice() != [source] {
+            continue;
+        }
+        let Some(&expected) = fields.get(&field) else {
+            continue;
+        };
+        for &wrapper in targets {
+            let seen = known.entry((wrapper, inputs)).or_default();
+            if seen.contains(&expected) {
+                continue;
+            }
+            seen.push(expected);
+            insert_node(
+                trial,
+                super::inherited_example(
+                    wrapper,
+                    format!("Check field {field} from retained example {id}"),
+                    inputs.clone(),
+                    expected.into(),
+                ),
+            )?;
+            inherited += 1;
+        }
+    }
+    Ok(inherited)
 }
 
 pub(super) fn forwarding_result(

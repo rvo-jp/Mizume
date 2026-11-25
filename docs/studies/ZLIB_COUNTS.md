@@ -16,6 +16,8 @@ Coctra の公開入口 `decode_stream` は状態を返し、呼び出し側の�
 
 詳細を追加する発行では、保存した旧入口の入力を参照し、117 件ずつの詳細レコードと新しい C 入口の条件を作った。248 編集を含む MCP 要求は 58,461 バイトだった。続く依存更新ではインポートの差し替え一件で、基準版から 351 件の旧例を照合した。消費量の代わりに書き込んだ長さを返す編集は、保持した委譲契約で拒否した。Rust・C++ の対照も、同じ誤りを独立利用側の 126 件で検出し、旧入口はすべて通過した。編集と通信の件数はこの発行手順の記録で、初期構築費用やモデルのトークンは含まない。 [三方式の実行記録](../measurements/zlib-count-workflow.json)
 
+詳細レコードの保持例から、委譲先のフィールドを新しい C 入口へ引き継ぐ処理を Kernel に移した。詳細追加時に送る編集は 248 件から 132 件、要求は 58,461 バイトから 33,323 バイトになった。旧版と突き合わせる条件は 117 件、発行の検証は 351 件で一致し、独立した利用側も両入口の各 126 件を通過した。詳細レコードを検証するための 117 件の期待値は、上流ライブラリを別に呼び出した結果から設定した。 [引き継ぎの再実測](../measurements/zlib-field-inheritance.json)
+
 ## 再現
 
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。
@@ -28,4 +30,5 @@ Coctra の発行と Rust・C++ の対照には `cargo build --release --locked` 
 
 ```sh
 python3 benchmarks/zlib_count_workflow.py /path/to/zlib
+python3 benchmarks/zlib_count_workflow.py /path/to/zlib --automatic-inheritance
 ```
