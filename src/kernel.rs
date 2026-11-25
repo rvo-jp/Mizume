@@ -496,7 +496,7 @@ impl Kernel {
         &mut self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
-        release: Option<(&str, &native::VerifiedExecutable)>,
+        release: Option<(&str, &native::VerifiedArtifact)>,
     ) -> Outcome<Commit> {
         let draft = self.draft()?;
         validate_transition(&self.committed, draft)?;

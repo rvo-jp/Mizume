@@ -37,7 +37,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `dylib`、`object`、`c_header` を生成できる。外部 C 関数の実装を照合するヘッダーは `c_import_header`。 [C 宣言からのヘッダー生成](PROTOCOL.md#c-および-c-向けヘッダーを生成する) |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した構造条件の検証結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](PROTOCOL.md#一意な修正の検証付き適用) |
 | `review` | 基準スナップショットと確定版を比べ、変更・影響を受ける要求と公開境界、静的検査で残った課題を取得する。 [変更範囲と検証状況](#変更範囲と検証状況を確認する) |
-| `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルを指定名で発行する。 |
+| `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルまたは動的ライブラリを指定名で発行する。 |
 | `recover` | Git HEAD と一致する SPG の保持済み公開関数例が失敗した場合に、参照版を履歴から選び、検証済みの一意な復元を確定する。 [探索・確定条件](PROTOCOL.md#git-履歴から参照版を選んで回帰を直す) |
 
 一覧は ID 昇順で、包含部分木は既定で最大 64 件、ルートや参照元は最大 20 件ずつ返す。応答の `next_after` を次の問い合わせの `after` に送る。複数回の問い合わせを合わせて扱うときは、応答の `revision` が一致することを確認する。
@@ -70,13 +70,15 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返す。同じセッションで直近の実行結果を再利用する場合は `reuse: true` を加える。関数例と実行ファイルの再利用件数を、それぞれ `reused_function_checks` と `reused_executable_checks` に返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 
-`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。発行する実行ファイルに対する終了コード条件が少なくとも 1 件あり、関数の戻り値を含む全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した実行ファイルがある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
+`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
 
 承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。意図的に契約を改訂する場合は、承認を得た改訂版を基準として選ぶ。条件の追加漏れは別の受け入れ検証で確認する。
 
 候補版の旧実行例には、発行予定の実行ファイルを使う。引数、事前ファイル、期待する終了コード・出力ファイルが現在の試験と同じ場合は、同じ発行操作で得た合格を再利用する。旧条件が異なる場合は、この実行ファイルを旧条件で実行する。基準版は、基準コミットのアーカイブと実行ファイルで確認する。 [版を区別した検証](../benchmarks/test_native_archive.py)
 
-SPG の保存と実行ファイルの発行はこの順で行う。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。この場合は同じリビジョンを `build` で新しい名前に発行できる。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
+動的ライブラリを発行する場合も、候補版の C 例は発行予定のライブラリをロードして実行する。新旧条件の照合後に、同じファイルを指定パスで利用できるようにする。過去の C 例は公開名とシグネチャが対応する候補の入口で確認する。 [C の例を指定する方法](PROTOCOL.md#公開関数の戻り値を保存する)
+
+SPG の保存後に成果物を発行する。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。この場合は同じリビジョンを `build` で新しい名前に発行できる。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 
 個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
 

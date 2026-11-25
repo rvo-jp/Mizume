@@ -167,8 +167,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify all native conditions including at least one executable exit-code requirement, commit and publish the tested native binary to a new filename. Optionally set preserve_from to the full Git ID of an approved baseline to require its inherited contracts before commit. Returns revision, changes, verified_requirements and artifact.status. If publication fails after commit, retry build on that revision with a new name.",
+            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Optionally set preserve_from to the full Git ID of an approved baseline. If publication fails after commit, retry build on that revision with a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,
+                "artifact":{"enum":["executable","dylib"]},
                 "preserve_from":{"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"}}),
             &["revision", "edits", "output"],
             false
@@ -442,11 +443,14 @@ struct Deliver {
     edits: Vec<Request>,
     output: String,
     preserve_from: Option<String>,
+    #[serde(default)]
+    artifact: native::DeliveryArtifact,
 }
 
 struct Publication<'a> {
     path: &'a Path,
     preserve_from: Option<&'a str>,
+    artifact: native::DeliveryArtifact,
 }
 
 #[derive(Deserialize)]
@@ -525,6 +529,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Some(Publication {
                     path: &path,
                     preserve_from: args.preserve_from.as_deref(),
+                    artifact: args.artifact,
                 }),
             )
         }),
@@ -1338,7 +1343,8 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         }
         let mut observations = None;
         let binary = if let Some(publication) = &publication {
-            let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
+            let (passed, binary) =
+                native::verified_artifact(kernel.draft()?, publication.path, publication.artifact)?;
             response["verified_requirements"] = json!(passed);
             response["changes"] = json!(kernel.diff(None)?);
             Some((publication, binary))

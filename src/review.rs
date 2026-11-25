@@ -13,7 +13,7 @@ use crate::{
     diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
-    native::VerifiedExecutable,
+    native::VerifiedArtifact,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -378,7 +378,7 @@ impl Comparison {
         &'a self,
         examples: &[(Id, &'a Node)],
         compare_baseline: bool,
-        verified: Option<&VerifiedExecutable>,
+        verified: Option<&VerifiedArtifact>,
     ) -> Vec<prior::ComparedRow<'a>> {
         let baseline_rows = compare_baseline.then(|| {
             let historic = self.baseline.historical();
@@ -401,7 +401,7 @@ impl Comparison {
     pub(crate) fn require_preservation(
         &self,
         commit: String,
-        verified: &VerifiedExecutable,
+        verified: &VerifiedArtifact,
     ) -> Outcome<Value> {
         let (assessment, mut items) = preservation::summarize(self, Some(verified));
         if assessment.status == preservation::Status::Passed {

@@ -10,7 +10,7 @@ use crate::{
     model::{Graph, Id, Literal, Membership, Node, ReturnValue, Substitution},
     native::{
         self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
-        VerifiedExecutable,
+        VerifiedArtifact,
     },
 };
 use serde::Serialize;
@@ -113,7 +113,7 @@ pub(super) fn run<'a>(
     baseline: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     examples: &[(Id, &'a Node)],
-    verified: Option<&VerifiedExecutable>,
+    verified: Option<&VerifiedArtifact>,
 ) -> Vec<Row<'a>> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
@@ -228,8 +228,12 @@ pub(super) fn run<'a>(
             ));
         }
     }
+    let library = match verified {
+        Some(VerifiedArtifact::Dylib(library)) => Some(library),
+        _ => None,
+    };
     for (substitute, group) in groups {
-        let result = native::run_function_examples(candidate, substitute, &group);
+        let result = native::run_function_examples(candidate, substitute, &group, library);
         let contains_unbuildable_target = result.as_ref().err().is_some_and(|diagnostics| {
             diagnostics.iter().any(|diagnostic| {
                 matches!(
@@ -252,7 +256,8 @@ pub(super) fn run<'a>(
                 by_target.entry(example.1[0]).or_default().push(example);
             }
             for examples in by_target.into_values() {
-                let result = native::run_function_examples(candidate, substitute, &examples);
+                let result =
+                    native::run_function_examples(candidate, substitute, &examples, library);
                 append_rows(&mut rows, &examples, result);
             }
         } else {
@@ -261,7 +266,11 @@ pub(super) fn run<'a>(
     }
     if !executable.is_empty() {
         let old_entry = baseline_entry.expect("the historical executable examples share an entry");
-        match native::run_executable_examples(candidate, &executable, verified) {
+        let binary = match verified {
+            Some(VerifiedArtifact::Executable(binary)) => Some(binary),
+            _ => None,
+        };
+        match native::run_executable_examples(candidate, &executable, binary) {
             Ok(results) => rows.extend(results.into_iter().map(executable_observation)),
             Err(diagnostics) => rows.extend(executable.iter().map(|&(id, _, expected, _)| {
                 unavailable(

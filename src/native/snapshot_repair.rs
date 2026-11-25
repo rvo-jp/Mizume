@@ -191,7 +191,7 @@ fn different_returns(
 ) -> Option<(usize, [ReturnValue; 2])> {
     let mut observe = |id: Id| {
         let current = trial.nodes.insert(id, reference.nodes[&id].clone())?;
-        let result = returns::run_group(trial, substitute, examples);
+        let result = returns::run_group(trial, substitute, examples, None);
         trial.nodes.insert(id, current);
         result.ok()
     };

@@ -171,15 +171,19 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
     authorized.mkdir()
     previous, next_ = (prepare_archive(cxx, root / version, authorized, version == DETAILS_VERSION, interfaces[version])
                        for version in (LEGACY_VERSION, DETAILS_VERSION))
-    graph = root / "pinned.spg.json"
+    project = root / "pinned"
+    project.mkdir()
+    graph = project / "pinned.spg.json"
     start = GraphEdits()
     public, legacy_boundary = declare_route(start, "convert_prefix", "coctra_simdutf_legacy", archive=previous)
     module = start.node("module", name="codec", functions=[public], exports=[public])
     add_pinned_examples(start, legacy_boundary, fixtures, legacy, details, detailed=False)
     start.commit(binary,graph)
-    baseline = root / "old-pinned.spg.json"
-    baseline.write_bytes(graph.read_bytes())
-    original = json.loads(baseline.read_bytes())
+    git(project,"init","--quiet")
+    git(project,"add","--",graph.name)
+    git(project,"commit","--quiet","-m","Approve pinned simdutf C facade")
+    baseline = git(project,"rev-parse","HEAD").stdout.strip()
+    original = json.loads(graph.read_bytes())
     prior_import, = [int(key) for key,node in original["nodes"].items() if node["kind"] == "c_import"]
     repin = dict(op="replace",id=prior_import,node={**original["nodes"][str(prior_import)],"archive":next_})
     with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(authorized)}):
@@ -189,7 +193,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
         transition = request(binary,graph,"apply",revision=1,verify=True,edits=[repin])
         if len(transition["verified_requirements"]) != len(legacy):
             raise ValueError("pin change must verify all existing contracts")
-        history = request(binary,graph,"review",base=baseline.name,section="prior_summary",
+        history = request(binary,graph,"review",base_commit=baseline,section="prior_summary",
                           example_scope="affected",compare_baseline=True)
         if history["example_scope"]["selected"] != len(legacy) or history["baseline_comparison"]["passes_in_both"] != len(legacy):
             raise ValueError("the review should execute each archived dependency revision")
@@ -202,17 +206,21 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
         exports = [public,detailed]
         edits.requests.append(dict(op="replace",id=module,node=dict(snapshot["nodes"][str(module)],
                                   functions=exports,exports=exports)))
-        accepted = request(binary,graph,"apply",revision=2,verify=True,edits=edits.requests[1:])
+        library = project / "pinned.dylib"
+        accepted = request(binary,graph,"deliver",revision=2,artifact="dylib",output=library.name,
+                           preserve_from=baseline,edits=edits.requests[1:])
         if len(accepted["verified_requirements"]) != len(legacy) + len(details):
             raise ValueError("recorded old and detailed outputs must both pass before committing")
-        library = root / "pinned.dylib"
-        request(binary,graph,"build",artifact="dylib",output=library.name)
+        if (accepted["artifact"]["status"] != "published"
+                or accepted["preservation"]["checks"]["baseline_comparison"] != history["baseline_comparison"]):
+            raise ValueError("publication must verify both the approved and newly exposed C contracts")
         exported = sorted(run("nm","-gjU",library).decode().splitlines())
         if exported != ["_convert_details","_convert_prefix"]:
             raise ValueError("the distributed library must export exactly the declared C entry points")
         return {"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
                 "verified_after_migration":len(accepted["verified_requirements"]),
                 "c_boundaries_exercised":["convert_prefix","convert_details"],
+                "approved_library_baseline":accepted["preservation"],
                 "exported_mach_o_symbols":exported,
                 "review_of_pin_change":history["baseline_comparison"],
                 "external_legacy_client":check_legacy_c_facade(library,fixtures,legacy,details),

@@ -1,5 +1,5 @@
 {
-  "coctra_sha256": "41b0faa8d8bdb2f87807894b9e71efc02361244ae5b7daadb0af0c482d8fd18c",
+  "coctra_sha256": "5caa44d1bf70fb5d0b3d13beec8ee03ed287c92a02287845c52e9cd4f44251fd",
   "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
   "generated_c_import_headers": {
     "detailed": "97ea7c523e3ae638d5d1f99609e00bbc8009ebe40023add53e4a6c525e666c0e",
@@ -7,7 +7,7 @@
   },
   "legacy_links": {
     "v9.1.0": {
-      "archive_sha256": "c00128a08bb4fa0e8a7d6c47b3c13cf32731f98b8c40543c1bba066e58de668c",
+      "archive_sha256": "078cc6ad7058e1607beec5fef60df368c9405a365d32e3057d2992b276d373dd",
       "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -15,7 +15,7 @@
       }
     },
     "v9.2.0": {
-      "archive_sha256": "af1e235ddaf1f5b73b927b867e3687f3a78bae67145af3e31d2d35b5d38be07f",
+      "archive_sha256": "dacec3ac4d2ae2184a2c9a4d70e834fef2d19a85a2b871241732ee851def9d68",
       "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -25,6 +25,41 @@
   },
   "one_legacy_object_sha256": "06a0f6c1d79ad4c454aad34b278099a507a403082f5354352bd16957e928a0ec",
   "pinned_kernel_verification": {
+    "approved_library_baseline": {
+      "base_commit": "0cd2a782dc5e0fd091e8da536e7103182e8ded85",
+      "checks": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 104,
+          "regression": 0,
+          "resolved": 0
+        },
+        "c_abi": {
+          "added_symbols": 1,
+          "changed_signatures": 0,
+          "original": 1,
+          "preserved": 1,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 104,
+          "total": 104
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 0,
+          "pending": 0
+        },
+        "status": "passed"
+      }
+    },
     "c_boundaries_exercised": [
       "convert_prefix",
       "convert_details"

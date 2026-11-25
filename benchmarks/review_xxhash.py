@@ -397,9 +397,24 @@ def inspect_c_boundary(binary, root, oracle):
     outside = abi_grade("coctra",project,root/"redirected",binary)
     if outside["failed"] != {symbol:len(ids)}:
         raise ValueError("an independent C client did not match the Kernel's boundary results")
+    state = semantic_snapshot(graph)["nodes"]
+    redefined = [change]
+    for row in failed:
+        requirement = row["requirement"]
+        redefined.extend([dict(op="set_requirement_retained",id=requirement,retained=False),
+                          dict(op="replace",id=requirement,node=dict(state[str(requirement)],expected_result=row["actual"]))])
+    graph.write_bytes(old)
+    reply, refused = call(binary,graph,"deliver",dict(revision=revision,edits=redefined,
+                          preserve_from=base,artifact="dylib",output="redefined.dylib"))
+    reason = refused.get("diagnostics",[{}])[0]
+    if (not reply["isError"] or reason.get("code") != "release_preservation_failed"
+            or reason["release_preservation"]["checks"]["baseline_comparison"]["regression"] != len(ids)
+            or graph.read_bytes() != old or (project/"redefined.dylib").exists()):
+        raise ValueError("the library release did not protect old examples from rewritten expectations")
     return {"baseline":"approved XXH32 C examples","base_commit":base,"confirmed_internal_examples":len(changed)-len(failed),
             "retargeted_symbol":symbol,"replacement_symbol":other["symbol"],"declared_abi":review["c_abi"],
-            "rejected_verified_edit":True,"preservation":review,"response_bytes":length,"independent_failures":outside["failed"]}
+            "rejected_verified_edit":True,"preservation":review,"response_bytes":length,"independent_failures":outside["failed"],
+            "redefined_expectations_rejected_at_delivery":len(ids)}
 
 
 def main():

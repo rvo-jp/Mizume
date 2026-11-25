@@ -3,8 +3,8 @@ mod c_abi;
 mod output;
 
 use super::{
-    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, archives, execute,
-    generate, output_failure, stage_library,
+    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, StagedLibrary, archives,
+    execute, generate, output_failure, stage_library,
 };
 use crate::{
     check::return_value_compatible,
@@ -104,6 +104,7 @@ pub(super) fn verify(
     groups: &BTreeMap<Option<Substitution>, Vec<Example<'_>>>,
     previous: Option<&FunctionEvidence>,
     mode: CheckRun,
+    library: Option<&StagedLibrary>,
 ) -> Outcome<(Vec<Check>, usize)> {
     if groups.is_empty() {
         return Ok((Vec::new(), 0));
@@ -137,7 +138,7 @@ pub(super) fn verify(
         }
         if !pending.is_empty() {
             checks.extend(run_group_with_mode(
-                graph, substitute, &pending, mode, None,
+                graph, substitute, &pending, mode, None, library,
             )?);
         }
     }
@@ -149,8 +150,9 @@ pub(crate) fn run_group(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
+    library: Option<&StagedLibrary>,
 ) -> Outcome<Vec<Check>> {
-    run_group_with_mode(graph, substitute, examples, CheckRun::Full, None)
+    run_group_with_mode(graph, substitute, examples, CheckRun::Full, None, library)
 }
 
 pub(super) fn run_with_coverage(
@@ -165,6 +167,7 @@ pub(super) fn run_with_coverage(
         examples,
         CheckRun::Candidate,
         Some(probes),
+        None,
     )
 }
 
@@ -174,6 +177,7 @@ fn run_group_with_mode(
     examples: &[Example<'_>],
     mode: CheckRun,
     probes: Option<&BTreeMap<Id, u64>>,
+    library: Option<&StagedLibrary>,
 ) -> Outcome<Vec<Check>> {
     if let Some((requirement, _, _, _)) = examples
         .iter()
@@ -219,13 +223,16 @@ fn run_group_with_mode(
     )?;
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
-    let staged_library = (!boundaries.is_empty())
+    let owned_library = (!boundaries.is_empty() && library.is_none())
         .then(|| stage_library(graph, &path, Some("coctra-test.dylib")))
         .transpose()?;
-    let has_external = !imports.is_empty()
-        || staged_library
-            .as_ref()
-            .is_some_and(|(_, external)| *external);
+    let staged_library = if boundaries.is_empty() {
+        None
+    } else {
+        library.or(owned_library.as_ref())
+    };
+    let has_external =
+        !imports.is_empty() || staged_library.is_some_and(|library| library.has_external);
     if has_external && mode == CheckRun::Candidate {
         return Err(failure(
             INCONCLUSIVE_CANDIDATE,
@@ -233,8 +240,8 @@ fn run_group_with_mode(
             "repair trials cannot evaluate external C effects",
         ));
     }
-    if let Some((library, _)) = &staged_library {
-        c_abi::loader(&mut ir, &library.binary, &boundaries);
+    if let Some(library) = staged_library {
+        c_abi::loader(&mut ir, &library.artifact.binary, &boundaries);
     }
     let mut buffers = BTreeMap::new();
     let mut has_outputs = false;

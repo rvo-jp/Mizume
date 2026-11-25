@@ -168,7 +168,7 @@ fn observe(
         ));
     }
     let case = (function, targets.as_slice(), inputs, &example.observed);
-    let actual = returns::run_group(reference, example.substitute, &[case])
+    let actual = returns::run_group(reference, example.substitute, &[case], None)
         .ok()
         .and_then(|checks| checks.into_iter().next())
         .and_then(|check| match check.result.execution {

@@ -225,3 +225,60 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(compiles.read_text().splitlines(),["build","build"])
                 self.assertEqual(run([root/"program","41"],root,30)[0],42)
                 self.assertEqual(trace.read_text(),"CAC")
+
+    def test_library_delivery_publishes_the_library_that_c_examples_loaded(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "library-inode"
+            archive = self.make_archive(root,assets,"identity",r"""
+#define _DARWIN_C_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+int library_identity(int value) {
+    Dl_info info;
+    struct stat file;
+    const char *trace = getenv("COCTRA_TEST_LIBRARY_INODE");
+    if (!trace || !dladdr((void *)&library_identity, &info) || stat(info.dli_fname, &file)) return 0;
+    FILE *out = fopen(trace, "w");
+    if (!out) return 0;
+    fprintf(out, "%llu\n", (unsigned long long)file.st_ino);
+    fclose(out);
+    return value;
+}
+""")
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["i32"],returns="i32")
+            binding = e.node("c_import",symbol="library_identity",signature=signature,archive=archive)
+            parameter, = e.parameters(["value"])
+            function = e.function("identity",[parameter],e.node("unsafe_c_call",**{"import":binding,"args":[e.read(parameter)]}))
+            e.node("module",name="api",functions=[function],exports=[function])
+            boundary = e.node("c_export",symbol="identity",function=function,signature=signature)
+            e.commit(self.binary,graph)
+            original = graph.read_bytes()
+            target = root / "libidentity.dylib"
+            args = dict(revision=1,artifact="dylib",output=target.name)
+            acceptance = dict(kind="requirement",statement="Native C identity",targets=[boundary],
+                              inputs=[42],expected_result=42,retained=True)
+
+            env = {"COCTRA_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_LIBRARY_INODE":str(trace)}
+            with patch.dict(os.environ,env):
+                change = dict(op="insert",node=dict(acceptance,targets=[function]))
+                reply, missing = call(self.binary,graph,"deliver",dict(args,edits=[change]))
+                self.assertTrue(reply["isError"],missing)
+                self.assertEqual(missing["diagnostics"][0]["code"],"no_c_boundary_requirements")
+                self.assertFalse(target.exists())
+                self.assertEqual(graph.read_bytes(),original)
+
+                change = dict(op="insert",node=acceptance)
+                reply, receipt = call(self.binary,graph,"deliver",dict(args,edits=[change]))
+                self.assertFalse(reply["isError"],receipt)
+                self.assertEqual(receipt["artifact"]["status"],"published")
+                self.assertEqual(target.stat().st_ino,int(trace.read_text()))
+                code, link_name, error, _ = run(["otool","-D",target],root,30)
+                self.assertEqual(code,0,error)
+                self.assertEqual(link_name.splitlines()[-1],"@rpath/libidentity.dylib")

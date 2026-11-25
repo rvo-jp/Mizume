@@ -3,7 +3,7 @@ use super::{
     Change, Comparison, ExampleScope, c_abi, declaration_row, prior, retained_example, rules,
     superseded_rule,
 };
-use crate::native::VerifiedExecutable;
+use crate::native::VerifiedArtifact;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -29,7 +29,7 @@ pub(super) struct Assessment {
 
 pub(super) fn summarize(
     comparison: &Comparison,
-    verified: Option<&VerifiedExecutable>,
+    verified: Option<&VerifiedArtifact>,
 ) -> (Assessment, Vec<Value>) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;

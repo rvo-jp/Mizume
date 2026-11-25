@@ -40,6 +40,14 @@ pub(crate) enum Artifact {
     CImportHeader,
 }
 
+#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DeliveryArtifact {
+    #[default]
+    Executable,
+    Dylib,
+}
+
 enum BackendArtifact<'a> {
     Executable,
     Dylib {
@@ -81,17 +89,18 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 _ => unreachable!("library artifact"),
             };
-            stage_library(graph, &directory, dylib)?.0
+            stage_library(graph, &directory, dylib)?.artifact
         }
     };
     staged.publish(&destination)
 }
 
-fn stage_library(
-    graph: &Graph,
-    parent: &Path,
-    dylib: Option<&str>,
-) -> Outcome<(StagedBinary, bool)> {
+pub(crate) struct StagedLibrary {
+    artifact: StagedBinary,
+    has_external: bool,
+}
+
+fn stage_library(graph: &Graph, parent: &Path, dylib: Option<&str>) -> Outcome<StagedLibrary> {
     let (ir, imports) = crate::library::llvm(graph, dylib.is_none())?;
     let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
     let exports = directory.path().join("exports.txt");
@@ -111,7 +120,10 @@ fn stage_library(
         (BackendArtifact::Object, Vec::new())
     };
     let binary = generate(ir, false, backend, directory.path(), &libraries)?;
-    Ok((StagedBinary { binary, directory }, !imports.is_empty()))
+    Ok(StagedLibrary {
+        artifact: StagedBinary { binary, directory },
+        has_external: !imports.is_empty(),
+    })
 }
 
 fn publish_c_header(
@@ -293,7 +305,7 @@ pub(crate) fn verify_with_evidence<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Verification<'a>> {
-    Ok(verify_native(graph, None, previous, None, CheckRun::Full)?.0)
+    Ok(verify_native(graph, None, previous, None, CheckRun::Full, None)?.0)
 }
 
 pub(crate) fn verify_in_session<'a>(
@@ -307,7 +319,7 @@ pub(crate) fn verify_in_session<'a>(
             .as_ref()
             .map(|exec| (evidence.graph.as_ref(), exec))
     });
-    Ok(verify_native(graph, None, functions, executable, CheckRun::Full)?.0)
+    Ok(verify_native(graph, None, functions, executable, CheckRun::Full, None)?.0)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -322,7 +334,7 @@ pub(crate) fn verify_candidate<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Option<Verification<'a>>> {
-    match verify_native(graph, None, previous, None, CheckRun::Candidate) {
+    match verify_native(graph, None, previous, None, CheckRun::Candidate, None) {
         Ok((report, _)) => Ok(Some(report)),
         Err(diagnostics)
             if diagnostics
@@ -389,17 +401,45 @@ pub(crate) struct VerifiedExecutable {
     evidence: executable::Evidence,
 }
 
-impl VerifiedExecutable {
+pub(crate) enum VerifiedArtifact {
+    Executable(VerifiedExecutable),
+    Dylib(StagedLibrary),
+}
+
+impl VerifiedArtifact {
     pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
-        self.binary.publish(path)
+        match self {
+            Self::Executable(executable) => executable.binary.publish(path),
+            Self::Dylib(library) => library.artifact.publish(path),
+        }
     }
 }
 
-pub(crate) fn verified_binary(
+pub(crate) fn verified_artifact(
     graph: &Graph,
-    directory: &Path,
-) -> Outcome<(Vec<Id>, VerifiedExecutable)> {
-    let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full)?;
+    output: &Path,
+    artifact: DeliveryArtifact,
+) -> Outcome<(Vec<Id>, VerifiedArtifact)> {
+    let directory = parent(output);
+    if matches!(artifact, DeliveryArtifact::Dylib) {
+        let filename = output
+            .file_name()
+            .and_then(|name| name.to_str())
+            .filter(|name| name.ends_with(".dylib"))
+            .ok_or_else(|| failure("invalid_output", None, "use a UTF-8 .dylib filename"))?;
+        if !graph.nodes.values().any(|node| matches!(node, Node::Requirement { targets, expected_result: Some(_), .. }
+            if matches!(targets.as_slice(), [id] if matches!(graph.nodes.get(id),Some(Node::CExport { .. })))))
+        {
+            return Err(failure("no_c_boundary_requirements",None,"dylib delivery needs at least one C export example"));
+        }
+        let library = stage_library(graph, directory, Some(filename))?;
+        let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
+        return Ok((
+            report.passed_requirements()?,
+            VerifiedArtifact::Dylib(library),
+        ));
+    }
+    let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full, None)?;
     let passed = report.passed_requirements()?;
     let binary = binary.ok_or_else(|| {
         failure(
@@ -411,7 +451,10 @@ pub(crate) fn verified_binary(
     let evidence = report
         .executable_observations
         .expect("a verified executable has observations");
-    Ok((passed, VerifiedExecutable { binary, evidence }))
+    Ok((
+        passed,
+        VerifiedArtifact::Executable(VerifiedExecutable { binary, evidence }),
+    ))
 }
 
 fn verify_native<'a>(
@@ -420,6 +463,7 @@ fn verify_native<'a>(
     previous: Option<&FunctionEvidence>,
     previous_executable: Option<(&Graph, &executable::Evidence)>,
     mode: CheckRun,
+    library: Option<&StagedLibrary>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
@@ -486,7 +530,7 @@ fn verify_native<'a>(
     }
 
     let (function_checks, reused_function_checks) =
-        returns::verify(graph, &examples, previous, mode)?;
+        returns::verify(graph, &examples, previous, mode, library)?;
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
