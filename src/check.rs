@@ -1076,6 +1076,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 retained,
                 preserve_reference,
                 preserve_result_from,
+                postcondition,
                 statement,
                 targets,
                 delegation,
@@ -1089,32 +1090,33 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 ..
             } => {
                 seen.insert(id);
-                if let Some(commit) = preserve_result_from {
+                if preserve_result_from.is_some() || postcondition.is_some() {
                     let result_type =
                         |ty: Type| ty.is_native_scalar() || matches!(ty, Type::Record(_));
-                    let valid_scope = match targets.as_slice() {
-                        [target] => match graph.nodes.get(target) {
-                            Some(Node::Module { .. }) => true,
-                            Some(Node::Function {
-                                returns, params, ..
-                            }) => {
-                                memberships
-                                    .get(target)
-                                    .is_some_and(|member| member.exported)
-                                    && result_type(*returns)
-                                    && params.iter().all(|param| {
-                                        matches!(graph.nodes.get(param),
-                                        Some(Node::Parameter { ty, .. }) if result_type(*ty))
-                                    })
-                            }
-                            _ => false,
-                        },
-                        _ => false,
-                    };
-                    let valid = *retained && crate::history::valid_oid(commit) && valid_scope;
-                    if !valid {
-                        analysis.error("invalid_result_equivalence", id,
-                            "retain the exact approved Git commit and one module or public function with scalar or record values");
+                    let public_function = matches!(targets.as_slice(), [target]
+                        if memberships.get(target).is_some_and(|member| member.exported)
+                        && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
+                            if result_type(*returns) && params.iter().all(|param| matches!(
+                                graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if result_type(*ty)))));
+                    if let Some(commit) = preserve_result_from {
+                        let module = matches!(targets.as_slice(), [target]
+                            if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
+                        if !*retained
+                            || !crate::history::valid_oid(commit)
+                            || !(module || public_function)
+                        {
+                            analysis.error("invalid_result_equivalence", id,
+                                "retain the exact approved Git commit and one module or public function with scalar or record values");
+                        }
+                    }
+                    if let Some(condition) = postcondition
+                        && (!*retained
+                            || !crate::history::valid_oid(&condition.commit)
+                            || condition.predicate.0 == 0
+                            || !public_function)
+                    {
+                        analysis.error("invalid_postcondition", id,
+                            "retain one exact approval with a predicate and one public target with scalar or record values");
                     }
                 }
                 if *preserve_reference {

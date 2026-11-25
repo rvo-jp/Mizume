@@ -1,5 +1,5 @@
 //! Require the acceptance conditions approved for a release before implementation.
-use super::{alignment::AlignedBase, fields};
+use super::{alignment::AlignedBase, fields, proofs};
 use crate::{
     check::validate,
     kernel::{Outcome, failure},
@@ -23,6 +23,7 @@ struct PlannedCheck {
     native: bool,
     structural: bool,
     result_equivalence: bool,
+    postcondition: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -35,6 +36,7 @@ struct Checks<'a> {
     read_limits: bool,
     call_scope: bool,
     result_equivalence: bool,
+    postcondition: bool,
 }
 
 impl<'a> Checks<'a> {
@@ -49,6 +51,7 @@ impl<'a> Checks<'a> {
             file_read_limits,
             forbid_calls,
             preserve_result_from,
+            postcondition,
             ..
         } = node
         else {
@@ -63,6 +66,7 @@ impl<'a> Checks<'a> {
             read_limits: file_read_limits.is_some(),
             call_scope: forbid_calls.is_some(),
             result_equivalence: preserve_result_from.is_some(),
+            postcondition: postcondition.is_some(),
         })
     }
 
@@ -89,7 +93,11 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
         let Some(checks) = Checks::retained(requirement) else {
             continue;
         };
-        if !checks.native() && !checks.structural() && !checks.result_equivalence {
+        if !checks.native()
+            && !checks.structural()
+            && !checks.result_equivalence
+            && !checks.postcondition
+        {
             prepared.manual += 1;
             continue;
         }
@@ -110,6 +118,7 @@ pub(crate) fn prepare(commit: String, plan: Graph, candidate: &Graph) -> Outcome
                     native: checks.native(),
                     structural: checks.structural(),
                     result_equivalence: checks.result_equivalence,
+                    postcondition: checks.postcondition,
                 });
                 continue;
             }
@@ -137,7 +146,7 @@ impl PreparedPlan {
     pub(crate) fn verify(
         self,
         verified: &VerifiedRequirements,
-        result_equivalence: &[Id],
+        proofs: &proofs::Verified,
     ) -> Outcome<Value> {
         let mut unchecked = 0;
         let mut items = Vec::new();
@@ -145,7 +154,15 @@ impl PreparedPlan {
             if (check.native && verified.native.binary_search(&check.id).is_err())
                 || (check.structural && verified.structural.binary_search(&check.id).is_err())
                 || (check.result_equivalence
-                    && result_equivalence.binary_search(&check.id).is_err())
+                    && proofs
+                        .verified_result_equivalence
+                        .binary_search(&check.id)
+                        .is_err())
+                || (check.postcondition
+                    && proofs
+                        .verified_postconditions
+                        .binary_search(&check.id)
+                        .is_err())
             {
                 unchecked += 1;
                 if items.len() < 4 {

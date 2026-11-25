@@ -70,7 +70,7 @@ class BranchMergeTests(unittest.TestCase):
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
 
-    def retain_product(self, save_example=True):
+    def retain_product(self, save_example=True, postcondition=False):
         state = self.state()
         e = GraphEdits(state["revision"],state["next_id"])
         argument, = e.parameters(["input"])
@@ -81,20 +81,30 @@ class BranchMergeTests(unittest.TestCase):
         if save_example:
             e.node("requirement",statement="Keep the neutral test input",targets=[function],
                    retained=True,inputs=[0],expected_result=0)
+        if postcondition:
+            ignored, value = e.parameters(("input","output"))
+            check = e.binary("equal",e.read(value),e.integer(0))
+            predicate = e.node("function",name="zero_result",params=[ignored,value],returns="bool",
+                               body=e.node("block",statements=[]),result=check)
+            e.node("module",name="spec",functions=[predicate],exports=[predicate])
         self.apply(*e.requests[1:])
         approved = self.commit("Approve a zero scaling factor").decode()
-        self.apply(dict(op="insert",node=dict(kind="requirement",statement="Keep every scaled result",
-                  retained=True,targets=[module],preserve_result_from=approved)))
+        rule = dict(kind="requirement",statement="Keep every scaled result",retained=True)
+        if postcondition:
+            rule.update(targets=[function],postcondition=dict(commit=approved,predicate=predicate))
+        else:
+            rule.update(targets=[module],preserve_result_from=approved)
+        self.apply(dict(op="insert",node=rule))
         self.commit("Require the approved scale for every input")
         git(self.project,"branch","-f","right","main")
         return left,right,function
 
-    def checked_scale(self, literal, value):
+    def checked_scale(self, literal, value, receipt="verified_result_equivalence"):
         edit = dict(op="replace",id=literal,node=dict(kind="i32",value=value))
         reply,result = call(self.binary,self.graph,"apply",
                             dict(revision=self.state()["revision"],verify=True,edits=[edit]))
         self.assertFalse(reply["isError"],result)
-        self.assertEqual(len(result["verified_result_equivalence"]),1)
+        self.assertEqual(len(result[receipt]),1)
 
     @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
     def test_merge_refuses_combined_regression_and_requires_the_project_path(self):
@@ -152,6 +162,27 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(receipt["verified_requirements"],0)
         self.assertEqual(self.state()["nodes"][str(left)]["value"],1)
         self.assertEqual(self.state()["nodes"][str(self.value)]["value"],11)
+
+    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    def test_merge_rejects_a_violation_of_the_approved_postcondition(self):
+        left,right,function = self.retain_product(postcondition=True)
+        self.checked_scale(left,1,receipt="verified_postconditions")
+        self.commit("Change the left factor while the right is zero")
+        git(self.project,"checkout","--quiet","right")
+        self.checked_scale(right,1,receipt="verified_postconditions")
+        self.commit("Change the right factor while the left is zero")
+        git(self.project,"checkout","--quiet","main")
+        saved = self.graph.read_bytes()
+        with self.assertRaises(subprocess.CalledProcessError) as refused:
+            self.merge()
+        [report] = [json.loads(line) for line in refused.exception.output.splitlines() if line.startswith(b"{")]
+        [diagnostic] = report["diagnostics"]
+        self.assertEqual(diagnostic["code"],"postcondition_failed")
+        witness = diagnostic["postcondition"]
+        self.assertEqual(witness["function"],function)
+        self.assertEqual(witness["result"],witness["inputs"][0])
+        self.assertNotEqual(witness["result"],0)
+        self.assertEqual(self.graph.read_bytes(),saved)
 
     def test_merge_rejects_call_added_independently_of_its_scope_rule(self):
         rule = dict(kind="requirement",statement="Do not call the old model from this module",

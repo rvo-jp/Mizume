@@ -431,6 +431,18 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 `deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と `revise_requirements` によって改訂対象を指定する。比較対象として指定した関数またはモジュールと条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。モジュールの基準を改訂すると、新たに承認した版の公開範囲を使う。
 
+### 承認した出力条件を確定に使う
+
+`postcondition` を保持要求に保存すると、指定した版の条件を、対象関数の全入力について検査する。`targets` は公開 SPG 関数一つ。`postcondition.commit` は同じ SPG を保持する承認済み Git コミットの完全な ID。`predicate` はそのコミットで公開されていた条件関数の ID。条件関数は対象と同じ引数に対象の戻り値を加えて受け取り、`bool` を返す。入出力の型と対応する演算は同値性と共通。
+
+```json
+{"kind":"requirement","retained":true,"statement":"承認した範囲内の結果を返す","targets":[52],"postcondition":{"commit":"0123456789abcdef0123456789abcdef01234567","predicate":61}}
+```
+
+検証付きの `apply`、`deliver`、Git の構造統合、履歴修復の確定前にも検査する。`verify` の `postconditions` は条件ごとの判定、`postconditions_summary` は成立・違反・判断不能の件数と先頭の例を返す。`strict:true` は違反と判断不能をエラーとして返す。成功した確定操作では `verified_postconditions` が要求 ID を返し、短い受領結果では `verified_postconditions_count` を返す。違反の診断 `postcondition_failed` には、両関数で確認した反例が入る。
+
+発行時の条件の取り外しや付け替えは拒否する。条件を意図して改訂する場合は `plan_from` と `revise_requirements` を使い、明示した承認版の条件が成立することを検査する。 [出力条件の検証](studies/RESULT_POSTCONDITIONS.md)
+
 ### 承認済みのフィールド対応を復旧する
 
 `restore_result_fields` は `apply` または `deliver` の単独編集として実行する。`requirement` は保持した戻り値の同値性条件、`reference_commit` はレコードへの移行後に承認した完全な Git コミット ID。現行版と復旧元には同じ系統の追跡付き ID と同じ保持条件が必要になる。条件が指定する元の振る舞いは `preserve_result_from` が決める。復旧元のコミットからはフィールド対応を取得する。

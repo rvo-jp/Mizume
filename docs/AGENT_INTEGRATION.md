@@ -113,7 +113,7 @@ SPG の保存後に成果物を発行する。確定直後に他のプロセス�
 
 公開 SPG 関数の戻り値を全入力で比較するには、`review` に `section:"equivalence"`、候補版の関数 ID `target`、承認した完全な `base_commit` を指定する。`base_target` は基準版の同じ関数の ID。対象は同じ署名の純粋な関数。入出力と内部値には `i32`、`bool`、`size` と、それらをフィールドに持つレコードを使える。レコードはフィールドの ID と型で照合する。宣言順を変更しても比較でき、フィールドを追加・削除した場合は署名が異なる。ループ・再帰・外部 C 呼び出しに到達する場合は `unsupported` と該当ノードを返す。実行環境の `PATH` に `z3` を用意するか、`COCTRA_Z3` に実行ファイルの絶対パスを指定する。ソルバーが未導入または十分な時間内に判定できない場合は `inconclusive`。`equivalent` は対応する SPG の演算モデルで、両版の戻り値が異なる入力がないことを表す。`different` には両版でネイティブ実行を確認した `inputs`、`baseline_result`、`candidate_result` が入る。統合で番号が移ったレコードの値は、双方を候補のフィールド ID で表示する。 [比較の設計と限界](studies/SCALAR_COMPATIBILITY.md)
 
-`review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。純粋な関数と値の対応範囲は同値性と共通。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。 [出力条件の実証](studies/RESULT_POSTCONDITIONS.md)
+`review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。純粋な関数と値の対応範囲は同値性と共通。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](PROTOCOL.md#承認した出力条件を確定に使う)・[出力条件の実証](studies/RESULT_POSTCONDITIONS.md)
 
 繰り返し検査する比較は、承認したコミットを `preserve_result_from` として保持要求に保存できる。対象にモジュールを指定すると、承認した版の公開関数すべてを一つの要求で照合できる。後続の `deliver` では、エージェントが別途比較を依頼しなくても条件を検査する。レコード引数の対応を過去の承認版に戻す場合は、`restore_result_fields` に要求とその版を指定する。 [発行条件の保存と改訂](PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[フィールド対応の復旧](PROTOCOL.md#承認済みのフィールド対応を復旧する)
 

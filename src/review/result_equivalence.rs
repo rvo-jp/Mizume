@@ -52,23 +52,15 @@ impl Check {
     }
 }
 
-fn baseline(path: &Path, commit: &str, candidate: &Graph) -> Result<AlignedBase, &'static str> {
+pub(super) fn baseline(
+    path: &Path,
+    commit: &str,
+    candidate: &Graph,
+) -> Result<AlignedBase, &'static str> {
     let (_, graph) =
         history::snapshot_at(path, commit).map_err(|_| "approved_snapshot_unavailable")?;
     validate(&graph).map_err(|_| "invalid_approved_snapshot")?;
     AlignedBase::prepare(graph, candidate).map_err(|_| "unrelated_approved_snapshot")
-}
-
-pub(crate) fn has_checks(graph: &Graph) -> bool {
-    graph.nodes.values().any(|node| {
-        matches!(
-            node,
-            Node::Requirement {
-                preserve_result_from: Some(_),
-                ..
-            }
-        )
-    })
 }
 
 pub(crate) fn verify(path: &Path, candidate: &Graph) -> Outcome<Vec<Id>> {

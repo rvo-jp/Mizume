@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
+from literal_repair_replay import call
 from qoi_module_proofs import checkpoint
 from qoi_public_record_proof import CHANNELS, build_graph, decoder, load_boundary, packed
 from qoi_record_proof import checked
@@ -52,12 +53,26 @@ def run_case(binary, graph, oracle):
     if original != {"status":"satisfied"}:
         raise ValueError(original)
 
+    rule = dict(kind="requirement",retained=True,statement="Keep byte-sized channels and the input alpha",
+                targets=[function],postcondition=dict(commit=approved,predicate=predicate))
+    protected = checked(binary,graph,"apply",dict(revision=2,verify=True,edits=[dict(op="insert",node=rule)]))
+    [requirement] = protected["verified_postconditions"]
+
     red,alpha = fields["red"],fields["alpha"]
     swapped = dict(transformed)
     swapped[red],swapped[alpha] = swapped[alpha],swapped[red]
     fault = dict(op="replace",id=output,node=dict(kind="record_value",record=record,
                  fields=[dict(field=field,value=value) for field,value in swapped.items()]))
-    checked(binary,graph,"apply",dict(revision=2,edits=[fault]))
+    saved = graph.read_bytes()
+    revision = protected["revision"]
+    reply, refused = call(binary,graph,"deliver",dict(revision=revision,edits=[fault],
+                         artifact="dylib",output="violating.dylib"))
+    [issue] = refused["diagnostics"]
+    if (not reply["isError"] or issue["code"] != "postcondition_failed"
+            or issue["postcondition"]["requirement"] != requirement
+            or graph.read_bytes() != saved or (graph.parent/"violating.dylib").exists()):
+        raise ValueError(refused)
+    checked(binary,graph,"apply",dict(revision=revision,edits=[fault]))
     flawed = checkpoint(graph,"Record a prior decoder with the red-alpha fault")
 
     state = json.loads(graph.read_bytes())
@@ -65,11 +80,11 @@ def run_case(binary, graph, oracle):
     current = state["nodes"][str(predicate)]
     forever_true = edit.binary("or",edit.node("bool",value=True),current["result"])
     weaken = dict(op="replace",id=predicate,node=dict(current,result=forever_true))
-    checked(binary,graph,"apply",dict(revision=3,edits=edit.requests[1:]+[weaken]))
+    checked(binary,graph,"apply",dict(revision=state["revision"],edits=edit.requests[1:]+[weaken]))
     report = checked(binary,graph,"verify",dict(summary=True))
     equivalent = checked(binary,graph,"review",dict(section="equivalence",target=function,base_commit=flawed))
     rejected = checked(binary,graph,"review",check)["postcondition"]
-    if (report["native_checks"] != 8 or report["failed"]
+    if (report["native_checks"] != 8 or report["failed"] or report["postconditions_summary"]["violated"] != 1
             or equivalent["equivalence"] != {"status":"equivalent"} or rejected["status"] != "violated"):
         raise ValueError((report,equivalent,rejected))
 
@@ -83,6 +98,7 @@ def run_case(binary, graph, oracle):
         raise ValueError(rejected)
     return dict(valid_status=original["status"],legacy_equivalence=equivalent["equivalence"]["status"],
                 approved_predicate_status=rejected["status"],saved_examples_that_passed=report["native_checks"],
+                release_diagnostic=issue["code"],
                 witness_rgba=[value&255 for value in rgba],witness_instruction=0x40|(opcode&63),
                 independent_alpha=original_output>>24,actual_alpha=actual>>24)
 

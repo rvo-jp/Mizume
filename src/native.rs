@@ -582,6 +582,7 @@ fn verify_native<'a>(
                 forbid_calls: None,
                 preserve_reference: false,
                 preserve_result_from: None,
+                postcondition: None,
                 ..
             } => manual.push(id),
             _ => {}
@@ -807,14 +808,11 @@ impl Verification<'_> {
     }
 
     pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
-        self.passed_requirements_with_equivalence(false)
+        self.passed_requirements_with_proofs(false)
     }
 
-    pub(crate) fn passed_requirements_with_equivalence(
-        &self,
-        has_equivalence: bool,
-    ) -> Outcome<Vec<Id>> {
-        if self.checks.is_empty() && self.function_checks.is_empty() && !has_equivalence {
+    pub(crate) fn passed_requirements_with_proofs(&self, has_proofs: bool) -> Outcome<Vec<Id>> {
+        if self.checks.is_empty() && self.function_checks.is_empty() && !has_proofs {
             return Err(failure(
                 "no_executable_requirements",
                 None,

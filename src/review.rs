@@ -7,6 +7,7 @@ mod impact;
 pub(crate) mod plan;
 mod preservation;
 mod prior;
+pub(crate) mod proofs;
 mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;
@@ -100,6 +101,8 @@ struct Requirement {
     preserve_reference: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     result_equivalence: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    postcondition: bool,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -115,6 +118,7 @@ impl Requirement {
             retained,
             preserve_reference,
             preserve_result_from,
+            postcondition,
             delegation,
             allowed_file_effects,
             file_read_limits,
@@ -139,6 +143,7 @@ impl Requirement {
             runtime_read_limit: file_read_limits.is_some(),
             preserve_reference: *preserve_reference,
             result_equivalence: preserve_result_from.is_some(),
+            postcondition: postcondition.is_some(),
         })
     }
 }

@@ -416,6 +416,7 @@ pub(super) fn retained_return_example(
         forbid_calls: None,
         preserve_reference: false,
         preserve_result_from: None,
+        postcondition: None,
     }
 }
 

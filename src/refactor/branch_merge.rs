@@ -5,7 +5,7 @@ use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native,
-    review::result_equivalence,
+    review::proofs,
     store::{load_snapshot, parent, save_snapshot, snapshot_name},
 };
 use serde::Serialize;
@@ -26,6 +26,8 @@ pub(crate) struct Receipt {
     verified_requirements: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     verified_result_equivalence: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_postconditions: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -144,7 +146,7 @@ fn merge(
         resolved,
     )?;
     validate_transition(current, &candidate)?;
-    if result_equivalence::has_checks(&candidate) {
+    if proofs::has_checks(&candidate) {
         let (project, name) = project
             .and_then(|path| snapshot_name(path).map(|name| (path, name)))
             .ok_or_else(|| {
@@ -158,8 +160,13 @@ fn merge(
             .canonicalize()
             .map_err(load_failed)?
             .join(name);
-        let proofs = result_equivalence::verify(&destination, &candidate)?;
-        receipt.verified_result_equivalence = Some(proofs.len());
+        let checked = proofs::verify(&destination, &candidate)?;
+        if !checked.verified_result_equivalence.is_empty() {
+            receipt.verified_result_equivalence = Some(checked.verified_result_equivalence.len());
+        }
+        if !checked.verified_postconditions.is_empty() {
+            receipt.verified_postconditions = Some(checked.verified_postconditions.len());
+        }
     }
     let report = native::verify(&candidate)?;
     if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
@@ -170,7 +177,10 @@ fn merge(
         ));
     }
     receipt.verified_requirements = report
-        .passed_requirements_with_equivalence(receipt.verified_result_equivalence.is_some())?
+        .passed_requirements_with_proofs(
+            receipt.verified_result_equivalence.is_some()
+                || receipt.verified_postconditions.is_some(),
+        )?
         .len();
     Ok((candidate, receipt))
 }
@@ -311,6 +321,7 @@ fn materialize(
         renumbered: Vec::new(),
         verified_requirements: 0,
         verified_result_equivalence: None,
+        verified_postconditions: None,
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);

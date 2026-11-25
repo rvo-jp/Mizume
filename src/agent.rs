@@ -10,7 +10,7 @@ use crate::{
     refactor::PublicMigration,
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
-        plan::MAX_REQUIREMENT_REVISIONS, result_equivalence,
+        plan::MAX_REQUIREMENT_REVISIONS, proofs, result_equivalence,
     },
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
@@ -337,6 +337,8 @@ fn node_schema(id: &Value) -> Value {
     fields["non_null_empty"] =
         json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
     fields["preserve_result_from"] = commit_schema();
+    fields["postcondition"] = json!({"type":"object","required":["commit","predicate"],
+        "properties":{"commit":commit_schema(),"predicate":id},"additionalProperties":false});
     fields["forbid_calls"] = json!({"type":"object","required":["modules"],"additionalProperties":false,
         "properties":{"modules":{"type":"array","items":id,"minItems":1,"uniqueItems":true},
             "except_callers":{"type":"array","items":id,"uniqueItems":true}}});
@@ -782,18 +784,26 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
             ));
         }
         report
-            .passed_requirements_with_equivalence(result_equivalence::has_checks(graph))
+            .passed_requirements_with_proofs(proofs::has_checks(graph))
             .map_err(|mut diagnostics| {
                 if args.summary {
                     summarize_native_failures(&mut diagnostics);
                 }
                 diagnostics
             })?;
-        let verified = kernel.require_committed_result_equivalence()?;
+        let verified = kernel.require_committed_proofs()?;
         if args.summary {
-            response["verified_result_equivalence_count"] = json!(verified.len());
+            response["verified_result_equivalence_count"] =
+                json!(verified.verified_result_equivalence.len());
+            if !verified.verified_postconditions.is_empty() {
+                response["verified_postconditions_count"] =
+                    json!(verified.verified_postconditions.len());
+            }
         } else {
-            response["verified_result_equivalence"] = json!(verified);
+            response["verified_result_equivalence"] = json!(verified.verified_result_equivalence);
+            if !verified.verified_postconditions.is_empty() {
+                response["verified_postconditions"] = json!(verified.verified_postconditions);
+            }
         }
     } else {
         let proofs = kernel.result_equivalence();
@@ -802,6 +812,14 @@ fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
                 response["result_equivalence_summary"] = result_equivalence::summary(&proofs);
             } else {
                 response["result_equivalence"] = json!(proofs);
+            }
+        }
+        let postconditions = kernel.postconditions();
+        if !postconditions.is_empty() {
+            if args.summary {
+                response["postconditions_summary"] = proofs::postcondition_summary(&postconditions);
+            } else {
+                response["postconditions"] = json!(postconditions);
             }
         }
     }
@@ -913,10 +931,11 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             Node::RecordType { name, fields } if roots_only => json!({
                 "id":id,"kind":"record_type","name":name,"field_count":fields.len()
             }),
-            Node::Requirement { retained, preserve_result_from, .. } if roots_only => {
+            Node::Requirement { retained, preserve_result_from, postcondition, .. } if roots_only => {
                 let mut summary = json!({"id":id,"kind":"requirement"});
                 if *retained { summary["retained"] = json!(true); }
                 if preserve_result_from.is_some() { summary["result_equivalence"] = json!(true); }
+                if postcondition.is_some() { summary["postcondition"] = json!(true); }
                 summary
             },
             _ => return None,
@@ -1020,6 +1039,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         retained,
         preserve_reference,
         preserve_result_from,
+        postcondition,
         statement,
         targets,
         inputs,
@@ -1081,6 +1101,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if let Some(commit) = preserve_result_from {
         view["preserve_result_from"] = json!(commit);
+    }
+    if let Some(condition) = postcondition {
+        view["postcondition"] = json!(condition);
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(
@@ -1601,13 +1624,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             } else {
                 None
             };
-            let proofs = if checks.verify || verified_edit {
-                kernel.verify_draft_result_equivalence()?
+            let verified_proofs = if checks.verify || verified_edit {
+                kernel.verify_draft_proofs()?
             } else {
-                Vec::new()
+                proofs::Verified::default()
             };
             let mut commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
-            commit.verified_result_equivalence = proofs;
+            commit.proofs = verified_proofs;
             if let Some(observations) = observations {
                 kernel.remember_verification(observations);
             }
@@ -1626,8 +1649,12 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if let Some(receipt) = commit.planned_requirements {
             response["planned_requirements"] = receipt;
         }
-        if !commit.verified_result_equivalence.is_empty() {
-            response["verified_result_equivalence"] = json!(commit.verified_result_equivalence);
+        if !commit.proofs.verified_result_equivalence.is_empty() {
+            response["verified_result_equivalence"] =
+                json!(commit.proofs.verified_result_equivalence);
+        }
+        if !commit.proofs.verified_postconditions.is_empty() {
+            response["verified_postconditions"] = json!(commit.proofs.verified_postconditions);
         }
         if let Some((publication, binary)) = binary {
             let path = publication.path;
@@ -1646,6 +1673,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     "verified_result_equivalence",
                     "verified_result_equivalence_count",
                 ),
+                ("verified_postconditions", "verified_postconditions_count"),
             ] {
                 if let Some(confirmed) = response.as_object_mut().unwrap().remove(requirements) {
                     response[count] = json!(
@@ -1699,8 +1727,7 @@ fn verify_edits(
     response: &mut Value,
 ) -> Outcome<native::Observations> {
     let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
-    let mut passed = report
-        .passed_requirements_with_equivalence(result_equivalence::has_checks(kernel.draft()?));
+    let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(kernel.draft()?));
     if let Err(diagnostics) = &mut passed
         && checks.repair_from_base
     {

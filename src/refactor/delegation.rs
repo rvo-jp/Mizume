@@ -165,6 +165,7 @@ pub(super) fn retain(
             retained: true,
             preserve_reference: false,
             preserve_result_from: None,
+            postcondition: None,
             delegation: Some(spec),
             allowed_file_effects: None,
             file_read_limits: None,

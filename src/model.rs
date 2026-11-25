@@ -704,6 +704,14 @@ impl Operator {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovedPostcondition {
+    pub commit: String,
+    // This is an allocation in the approved commit, not a current graph edge.
+    pub predicate: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
     NativeArchive {
@@ -921,6 +929,8 @@ pub enum Node {
         preserve_reference: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         preserve_result_from: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        postcondition: Option<ApprovedPostcondition>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

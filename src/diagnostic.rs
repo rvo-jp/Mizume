@@ -52,6 +52,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) result_equivalence: Option<Box<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) postcondition: Option<Box<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) native_failure_summary: Option<Box<NativeFailureSummary>>,
 }
 
@@ -85,6 +87,7 @@ impl Diagnostic {
             release_preservation: None,
             planned_requirements: None,
             result_equivalence: None,
+            postcondition: None,
             native_failure_summary: None,
         }
     }
