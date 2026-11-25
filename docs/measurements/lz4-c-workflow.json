@@ -1,6 +1,22 @@
 {
   "blocks": 12,
   "coctra": {
+    "approved_revision": {
+      "after_length": 32,
+      "approved_conditions": 13,
+      "before_length": 64,
+      "independent_native": {
+        "decode_head": {
+          "failed": 0,
+          "passed": 12
+        },
+        "decode_prefix": {
+          "failed": 0,
+          "passed": 48
+        }
+      },
+      "preserved_public_symbols": 2
+    },
     "cases_inherited": 12,
     "edits_for_migration": 1,
     "equivalent_local_bindings": {
@@ -33,7 +49,7 @@
     "static_rejection": "delegation_mismatch",
     "verified_retained_and_new": 60
   },
-  "coctra_sha256": "0fe8fb1b81ea7444c1c16f1f8dbf3817378b96eefbc8aa850030cbb8757f8ae1",
+  "coctra_sha256": "8347c53f6f83a003d83053c7494ca18ec3782731fe804be2c5e99609c64b5a34",
   "pinned_archive_sha256": "8654f1c72bd7295a6c1db6a3dd2f254b59702bab0941c132f54dd289e46e9ed2",
   "prefix_lengths": [
     16,

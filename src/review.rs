@@ -422,10 +422,18 @@ impl Comparison {
         &self,
         commit: String,
         verified: &VerifiedArtifact,
+        plan: Option<&plan::VerifiedPlan>,
+        revisions: &BTreeSet<Id>,
     ) -> Outcome<Value> {
-        let (assessment, mut items, _) = preservation::summarize(self, Some(verified), false);
+        plan::validate_revisions(&self.baseline.graph, &self.candidate, plan, revisions)?;
+        let (assessment, mut items, _) =
+            preservation::summarize(self, Some(verified), false, revisions);
+        let mut receipt = json!({"base_commit":commit,"checks":assessment});
+        if !revisions.is_empty() {
+            receipt["approved_revisions"] = json!(revisions);
+        }
         if assessment.status == preservation::Status::Passed {
-            return Ok(json!({"base_commit":commit,"checks":assessment}));
+            return Ok(receipt);
         }
         self.baseline.annotate(&mut items);
         let (code, message) = if assessment.status == preservation::Status::Failed {
@@ -440,9 +448,8 @@ impl Comparison {
             )
         };
         let mut diagnostic = Diagnostic::new(code, None, message);
-        diagnostic.release_preservation = Some(Box::new(json!({
-            "base_commit":commit,"checks":assessment,"items":items,
-        })));
+        receipt["items"] = json!(items);
+        diagnostic.release_preservation = Some(Box::new(receipt));
         Err(vec![diagnostic])
     }
 
@@ -585,7 +592,8 @@ impl Comparison {
                 page(&rows, after, |_| true, |_, row| json!(row))
             }
             Section::Preservation => {
-                let (summary, cases, reused) = preservation::summarize(self, None, reuse);
+                let (summary, cases, reused) =
+                    preservation::summarize(self, None, reuse, &BTreeSet::new());
                 preservation_summary = Some(summary);
                 reused_examples = reuse.then_some(reused);
                 (cases, None)

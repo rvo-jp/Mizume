@@ -3,9 +3,10 @@ use super::{
     Change, Comparison, ExampleScope, c_abi, declaration_row, prior, replay_cache::ReusedExamples,
     retained_example, rules, superseded_rule,
 };
-use crate::native::VerifiedArtifact;
+use crate::{model::Id, native::VerifiedArtifact};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 const SAMPLES_PER_CATEGORY: usize = 2;
 
@@ -31,13 +32,14 @@ pub(super) fn summarize(
     comparison: &Comparison,
     verified: Option<&VerifiedArtifact>,
     reuse: bool,
+    revisions: &BTreeSet<Id>,
 ) -> (Assessment, Vec<Value>, ReusedExamples) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
     let examples: Vec<_> = requirements
         .values()
-        .filter(|row| retained_example(row, ExampleScope::Affected))
+        .filter(|row| !revisions.contains(&row.id) && retained_example(row, ExampleScope::Affected))
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
     let (rows, reused) = comparison.replay(&examples, true, verified, reuse);
@@ -45,7 +47,7 @@ pub(super) fn summarize(
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements
         .values()
-        .filter(|row| superseded_rule(row))
+        .filter(|row| !revisions.contains(&row.id) && superseded_rule(row))
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
     let (structural, rules) = rules::summarize(rules::run(
@@ -55,7 +57,9 @@ pub(super) fn summarize(
     ));
     let (declarations, symbols) = c_abi::compare(base, candidate);
     let changed = requirements.values().filter(|row| {
-        row.change != Change::Affected && row.before.is_some_and(|before| before.retained)
+        !revisions.contains(&row.id)
+            && row.change != Change::Affected
+            && row.before.is_some_and(|before| before.retained)
     });
     let changed_count = changed.clone().count();
     let status = if paired.regression != 0

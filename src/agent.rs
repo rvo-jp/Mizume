@@ -8,7 +8,10 @@ use crate::{
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
-    review::{Baseline, ExampleScope, Projection, Section as ReviewSection},
+    review::{
+        Baseline, ExampleScope, Projection, Section as ReviewSection,
+        plan::MAX_REQUIREMENT_REVISIONS,
+    },
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -171,10 +174,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. If publication fails after commit, retry build on that revision with a new name.",
+            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements names the specific old requirements superseded by verified conditions in the plan. If publication fails after commit, retry build on that revision with a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},
-                "preserve_from":git_commit,"plan_from":git_commit}),
+                "preserve_from":git_commit,"plan_from":git_commit,
+                "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true}}),
             &["revision", "edits", "output"],
             false
         ),
@@ -462,6 +466,8 @@ struct Deliver {
     preserve_from: Option<String>,
     plan_from: Option<String>,
     #[serde(default)]
+    revise_requirements: Vec<Id>,
+    #[serde(default)]
     artifact: native::DeliveryArtifact,
     #[serde(default)]
     diagnostics: ResponseDetail,
@@ -473,6 +479,7 @@ struct Publication<'a> {
     path: &'a Path,
     preserve_from: Option<&'a str>,
     plan_from: Option<&'a str>,
+    revise_requirements: &'a BTreeSet<Id>,
     artifact: native::DeliveryArtifact,
 }
 
@@ -525,6 +532,20 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "describe" => with_args(args, describe),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
+            let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
+            if revisions.len() != args.revise_requirements.len()
+                || revisions.len() > MAX_REQUIREMENT_REVISIONS
+                || (!revisions.is_empty()
+                    && (args.preserve_from.is_none() || args.plan_from.is_none()))
+            {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    format!(
+                        "revise_requirements needs preserve_from and plan_from and up to {MAX_REQUIREMENT_REVISIONS} distinct requirement IDs"
+                    ),
+                ));
+            }
             let path = output_path(kernel, &args.output)?;
             match std::fs::symlink_metadata(&path) {
                 Ok(_) => {
@@ -557,6 +578,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     path: &path,
                     preserve_from: args.preserve_from.as_deref(),
                     plan_from: args.plan_from.as_deref(),
+                    revise_requirements: &revisions,
                     artifact: args.artifact,
                 }),
             )
@@ -1401,6 +1423,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             .map(|(publication, verified, binary)| ReleaseChecks {
                 baseline: publication.preserve_from,
                 plan: publication.plan_from,
+                revise_requirements: publication.revise_requirements,
                 artifact: binary,
                 verified,
             });

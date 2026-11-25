@@ -14,7 +14,11 @@ use crate::{
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::btree_map::Entry, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeSet, btree_map::Entry},
+    path::Path,
+    sync::Arc,
+};
 
 pub type Failure = Vec<Diagnostic>;
 pub type Outcome<T> = Result<T, Failure>;
@@ -68,6 +72,7 @@ pub(crate) struct EditChecks {
 pub(crate) struct ReleaseChecks<'a> {
     pub(crate) baseline: Option<&'a str>,
     pub(crate) plan: Option<&'a str>,
+    pub(crate) revise_requirements: &'a BTreeSet<Id>,
     pub(crate) artifact: &'a native::VerifiedArtifact,
     pub(crate) verified: &'a native::VerifiedRequirements,
 }
@@ -532,7 +537,13 @@ impl Kernel {
                 .plan
                 .map(|reference| {
                     let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
-                    plan::require(commit, plan, &proposed, release.verified)
+                    plan::require(
+                        commit,
+                        plan,
+                        &proposed,
+                        release.verified,
+                        release.revise_requirements,
+                    )
                 })
                 .transpose()?;
             let preservation = release
@@ -540,11 +551,15 @@ impl Kernel {
                 .map(|reference| {
                     let (commit, baseline) =
                         crate::history::snapshot_at(self.store.path(), reference)?;
-                    Comparison::prepare(baseline, Arc::new(proposed))?
-                        .require_preservation(commit, release.artifact)
+                    Comparison::prepare(baseline, Arc::new(proposed))?.require_preservation(
+                        commit,
+                        release.artifact,
+                        planned.as_ref(),
+                        release.revise_requirements,
+                    )
                 })
                 .transpose()?;
-            (planned, preservation)
+            (planned.map(|plan| plan.receipt), preservation)
         } else {
             (None, None)
         };

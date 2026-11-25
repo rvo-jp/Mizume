@@ -118,6 +118,70 @@ class ReleasePlanTests(unittest.TestCase):
         self.assertEqual(accepted["planned_requirements"]["satisfied"], 1)
         self.assertEqual(accepted["artifact"]["status"], "published")
 
+    def test_approved_revision_does_not_allow_regressions_in_other_saved_examples(self):
+        e = GraphEdits()
+        param, = e.parameters(["selection"])
+        seven, selection = e.integer(7), e.read(param)
+        result = e.binary("add", seven, selection)
+        entry = e.function("report", [param], result)
+        e.requests.append(dict(op="set_entry", entry=entry))
+        fixtures = [dict(kind="requirement", statement=f"Exit for input {value}", targets=[entry],
+                         inputs=[value], exit_code=7 + value, retained=True) for value in (0, 1)]
+        untouched, allowed = [e.node(**fixture) for fixture in fixtures]
+        e.commit(self.binary, self.graph)
+        baseline = self.checkpoint("Approve the two original outputs")
+        start = self.graph.read_bytes()
+
+        def revise(id, fixture, code):
+            return [dict(op="set_requirement_retained", id=id, retained=False),
+                    dict(op="replace", id=id, node=dict(fixture, exit_code=code))]
+
+        def checkpoint_plan(edit_list, description):
+            self.graph.write_bytes(start)
+            reply, receipt = call(self.binary, self.graph, "apply", dict(revision=1, edits=edit_list))
+            self.assertFalse(reply["isError"], receipt)
+            return self.checkpoint(description), self.graph.read_bytes()
+
+        good_plan, good_bytes = checkpoint_plan(revise(allowed, fixtures[1], 9), "Approve input one only")
+        wide_plan, _ = checkpoint_plan([*revise(allowed, fixtures[1], 9), *revise(untouched, fixtures[0], 8)],
+                                       "Record a plan that also changes an unlisted output")
+        output = "rejected"
+        arguments = dict(preserve_from=baseline, revise_requirements=[allowed])
+        before = self.graph.read_bytes()
+        bad = dict(op="replace", id=seven, node=dict(kind="i32", value=8))
+        reply, refused = self.deliver(wide_plan, [bad], output, **arguments)
+        self.assertTrue(reply["isError"], refused)
+        diagnostic, = refused["diagnostics"]
+        self.assertEqual(diagnostic["code"], "release_preservation_failed")
+        proof = diagnostic["release_preservation"]
+        self.assertEqual(proof["approved_revisions"], [allowed])
+        self.assertEqual(proof["checks"]["baseline_comparison"]["regression"], 1)
+        self.assertEqual(proof["items"][0]["id"], untouched)
+        self.assertEqual(self.graph.read_bytes(), before)
+        self.assertFalse((self.project / output).exists())
+
+        self.graph.write_bytes(good_bytes)
+        update = GraphEdits(2, self.state()["next_id"])
+        other_selection = update.read(param)
+        twice = update.binary("add", selection, other_selection)
+        update.requests.append(dict(op="replace", id=result, node=dict(kind="binary", op="add", left=seven, right=twice)))
+        edits = update.requests[1:]
+        reply, unapproved = self.deliver(good_plan, edits, "unapproved", preserve_from=baseline)
+        self.assertTrue(reply["isError"], unapproved)
+        self.assertEqual(unapproved["diagnostics"][0]["code"], "release_preservation_failed")
+        reply, invalid = self.deliver(good_plan, edits, "wrong-id", preserve_from=baseline, revise_requirements=[untouched])
+        self.assertTrue(reply["isError"], invalid)
+        self.assertEqual(invalid["diagnostics"][0]["code"], "invalid_requirement_revision")
+        self.assertEqual(self.graph.read_bytes(), good_bytes)
+        reply, accepted = self.deliver(good_plan, edits, "report", **arguments)
+        self.assertFalse(reply["isError"], accepted)
+        preservation = accepted["preservation"]
+        self.assertEqual(preservation["approved_revisions"], [allowed])
+        self.assertEqual(preservation["checks"]["baseline_comparison"]["passes_in_both"], 1)
+        self.assertEqual(accepted["planned_requirements"]["satisfied"], 2)
+        for value in (0, 1):
+            self.assertEqual(run([self.project / "report", str(value)], self.project, 5)[0], 7 + 2 * value)
+
 
 if __name__ == "__main__":
     unittest.main()

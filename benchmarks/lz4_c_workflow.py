@@ -13,6 +13,7 @@ from api_migration import GraphEdits, ROOT
 from concurrent_git import git
 from literal_repair_replay import call
 from lz4_partial_contract import GUARD, encode, plaintexts
+from native_example_batch_trials import semantic_snapshot
 from provenance.simdutf_observations import run
 from review_calibration import graph_query
 
@@ -84,7 +85,7 @@ def inputs(library_path):
     return [(encode(api, data), data) for _, data in plaintexts() if len(data) >= max(SIZES)]
 
 
-def observe(path, blocks, fixed, lengths=SIZES):
+def observe(path, blocks, fixed, lengths=SIZES, fixed_length=PREFIX):
     library = ctypes.CDLL(str(path))
     raw = [ctypes.c_void_p, ctypes.c_size_t]
     prefix = getattr(library, API)
@@ -97,7 +98,7 @@ def observe(path, blocks, fixed, lengths=SIZES):
     checks = {API: [], FIXED: []}
     for compressed, plaintext in blocks:
         for requested in lengths:
-            for name in (API, FIXED) if fixed and requested == PREFIX else (API,):
+            for name in (API, FIXED) if fixed and requested == fixed_length else (API,):
                 guard = len(GUARD)
                 output = ctypes.create_string_buffer(GUARD + b"\0" * requested + GUARD)
                 start = [compressed, len(compressed)]
@@ -229,11 +230,62 @@ def coctra(binary, project, graph, imported, binding, digest, blocks):
         raise ValueError("a changed constant component must still fail static forwarding")
     old_boundary, = [int(identifier) for identifier, node in nodes.items() if node.get("symbol") == API]
     plan = check_planned_release(binary, project, graph, baseline, old_boundary, blocks)
+    revision = check_approved_revision(binary, project, graph, old_boundary, boundary, second_half, blocks)
     return {"original":baseline_results,"published":compatible_results,"verified_retained_and_new":len(second["verified_requirements"]),
             "cases_inherited":len(blocks),"edits_for_migration":1,"fixed_argument":1,"static_rejection":refusal["diagnostics"][0]["code"],
             "equivalent_local_bindings":{"verified": len(refactored["verified_requirements"]),
                                          "changed_component": refused["diagnostics"][0]["code"]},
-            "release_acceptance_plan":plan}
+            "release_acceptance_plan":plan,"approved_revision":revision}
+
+
+def check_approved_revision(binary, project, graph, legacy, fixed, constant, blocks):
+    def checkpoint(message):
+        git(project, "add", "--", graph.name)
+        git(project, "commit", "--quiet", "-m", message)
+        return git(project, "rev-parse", "HEAD").stdout.strip()
+
+    old = checkpoint("Approve the original fixed prefix and all downstream examples")
+    snapshot = semantic_snapshot(graph)
+    changed = dict(op="replace", id=constant, node=dict(kind="i32", value=0))
+    new_length = PREFIX // 2
+    edits = [changed]
+    revisions = []
+    for identifier, node in snapshot["nodes"].items():
+        if node.get("retained") and node.get("targets") == [fixed]:
+            if "delegation" in node:
+                replacement = dict(node, statement="Decode the first 32 bytes using the same decoder",
+                                   delegation=dict(node["delegation"], value=new_length))
+            else:
+                incoming, output = node["inputs"]
+                fixture = output["output"]
+                wanted = list(fixture["expected"][:new_length]) + fixture["initial"][new_length:]
+                replacement = dict(node, expected_result=new_length, inputs=[
+                    incoming, {"output": dict(fixture, expected=wanted)},
+                ])
+            identifier = int(identifier)
+            revisions.append(identifier)
+            edits.extend([dict(op="set_requirement_retained", id=identifier, retained=False),
+                          dict(op="replace", id=identifier, node=replacement)])
+    planned, _ = graph_query(binary, graph, "apply", dict(revision=snapshot["revision"], edits=edits))
+    plan = checkpoint("Approve only the new fixed prefix behavior")
+    before = graph.read_bytes()
+    note = dict(op="insert", node=dict(kind="requirement", statement="Publish the new profile", targets=[legacy]))
+    args = dict(revision=planned["revision"], artifact="dylib", preserve_from=old, plan_from=plan, edits=[note])
+    reply, result = call(binary, graph, "deliver", dict(args, output="unapproved.dylib"))
+    if (not reply["isError"] or result["diagnostics"][0]["code"] != "release_preservation_failed"
+            or result["diagnostics"][0]["release_preservation"]["checks"]["baseline_comparison"]["regression"] != len(blocks)
+            or graph.read_bytes() != before or (project / "unapproved.dylib").exists()):
+        raise ValueError("the protected old fixed prefix should still need precise approval")
+    release = "fixed-32.dylib"
+    accepted, _ = graph_query(binary, graph, "deliver", dict(args, output=release, revise_requirements=revisions))
+    preservation = accepted["preservation"]
+    native = observe(project / release, blocks, True, fixed_length=new_length)
+    if (accepted["artifact"]["status"] != "published" or preservation["approved_revisions"] != sorted(revisions)
+            or len(revisions) != len(blocks) + 1 or preservation["checks"]["c_abi"]["preserved"] != 2
+            or native != {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}):
+        raise ValueError("the approved revision should preserve both C declarations and the other behavior")
+    return {"before_length":PREFIX,"after_length":new_length,"approved_conditions":len(revisions),
+            "preserved_public_symbols":2,"independent_native":native}
 
 
 def control(arm, root, header, archive, blocks):
