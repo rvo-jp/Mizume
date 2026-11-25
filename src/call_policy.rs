@@ -21,6 +21,13 @@ pub(crate) struct ScopeIndex {
     sites: BTreeMap<Id, BTreeMap<Id, Id>>,
 }
 
+pub(crate) struct ScopedSite {
+    pub(crate) call: Id,
+    pub(crate) caller: Id,
+    pub(crate) target: Id,
+    pub(crate) excepted: bool,
+}
+
 impl ScopeIndex {
     pub(crate) fn for_requirements<'a>(
         graph: &Graph,
@@ -64,6 +71,37 @@ impl ScopeIndex {
         }
     }
 
+    pub(crate) fn scoped_sites<'a>(
+        &'a self,
+        memberships: &'a BTreeMap<Id, Membership>,
+        targets: &'a [Id],
+        scope: &CallScope,
+    ) -> impl Iterator<Item = ScopedSite> + 'a {
+        let modules: BTreeSet<_> = scope.modules.iter().copied().collect();
+        let exceptions: BTreeSet<_> = scope.except_callers.iter().copied().collect();
+        targets
+            .iter()
+            .copied()
+            .flat_map(move |target| {
+                self.sites
+                    .get(&target)
+                    .into_iter()
+                    .flatten()
+                    .map(move |(&call, &caller)| (target, call, caller))
+            })
+            .filter_map(move |(target, call, caller)| {
+                memberships
+                    .get(&caller)
+                    .filter(|owner| modules.contains(&owner.module))
+                    .map(|_| ScopedSite {
+                        call,
+                        caller,
+                        target,
+                        excepted: exceptions.contains(&caller),
+                    })
+            })
+    }
+
     pub(crate) fn check(
         &self,
         graph: &Graph,
@@ -103,25 +141,26 @@ impl ScopeIndex {
         let mut checked_calls = 0;
         let mut failed_calls = 0;
         let mut examples = Vec::new();
-        for target in targets_unique {
-            for (&call, &caller) in self.sites.get(&target).into_iter().flatten() {
-                if !in_scope(caller) {
-                    continue;
-                }
-                checked_calls += 1;
-                if exceptions.contains(&caller) {
-                    continue;
-                }
-                failed_calls += 1;
-                if examples.len() < MAX_EXAMPLES {
-                    let mut issue = Diagnostic::new(
-                        "forbidden_call_site",
-                        call,
-                        format!("call to {target} violates requirement {requirement}"),
-                    );
-                    issue.call_policy = Some(PolicyEvidence::Site { call, caller });
-                    examples.push(issue);
-                }
+        for ScopedSite {
+            call,
+            caller,
+            target,
+            excepted,
+        } in self.scoped_sites(memberships, targets, scope)
+        {
+            checked_calls += 1;
+            if excepted {
+                continue;
+            }
+            failed_calls += 1;
+            if examples.len() < MAX_EXAMPLES {
+                let mut issue = Diagnostic::new(
+                    "forbidden_call_site",
+                    call,
+                    format!("call to {target} violates requirement {requirement}"),
+                );
+                issue.call_policy = Some(PolicyEvidence::Site { call, caller });
+                examples.push(issue);
             }
         }
         if failed_calls > 0 {

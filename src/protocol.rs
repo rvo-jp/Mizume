@@ -60,6 +60,9 @@ pub(crate) enum Request {
     EnforceFilePolicy {
         requirement: Id,
     },
+    EnforceCallScope {
+        requirement: Id,
+    },
     SetRequirementRetained {
         id: Id,
         retained: bool,
@@ -189,6 +192,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
         Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
+        Request::EnforceCallScope { requirement } => {
+            return Ok(json!(kernel.enforce_call_scope(requirement)?));
+        }
         Request::ImportCHeader { header, imports } => {
             let declared = kernel.import_c_header(&header, imports)?;
             let imports: Vec<_> = declared

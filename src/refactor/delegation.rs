@@ -108,7 +108,15 @@ pub(super) fn forwarding_result(
     params: &[Id],
     spec: &Delegation,
 ) -> Outcome<Node> {
-    let mut args = forwarding_reads(graph, params)?;
+    let args = forwarding_reads(graph, params)?;
+    forward_arguments(graph, args, spec)
+}
+
+pub(super) fn forward_arguments(
+    graph: &mut Graph,
+    mut args: Vec<Id>,
+    spec: &Delegation,
+) -> Outcome<Node> {
     Ok(match *spec {
         Delegation::Default { function, .. } | Delegation::Bound { function, .. } => {
             let (index, value) = spec

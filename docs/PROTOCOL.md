@@ -209,6 +209,10 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 旧版の指定を外したり緩めたりした場合も、`review` の `prior_rules` と `deliver` の `preserve_from` は旧条件を候補で照合する。承認した例外で旧条件を改訂する場合は `plan_from` と `revise_requirements` を使う。互いに独立した変更で保存条件と禁止される呼び出しが生じ、統合後に両方が存在する場合も、意味構造の検証で統合を止める。 [発行時の例外](../benchmarks/test_call_scope.py)・[統合の試験](../benchmarks/test_branch_merge.py)
 
+`{"op":"enforce_call_scope","requirement":61}` は、保持要求61に反する直接呼び出しを、確定版にある旧関数の委譲契約を使って書き換える。現在の作業版でも旧入口が同じ契約に従っていることを確認する。既定値の追加、固定位置への値、結果の投影、レコード化に対応する。元の引数式と評価順を保ち、例外の呼び出しは保持する。
+
+制限を追加する編集と同じ `apply`、または拒否された変更を保持した作業版の `draft:"resume"` で使える。元の入口の確定済み委譲を確認できないときは `no_equivalent_scope_repair` を返す。候補全体の構造と保持要求を照合し、`updated_calls` と使用した `forwarding_requirements` を `refactorings` に返す。既存のネイティブ条件も確認する場合は `verify:true` または `deliver` を使う。 [保留した編集を修復する試験](../benchmarks/test_call_scope.py)
+
 ## 後続リビジョンでの委譲契約
 
 移行時に `introduce_variant` に `"retain_delegation":"旧料金 API は既定値 3 を使う"` を指定すると、Kernel が元の公開関数、新関数、型付き既定値を結び付け、同じトランザクションで保護付き要求を追加する。値には空白以外を含む要求文を渡す。検証応答 `verified_migration.retained_requirement` は追加した要求 ID。複合編集の `public_migration` にも同じ文を指定すると、確定時に本文・対象・委譲先・既定値・保護の有無を照合する。省略時はその移行リビジョンでの検証だけを行う。

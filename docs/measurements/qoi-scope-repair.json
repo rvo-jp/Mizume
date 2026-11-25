@@ -1,0 +1,16 @@
+{
+  "apply_seconds": 0.925275,
+  "edits": 2,
+  "legitimate_old_calls": 1,
+  "mcp_request_bytes": 615,
+  "native": {
+    "checks_per_entry": 3542,
+    "mismatched": 0,
+    "typed_mismatches": 0
+  },
+  "qoi_commit": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "repaired_calls": 199,
+  "stale_calls": 200,
+  "untouched_callers": 53,
+  "verified_requirements": 42
+}

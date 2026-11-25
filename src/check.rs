@@ -1,5 +1,5 @@
 pub(crate) mod dispatch;
-mod forwarding;
+pub(crate) mod forwarding;
 
 use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
@@ -230,7 +230,7 @@ fn field_projection(graph: &Graph, function: Id, field: Id) -> Option<(Type, Typ
         .then_some((*result, *ty))
 }
 
-fn delegation_wrapper(graph: &Graph, target: Id) -> Id {
+pub(crate) fn delegation_wrapper(graph: &Graph, target: Id) -> Id {
     match graph.nodes.get(&target) {
         Some(Node::CExport { function, .. }) => *function,
         _ => target,

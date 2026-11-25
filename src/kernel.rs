@@ -295,6 +295,14 @@ impl Kernel {
         crate::effects::routing::enforce(self.draft_mut()?, requirement)
     }
 
+    pub(crate) fn enforce_call_scope(
+        &mut self,
+        requirement: Id,
+    ) -> Outcome<crate::refactor::scope::ScopeRepair> {
+        let base = Arc::clone(&self.committed);
+        crate::refactor::scope::enforce(self.draft_mut()?, &base, requirement)
+    }
+
     pub(crate) fn derive_example(&mut self, spec: DerivedExample) -> Outcome<Id> {
         let source = self
             .draft()?

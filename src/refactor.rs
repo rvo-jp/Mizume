@@ -6,6 +6,7 @@ pub(crate) mod dispatch;
 pub(crate) mod merge;
 mod parameter_pack;
 mod result_details;
+pub(crate) mod scope;
 pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},

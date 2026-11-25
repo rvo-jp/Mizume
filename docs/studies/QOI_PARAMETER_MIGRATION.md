@@ -32,6 +32,12 @@ QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間�
 
 Rust は旧関数の `deprecated` とモジュールの `deny`、C++ は `deprecated` と Clang の診断指定を使うと、同じ直接呼び出しをコンパイルで拒否できた。どちらも関数単位の例外を設定でき、同じ旧入口と新入口の試験に合格した。この試験で確認した Coctra の工程は、承認済みの条件の照合を、実装の検査やネイティブ成果物の発行と同じ操作で行うこと。ソース方式でも CI で独立した承認条件を照合できる。承認の管理費用や実際のエージェントが条件を付け忘れる頻度は未計測。 [Rust のリント属性](https://doc.rust-lang.org/stable/reference/attributes/diagnostics.html)・[Clang の診断レベル](https://clang.llvm.org/docs/UsersManual.html#controlling-diagnostics-via-pragmas)
 
+### 確定済みの委譲から違反を修復する
+
+型付き API と旧入口の委譲がある版を作り、既存の200件は引き続き旧入口を使う状態から始めた。モジュールを指定して一件を例外にすると、制限だけの編集は199件の違反を示した。制限の保存と `enforce_call_scope` を同時に送ると、Kernel が確定済みの委譲を読み、残り199件の呼び出しを変換した。二つの構造編集を一回の615バイトの要求で送り、保存42例が合格した。例外一件と別モジュールの53件も維持し、旧入口・呼び出し元・新しい型を使う入口を合わせた10,626件が独立試験で一致した。 [修復の測定](../measurements/qoi-scope-repair.json)
+
+別の試験では、二つの古い呼び出しが入った作業版を保持し、一回の再開操作で修復した。旧入口の委譲契約を解除した場合は修復を拒否した。承認された意味を明確に復元できる範囲に処理を限定できる。Rust・C++ の参照照会と一括編集でも対応できる類型であり、対照と同条件のエージェントによる復旧費用は未計測。 [再開と修復の前提](../../benchmarks/test_call_scope.py)
+
 ## 再現
 
 macOS arm64 で固定コミットを含む QOI のローカルリポジトリを使う。対照を実行するには rust-analyzer と clangd のパスを指定する。Coctra だけの試験では二つのオプションを省略できる。
@@ -43,4 +49,5 @@ python3 benchmarks/qoi_parameter_migration.py /path/to/qoi \
 python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope --match-fields-by-name
+python3 benchmarks/qoi_scope_repair.py /path/to/qoi
 ```

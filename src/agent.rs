@@ -115,13 +115,13 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
         {"if":{"properties":{"op":{"const":"expose_return_details"}}},"then":{"required":["function","variant","record","legacy_field","bindings"]}},
         {"if":{"properties":{"op":{"const":"pack_parameters"}}},"then":{"required":["function","variant","name","pack","caller_modules"]}},
-        {"if":{"properties":{"op":{"enum":["enforce_file_policy","implement_delegation"]}}},"then":{"required":["requirement"]}},
+        {"if":{"properties":{"op":{"enum":["enforce_file_policy","enforce_call_scope","implement_delegation"]}}},"then":{"required":["requirement"]}},
         {"if":{"properties":{"op":{"const":"complete_call"}}},"then":{"properties":{"function":id},"required":["function","library"]}},
         {"if":{"properties":{"op":{"const":"complete_dispatch"}}},"then":{"properties":{"function":id},"required":["function","library","flag"]}}
     ]);
     let mut edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -1422,6 +1422,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::SetRequirementRetained { .. }
                     | Request::DeriveExample(_)
                     | Request::EnforceFilePolicy { .. }
+                    | Request::EnforceCallScope { .. }
                     | Request::ImplementDelegation { .. }
                     | Request::ExtractParameter { .. }
                     | Request::ChangeCallArgument(_)
@@ -1436,7 +1437,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot or merge_literals edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, enforce_file_policy, enforce_call_scope, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot or merge_literals edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);

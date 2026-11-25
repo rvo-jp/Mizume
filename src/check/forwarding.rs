@@ -3,7 +3,7 @@ use crate::model::{ArgumentPack, Delegation, Graph, Id, Literal, Node, Operator,
 use std::collections::BTreeMap;
 
 /// Check explicit forwarding after resolving local aliases and constant arguments.
-pub(super) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool {
+pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool {
     let Some(Node::Function {
         body,
         result,

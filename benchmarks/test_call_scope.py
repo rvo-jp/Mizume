@@ -6,12 +6,80 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from api_migration import GraphEdits, ROOT
+from draft_recovery import exchange
 from history_recovery_trials import git
 from literal_repair_replay import call
 
 
 class CallScopeTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
+
+    def test_repair_uses_committed_forwarding_and_keeps_approved_exceptions(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "repair.spg.json"
+            e = GraphEdits()
+            value, amount = e.parameters(("value", "amount"))
+            modern = e.function("modern", [value,amount], e.binary("add",e.read(value),e.read(amount)))
+            original, = e.parameters(("value",))
+            forwarded = e.node("call",function=modern,args=[e.read(original),e.integer(3)])
+            legacy = e.function("old",[original],forwarded)
+            e.node("module",name="services",functions=[modern,legacy],exports=[modern,legacy])
+            policy = e.node("requirement",statement="Old service supplies three",targets=[legacy],retained=True,
+                            delegation=dict(function=modern,default=3))
+
+            def consumer(name, adapted):
+                parameter, = e.parameters(("input",))
+                first = e.read(parameter)
+                extra = e.integer(3) if adapted else None
+                args = [first,extra] if adapted else [first]
+                callsite = e.node("call",function=modern if adapted else legacy,args=args)
+                function = e.function(name,[parameter],callsite)
+                e.node("requirement",statement="Keep the result and argument",targets=[function],retained=True,
+                       inputs=[5],expected_result=8)
+                return function,callsite,first,extra
+
+            first = consumer("first",True)
+            second = consumer("second",True)
+            fallback = consumer("fallback",False)
+            owners = [entry[0] for entry in (first,second,fallback)]
+            selected = e.node("module",name="migrated",functions=owners,exports=owners)
+            scope = e.node("requirement",statement="Use the modern service",targets=[legacy],retained=True,
+                           forbid_calls=dict(modules=[selected],except_callers=[fallback[0]]))
+            e.commit(self.binary,graph)
+            snapshot = graph.read_bytes()
+            old_nodes = json.loads(snapshot)["nodes"]
+            stale = []
+            for _,site,first_arg,extra in (first,second):
+                stale.extend([dict(op="replace",id=site,node=dict(kind="call",function=legacy,args=[first_arg])),
+                              dict(op="remove",id=extra)])
+            repair = dict(op="enforce_call_scope",requirement=scope)
+            args = [dict(revision=1,draft="keep",edits=stale,verify=True),
+                    dict(revision=1,draft="resume",edits=[repair])]
+            _, events, reports = exchange(self.binary,graph,[("apply",item) for item in args])
+            self.assertTrue(events[0]["result"]["isError"],reports[0])
+            self.assertEqual(reports[0]["diagnostics"][0]["code"],"forbidden_call")
+            self.assertFalse(events[1]["result"]["isError"],reports[1])
+            proof, = reports[1]["refactorings"]
+            self.assertEqual(proof,dict(edit=0,requirement=scope,updated_calls=2,forwarding_requirements=[policy]))
+            self.assertEqual(len(reports[1]["verified_requirements"]),3)
+            state = json.loads(graph.read_bytes())["nodes"]
+            for _,site,first_arg,_ in (first,second):
+                self.assertEqual(state[str(site)]["function"],modern)
+                first_position, generated = state[str(site)]["args"]
+                self.assertEqual(first_position,first_arg)
+                self.assertEqual(state[str(generated)],dict(kind="i32",value=3))
+            self.assertEqual(state[str(fallback[1])],old_nodes[str(fallback[1])])
+
+            other = graph.with_name("no-approval.spg.json")
+            other.write_bytes(snapshot)
+            revoke = [dict(op="set_requirement_retained",id=policy,retained=False),dict(op="remove",id=policy)]
+            reply, accepted = call(self.binary,other,"apply",dict(revision=1,edits=revoke))
+            self.assertFalse(reply["isError"],accepted)
+            before = other.read_bytes()
+            reply, failed = call(self.binary,other,"apply",dict(revision=2,edits=[*stale,repair]))
+            self.assertTrue(reply["isError"],failed)
+            self.assertEqual(failed["diagnostics"][0]["code"],"no_equivalent_scope_repair")
+            self.assertEqual(other.read_bytes(),before)
 
     def test_old_scope_blocks_release_until_an_exception_is_approved(self):
         with TemporaryDirectory() as directory:
