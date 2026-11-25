@@ -1,0 +1,342 @@
+{
+  "source_sha256": {
+    "v1.9.1": {
+      "lz4.c": "0d224705939383a1ccd90d0d2ee3bfffff696ec2c596916d6a8e5a5cc7d150cc",
+      "lz4.h": "55f9541ed5d26a6d906cc430ccfdb3caddea757bbc57ff92b2f658545d0cf14a"
+    },
+    "v1.9.2": {
+      "lz4.c": "60dfe19abb1d40cde92b01ceef23e8af95d8015eb54df5c45e7483b92f4f1dbc",
+      "lz4.h": "13dee89947a6e2adc051072861a0da1a938ee26d0fdf177777f8aba2a46fd435"
+    },
+    "v1.9.3": {
+      "lz4.c": "8e78c815470d9f6fb79a5793ef7ede84134a63155989c337f4c6b9d258abb527",
+      "lz4.h": "c9b52a14c2c93fe5c435a09054cc8f1bf5d94a3ce1a38dc51296a92ce409f8e4"
+    },
+    "v1.9.4": {
+      "lz4.c": "b6a85fd8f9be0fedb568abd1338719b23b999583ccda6f3404d5ae11e4ce7b8e",
+      "lz4.h": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6"
+    },
+    "v1.10.0": {
+      "lz4.c": "9396f7de527bc8435de9c7569fb7998e56545a84b4f3c2d808c0235c01774539",
+      "lz4.h": "26b82efc53d1570f3b54eef02e9c4764c1ad374ff03cac04e2ced5ea4d4c552f"
+    }
+  },
+  "cases": {
+    "exact": 408,
+    "bounded_full": 760,
+    "bounded_prefix": 3320
+  },
+  "complete_block_checks": 380,
+  "passed": {
+    "v1.9.1": {
+      "exact": 334,
+      "bounded_full": 740,
+      "bounded_prefix": 2580
+    },
+    "v1.9.2": {
+      "exact": 408,
+      "bounded_full": 316,
+      "bounded_prefix": 2132
+    },
+    "v1.9.3": {
+      "exact": 408,
+      "bounded_full": 760,
+      "bounded_prefix": 3320
+    },
+    "v1.9.4": {
+      "exact": 408,
+      "bounded_full": 760,
+      "bounded_prefix": 3320
+    },
+    "v1.10.0": {
+      "exact": 408,
+      "bounded_full": 760,
+      "bounded_prefix": 3320
+    }
+  },
+  "transitions": {
+    "v1.9.1::v1.9.2::gain::bounded_full": 20,
+    "v1.9.1::v1.9.2::gain::exact": 74,
+    "v1.9.1::v1.9.2::gain::bounded_prefix": 740,
+    "v1.9.1::v1.9.2::loss::bounded_full": 444,
+    "v1.9.2::v1.9.3::gain::bounded_full": 444,
+    "v1.9.1::v1.9.2::loss::bounded_prefix": 1188,
+    "v1.9.2::v1.9.3::gain::bounded_prefix": 1188
+  },
+  "witnesses": {
+    "v1.9.1::v1.9.2::gain::bounded_full": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 0,
+      "compressed_bytes": 1,
+      "target": 0,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": -1,
+          "passes": false
+        },
+        "v1.9.2": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.3": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 0,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.1::v1.9.2::gain::exact": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 1,
+      "compressed_bytes": 2,
+      "target": 0,
+      "surplus": 0,
+      "tail": "exact",
+      "results": {
+        "v1.9.1": {
+          "result": -1,
+          "passes": false
+        },
+        "v1.9.2": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.3": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 0,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.1::v1.9.2::gain::bounded_prefix": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 1,
+      "compressed_bytes": 2,
+      "target": 0,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": -1,
+          "passes": false
+        },
+        "v1.9.2": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.3": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 0,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 0,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.1::v1.9.2::loss::bounded_full": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 1,
+      "compressed_bytes": 2,
+      "target": 1,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.2": {
+          "result": -2,
+          "passes": false
+        },
+        "v1.9.3": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 1,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.2::v1.9.3::gain::bounded_full": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 1,
+      "compressed_bytes": 2,
+      "target": 1,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.2": {
+          "result": -2,
+          "passes": false
+        },
+        "v1.9.3": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 1,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.1::v1.9.2::loss::bounded_prefix": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 2,
+      "compressed_bytes": 3,
+      "target": 1,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.2": {
+          "result": -2,
+          "passes": false
+        },
+        "v1.9.3": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 1,
+          "passes": true
+        }
+      }
+    },
+    "v1.9.2::v1.9.3::gain::bounded_prefix": {
+      "encoder": "v1.9.1",
+      "shape": "repeat",
+      "plaintext_bytes": 2,
+      "compressed_bytes": 3,
+      "target": 1,
+      "surplus": 1,
+      "tail": "zero_tail",
+      "results": {
+        "v1.9.1": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.2": {
+          "result": -2,
+          "passes": false
+        },
+        "v1.9.3": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.9.4": {
+          "result": 1,
+          "passes": true
+        },
+        "v1.10.0": {
+          "result": 1,
+          "passes": true
+        }
+      }
+    }
+  },
+  "v191_failed_targets": {
+    "zero": 834
+  },
+  "normalized_zero_controls": {
+    "cpp": {
+      "exact": 408,
+      "bounded_full": 760,
+      "bounded_prefix": 3320
+    },
+    "rust": {
+      "exact": 408,
+      "bounded_full": 760,
+      "bounded_prefix": 3320
+    }
+  },
+  "v192_then_v191_when_return_is_short_or_error": {
+    "exact": 408,
+    "bounded_full": 760,
+    "bounded_prefix": 3320
+  },
+  "source_trace": {
+    "release": "v1.9.2",
+    "file": "lib/lz4.c",
+    "line": 1922,
+    "counts": [
+      "true",
+      "false"
+    ],
+    "cases": {
+      "exact": {
+        "result": 1,
+        "branch_counts": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      "bounded": {
+        "result": -2,
+        "branch_counts": [
+          [
+            1,
+            0
+          ],
+          [
+            1,
+            0
+          ]
+        ]
+      }
+    }
+  }
+}
