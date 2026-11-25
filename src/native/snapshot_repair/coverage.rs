@@ -107,6 +107,7 @@ pub(super) fn measure<'a>(
         }
         let bytes = inputs.iter().fold(0usize, |total, input| match input {
             Input::Bytes(bytes) => total.saturating_add(bytes.len()),
+            Input::Output { output } => total.saturating_add(output.initial.len()),
             _ => total,
         });
         if bytes > available_bytes {
