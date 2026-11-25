@@ -49,6 +49,24 @@ def workload(directory, binary, size):
     return graph, expected_values
 
 
+def semantic_snapshot(graph):
+    state = json.loads(graph.read_bytes())
+    if state["format"] == 2:
+        layer = state.pop("byte_fixtures")
+        fixtures = {}
+        for key, encoded in layer["content"].items():
+            data = b64decode(encoded, validate=True)
+            if sha256(data).hexdigest() != key:
+                raise ValueError("fixture checksum changed")
+            fixtures[key] = list(data)
+        for requirement, refs in layer["requirements"].items():
+            inputs = state["nodes"][requirement].setdefault("inputs", [])
+            for ref in refs:
+                inputs.insert(ref["index"], fixtures[ref["sha256"]])
+        state["format"] = 1
+    return state
+
+
 def verify(binary, graph, wanted):
     start = monotonic()
     reply, body = call(binary, graph, "verify", {})
@@ -64,7 +82,7 @@ def verify(binary, graph, wanted):
 
 def recovery_trials(builds, directory, repetitions):
     graph, wanted = workload(directory, builds["isolated"], RECOVERY_SIZE)
-    passing = json.loads(graph.read_bytes())
+    passing = semantic_snapshot(graph)
     git(directory, "init", "--quiet")
     git(directory, "add", "--", graph.name)
     git(directory, "commit", "--quiet", "-m", "Passing XXH32 with saved examples")
@@ -91,7 +109,7 @@ def recovery_trials(builds, directory, repetitions):
             if (reply["isError"] or body["reference_commit"] != reference
                     or body["snapshot_repair"]["node"] != location
                     or body["verified_requirements"] != expected_checks
-                    or json.loads(graph.read_bytes()) != passing):
+                    or semantic_snapshot(graph) != passing):
                 diagnostics = body.get("diagnostics", [])
                 raise ValueError(("did not restore the expected verified graph", diagnostics))
             digest = sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
@@ -153,7 +171,7 @@ def experiment(args):
 
 
 def storage_estimate(graph):
-    state = json.loads(graph.read_bytes())
+    state = semantic_snapshot(graph)
 
     def packed(value):
         return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()

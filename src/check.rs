@@ -234,7 +234,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         analysis.error(
             "unsupported_format",
             None,
-            format!("expected snapshot format {FORMAT}"),
+            format!("expected program graph format {FORMAT}"),
         );
     }
     if graph.next_id == 0

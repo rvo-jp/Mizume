@@ -300,7 +300,7 @@ fn load_rejects_duplicate_ids_and_inconsistent_metadata() {
 
     fs::write(
         &path,
-        br#"{"format":2,"revision":1,"next_id":0,"entry":null,"nodes":{}}"#,
+        br#"{"format":99,"revision":1,"next_id":0,"entry":null,"nodes":{}}"#,
     )
     .unwrap();
     let mut invalid = Session::open(&path);

@@ -1,3 +1,7 @@
+mod snapshot;
+
+pub(crate) use snapshot::read as read_snapshot;
+
 use crate::model::Graph;
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
@@ -60,7 +64,7 @@ impl Store {
         let mut temp = tempfile::NamedTempFile::new_in(parent(&self.path))?;
         {
             let mut writer = BufWriter::new(temp.as_file_mut());
-            serde_json::to_writer_pretty(&mut writer, graph)?;
+            snapshot::write(&mut writer, graph)?;
             writeln!(writer)?;
             writer.flush()?;
         }
@@ -72,7 +76,7 @@ impl Store {
 
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
     require_regular_file_if_present(path)?;
-    Ok(serde_json::from_reader(BufReader::new(File::open(path)?))?)
+    read_snapshot(BufReader::new(File::open(path)?))
 }
 
 pub fn parent(path: &Path) -> &Path {

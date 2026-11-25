@@ -147,3 +147,45 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.graph.write_text(json.dumps(fault))
         self.checkpoint()
         self.refusal("invalid_repair_lineage")
+
+    def test_recovery_crosses_shared_and_inline_snapshot_formats(self):
+        e = GraphEdits()
+        buffer = e.node("parameter", name="buffer", ty="byte_view")
+        seed = e.node("parameter", name="seed", ty="i32")
+        first = e.node("view_byte", view=e.read(buffer), index=e.node("size", value=0))
+        read_seed = e.read(seed)
+        expression = e.binary("add", first, read_seed)
+        function = e.function("example", [buffer, seed], expression)
+        e.node("module", name="api", functions=[function], exports=[function])
+        payload = [7, 255] * 1024
+        one, two = [e.node("requirement", retained=True, statement=f"expected seed {number}",
+                           targets=[function], inputs=[payload, number], expected_result=7+number)
+                    for number in (2, 3)]
+        e.commit(self.binary, self.graph)
+        shared = self.state()
+        self.assertEqual(shared["format"], 2)
+        self.assertEqual(len(shared["byte_fixtures"]["content"]), 1)
+        self.assertEqual(shared["nodes"][str(one)]["inputs"], [2])
+        self.assertEqual(shared["nodes"][str(two)]["inputs"], [3])
+
+        # Both encodings contain the same retained requirements. The historical
+        # reader must hydrate them before comparing IDs, input values and types.
+        inline = self.state()
+        inline["format"] = 1
+        inline.pop("byte_fixtures")
+        inline["nodes"][str(one)]["inputs"] = [payload, 2]
+        inline["nodes"][str(two)]["inputs"] = [payload, 3]
+        self.graph.write_text(json.dumps(inline))
+        parent = self.checkpoint()
+        self.apply(self.replace(expression, "binary", op="subtract", left=first, right=read_seed))
+        self.checkpoint()
+
+        envelope, result = self.recover()
+        self.assertFalse(envelope["isError"], result)
+        self.assertEqual(result["reference_commit"], parent)
+        self.assertEqual(result["verified_requirements"], [one, two])
+        shared["revision"] += 2
+        self.assertEqual(self.state(), shared)
+        response, verified = call(self.binary, self.graph, "verify", {})
+        self.assertFalse(response["isError"], verified)
+        self.assertEqual([check["actual"] for check in verified["function_checks"]], [9, 10])

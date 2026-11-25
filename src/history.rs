@@ -2,6 +2,7 @@
 use crate::{
     kernel::{Outcome, failure},
     model::Graph,
+    store::read_snapshot,
 };
 use std::{
     env,
@@ -125,7 +126,13 @@ fn read_graph(directory: &Path, oid: &str) -> Outcome<Graph> {
     if bytes.len() != size {
         return Err(invalid_history("the Git snapshot size changed"));
     }
-    serde_json::from_slice(&bytes).map_err(|_| invalid_history("invalid SPG in Git history"))
+    read_snapshot(bytes.as_slice()).map_err(|error| {
+        failure(
+            "invalid_repair_history",
+            None,
+            format!("invalid SPG in Git history: {error}"),
+        )
+    })
 }
 
 fn line(directory: &Path, args: &[&str]) -> Outcome<String> {

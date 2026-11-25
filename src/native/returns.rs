@@ -63,7 +63,7 @@ pub(super) fn run_group(
         for input in *inputs {
             if let Input::Bytes(bytes) = input
                 && !bytes.is_empty()
-                && !buffers.contains_key(bytes.as_slice())
+                && !buffers.contains_key(bytes.as_ref())
             {
                 let index = buffers.len();
                 write!(
@@ -72,11 +72,11 @@ pub(super) fn run_group(
                     bytes.len()
                 )
                 .unwrap();
-                for byte in bytes {
+                for byte in bytes.iter() {
                     write!(ir, "\\{byte:02X}").unwrap();
                 }
                 ir.push_str("\"\n");
-                buffers.insert(bytes.as_slice(), index);
+                buffers.insert(bytes.as_ref(), index);
             }
         }
     }
@@ -106,7 +106,7 @@ entry:
                 }
                 Input::Bytes(bytes) => format!(
                     "{{ ptr, i64 }} {{ ptr @fixture.{}, i64 {} }}",
-                    buffers[bytes.as_slice()],
+                    buffers[bytes.as_ref()],
                     bytes.len()
                 ),
                 Input::Path(_) => unreachable!("validated library example"),

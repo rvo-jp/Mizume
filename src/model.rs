@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
+    sync::Arc,
 };
 
 pub const FORMAT: u32 = 1;
@@ -107,7 +108,7 @@ pub enum Input {
     I32(i32),
     Bool(bool),
     Path(String),
-    Bytes(Vec<u8>),
+    Bytes(Arc<[u8]>),
     Size { size: u64 },
 }
 
@@ -581,7 +582,7 @@ pub struct Graph {
     pub revision: u32,
     pub next_id: u32,
     pub entry: Option<Id>,
-    #[serde(deserialize_with = "deserialize_nodes")]
+    #[serde(deserialize_with = "deserialize_unique_keys")]
     pub nodes: BTreeMap<Id, Node>,
 }
 
@@ -645,32 +646,45 @@ impl Default for Graph {
     }
 }
 
-fn deserialize_nodes<'de, D>(deserializer: D) -> Result<BTreeMap<Id, Node>, D::Error>
+pub(crate) fn deserialize_unique_keys<'de, D, K, V>(
+    deserializer: D,
+) -> Result<BTreeMap<K, V>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    K: Deserialize<'de> + Ord,
+    V: Deserialize<'de>,
 {
-    struct NodeMap;
+    struct UniqueKeys<K, V>(std::marker::PhantomData<(K, V)>);
 
-    impl<'de> serde::de::Visitor<'de> for NodeMap {
-        type Value = BTreeMap<Id, Node>;
+    impl<'de, K, V> serde::de::Visitor<'de> for UniqueKeys<K, V>
+    where
+        K: Deserialize<'de> + Ord,
+        V: Deserialize<'de>,
+    {
+        type Value = BTreeMap<K, V>;
 
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("an object keyed by unique node IDs")
+            f.write_str("an object with unique keys")
         }
 
         fn visit_map<M: serde::de::MapAccess<'de>>(
             self,
             mut map: M,
         ) -> Result<Self::Value, M::Error> {
-            let mut nodes = BTreeMap::new();
-            while let Some((id, node)) = map.next_entry::<Id, Node>()? {
-                if nodes.insert(id, node).is_some() {
-                    return Err(serde::de::Error::custom(format!("duplicate node ID {id}")));
+            let mut entries = BTreeMap::new();
+            while let Some((key, value)) = map.next_entry::<K, V>()? {
+                match entries.entry(key) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(value);
+                    }
+                    std::collections::btree_map::Entry::Occupied(_) => {
+                        return Err(serde::de::Error::custom("duplicate object key"));
+                    }
                 }
             }
-            Ok(nodes)
+            Ok(entries)
         }
     }
 
-    deserializer.deserialize_map(NodeMap)
+    deserializer.deserialize_map(UniqueKeys(std::marker::PhantomData))
 }
