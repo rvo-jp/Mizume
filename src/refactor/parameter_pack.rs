@@ -16,11 +16,67 @@ pub(crate) struct PackParameters {
     function: PublicFunction,
     variant: String,
     name: String,
-    pack: ArgumentPack,
+    pack: PackSelection,
     caller_modules: Vec<IdOrName>,
     retain_delegation: Option<String>,
     #[serde(default)]
     inherit_examples: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PackSelection {
+    start: usize,
+    record: Id,
+    fields: Option<Vec<Id>>,
+}
+
+impl PackSelection {
+    fn resolve(self, graph: &Graph, function: Id, params: &[Id]) -> Outcome<ArgumentPack> {
+        let invalid = || {
+            failure(
+                "invalid_parameter_pack",
+                function,
+                "map at least two consecutive parameters to every same-typed field of the record",
+            )
+        };
+        let declared = graph.record_fields(self.record).ok_or_else(invalid)?;
+        let infer = self.fields.is_none();
+        let mut pack = ArgumentPack {
+            start: self.start,
+            record: self.record,
+            fields: self.fields.unwrap_or_else(|| declared.to_vec()),
+        };
+        let range = pack.range(params.len()).ok_or_else(invalid)?;
+        let parameters = params[range].iter().map(|id| {
+            let Node::Parameter { name, ty } = &graph.nodes[id] else {
+                unreachable!("validated function parameter");
+            };
+            (*id, name.as_str(), *ty)
+        });
+        if infer {
+            let fields: BTreeMap<_, _> = declared
+                .iter()
+                .map(|id| {
+                    let Node::RecordField { name, ty } = &graph.nodes[id] else {
+                        unreachable!("validated record field");
+                    };
+                    ((name.as_str(), *ty), *id)
+                })
+                .collect();
+            pack.fields = parameters.clone().map(|(id, name, ty)| {
+                fields.get(&(name, ty)).copied().ok_or_else(|| failure(
+                    "no_matching_pack_field",
+                    id,
+                    format!("no field of the same type is named {name:.80}; give the explicit field IDs for a renamed parameter"),
+                ))
+            }).collect::<Outcome<_>>()?;
+        }
+        if !pack.matches(graph, parameters.map(|(_, _, ty)| ty)) {
+            return Err(invalid());
+        }
+        Ok(pack)
+    }
 }
 
 #[derive(Serialize)]
@@ -64,23 +120,8 @@ impl PackParameters {
         };
         let memberships = graph.function_memberships();
         let owner = variant_owner(graph, &memberships, legacy, &variant)?;
-        let pack_error = || {
-            failure(
-                "invalid_parameter_pack",
-                legacy,
-                "map at least two consecutive parameters to every same-typed field of the record",
-            )
-        };
-        let range = pack.range(params.len()).ok_or_else(pack_error)?;
-        let types = params[range.clone()]
-            .iter()
-            .map(|id| match graph.nodes[id] {
-                Node::Parameter { ty, .. } => ty,
-                _ => unreachable!("validated function parameters"),
-            });
-        if !pack.matches(graph, types) {
-            return Err(pack_error());
-        }
+        let pack = pack.resolve(graph, legacy, params)?;
+        let range = pack.range(params.len()).expect("resolved packing range");
         if name.trim().is_empty()
             || params[..range.start].iter().chain(&params[range.end..]).any(
                 |id| matches!(&graph.nodes[id], Node::Parameter { name: old, .. } if *old == name),

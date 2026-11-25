@@ -58,13 +58,24 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(refused["diagnostics"][0]["code"],"invalid_parameter_pack")
             self.assertEqual(graph.read_bytes(),baseline)
 
-            reply, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[pack]))
+            inferred = dict(pack,pack=dict(start=1,record=record))
+            for incompatible in (dict(name="another",ty="i32"),dict(name="right",ty="bool")):
+                change = dict(op="replace",id=right_field,node=dict(kind="record_field",**incompatible))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[change,inferred]))
+                self.assertTrue(reply["isError"],refused)
+                issue = refused["diagnostics"][0]
+                self.assertEqual((issue["code"],issue["node"]),("no_matching_pack_field",right))
+                self.assertEqual(graph.read_bytes(),baseline)
+
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[inferred]))
             self.assertFalse(reply["isError"],accepted)
             packed, = accepted["refactorings"]
             self.assertEqual((packed["updated_calls"],packed["inherited_examples"]),(1,1))
             self.assertEqual(len(accepted["verified_requirements"]),4)
             candidate = graph.read_bytes()
             nodes = json.loads(candidate)["nodes"]
+            self.assertEqual(nodes[str(packed["requirement"])]["delegation"]["pack"]["fields"],
+                             [left_field,right_field])
             self.assertEqual(nodes[str(legacy)]["params"],arguments)
             self.assertEqual(nodes[str(c_export)],old_nodes[str(c_export)])
             call_after = nodes[str(callsite)]

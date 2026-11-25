@@ -132,6 +132,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     edits["items"]["properties"]["observe_retained_examples"] = json!({"type":"boolean"});
     edits["items"]["properties"]["pack"] =
         node["properties"]["delegation"]["properties"]["pack"].clone();
+    edits["items"]["properties"]["pack"]["required"] = json!(["start", "record"]);
     edits["items"]["properties"]["flag"] = id.clone();
     edits["items"]["properties"]["header"] = json!({"type":"string"});
     edits["items"]["properties"]["imports"] = c_imports;

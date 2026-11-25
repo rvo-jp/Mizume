@@ -213,7 +213,7 @@ def install_typed_client(binary, project, binding, function):
     edits.commit(binary,project)
 
 
-def apply_migration(binary, folder, cases, expected, scope=False):
+def apply_migration(binary, folder, cases, expected, scope=False, match_fields_by_name=False):
     folder.mkdir()
     project = folder / "qoi.spg.json"
     binding = make_graph(binary,project,cases,expected)
@@ -224,8 +224,10 @@ def apply_migration(binary, folder, cases, expected, scope=False):
     if old["mismatched"]:
         raise ValueError(f"the original graph disagrees with QOI: {old}")
     edit = dict(op="pack_parameters",function=binding["legacy"],variant="header_field_with_spec",name="spec",
-                pack=dict(record=binding["record"],start=1,fields=binding["fields"]),caller_modules=[binding["module"]],
+                pack=dict(record=binding["record"],start=1),caller_modules=[binding["module"]],
                 retain_delegation="Preserve the public scalar arguments and their fields",inherit_examples=True)
+    if not match_fields_by_name:
+        edit["pack"]["fields"] = binding["fields"]
     args = {"revision":1,"verify":True,"edits":[edit]}
     started = monotonic()
     reply, result = call(binary,project,"apply",args)
@@ -575,6 +577,7 @@ def main():
     parser.add_argument("--rust-analyzer")
     parser.add_argument("--clangd")
     parser.add_argument("--scope",action="store_true",help="also calibrate a retained restriction on old calls")
+    parser.add_argument("--match-fields-by-name",action="store_true",help="resolve old parameters using exact names and types")
     opts = parser.parse_args()
     if min(opts.sizes) < (2 if opts.scope else 1):
         parser.error("each cohort needs two migrated callers with --scope, or one otherwise")
@@ -588,7 +591,8 @@ def main():
             cases = work_items(count,others)
             expected = reference_headers(opts.repository.resolve(),cohort,cases)
             outcomes = {"selected":count,"all_callers":len(cases),
-                        "coctra":apply_migration(opts.binary.resolve(),cohort/"graph",cases,expected,opts.scope)}
+                        "coctra":apply_migration(opts.binary.resolve(),cohort/"graph",cases,expected,opts.scope,
+                                                 opts.match_fields_by_name)}
             for arm, server in (("rust",opts.rust_analyzer),("cpp",opts.clangd)):
                 if server:
                     outcomes[arm] = source_migration(arm,server,cohort/arm,cases,expected,count,others,opts.scope)

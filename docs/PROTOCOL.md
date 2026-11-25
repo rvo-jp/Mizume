@@ -182,6 +182,8 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 `pack_parameters` は、既存公開関数の連続する二つ以上のスカラー引数を、同じモジュールに新設する関数のレコード引数にまとめる。`pack.start` は旧宣言の 0 始まりの位置。`pack.fields` は、それ以降の引数に対応する既存レコードの全フィールドを、旧引数順に一度ずつ指定する。型が一致し、`name` が新しい署名で一意である必要がある。
 
+レコードの各フィールドの名前と型が元の仮引数と一致する場合、`pack.fields` を省略できる。Kernel はレコードのフィールド数から対象範囲を決め、名前と型が両方一致するフィールドを対応付ける。該当しない仮引数は `no_matching_pack_field` に ID を返す。改名も含める場合はフィールド ID を明示する。保持要求には解決したフィールド ID が保存される。
+
 ```json
 {"op":"pack_parameters","function":{"module":"codec","name":"header_field"},
  "variant":"header_field_with_spec","name":"spec",

@@ -24,6 +24,8 @@ QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間�
 
 最初の移行指示で幅と高さの対応を逆に指定した場合、Coctra は旧入口と移行した呼び出しを一貫して変換したため、旧来の観測はすべて合格した。新 API をフィールド名の意味から使う独立した利用側では510件が不一致だった。Kernel は指定された対応を後続版でも守る。初回の対応の意味は、既存の型と独立した利用例などの基準で確かめる必要がある。
 
+旧仮引数とレコードのフィールドに共通の名前と型がある場合、Kernel がその対応を決められる。QOI の200件でフィールド ID を省略すると、幅と高さを名前で区別し、同じ10,626件に合格した。要求は616バイトから589バイトになった。名前か型が一致しない場合は、自動で結び付けず対象の仮引数を返す。初回の対応を形式的に決められる範囲は、合意した名前と型を両方の宣言が持つ場合。 [名前から対応した測定](../measurements/qoi-named-parameter-migration.json)・[対応しない入力の試験](../../benchmarks/test_records.py)
+
 ## 移行後の呼び出し方針を保持する
 
 200件の移行後、選択したモジュールで旧関数を直接呼ぶことを禁止した。規則を追加した MCP 要求は502バイト。旧呼び出しを一つ戻す変更は、出力を照合する10,626件がそのまま合格する一方、Kernel は呼び出しと所属関数の ID を返して確定を拒否した。旧条件を緩める編集と一緒に送っても、`preserve_from` に指定した版の条件に反するので発行しなかった。別コミットで承認した一つの関数にだけ例外を加えると発行でき、別の関数での同じ変更は引き続き拒否した。 [発行の照合](../measurements/qoi-call-scope.json)・[呼び出し方針の仕様](../PROTOCOL.md#モジュール内の旧関数の直接呼び出しを制限する)
@@ -40,4 +42,5 @@ python3 benchmarks/qoi_parameter_migration.py /path/to/qoi \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
+python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope --match-fields-by-name
 ```

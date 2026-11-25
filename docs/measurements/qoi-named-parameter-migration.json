@@ -1,0 +1,43 @@
+{
+  "coctra": {
+    "apply_seconds": 0.922609,
+    "mcp_request_bytes": 589,
+    "native_requirements": 42,
+    "receipt": {
+      "edit": 0,
+      "inherited_examples": 14,
+      "legacy": 174,
+      "parameter": 2918,
+      "requirement": 3145,
+      "updated_calls": 200,
+      "variant": 2936
+    },
+    "reference": {
+      "checks_per_entry": 3542,
+      "mismatched": 0,
+      "typed_mismatches": 0
+    },
+    "scope": {
+      "approved_exception_native": {
+        "checks_per_entry": 3542,
+        "mismatched": 0,
+        "typed_mismatches": 0
+      },
+      "first_direct_call": "forbidden_call",
+      "native_only_passed_without_policy": true,
+      "requirement_request_bytes": 502,
+      "second_direct_call": "forbidden_call",
+      "unapproved_scope_revision": "release_preservation_failed"
+    },
+    "structural_edits": 1,
+    "wrong_field_static_diagnostic": "delegation_mismatch",
+    "wrong_initial_map": {
+      "checks_per_entry": 3542,
+      "mismatched": 0,
+      "typed_mismatches": 510
+    }
+  },
+  "explicit_edit_bytes": 616,
+  "mode": "exact name and type",
+  "name_matched_edit_bytes": 589
+}
