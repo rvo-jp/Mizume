@@ -96,10 +96,10 @@ pub(super) struct Counts {
 
 #[derive(Default, Serialize)]
 pub(super) struct ComparisonCounts {
-    regression: usize,
-    candidate_unchecked: usize,
-    baseline_unchecked: usize,
-    fails_in_both: usize,
+    pub(super) regression: usize,
+    pub(super) candidate_unchecked: usize,
+    pub(super) baseline_unchecked: usize,
+    pub(super) fails_in_both: usize,
     resolved: usize,
     passes_in_both: usize,
 }

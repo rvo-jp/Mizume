@@ -186,3 +186,14 @@ class DelegationSynthesisTests(unittest.TestCase):
         self.assertFalse(response["isError"],review)
         replayed, = review["items"]
         self.assertEqual((replayed["id"],replayed["status"]),(guard,"failed"))
+
+        response, preservation = call(self.binary,self.graph,"review",{"base":base.name,"section":"preservation"})
+        self.assertFalse(response["isError"],preservation)
+        summary = preservation["preservation"]
+        self.assertEqual(summary["status"],"failed")
+        self.assertEqual(summary["c_abi"]["preserved"],2)
+        self.assertEqual(summary["old_rules"],{"passed":0,"failed":1,"pending":0,"not_run":0})
+        self.assertEqual(summary["old_examples"]["failed"],0)
+        self.assertEqual(summary["baseline_comparison"]["passes_in_both"],1)
+        self.assertEqual({item["category"] for item in preservation["items"]},
+                         {"old_rule","retained_requirement_change"})

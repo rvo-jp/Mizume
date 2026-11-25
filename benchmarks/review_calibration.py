@@ -122,8 +122,17 @@ def review_graph(binary, project, bindings, offset, add_example, weaken):
         raise ValueError("review misclassified changed saved examples")
     if changes["checked"]["native"] != "not_run":
         raise ValueError("review must not imply a native check was performed")
+    preservation, preservation_bytes = graph_query(binary, path, "review", {
+        "base_commit": changes["base_commit"], "section": "preservation", "revision": changes["revision"],
+    })
+    summary = preservation["preservation"]
+    if (summary["status"] != ("failed" if weaken else "passed")
+            or summary["baseline_comparison"]["regression"] != int(weaken)
+            or preservation["checked"]["intent"] != "not_checked"):
+        raise ValueError("preservation misclassified inherited obligations")
     return {"boundary_native_examples": found, "change_kinds": statuses,
-            "review_bytes": change_bytes + public_bytes, "impact": changes["impact"]}
+            "review_bytes": change_bytes + public_bytes, "impact": changes["impact"],
+            "preservation": {**summary,"bytes":preservation_bytes}}
 
 
 def prior_replay(arm, project, binary, offset, weaken):

@@ -1,0 +1,88 @@
+//! A bounded review summary of the contracts inherited from the baseline.
+use super::{
+    Change, Comparison, ExampleScope, c_abi, declaration_row, prior, retained_example, rules,
+    superseded_rule,
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+const SAMPLES_PER_CATEGORY: usize = 2;
+
+pub(super) fn summarize(comparison: &Comparison) -> (Value, Vec<Value>) {
+    let base = &comparison.baseline.graph;
+    let candidate = &comparison.candidate;
+    let requirements = &comparison.requirements;
+    let examples: Vec<_> = requirements
+        .values()
+        .filter(|row| retained_example(row, ExampleScope::Affected))
+        .map(|row| (row.id, &base.nodes[&row.id]))
+        .collect();
+    let (observations, paired, examples) =
+        prior::summarize(comparison.replay(&examples, true), true);
+    let paired = paired.expect("preservation compares both native observations");
+    let superseded = requirements
+        .values()
+        .filter(|row| superseded_rule(row))
+        .map(|row| (row.id, &base.nodes[&row.id]))
+        .collect();
+    let (structural, rules) = rules::summarize(rules::run(candidate, superseded));
+    let (declarations, symbols) = c_abi::compare(base, candidate);
+    let changed = requirements.values().filter(|row| {
+        row.change != Change::Affected && row.before.is_some_and(|before| before.retained)
+    });
+    let changed_count = changed.clone().count();
+    let status = if paired.regression != 0
+        || structural.failed != 0
+        || declarations.removed_symbols != 0
+        || declarations.changed_signatures != 0
+    {
+        "failed"
+    } else if changed_count != 0
+        || paired.candidate_unchecked != 0
+        || paired.baseline_unchecked != 0
+        || paired.fails_in_both != 0
+        || structural.pending != 0
+        || structural.not_run != 0
+        || comparison.pending_checks != 0
+    {
+        "needs_review"
+    } else {
+        "passed"
+    };
+    let mut samples = Vec::new();
+    samples.extend(
+        symbols
+            .values()
+            .take(SAMPLES_PER_CATEGORY)
+            .map(|record| sample("c_abi", record)),
+    );
+    samples.extend(
+        rules
+            .iter()
+            .take(SAMPLES_PER_CATEGORY)
+            .map(|record| sample("old_rule", record)),
+    );
+    samples.extend(
+        examples
+            .iter()
+            .take(SAMPLES_PER_CATEGORY)
+            .map(|record| sample("old_example", record)),
+    );
+    samples.extend(changed.take(SAMPLES_PER_CATEGORY).map(|row| {
+        sample(
+            "retained_requirement_change",
+            &declaration_row(base, candidate, row.id, row.change, row),
+        )
+    }));
+    (
+        json!({"status":status,"changed_retained_requirements":changed_count,"c_abi":declarations,
+            "old_rules":structural,"old_examples":observations,"baseline_comparison":paired}),
+        samples,
+    )
+}
+
+fn sample(category: &str, record: &impl Serialize) -> Value {
+    let mut row = json!(record);
+    row["category"] = json!(category);
+    row
+}

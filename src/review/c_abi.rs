@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 pub(super) struct Summary {
     original: usize,
     preserved: usize,
-    removed_symbols: usize,
-    changed_signatures: usize,
+    pub(super) removed_symbols: usize,
+    pub(super) changed_signatures: usize,
     added_symbols: usize,
 }
 

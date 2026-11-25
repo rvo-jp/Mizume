@@ -1,0 +1,202 @@
+{
+  "binary_sha256": "f291a8278898bfc7c00de41b81ded64d0a1eefc5d9796ee2aad433640a064d84",
+  "xxh32": {
+    "renamed_public_symbol": {
+      "baseline_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 0,
+        "regression": 0,
+        "resolved": 0
+      },
+      "bytes": 1050,
+      "c_abi": {
+        "added_symbols": 1,
+        "changed_signatures": 0,
+        "original": 3,
+        "preserved": 2,
+        "removed_symbols": 1
+      },
+      "changed_retained_requirements": 0,
+      "old_examples": {
+        "failed": 0,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 0,
+        "total": 0
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 0,
+        "pending": 0
+      },
+      "status": "failed"
+    },
+    "rewritten_expectations": {
+      "baseline_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 199,
+        "regression": 293,
+        "resolved": 0
+      },
+      "bytes": 2077,
+      "c_abi": {
+        "added_symbols": 0,
+        "changed_signatures": 0,
+        "original": 3,
+        "preserved": 3,
+        "removed_symbols": 0
+      },
+      "changed_retained_requirements": 293,
+      "old_examples": {
+        "failed": 293,
+        "inconclusive": 0,
+        "not_run": 0,
+        "passed": 199,
+        "total": 492
+      },
+      "old_rules": {
+        "failed": 0,
+        "not_run": 0,
+        "passed": 0,
+        "pending": 0
+      },
+      "seconds": 0.922573,
+      "status": "failed"
+    },
+    "independent_public_examples": {
+      "renamed_symbol_failures": {
+        "XXH32_unseeded": 120
+      },
+      "internal_rotation_failures_in_all_three_arms": {
+        "XXH32": 288,
+        "XXH32_record": 72,
+        "XXH32_unseeded": 72
+      },
+      "common_historical_regressions_in_all_three_arms": 288
+    }
+  },
+  "intent_calibration": {
+    "approved_exception": {
+      "preservation": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 0,
+          "regression": 0,
+          "resolved": 0
+        },
+        "bytes": 967,
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 0,
+          "total": 0
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 0,
+          "pending": 0
+        },
+        "status": "passed"
+      },
+      "independent_failed_groups": [],
+      "saved_acceptance_defects": []
+    },
+    "missing_saved_example": {
+      "preservation": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 0,
+          "regression": 0,
+          "resolved": 0
+        },
+        "bytes": 967,
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 0,
+        "old_examples": {
+          "failed": 0,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 0,
+          "total": 0
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 0,
+          "pending": 0
+        },
+        "status": "passed"
+      },
+      "independent_failed_groups": [],
+      "saved_acceptance_defects": [
+        "exception"
+      ]
+    },
+    "weakened_legacy_example": {
+      "preservation": {
+        "baseline_comparison": {
+          "baseline_unchecked": 0,
+          "candidate_unchecked": 0,
+          "fails_in_both": 0,
+          "passes_in_both": 0,
+          "regression": 1,
+          "resolved": 0
+        },
+        "bytes": 1476,
+        "c_abi": {
+          "added_symbols": 0,
+          "changed_signatures": 0,
+          "original": 0,
+          "preserved": 0,
+          "removed_symbols": 0
+        },
+        "changed_retained_requirements": 1,
+        "old_examples": {
+          "failed": 1,
+          "inconclusive": 0,
+          "not_run": 0,
+          "passed": 0,
+          "total": 1
+        },
+        "old_rules": {
+          "failed": 0,
+          "not_run": 0,
+          "passed": 0,
+          "pending": 0
+        },
+        "status": "failed"
+      },
+      "independent_failed_groups": [
+        "legacy"
+      ],
+      "saved_acceptance_defects": [
+        "legacy"
+      ]
+    }
+  }
+}

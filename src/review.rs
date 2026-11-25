@@ -3,6 +3,7 @@ mod alignment;
 mod c_abi;
 mod fields;
 mod impact;
+mod preservation;
 mod prior;
 mod rules;
 
@@ -38,6 +39,7 @@ pub(crate) enum Section {
     PriorRules,
     PriorCAbi,
     ImpactPath,
+    Preservation,
     Boundaries,
     Functions,
 }
@@ -182,6 +184,7 @@ pub(crate) struct Comparison {
     requirements: BTreeMap<Id, Item<Requirement>>,
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
+    pending_checks: usize,
     summary: Value,
 }
 
@@ -364,8 +367,31 @@ impl Comparison {
             requirements,
             boundaries,
             functions,
+            pending_checks: current.holes.len() + current_pending.len(),
             summary,
         })
+    }
+
+    fn replay<'a>(
+        &'a self,
+        examples: &[(Id, &'a Node)],
+        compare_baseline: bool,
+    ) -> Vec<prior::ComparedRow<'a>> {
+        let baseline_rows = compare_baseline.then(|| {
+            let historic = self.baseline.historical();
+            let examples = examples
+                .iter()
+                .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
+                .collect::<Vec<_>>();
+            prior::run(historic, historic.entry, &self.base_members, &examples)
+        });
+        let candidate = prior::run(
+            &self.candidate,
+            self.baseline.graph.entry,
+            &self.current_members,
+            examples,
+        );
+        prior::compare(candidate, baseline_rows)
     }
 
     pub(crate) fn render(&self, projection: Projection) -> Outcome<Value> {
@@ -384,11 +410,16 @@ impl Comparison {
                 "compare_baseline and example_scope apply to prior_examples and prior_summary",
             ));
         }
-        if matches!(section, Section::PriorSummary) && after.is_some() {
+        if matches!(section, Section::PriorSummary | Section::Preservation) && after.is_some() {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "prior_summary checks all matching examples in one request",
+                match section {
+                    Section::PriorSummary => {
+                        "prior_summary checks all matching examples in one request"
+                    }
+                    _ => "preservation does not take a page cursor",
+                },
             ));
         }
         let wants_path = matches!(section, Section::ImpactPath);
@@ -402,19 +433,19 @@ impl Comparison {
         let Self {
             baseline,
             candidate,
-            base_members,
-            current_members,
             seeds,
             requirements,
             boundaries,
             functions,
             summary,
+            ..
         } = self;
         let base = &baseline.graph;
         let mut prior_summary = None;
         let mut comparison_summary = None;
         let mut retained_scope = None;
         let mut c_abi_summary = None;
+        let mut preservation_summary = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -426,12 +457,8 @@ impl Comparison {
                 requirement_row,
             ),
             Section::PriorExamples | Section::PriorSummary => {
-                let retained_example = |row: &Item<Requirement>| {
-                    (example_scope == ExampleScope::Affected || row.change != Change::Affected)
-                        && row
-                            .before
-                            .is_some_and(|before| before.retained && before.native_example)
-                };
+                let retained_example =
+                    |row: &Item<Requirement>| retained_example(row, example_scope);
                 if example_scope == ExampleScope::Affected {
                     let selected = requirements
                         .values()
@@ -472,16 +499,7 @@ impl Comparison {
                 } else {
                     page(requirements, after, retained_example, example)
                 };
-                let baseline_rows = compare_baseline.then(|| {
-                    let historic = baseline.historical();
-                    let examples = examples
-                        .iter()
-                        .map(|&(id, _)| (id, &historic.nodes[&baseline.source_id(id)]))
-                        .collect::<Vec<_>>();
-                    prior::run(historic, historic.entry, base_members, &examples)
-                });
-                let candidate = prior::run(candidate, base.entry, current_members, &examples);
-                let rows = prior::compare(candidate, baseline_rows);
+                let rows = self.replay(&examples, compare_baseline);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
                     prior_summary = Some(counts);
@@ -493,19 +511,9 @@ impl Comparison {
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
             Section::PriorRules => {
-                let (requirements, next) = page(
-                    requirements,
-                    after,
-                    |row| {
-                        row.change != Change::Affected
-                            && row.before.is_some_and(|before| {
-                                before.retained
-                                    && (before.static_condition.is_some()
-                                        || before.runtime_read_limit)
-                            })
-                    },
-                    |id, _| (id, &base.nodes[&id]),
-                );
+                let (requirements, next) = page(requirements, after, superseded_rule, |id, _| {
+                    (id, &base.nodes[&id])
+                });
                 let rows = rules::run(candidate, requirements);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
@@ -513,6 +521,11 @@ impl Comparison {
                 let (summary, rows) = c_abi::compare(base, candidate);
                 c_abi_summary = Some(summary);
                 page(&rows, after, |_| true, |_, row| json!(row))
+            }
+            Section::Preservation => {
+                let (summary, cases) = preservation::summarize(self);
+                preservation_summary = Some(summary);
+                (cases, None)
             }
             Section::ImpactPath => {
                 let id = target.expect("impact path has a target");
@@ -564,8 +577,26 @@ impl Comparison {
         if let Some(summary) = c_abi_summary {
             response["prior_c_abi"] = json!(summary);
         }
+        if let Some(summary) = preservation_summary {
+            response["checked"]["native"] = json!("prior_examples_on_both_versions");
+            response["preservation"] = summary;
+        }
         Ok(response)
     }
+}
+
+fn retained_example(row: &Item<Requirement>, scope: ExampleScope) -> bool {
+    (scope == ExampleScope::Affected || row.change != Change::Affected)
+        && row
+            .before
+            .is_some_and(|before| before.retained && before.native_example)
+}
+
+fn superseded_rule(row: &Item<Requirement>) -> bool {
+    row.change != Change::Affected
+        && row.before.is_some_and(|before| {
+            before.retained && (before.static_condition.is_some() || before.runtime_read_limit)
+        })
 }
 
 fn declaration_row(

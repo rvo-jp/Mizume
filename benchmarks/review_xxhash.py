@@ -87,10 +87,16 @@ def rename_c_symbol(binary, graph, root, baseline_count):
         outside = abi_grade("coctra", graph.parent, root / "coctra-renamed", binary)
         if outside["failed"] != {"XXH32_unseeded": 120}:
             raise ValueError("independent clients should detect the removed name only")
+        gate, gate_size = graph_query(binary, graph, "review", {"base_commit":"HEAD", "section":"preservation"})
+        preservation = gate["preservation"]
+        if (preservation["status"] != "failed" or preservation["c_abi"] != declared["prior_c_abi"]
+                or preservation["old_examples"]["total"] != 0
+                or [case["category"] for case in gate["items"]] != ["c_abi"]):
+            raise ValueError("the combined review should isolate the declaration failure")
         return {"internal_examples_passed": baseline_count, "boundary_fields": row["changed_fields"],
                 "checked_external_clients": report["checked"]["external_clients"], "external_failures": outside["failed"],
                 "declared_c_abi":declared["prior_c_abi"],"missing_symbol":declared["items"][0]["symbol"],
-                "declaration_review_bytes":size}
+                "declaration_review_bytes":size,"preservation":{**preservation,"bytes":gate_size}}
     finally:
         graph.write_bytes(original)
 
@@ -185,6 +191,20 @@ def inspect_graph(binary, root, oracle):
             or any(row["baseline"]["observation"]["actual"] != failed[row["id"]]["expected"]
                    for row in paired["items"]) or graph.read_bytes() != recorded):
         raise ValueError("paired review did not reproduce the passing baseline")
+    started = monotonic()
+    gate, gate_size = graph_query(binary, graph, "review", {
+        "base_commit":scope["base_commit"], "revision":payload["revision"], "section":"preservation",
+    })
+    gate_seconds = monotonic() - started
+    preservation = gate["preservation"]
+    if (preservation["status"] != "failed" or preservation["c_abi"] != declared["prior_c_abi"]
+            or preservation["changed_retained_requirements"] != len(failed)
+            or preservation["baseline_comparison"] != {**comparison, "passes_in_both":len(initial)-len(failed)}
+            or preservation["old_examples"]["total"] != len(initial)
+            or Counter(case["category"] for case in gate["items"]) != {"old_example":2,"retained_requirement_change":2}
+            or any(case["status"] != "failed" for case in gate["items"] if case["category"] == "old_example")
+            or graph.read_bytes() != recorded):
+        raise ValueError("combined review missed regressions or replayed an unbounded response")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
             "renamed_c_symbol": renamed_c, "candidate_declared_c_abi": declared["prior_c_abi"], "impact_paths":paths,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
@@ -195,7 +215,8 @@ def inspect_graph(binary, root, oracle):
             "summary": {"checks": totals, "examples_shown": len(summary["items"]),
                         "bytes": summary_bytes, "seconds": round(summary_seconds, 6)},
             "paired_summary": {"comparison": comparison, "bytes": paired_bytes,
-                               "seconds": round(paired_seconds, 6)}}
+                               "seconds": round(paired_seconds, 6)},
+            "preservation":{**preservation,"bytes":gate_size,"seconds":round(gate_seconds,6)}}
 
 
 def inspect_text(arm, binary, root, oracle):

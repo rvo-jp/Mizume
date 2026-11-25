@@ -22,6 +22,30 @@ pub(super) struct Row {
     read_limits: Option<ReadLimitReport>,
 }
 
+#[derive(Default, Serialize)]
+pub(super) struct Counts {
+    pub(super) failed: usize,
+    pub(super) not_run: usize,
+    pub(super) pending: usize,
+    passed: usize,
+}
+
+pub(super) fn summarize(mut rows: Vec<Row>) -> (Counts, Vec<Row>) {
+    let mut summary = Counts::default();
+    for row in &rows {
+        let count = match row.status {
+            Status::Failed => &mut summary.failed,
+            Status::NotRun => &mut summary.not_run,
+            Status::Pending => &mut summary.pending,
+            Status::Passed => &mut summary.passed,
+        };
+        *count += 1;
+    }
+    rows.retain(|row| row.status != Status::Passed);
+    rows.sort_by_key(|row| row.status);
+    (summary, rows)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Status {

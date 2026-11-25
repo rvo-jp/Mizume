@@ -3599,6 +3599,72 @@ fn review_preserves_c_declarations_by_symbol_and_reports_changes_with_paging() {
     );
 }
 
+#[test]
+fn preservation_distinguishes_declared_regressions_from_intent_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut seed);
+    let value = seed.insert(json!({"kind":"i32","value":1}));
+    let function = seed.insert(json!({"kind":"function","name":"value","params":[],
+        "body":body,"result":value,"returns":"i32"}));
+    seed.insert(json!({"kind":"module","name":"api","functions":[function],"exports":[function]}));
+    let declaration =
+        seed.insert(json!({"kind":"c_export","function":function,"symbol":"old","arity":0}));
+    let obligation = seed.insert(
+        json!({"kind":"requirement","statement":"Check packaging manually",
+        "targets":[function],"retained":true}),
+    );
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, dir.path().join("base.spg.json")).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let request = json!({"base":"base.spg.json","section":"preservation"});
+    let (error, identical) = tool(&mut mcp, "review", request.clone());
+    assert!(!error, "{identical}");
+    assert_eq!(identical["preservation"]["status"], "passed");
+    assert_eq!(identical["preservation"]["old_examples"]["total"], 0);
+    assert_eq!(identical["checked"]["external_clients"], "not_checked");
+    assert_eq!(identical["checked"]["intent"], "not_checked");
+
+    let (error, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"set_requirement_retained","id":obligation,"retained":false},
+            {"op":"replace","id":obligation,"node":{"kind":"requirement",
+                "statement":"Check new packaging manually","targets":[function],"retained":true}}
+        ]}),
+    );
+    assert!(!error, "{result}");
+    let (error, changed) = tool(&mut mcp, "review", request.clone());
+    assert!(!error, "{changed}");
+    assert_eq!(changed["preservation"]["status"], "needs_review");
+    assert_eq!(changed["preservation"]["changed_retained_requirements"], 1);
+    assert_eq!(
+        changed["items"][0]["category"],
+        "retained_requirement_change"
+    );
+
+    let (error, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":declaration,"node":{"kind":"c_export",
+                "function":function,"symbol":"revised","arity":0}}
+        ]}),
+    );
+    assert!(!error, "{result}");
+    let (error, removed) = tool(&mut mcp, "review", request);
+    assert!(!error, "{removed}");
+    assert_eq!(removed["preservation"]["status"], "failed");
+    assert_eq!(removed["preservation"]["c_abi"]["removed_symbols"], 1);
+    assert_eq!(removed["preservation"]["changed_retained_requirements"], 1);
+    assert_eq!(removed["next_after"], Value::Null);
+}
+
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn review_replays_superseded_examples_and_reports_which_cannot_run() {
