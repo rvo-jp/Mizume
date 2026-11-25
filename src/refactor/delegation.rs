@@ -1,7 +1,7 @@
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Node},
+    model::{Delegation, Graph, Id, Node},
 };
 use serde::Serialize;
 
@@ -33,21 +33,26 @@ pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<Synthesiz
         .filter(|pending| pending.requirement == requirement)
         .collect();
     if !stubs.is_empty() {
-        let default = spec.default.node();
         let mut trial = graph.clone();
         for stub in &stubs {
             let Node::Function { params, .. } = &graph.nodes[&stub.wrapper] else {
                 unreachable!("only a validated function may have a pending wrapper");
             };
             let mut args = forwarding_reads(&mut trial, params)?;
-            args.push(insert_node(&mut trial, default.clone())?);
-            trial.nodes.insert(
-                stub.hole,
-                Node::Call {
-                    function: spec.function,
-                    args,
-                },
-            );
+            let call = match *spec {
+                Delegation::Default { function, default } => {
+                    args.push(insert_node(&mut trial, default.node())?);
+                    Node::Call { function, args }
+                }
+                Delegation::Projection { function, project } => {
+                    let result = insert_node(&mut trial, Node::Call { function, args })?;
+                    Node::Call {
+                        function: project,
+                        args: vec![result],
+                    }
+                }
+            };
+            trial.nodes.insert(stub.hole, call);
         }
         validate(&trial)?;
         *graph = trial;

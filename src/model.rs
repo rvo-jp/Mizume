@@ -126,10 +126,18 @@ pub enum Literal {
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Delegation {
-    pub function: Id,
-    pub default: Literal,
+#[serde(untagged, deny_unknown_fields)]
+pub enum Delegation {
+    Default { function: Id, default: Literal },
+    Projection { function: Id, project: Id },
+}
+
+impl Delegation {
+    pub(crate) fn function(&self) -> Id {
+        match *self {
+            Self::Default { function, .. } | Self::Projection { function, .. } => function,
+        }
+    }
 }
 
 /// Rebind calls to one public function while running this example.
@@ -821,8 +829,16 @@ macro_rules! node_edges {
                 for target in targets {
                     $reference!(target);
                 }
-                if let Some(Delegation { function, .. }) = delegation {
-                    $reference!(function);
+                if let Some(spec) = delegation {
+                    match spec {
+                        Delegation::Default { function, .. } => {
+                            $reference!(function);
+                        }
+                        Delegation::Projection { function, project } => {
+                            $reference!(function);
+                            $reference!(project);
+                        }
+                    }
                 }
                 if let Some(Substitution {
                     function,

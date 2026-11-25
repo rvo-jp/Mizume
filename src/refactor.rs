@@ -541,7 +541,7 @@ pub fn introduce_variant(
                 allowed_file_effects: None,
                 file_read_limits: None,
                 preserve_reference: false,
-                delegation: Some(Delegation {
+                delegation: Some(Delegation::Default {
                     function: api,
                     default: selected_value(&graph.nodes[&literal]),
                 }),

@@ -3,7 +3,7 @@
 use super::{PublicMigration, public_targets, unique_named};
 use crate::{
     kernel::{Failure, Outcome, failure},
-    model::{Graph, Id, Literal, Node},
+    model::{Delegation, Graph, Id, Literal, Node},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -265,7 +265,7 @@ impl PublicMigration {
                         retained: true,
                         statement,
                         targets,
-                        delegation: Some(spec),
+                        delegation: Some(Delegation::Default { function, default }),
                         allowed_file_effects: None,
                         file_read_limits: None,
                         preserve_reference: false,
@@ -278,8 +278,8 @@ impl PublicMigration {
                 )) if statement == expected
                     && targets.as_slice() == [legacy]
                     && inputs.is_empty()
-                    && spec.function == variant
-                    && spec.default == value =>
+                    && *function == variant
+                    && *default == value =>
                 {
                     Some(id)
                 }

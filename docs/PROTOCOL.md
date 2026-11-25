@@ -112,13 +112,15 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 保存・再読み込み・作業版の検証時に照合する。結果が呼び出しになっている場合は、呼び出し先、引数の順番、リテラルの値・型、公開範囲を検査する。反例 `delegation_mismatch` は要求 ID と最初の対象関数、期待した委譲先と値を返す。委譲先の実装やほかの経路の意味、公開名や ABI の維持には、それぞれ該当の契約・テストが必要になる。
 
+新 API が詳細なレコードを返し、旧 API がその一部を使う場合は `delegation:{"function":42,"project":46}` を使う。公開関数は元の引数を宣言順に 42 へ一度だけ転送し、その戻り値を関数 46 に渡して結果を返す。プロジェクトは変換関数 46 の意味を定め、Kernel は型・可視性と委譲の構造を検証する。変換関数は同じモジュールの非公開関数でもよい。 [詳細 API の事例](studies/SIMDUTF_OBSERVATIONS.md)
+
 新しい契約の対象は、型がそろった公開関数の空の本体と戻り値の Hole でも保存できる。`check` は該当する `pending_delegations` に要求・公開関数・Hole の ID を返し、`verify` では保留中の契約を `structural` に含めない。Hole に到達するネイティブビルドは `unfilled_hole` を返す。両立しない契約は `conflicting_delegation_requirements`、満たした契約を同じ規則のまま Hole に戻す変更は `delegation_reopened` で拒否する。
 
-作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された型付き既定値を追加する。すでに契約に合うラッパーは編集しない。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
+作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された既定値または結果変換を組み立てる。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
 
 ### 保存例から呼び出し先を選ぶ
 
-`{"op":"complete_call","function":52,"library":14}` は、関数 52 の戻り値の Hole を、モジュール 14 の公開関数への呼び出しで埋める。対象には空の本体と、直接呼び出した場合の保持済み戻り値例が必要。引数を宣言順で転送でき、同じ型の結果を返し、ファイル効果と Hole を含まない公開関数を最大 8 件まで検査する。作業版や MCP の単独編集として使用し、合格した場合は `completed_call` と検証済み要求 ID を返す。
+`{"op":"complete_call","function":52,"library":14}` は、関数 52 の戻り値の Hole を、モジュール 14 の公開関数への呼び出しで埋める。対象には空の本体と、直接呼び出した場合の保持済み戻り値例が必要。引数を宣言順で転送でき、同じスカラー型の結果を返し、ファイル効果・出力引数への書き込み・Hole がない公開関数を最大 8 件まで検査する。作業版や MCP の単独編集として使用し、合格した場合は `completed_call` と検証済み要求 ID を返す。
 
 保存条件に合格した候補が一つあり、判定できなかった候補がなければ確定できる。複数が合格したときは `ambiguous_synthesis` と候補 ID を返す。候補の保存例に同じ入力で異なる観測があれば、`call_synthesis.separating_example` に入力元の要求 ID と各結果を付ける。承認した結果を `derive_example` で対象関数の新しい条件にして再試行できる。異常終了や時間切れは `synthesis_inconclusive` となる。判定の根拠は指定モジュールの候補と保存条件。 [XXH32 での検証](benchmarks/API_MIGRATION.md#保存例から既存の実装を選ぶ)
 

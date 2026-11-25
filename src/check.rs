@@ -20,23 +20,50 @@ fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool 
     else {
         return false;
     };
-    let Some(Node::Call { function, args }) = graph.nodes.get(result) else {
+    if wrapper == expected.function()
+        || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
+    {
+        return false;
+    }
+    let Some(Node::Call {
+        function: called,
+        args,
+    }) = graph.nodes.get(result)
+    else {
         return false;
     };
-    let Some((last, forwarded)) = args.split_last() else {
-        return false;
-    };
-    wrapper != *function
-        && *function == expected.function
-        && matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
-        && forwarded.len() == params.len()
-        && forwarded.iter().zip(params).all(|(arg, param)| {
-            matches!(graph.nodes.get(arg), Some(Node::Read { binding }) if binding == param)
-        })
-        && graph.nodes.get(last).and_then(|node| expected.default.matches(node)) == Some(true)
+    match *expected {
+        Delegation::Default { function, default } => {
+            *called == function
+                && args.split_last().is_some_and(|(last, forwarded)| {
+                    forwards(graph, params, forwarded)
+                        && graph.nodes.get(last).and_then(|node| default.matches(node))
+                            == Some(true)
+                })
+        }
+        Delegation::Projection { function, project } => {
+            *called == project
+                && wrapper != project
+                && function != project
+                && matches!(args.as_slice(), [result] if
+                    matches!(graph.nodes.get(result), Some(Node::Call { function: delegate, args })
+                        if *delegate == function && forwards(graph, params, args)))
+        }
+    }
 }
 
-fn delegation_stub(graph: &Graph, wrapper: Id, expected: &Delegation) -> Option<Id> {
+fn forwards(graph: &Graph, params: &[Id], args: &[Id]) -> bool {
+    args.len() == params.len() && args.iter().zip(params).all(|(arg, param)| {
+        matches!(graph.nodes.get(arg), Some(Node::Read { binding }) if binding == param)
+    })
+}
+
+fn delegation_stub(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    wrapper: Id,
+    expected: &Delegation,
+) -> Option<Id> {
     let Node::Function {
         params,
         returns,
@@ -47,7 +74,7 @@ fn delegation_stub(graph: &Graph, wrapper: Id, expected: &Delegation) -> Option<
     else {
         return None;
     };
-    if wrapper == expected.function
+    if wrapper == expected.function()
         || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
         || !matches!(graph.nodes.get(result), Some(Node::Hole { ty }) if ty == returns)
     {
@@ -60,8 +87,31 @@ fn delegation_stub(graph: &Graph, wrapper: Id, expected: &Delegation) -> Option<
             _ => None,
         })
         .collect::<Option<_>>()?;
-    types.push(expected.default.ty());
-    signature_matches(graph, expected.function, *returns, types.into_iter()).then_some(*result)
+    let compatible = match *expected {
+        Delegation::Default { function, default } => {
+            types.push(default.ty());
+            signature_matches(graph, function, *returns, types.into_iter())
+        }
+        Delegation::Projection { function, project } => {
+            let Some(Node::Function {
+                returns: detailed @ Type::Record(_),
+                ..
+            }) = graph.nodes.get(&function)
+            else {
+                return None;
+            };
+            wrapper != project
+                && function != project
+                && can_call(
+                    memberships,
+                    memberships.get(&wrapper).map(|member| member.module),
+                    project,
+                )
+                && signature_matches(graph, function, *detailed, types.into_iter())
+                && signature_matches(graph, project, *returns, std::iter::once(*detailed))
+        }
+    };
+    compatible.then_some(*result)
 }
 
 fn check_delegation_requirement<'a>(
@@ -74,7 +124,7 @@ fn check_delegation_requirement<'a>(
     expected: &'a Delegation,
 ) {
     if !memberships
-        .get(&expected.function)
+        .get(&expected.function())
         .is_some_and(|m| m.exported)
     {
         analysis.error(
@@ -84,11 +134,27 @@ fn check_delegation_requirement<'a>(
         );
         return;
     }
+    if let Delegation::Projection { function, project } = *expected
+        && (!matches!(
+            graph.nodes.get(&function),
+            Some(Node::Function {
+                returns: Type::Record(_),
+                ..
+            })
+        ) || !matches!(graph.nodes.get(&project), Some(Node::Function { .. })))
+    {
+        analysis.error(
+            "invalid_delegation",
+            requirement,
+            "a result projection needs a record-returning delegate and a projection function",
+        );
+        return;
+    }
     for wrapper in targets.iter().copied().collect::<BTreeSet<_>>() {
         let public = memberships.get(&wrapper).is_some_and(|m| m.exported);
         let complete = public && checks_delegation(graph, wrapper, expected);
         let stub = public
-            .then(|| delegation_stub(graph, wrapper, expected))
+            .then(|| delegation_stub(graph, memberships, wrapper, expected))
             .flatten();
         let prior_requirement = recorded
             .get(&wrapper)
@@ -111,7 +177,7 @@ fn check_delegation_requirement<'a>(
             let mut diagnostic = Diagnostic::new(
                 "delegation_mismatch",
                 requirement,
-                "expected a public wrapper that forwards its parameters in order and appends the specified default",
+                "expected a public wrapper that forwards its parameters in order and applies the specified default or projection",
             );
             diagnostic.delegation = Some(DelegationEvidence {
                 wrapper,
@@ -130,6 +196,16 @@ fn check_delegation_requirement<'a>(
             });
         }
     }
+}
+
+fn can_call(
+    memberships: &BTreeMap<Id, Membership>,
+    caller_module: Option<Id>,
+    function: Id,
+) -> bool {
+    memberships
+        .get(&function)
+        .is_none_or(|member| caller_module == Some(member.module) || member.exported)
 }
 
 pub(crate) fn signature_matches(
@@ -1340,8 +1416,6 @@ impl Checker<'_> {
     }
 
     fn can_call(&self, caller_module: Option<Id>, function: Id) -> bool {
-        self.memberships
-            .get(&function)
-            .is_none_or(|member| caller_module == Some(member.module) || member.exported)
+        can_call(&self.memberships, caller_module, function)
     }
 }
