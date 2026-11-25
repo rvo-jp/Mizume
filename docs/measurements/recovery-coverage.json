@@ -3,7 +3,7 @@
   "baseline_sha256": "fe472257bb14e9b8c91f4d3ca3348b545253ee64f47904e652c523c4358486cb",
   "coctra": {
     "before_candidates": 24,
-    "seconds": 1.607981,
+    "seconds": 2.204187,
     "baseline_diagnostic": {
       "code": "repair_search_limit",
       "message": "24 eligible expressions exceed the limit of 8"
@@ -29,7 +29,7 @@
   "controls": {
     "rust": {
       "native_trials": 24,
-      "seconds": 15.291725,
+      "seconds": 14.434728,
       "external": {
         "XXH32": 480,
         "XXH32_unseeded": 120,
@@ -37,13 +37,20 @@
         "XXH32_guarded_profile": 480
       },
       "compiler_coverage": {
-        "error": "No source line coverage was emitted",
-        "stage": "llvm-cov"
+        "seconds_to_trace": 0.646319,
+        "native_trials": 1,
+        "seconds_to_verify": 0.580547,
+        "external": {
+          "XXH32": 480,
+          "XXH32_unseeded": 120,
+          "XXH32_record": 120,
+          "XXH32_guarded_profile": 480
+        }
       }
     },
     "cpp": {
       "native_trials": 24,
-      "seconds": 16.199308,
+      "seconds": 15.216583,
       "external": {
         "XXH32": 480,
         "XXH32_unseeded": 120,
@@ -51,9 +58,9 @@
         "XXH32_guarded_profile": 480
       },
       "compiler_coverage": {
-        "seconds_to_trace": 0.970729,
+        "seconds_to_trace": 0.987868,
         "native_trials": 1,
-        "seconds_to_verify": 0.576728,
+        "seconds_to_verify": 0.583874,
         "external": {
           "XXH32": 480,
           "XXH32_unseeded": 120,

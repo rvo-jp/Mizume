@@ -168,8 +168,15 @@ def source_coverage(arm, work, project, source, data, fault_value):
         profile = work/"source-cov.profdata"
         subprocess.run(["xcrun","llvm-profdata","merge","-sparse",raw,"-o",profile],check=True,
                        capture_output=True,timeout=15)
+        exported = subprocess.check_output(["xcrun","llvm-cov","export",library,f"-instr-profile={profile}"],
+                                           cwd=project,text=True,stderr=subprocess.PIPE,timeout=15)
+        names = {file["filename"] for section in json.loads(exported)["data"] for file in section["files"]
+                 if (project/file["filename"]).resolve()==source.resolve()}
+        if len(names)!=1:
+            return None,dict(error="The coverage map did not identify the source file uniquely",stage="llvm-cov")
+        name, = names
         report = subprocess.run(["xcrun","llvm-cov","show",library,f"-instr-profile={profile}",
-                                 f"-compilation-dir={project}",source],cwd=project,check=True,
+                                 name],cwd=project,check=True,
                                 capture_output=True,text=True,timeout=15)
     except subprocess.CalledProcessError as error:
         stderr = error.stderr.decode(errors="replace") if isinstance(error.stderr,bytes) else error.stderr
