@@ -1,0 +1,66 @@
+{
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "detailed_observations_match": true,
+  "fixture_compressor_version": "1.2.12",
+  "frozen_cases": 117,
+  "legacy_observations_match": true,
+  "releases": {
+    "v1.2.8": {
+      "commit": "50893291621658f355bc5b4d450a8d06a563053d",
+      "symbols": {
+        "uncompress": {
+          "consumption_distinguishes_tail": 0,
+          "observations_sha256": "430f42bbb5c6a5a986e33b79a4b2a5c1db3f6b19bd1f8be69d4d4d10ed11fbcd",
+          "output_too_small": 27,
+          "passed": 90
+        }
+      }
+    },
+    "v1.2.9": {
+      "commit": "2fa463bacfff79181df1a5270fb67cc679a53e71",
+      "symbols": {
+        "uncompress": {
+          "consumption_distinguishes_tail": 0,
+          "observations_sha256": "430f42bbb5c6a5a986e33b79a4b2a5c1db3f6b19bd1f8be69d4d4d10ed11fbcd",
+          "output_too_small": 27,
+          "passed": 90
+        },
+        "uncompress2": {
+          "consumption_distinguishes_tail": 60,
+          "observations_sha256": "b967a89b7fddb553e250bbe18e822b6690d61ccfd9f908429548bff48036bd65",
+          "output_too_small": 27,
+          "passed": 90
+        }
+      }
+    },
+    "v1.3.2": {
+      "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+      "symbols": {
+        "uncompress": {
+          "consumption_distinguishes_tail": 0,
+          "observations_sha256": "430f42bbb5c6a5a986e33b79a4b2a5c1db3f6b19bd1f8be69d4d4d10ed11fbcd",
+          "output_too_small": 27,
+          "passed": 90
+        },
+        "uncompress2": {
+          "consumption_distinguishes_tail": 60,
+          "observations_sha256": "b967a89b7fddb553e250bbe18e822b6690d61ccfd9f908429548bff48036bd65",
+          "output_too_small": 27,
+          "passed": 90
+        },
+        "uncompress2_z": {
+          "consumption_distinguishes_tail": 60,
+          "observations_sha256": "b967a89b7fddb553e250bbe18e822b6690d61ccfd9f908429548bff48036bd65",
+          "output_too_small": 27,
+          "passed": 90
+        },
+        "uncompress_z": {
+          "consumption_distinguishes_tail": 0,
+          "observations_sha256": "430f42bbb5c6a5a986e33b79a4b2a5c1db3f6b19bd1f8be69d4d4d10ed11fbcd",
+          "output_too_small": 27,
+          "passed": 90
+        }
+      }
+    }
+  }
+}
