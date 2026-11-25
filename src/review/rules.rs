@@ -39,6 +39,9 @@ pub(super) fn run(candidate: &Graph, requirements: Vec<(Id, &Node)>) -> Vec<Row>
     // The shadow is never persisted; metadata from removed requirement nodes
     // describes the original snapshot and is irrelevant to these checks.
     shadow.tracked_ids = None;
+    if let Some(max) = requirements.iter().map(|(id, _)| id.0).max() {
+        shadow.next_id = shadow.next_id.max(max + 1);
+    }
     requirements
         .into_iter()
         .map(|(id, node)| check_one(&mut shadow, id, node))

@@ -1,11 +1,12 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
+mod alignment;
 mod fields;
 mod prior;
 mod rules;
 
+use self::alignment::AlignedBase;
 use crate::{
     check::{self, Analysis, CheckMode},
-    identity,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
 };
@@ -153,7 +154,7 @@ impl<T: Copy> Item<T> {
 }
 
 pub(crate) struct Comparison {
-    base: Graph,
+    baseline: AlignedBase,
     candidate: Arc<Graph>,
     base_members: BTreeMap<Id, Membership>,
     current_members: BTreeMap<Id, Membership>,
@@ -165,16 +166,11 @@ pub(crate) struct Comparison {
 
 impl Comparison {
     pub(crate) fn prepare(base: Graph, candidate: Arc<Graph>) -> Outcome<Self> {
-        if !identity::keeps_old_numbers(&base, &candidate) {
-            return Err(failure(
-                "review_identity_mismatch",
-                None,
-                "choose a baseline with matching node identities",
-            ));
-        }
         let before = analysis(&base)?;
         let current = analysis(&candidate)?;
-        let diff = Diff::between(&base, &candidate);
+        let baseline = AlignedBase::prepare(base, &candidate)?;
+        let base = &baseline.graph;
+        let diff = Diff::between(base, &candidate);
         let revised: BTreeSet<_> = diff.updated.iter().copied().collect();
         let mut seeds: BTreeSet<_> = diff
             .added
@@ -210,12 +206,12 @@ impl Comparison {
 
         // Each snapshot is traversed independently so a deleted dependency still
         // surfaces without constructing paths that existed in neither revision.
-        let before_affected = affected(&base, &seeds);
+        let before_affected = affected(base, &seeds);
         let current_affected = affected(&candidate, &seeds);
         let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
         let before_pending = pending_requirements(&before);
         let current_pending = pending_requirements(&current);
-        let before_links = direct_requirements(&base);
+        let before_links = direct_requirements(base);
         let current_links = direct_requirements(&candidate);
         let mut ids = affected_ids.clone();
         let changed_read_limits = seeds
@@ -269,8 +265,9 @@ impl Comparison {
             let old = base.nodes.get(&id);
             let new = candidate.nodes.get(&id);
             let revised = revised.contains(&id);
-            let before_requirement =
-                old.and_then(|node| Requirement::from_node(node, before_pending.contains(&id)));
+            let before_requirement = old.and_then(|node| {
+                Requirement::from_node(node, before_pending.contains(&baseline.source_id(id)))
+            });
             let after_requirement =
                 new.and_then(|node| Requirement::from_node(node, current_pending.contains(&id)));
             if before_requirement.is_some() || after_requirement.is_some() {
@@ -291,7 +288,7 @@ impl Comparison {
                     ),
                 );
             }
-            let before_boundary = boundary(id, &base, before_members.get(&id), &before_links);
+            let before_boundary = boundary(id, base, before_members.get(&id), &before_links);
             let after_boundary = boundary(id, &candidate, current_members.get(&id), &current_links);
             if before_boundary.is_some() || after_boundary.is_some() {
                 boundaries.insert(
@@ -316,10 +313,10 @@ impl Comparison {
         let revised_retained = requirement_changes
             .filter(|row| row.before.is_some_and(|before| before.retained))
             .count();
-        let summary = json!({
+        let mut summary = json!({
             "base_revision":base.revision,
             "revision":candidate.revision,
-            "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
+            "identity":if baseline.historical().tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
             "checked":{"static":"passed","native":"not_run",
                 "external_clients":"not_checked","intent":"not_checked"},
             "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
@@ -329,10 +326,18 @@ impl Comparison {
                 "revised_or_removed_retained":revised_retained,
                 "boundaries":boundaries.len(),"functions":functions.len()},
         });
+        if baseline.relocated_nodes != 0 {
+            summary["relocated_nodes"] = json!(baseline.relocated_nodes);
+        }
+        let base_members = if baseline.has_translation() {
+            baseline.historical().function_memberships()
+        } else {
+            before_members
+        };
         Ok(Self {
-            base,
+            baseline,
             candidate,
-            base_members: before_members,
+            base_members,
             current_members,
             requirements,
             boundaries,
@@ -363,7 +368,7 @@ impl Comparison {
             ));
         }
         let Self {
-            base,
+            baseline,
             candidate,
             base_members,
             current_members,
@@ -372,11 +377,12 @@ impl Comparison {
             functions,
             summary,
         } = self;
+        let base = &baseline.graph;
         let mut prior_summary = None;
         let mut comparison_summary = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
-        let (items, next_after) = match section {
+        let (mut items, next_after) = match section {
             Section::Requirements => page(requirements, after, |_| true, requirement_row),
             Section::RequirementChanges => page(
                 requirements,
@@ -402,10 +408,16 @@ impl Comparison {
                 } else {
                     page(requirements, after, retained_example, example)
                 };
-                let baseline =
-                    compare_baseline.then(|| prior::run(base, base.entry, base_members, &examples));
+                let baseline_rows = compare_baseline.then(|| {
+                    let historic = baseline.historical();
+                    let examples = examples
+                        .iter()
+                        .map(|&(id, _)| (id, &historic.nodes[&baseline.source_id(id)]))
+                        .collect::<Vec<_>>();
+                    prior::run(historic, historic.entry, base_members, &examples)
+                });
                 let candidate = prior::run(candidate, base.entry, current_members, &examples);
-                let rows = prior::compare(candidate, baseline);
+                let rows = prior::compare(candidate, baseline_rows);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
                     prior_summary = Some(counts);
@@ -444,6 +456,7 @@ impl Comparison {
                 |id, change| json!({"id":id,"change":change}),
             ),
         };
+        baseline.annotate(&mut items);
         let mut response = summary.clone();
         response["section"] = json!(section);
         response["items"] = json!(items);

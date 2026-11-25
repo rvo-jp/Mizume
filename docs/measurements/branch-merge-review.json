@@ -1,0 +1,163 @@
+{
+  "binary_sha256": "68a0af7639b375927e3805f2065bed4390616c222d55d90a5f611ae516464604",
+  "trials": [
+    {
+      "arm": "coctra",
+      "base": "24865c40c1e5efe11343f6887d333e077250d295",
+      "current_wrapper_ids": {
+        "XXH32": 199,
+        "XXH32_incoming_follow_up": 730,
+        "XXH32_incoming_seed": 721,
+        "XXH32_local_seed": 713,
+        "XXH32_record": 223,
+        "XXH32_unseeded": 214
+      },
+      "first": {
+        "native": {
+          "failures": {},
+          "passes": {
+            "XXH32": 480,
+            "XXH32_incoming_seed": 120,
+            "XXH32_local_seed": 120,
+            "XXH32_record": 120,
+            "XXH32_unseeded": 120
+          }
+        },
+        "reports": [
+          {
+            "imported_nodes": 8,
+            "removed_nodes": 0,
+            "renumbered": [
+              {
+                "current": 716,
+                "incoming": 708
+              },
+              {
+                "current": 717,
+                "incoming": 709
+              },
+              {
+                "current": 718,
+                "incoming": 710
+              },
+              {
+                "current": 719,
+                "incoming": 711
+              },
+              {
+                "current": 720,
+                "incoming": 712
+              },
+              {
+                "current": 721,
+                "incoming": 713
+              },
+              {
+                "current": 722,
+                "incoming": 714
+              },
+              {
+                "current": 723,
+                "incoming": 715
+              }
+            ],
+            "renumbered_nodes": 8,
+            "revision": 14,
+            "updated_nodes": 1,
+            "verified_requirements": 494
+          }
+        ],
+        "success": true
+      },
+      "follow_up": {
+        "native": {
+          "failures": {},
+          "passes": {
+            "XXH32": 480,
+            "XXH32_incoming_follow_up": 120,
+            "XXH32_incoming_seed": 120,
+            "XXH32_local_seed": 120,
+            "XXH32_record": 120,
+            "XXH32_unseeded": 120
+          }
+        },
+        "reports": [
+          {
+            "imported_nodes": 8,
+            "removed_nodes": 0,
+            "renumbered": [
+              {
+                "current": 724,
+                "incoming": 723
+              },
+              {
+                "current": 716,
+                "incoming": 708
+              },
+              {
+                "current": 717,
+                "incoming": 709
+              },
+              {
+                "current": 718,
+                "incoming": 710
+              },
+              {
+                "current": 719,
+                "incoming": 711
+              },
+              {
+                "current": 720,
+                "incoming": 712
+              },
+              {
+                "current": 721,
+                "incoming": 713
+              },
+              {
+                "current": 722,
+                "incoming": 714
+              }
+            ],
+            "renumbered_nodes": 16,
+            "revision": 16,
+            "updated_nodes": 1,
+            "verified_requirements": 495
+          }
+        ],
+        "review_from_incoming": {
+          "added_items": [
+            [
+              "added",
+              "function"
+            ],
+            [
+              "added",
+              "c_export"
+            ]
+          ],
+          "added_requirement": 715,
+          "changes": {
+            "added": 8,
+            "entry_changed": false,
+            "removed": 0,
+            "updated": 1
+          },
+          "commit": "df86889aa6efcc44e4684f0302595a70995b8415",
+          "relocated_nodes": 16
+        },
+        "success": true
+      },
+      "original_parallel_ids": {
+        "incoming": [
+          713,
+          715
+        ],
+        "local": [
+          713,
+          715
+        ]
+      }
+    }
+  ]
+}

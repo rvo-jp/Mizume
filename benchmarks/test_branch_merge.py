@@ -265,6 +265,59 @@ class BranchMergeTests(unittest.TestCase):
         self.assertTrue(git(self.project, "ls-files", "--unmerged", self.graph.name))
         git(self.project, "merge", "--abort")
 
+    def test_review_links_moved_native_examples_to_their_incoming_commit(self):
+        local, local_case = self.new_function("local", self.model, 3)
+        self.commit("Add local API")
+        git(self.project, "checkout", "--quiet", "right")
+        original, original_case = self.new_function("remote", self.model, 3)
+        right_head = self.commit("Add remote API").decode()
+        self.assertEqual((local, local_case), (original, original_case))
+        git(self.project, "checkout", "--quiet", "main")
+
+        def review(section, **options):
+            reply, report = call(self.binary, self.graph, "review", dict(
+                base_commit=right_head, section=section, **options))
+            self.assertFalse(reply["isError"], report)
+            return report
+
+        divergent = review("prior_examples", compare_baseline=True)
+        removed, = divergent["items"]
+        self.assertEqual(removed["base_id"], original_case)
+        self.assertNotEqual(removed["id"], local_case)
+        self.assertEqual(removed["status"], "not_run")
+        self.assertEqual(removed["baseline"]["observation"]["function"], original)
+        self.assertEqual(removed["comparison"], "candidate_unchecked")
+        self.assertEqual(divergent["changes"], dict(added=4, removed=4, updated=1, entry_changed=False))
+
+        self.merge()
+        unchanged = review("requirement_changes")
+        self.assertEqual(unchanged["relocated_nodes"], 4)
+        self.assertEqual(unchanged["items"], [{"id": local_case, "change": "added", "after": {
+            "native_example": True, "retained": True,
+        }}])
+        self.retire(local, local_case, release=True)
+        unchanged = review("requirement_changes")
+        self.assertEqual(unchanged["relocated_nodes"], 4)
+        self.assertEqual(unchanged["changes"], dict(added=0, removed=0, updated=0, entry_changed=False))
+        self.assertEqual(unchanged["items"], [])
+
+        nodes = self.state()["nodes"]
+        (current, wrapper), = [(int(id), node) for id, node in nodes.items() if node.get("name") == "remote"]
+        (current_case, case), = [(int(id), node) for id, node in nodes.items()
+                                 if node.get("kind") == "requirement" and node["targets"] == [current]]
+        self.apply(dict(op="replace", id=wrapper["result"], node=dict(kind="call", function=self.stable, args=[])),
+                   dict(op="set_requirement_retained", id=current_case, retained=False),
+                   dict(op="replace", id=current_case, node=dict(case, expected_result=5)))
+        changed, = review("requirement_changes")["items"]
+        self.assertEqual((changed["id"], changed["base_id"]), (current_case, original_case))
+        self.assertEqual(changed["changed_fields"], ["expected_result"])
+        paired, = review("prior_examples", compare_baseline=True)["items"]
+        self.assertEqual((paired["id"], paired["base_id"]), (current_case, original_case))
+        self.assertEqual(paired["comparison"], "regression")
+        self.assertEqual(paired["observation"]["function"], current)
+        self.assertEqual(paired["baseline"]["observation"]["function"], original)
+        self.assertEqual((paired["baseline"]["observation"]["actual"], paired["observation"]["actual"]), (3, 5))
+
     def test_parameter_scoped_file_requirement_uses_the_remapped_argument(self):
         self.new_function("local", self.model, 3)
         self.commit("local function and example")
@@ -277,19 +330,25 @@ class BranchMergeTests(unittest.TestCase):
         save = e.node("save_bytes", buffer=data, path=e.read(destination))
         wrapper = e.node("function", name="write", params=[destination], returns="i32",
                          body=e.node("block", statements=[data,save]), result=e.integer(0))
-        e.node("requirement", statement="Preserve the selected role", targets=[wrapper], retained=True,
-               allowed_file_effects=[dict(effect="write",parameter=destination)])
+        original_policy = e.node("requirement", statement="Preserve the selected role", targets=[wrapper], retained=True,
+                                 allowed_file_effects=[dict(effect="write",parameter=destination)])
         self.apply(*e.requests[1:], dict(op="replace", id=self.module,
                                         node=dict(api, functions=[*api["functions"],wrapper])))
-        self.commit("add a parameter-scoped contract")
+        historical = self.commit("add a parameter-scoped contract").decode()
         git(self.project, "checkout", "--quiet", "main")
         self.merge()
         nodes = self.state()["nodes"]
-        policy, = [n for n in nodes.values() if n.get("statement") == "Preserve the selected role"]
+        (current_policy, policy), = [(int(id), n) for id, n in nodes.items()
+                                     if n.get("statement") == "Preserve the selected role"]
         function = nodes[str(policy["targets"][0])]
         param, = function["params"]
         self.assertNotEqual(param,destination)
         self.assertEqual(policy["allowed_file_effects"],[dict(effect="write",parameter=param)])
+        self.apply(dict(op="set_requirement_retained", id=current_policy, retained=False),
+                   dict(op="remove", id=current_policy))
+        reply, review = call(self.binary, self.graph, "review", dict(base_commit=historical, section="prior_rules"))
+        self.assertFalse(reply["isError"], review)
+        self.assertEqual(review["items"], [{"id": original_policy, "status": "passed"}])
 
     def test_direct_driver_refuses_unrelated_lineage_and_detects_conflicting_node(self):
         base = self.project / "base"

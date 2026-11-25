@@ -1,0 +1,131 @@
+//! Align the baseline's references to the candidate by allocation identity.
+use crate::{
+    identity,
+    kernel::{Outcome, failure},
+    model::{Graph, Id},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+pub(super) struct AlignedBase {
+    pub(super) graph: Graph,
+    historical: Option<Graph>,
+    source_ids: BTreeMap<Id, Id>,
+    pub(super) relocated_nodes: usize,
+}
+
+impl AlignedBase {
+    pub(super) fn prepare(base: Graph, candidate: &Graph) -> Outcome<Self> {
+        let mut translation = BTreeMap::new();
+        let mut relocated_nodes = 0;
+        if let (Some(old), Some(new)) = (&base.tracked_ids, &candidate.tracked_ids) {
+            if !old.same_lineage(new) {
+                return Err(identity_mismatch());
+            }
+            let candidate_ids: BTreeMap<_, _> = new
+                .origins
+                .iter()
+                .map(|(&id, &origin)| (origin, id))
+                .collect();
+            let spare_start = base.next_id.max(candidate.next_id);
+            let mut unused = (spare_start..u32::MAX)
+                .chain(1..spare_start)
+                .map(Id)
+                .filter(|id| !base.nodes.contains_key(id) && !candidate.nodes.contains_key(id));
+            for (&original, origin) in &old.origins {
+                let key = if let Some(&current) = candidate_ids.get(origin) {
+                    relocated_nodes += usize::from(current != original);
+                    current
+                } else if candidate.nodes.contains_key(&original) {
+                    // A removed allocation can share its old number with a
+                    // distinct candidate node. Give it a separate review key.
+                    unused.next().ok_or_else(|| {
+                        failure(
+                            "review_id_exhausted",
+                            None,
+                            "no free key for a removed node",
+                        )
+                    })?
+                } else {
+                    original
+                };
+                if key != original {
+                    translation.insert(original, key);
+                }
+            }
+        } else if !identity::keeps_old_numbers(&base, candidate) {
+            return Err(identity_mismatch());
+        }
+        if translation.is_empty() {
+            return Ok(Self {
+                graph: base,
+                historical: None,
+                source_ids: BTreeMap::new(),
+                relocated_nodes,
+            });
+        }
+
+        let key = |id| translation.get(&id).copied().unwrap_or(id);
+        // This graph is only a view for differencing and dependency traversal.
+        // Historical native execution uses the original snapshot below.
+        let nodes: BTreeMap<_, _> = base
+            .nodes
+            .iter()
+            .map(|(&id, node)| {
+                let mut node = node.clone();
+                node.map_ids(key);
+                (key(id), node)
+            })
+            .collect();
+        debug_assert_eq!(base.nodes.len(), nodes.len());
+        let next_id = nodes
+            .last_key_value()
+            .map_or(base.next_id, |(id, _)| base.next_id.max(id.0 + 1));
+        let graph = Graph {
+            format: base.format,
+            revision: base.revision,
+            next_id,
+            entry: base.entry.map(key),
+            nodes,
+            tracked_ids: None,
+        };
+        Ok(Self {
+            graph,
+            historical: Some(base),
+            source_ids: translation.into_iter().map(|(id, key)| (key, id)).collect(),
+            relocated_nodes,
+        })
+    }
+
+    pub(super) fn historical(&self) -> &Graph {
+        self.historical.as_ref().unwrap_or(&self.graph)
+    }
+
+    pub(super) fn has_translation(&self) -> bool {
+        !self.source_ids.is_empty()
+    }
+
+    pub(super) fn source_id(&self, key: Id) -> Id {
+        self.source_ids.get(&key).copied().unwrap_or(key)
+    }
+
+    pub(super) fn annotate(&self, items: &mut [Value]) {
+        if !self.has_translation() {
+            return;
+        }
+        for row in items {
+            let key = Id(row["id"].as_u64().expect("review row has a key") as u32);
+            if let Some(id) = self.source_ids.get(&key) {
+                row["base_id"] = json!(id);
+            }
+        }
+    }
+}
+
+fn identity_mismatch() -> crate::kernel::Failure {
+    failure(
+        "review_identity_mismatch",
+        None,
+        "choose a baseline from the same tracked lineage",
+    )
+}

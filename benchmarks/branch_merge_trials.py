@@ -136,7 +136,7 @@ def spg(binary, directory):
         raise ValueError("the merge must run both branches' retained examples")
     git(project, "checkout", "--quiet", "incoming")
     add_variant(binary, path, FOLLOW_UP, 1, from_requirement=built["incoming"][1])
-    commit(project, "Follow-up on the incoming branch", PROJECT)
+    incoming_commit = commit(project, "Follow-up on the incoming branch", PROJECT)
     git(project, "checkout", "--quiet", "local")
     second = merge(project)
     if not second["success"]:
@@ -148,6 +148,24 @@ def spg(binary, directory):
     arrow = exports(path)
     if arrow[VARIANTS["incoming"][0]] != right or second["reports"][0]["verified_requirements"] != 495:
         raise ValueError("the follow-up treated a moved handle as an unrelated allocation")
+    review_request = {"base_commit": incoming_commit}
+    reply, boundaries = call(binary, path, "review", dict(review_request, section="boundaries"))
+    if reply["isError"]:
+        raise ValueError(boundaries)
+    reply, requirements = call(binary, path, "review", dict(review_request, section="requirement_changes"))
+    if reply["isError"]:
+        raise ValueError(requirements)
+    local_function, local_example = built["local"]
+    scope = [(row["change"], row["after"]["kind"]) for row in boundaries["items"]]
+    c_export = next((row for row in boundaries["items"] if row["after"]["kind"] == "c_export"), None)
+    if (set(scope) != {("added", "function"), ("added", "c_export")} or len(scope) != 2
+            or c_export["after"]["function"] != local_function
+            or [(row["id"], row["change"]) for row in requirements["items"]] != [(local_example, "added")]
+            or boundaries["relocated_nodes"] != 16):
+        raise ValueError("review from the second parent did not isolate the new local contract")
+    second["review_from_incoming"] = dict(commit=incoming_commit, relocated_nodes=boundaries["relocated_nodes"],
+                                           changes=boundaries["changes"], added_items=scope,
+                                           added_requirement=local_example)
     return dict(arm="coctra", base=base, original_parallel_ids=built, current_wrapper_ids=arrow,
                 first=first, follow_up=second)
 
@@ -195,18 +213,21 @@ def source_control(arm, binary, driver, tool, directory):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
-    parser.add_argument("--mergiraf", type=Path, required=True)
+    parser.add_argument("--mergiraf", type=Path, help="also run Git, Mergiraf, and source layout controls")
     args = parser.parse_args()
-    binary, driver = args.binary.resolve(), args.mergiraf.resolve()
-    tool = subprocess.check_output([driver, "--version"], text=True, timeout=10).strip()
+    binary = args.binary.resolve()
     with TemporaryDirectory() as work:
         directory = Path(work)
         rows = [spg(binary, directory / "coctra")]
-        rows.extend(source_control(arm, binary, driver, label, directory / f"{arm}-{label}")
-                    for arm in ("rust","cpp") for label in ("git","mergiraf","union"))
-        rows.append(source_control("cpp", binary, driver, "separate_units", directory / "cpp-separate"))
-        print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), mergiraf=tool,
-                              mergiraf_sha256=sha256(driver.read_bytes()).hexdigest(), trials=rows), indent=2))
+        report = dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), trials=rows)
+        if args.mergiraf:
+            driver = args.mergiraf.resolve()
+            report["mergiraf"] = subprocess.check_output([driver, "--version"], text=True, timeout=10).strip()
+            report["mergiraf_sha256"] = sha256(driver.read_bytes()).hexdigest()
+            rows.extend(source_control(arm, binary, driver, label, directory / f"{arm}-{label}")
+                        for arm in ("rust","cpp") for label in ("git","mergiraf","union"))
+            rows.append(source_control("cpp", binary, driver, "separate_units", directory / "cpp-separate"))
+        print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
