@@ -542,6 +542,7 @@ pub fn introduce_variant(
                 targets: vec![function],
                 allowed_file_effects: None,
                 file_read_limits: None,
+                preserve_reference: false,
                 delegation: Some(Delegation {
                     function: api,
                     default: selected_value(&graph.nodes[&literal]),

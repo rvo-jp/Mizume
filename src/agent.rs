@@ -150,7 +150,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. The receipt lists changed nodes and retained examples.",
+            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions. The receipt lists changed nodes, retained examples and any stored policies used.",
             json!({"revision":revision,"preserve_reference":{"type":"string","minLength":1},
                 "retain_example":{"type":"object","additionalProperties":false,
                 "required":["reference_commit"],"oneOf":[{"required":["example"]},{"required":["examples"]}],
@@ -203,7 +203,7 @@ fn node_schema(id: &Value) -> Value {
             "default":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
-            "statement":{"type":"string"},"retained":{"type":"boolean"},
+            "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
             "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
                     "required":["effect","parameter"],"additionalProperties":false}]}},
@@ -694,6 +694,7 @@ fn bounded_root(graph: &Graph, root: Id, byte_limit: usize) -> Option<(Map<Strin
 fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     let Node::Requirement {
         retained,
+        preserve_reference,
         statement,
         targets,
         inputs,
@@ -745,6 +746,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if *retained {
         view["retained"] = json!(true);
+    }
+    if *preserve_reference {
+        view["preserve_reference"] = json!(true);
     }
     if !inputs.is_empty() {
         view["inputs"] = json!(

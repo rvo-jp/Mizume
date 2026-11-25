@@ -9,7 +9,7 @@ use crate::{
     model::{Graph, Id, Node},
 };
 use serde::{Deserialize, Serialize};
-use std::{path::Path, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, path::Path, sync::Arc};
 
 const MAX_ANCESTORS: usize = 8;
 pub(crate) const MAX_APPROVED_EXAMPLES: usize = 4;
@@ -23,6 +23,8 @@ pub(crate) struct Recovery {
     verified_requirements: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     example_expectation_source: Option<&'static str>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    reference_policies: BTreeSet<Id>,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +111,7 @@ struct CheckedRepair {
     passed: Vec<Id>,
     examples: Vec<(Id, Node)>,
     example_expectation_source: Option<&'static str>,
+    reference_policies: BTreeSet<Id>,
 }
 
 pub(crate) fn propose(
@@ -180,6 +183,7 @@ pub(crate) fn propose(
                         snapshot_repair: repair,
                         verified_requirements: checked.passed,
                         example_expectation_source: checked.example_expectation_source,
+                        reference_policies: checked.reference_policies,
                     },
                     replacements,
                     examples: checked.examples,
@@ -203,7 +207,11 @@ fn against_reference(
     commit: &str,
     instruction: Instruction<'_>,
 ) -> Outcome<CheckedRepair> {
-    let (new_examples, source) = match instruction {
+    let mut staged = Cow::Borrowed(graph);
+    let mut ids = Vec::new();
+    let mut using_reference = false;
+    let mut reference_policies = BTreeSet::new();
+    let explicit = match instruction {
         Instruction::Retain(approval) => {
             if commit != approval.reference_commit {
                 return Err(failure(
@@ -212,50 +220,45 @@ fn against_reference(
                     "the selected passing ancestor differs from the approved reference",
                 ));
             }
-            let new_examples = approval
-                .examples
-                .iter()
-                .map(|example| snapshot_repair::chosen_example(graph, reference, example))
-                .collect::<Outcome<Vec<_>>>()?;
-            (new_examples, None)
+            for choice in approval.examples {
+                let example = snapshot_repair::chosen_example(graph, reference, choice)?;
+                ids.push(insert_node(staged.to_mut(), example)?);
+            }
+            None
         }
-        other => match snapshot_repair::propose_against_passing(graph, reference, current) {
-            Ok((repair, passed)) => {
-                return Ok(CheckedRepair {
-                    repair,
-                    passed,
-                    examples: Vec::new(),
-                    example_expectation_source: None,
-                });
-            }
-            Err(mut diagnostics) => {
-                let Instruction::PreserveReference(statement) = other else {
-                    return Err(diagnostics);
-                };
-                if !diagnostics
-                    .iter()
-                    .all(|item| item.code == "ambiguous_snapshot_repair")
-                {
-                    return Err(diagnostics);
-                }
-                let new_examples = preserve::examples(graph, reference, &diagnostics, statement)
-                    .map_err(|details| {
-                        diagnostics.extend(details);
-                        diagnostics
-                    })?;
-                (new_examples, Some("reference"))
-            }
-        },
+        Instruction::PreserveReference(statement) => Some(statement),
+        Instruction::Default => None,
     };
-    let mut staged = graph.clone();
-    let ids = new_examples
-        .into_iter()
-        .map(|node| insert_node(&mut staged, node))
-        .collect::<Outcome<Vec<_>>>()?;
-    let previous = FunctionEvidence::new(Arc::new(graph.clone()), current.function_observations());
-    let augmented = verify_with_evidence(&staged, previous.as_ref())?;
-    let (mut repair, passed) =
-        snapshot_repair::propose_against_passing(&staged, reference, &augmented)?;
+    let evidence =
+        || FunctionEvidence::new(Arc::new(graph.clone()), current.function_observations());
+    let mut previous = if ids.is_empty() { None } else { evidence() };
+    let proposed = if ids.is_empty() {
+        snapshot_repair::propose_against_passing(graph, reference, current)
+    } else {
+        let augmented = verify_with_evidence(&staged, previous.as_ref())?;
+        snapshot_repair::propose_against_passing(&staged, reference, &augmented)
+    };
+
+    let (mut repair, passed) = match proposed {
+        Ok(result) => result,
+        Err(diagnostics) => {
+            if !diagnostics
+                .iter()
+                .all(|item| item.code == "ambiguous_snapshot_repair")
+            {
+                return Err(diagnostics);
+            }
+            let resolution = preserve::resolve(&staged, reference, diagnostics, explicit)?;
+            reference_policies = resolution.policies;
+            using_reference = true;
+            for example in resolution.examples {
+                ids.push(insert_node(staged.to_mut(), example)?);
+            }
+            previous = previous.or_else(evidence);
+            let augmented = verify_with_evidence(&staged, previous.as_ref())?;
+            snapshot_repair::propose_against_passing(&staged, reference, &augmented)?
+        }
+    };
     repair.record_examples(&ids);
     let examples = ids
         .into_iter()
@@ -265,7 +268,8 @@ fn against_reference(
         repair,
         passed,
         examples,
-        example_expectation_source: source,
+        example_expectation_source: using_reference.then_some("reference"),
+        reference_policies,
     })
 }
 

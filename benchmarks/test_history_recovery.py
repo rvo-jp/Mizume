@@ -290,6 +290,68 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertNotIn("example_expectation_source",receipt)
         self.assertEqual(self.state()["nodes"][next_id],requirement)
 
+    def test_stored_reference_policy_leaves_only_the_uncovered_choice(self):
+        e = GraphEdits()
+        covered,uncovered = [self.ambiguous_scalar(e,name) for name in ("covered","uncovered")]
+        exports = [covered[0],uncovered[0]]
+        private = e.function("private",[],e.integer(7))
+        e.node("module",name="api",functions=[*exports,private],exports=exports)
+        e.commit(self.binary,self.graph)
+        policy = dict(kind="requirement",retained=True,preserve_reference=True,targets=[covered[0]],
+                      statement="The covered function keeps the old behavior where examples conflict")
+        policy_id = self.state()["next_id"]
+        self.apply(dict(op="insert",node=policy))
+        reference = self.checkpoint()
+        baseline = self.state()
+        for invalid,code in (
+            (policy,"duplicate_reference_policy"),
+            (dict(policy,retained=False,targets=[uncovered[0]]),"invalid_reference_policy"),
+            (dict(policy,targets=[private]),"invalid_reference_policy"),
+            (dict(policy,targets=[uncovered[2]]),"invalid_reference_policy"),
+        ):
+            reply, result = call(self.binary,self.graph,"apply",dict(revision=baseline["revision"],
+                edits=[dict(op="insert",node=invalid)]))
+            self.assertTrue(reply["isError"],result)
+            self.assertEqual(result["diagnostics"][0]["code"],code)
+            self.assertEqual(self.state(),baseline)
+        self.apply(*(self.replace(node,"i32",value=1) for node in (*covered[2:],*uncovered[2:])))
+        self.checkpoint()
+        result = self.refusal("ambiguous_snapshot_repair")
+        self.assertEqual([d["node"] for d in result["diagnostics"]],list(uncovered[2:]))
+        choice = dict(from_requirement=uncovered[1],with_argument={"position":0,"value":1},
+                      expected_result=1,statement="The new release deliberately adjusts seed one here")
+        reply, receipt = self.recover(revision=self.state()["revision"],retain_example={
+            "reference_commit":reference,"example":choice,
+        })
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["reference_policies"],[policy_id])
+        self.assertEqual(receipt["example_expectation_source"],"reference")
+        self.assertEqual(receipt["snapshot_repair"]["nodes"],[covered[2],uncovered[3]])
+        graph = self.state()
+        examples = [graph["nodes"][str(id)] for id in receipt["snapshot_repair"]["retained_examples"]]
+        expected = {r["targets"][0]:(r["expected_result"],r["statement"]) for r in examples}
+        self.assertEqual(expected,{covered[0]:(0,policy["statement"]),uncovered[0]:(1,choice["statement"])})
+        self.assertEqual(graph["nodes"][str(policy_id)],baseline["nodes"][str(policy_id)])
+
+    def test_stored_reference_policy_works_after_reopening(self):
+        e = GraphEdits()
+        function,_,left,right = self.ambiguous_scalar(e,"normal")
+        e.node("module",name="api",functions=[function],exports=[function])
+        policy = e.node("requirement",retained=True,preserve_reference=True,targets=[function],
+                        statement="Keep the published return values")
+        e.commit(self.binary,self.graph)
+        reference = self.checkpoint()
+        self.apply(self.replace(left,"i32",value=1),self.replace(right,"i32",value=1))
+        self.checkpoint()
+        reply, before = call(self.binary,self.graph,"verify",{})
+        self.assertFalse(reply["isError"],before)
+        self.assertEqual(before["structural"],[policy])
+        reply, receipt = self.recover()
+        self.assertFalse(reply["isError"],receipt)
+        self.assertEqual(receipt["reference_commit"],reference)
+        self.assertEqual(receipt["reference_policies"],[policy])
+        self.assertEqual(receipt["snapshot_repair"]["node"],left)
+
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
         value = e.integer(5)

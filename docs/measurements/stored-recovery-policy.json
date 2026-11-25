@@ -1,0 +1,54 @@
+{
+  "binary_sha256": "fe472257bb14e9b8c91f4d3ca3348b545253ee64f47904e652c523c4358486cb",
+  "buffer_bytes": 1048576,
+  "trials": [
+    {
+      "covered_functions": 0,
+      "questions": 2,
+      "question_bytes": 1397,
+      "answer_bytes": 503,
+      "recover_operations": 2,
+      "reference_policy": null,
+      "verified": 496,
+      "external": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_profile_seed": 480,
+        "XXH32_profile_alternate": 480
+      }
+    },
+    {
+      "covered_functions": 1,
+      "questions": 1,
+      "question_bytes": 699,
+      "answer_bytes": 303,
+      "recover_operations": 2,
+      "reference_policy": 764,
+      "verified": 496,
+      "external": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_profile_seed": 480,
+        "XXH32_profile_alternate": 480
+      }
+    },
+    {
+      "covered_functions": 2,
+      "questions": 0,
+      "question_bytes": 0,
+      "answer_bytes": 0,
+      "recover_operations": 1,
+      "reference_policy": 764,
+      "verified": 496,
+      "external": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_profile_seed": 480,
+        "XXH32_profile_alternate": 480
+      }
+    }
+  ]
+}

@@ -6,119 +6,181 @@ use crate::{
     model::{Graph, Id, Input, Literal, Node},
     native::returns,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn examples(
+pub(super) struct Resolution {
+    pub(super) examples: Vec<Node>,
+    pub(super) policies: BTreeSet<Id>,
+}
+
+pub(super) fn resolve(
     current: &Graph,
     reference: &Graph,
-    diagnostics: &[Diagnostic],
-    statement: &str,
-) -> Outcome<Vec<Node>> {
-    let mut groups = BTreeMap::<Option<Id>, Vec<&DistinguishingExample>>::new();
-    for diagnostic in diagnostics {
-        let Some(example) = diagnostic.distinguishing_example.as_deref() else {
-            return Err(unavailable(
-                diagnostic.node,
-                "no distinguishing input was found",
-            ));
-        };
-        groups
-            .entry(diagnostic.repair_group)
-            .or_default()
-            .push(example);
+    diagnostics: crate::kernel::Failure,
+    explicit: Option<&str>,
+) -> Outcome<Resolution> {
+    let policies = stored_policies(current);
+    if explicit.is_none() && policies.is_empty() {
+        return Err(diagnostics);
     }
-    if groups.is_empty() || groups.len() > MAX_APPROVED_EXAMPLES {
+    let mut groups = BTreeMap::<Option<Id>, Vec<Diagnostic>>::new();
+    for item in diagnostics {
+        groups.entry(item.repair_group).or_default().push(item);
+    }
+    if groups.len() > MAX_APPROVED_EXAMPLES {
+        return Err(groups.into_values().flatten().collect());
+    }
+
+    let mut result = Resolution {
+        examples: Vec::new(),
+        policies: BTreeSet::new(),
+    };
+    let mut unresolved = Vec::new();
+    for group in groups.into_values() {
+        let observed = group
+            .iter()
+            .find_map(|item| item.distinguishing_example.as_deref());
+        let policy = explicit.map(|statement| (None, statement)).or_else(|| {
+            let observation = observed.filter(|item| item.substitute.is_none())?;
+            policies
+                .get(&observation.function)
+                .map(|&(id, statement)| (Some(id), statement))
+        });
+        if let Some((policy, statement)) = policy {
+            match decide(current, reference, &group, statement) {
+                Ok(example) => {
+                    result.examples.push(example);
+                    result.policies.extend(policy);
+                }
+                Err(details) => {
+                    unresolved.extend(group);
+                    unresolved.extend(details);
+                }
+            }
+        } else {
+            unresolved.extend(group);
+        }
+    }
+    if unresolved.is_empty() {
+        Ok(result)
+    } else {
+        Err(unresolved)
+    }
+}
+
+fn stored_policies(graph: &Graph) -> BTreeMap<Id, (Id, &str)> {
+    let mut policies = BTreeMap::new();
+    for (&id, node) in &graph.nodes {
+        if let Node::Requirement {
+            retained: true,
+            preserve_reference: true,
+            targets,
+            statement,
+            ..
+        } = node
+        {
+            for &target in targets {
+                policies.insert(target, (id, statement.as_str()));
+            }
+        }
+    }
+    policies
+}
+
+fn decide(
+    current: &Graph,
+    reference: &Graph,
+    candidates: &[Diagnostic],
+    statement: &str,
+) -> Outcome<Node> {
+    let [first, second] = candidates else {
         return Err(unavailable(
             None,
-            "the reference policy supports one to four separate choices",
+            "the reference policy needs two observed alternatives per choice",
+        ));
+    };
+    let (Some(first), Some(second)) = (
+        first.distinguishing_example.as_deref(),
+        second.distinguishing_example.as_deref(),
+    ) else {
+        return Err(unavailable(first.node, "no distinguishing input was found"));
+    };
+    let function = first.function;
+    if first.observed == second.observed
+        || first.input_source != second.input_source
+        || function != second.function
+        || first.substitute != second.substitute
+    {
+        return Err(unavailable(
+            function,
+            "the candidate results are not from the same input and function",
         ));
     }
-    groups
-        .into_values()
-        .map(|alternatives| {
-            let [first, second] = alternatives.as_slice() else {
-                return Err(unavailable(
-                    None,
-                    "the reference policy needs two observed alternatives per choice",
-                ));
-            };
-            let function = first.function;
-            if first.observed == second.observed
-                || first.input_source != second.input_source
-                || function != second.function
-                || first.substitute != second.substitute
-            {
-                return Err(unavailable(
-                    function,
-                    "the candidate results are not from the same input and function",
-                ));
-            }
-            let Some((inputs, past)) = inputs(current, reference, first) else {
-                return Err(unavailable(
-                    function,
-                    "the distinguishing input is unavailable in the chosen snapshots",
-                ));
-            };
-            let observed = if let Some(expected) = past {
-                // The reference was already verified before this routine was called.
-                expected
-            } else {
-                let validation = snapshot_repair::retained_return_example(
-                    statement.into(),
-                    vec![function],
-                    inputs.clone(),
-                    first.observed,
-                    first.substitute,
-                );
-                let mut proof = reference.clone();
-                if insert_node(&mut proof, validation)
-                    .and_then(|_| validate(&proof))
-                    .is_err()
-                {
-                    return Err(unavailable(
-                        function,
-                        "the historical function cannot accept the distinguishing example",
-                    ));
-                }
-                let groups = [function];
-                let example = (
-                    function,
-                    groups.as_slice(),
-                    inputs.as_slice(),
-                    first.observed,
-                );
-                let result = returns::run_group(reference, first.substitute, &[example])
-                    .ok()
-                    .and_then(|checks| checks.into_iter().next())
-                    .and_then(|check| {
-                        if matches!(check.result.execution, Execution::Exited { code: 0 }) {
-                            check.result.actual
-                        } else {
-                            None
-                        }
-                    });
-                result.ok_or_else(|| {
-                    unavailable(
-                        function,
-                        "the historical function did not return a comparable result",
-                    )
-                })?
-            };
-            if observed != first.observed && observed != second.observed {
-                return Err(unavailable(
-                    function,
-                    "neither candidate preserves the observed result of the reference",
-                ));
-            }
-            Ok(snapshot_repair::retained_return_example(
-                statement.into(),
-                vec![function],
-                inputs,
-                observed,
-                first.substitute,
-            ))
-        })
-        .collect()
+    let Some((inputs, past)) = inputs(current, reference, first) else {
+        return Err(unavailable(
+            function,
+            "the distinguishing input is unavailable in the chosen snapshots",
+        ));
+    };
+    let observed = match past {
+        // The reference was already verified before this routine was called.
+        Some(expected) => expected,
+        None => observe(reference, first, &inputs, statement)?,
+    };
+    if observed != first.observed && observed != second.observed {
+        return Err(unavailable(
+            function,
+            "neither candidate preserves the observed result of the reference",
+        ));
+    }
+    Ok(snapshot_repair::retained_return_example(
+        statement.into(),
+        vec![function],
+        inputs,
+        observed,
+        first.substitute,
+    ))
+}
+
+fn observe(
+    reference: &Graph,
+    example: &DistinguishingExample,
+    inputs: &[Input],
+    statement: &str,
+) -> Outcome<Literal> {
+    let function = example.function;
+    let targets = [function];
+    let validation = snapshot_repair::retained_return_example(
+        statement.into(),
+        targets.to_vec(),
+        inputs.to_vec(),
+        example.observed,
+        example.substitute,
+    );
+    let mut proof = reference.clone();
+    if insert_node(&mut proof, validation)
+        .and_then(|_| validate(&proof))
+        .is_err()
+    {
+        return Err(unavailable(
+            function,
+            "the historical function cannot accept the distinguishing example",
+        ));
+    }
+    let case = (function, targets.as_slice(), inputs, example.observed);
+    let actual = returns::run_group(reference, example.substitute, &[case])
+        .ok()
+        .and_then(|checks| checks.into_iter().next())
+        .and_then(|check| match check.result.execution {
+            Execution::Exited { code: 0 } => check.result.actual,
+            _ => None,
+        });
+    actual.ok_or_else(|| {
+        unavailable(
+            function,
+            "the historical function did not return a comparable result",
+        )
+    })
 }
 
 fn inputs(

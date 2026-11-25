@@ -217,11 +217,13 @@ fn verify_native<'a>(
             delegation,
             allowed_file_effects,
             file_read_limits,
+            preserve_reference,
             ..
         } = node
             && (delegation.is_some()
                 || allowed_file_effects.is_some()
-                || file_read_limits.is_some())
+                || file_read_limits.is_some()
+                || *preserve_reference)
             && pending_file_effects
                 .binary_search_by_key(&id, |pending| pending.requirement)
                 .is_err()
@@ -257,6 +259,7 @@ fn verify_native<'a>(
                 delegation: None,
                 allowed_file_effects: None,
                 file_read_limits: None,
+                preserve_reference: false,
                 ..
             } => manual.push(id),
             _ => {}

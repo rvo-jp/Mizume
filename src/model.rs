@@ -453,6 +453,8 @@ pub enum Node {
     Requirement {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         retained: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        preserve_reference: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -454,6 +454,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
+    let mut reference_policies = BTreeMap::new();
     for (&id, node) in &graph.nodes {
         match node {
             Node::CExport {
@@ -502,6 +503,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             Node::Function { .. } if !memberships.contains_key(&id) => pending.push((id, 1)),
             Node::Requirement {
                 retained,
+                preserve_reference,
                 statement,
                 targets,
                 delegation,
@@ -514,6 +516,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 files,
             } => {
                 seen.insert(id);
+                if *preserve_reference {
+                    let valid = *retained && !targets.is_empty() && targets.iter().all(|target| {
+                        memberships.get(target).is_some_and(|m| m.exported)
+                            && matches!(graph.nodes.get(target), Some(Node::Function {
+                                returns: Type::I32 | Type::Bool, params, ..
+                            }) if params.iter().all(|param| matches!(graph.nodes.get(param),
+                                Some(Node::Parameter { ty: Type::I32 | Type::Bool | Type::Size | Type::ByteView, .. }))))
+                    });
+                    if !valid {
+                        analysis.error("invalid_reference_policy", id,
+                            "keep a retained reference policy on public functions that support native return examples");
+                    } else {
+                        for target in targets {
+                            if let Some(prior) = reference_policies.insert(*target, id) {
+                                analysis.error("duplicate_reference_policy", id,
+                                    format!("public function {target} already has reference policy {prior}"));
+                            }
+                        }
+                    }
+                }
                 if let Some(allowed) = allowed_file_effects {
                     let valid_targets = !targets.is_empty()
                         && targets.iter().all(|target| {

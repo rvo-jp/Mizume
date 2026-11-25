@@ -242,6 +242,7 @@ impl Kernel {
             delegation: None,
             allowed_file_effects: None,
             file_read_limits: None,
+            preserve_reference: false,
             statement: spec.statement,
             targets: vec![spec.function],
             expected_result: Some(spec.expected_result),
