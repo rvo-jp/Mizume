@@ -714,6 +714,29 @@ impl Node {
         node_edges!(self, child, ignore, ignore);
     }
 
+    pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
+        macro_rules! reference {
+            ($id:expr) => {
+                visit(*$id)
+            };
+        }
+        macro_rules! child {
+            ($id:expr, $role:ident) => {
+                reference!($id)
+            };
+        }
+        macro_rules! permissions {
+            ($entries:expr) => {
+                for entry in $entries {
+                    if let FilePermission::Parameter { parameter, .. } = entry {
+                        reference!(parameter);
+                    }
+                }
+            };
+        }
+        node_edges!(self, child, reference, permissions);
+    }
+
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
         macro_rules! reference {
             ($id:expr) => {
@@ -798,6 +821,7 @@ impl Graph {
     }
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Membership {
     pub module: Id,
     pub exported: bool,

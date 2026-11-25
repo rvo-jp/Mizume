@@ -1,0 +1,451 @@
+//! Review two validated snapshots without running their programs or changing either file.
+use crate::{
+    check::{self, Analysis, CheckMode},
+    identity,
+    kernel::{Diff, Outcome, failure},
+    model::{Graph, Id, Node},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Bound::{Excluded, Unbounded},
+};
+
+const PAGE: usize = 20;
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Section {
+    #[default]
+    Requirements,
+    RequirementChanges,
+    Boundaries,
+    Functions,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Change {
+    Added,
+    Removed,
+    Revised,
+    Affected,
+}
+
+fn change<T>(before: Option<T>, after: Option<T>, revised: bool) -> Change {
+    match (before, after) {
+        (None, Some(_)) => Change::Added,
+        (Some(_), None) => Change::Removed,
+        _ if revised => Change::Revised,
+        _ => Change::Affected,
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct Requirement {
+    retained: bool,
+    native_example: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    static_condition: Option<StaticCondition>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    runtime_read_limit: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    preserve_reference: bool,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum StaticCondition {
+    Checked,
+    Pending,
+}
+
+impl Requirement {
+    fn from_node(node: &Node, pending: bool) -> Option<Self> {
+        let Node::Requirement {
+            retained,
+            preserve_reference,
+            delegation,
+            allowed_file_effects,
+            file_read_limits,
+            exit_code,
+            expected_result,
+            ..
+        } = node
+        else {
+            return None;
+        };
+        let has_condition = delegation.is_some() || allowed_file_effects.is_some();
+        Some(Self {
+            retained: *retained,
+            native_example: exit_code.is_some() || expected_result.is_some(),
+            static_condition: has_condition.then_some(if pending {
+                StaticCondition::Pending
+            } else {
+                StaticCondition::Checked
+            }),
+            runtime_read_limit: file_read_limits.is_some(),
+            preserve_reference: *preserve_reference,
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Boundary {
+    Function {
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        entry: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        module: Option<Id>,
+    },
+    CExport {
+        function: Id,
+    },
+}
+
+#[derive(Clone, Copy, Default, Serialize)]
+struct DirectRequirements {
+    linked: usize,
+    native_examples: usize,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct BoundaryEvidence {
+    #[serde(flatten)]
+    boundary: Boundary,
+    direct_requirements: DirectRequirements,
+}
+
+#[derive(Serialize)]
+struct Item<T> {
+    id: Id,
+    change: Change,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    after: Option<T>,
+}
+
+impl<T: Copy> Item<T> {
+    fn new(id: Id, before: Option<T>, after: Option<T>, revised: bool) -> Self {
+        Self {
+            id,
+            change: change(before, after, revised),
+            before,
+            after,
+        }
+    }
+}
+
+pub(crate) fn compare(
+    base: &Graph,
+    candidate: &Graph,
+    section: Section,
+    after: Option<Id>,
+) -> Outcome<Value> {
+    if !identity::keeps_old_numbers(base, candidate) {
+        return Err(failure(
+            "review_identity_mismatch",
+            None,
+            "choose a baseline with matching node identities",
+        ));
+    }
+    let before = analysis(base)?;
+    let current = analysis(candidate)?;
+    let diff = Diff::between(base, candidate);
+    let revised: BTreeSet<_> = diff.updated.iter().copied().collect();
+    let mut seeds: BTreeSet<_> = diff
+        .added
+        .iter()
+        .chain(&diff.removed)
+        .chain(&diff.updated)
+        .copied()
+        .collect();
+    let before_members = base.function_memberships();
+    let current_members = candidate.function_memberships();
+    let renamed_modules: BTreeSet<_> = diff
+        .updated
+        .iter()
+        .copied()
+        .filter(|id| {
+            matches!((&base.nodes[id], &candidate.nodes[id]),
+            (Node::Module { name: old, .. }, Node::Module { name: new, .. }) if old != new)
+        })
+        .collect();
+    let mut membership_changes = BTreeSet::new();
+    for &id in before_members.keys().chain(current_members.keys()) {
+        let old = before_members.get(&id);
+        let new = current_members.get(&id);
+        if old != new || new.is_some_and(|member| renamed_modules.contains(&member.module)) {
+            membership_changes.insert(id);
+        }
+    }
+    seeds.extend(membership_changes.iter().copied());
+    if base.entry != candidate.entry {
+        seeds.extend(base.entry);
+        seeds.extend(candidate.entry);
+    }
+
+    // Each snapshot is traversed independently so a deleted dependency still
+    // surfaces without constructing paths that existed in neither revision.
+    let before_affected = affected(base, &seeds);
+    let current_affected = affected(candidate, &seeds);
+    let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
+    let before_pending = pending_requirements(&before);
+    let current_pending = pending_requirements(&current);
+    let before_links = direct_requirements(base);
+    let current_links = direct_requirements(candidate);
+    let mut ids = affected_ids.clone();
+    let changed_read_limits = seeds
+        .iter()
+        .any(|id| read_limits(base.nodes.get(id)) != read_limits(candidate.nodes.get(id)));
+    // Native exit-code examples run the selected executable even if their
+    // declaration links to a different program node.
+    if changed_read_limits
+        || base.entry != candidate.entry
+        || base.entry.is_some_and(|id| before_affected.contains(&id))
+        || candidate
+            .entry
+            .is_some_and(|id| current_affected.contains(&id))
+    {
+        ids.extend(base.entry);
+        ids.extend(candidate.entry);
+        ids.extend(
+            base.nodes
+                .iter()
+                .chain(&candidate.nodes)
+                .filter_map(|(&id, node)| {
+                    matches!(
+                        node,
+                        Node::Requirement {
+                            exit_code: Some(_),
+                            ..
+                        }
+                    )
+                    .then_some(id)
+                }),
+        );
+    }
+    let mut changed_links = BTreeSet::new();
+    for id in &seeds {
+        for node in [base.nodes.get(id), candidate.nodes.get(id)] {
+            if let Some(Node::Requirement { targets, .. }) = node {
+                changed_links.extend(targets.iter().copied());
+            }
+        }
+    }
+    ids.extend(changed_links.iter().copied());
+    for (&id, node) in base.nodes.iter().chain(&candidate.nodes) {
+        if matches!(node, Node::CExport { function, .. } if changed_links.contains(function)) {
+            ids.insert(id);
+        }
+    }
+    let mut functions = BTreeMap::new();
+    let mut boundaries = BTreeMap::new();
+    let mut requirements = BTreeMap::new();
+    for id in ids {
+        let old = base.nodes.get(&id);
+        let new = candidate.nodes.get(&id);
+        let revised = revised.contains(&id);
+        let before_requirement =
+            old.and_then(|node| Requirement::from_node(node, before_pending.contains(&id)));
+        let after_requirement =
+            new.and_then(|node| Requirement::from_node(node, current_pending.contains(&id)));
+        if before_requirement.is_some() || after_requirement.is_some() {
+            requirements.insert(
+                id,
+                Item::new(id, before_requirement, after_requirement, revised),
+            );
+        }
+        let old_function = matches!(old, Some(Node::Function { .. })).then_some(());
+        let new_function = matches!(new, Some(Node::Function { .. })).then_some(());
+        if affected_ids.contains(&id) && (old_function.is_some() || new_function.is_some()) {
+            functions.insert(
+                id,
+                change(
+                    old_function,
+                    new_function,
+                    revised || membership_changes.contains(&id),
+                ),
+            );
+        }
+        let before_boundary = boundary(id, base, before_members.get(&id), &before_links);
+        let after_boundary = boundary(id, candidate, current_members.get(&id), &current_links);
+        if before_boundary.is_some() || after_boundary.is_some() {
+            boundaries.insert(
+                id,
+                Item::new(
+                    id,
+                    before_boundary,
+                    after_boundary,
+                    revised
+                        || before_boundary.map(|e| e.boundary)
+                            != after_boundary.map(|e| e.boundary)
+                        || membership_changes.contains(&id),
+                ),
+            );
+        }
+    }
+
+    let requirement_changes = requirements
+        .values()
+        .filter(|row| row.change != Change::Affected);
+    let changed_count = requirement_changes.clone().count();
+    let revised_retained = requirement_changes
+        .filter(|row| row.before.is_some_and(|before| before.retained))
+        .count();
+    let (items, next_after) = match section {
+        Section::Requirements => page(&requirements, after, |_| true, |_, row| json!(row)),
+        Section::RequirementChanges => page(
+            &requirements,
+            after,
+            |row| row.change != Change::Affected,
+            |_, row| json!(row),
+        ),
+        Section::Boundaries => page(&boundaries, after, |_| true, |_, row| json!(row)),
+        Section::Functions => page(
+            &functions,
+            after,
+            |_| true,
+            |id, change| json!({"id":id,"change":change}),
+        ),
+    };
+    Ok(json!({
+        "base_revision":base.revision,
+        "revision":candidate.revision,
+        "identity":if base.tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
+        "checked":{"static":"passed","native":"not_run","external_clients":"not_checked","intent":"not_checked"},
+        "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
+        "changes":{"added":diff.added.len(),"removed":diff.removed.len(),"updated":diff.updated.len(),
+            "entry_changed":base.entry != candidate.entry},
+        "impact":{"requirements":requirements.len(),"requirement_changes":changed_count,
+            "revised_or_removed_retained":revised_retained,
+            "boundaries":boundaries.len(),"functions":functions.len()},
+        "section":section,"items":items,"next_after":next_after,
+    }))
+}
+
+fn analysis(graph: &Graph) -> Outcome<Analysis> {
+    let result = check::analyze(graph, CheckMode::Validate);
+    if result.diagnostics.is_empty() {
+        Ok(result)
+    } else {
+        Err(result.diagnostics)
+    }
+}
+
+fn pending_requirements(analysis: &Analysis) -> BTreeSet<Id> {
+    analysis
+        .pending_delegations
+        .iter()
+        .map(|item| item.requirement)
+        .chain(
+            analysis
+                .pending_file_effects
+                .iter()
+                .map(|item| item.requirement),
+        )
+        .collect()
+}
+
+fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
+    let mut consumers = BTreeMap::<Id, Vec<Id>>::new();
+    for (&id, node) in &graph.nodes {
+        node.dependencies(|dependency| consumers.entry(dependency).or_default().push(id));
+    }
+    let mut affected: BTreeSet<_> = seeds
+        .iter()
+        .copied()
+        .filter(|id| graph.nodes.contains_key(id))
+        .collect();
+    let mut pending: Vec<_> = affected.iter().copied().collect();
+    while let Some(id) = pending.pop() {
+        for &consumer in consumers.get(&id).into_iter().flatten() {
+            if affected.insert(consumer) {
+                pending.push(consumer);
+            }
+        }
+    }
+    affected
+}
+
+fn direct_requirements(graph: &Graph) -> BTreeMap<Id, DirectRequirements> {
+    let mut links = BTreeMap::<_, DirectRequirements>::new();
+    for node in graph.nodes.values() {
+        if let Node::Requirement {
+            targets,
+            exit_code,
+            expected_result,
+            ..
+        } = node
+        {
+            for &target in targets {
+                let entry = links.entry(target).or_default();
+                entry.linked += 1;
+                entry.native_examples +=
+                    usize::from(exit_code.is_some() || expected_result.is_some());
+            }
+        }
+    }
+    links
+}
+
+fn read_limits(node: Option<&Node>) -> Option<&[crate::model::FileReadLimit]> {
+    match node {
+        Some(Node::Requirement {
+            file_read_limits, ..
+        }) => file_read_limits.as_deref(),
+        _ => None,
+    }
+}
+
+fn boundary(
+    id: Id,
+    graph: &Graph,
+    membership: Option<&crate::model::Membership>,
+    links: &BTreeMap<Id, DirectRequirements>,
+) -> Option<BoundaryEvidence> {
+    let (boundary, target) = match graph.nodes.get(&id)? {
+        Node::CExport { function, .. } => (
+            Boundary::CExport {
+                function: *function,
+            },
+            *function,
+        ),
+        Node::Function { .. } => {
+            let entry = graph.entry == Some(id);
+            let module = membership.filter(|m| m.exported).map(|m| m.module);
+            if !entry && module.is_none() {
+                return None;
+            }
+            (Boundary::Function { entry, module }, id)
+        }
+        _ => return None,
+    };
+    let direct_requirements = links.get(&target).copied().unwrap_or_default();
+    Some(BoundaryEvidence {
+        boundary,
+        direct_requirements,
+    })
+}
+
+fn page<T>(
+    rows: &BTreeMap<Id, T>,
+    after: Option<Id>,
+    mut include: impl FnMut(&T) -> bool,
+    mut item: impl FnMut(Id, &T) -> Value,
+) -> (Vec<Value>, Option<Id>) {
+    let mut remaining = rows
+        .range((after.map_or(Unbounded, Excluded), Unbounded))
+        .filter(|(_, row)| include(row));
+    let mut items = Vec::new();
+    let mut last = None;
+    for (&id, row) in remaining.by_ref().take(PAGE) {
+        items.push(item(id, row));
+        last = Some(id);
+    }
+    let next = remaining.next().and(last);
+    (items, next)
+}

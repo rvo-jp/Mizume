@@ -327,6 +327,20 @@ impl Kernel {
         self.neighbor_snapshot(name, "invalid_repair_reference")
     }
 
+    pub(crate) fn review(
+        &self,
+        base: &str,
+        revision: Option<u32>,
+        section: crate::review::Section,
+        after: Option<Id>,
+    ) -> Outcome<serde_json::Value> {
+        if let Some(revision) = revision {
+            self.require_revision(revision)?;
+        }
+        let base = self.neighbor_snapshot(base, "invalid_review_base")?;
+        crate::review::compare(&base, &self.committed, section, after)
+    }
+
     pub fn recover(
         &mut self,
         revision: Option<u32>,
@@ -513,15 +527,15 @@ fn missing_node(id: Id) -> Failure {
 
 #[derive(Default, Serialize)]
 pub struct Diff {
-    added: Vec<Id>,
-    removed: Vec<Id>,
-    updated: Vec<Id>,
+    pub(crate) added: Vec<Id>,
+    pub(crate) removed: Vec<Id>,
+    pub(crate) updated: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     entry: Option<EntryChange>,
 }
 
 impl Diff {
-    fn between(before: &Graph, after: &Graph) -> Self {
+    pub(crate) fn between(before: &Graph, after: &Graph) -> Self {
         let mut diff = Self::default();
         for (&id, node) in &after.nodes {
             match before.nodes.get(&id) {

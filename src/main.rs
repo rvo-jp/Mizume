@@ -16,6 +16,7 @@ mod model;
 mod native;
 mod protocol;
 mod refactor;
+mod review;
 mod store;
 
 use agent::Catalog;

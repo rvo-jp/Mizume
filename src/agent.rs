@@ -8,6 +8,7 @@ use crate::{
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
+    review::Section as ReviewSection,
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -159,6 +160,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                     "examples":{"type":"array","minItems":2,"maxItems":native::history_repair::MAX_APPROVED_EXAMPLES,"items":reference_example}}}}),
             &[],
             false
+        ),
+        tool(
+            "review",
+            "Compare the committed SPG with a sibling base snapshot. List changed or affected requirements, public boundaries, or functions. Use requirement_changes for added, revised or removed contracts. Runs static checks only. Continue with next_after.",
+            json!({"base":{"type":"string"},"revision":revision,
+                "section":{"enum":["requirements","requirement_changes","boundaries","functions"]},"after":id}),
+            &["base"],
+            true
         )
     ]);
     for tool in tools.as_array_mut().expect("the catalog is an array") {
@@ -407,6 +416,16 @@ struct Verify {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Review {
+    base: String,
+    revision: Option<u32>,
+    #[serde(default)]
+    section: ReviewSection,
+    after: Option<Id>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Recover {
     revision: Option<u32>,
     retain_example: Option<native::history_repair::Approval>,
@@ -457,6 +476,9 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
+        "review" => with_args(args, |args: Review| {
+            kernel.review(&args.base, args.revision, args.section, args.after)
+        }),
         "recover" => with_args(args, |args: Recover| {
             let (receipt, revision) = kernel.recover(
                 args.revision,

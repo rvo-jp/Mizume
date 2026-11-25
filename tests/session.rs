@@ -562,7 +562,8 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect::<Vec<_>>(),
         [
-            "overview", "nodes", "describe", "apply", "build", "verify", "deliver", "recover"
+            "overview", "nodes", "describe", "apply", "build", "verify", "deliver", "recover",
+            "review"
         ]
     );
     assert_eq!(
@@ -3165,4 +3166,277 @@ fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
             Some(status)
         );
     }
+}
+
+#[test]
+fn review_projects_changed_contracts_and_transitive_public_impact() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let base = dir.path().join("base.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut seed);
+    let literal = seed.insert(json!({"kind":"i32","value":7}));
+    let helper = seed.insert(json!({"kind":"function","name":"helper","params":[],
+        "body":body,"result":literal,"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let call = seed.insert(json!({"kind":"call","function":helper,"args":[]}));
+    let relay = seed.insert(json!({"kind":"function","name":"relay","params":[],
+        "body":body,"result":call,"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let call = seed.insert(json!({"kind":"call","function":relay,"args":[]}));
+    let entry = seed.insert(json!({"kind":"function","name":"start","params":[],
+        "body":body,"result":call,"returns":"i32"}));
+    let module = seed.insert(
+        json!({"kind":"module","name":"native","functions":[helper,relay,entry],
+        "exports":[entry]}),
+    );
+    let export =
+        seed.insert(json!({"kind":"c_export","symbol":"native_start","function":entry,"arity":0}));
+    let example = seed.insert(
+        json!({"kind":"requirement","statement":"Preserve the public result.",
+        "targets":[entry],"expected_result":7,"retained":true,"exit_code":null}),
+    );
+    let removed = seed.insert(
+        json!({"kind":"requirement","statement":"Confirm the documented usage.",
+        "targets":[entry],"retained":true,"exit_code":null}),
+    );
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":9}));
+    let unrelated = seed.insert(json!({"kind":"function","name":"independent","params":[],
+        "body":body,"result":result,"returns":"i32"}));
+    seed.insert(
+        json!({"kind":"requirement","statement":"Independent requirement.",
+        "targets":[unrelated],"exit_code":null}),
+    );
+    let executable_example = seed.insert(json!({"kind":"requirement",
+        "statement":"The executable returns the expected status.",
+        "targets":[unrelated],"exit_code":7}));
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, &base).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, response) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":literal,"node":{"kind":"i32","value":8}},
+            {"op":"set_requirement_retained","id":removed,"retained":false},
+            {"op":"remove","id":removed}
+        ]}),
+    );
+    assert!(!error, "{response}");
+    let candidate_bytes = fs::read(&path).unwrap();
+    let baseline_bytes = fs::read(&base).unwrap();
+    let args = json!({"base":"base.spg.json","revision":2});
+    let (error, report) = tool(&mut mcp, "review", args.clone());
+    assert!(!error, "{report}");
+    assert_eq!(
+        report["checked"],
+        json!({"static":"passed","native":"not_run",
+        "external_clients":"not_checked","intent":"not_checked"})
+    );
+    assert_eq!(
+        report["impact"],
+        json!({"requirements":3,"requirement_changes":1,
+        "revised_or_removed_retained":1,"boundaries":2,"functions":3})
+    );
+    let example_row = json!({"id":example,"change":"affected",
+        "before":{"retained":true,"native_example":true},
+        "after":{"retained":true,"native_example":true}});
+    let removed_row = json!({"id":removed,"change":"removed",
+        "before":{"retained":true,"native_example":false}});
+    assert_eq!(
+        report["items"],
+        json!([example_row, removed_row, {
+            "id":executable_example,"change":"affected","before":{"retained":false,"native_example":true},
+            "after":{"retained":false,"native_example":true}
+        }])
+    );
+    let (_, changes) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"requirement_changes"}),
+    );
+    assert_eq!(changes["items"], json!([removed_row]));
+    let (_, boundaries) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"boundaries"}),
+    );
+    let mut entry_summary = json!({"kind":"function","entry":true,"module":module,
+        "direct_requirements":{"linked":2,"native_examples":1}});
+    let mut export_summary = json!({"kind":"c_export","function":entry,
+        "direct_requirements":{"linked":2,"native_examples":1}});
+    let before_entry = entry_summary.clone();
+    let before_export = export_summary.clone();
+    entry_summary["direct_requirements"]["linked"] = json!(1);
+    export_summary["direct_requirements"]["linked"] = json!(1);
+    assert_eq!(
+        boundaries["items"],
+        json!([
+        {"id":entry,"change":"affected","before":before_entry,"after":entry_summary},
+        {"id":export,"change":"affected","before":before_export,"after":export_summary}
+        ])
+    );
+    let (error, response) = tool(&mut mcp, "review", json!({"base":"../base.spg.json"}));
+    assert!(
+        error && diagnostic(&response, "invalid_review_base"),
+        "{response}"
+    );
+    let (error, response) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","revision":1}),
+    );
+    assert!(
+        error && diagnostic(&response, "stale_revision"),
+        "{response}"
+    );
+    assert_eq!(candidate_bytes, fs::read(&path).unwrap());
+    assert_eq!(baseline_bytes, fs::read(&base).unwrap());
+    mcp.close();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        .arg("call")
+        .arg(&path)
+        .args(["review", &args.to_string()])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let from_shell: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(from_shell, report);
+}
+
+#[test]
+fn review_pages_affected_requirements_and_identifies_pending_static_checks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let base = dir.path().join("base.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut seed);
+    let literal = seed.insert(json!({"kind":"i32","value":7}));
+    let entry = seed.insert(json!({"kind":"function","name":"entry","params":[],
+        "body":body,"result":literal,"returns":"i32"}));
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    let ids: Vec<_> = (0..23)
+        .map(|index| {
+            seed.insert(json!({
+                "kind":"requirement","statement":format!("Requirement {index}"),"targets":[entry],
+                "exit_code":null,"allowed_file_effects":[]
+            }))
+        })
+        .collect();
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, &base).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":literal,"node":{"kind":"hole","ty":"i32"}},
+            {"op":"replace","id":ids[22],"node":{"kind":"requirement","statement":"Review this revision.",
+                "targets":[entry],"exit_code":null}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (_, first) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","revision":2}),
+    );
+    assert_eq!(
+        first["pending"],
+        json!({"holes":1,"static_requirements":22})
+    );
+    let first_items = first["items"].as_array().unwrap();
+    assert_eq!(first_items.len(), 20);
+    assert_eq!(first["next_after"], ids[19]);
+    assert_eq!(first_items[0]["before"]["static_condition"], "checked");
+    assert_eq!(first_items[0]["after"]["static_condition"], "pending");
+    let (_, second) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","revision":2,
+        "after":first["next_after"]}),
+    );
+    assert_eq!(second["next_after"], Value::Null);
+    assert_eq!(
+        second["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["id"].clone())
+            .collect::<Vec<_>>(),
+        ids[20..]
+    );
+    let (_, changes) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "section":"requirement_changes"}),
+    );
+    assert_eq!(changes["items"].as_array().unwrap().len(), 1);
+    assert_eq!(changes["items"][0]["id"], ids[22]);
+    assert_eq!(changes["items"][0]["change"], "revised");
+    assert_eq!(
+        changes["items"][0]["after"],
+        json!({"retained":false,"native_example":false})
+    );
+}
+
+#[test]
+fn review_surfaces_runtime_limit_changes_without_a_function_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let base = dir.path().join("base.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":0}));
+    let entry = seed.insert(json!({"kind":"function","name":"run","params":[],
+        "body":body,"result":result,"returns":"i32"}));
+    seed.ok(json!({"op":"set_entry","entry":entry}));
+    let mut policy = json!({"kind":"requirement","statement":"Cap file reads.",
+        "targets":[entry],"exit_code":null,"file_read_limits":[{"max_bytes":16}]});
+    let limit = seed.insert(policy.clone());
+    let example = seed.insert(json!({"kind":"requirement","statement":"Return zero.",
+        "targets":[entry],"exit_code":0}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, &base).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    policy["file_read_limits"][0]["max_bytes"] = json!(8);
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":limit,"node":policy}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, reviewed) = tool(&mut mcp, "review", json!({"base":"base.spg.json"}));
+    assert!(!error, "{reviewed}");
+    assert_eq!(
+        reviewed["impact"],
+        json!({"requirements":2,"requirement_changes":1,
+        "revised_or_removed_retained":0,"boundaries":1,"functions":0})
+    );
+    assert_eq!(reviewed["items"][0]["id"], limit);
+    assert_eq!(
+        reviewed["items"][0]["after"],
+        json!({"retained":false,
+        "native_example":false,"runtime_read_limit":true})
+    );
+    assert_eq!(reviewed["items"][1]["id"], example);
+    assert_eq!(reviewed["items"][1]["change"], "affected");
 }
