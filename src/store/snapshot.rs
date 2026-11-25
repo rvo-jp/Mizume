@@ -23,6 +23,8 @@ struct Snapshot<N> {
     nodes: BTreeMap<Id, N>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     byte_fixtures: Option<ByteFixtures>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tracked_ids: Option<crate::identity::TrackedIds>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -42,6 +44,13 @@ struct FixtureInput {
 }
 
 pub(crate) fn write(output: impl Write, graph: &Graph) -> io::Result<()> {
+    if graph
+        .tracked_ids
+        .as_ref()
+        .is_some_and(|ids| !ids.valid(graph))
+    {
+        return Err(invalid("invalid allocation identities"));
+    }
     let byte_count = graph
         .nodes
         .values()
@@ -108,6 +117,7 @@ pub(crate) fn write(output: impl Write, graph: &Graph) -> io::Result<()> {
             content,
             requirements,
         }),
+        tracked_ids: graph.tracked_ids.clone(),
     };
     serde_json::to_writer_pretty(output, &snapshot)?;
     Ok(())
@@ -121,6 +131,7 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
         next_id: disk.next_id,
         entry: disk.entry,
         nodes: disk.nodes,
+        tracked_ids: disk.tracked_ids,
     };
     match (disk.format, disk.byte_fixtures) {
         (SHARED_FIXTURE_FORMAT, Some(fixtures)) => {
@@ -134,6 +145,11 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
             ));
         }
         (_, None) => {}
+    }
+    if let Some(ids) = &graph.tracked_ids
+        && !ids.valid(&graph)
+    {
+        return Err(invalid("invalid allocation identities"));
     }
     Ok(graph)
 }

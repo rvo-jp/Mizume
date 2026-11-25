@@ -1,0 +1,206 @@
+{
+  "binary_sha256": "0300454ba181b39662ec494e1d2b59431104f106e0d118694070b5642ca780e3",
+  "mergiraf": "mergiraf 0.20.0",
+  "mergiraf_sha256": "5117078f8b087e3bf2e10d43d3c51bf05990e6c21274b8afde7940e15a60f556",
+  "trials": [
+    {
+      "arm": "coctra",
+      "base": "540e53e2f092ff2235b8ce452d93debde0671110",
+      "original_parallel_ids": {
+        "local": [
+          713,
+          715
+        ],
+        "incoming": [
+          713,
+          715
+        ]
+      },
+      "current_wrapper_ids": {
+        "XXH32": 199,
+        "XXH32_unseeded": 214,
+        "XXH32_record": 223,
+        "XXH32_local_seed": 713,
+        "XXH32_incoming_seed": 721,
+        "XXH32_incoming_follow_up": 729
+      },
+      "first": {
+        "success": true,
+        "reports": [
+          {
+            "imported_nodes": 8,
+            "renumbered": [
+              {
+                "current": 716,
+                "incoming": 708
+              },
+              {
+                "current": 717,
+                "incoming": 709
+              },
+              {
+                "current": 718,
+                "incoming": 710
+              },
+              {
+                "current": 719,
+                "incoming": 711
+              },
+              {
+                "current": 720,
+                "incoming": 712
+              },
+              {
+                "current": 721,
+                "incoming": 713
+              },
+              {
+                "current": 722,
+                "incoming": 714
+              },
+              {
+                "current": 723,
+                "incoming": 715
+              }
+            ],
+            "renumbered_nodes": 8,
+            "revision": 14,
+            "updated_nodes": 1,
+            "verified_requirements": 494
+          }
+        ],
+        "native": {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_local_seed": 120,
+            "XXH32_record": 120,
+            "XXH32_incoming_seed": 120
+          },
+          "failures": {}
+        }
+      },
+      "follow_up": {
+        "success": true,
+        "reports": [
+          {
+            "imported_nodes": 8,
+            "renumbered": [
+              {
+                "current": 716,
+                "incoming": 708
+              },
+              {
+                "current": 717,
+                "incoming": 709
+              },
+              {
+                "current": 718,
+                "incoming": 710
+              },
+              {
+                "current": 719,
+                "incoming": 711
+              },
+              {
+                "current": 720,
+                "incoming": 712
+              },
+              {
+                "current": 721,
+                "incoming": 713
+              },
+              {
+                "current": 722,
+                "incoming": 714
+              },
+              {
+                "current": 723,
+                "incoming": 715
+              }
+            ],
+            "renumbered_nodes": 16,
+            "revision": 16,
+            "updated_nodes": 1,
+            "verified_requirements": 495
+          }
+        ],
+        "native": {
+          "passes": {
+            "XXH32": 480,
+            "XXH32_unseeded": 120,
+            "XXH32_local_seed": 120,
+            "XXH32_record": 120,
+            "XXH32_incoming_seed": 120,
+            "XXH32_incoming_follow_up": 120
+          },
+          "failures": {}
+        }
+      }
+    },
+    {
+      "arm": "rust",
+      "tool": "git",
+      "success": false,
+      "conflict": true
+    },
+    {
+      "arm": "rust",
+      "tool": "mergiraf",
+      "success": true,
+      "reports": [],
+      "native": {
+        "passes": {
+          "XXH32": 480,
+          "XXH32_unseeded": 120,
+          "XXH32_local_seed": 120,
+          "XXH32_record": 120,
+          "XXH32_incoming_seed": 120
+        },
+        "failures": {}
+      }
+    },
+    {
+      "arm": "rust",
+      "tool": "union",
+      "success": true,
+      "reports": [],
+      "native_build_exit": 101
+    },
+    {
+      "arm": "cpp",
+      "tool": "git",
+      "success": false,
+      "conflict": true
+    },
+    {
+      "arm": "cpp",
+      "tool": "mergiraf",
+      "success": false,
+      "conflict": true
+    },
+    {
+      "arm": "cpp",
+      "tool": "union",
+      "success": true,
+      "reports": [],
+      "native_build_exit": 1
+    },
+    {
+      "arm": "cpp",
+      "tool": "separate_units",
+      "success": true,
+      "reports": [],
+      "native": {
+        "passes": {
+          "XXH32": 480,
+          "XXH32_unseeded": 120,
+          "XXH32_local_seed": 120,
+          "XXH32_record": 120,
+          "XXH32_incoming_seed": 120
+        },
+        "failures": {}
+      }
+    }
+  ]
+}

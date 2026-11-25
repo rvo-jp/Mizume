@@ -2,6 +2,7 @@ use crate::{
     call_policy::CallPolicy,
     check::{validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
+    identity::{self, TrackedIds},
     model::{Graph, Id, Input, Literal, Node, Substitution},
     native::{self, FunctionCheck, FunctionEvidence, Verification},
     refactor::{
@@ -75,6 +76,17 @@ impl Kernel {
 
     pub fn committed(&self) -> &Graph {
         &self.committed
+    }
+
+    pub(crate) fn track_ids(&mut self) -> Outcome<u32> {
+        let revision = self.committed.revision;
+        if self.committed.tracked_ids.is_some() {
+            return Ok(revision);
+        }
+        let identities = TrackedIds::start(Id(self.committed.next_id))?;
+        self.begin(revision)?;
+        self.draft_mut()?.tracked_ids = Some(identities);
+        Ok(self.commit(None, None)?.revision)
     }
 
     pub(crate) fn verify_graph<'a>(
@@ -384,10 +396,13 @@ impl Kernel {
                 "no more revisions are available",
             )
         })?;
+        let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
         let mut candidate = self.draft.take().expect("active transaction was validated");
+        let prior_ids = std::mem::replace(&mut candidate.tracked_ids, tracked_ids);
         candidate.revision = revision;
         if let Err(error) = self.store.save(&candidate) {
             candidate.revision = self.committed.revision;
+            candidate.tracked_ids = prior_ids;
             self.draft = Some(candidate);
             return Err(failure("save_failed", None, error.to_string()));
         }

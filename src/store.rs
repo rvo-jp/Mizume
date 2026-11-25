@@ -61,17 +61,21 @@ impl Store {
     }
 
     pub fn save(&self, graph: &Graph) -> io::Result<()> {
-        let mut temp = tempfile::NamedTempFile::new_in(parent(&self.path))?;
-        {
-            let mut writer = BufWriter::new(temp.as_file_mut());
-            snapshot::write(&mut writer, graph)?;
-            writeln!(writer)?;
-            writer.flush()?;
-        }
-        temp.as_file().sync_all()?;
-        temp.persist(&self.path)?;
-        Ok(())
+        save_snapshot(&self.path, graph)
     }
+}
+
+pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(parent(path))?;
+    {
+        let mut writer = BufWriter::new(temp.as_file_mut());
+        snapshot::write(&mut writer, graph)?;
+        writeln!(writer)?;
+        writer.flush()?;
+    }
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
 }
 
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {

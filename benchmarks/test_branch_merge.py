@@ -1,0 +1,197 @@
+"""Exercise allocation identity, Git branch merge, and transactional refusals."""
+import json
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+import unittest
+
+from api_migration import GraphEdits, ROOT
+from history_recovery_trials import git
+from literal_repair_replay import call
+
+
+class BranchMergeTests(unittest.TestCase):
+    binary = ROOT / "target/release/coctra"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.project = Path(directory.name)
+        self.graph = self.project / "solution.spg.json"
+        graph = GraphEdits()
+        self.value = graph.integer(3)
+        self.model = graph.function("model", [], self.value)
+        answer = graph.function("stable", [], graph.integer(5))
+        self.module = graph.node("module", name="api", functions=[self.model, answer], exports=[self.model, answer])
+        self.requirement = graph.node("requirement", statement="Stable remains five", targets=[answer],
+                                      retained=True, expected_result=5)
+        graph.commit(self.binary, self.graph)
+        self.cli("track-ids", self.graph)
+        git(self.project, "init", "-b", "main", "--quiet")
+        git(self.project, "config", "merge.coctra.driver", f"{shlex.quote(str(self.binary))} merge-driver %O %A %B")
+        git(self.project, "config", "merge.coctra.recursive", "binary")
+        (self.project / ".gitattributes").write_text("*.spg.json merge=coctra\n")
+        git(self.project, "add", ".gitattributes")
+        self.commit("base")
+        git(self.project, "branch", "right")
+
+    def cli(self, *args):
+        out = subprocess.check_output([self.binary, *args], cwd=self.project, timeout=30)
+        return json.loads(out)
+
+    def state(self):
+        return json.loads(self.graph.read_bytes())
+
+    def apply(self, *edits):
+        reply, body = call(self.binary, self.graph, "apply", dict(revision=self.state()["revision"], edits=edits))
+        self.assertFalse(reply["isError"], body)
+        return body
+
+    def commit(self, message):
+        git(self.project, "add", self.graph.name)
+        git(self.project, "commit", "--quiet", "-m", message)
+        return git(self.project, "rev-parse", "HEAD").strip()
+
+    def new_function(self, label, target, expected):
+        state = self.state()
+        exports = state["nodes"][str(self.module)]
+        e = GraphEdits(state["revision"], state["next_id"])
+        result = e.node("call", function=target, args=[])
+        wrapper = e.function(label, [], result)
+        requirement = e.node("requirement", statement=label, targets=[wrapper],
+                             retained=True, expected_result=expected)
+        self.apply(*e.requests[1:], dict(op="replace", id=self.module, node=dict(
+            exports, functions=[*exports["functions"], wrapper], exports=[*exports["exports"], wrapper])))
+        return wrapper, requirement
+
+    def merge(self):
+        return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
+
+    def test_two_merges_follow_prior_incoming_id_after_renumbering(self):
+        before = self.graph.read_bytes()
+        self.assertEqual(self.cli("track-ids", self.graph), {"revision":2})
+        self.assertEqual(self.graph.read_bytes(), before)
+        retained = self.state()["nodes"][str(self.requirement)]
+        _, left = self.new_function("left", self.model, 3)
+        self.commit("left wrapper")
+        git(self.project, "checkout", "--quiet", "right")
+        original_right, right = self.new_function("right", self.model, 3)
+        self.assertEqual(left, right)
+        origin = self.state()["tracked_ids"]["origins"][str(original_right)]
+        right_head = self.commit("right wrapper")
+        git(self.project, "checkout", "--quiet", "main")
+        self.merge()
+        self.assertEqual(git(self.project, "rev-parse", "HEAD^2").strip(), right_head)
+        integrated = self.state()
+        matching, = [int(id) for id, key in integrated["tracked_ids"]["origins"].items() if key == origin]
+        self.assertNotEqual(matching, original_right)
+        self.assertEqual(integrated["nodes"][str(matching)]["name"], "right")
+        self.assertEqual(integrated["nodes"][str(self.requirement)], retained)
+        copied = self.project / "other.spg.json"
+        copied.write_bytes(git(self.project, "show", f"right:{self.graph.name}"))
+        reply, diagnostic = call(self.binary, self.graph, "apply", dict(
+            revision=integrated["revision"], edits=[dict(op="repair_from_snapshot", reference=copied.name)]))
+        self.assertTrue(reply["isError"])
+        self.assertEqual(diagnostic["diagnostics"][0]["code"], "invalid_repair_reference")
+
+        git(self.project, "checkout", "--quiet", "right")
+        self.new_function("right_again", original_right, 3)
+        later = self.commit("reuse previously published wrapper")
+        git(self.project, "checkout", "--quiet", "main")
+        self.merge()
+        self.assertEqual(git(self.project, "rev-parse", "HEAD^2").strip(), later)
+        current = self.state()
+        node, = [n for n in current["nodes"].values() if n.get("name") == "right_again"]
+        self.assertEqual(current["nodes"][str(node["result"])]["function"], matching)
+        self.assertEqual(current["tracked_ids"]["origins"][str(matching)], origin)
+        reply, result = call(self.binary, self.graph, "verify", {})
+        self.assertFalse(reply["isError"])
+        self.assertEqual(len(result["function_checks"]), 4)
+        self.assertTrue(all(case["passed"] for case in result["function_checks"]))
+
+    def test_native_cross_branch_regression_preserves_local_snapshot(self):
+        self.apply(dict(op="replace", id=self.value, node=dict(kind="i32", value=7)))
+        old = self.graph.read_bytes()
+        local = self.commit("change model")
+        git(self.project, "checkout", "--quiet", "right")
+        self.new_function("consumer", self.model, 3)
+        right = self.commit("retain published consumer")
+        for ref in ("main", "right"):
+            git(self.project, "checkout", "--quiet", ref)
+            reply, result = call(self.binary, self.graph, "verify", {})
+            self.assertFalse(reply["isError"])
+            self.assertTrue(all(case["passed"] for case in result["function_checks"]))
+        git(self.project, "checkout", "--quiet", "main")
+        with self.assertRaises(subprocess.CalledProcessError) as returned:
+            self.merge()
+        self.assertIn(b"function_example_failed", returned.exception.output)
+        self.assertEqual(self.graph.read_bytes(), old)
+        self.assertEqual(git(self.project, "rev-parse", "HEAD").strip(), local)
+        self.assertEqual(git(self.project, "rev-parse", "MERGE_HEAD").strip(), right)
+        self.assertTrue(git(self.project, "ls-files", "--unmerged", self.graph.name))
+        git(self.project, "merge", "--abort")
+
+    def test_parameter_scoped_file_requirement_uses_the_remapped_argument(self):
+        self.new_function("local", self.model, 3)
+        self.commit("local function and example")
+        git(self.project, "checkout", "--quiet", "right")
+        state = self.state()
+        api = state["nodes"][str(self.module)]
+        e = GraphEdits(state["revision"], state["next_id"])
+        destination = e.node("parameter", name="destination", ty="path")
+        data = e.node("byte_buffer", name="bytes")
+        save = e.node("save_bytes", buffer=data, path=e.read(destination))
+        wrapper = e.node("function", name="write", params=[destination], returns="i32",
+                         body=e.node("block", statements=[data,save]), result=e.integer(0))
+        e.node("requirement", statement="Preserve the selected role", targets=[wrapper], retained=True,
+               allowed_file_effects=[dict(effect="write",parameter=destination)])
+        self.apply(*e.requests[1:], dict(op="replace", id=self.module,
+                                        node=dict(api, functions=[*api["functions"],wrapper])))
+        self.commit("add a parameter-scoped contract")
+        git(self.project, "checkout", "--quiet", "main")
+        self.merge()
+        nodes = self.state()["nodes"]
+        policy, = [n for n in nodes.values() if n.get("statement") == "Preserve the selected role"]
+        function = nodes[str(policy["targets"][0])]
+        param, = function["params"]
+        self.assertNotEqual(param,destination)
+        self.assertEqual(policy["allowed_file_effects"],[dict(effect="write",parameter=param)])
+
+    def test_direct_driver_refuses_unrelated_lineage_and_detects_conflicting_node(self):
+        base = self.project / "base"
+        base.write_bytes(self.graph.read_bytes())
+        self.apply(dict(op="replace", id=self.value, node=dict(kind="i32", value=7)))
+        before = self.graph.read_bytes()
+        right = self.project / "right"
+        remote = json.loads(base.read_bytes())
+        remote["revision"] += 1
+        remote["nodes"][str(self.value)]["value"] = 8
+        right.write_text(json.dumps(remote))
+        for replace_lineage, expected in ((False,"branch_merge_conflict"), (True,"incompatible_merge_lineage")):
+            with self.subTest(replace_lineage=replace_lineage):
+                if replace_lineage:
+                    remote["tracked_ids"]["lineage"] = "A" * 22
+                    right.write_text(json.dumps(remote))
+                with self.assertRaises(subprocess.CalledProcessError) as returned:
+                    self.cli("merge-driver", base, self.graph, right)
+                self.assertEqual(json.loads(returned.exception.output)["diagnostics"][0]["code"], expected)
+                self.assertEqual(self.graph.read_bytes(), before)
+
+    def test_load_rejects_missing_or_duplicate_allocation_identities(self):
+        self.new_function("wrapper", self.model, 3)
+        before = self.state()
+        damaged = self.project / "damaged.spg.json"
+        for invalid in ("missing", "duplicate"):
+            with self.subTest(invalid=invalid):
+                state = json.loads(json.dumps(before))
+                origins = state["tracked_ids"]["origins"]
+                first, second, *_ = origins
+                if invalid == "missing":
+                    del origins[first]
+                else:
+                    origins[second] = origins[first]
+                damaged.write_text(json.dumps(state))
+                with self.assertRaises(subprocess.CalledProcessError) as returned:
+                    self.cli("track-ids", damaged)
+                self.assertEqual(json.loads(returned.exception.output)["diagnostics"][0]["code"], "load_failed")

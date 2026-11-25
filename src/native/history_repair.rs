@@ -2,6 +2,7 @@ use super::{snapshot_repair, verify};
 use crate::{
     check::validate,
     history::History,
+    identity::keeps_old_numbers,
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
 };
@@ -101,6 +102,7 @@ fn verify_lineage(reference: &Graph, successor: &Graph) -> Outcome<()> {
     validate(reference)?;
     if reference.revision >= successor.revision
         || reference.next_id > successor.next_id
+        || !keeps_old_numbers(reference, successor)
         || successor
             .nodes
             .keys()

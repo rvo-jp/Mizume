@@ -1,0 +1,137 @@
+use crate::{
+    kernel::{Outcome, failure},
+    model::{Graph, Id},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct Tag([u8; 16]);
+
+impl Tag {
+    fn fresh() -> Outcome<Self> {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)
+            .map_err(|error| failure("allocation_identity_failed", None, error.to_string()))?;
+        Ok(Self(bytes))
+    }
+}
+
+impl Serialize for Tag {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&URL_SAFE_NO_PAD.encode(self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Tag {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let input = String::deserialize(deserializer)?;
+        if input.len() != 22 {
+            return Err(serde::de::Error::custom(
+                "invalid allocation identity tag length",
+            ));
+        }
+        let bytes = URL_SAFE_NO_PAD
+            .decode(input)
+            .ok()
+            .and_then(|bytes| bytes.try_into().ok())
+            .ok_or_else(|| serde::de::Error::custom("invalid allocation identity tag"))?;
+        Ok(Self(bytes))
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Origin {
+    transaction: Tag,
+    allocated_as: Id,
+}
+
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Identity {
+    AtTrackingStart(Id),
+    Allocated(Origin),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TrackedIds {
+    lineage: Tag,
+    start_id: Id,
+    #[serde(deserialize_with = "crate::model::deserialize_unique_keys")]
+    pub(crate) origins: BTreeMap<Id, Origin>,
+}
+
+impl TrackedIds {
+    pub(crate) fn start(start_id: Id) -> Outcome<Self> {
+        Ok(Self {
+            lineage: Tag::fresh()?,
+            start_id,
+            origins: BTreeMap::new(),
+        })
+    }
+
+    pub(crate) fn same_lineage(&self, other: &Self) -> bool {
+        self.lineage == other.lineage && self.start_id == other.start_id
+    }
+
+    pub(crate) fn of(&self, id: Id) -> Identity {
+        self.origins
+            .get(&id)
+            .copied()
+            .map_or(Identity::AtTrackingStart(id), Identity::Allocated)
+    }
+
+    pub(crate) fn valid(&self, graph: &Graph) -> bool {
+        let mut seen = BTreeSet::new();
+        self.start_id.0 != 0
+            && self.start_id.0 <= graph.next_id
+            && graph
+                .nodes
+                .range(self.start_id..)
+                .map(|(id, _)| id)
+                .eq(self.origins.keys())
+            && self
+                .origins
+                .values()
+                .all(|origin| origin.allocated_as >= self.start_id && seen.insert(origin))
+    }
+}
+
+pub(crate) fn after_edits(graph: &Graph, first_id: Id) -> Outcome<Option<TrackedIds>> {
+    let Some(mut ids) = graph.tracked_ids.clone() else {
+        return Ok(None);
+    };
+    ids.origins.retain(|id, _| graph.nodes.contains_key(id));
+    let mut inserted = graph.nodes.range(first_id..);
+    if let Some((&first, _)) = inserted.next() {
+        let transaction = Tag::fresh()?;
+        for allocated_as in std::iter::once(first).chain(inserted.map(|(&id, _)| id)) {
+            ids.origins.insert(
+                allocated_as,
+                Origin {
+                    transaction,
+                    allocated_as,
+                },
+            );
+        }
+    }
+    Ok(Some(ids))
+}
+
+pub(crate) fn keeps_old_numbers(older: &Graph, newer: &Graph) -> bool {
+    match (&older.tracked_ids, &newer.tracked_ids) {
+        (None, None) => true,
+        (None, Some(current)) => older.next_id <= current.start_id.0,
+        (Some(_), None) => false,
+        (Some(previous), Some(current)) => {
+            previous.same_lineage(current)
+                && older
+                    .nodes
+                    .keys()
+                    .filter(|id| newer.nodes.contains_key(id))
+                    .all(|&id| previous.of(id) == current.of(id))
+        }
+    }
+}

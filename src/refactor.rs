@@ -1,4 +1,5 @@
 mod audit;
+pub(crate) mod branch_merge;
 mod call_argument;
 pub(crate) mod delegation;
 pub(crate) mod merge;

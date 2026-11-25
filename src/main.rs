@@ -7,6 +7,7 @@ mod diagnostic;
 mod effects;
 mod entry;
 mod history;
+mod identity;
 mod kernel;
 mod library;
 mod lower;
@@ -23,7 +24,31 @@ use std::{env, ffi::OsStr, io, path::Path, process::ExitCode};
 
 const USAGE: &str = "Usage: coctra <session|mcp> <project.spg.json>
        coctra tools
-       coctra call <project.spg.json> <tool> <json-arguments|->";
+       coctra call <project.spg.json> <tool> <json-arguments|->
+       coctra track-ids <project.spg.json>
+       coctra merge-driver <base> <current> <incoming>";
+
+fn write_outcome(result: Outcome<Value>, diagnostic_limit: usize) -> ExitCode {
+    match result {
+        Ok(body) => {
+            println!("{body}");
+            ExitCode::SUCCESS
+        }
+        Err(mut diagnostics) => {
+            let count = diagnostics.len();
+            diagnostics.truncate(diagnostic_limit);
+            if count > diagnostic_limit {
+                println!(
+                    "{}",
+                    json!({"diagnostics":diagnostics,"diagnostic_count":count})
+                );
+            } else {
+                println!("{}", json!({"diagnostics":diagnostics}));
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
 
 fn call(path: &Path, name: &OsStr, arguments: &OsStr) -> Outcome<Value> {
     let name = name
@@ -71,17 +96,26 @@ fn main() -> ExitCode {
             println!("{}", agent::tools());
             ExitCode::SUCCESS
         }
-        [command, path, name, args] if command == "call" => match call(Path::new(path), name, args)
-        {
-            Ok(body) => {
-                println!("{body}");
-                ExitCode::SUCCESS
-            }
-            Err(diagnostics) => {
-                println!("{}", json!({"diagnostics":diagnostics}));
-                ExitCode::FAILURE
-            }
-        },
+        [command, path, name, args] if command == "call" => {
+            write_outcome(call(Path::new(path), name, args), usize::MAX)
+        }
+        [command, path] if command == "track-ids" => write_outcome(
+            Kernel::open(Path::new(path)).and_then(|mut kernel| {
+                kernel
+                    .track_ids()
+                    .map(|revision| json!({"revision":revision}))
+            }),
+            usize::MAX,
+        ),
+        [command, base, current, incoming] if command == "merge-driver" => write_outcome(
+            refactor::branch_merge::driver(
+                Path::new(base),
+                Path::new(current),
+                Path::new(incoming),
+            )
+            .map(|receipt| json!(receipt)),
+            8,
+        ),
         [flag] if flag == "--help" => {
             println!("{USAGE}");
             ExitCode::SUCCESS

@@ -28,6 +28,7 @@ pub(crate) fn merge(
             || (graph.revision == base.revision && graph != base)
             || graph.next_id != base.next_id
             || graph.entry != base.entry
+            || graph.tracked_ids != base.tracked_ids
             || graph.nodes.keys().ne(base.nodes.keys())
         {
             return Err(failure(

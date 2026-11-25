@@ -4,6 +4,7 @@ use super::{Verification, returns, verify};
 use crate::{
     check::validate,
     diagnostic::{Diagnostic, DistinguishingExample},
+    identity::keeps_old_numbers,
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node, Role, Substitution, Type},
 };
@@ -146,7 +147,10 @@ pub(crate) fn propose(
     reference: &Graph,
     report: Option<&Verification<'_>>,
 ) -> Outcome<(Repair, Vec<Id>)> {
-    if reference.revision >= graph.revision || reference.next_id > graph.next_id {
+    if reference.revision >= graph.revision
+        || reference.next_id > graph.next_id
+        || !keeps_old_numbers(reference, graph)
+    {
         return Err(failure(
             "invalid_repair_reference",
             None,

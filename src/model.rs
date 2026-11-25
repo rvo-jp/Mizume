@@ -459,6 +459,168 @@ pub enum Role {
     Requirement,
 }
 
+// Keep containment traversal and ID translation on the same list of graph edges.
+// Bindings in these patterns can be either shared or mutable references.
+macro_rules! node_edges {
+    ($node:expr, $child:ident, $reference:ident, $permissions:ident) => {
+        match $node {
+            Node::Module {
+                functions, exports, ..
+            } => {
+                for function in functions {
+                    $child!(function, Function);
+                }
+                for function in exports {
+                    $reference!(function);
+                }
+            }
+            Node::Function {
+                params,
+                body,
+                result,
+                ..
+            } => {
+                for param in params {
+                    $child!(param, Parameter);
+                }
+                $child!(body, Block);
+                $child!(result, Expression);
+            }
+            Node::Block { statements } => {
+                for statement in statements {
+                    $child!(statement, Statement);
+                }
+            }
+            Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
+                $child!(view, Expression);
+                $child!(index, Expression);
+            }
+            Node::ViewLen { view } => {
+                $child!(view, Expression);
+            }
+            Node::SizeLowI32 { value } | Node::Let { value, .. } => {
+                $child!(value, Expression);
+            }
+            Node::Set { binding, value } => {
+                $reference!(binding);
+                $child!(value, Expression);
+            }
+            Node::Array { elements, .. } => {
+                for element in elements {
+                    $child!(element, Expression);
+                }
+            }
+            Node::ByteBuffer { source, .. } => {
+                if let Some(source) = source {
+                    $child!(source, Expression);
+                }
+            }
+            Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
+                $reference!(buffer);
+                $child!(value, Expression);
+            }
+            Node::AppendRepeatedByte {
+                buffer,
+                value,
+                count,
+            } => {
+                $reference!(buffer);
+                $child!(value, Expression);
+                $child!(count, Expression);
+            }
+            Node::SaveBytes { buffer, path } => {
+                $reference!(buffer);
+                $child!(path, Expression);
+            }
+            Node::StoreElement {
+                array,
+                index,
+                value,
+            } => {
+                $reference!(array);
+                $child!(index, Expression);
+                $child!(value, Expression);
+            }
+            Node::I32Table { index, .. } => {
+                $child!(index, Expression);
+            }
+            Node::LoadElement { array, index } => {
+                $reference!(array);
+                $child!(index, Expression);
+            }
+            Node::ByteAt { buffer, index } => {
+                $reference!(buffer);
+                $child!(index, Expression);
+            }
+            Node::If {
+                condition,
+                then_block,
+                else_block,
+            } => {
+                $child!(condition, Expression);
+                $child!(then_block, Block);
+                $child!(else_block, Block);
+            }
+            Node::While { condition, body } => {
+                $child!(condition, Expression);
+                $child!(body, Block);
+            }
+            Node::Binary { left, right, .. } => {
+                $child!(left, Expression);
+                $child!(right, Expression);
+            }
+            Node::Call { function, args } => {
+                $reference!(function);
+                for arg in args {
+                    $child!(arg, Expression);
+                }
+            }
+            Node::Read { binding } => {
+                $reference!(binding);
+            }
+            Node::ArrayLen { array } => {
+                $reference!(array);
+            }
+            Node::ByteLen { buffer } => {
+                $reference!(buffer);
+            }
+            Node::CExport { function, .. } => {
+                $reference!(function);
+            }
+            Node::Requirement {
+                targets,
+                delegation,
+                allowed_file_effects,
+                substitute,
+                ..
+            } => {
+                for target in targets {
+                    $reference!(target);
+                }
+                if let Some(Delegation { function, .. }) = delegation {
+                    $reference!(function);
+                }
+                if let Some(Substitution {
+                    function,
+                    replacement,
+                }) = substitute
+                {
+                    $reference!(function);
+                    $reference!(replacement);
+                }
+                if let Some(entries) = allowed_file_effects {
+                    $permissions!(entries);
+                }
+            }
+            Node::Parameter { .. }
+            | Node::Size { .. }
+            | Node::I32 { .. }
+            | Node::Bool { .. }
+            | Node::Hole { .. } => {}
+        }
+    };
+}
+
 impl Node {
     pub fn role(&self) -> Role {
         match self {
@@ -499,95 +661,44 @@ impl Node {
     }
 
     pub fn children(&self, mut visit: impl FnMut(Id, Role)) {
-        match self {
-            Self::Module { functions, .. } => {
-                for &function in functions {
-                    visit(function, Role::Function);
-                }
-            }
-            Self::Function {
-                params,
-                body,
-                result,
-                ..
-            } => {
-                for &param in params {
-                    visit(param, Role::Parameter);
-                }
-                visit(*body, Role::Block);
-                visit(*result, Role::Expression);
-            }
-            Self::Block { statements } => {
-                for &statement in statements {
-                    visit(statement, Role::Statement);
-                }
-            }
-            Self::ViewByte { view, index } | Self::ViewU32Le { view, index, .. } => {
-                visit(*view, Role::Expression);
-                visit(*index, Role::Expression);
-            }
-            Self::ViewLen { view } => visit(*view, Role::Expression),
-            Self::SizeLowI32 { value } | Self::Let { value, .. } | Self::Set { value, .. } => {
-                visit(*value, Role::Expression)
-            }
-            Self::Array { elements, .. } => {
-                for &element in elements {
-                    visit(element, Role::Expression);
-                }
-            }
-            Self::ByteBuffer { source, .. } => {
-                if let Some(source) = source {
-                    visit(*source, Role::Expression);
-                }
-            }
-            Self::AppendByte { value, .. } | Self::AppendI32 { value, .. } => {
-                visit(*value, Role::Expression);
-            }
-            Self::AppendRepeatedByte { value, count, .. } => {
-                visit(*value, Role::Expression);
-                visit(*count, Role::Expression);
-            }
-            Self::SaveBytes { path, .. } => visit(*path, Role::Expression),
-            Self::StoreElement { index, value, .. } => {
-                visit(*index, Role::Expression);
-                visit(*value, Role::Expression);
-            }
-            Self::I32Table { index, .. }
-            | Self::LoadElement { index, .. }
-            | Self::ByteAt { index, .. } => visit(*index, Role::Expression),
-            Self::If {
-                condition,
-                then_block,
-                else_block,
-            } => {
-                visit(*condition, Role::Expression);
-                visit(*then_block, Role::Block);
-                visit(*else_block, Role::Block);
-            }
-            Self::While { condition, body } => {
-                visit(*condition, Role::Expression);
-                visit(*body, Role::Block);
-            }
-            Self::Binary { left, right, .. } => {
-                visit(*left, Role::Expression);
-                visit(*right, Role::Expression);
-            }
-            Self::Call { args, .. } => {
-                for &arg in args {
-                    visit(arg, Role::Expression);
-                }
-            }
-            Self::Parameter { .. }
-            | Self::Size { .. }
-            | Self::I32 { .. }
-            | Self::Bool { .. }
-            | Self::Read { .. }
-            | Self::ArrayLen { .. }
-            | Self::ByteLen { .. }
-            | Self::Hole { .. }
-            | Self::CExport { .. }
-            | Self::Requirement { .. } => {}
+        macro_rules! child {
+            ($id:expr, $role:ident) => {
+                visit(*$id, Role::$role)
+            };
         }
+        macro_rules! ignore {
+            ($id:expr) => {
+                let _ = $id;
+            };
+        }
+        node_edges!(self, child, ignore, ignore);
+    }
+
+    pub(crate) fn map_ids(&mut self, map: impl Fn(Id) -> Id) {
+        macro_rules! reference {
+            ($id:expr) => {
+                *$id = map(*$id)
+            };
+        }
+        macro_rules! child {
+            ($id:expr, $role:ident) => {
+                reference!($id)
+            };
+        }
+        macro_rules! permissions {
+            ($entries:expr) => {
+                *$entries = std::mem::take($entries)
+                    .into_iter()
+                    .map(|mut item| {
+                        if let FilePermission::Parameter { parameter, .. } = &mut item {
+                            reference!(parameter);
+                        }
+                        item
+                    })
+                    .collect();
+            };
+        }
+        node_edges!(self, child, reference, permissions);
     }
 }
 
@@ -600,6 +711,8 @@ pub struct Graph {
     pub entry: Option<Id>,
     #[serde(deserialize_with = "deserialize_unique_keys")]
     pub nodes: BTreeMap<Id, Node>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tracked_ids: Option<crate::identity::TrackedIds>,
 }
 
 impl Graph {
@@ -658,6 +771,7 @@ impl Default for Graph {
             next_id: 1,
             entry: None,
             nodes: BTreeMap::new(),
+            tracked_ids: None,
         }
     }
 }
