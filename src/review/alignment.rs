@@ -3,6 +3,7 @@ use crate::{
     identity,
     kernel::{Outcome, failure},
     model::{Graph, Id},
+    native::equivalence::{self, Equivalence},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -109,11 +110,7 @@ impl AlignedBase {
         self.source_ids.get(&key).copied().unwrap_or(key)
     }
 
-    pub(super) fn equivalence(
-        &self,
-        candidate: &Graph,
-        target: Id,
-    ) -> Outcome<(Id, crate::native::equivalence::Equivalence)> {
+    pub(super) fn equivalence(&self, candidate: &Graph, target: Id) -> Outcome<(Id, Equivalence)> {
         if !self.graph.nodes.contains_key(&target) {
             return Err(failure(
                 "invalid_equivalence_target",
@@ -121,12 +118,18 @@ impl AlignedBase {
                 "select a public function with the same allocation in both snapshots",
             ));
         }
-        let prior = self.source_id(target);
-        use crate::native::equivalence::{self, Equivalence};
-        // The proof fragment cannot observe allocation numbers. Using the
-        // aligned old graph makes both executions report logical record values
-        // with the same current field identities.
-        let mut result = equivalence::compare(&self.graph, candidate, target)?;
+        let result = equivalence::compare(&self.graph, candidate, target)?;
+        Ok((self.source_id(target), self.remap_equivalence(result)))
+    }
+
+    /// Both module export lists were checked against the validated snapshots.
+    pub(super) fn compare_module_export(&self, candidate: &Graph, target: Id) -> Equivalence {
+        self.remap_equivalence(equivalence::compare_results(&self.graph, candidate, target))
+    }
+
+    fn remap_equivalence(&self, mut result: Equivalence) -> Equivalence {
+        // The proof fragment sees logical record values using aligned IDs.
+        // A diagnostic in the approved code should still name its original node.
         if let Equivalence::Unsupported {
             side: "baseline",
             node,
@@ -135,7 +138,7 @@ impl AlignedBase {
         {
             *node = self.source_id(*node);
         }
-        Ok((prior, result))
+        result
     }
 
     pub(super) fn postcondition(

@@ -41,8 +41,13 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
             "select the same public SPG function in both snapshots",
         ));
     }
+    Ok(compare_results(prior, candidate, target))
+}
+
+/// Compare returns after the caller has established the function's scope.
+pub(crate) fn compare_results(prior: &Graph, candidate: &Graph, target: Id) -> Equivalence {
     match comparison(prior, candidate, target) {
-        Ok(None) => Ok(Equivalence::Equivalent),
+        Ok(None) => Equivalence::Equivalent,
         Ok(Some(model)) => {
             let [before, after]: [ReturnValue; 2] =
                 model.outputs.try_into().expect("two requested outputs");
@@ -50,18 +55,18 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
                 && replay(prior, target, &model.inputs, &before)
                 && replay(candidate, target, &model.inputs, &after)
             {
-                Ok(Equivalence::Different {
+                Equivalence::Different {
                     inputs: model.inputs,
                     baseline_result: before,
                     candidate_result: after,
-                })
+                }
             } else {
-                Ok(Equivalence::Inconclusive {
+                Equivalence::Inconclusive {
                     reason: "native_witness_not_confirmed",
-                })
+                }
             }
         }
-        Err(result) => Ok(result),
+        Err(result) => result,
     }
 }
 

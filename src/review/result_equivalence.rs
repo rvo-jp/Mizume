@@ -223,6 +223,10 @@ pub(crate) fn check(
                     {
                         return (Some(prior), true, Equivalence::Equivalent);
                     }
+                    if module.is_some() {
+                        let result = reference.compare_module_export(candidate, function);
+                        return (Some(prior), false, result);
+                    }
                     match reference.equivalence(candidate, function) {
                         Ok((prior, result)) => (Some(prior), false, result),
                         Err(_) => (

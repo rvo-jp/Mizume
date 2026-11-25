@@ -103,6 +103,12 @@ QOI の色インデックス関数を共有する公開の利用側を20・200�
 
 1,000件のケースを再利用なしで検査し直すと、中央値6.855秒で全件合格した。共有する式を減算に変える対照では、公開関数が54から10を返す入力を両版で再現し、確定を拒否した。別の試験では、モジュール内の非公開関数の変更でも、同値性と別に承認した出力条件の判定を再利用できた。その関数の結果を変えた場合には、両方が新たに回帰を検出した。局所と共有処理の故障から得た計36件の反例について、期待値を固定版の上流 C 実装でも照合した。これらの比較は、同じ接続で承認済みの証明がある場合の検証時間を扱う。 [両方式の実行記録](../measurements/qoi-proof-reuse.json)
 
+### 1万関数に広げた場合
+
+同じ生成方法で1万件の公開関数を持つ約13万ノードの SPG を作り、処理系 `9b4a21a` で一回計測した。最初の全件検証は134.280秒、同一版で全件を再利用した検証は0.321秒、共有処理の同値性を確認して1万件の証明を引き継ぐ編集は0.546秒だった。再利用を指定しない厳密検証でも全件合格し、共有処理と局所の故障は両方拒否した。各調査で得た反例の期待値を、上流 C 実装でも確認した。 [1万関数の記録](../measurements/qoi-proof-reuse.json)
+
+最初の全件検証では、関数ごとの比較で旧版と現在版の公開範囲を繰り返し作っていた。モジュール単位の検証で既に照合した公開範囲を使うよう変更し、同じ規模を一回計測した。最初の検証は57.805秒、同一版での再利用は0.324秒で、両方で1万件が合格した。接続を開き直した場合は全件検証の費用がかかる。通常の検査でソルバーの起動や照合が占める時間は、さらに分けて計測する。
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
@@ -121,4 +127,7 @@ python3 benchmarks/qoi_public_record_proof.py /path/to/qoi --z3 /path/to/z3
 COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi
 COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi \
   --exact-slice-only --binary /path/to/coctra-at-1dbf16a
+COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py \
+  --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/coctra-at-9b4a21a
+COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 10000 --repetitions 1 --qoi /path/to/qoi
 ```

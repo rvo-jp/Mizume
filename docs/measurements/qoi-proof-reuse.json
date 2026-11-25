@@ -1046,5 +1046,91 @@
         ]
       }
     ]
+  },
+  "large_composed": {
+    "coctra_sha256": "89fe61a82561da0b239fc8f934a269db6b230fb5865ad8017fb01137eec8eb65",
+    "exact_slice_only": false,
+    "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+    "reference": {
+      "checked_witnesses": 2,
+      "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a"
+    },
+    "results": [
+      {
+        "consumers": 10000,
+        "median_seconds": {
+          "approved_fresh": 134.280101,
+          "approved_reused": 0.320684,
+          "local_equivalent": 0.594873,
+          "local_fault": 1.808615,
+          "local_fresh": 128.412703,
+          "shared_equivalent": 0.545999,
+          "shared_fault": 1.774154,
+          "shared_fresh": 127.939416
+        },
+        "trials": [
+          {
+            "fault": {
+              "base_commit": "18dbf68dd1622d22b312e2d84c1048e791d52a3a",
+              "base_function": 65056,
+              "baseline_result": 5000,
+              "candidate_result": 123456,
+              "function": 65056,
+              "inputs": [
+                0,
+                0,
+                0,
+                0
+              ],
+              "module": 130044,
+              "requirement": 130045,
+              "status": "different"
+            },
+            "measured_seconds": {
+              "approved_fresh": 134.280101,
+              "approved_reused": 0.320684,
+              "local_equivalent": 0.594873,
+              "local_fault": 1.808615,
+              "local_fresh": 128.412703,
+              "shared_equivalent": 0.545999,
+              "shared_fault": 1.774154,
+              "shared_fresh": 127.939416
+            },
+            "reused": {
+              "approved_fresh": 0,
+              "approved_reused": 10000,
+              "local_equivalent": 9999,
+              "local_fresh": 0,
+              "shared_equivalent": 10000,
+              "shared_fresh": 0
+            },
+            "shared_fault": {
+              "base_commit": "18dbf68dd1622d22b312e2d84c1048e791d52a3a",
+              "base_function": 56,
+              "baseline_result": 54,
+              "candidate_result": 10,
+              "function": 56,
+              "inputs": [
+                -1431166608,
+                107377774,
+                913,
+                1610614651
+              ],
+              "module": 130044,
+              "requirement": 130045,
+              "status": "different"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "large_module_scope": {
+    "coctra_sha256": "1e1db0b391b5e84166bf2d7159d0e7ce6a7f213f943853862f731b085129811f",
+    "consumers": 10000,
+    "seconds": {
+      "fresh": 57.804671,
+      "reused": 0.323669
+    }
   }
 }
