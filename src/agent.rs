@@ -1,7 +1,7 @@
 use crate::{
     call_policy::{CallPolicy, MAX_EXCEPTIONS},
     check::MAX_DEPTH,
-    diagnostic::DraftReceipt,
+    diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, failure},
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node, Type},
@@ -60,6 +60,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
     ]});
     let output = json!({"type":"string","pattern":"^[A-Za-z0-9_-][A-Za-z0-9_.-]*$"});
+    let diagnostics = json!({"enum":["full","summary"],"description":"Use summary for counts and up to four samples of failed native examples. Other diagnostics are kept."});
     let selection = json!({"oneOf":[id,{"type":"object","required":["value"],"properties":{"value":literal},"additionalProperties":false}]});
     let policy = json!({"type":"object","required":["function","argument","value"],"additionalProperties":false,
         "properties":{"function":id,"argument":{"type":"integer","minimum":0},"value":literal,
@@ -145,7 +146,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         tool(
             "apply",
             "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract, optionally projecting a detailed return record. Use expose_return_details to publish existing parameter and local values in a record while preserving the old scalar API. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using its retained examples. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, matching native observations can be reused from this session. For two branches with only i32, bool or size literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Set inherit_examples:true to copy matching retained cases into the new C boundary. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32, bool or size constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (also accepts bool or {size:N}) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},
+            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"diagnostics":diagnostics,
                 "repair_from_base":{"type":"boolean"},"edits":apply_edits,
                 "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
                 "call_policy":policy,"public_migration":migration}),
@@ -169,7 +170,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         tool(
             "deliver",
             "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Optionally set preserve_from to the full Git ID of an approved baseline. If publication fails after commit, retry build on that revision with a new name.",
-            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,
+            json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,
                 "artifact":{"enum":["executable","dylib"]},
                 "preserve_from":{"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"}}),
             &["revision", "edits", "output"],
@@ -194,7 +195,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             || (name == "apply" && catalog == Catalog::Compact)
         {
             let description = if name == "deliver" {
-                "Commit and publish the tested executable using the same edit objects as apply. Requires a saved executable check. Use describe with tool:deliver for the complete schema."
+                "Commit and publish the tested executable or dylib using apply edits. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
             } else {
                 "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
             };
@@ -414,7 +415,17 @@ struct Apply {
     repair_from_base: bool,
     #[serde(default)]
     draft: DraftMode,
+    #[serde(default)]
+    diagnostics: DiagnosticProjection,
     edits: Vec<Request>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum DiagnosticProjection {
+    #[default]
+    Full,
+    Summary,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -447,6 +458,8 @@ struct Deliver {
     preserve_from: Option<String>,
     #[serde(default)]
     artifact: native::DeliveryArtifact,
+    #[serde(default)]
+    diagnostics: DiagnosticProjection,
 }
 
 struct Publication<'a> {
@@ -525,6 +538,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     reuse: false,
                     repair_from_base: false,
                     draft: DraftMode::Atomic,
+                    diagnostics: args.diagnostics,
                     edits: args.edits,
                 },
                 kernel,
@@ -1401,6 +1415,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 next_id: draft.next_id,
                 applied_edits: applied,
             });
+        }
+        if matches!(args.diagnostics, DiagnosticProjection::Summary) {
+            summarize_native_failures(diagnostics);
         }
     }
     result

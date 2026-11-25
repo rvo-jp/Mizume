@@ -3,6 +3,7 @@ use crate::{
     model::{Delegation, FileEffect, Id, Input, Literal, ReturnValue, Substitution, Type},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Serialize)]
 pub struct Diagnostic {
@@ -44,6 +45,8 @@ pub struct Diagnostic {
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) release_preservation: Option<Box<serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) native_failure_summary: Option<Box<NativeFailureSummary>>,
 }
 
 impl Diagnostic {
@@ -73,8 +76,115 @@ impl Diagnostic {
             repair_pair: None,
             call_synthesis: None,
             release_preservation: None,
+            native_failure_summary: None,
         }
     }
+}
+
+const NATIVE_FAILURE_SAMPLES: usize = 4;
+const NATIVE_FAILURE_GROUPS: usize = 8;
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NativeFailureSummary {
+    total_examples: usize,
+    shown_examples: usize,
+    omitted_groups: usize,
+    groups: Vec<NativeFailureGroup>,
+}
+
+#[derive(Debug, Serialize)]
+struct NativeFailureGroup {
+    #[serde(flatten)]
+    kind: NativeExample,
+    first_requirement: Option<Id>,
+    count: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum NativeExample {
+    Function {
+        function: Id,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        c_export: Option<Id>,
+        execution: Execution,
+    },
+    Executable {
+        execution: Execution,
+    },
+}
+
+impl NativeExample {
+    fn for_diagnostic(diagnostic: &Diagnostic) -> Option<Self> {
+        match diagnostic.code {
+            "function_example_failed" => {
+                let result = diagnostic.function_result.as_ref()?;
+                Some(Self::Function {
+                    function: result.function,
+                    c_export: result.c_export,
+                    execution: result.execution,
+                })
+            }
+            "acceptance_failed" => Some(Self::Executable {
+                execution: diagnostic.acceptance.as_ref()?.actual,
+            }),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn summarize_native_failures(diagnostics: &mut Vec<Diagnostic>) {
+    let mut groups = BTreeMap::new();
+    let mut total = 0;
+    let mut earliest = Vec::new();
+    for (index, diagnostic) in diagnostics.iter().enumerate() {
+        let Some(kind) = NativeExample::for_diagnostic(diagnostic) else {
+            continue;
+        };
+        total += 1;
+        if earliest.len() < NATIVE_FAILURE_SAMPLES {
+            earliest.push(index);
+        }
+        let (_, count) = groups.entry(kind).or_insert((index, 0));
+        *count += 1;
+    }
+    if total <= NATIVE_FAILURE_SAMPLES {
+        return;
+    }
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_unstable_by_key(|(_, (first, _))| *first);
+    let mut samples: BTreeSet<_> = groups
+        .iter()
+        .take(NATIVE_FAILURE_SAMPLES)
+        .map(|(_, (first, _))| *first)
+        .collect();
+    for index in earliest {
+        if samples.len() == NATIVE_FAILURE_SAMPLES {
+            break;
+        }
+        samples.insert(index);
+    }
+    let summary = NativeFailureSummary {
+        total_examples: total,
+        shown_examples: samples.len(),
+        omitted_groups: groups.len().saturating_sub(NATIVE_FAILURE_GROUPS),
+        groups: groups
+            .into_iter()
+            .take(NATIVE_FAILURE_GROUPS)
+            .map(|(kind, (first, count))| NativeFailureGroup {
+                kind,
+                first_requirement: diagnostics[first].node,
+                count,
+            })
+            .collect(),
+    };
+    let mut index = 0;
+    diagnostics.retain(|diagnostic| {
+        let keep = samples.contains(&index) || NativeExample::for_diagnostic(diagnostic).is_none();
+        index += 1;
+        keep
+    });
+    diagnostics[0].native_failure_summary = Some(Box::new(summary));
 }
 
 #[derive(Debug, Serialize)]
@@ -258,7 +368,7 @@ pub struct AcceptanceFailure {
     pub failed_files: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Execution {
     Exited { code: i32 },

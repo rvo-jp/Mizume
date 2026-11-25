@@ -384,6 +384,24 @@ def inspect_c_boundary(binary, root, oracle):
     if (not rejected["isError"] or {d["node"] for d in diagnostics["diagnostics"]} != ids
             or graph.read_bytes() != old):
         raise ValueError("native C requirements did not prevent a same-signature boundary redirection")
+    summary_request = dict(revision=revision, diagnostics="summary", edits=[change])
+    sizes = {"apply_full": len(rejected["content"][0]["text"].encode())}
+    for operation, args in (
+        ("apply", dict(summary_request, verify=True)),
+        ("deliver", dict(summary_request, artifact="dylib", output="rejected.dylib")),
+    ):
+        refusal, response = call(binary, graph, operation, args)
+        samples = response["diagnostics"]
+        summary = samples[0]["native_failure_summary"]
+        groups = summary["groups"]
+        if (not refusal["isError"] or summary["total_examples"] != len(ids)
+                or summary["shown_examples"] != len(samples) or len(samples) != 4
+                or any(d["node"] not in ids for d in samples) or summary["omitted_groups"] != 0
+                or len(groups) != 1 or groups[0]["count"] != len(ids)
+                or groups[0]["function"] != other["function"] or groups[0]["c_export"] != exported
+                or graph.read_bytes() != old or (project / "rejected.dylib").exists()):
+            raise ValueError(f"{operation} did not preserve the native failure counts and rollback")
+        sizes[f"{operation}_summary"] = len(refusal["content"][0]["text"].encode())
     receipt, _ = graph_query(binary,graph,"apply",dict(revision=revision,edits=[change]))
     changed = graph_checks(binary,graph)
     failed = [row for row in changed if not row["passed"]]
@@ -414,7 +432,8 @@ def inspect_c_boundary(binary, root, oracle):
         raise ValueError("the library release did not protect old examples from rewritten expectations")
     return {"baseline":"approved XXH32 C examples","base_commit":base,"confirmed_internal_examples":len(changed)-len(failed),
             "retargeted_symbol":symbol,"replacement_symbol":other["symbol"],"declared_abi":review["c_abi"],
-            "rejected_verified_edit":True,"preservation":review,"response_bytes":length,"independent_failures":outside["failed"],
+            "rejected_verified_edit":True,"native_failure_response_bytes":sizes,
+            "preservation":review,"response_bytes":length,"independent_failures":outside["failed"],
             "redefined_expectations_rejected_at_delivery":len(ids)}
 
 

@@ -594,6 +594,41 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(state["nodes"][str(existing)]["value"],7)
         self.assertEqual(state["nodes"][str(intentional)]["value"],9)
 
+    def test_native_failure_summary_preserves_held_draft_and_repair_diagnostics(self):
+        e = GraphEdits()
+        old = e.integer(7)
+        f = e.function("stable", [], old)
+        g = e.function("another", [], e.integer(9))
+        e.node("module", name="api", functions=[f, g], exports=[f, g])
+        for index in range(6):
+            e.node("requirement", retained=True, statement=f"Stable result {index}",
+                   targets=[f], expected_result=7)
+        e.commit(self.binary, self.graph)
+        later_example = dict(kind="requirement", retained=True, statement="An unsatisfied new condition",
+                             targets=[g], expected_result=10)
+        next_id = self.state()["next_id"]
+        edits = [self.replace(old, "i32", value=8), dict(op="insert", node=later_example)]
+        apply = dict(revision=1, draft="keep", verify=True, repair_from_base=True,
+                     diagnostics="summary", edits=edits)
+        resume = dict(revision=1, draft="resume", edits=[
+            self.replace(old, "i32", value=7),
+            dict(op="set_requirement_retained", id=next_id, retained=False),
+            dict(op="replace", id=next_id, node=dict(later_example, expected_result=9)),
+        ])
+        _, events, results = exchange(self.binary, self.graph, [("apply", apply), ("apply", resume)])
+        self.assertEqual([event["result"]["isError"] for event in events], [True, False], results)
+        failure = results[0]["diagnostics"]
+        self.assertEqual(failure[0]["draft"]["applied_edits"], 2)
+        self.assertEqual(failure[0]["draft"]["next_id"], next_id + 1)
+        summary = failure[0]["native_failure_summary"]
+        self.assertEqual(summary["total_examples"], 7)
+        self.assertEqual(summary["shown_examples"], 4)
+        self.assertEqual([(group["function"], group["count"]) for group in summary["groups"]], [(f, 6), (g, 1)])
+        self.assertIn("changed_base_repair_contract", [entry["code"] for entry in failure])
+        self.assertIn(next_id, [entry.get("node") for entry in failure])
+        self.assertEqual(results[1]["revision"], 2)
+        self.assertIn(next_id, results[1]["verified_requirements"])
+
     def test_repair_of_native_contract_preserves_the_commit_call_policy(self):
         e = GraphEdits()
         parameter = e.node("parameter",name="requested",ty="i32")
