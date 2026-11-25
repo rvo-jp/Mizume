@@ -3,6 +3,7 @@ pub(crate) mod branch_merge;
 mod call_argument;
 pub(crate) mod delegation;
 pub(crate) mod merge;
+mod result_details;
 pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
@@ -11,6 +12,7 @@ use crate::{
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
+pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
 use serde::Deserialize;
 use std::{
     cell::LazyCell,
@@ -402,6 +404,24 @@ fn selected_value(literal: &Node) -> Literal {
     Literal::from_node(literal).expect("resolved scalar literal")
 }
 
+fn rebind_parameters(graph: &mut Graph, params: &[Id]) -> Outcome<BTreeMap<Id, Id>> {
+    let mut bindings = BTreeMap::new();
+    for &param in params {
+        let node = graph.nodes[&param].clone();
+        bindings.insert(param, insert_node(graph, node)?);
+    }
+    // Parameter reads belong to the original body and result. Requirements
+    // and callers continue to refer to the stable public parameter IDs.
+    for node in graph.nodes.values_mut() {
+        if let Node::Read { binding } = node
+            && let Some(fresh) = bindings.get(binding)
+        {
+            *binding = *fresh;
+        }
+    }
+    Ok(bindings)
+}
+
 /// Publish a parameterized implementation while preserving the existing public entry.
 pub fn introduce_variant(
     graph: &mut Graph,
@@ -467,21 +487,8 @@ pub fn introduce_variant(
     let sites = graph.call_sites(function);
     // Work privately, including ID allocation, so refusal also preserves a partially edited session draft.
     let mut candidate = graph.clone();
-    let mut bindings = BTreeMap::new();
-    let mut new_params = Vec::with_capacity(params.len());
-    for &param in params {
-        let fresh = insert_node(&mut candidate, graph.nodes[&param].clone())?;
-        bindings.insert(param, fresh);
-        new_params.push(fresh);
-    }
-    // Scalar parameters are immutable. Reads are their only legal use as a binding.
-    for node in candidate.nodes.values_mut() {
-        if let Node::Read { binding } = node
-            && let Some(fresh) = bindings.get(binding)
-        {
-            *binding = *fresh;
-        }
-    }
+    let bindings = rebind_parameters(&mut candidate, params)?;
+    let new_params = params.iter().map(|param| bindings[param]).collect();
     let api = insert_node(
         &mut candidate,
         Node::Function {
@@ -536,24 +543,13 @@ pub fn introduce_variant(
     // Only the new wrapper and the explicitly migrated calls can refer to the fresh function ID.
     let (parameter, calls) = lift(&mut candidate, api, literal, name)?;
     if let Some(statement) = retain_delegation {
-        insert_node(
+        delegation::retain(
             &mut candidate,
-            Node::Requirement {
-                statement,
-                retained: true,
-                targets: vec![function],
-                allowed_file_effects: None,
-                file_read_limits: None,
-                preserve_reference: false,
-                delegation: Some(Delegation::Default {
-                    function: api,
-                    default: selected_value(&graph.nodes[&literal]),
-                }),
-                expected_result: None,
-                substitute: None,
-                exit_code: None,
-                inputs: Vec::new(),
-                files: None,
+            function,
+            statement,
+            Delegation::Default {
+                function: api,
+                default: selected_value(&graph.nodes[&literal]),
             },
         )?;
     }

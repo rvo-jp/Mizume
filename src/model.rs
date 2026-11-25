@@ -164,12 +164,15 @@ pub enum Literal {
 pub enum Delegation {
     Default { function: Id, default: Literal },
     Projection { function: Id, project: Id },
+    Field { function: Id, field: Id },
 }
 
 impl Delegation {
     pub(crate) fn function(&self) -> Id {
         match *self {
-            Self::Default { function, .. } | Self::Projection { function, .. } => function,
+            Self::Default { function, .. }
+            | Self::Projection { function, .. }
+            | Self::Field { function, .. } => function,
         }
     }
 }
@@ -872,6 +875,10 @@ macro_rules! node_edges {
                         Delegation::Projection { function, project } => {
                             $reference!(function);
                             $reference!(project);
+                        }
+                        Delegation::Field { function, field } => {
+                            $reference!(function);
+                            $reference!(field);
                         }
                     }
                 }

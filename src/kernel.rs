@@ -6,8 +6,8 @@ use crate::{
     model::{Graph, Id, Input, Node, ReturnValue, Substitution},
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
-        BindCArgument, CallArgumentChange, CallArgumentReceipt, LiteralSelection, MigrationReceipt,
-        PublicMigration,
+        BindCArgument, CallArgumentChange, CallArgumentReceipt, ExposeResultDetails,
+        ExposedResultDetails, LiteralSelection, MigrationReceipt, PublicMigration,
     },
     review::{Baseline, Comparison, Projection},
     store::{Store, load_snapshot},
@@ -459,6 +459,13 @@ impl Kernel {
 
     pub fn introduce_variant(&mut self, spec: PublicMigration) -> Outcome<(Id, Id, usize)> {
         crate::refactor::introduce_variant(self.draft_mut()?, spec)
+    }
+
+    pub(crate) fn expose_return_details(
+        &mut self,
+        spec: ExposeResultDetails,
+    ) -> Outcome<ExposedResultDetails> {
+        spec.apply(self.draft_mut()?)
     }
 
     pub fn bind_c_argument(&mut self, spec: BindCArgument) -> Outcome<Id> {

@@ -11,6 +11,68 @@ from literal_repair_replay import call
 class RecordTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
 
+    def test_expose_details_reuses_existing_evaluation_and_preserves_callers(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "records.spg.json"
+            e = GraphEdits()
+            old_field = e.node("record_field", name="legacy", ty="i32")
+            arg_field = e.node("record_field", name="input", ty="i32")
+            observed = e.node("record_field", name="observed", ty="i32")
+            record = e.node("record_type", name="Details", fields=[old_field,arg_field,observed])
+            param, = e.parameters(["n"])
+            amount = e.node("let", name="seen", ty="i32", value=e.read(param))
+            scoped = e.node("let", name="temporary", ty="i32", value=e.integer(8))
+            branch = e.node("if", condition=e.node("bool", value=True),
+                            then_block=e.node("block", statements=[scoped]), else_block=e.node("block", statements=[]))
+            block = e.node("block", statements=[branch,amount])
+            result = e.binary("add", e.read(amount), e.integer(1))
+            legacy = e.node("function", name="legacy_api", params=[param], body=block, result=result, returns="i32")
+            called = e.node("call", function=legacy, args=[e.integer(10)])
+            consumer = e.function("consumer", [], called)
+            c_export = e.node("c_export", function=legacy, symbol="legacy_api", arity=1)
+            e.node("module", name="api", functions=[legacy,consumer], exports=[legacy,consumer])
+            example = e.node("requirement", statement="Keep the old caller result", targets=[consumer],
+                             expected_result=11, retained=True)
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            graph.with_name("base.spg.json").write_bytes(before)
+            edit = dict(op="expose_return_details",function={"module":"api","name":"legacy_api"},
+                        variant="with_details",record=record,legacy_field=old_field,retain_delegation="Keep the old result",
+                        bindings=[dict(field=arg_field,binding=param),dict(field=observed,binding=amount)])
+            wrong_scope = {**edit, "bindings":[edit["bindings"][0],dict(field=observed,binding=scoped)]}
+            reply, failure = call(self.binary, graph, "apply", dict(revision=1,verify=True,edits=[wrong_scope]))
+            self.assertTrue(reply["isError"], failure)
+            self.assertEqual(failure["diagnostics"][0]["code"],"invalid_result_binding")
+            self.assertEqual(graph.read_bytes(),before)
+
+            reply, receipt = call(self.binary, graph, "apply", dict(revision=1,verify=True,edits=[edit]))
+            self.assertFalse(reply["isError"], receipt)
+            self.assertEqual(receipt["verified_requirements"],[example])
+            refactoring, = receipt["refactorings"]
+            detailed = refactoring["detailed"]
+            self.assertEqual((refactoring["legacy"],refactoring["legacy_field"]),(legacy,old_field))
+            after = graph.read_bytes()
+            old_nodes, nodes = json.loads(before)["nodes"], json.loads(after)["nodes"]
+            self.assertEqual(nodes[str(called)],old_nodes[str(called)])
+            self.assertEqual(nodes[str(c_export)],old_nodes[str(c_export)])
+            self.assertEqual(nodes[str(legacy)]["params"],[param])
+            self.assertEqual(nodes[str(detailed)]["body"],block)
+            self.assertEqual(nodes[str(nodes[str(detailed)]["result"])]["fields"][0],dict(field=old_field,value=result))
+
+            wrapper = nodes[str(legacy)]["result"]
+            retarget = dict(op="replace",id=wrapper,node={**nodes[str(wrapper)],"field":observed})
+            reply, refused = call(self.binary, graph, "apply", dict(revision=2,edits=[retarget]))
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"delegation_mismatch")
+            self.assertEqual(graph.read_bytes(),after)
+
+            case = dict(kind="requirement",statement="Expose input and observation",targets=[detailed],inputs=[10],
+                        expected_result={"record":record,"fields":{str(old_field):11,str(arg_field):10,str(observed):10}})
+            reply, accepted = call(self.binary, graph, "apply", dict(revision=2,verify=True,
+                                    edits=[dict(op="insert",node=case)]))
+            self.assertFalse(reply["isError"], accepted)
+            self.assertEqual(len(accepted["verified_requirements"]),2)
+
     def test_field_identity_survives_layout_order_changes(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "records.spg.json"

@@ -25,30 +25,47 @@ fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool 
     {
         return false;
     }
-    let Some(Node::Call {
-        function: called,
-        args,
-    }) = graph.nodes.get(result)
-    else {
-        return false;
-    };
-    match *expected {
-        Delegation::Default { function, default } => {
-            *called == function
+    match (expected, graph.nodes.get(result)) {
+        (
+            Delegation::Default { function, default },
+            Some(Node::Call {
+                function: called,
+                args,
+            }),
+        ) => {
+            called == function
                 && args.split_last().is_some_and(|(last, forwarded)| {
                     forwards(graph, params, forwarded)
                         && graph.nodes.get(last).and_then(|node| default.matches(node))
                             == Some(true)
                 })
         }
-        Delegation::Projection { function, project } => {
-            *called == project
-                && wrapper != project
+        (
+            Delegation::Projection { function, project },
+            Some(Node::Call {
+                function: called,
+                args,
+            }),
+        ) => {
+            called == project
+                && wrapper != *project
                 && function != project
                 && matches!(args.as_slice(), [result] if
                     matches!(graph.nodes.get(result), Some(Node::Call { function: delegate, args })
-                        if *delegate == function && forwards(graph, params, args)))
+                        if delegate == function && forwards(graph, params, args)))
         }
+        (
+            Delegation::Field { function, field },
+            Some(Node::RecordGet {
+                value,
+                field: projected,
+            }),
+        ) => {
+            projected == field
+                && matches!(graph.nodes.get(value), Some(Node::Call { function: delegate, args })
+                if delegate == function && forwards(graph, params, args))
+        }
+        _ => false,
     }
 }
 
@@ -110,8 +127,29 @@ fn delegation_stub(
                 && signature_matches(graph, function, *detailed, types.into_iter())
                 && signature_matches(graph, project, *returns, std::iter::once(*detailed))
         }
+        Delegation::Field { function, field } => field_projection(graph, function, field)
+            .is_some_and(|(record, member)| {
+                member == *returns && signature_matches(graph, function, record, types.into_iter())
+            }),
     };
     compatible.then_some(*result)
+}
+
+fn field_projection(graph: &Graph, function: Id, field: Id) -> Option<(Type, Type)> {
+    let Node::Function {
+        returns: result @ Type::Record(record),
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let Node::RecordField { ty, .. } = graph.nodes.get(&field)? else {
+        return None;
+    };
+    graph
+        .record_fields(*record)?
+        .contains(&field)
+        .then_some((*result, *ty))
 }
 
 fn check_delegation_requirement<'a>(
@@ -147,6 +185,16 @@ fn check_delegation_requirement<'a>(
             "invalid_delegation",
             requirement,
             "a result projection needs a record-returning delegate and a projection function",
+        );
+        return;
+    }
+    if let Delegation::Field { function, field } = *expected
+        && field_projection(graph, function, field).is_none()
+    {
+        analysis.error(
+            "invalid_delegation",
+            requirement,
+            "select a field of the delegate's return record",
         );
         return;
     }

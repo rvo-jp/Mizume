@@ -114,9 +114,21 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 新 API が詳細なレコードを返し、旧 API がその一部を使う場合は `delegation:{"function":42,"project":46}` を使う。公開関数は元の引数を宣言順に 42 へ一度だけ転送し、その戻り値を関数 46 に渡して結果を返す。プロジェクトは変換関数 46 の意味を定め、Kernel は型・可視性と委譲の構造を検証する。変換関数は同じモジュールの非公開関数でもよい。 [詳細 API の事例](studies/SIMDUTF_OBSERVATIONS.md)
 
+一つのフィールドを返す場合は `delegation:{"function":42,"field":51}` を使う。旧関数は 42 の戻りレコードからフィールド 51 を取り出す。型が同じ別のフィールドに切り替えた場合も委譲違反となる。
+
 新しい契約の対象は、型がそろった公開関数の空の本体と戻り値の Hole でも保存できる。`check` は該当する `pending_delegations` に要求・公開関数・Hole の ID を返し、`verify` では保留中の契約を `structural` に含めない。Hole に到達するネイティブビルドは `unfilled_hole` を返す。両立しない契約は `conflicting_delegation_requirements`、満たした契約を同じ規則のまま Hole に戻す変更は `delegation_reopened` で拒否する。
 
 作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された既定値または結果変換を組み立てる。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
+
+### 旧 API を保って詳細結果を公開する
+
+既に計算している値を公開する場合は `expose_return_details` を使う。戻りレコードの型と、旧結果を保持するフィールドを指定する。残りの各フィールドには、旧関数の同じ型の仮引数か、最上位の本体ブロックで宣言したローカル変数を結び付ける。
+
+```json
+{"op":"expose_return_details","function":{"module":"decoder","name":"convert"},"variant":"convert_details","record":48,"legacy_field":49,"bindings":[{"field":50,"binding":21}],"retain_delegation":"旧 API は同じ変換結果の件数を返す"}
+```
+
+Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を一度評価してから、追加の値を読む。旧関数は詳細関数を一度呼び、`legacy_field` を返す。旧関数とその仮引数の ID、呼び出し側、C 公開宣言を維持する。`retain_delegation` を指定するとフィールドを固定する保持要求も作る。`apply` の `refactorings` は `legacy`、`detailed`、`legacy_field` と、保持条件を作った場合は `requirement` を返す。`verify:true` を指定すると旧来の保存例も確定前に実行する。変換方式や新たに計算する値の判断は別途必要になる。 [ネイティブでの再現](studies/SIMDUTF_OBSERVATIONS.md#coctra-での再現と対照)
 
 ### 保存例から呼び出し先を選ぶ
 
