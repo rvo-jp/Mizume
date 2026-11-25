@@ -68,6 +68,36 @@ class BranchMergeTests(unittest.TestCase):
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
 
+    def test_merging_renumbered_record_input_rebinds_its_type_and_fields(self):
+        for index in range(2):
+            self.new_function(f"left_{index}", self.model, 3)
+        self.commit("add left functions")
+        git(self.project, "checkout", "--quiet", "right")
+        state = self.state()
+        module = state["nodes"][str(self.module)]
+        edits = GraphEdits(state["revision"], state["next_id"])
+        field = edits.node("record_field", name="label", ty="i32")
+        record = edits.node("record_type", name="Options", fields=[field])
+        argument = edits.node("parameter", name="options", ty={"record":record})
+        value = edits.node("record_get", value=edits.read(argument), field=field)
+        public = edits.function("label", [argument], value)
+        edits.node("requirement", statement="Keep the supplied label", targets=[public], retained=True,
+                   inputs=[{"record":record,"fields":{str(field):17}}], expected_result=17)
+        self.apply(*edits.requests[1:], dict(op="replace", id=self.module, node=dict(
+            module, functions=[*module["functions"],public], exports=[*module["exports"],public])))
+        self.commit("add a record argument and its retained input")
+        git(self.project, "checkout", "--quiet", "main")
+        output = self.merge()
+        receipt, = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+        self.assertEqual(receipt["verified_requirements"], 4)
+        nodes = self.state()["nodes"]
+        preserved, = [node for node in nodes.values() if node.get("statement") == "Keep the supplied label"]
+        migrated_record = preserved["inputs"][0]["record"]
+        self.assertNotEqual(migrated_record, record)
+        migrated_field, = nodes[str(migrated_record)]["fields"]
+        self.assertNotEqual(migrated_field, field)
+        self.assertEqual(preserved["inputs"][0]["fields"], {str(migrated_field):17})
+
     def shared_obsolete(self, retained=False):
         function, requirement = self.new_function("obsolete",self.model,3,retained=retained)
         self.commit("define obsolete helper")

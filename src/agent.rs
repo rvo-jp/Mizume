@@ -266,9 +266,13 @@ fn node_schema(id: &Value) -> Value {
     let kinds = json!({"type":"string","enum":["native_archive","c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
                 "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
                 "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
+    let record_literal = json!({"type":"object","properties":{
+        "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
+        "required":["record","fields"],"additionalProperties":false});
     let native_inputs = json!({"type":"array","items":{"oneOf":[
         {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
         bytes,
+        record_literal,
         {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
         {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
             "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}});
@@ -287,9 +291,7 @@ fn node_schema(id: &Value) -> Value {
             "values":{"type":"array","items":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}},
             "default":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "expected_result":{"oneOf":[literal_schema(),{"type":"object","properties":{
-                "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
-                "required":["record","fields"],"additionalProperties":false}]},
+            "expected_result":{"oneOf":[literal_schema(),record_literal]},
             "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
             "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},

@@ -7,7 +7,7 @@ use super::{
     execute, generate, output_failure, stage_library,
 };
 use crate::{
-    check::{dispatch::UnchangedDispatches, return_value_compatible},
+    check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
     diagnostic::{Execution, FunctionResult},
     effects::EffectIndex,
     kernel::{Outcome, failure},
@@ -254,14 +254,13 @@ fn run_linked_batch(
     probes: Option<&BTreeMap<Id, u64>>,
     library: Option<&StagedLibrary>,
 ) -> Outcome<Vec<Check>> {
-    if let Some((requirement, _, _, _)) = examples
-        .iter()
-        .find(|(_, _, _, expected)| !return_value_compatible(graph, expected))
-    {
+    if let Some((requirement, _, _, _)) = examples.iter().find(|(_, _, inputs, expected)| {
+        !input_values_compatible(graph, inputs) || !return_value_compatible(graph, expected)
+    }) {
         return Err(failure(
             "invalid_function_example",
             *requirement,
-            "the expected return fields must belong to a compatible record type",
+            "input records need every field, and expected return fields must match the declared types",
         ));
     }
     let mut cases = BTreeMap::new();
@@ -434,6 +433,7 @@ entry:
                 Input::I32(n) => format!("i32 {n}"),
                 Input::Bool(b) => format!("i1 {b}"),
                 Input::Size { size } => format!("i64 {size}"),
+                Input::Record { record, fields } => record_operand(graph, *record, fields),
                 Input::Bytes(bytes) if bytes.is_empty() => {
                     "{ ptr, i64 } zeroinitializer".to_owned()
                 }
@@ -687,6 +687,24 @@ finish:
             }
         })
         .collect())
+}
+
+fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> String {
+    let ty = llvm_type(Type::Record(record));
+    if fields.is_empty() {
+        return format!("{ty} zeroinitializer");
+    }
+    let members: Vec<_> = graph
+        .record_fields(record)
+        .expect("record input type was validated")
+        .iter()
+        .map(|field| match fields[field] {
+            Literal::Integer(value) => format!("i32 {value}"),
+            Literal::Boolean(value) => format!("i1 {value}"),
+            Literal::Size { size } => format!("i64 {size}"),
+        })
+        .collect();
+    format!("{ty} {{ {} }}", members.join(", "))
 }
 
 fn parse_result<'a>(

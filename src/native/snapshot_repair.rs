@@ -4,7 +4,7 @@ mod independent;
 mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
-    check::{return_value_compatible, signature_matches, validate},
+    check::{input_values_compatible, return_value_compatible, signature_matches, validate},
     diagnostic::{
         ArgumentChanges, ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs,
     },
@@ -233,6 +233,7 @@ fn distinguish_prior(
                     && *using == substitute
                     && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
                     && return_value_compatible(trial, expected)
+                    && input_values_compatible(trial, inputs)
                     && signature_matches(
                         trial,
                         function[0],

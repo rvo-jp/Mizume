@@ -8,7 +8,8 @@ use crate::effects::{
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
     CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit,
-    Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    Graph, Id, Input, Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type,
+    USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -363,6 +364,9 @@ pub(crate) fn example_target_matches(
     returns: Type,
     inputs: &[Input],
 ) -> bool {
+    if !input_values_compatible(graph, inputs) {
+        return false;
+    }
     if let Some((_, _, signature)) = graph.nodes.get(&target).and_then(crate::library::c_export) {
         return signature.graph_returns() == returns
             && signature
@@ -397,13 +401,40 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
 pub(crate) fn return_value_compatible(graph: &Graph, expected: &ReturnValue) -> bool {
     match expected {
         ReturnValue::Scalar(_) => true,
-        ReturnValue::Record { record, fields } => graph.record_fields(*record).is_some_and(|declared| {
-            fields.iter().all(|(field, value)| {
-                declared.contains(field)
-                    && matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty())
-            })
-        }),
+        ReturnValue::Record { record, fields } => {
+            record_value_matches(graph, *record, fields, false)
+        }
     }
+}
+
+pub(crate) fn input_values_compatible(graph: &Graph, inputs: &[Input]) -> bool {
+    inputs.iter().all(|input| match input {
+        Input::Record { record, fields } => record_value_matches(graph, *record, fields, true),
+        _ => true,
+    })
+}
+
+fn record_value_matches(
+    graph: &Graph,
+    record: Id,
+    fields: &BTreeMap<Id, Literal>,
+    complete: bool,
+) -> bool {
+    graph.record_fields(record).is_some_and(|declared| {
+        if complete && declared.len() != fields.len() {
+            return false;
+        }
+        let mut matched = 0;
+        for field in declared {
+            if let Some(value) = fields.get(field) {
+                if !matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. }) if *ty == value.ty()) {
+                    return false;
+                }
+                matched += 1;
+            }
+        }
+        matched == fields.len()
+    })
 }
 
 fn fixture_name(name: &str) -> bool {
@@ -1119,13 +1150,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 for (index, input) in inputs.iter().enumerate() {
                     if matches!(
                         input,
-                        Input::Bytes(_) | Input::Output { .. } | Input::Size { .. }
+                        Input::Bytes(_)
+                            | Input::Output { .. }
+                            | Input::Size { .. }
+                            | Input::Record { .. }
                     ) && expected_result.is_none()
                     {
                         analysis.error(
                             "invalid_library_input",
                             id,
-                            "byte and size inputs require a function return example",
+                            "byte, size and record inputs require a function return example",
                         );
                         break;
                     }

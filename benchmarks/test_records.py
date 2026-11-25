@@ -11,6 +11,59 @@ from literal_repair_replay import call
 class RecordTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
 
+    def test_record_input_uses_nominal_fields_and_review_refuses_removed_shape(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "record-input.spg.json"
+            edits = GraphEdits()
+            signed = edits.node("record_field", name="signed", ty="i32")
+            flag = edits.node("record_field", name="flag", ty="bool")
+            wide = edits.node("record_field", name="wide", ty="size")
+            record = edits.node("record_type",name="Packet",fields=[wide,signed,flag])
+            argument = edits.node("parameter",name="packet",ty={"record":record})
+            public = edits.node("function",name="retain_packet",params=[argument],returns={"record":record},
+                                body=edits.node("block",statements=[]),result=edits.read(argument))
+            edits.node("module",name="inputs",functions=[public],exports=[public])
+            values = {str(signed):-17,str(flag):True,str(wide):{"size":"18446744073709551612"}}
+            example = dict(kind="requirement",statement="A record crosses the native input boundary",targets=[public],
+                           retained=True,inputs=[dict(record=record,fields=values)],
+                           expected_result=dict(record=record,fields={str(flag):True,str(wide):values[str(wide)]}))
+            edits.commit(self.binary,graph)
+
+            before = graph.read_bytes()
+            missing = {key:value for key,value in values.items() if key != str(wide)}
+            wrong_type = {**values,str(wide):False}
+            for invalid in (missing,wrong_type):
+                bad = dict(example,inputs=[dict(record=record,fields=invalid)])
+                reply, refusal = call(self.binary,graph,"apply",dict(revision=1,verify=True,
+                                       edits=[dict(op="insert",node=bad)]))
+                self.assertTrue(reply["isError"],refusal)
+                self.assertEqual(refusal["diagnostics"][0]["code"],"invalid_function_example")
+                self.assertEqual(graph.read_bytes(),before)
+
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,
+                                   edits=[dict(op="insert",node=example)]))
+            self.assertFalse(reply["isError"],accepted)
+            condition, = accepted["verified_requirements"]
+            base = graph.with_name("base.spg.json")
+            base.write_bytes(graph.read_bytes())
+            reorder = dict(op="replace",id=record,node=dict(kind="record_type",name="Packet",fields=[signed,flag,wide]))
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[reorder]))
+            self.assertFalse(reply["isError"],accepted)
+            self.assertEqual(accepted["verified_requirements"],[condition])
+
+            remove = [dict(op="set_requirement_retained",id=condition,retained=False),dict(op="remove",id=condition),
+                      dict(op="replace",id=record,node=dict(kind="record_type",name="Packet",fields=[flag,wide])),
+                      dict(op="remove",id=signed)]
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=3,edits=remove))
+            self.assertFalse(reply["isError"],accepted)
+            reply, comparison = call(self.binary,graph,"review",dict(base=base.name,section="prior_examples",
+                                         compare_baseline=True,example_scope="affected"))
+            self.assertFalse(reply["isError"],comparison)
+            observed, = comparison["items"]
+            self.assertEqual(observed["id"],condition)
+            self.assertEqual(observed["status"],"not_run")
+            self.assertEqual(observed["reason"],"incompatible_example")
+
     def test_expose_details_reuses_existing_evaluation_and_preserves_callers(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "records.spg.json"

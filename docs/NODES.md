@@ -49,7 +49,7 @@
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。
 
-関数例の `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":期待値}}` も指定できる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
+関数例の `inputs` と `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":値}}` も指定できる。入力には全フィールドの同じ型の値を指定し、戻り値では検証するフィールドを選べる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
 
 `c_import.result` の形式は `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}`。`parameter` は 0 始まりのバイト引数位置。指定した引数の長さを C へ `size_t *` で渡し、呼び出し後に対応する `size` フィールドへ取り込む。C 戻り値と長さの一覧でレコードの全フィールドを一度ずつ指定する。`const_u8_bytes` と `mutable_u8_bytes` は C で `uint8_t` へのポインタを使う。 [検証と実行の範囲](PROTOCOL.md#外部-c-が更新するバイト長)
 

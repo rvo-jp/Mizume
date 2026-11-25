@@ -298,7 +298,7 @@ pub struct FieldValue {
     pub value: Id,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Literal {
     Integer(i32),
@@ -470,6 +470,11 @@ pub enum Input {
         #[serde(with = "size_value")]
         size: u64,
     },
+    Record {
+        record: Id,
+        #[serde(deserialize_with = "deserialize_record_fields")]
+        fields: BTreeMap<Id, Literal>,
+    },
 }
 
 impl Input {
@@ -481,6 +486,7 @@ impl Input {
             Self::Bytes(_) => Type::ByteView,
             Self::Output { .. } => Type::ByteOutput,
             Self::Size { .. } => Type::Size,
+            Self::Record { record, .. } => Type::Record(*record),
         }
     }
 
@@ -489,7 +495,7 @@ impl Input {
             Self::I32(n) => Some(n.to_string()),
             Self::Bool(b) => Some(b.to_string()),
             Self::Path(path) => Some(path.clone()),
-            Self::Bytes(_) | Self::Output { .. } | Self::Size { .. } => None,
+            Self::Bytes(_) | Self::Output { .. } | Self::Size { .. } | Self::Record { .. } => None,
         }
     }
 }
@@ -965,7 +971,7 @@ macro_rules! archive_reference {
 }
 
 macro_rules! node_edges {
-    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $return_fields:ident) => {
+    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident) => {
         match $node {
             Node::Module {
                 functions, exports, ..
@@ -1154,6 +1160,7 @@ macro_rules! node_edges {
                 file_read_limits,
                 substitute,
                 expected_result,
+                inputs,
                 ..
             } => {
                 for target in targets {
@@ -1197,7 +1204,13 @@ macro_rules! node_edges {
                 }
                 if let Some(ReturnValue::Record { record, fields }) = expected_result {
                     $reference!(record);
-                    $return_fields!(fields);
+                    $literal_fields!(fields);
+                }
+                for input in inputs {
+                    if let Input::Record { record, fields } = input {
+                        $reference!(record);
+                        $literal_fields!(fields);
+                    }
                 }
                 if let Some(limits) = file_read_limits {
                     for limit in limits {
@@ -1344,14 +1357,14 @@ impl Node {
                 }
             };
         }
-        macro_rules! return_fields {
+        macro_rules! literal_fields {
             ($fields:expr) => {
                 for field in $fields.keys() {
                     reference!(field);
                 }
             };
         }
-        node_edges!(self, child, reference, permissions, return_fields);
+        node_edges!(self, child, reference, permissions, literal_fields);
     }
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
@@ -1378,7 +1391,7 @@ impl Node {
                     .collect();
             };
         }
-        macro_rules! return_fields {
+        macro_rules! literal_fields {
             ($fields:expr) => {
                 *$fields = std::mem::take($fields)
                     .into_iter()
@@ -1386,7 +1399,7 @@ impl Node {
                     .collect();
             };
         }
-        node_edges!(self, child, reference, permissions, return_fields);
+        node_edges!(self, child, reference, permissions, literal_fields);
     }
 }
 
