@@ -38,7 +38,7 @@
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
-| 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。外部リンク用オブジェクト、または版を固定した動的ライブラリ・関数例で呼び出せる。 |
+| 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。外部リンク用オブジェクト、または版を固定した実行ファイル・動的ライブラリ・関数例で呼び出せる。 |
 | 式 | `hole` | `ty` |
 | 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、任意の `preserve_reference`（保持付き要求が指定する公開関数で、曖昧な履歴修復に旧版の結果を使う）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`、`{"function":ID,"project":ID}`、`{"function":ID,"field":ID}`。引数の転送と既定値または結果の投影を確定時に検証）、任意の `expected_result`（公開関数 1 個のスカラーまたはレコードの戻り値）に任意の `substitute`（検証時にだけ適用する `{"function":ID,"replacement":ID}`）を指定可能。または `exit_code`（0～255）、任意の `inputs`（CLI は整数・真偽値・パス名。関数例では整数・真偽値・バイト配列・`{"size":値}`）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在）、任意の `allowed_file_effects`（関数に許可する `read`・`write`。空配列で両方を禁止し、`{"effect":"write","parameter":ID}` で仮引数を限定）、任意の `file_read_limits`（実行入口の `max_bytes` と任意の `parameter`・`scope`。`parameter` なしなら入口全体。既定は `per_read`、累計は `per_invocation`） |
 

@@ -7,18 +7,24 @@ use crate::{
     lower,
     model::{FileCheck, Graph, Id, Input, Node},
 };
-use std::{collections::BTreeMap, fs, io, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+    path::Path,
+};
 
 #[derive(Eq, PartialEq)]
 pub(super) struct Code {
     pub(super) llvm: String,
     pub(super) file_runtime: bool,
+    pub(super) imports: BTreeSet<Id>,
 }
 
 impl Code {
     pub(super) fn new(program: &Buildable<'_>) -> Self {
         Self {
             llvm: lower::llvm(program),
+            imports: program.imports().clone(),
             file_runtime: program
                 .graph()
                 .nodes
@@ -52,7 +58,8 @@ pub(super) fn verify<'a>(
     mode: CheckRun,
 ) -> Outcome<Report<'a>> {
     let code = Code::new(program);
-    let previous = previous.filter(|(_, evidence)| evidence.code == code);
+    let previous =
+        previous.filter(|(_, evidence)| code.imports.is_empty() && evidence.code == code);
     let legacy =
         program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
     let mut by_fixture = BTreeMap::new();
@@ -93,7 +100,7 @@ pub(super) fn verify<'a>(
             cached
         } else {
             if binary.is_none() {
-                binary = Some(StagedBinary::from_code(&code, directory)?);
+                binary = Some(StagedBinary::from_code(&code, program.graph(), directory)?);
             }
             let staged = binary.as_ref().expect("native binary is staged");
             let failed = |error: io::Error| failure("run_failed", first, error.to_string());

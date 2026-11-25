@@ -94,21 +94,51 @@ pub struct StagedBinary {
 
 impl StagedBinary {
     fn build(program: &Buildable<'_>, parent: Option<&Path>) -> Outcome<Self> {
-        Self::from_code(&executable::Code::new(program), parent)
+        Self::from_code(&executable::Code::new(program), program.graph(), parent)
     }
 
-    fn from_code(code: &executable::Code, parent: Option<&Path>) -> Outcome<Self> {
+    fn from_code(code: &executable::Code, graph: &Graph, parent: Option<&Path>) -> Outcome<Self> {
         let directory = match parent {
             Some(path) => tempfile::tempdir_in(path),
             None => tempfile::tempdir(),
         }
         .map_err(output_failure)?;
+        let location = directory.path().canonicalize().map_err(output_failure)?;
+        let reserved = [
+            "main",
+            "malloc",
+            "free",
+            "_Exit",
+            "calloc",
+            "realloc",
+            "memcpy",
+            "memset",
+            "memmove",
+            "open",
+            "fstat",
+            "read",
+            "write",
+            "close",
+            "unlink",
+            "mkstemp",
+            "rename",
+            "snprintf",
+            "coctra_bytes_new",
+            "coctra_bytes_drop",
+            "coctra_bytes_len",
+            "coctra_bytes_at",
+            "coctra_bytes_append",
+            "coctra_bytes_repeat",
+            "coctra_bytes_append_i32",
+            "coctra_bytes_save",
+        ];
+        let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(
             &code.llvm,
             code.file_runtime,
             BackendArtifact::Executable,
-            &directory.path().canonicalize().map_err(output_failure)?,
-            &[],
+            &location,
+            &libraries,
         )?;
         Ok(Self { binary, directory })
     }

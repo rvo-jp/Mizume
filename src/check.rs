@@ -475,6 +475,7 @@ pub struct Buildable<'a> {
     graph: &'a Graph,
     entry: Id,
     entry_types: Vec<Type>,
+    imports: BTreeSet<Id>,
 }
 
 impl<'a> Buildable<'a> {
@@ -498,12 +499,24 @@ impl<'a> Buildable<'a> {
                 "fill this hole before compiling",
             )
         }));
-        if let Some((&id, _)) = graph
-            .nodes
-            .iter()
-            .find(|(_, node)| matches!(node, Node::UnsafeCCall { .. }))
-        {
-            diagnostics.push(external_link_required(id));
+        let mut imports = BTreeSet::new();
+        if diagnostics.is_empty() {
+            for (&id, node) in &graph.nodes {
+                if let Node::UnsafeCCall { import, .. } = node {
+                    if matches!(
+                        graph.nodes[import],
+                        Node::CImport {
+                            archive: Some(_),
+                            ..
+                        }
+                    ) {
+                        imports.insert(*import);
+                    } else {
+                        diagnostics.push(external_link_required(id));
+                        break;
+                    }
+                }
+            }
         }
         let Some(entry) = graph.entry else {
             diagnostics.push(Diagnostic::new(
@@ -519,6 +532,7 @@ impl<'a> Buildable<'a> {
                 graph,
                 entry,
                 entry_types,
+                imports,
             })
         } else {
             Err(diagnostics)
@@ -535,6 +549,10 @@ impl<'a> Buildable<'a> {
 
     pub fn entry_types(&self) -> &[Type] {
         &self.entry_types
+    }
+
+    pub(crate) fn imports(&self) -> &BTreeSet<Id> {
+        &self.imports
     }
 }
 

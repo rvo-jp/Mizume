@@ -191,7 +191,7 @@ pub(super) fn run<'a>(
                         | "invalid_native_archive"
                         | "missing_native_symbol"
                         | "ambiguous_native_symbol"
-                        | "native_test_symbol_conflict"
+                        | "native_runtime_symbol_conflict"
                 ) || diagnostic.code.starts_with("native_archive")
             })
         });

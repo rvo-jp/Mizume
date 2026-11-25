@@ -77,9 +77,9 @@ pub(super) fn stage(
         .find(|&&symbol| defined.contains_key(symbol))
     {
         return Err(failure(
-            "native_test_symbol_conflict",
+            "native_runtime_symbol_conflict",
             first,
-            format!("a pinned archive defines {symbol}, used by the native example driver"),
+            format!("a pinned archive defines {symbol}, reserved by generated code"),
         ));
     }
     for (&digest, expected) in &archives {

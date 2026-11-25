@@ -9,6 +9,7 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
     let mut module = String::new();
     entry::emit(&mut module, program);
+    declare_imports(graph, program.imports().iter().copied(), &mut module);
     functions(graph, graph.nodes.iter(), &mut module, None);
     module
 }

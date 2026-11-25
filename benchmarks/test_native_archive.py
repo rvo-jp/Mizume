@@ -15,6 +15,16 @@ from literal_repair_replay import call
 class NativeArchiveTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
 
+    def make_archive(self, root, assets, name, contents):
+        source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
+        source.write_text(contents)
+        for command in (["clang","-std=c17","-O2","-c",source,"-o",obj],["ar","-rcs",archive,obj]):
+            code, _, error, _ = run(command,root,30)
+            self.assertEqual(code,0,error)
+        digest = sha256(archive.read_bytes()).hexdigest()
+        archive.rename(assets / f"{digest}.a")
+        return digest
+
     def test_pin_selects_the_archive_and_isolates_native_examples(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -22,15 +32,8 @@ class NativeArchiveTests(unittest.TestCase):
             assets.mkdir()
 
             def library(extra):
-                source, obj, archive = (root / f"host-{extra}.{suffix}" for suffix in ("c", "o", "a"))
-                source.write_text("#include <stdint.h>\n"
-                                  f"int32_t host_count(int32_t value) {{ static int calls; return value + ++calls + {extra}; }}\n")
-                for command in (["clang","-std=c17","-O2","-c",source,"-o",obj],["ar","-rcs",archive,obj]):
-                    code, _, error, _ = run(command,root,30)
-                    self.assertEqual(code,0,error)
-                digest = sha256(archive.read_bytes()).hexdigest()
-                archive.rename(assets / f"{digest}.a")
-                return digest
+                return self.make_archive(root,assets,f"host-{extra}","#include <stdint.h>\n"
+                    f"int32_t host_count(int32_t value) {{ static int calls; return value + ++calls + {extra}; }}\n")
 
             first, second = library(0), library(1)
             graph = root / "program.spg.json"
@@ -98,3 +101,52 @@ class NativeArchiveTests(unittest.TestCase):
                 reply, unavailable = call(self.binary,graph,"verify",{})
                 self.assertTrue(reply["isError"],unavailable)
                 self.assertEqual(unavailable["diagnostics"][0]["code"],"native_archives_unavailable")
+
+    def test_deliver_links_and_checks_a_pinned_executable(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            first, second = [self.make_archive(root,assets,f"host-{n}",f"int step(int arg) {{ return arg + {n}; }}\n")
+                             for n in (1,2)]
+            graph = root / "application.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["i32"],returns="i32")
+            imported = dict(kind="c_import",symbol="step",signature=signature,archive=first)
+            binding = e.node(**imported)
+            parameter, = e.parameters(["value"])
+            result = e.node("unsafe_c_call", **{"import":binding,"args":[e.read(parameter)]})
+            entry = e.function("run", [parameter], result)
+            e.requests.append(dict(op="set_entry",entry=entry))
+            e.commit(self.binary,graph)
+
+            with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                example = dict(kind="requirement",statement="Run the first version",targets=[entry],
+                               inputs=[41],exit_code=42,retained=True)
+                reply, ready = call(self.binary,graph,"deliver",dict(revision=1,output="run",
+                                    edits=[dict(op="insert",node=example)]))
+                self.assertFalse(reply["isError"],ready)
+                self.assertEqual(ready["artifact"]["status"],"published")
+                self.assertEqual(run([root/"run","41"],root,30)[0],42)
+                before = graph.read_bytes()
+                graph.with_name("previous.spg.json").write_bytes(before)
+
+                _, events, reports = exchange(self.binary,graph,[("verify",dict(reuse=True))]*2)
+                self.assertTrue(all(not e["result"]["isError"] for e in events),reports)
+                self.assertEqual([r["reused_executable_checks"] for r in reports],[0,0])
+
+                edit = dict(op="replace",id=binding,node=dict(imported,archive=second))
+                reply, failed = call(self.binary,graph,"deliver",dict(revision=2,output="unverified",edits=[edit]))
+                self.assertTrue(reply["isError"],failed)
+                self.assertEqual(failed["diagnostics"][0]["code"],"acceptance_failed")
+                self.assertEqual(graph.read_bytes(),before)
+                self.assertFalse((root/"unverified").exists())
+                reply, staged = call(self.binary,graph,"apply",dict(revision=2,edits=[edit]))
+                self.assertFalse(reply["isError"],staged)
+                reply, compared = call(self.binary,graph,"review",dict(base="previous.spg.json",section="prior_summary",
+                                       example_scope="affected",compare_baseline=True))
+                self.assertFalse(reply["isError"],compared)
+                self.assertEqual(compared["baseline_comparison"]["regression"],1)
+                item, = compared["items"]
+                self.assertEqual(item["baseline"]["executable"]["execution"]["code"],42)
+                self.assertEqual(item["executable"]["execution"]["code"],43)
