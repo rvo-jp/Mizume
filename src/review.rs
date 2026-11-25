@@ -1,5 +1,6 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
 mod prior;
+mod rules;
 
 use crate::{
     check::{self, Analysis, CheckMode},
@@ -29,6 +30,7 @@ pub(crate) enum Section {
     RequirementChanges,
     PriorExamples,
     PriorSummary,
+    PriorRules,
     Boundaries,
     Functions,
 }
@@ -349,6 +351,21 @@ pub(crate) fn compare(
                 let rows = prior::run(candidate, &current_members, examples);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
+        }
+        Section::PriorRules => {
+            let (requirements, next) = page(
+                &requirements,
+                after,
+                |row| {
+                    row.change != Change::Affected
+                        && row.before.is_some_and(|before| {
+                            before.retained && before.static_condition.is_some()
+                        })
+                },
+                |id, _| (id, &base.nodes[&id]),
+            );
+            let rows = rules::run(candidate, requirements);
+            (rows.into_iter().map(|row| json!(row)).collect(), next)
         }
         Section::Boundaries => page(&boundaries, after, |_| true, |_, row| json!(row)),
         Section::Functions => page(

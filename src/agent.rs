@@ -94,9 +94,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
         "review",
-        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts. prior_summary runs all superseded retained function examples and returns counts; prior_examples pages the details.",
+        "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use requirement_changes for changed contracts, prior_rules to recheck old structural contracts, or prior_summary to replay superseded function examples; prior_examples pages the details.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_examples","prior_summary","boundaries","functions"]},"after":id}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_examples","prior_summary","boundaries","functions"]},"after":id}),
         &[],
         true,
     );

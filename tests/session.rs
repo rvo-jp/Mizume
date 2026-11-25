@@ -3635,3 +3635,86 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
         "{invalid}"
     );
 }
+
+#[test]
+fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let delta = seed.insert(json!({"kind":"parameter","name":"delta","ty":"i32"}));
+    let value = seed.insert(json!({"kind":"read","binding":delta}));
+    let body = empty_block(&mut seed);
+    let new = seed.insert(
+        json!({"kind":"function","name":"adjustable","params":[delta],
+        "body":body,"result":value,"returns":"i32"}),
+    );
+    let default = seed.insert(json!({"kind":"i32","value":3}));
+    let call = seed.insert(json!({"kind":"call","function":new,"args":[default]}));
+    let body = empty_block(&mut seed);
+    let old = seed.insert(json!({"kind":"function","name":"legacy","params":[],
+        "body":body,"result":call,"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":7}));
+    let isolated = seed.insert(json!({"kind":"function","name":"isolated","params":[],
+        "body":body,"result":result,"returns":"i32"}));
+    seed.insert(
+        json!({"kind":"module","name":"api","functions":[new,old,isolated],
+        "exports":[old,new]}),
+    );
+    let mut forwarding = json!({"kind":"requirement","statement":"Legacy uses default three.",
+        "targets":[old],"retained":true,"exit_code":null,"delegation":{"function":new,"default":3}});
+    let guard = seed.insert(forwarding.clone());
+    let file_policy = seed.insert(json!({"kind":"requirement","statement":"No file effects.",
+        "targets":[isolated],"retained":true,"exit_code":null,"allowed_file_effects":[]}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let baseline = dir.path().join("base.spg.json");
+    fs::copy(&path, &baseline).unwrap();
+    let baseline_bytes = fs::read(&baseline).unwrap();
+
+    forwarding["statement"] = json!("Legacy uses default four.");
+    forwarding["delegation"]["default"] = json!(4);
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"set_requirement_retained","id":guard,"retained":false},
+            {"op":"replace","id":guard,"node":forwarding},
+            {"op":"replace","id":default,"node":{"kind":"i32","value":4}},
+            {"op":"set_requirement_retained","id":file_policy,"retained":false},
+            {"op":"remove","id":file_policy},
+            {"op":"replace","id":result,"node":{"kind":"hole","ty":"i32"}}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let candidate_bytes = fs::read(&path).unwrap();
+    let (error, report) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"prior_rules"}),
+    );
+    assert!(!error, "{report}");
+    assert_eq!(report["checked"]["native"], "not_run");
+    let cases = report["items"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    assert_eq!(
+        (cases[0]["id"].clone(), cases[0]["status"].clone()),
+        (guard.clone(), json!("failed"))
+    );
+    assert_eq!(cases[0]["diagnostics"][0]["code"], "delegation_mismatch");
+    assert_eq!(cases[0]["diagnostics"][0]["delegation"]["default"], 3);
+    assert_eq!(
+        (cases[1]["id"].clone(), cases[1]["status"].clone()),
+        (file_policy.clone(), json!("pending"))
+    );
+    assert_eq!(cases[1]["pending_file_effects"][0]["target"], isolated);
+    assert_eq!(
+        cases[1]["pending_file_effects"][0]["witness"]["operation"],
+        result
+    );
+    assert_eq!(candidate_bytes, fs::read(&path).unwrap());
+    assert_eq!(baseline_bytes, fs::read(&baseline).unwrap());
+}
