@@ -107,6 +107,40 @@ pub struct CSignature {
     pub returns: CAbiType,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum CSignatureRef<'a> {
+    Legacy(u32),
+    Typed(&'a CSignature),
+}
+
+impl<'a> CSignatureRef<'a> {
+    pub fn declared(arity: Option<u32>, signature: Option<&'a CSignature>) -> Option<Self> {
+        match (arity, signature) {
+            (Some(count), None) => Some(Self::Legacy(count)),
+            (None, Some(signature)) => Some(Self::Typed(signature)),
+            _ => None,
+        }
+    }
+
+    pub fn params(self) -> impl ExactSizeIterator<Item = CAbiType> + 'a {
+        let count = match self {
+            Self::Legacy(count) => count as usize,
+            Self::Typed(signature) => signature.params.len(),
+        };
+        (0..count).map(move |index| match self {
+            Self::Legacy(_) => CAbiType::I32,
+            Self::Typed(signature) => signature.params[index],
+        })
+    }
+
+    pub fn returns(self) -> CAbiType {
+        match self {
+            Self::Legacy(_) => CAbiType::I32,
+            Self::Typed(signature) => signature.returns,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct FieldValue {

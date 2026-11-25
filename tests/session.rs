@@ -3460,6 +3460,101 @@ fn review_surfaces_runtime_limit_changes_without_a_function_edit() {
     assert_eq!(reviewed["items"][1]["change"], "affected");
 }
 
+#[test]
+fn review_preserves_c_declarations_by_symbol_and_reports_changes_with_paging() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let mut functions = Vec::new();
+    for (name, types) in [
+        ("scalar", vec!["i32"]),
+        ("alternate", vec!["i32"]),
+        ("wider", vec!["i32", "size"]),
+    ] {
+        let params: Vec<_> = types
+            .iter()
+            .enumerate()
+            .map(|(index, ty)| {
+                seed.insert(json!({"kind":"parameter","name":format!("arg{index}"),"ty":ty}))
+            })
+            .collect();
+        let body = empty_block(&mut seed);
+        let result = seed.insert(json!({"kind":"read","binding":params[0]}));
+        functions.push(
+            seed.insert(json!({"kind":"function","name":name,"params":params,
+            "body":body,"result":result,"returns":"i32"})),
+        );
+    }
+    seed.insert(json!({"kind":"module","name":"api","functions":functions,"exports":functions}));
+    let legacy =
+        seed.insert(json!({"kind":"c_export","function":functions[0],"symbol":"legacy","arity":1}));
+    let changed = seed
+        .insert(json!({"kind":"c_export","function":functions[0],"symbol":"changed","arity":1}));
+    let mut removed = Vec::new();
+    for index in 0..21 {
+        removed.push(
+            seed.insert(json!({"kind":"c_export","function":functions[0],
+            "symbol":format!("old{index}"),"arity":1})),
+        );
+    }
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, dir.path().join("base.spg.json")).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let mut edits: Vec<_> = removed
+        .iter()
+        .chain([&legacy, &changed])
+        .map(|id| json!({"op":"remove","id":id}))
+        .collect();
+    edits.extend([
+        json!({"op":"insert","node":{"kind":"c_export","function":functions[1],"symbol":"legacy",
+            "signature":{"params":["i32"],"returns":"i32"}}}),
+        json!({"op":"insert","node":{"kind":"c_export","function":functions[2],"symbol":"changed",
+            "signature":{"params":["u32","size"],"returns":"u32"}}}),
+        json!({"op":"insert","node":{"kind":"c_export","function":functions[0],"symbol":"new_symbol","arity":1}}),
+    ]);
+    let (error, receipt) = tool(&mut mcp, "apply", json!({"revision":1,"edits":edits}));
+    assert!(!error, "{receipt}");
+    let request = json!({"base":"base.spg.json","section":"prior_c_abi","revision":2});
+    let (error, reviewed) = tool(&mut mcp, "review", request.clone());
+    assert!(!error, "{reviewed}");
+    assert_eq!(
+        reviewed["prior_c_abi"],
+        json!({"original":23,"preserved":1,
+        "removed_symbols":21,"changed_signatures":1,"added_symbols":1})
+    );
+    assert_eq!(reviewed["checked"]["native"], "not_run");
+    assert_eq!(reviewed["checked"]["external_clients"], "not_checked");
+    let items = reviewed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 20);
+    assert_eq!(
+        items[0],
+        json!({"id":changed,"symbol":"changed","status":"changed_signature",
+        "current_id":receipt["inserted"][1]["id"],"old_parameter_count":1,"current_parameter_count":2,
+        "changed_parameter_types":1,"parameters":[{"argument":0,"before":"i32","after":"u32"}],
+        "returns":{"before":"i32","after":"u32"}})
+    );
+    assert_eq!(
+        items[1],
+        json!({"id":removed[0],"symbol":"old0","status":"removed_symbol"})
+    );
+    let mut next = request;
+    next["after"] = reviewed["next_after"].clone();
+    let (error, rest) = tool(&mut mcp, "review", next);
+    assert!(!error, "{rest}");
+    assert_eq!(rest["prior_c_abi"], reviewed["prior_c_abi"]);
+    assert_eq!(rest["next_after"], Value::Null);
+    assert_eq!(
+        rest["items"],
+        json!([
+            {"id":removed[19],"symbol":"old19","status":"removed_symbol"},
+            {"id":removed[20],"symbol":"old20","status":"removed_symbol"},
+        ])
+    );
+}
+
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn review_replays_superseded_examples_and_reports_which_cannot_run() {

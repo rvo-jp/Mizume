@@ -1,8 +1,8 @@
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
-    BYTE_LIMIT, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Membership,
-    Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    BYTE_LIMIT, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input,
+    Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -592,23 +592,16 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
-                let compatible = match (arity, signature) {
-                    (Some(n), None) => signature_matches(
-                        graph,
-                        *function,
-                        Type::I32,
-                        std::iter::repeat_n(Type::I32, *n as usize),
-                    ),
-                    (None, Some(sig)) if sig.returns.graph_type().is_native_scalar() => {
-                        signature_matches(
-                            graph,
-                            *function,
-                            sig.returns.graph_type(),
-                            sig.params.iter().map(|p| p.graph_type()),
-                        )
-                    }
-                    _ => false,
-                };
+                let compatible =
+                    CSignatureRef::declared(*arity, signature.as_ref()).is_some_and(|sig| {
+                        sig.returns().graph_type().is_native_scalar()
+                            && signature_matches(
+                                graph,
+                                *function,
+                                sig.returns().graph_type(),
+                                sig.params().map(|p| p.graph_type()),
+                            )
+                    });
                 if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",

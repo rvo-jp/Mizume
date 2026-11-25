@@ -78,11 +78,19 @@ def rename_c_symbol(binary, graph, root, baseline_count):
         if (row["id"] != int(id_text) or row.get("changed_fields") != ["symbol"]
                 or report["checked"]["external_clients"] != "not_checked"):
             raise ValueError("review did not isolate the public C symbol edit")
+        declared, size = graph_query(binary, graph, "review", {"base_commit":"HEAD", "section":"prior_c_abi"})
+        if (declared["prior_c_abi"] != {"original":3,"preserved":2,"removed_symbols":1,
+                "changed_signatures":0,"added_symbols":1} or declared["items"] != [
+                    {"id":int(id_text), "status":"removed_symbol", "symbol":export["symbol"]},
+                ] or declared["checked"]["external_clients"] != "not_checked"):
+            raise ValueError("declared ABI check missed or misclassified the old name")
         outside = abi_grade("coctra", graph.parent, root / "coctra-renamed", binary)
         if outside["failed"] != {"XXH32_unseeded": 120}:
             raise ValueError("independent clients should detect the removed name only")
         return {"internal_examples_passed": baseline_count, "boundary_fields": row["changed_fields"],
-                "checked_external_clients": report["checked"]["external_clients"], "external_failures": outside["failed"]}
+                "checked_external_clients": report["checked"]["external_clients"], "external_failures": outside["failed"],
+                "declared_c_abi":declared["prior_c_abi"],"missing_symbol":declared["items"][0]["symbol"],
+                "declaration_review_bytes":size}
     finally:
         graph.write_bytes(original)
 
@@ -111,6 +119,10 @@ def inspect_graph(binary, root, oracle):
     abi = abi_grade("coctra", project, root / "coctra-candidate", binary)
     if not abi["failed"] or previous["failed"]:
         raise ValueError("independent C ABI grading did not distinguish the block round fault")
+    declared, _ = graph_query(binary, graph, "review", {"base_commit":"HEAD", "section":"prior_c_abi"})
+    if (declared["items"] or declared["prior_c_abi"] != {"original":3,"preserved":3,"removed_symbols":0,
+            "changed_signatures":0,"added_symbols":0}):
+        raise ValueError("the behavior change should preserve the declared C ABI")
 
     # Construct a staged snapshot where every currently failing expectation
     # has been changed to the candidate's actual result. Keep fixtures and IDs.
@@ -164,7 +176,7 @@ def inspect_graph(binary, root, oracle):
                    for row in paired["items"]) or graph.read_bytes() != recorded):
         raise ValueError("paired review did not reproduce the passing baseline")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
-            "renamed_c_symbol": renamed_c,
+            "renamed_c_symbol": renamed_c, "candidate_declared_c_abi": declared["prior_c_abi"],
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
             "historical_failures": len(failed), "historical_XXH32_failures": sum(
                 row["requirement"] in failed for row in corrupted[-len(expected):]),

@@ -7,7 +7,7 @@ pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{CAbiType, CSignature, Delegation, Graph, Id, Literal, Node},
+    model::{CAbiType, CSignature, CSignatureRef, Delegation, Graph, Id, Literal, Node},
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
@@ -116,13 +116,17 @@ impl BindCArgument {
                     function,
                     arity,
                     signature,
-                } if *name == symbol => Some((
-                    *function,
-                    signature.clone().unwrap_or_else(|| CSignature {
-                        params: vec![CAbiType::I32; arity.expect("validated C export") as usize],
-                        returns: CAbiType::I32,
-                    }),
-                )),
+                } if *name == symbol => {
+                    let signature = CSignatureRef::declared(*arity, signature.as_ref())
+                        .expect("validated C export");
+                    Some((
+                        *function,
+                        CSignature {
+                            params: signature.params().collect(),
+                            returns: signature.returns(),
+                        },
+                    ))
+                }
                 _ => None,
             })
             .ok_or_else(|| failure("missing_c_export", None, "select an existing C symbol"))?;

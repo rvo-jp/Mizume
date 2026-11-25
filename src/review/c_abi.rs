@@ -1,0 +1,128 @@
+//! Compare the public C declarations by link name, independent of graph IDs.
+use crate::model::{CAbiType, CSignatureRef, Graph, Id, Node};
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Default, Serialize)]
+pub(super) struct Summary {
+    original: usize,
+    preserved: usize,
+    removed_symbols: usize,
+    changed_signatures: usize,
+    added_symbols: usize,
+}
+
+#[derive(Serialize)]
+pub(super) struct Row<'a> {
+    id: Id,
+    symbol: &'a str,
+    #[serde(flatten)]
+    difference: Difference,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Difference {
+    RemovedSymbol,
+    ChangedSignature {
+        current_id: Id,
+        old_parameter_count: usize,
+        current_parameter_count: usize,
+        changed_parameter_types: usize,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        parameters: Vec<ParameterDifference>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        returns: Option<TypeDifference>,
+    },
+}
+
+#[derive(Serialize)]
+struct ParameterDifference {
+    argument: usize,
+    #[serde(flatten)]
+    change: TypeDifference,
+}
+
+#[derive(Serialize)]
+struct TypeDifference {
+    before: CAbiType,
+    after: CAbiType,
+}
+
+fn exports(graph: &Graph) -> impl Iterator<Item = (Id, &str, CSignatureRef<'_>)> {
+    graph.nodes.iter().filter_map(|(&id, node)| {
+        let Node::CExport {
+            symbol,
+            arity,
+            signature,
+            ..
+        } = node
+        else {
+            return None;
+        };
+        let signature =
+            CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export");
+        Some((id, symbol.as_str(), signature))
+    })
+}
+
+pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTreeMap<Id, Row<'a>>) {
+    let mut current: BTreeMap<_, _> = exports(candidate)
+        .map(|(id, symbol, sig)| (symbol, (id, sig)))
+        .collect();
+    let mut summary = Summary::default();
+    let mut rows = BTreeMap::new();
+    for (id, symbol, before) in exports(base) {
+        summary.original += 1;
+        let difference = if let Some((current_id, after)) = current.remove(symbol) {
+            let mut parameters = Vec::new();
+            let mut changed_parameter_types = 0;
+            for (argument, (before, after)) in before.params().zip(after.params()).enumerate() {
+                if before != after {
+                    changed_parameter_types += 1;
+                    if parameters.len() < 4 {
+                        parameters.push(ParameterDifference {
+                            argument,
+                            change: TypeDifference { before, after },
+                        });
+                    }
+                }
+            }
+            let old_parameter_count = before.params().len();
+            let current_parameter_count = after.params().len();
+            let (old_result, result) = (before.returns(), after.returns());
+            if old_parameter_count == current_parameter_count
+                && changed_parameter_types == 0
+                && old_result == result
+            {
+                summary.preserved += 1;
+                continue;
+            }
+            summary.changed_signatures += 1;
+            Difference::ChangedSignature {
+                current_id,
+                old_parameter_count,
+                current_parameter_count,
+                changed_parameter_types,
+                parameters,
+                returns: (old_result != result).then_some(TypeDifference {
+                    before: old_result,
+                    after: result,
+                }),
+            }
+        } else {
+            summary.removed_symbols += 1;
+            Difference::RemovedSymbol
+        };
+        rows.insert(
+            id,
+            Row {
+                id,
+                symbol,
+                difference,
+            },
+        );
+    }
+    summary.added_symbols = current.len();
+    (summary, rows)
+}

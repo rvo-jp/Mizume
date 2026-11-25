@@ -1,5 +1,6 @@
 //! Compare validated snapshots and optionally replay historical examples on the candidate.
 mod alignment;
+mod c_abi;
 mod fields;
 mod prior;
 mod rules;
@@ -34,6 +35,7 @@ pub(crate) enum Section {
     PriorExamples,
     PriorSummary,
     PriorRules,
+    PriorCAbi,
     Boundaries,
     Functions,
 }
@@ -397,6 +399,7 @@ impl Comparison {
         let mut prior_summary = None;
         let mut comparison_summary = None;
         let mut retained_scope = None;
+        let mut c_abi_summary = None;
         let requirement_row =
             |id, row: &Item<Requirement>| declaration_row(base, candidate, id, row.change, row);
         let (mut items, next_after) = match section {
@@ -491,6 +494,11 @@ impl Comparison {
                 let rows = rules::run(candidate, requirements);
                 (rows.into_iter().map(|row| json!(row)).collect(), next)
             }
+            Section::PriorCAbi => {
+                let (summary, rows) = c_abi::compare(base, candidate);
+                c_abi_summary = Some(summary);
+                page(&rows, after, |_| true, |_, row| json!(row))
+            }
             Section::Boundaries => page(
                 boundaries,
                 after,
@@ -524,6 +532,9 @@ impl Comparison {
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;
+        }
+        if let Some(summary) = c_abi_summary {
+            response["prior_c_abi"] = json!(summary);
         }
         Ok(response)
     }

@@ -3,7 +3,7 @@ use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure},
     lower,
-    model::{CAbiType, Graph, Id, Node, Substitution},
+    model::{CAbiType, CSignatureRef, Graph, Id, Node, Substitution},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -33,23 +33,15 @@ pub fn llvm(graph: &Graph) -> Outcome<String> {
             signature,
         } = node
         {
-            match (arity, signature) {
-                (Some(n), None) => emit_c_export(
-                    &mut module,
-                    symbol,
-                    *function,
-                    std::iter::repeat_n(CAbiType::I32, *n as usize),
-                    CAbiType::I32,
-                ),
-                (None, Some(sig)) => emit_c_export(
-                    &mut module,
-                    symbol,
-                    *function,
-                    sig.params.iter().copied(),
-                    sig.returns,
-                ),
-                _ => unreachable!("validated C export"),
-            }
+            let signature =
+                CSignatureRef::declared(*arity, signature.as_ref()).expect("validated C export");
+            emit_c_export(
+                &mut module,
+                symbol,
+                *function,
+                signature.params(),
+                signature.returns(),
+            );
             pending.push(*function);
         }
     }
