@@ -1,4 +1,5 @@
 mod paths;
+pub(crate) mod routing;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},

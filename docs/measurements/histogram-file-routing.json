@@ -1,0 +1,72 @@
+{
+  "archive_sha256": "1abcbb83bd15bac22794d770ebf661fed095c48516075d9b725b19ec039fbdd7",
+  "probe_bytes": 9,
+  "repair": {
+    "receipt": {
+      "inserted": [
+        {
+          "edit": 0,
+          "id": 380
+        }
+      ],
+      "refactorings": [
+        {
+          "edit": 1,
+          "requirement": 380,
+          "routed_file_operations": 1
+        }
+      ],
+      "revision": 11,
+      "verified_requirements": [
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        366,
+        367,
+        368
+      ]
+    },
+    "operation": 193,
+    "previous_nodes_changed": [
+      192
+    ],
+    "downstream_passed": [
+      "no_arguments",
+      "one_argument",
+      "extra_argument",
+      "empty_absent",
+      "empty_existing",
+      "single_nul",
+      "tie_high_low",
+      "rank_change",
+      "ties_in_two_groups",
+      "all_once_reverse",
+      "decimal_boundaries",
+      "missing_input",
+      "output_is_directory",
+      "just_below_limit",
+      "exact_limit",
+      "oversize_existing",
+      "oversize_absent",
+      "throughput",
+      "wrong_destination_for_nine_bytes"
+    ],
+    "later_regression": {
+      "code": "file_path_not_allowed",
+      "file_effect": {
+        "effect": "write",
+        "parameter": 5,
+        "target": 203,
+        "witness": {
+          "function": 203,
+          "operation": 193
+        }
+      },
+      "message": "a file operation may use an argument outside its saved policy",
+      "node": 380
+    }
+  }
+}

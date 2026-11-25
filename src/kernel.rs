@@ -136,6 +136,13 @@ impl Kernel {
         insert_node(self.draft_mut()?, node)
     }
 
+    pub(crate) fn enforce_file_policy(
+        &mut self,
+        requirement: Id,
+    ) -> Outcome<crate::effects::routing::Routing> {
+        crate::effects::routing::enforce(self.draft_mut()?, requirement)
+    }
+
     pub(crate) fn derive_example(&mut self, spec: DerivedExample) -> Outcome<Id> {
         let source = self
             .draft()?

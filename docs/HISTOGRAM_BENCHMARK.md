@@ -105,3 +105,11 @@ Codex の最初の復旧版には、上限ちょうどと 1 バイト超過の�
 ```sh
 python3 benchmarks/histogram_file_paths.py --binary CURRENT
 ```
+
+### 方針を使った自動修復
+
+種類だけの契約の下で意図的に壊した版に、出力引数へ書く保存条件を追加し、同じ `apply` に `enforce_file_policy` を含めた。Kernel は既存のパス式 ID 一つを付け替え、ほかの既存ノードを保った。保存例 9 件に加え、故障を起こした 9 バイトを含む独立した CLI 検査 19 件が通った。後続のトランザクションで同じ故障を再導入すると、保存条件が拒否した。別の試験で、200 件の直接書き込みの一括付け替えと、パスを計算する呼び出し・共有した呼び出し先・許可先が複数ある場合の拒否を確認した。 [修復の記録](measurements/histogram-file-routing.json)
+
+```sh
+python3 benchmarks/histogram_file_paths.py --binary CURRENT --repair-only
+```

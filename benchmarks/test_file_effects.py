@@ -152,6 +152,12 @@ class FileEffectTests(unittest.TestCase):
         failed, result = self.tool("apply",revision=1,edits=[dict(op="insert",node=bad)])
         self.assertTrue(failed)
         self.assertEqual(result["diagnostics"][0]["code"],"invalid_file_effect_requirement")
+        refused, evidence = self.tool("apply",revision=1,edits=[
+            dict(op="insert",node=rule),dict(op="enforce_file_policy",requirement=e.next_id),
+        ])
+        self.assertTrue(refused)
+        self.assertEqual(evidence["diagnostics"][0]["code"],"file_path_not_allowed")
+        self.assertEqual(self.graph.read_bytes(), before)
 
     def test_unresolved_path_does_not_satisfy_a_parameter_bound(self):
         e = GraphEdits()
@@ -174,3 +180,68 @@ class FileEffectTests(unittest.TestCase):
             dict(op="replace",id=destination,node={"kind":"read","binding":target}),
         ])
         self.assertEqual(self.success("verify")["structural"], [requirement])
+
+    def test_reroutes_200_direct_writes_in_one_verified_policy_edit(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="input", ty="path")
+        output = e.node("parameter", name="output", ty="path")
+        buffer = e.node("byte_buffer",name="data")
+        append = e.node("append_byte",buffer=buffer,value=e.integer(74))
+        reads = [e.read(source) for _ in range(200)]
+        saves = [e.node("save_bytes",buffer=buffer,path=path) for path in reads]
+        function = e.node("function",name="publish",params=[source,output],returns="i32",
+                          body=e.node("block",statements=[buffer,append,*saves]),result=e.integer(0))
+        e.requests.append(dict(op="set_entry",entry=function))
+        native = e.node("requirement", statement="Publish while preserving input",exit_code=0,
+                        targets=[function],inputs=["input.bin","output.bin"],
+                        files={"setup":{"input.bin":"old"},"expect":{"input.bin":"old","output.bin":"J"}})
+        e.commit(self.binary,self.graph)
+        before = json.loads(self.graph.read_bytes())
+        requirement = before["next_id"]
+        rule = dict(kind="requirement",statement="All writes use the output argument",targets=[function],
+                    allowed_file_effects=[{"effect":"write","parameter":output}],retained=True)
+        result = self.success("apply",revision=1,verify=True,edits=[
+            dict(op="insert",node=rule),dict(op="enforce_file_policy",requirement=requirement),
+        ])
+        self.assertEqual(result["verified_requirements"],[native])
+        self.assertEqual(result["refactorings"],[
+            dict(edit=1,requirement=requirement,routed_file_operations=200),
+        ])
+        after = json.loads(self.graph.read_bytes())
+        changed = [int(i) for i,n in before["nodes"].items() if after["nodes"][i]!=n]
+        self.assertEqual(changed,reads)
+        self.assertTrue(all(after["nodes"][str(i)]==dict(kind="read",binding=output) for i in reads))
+
+    def test_routing_preserves_evaluation_of_a_computed_path(self):
+        e = GraphEdits()
+        param = e.node("parameter",name="path",ty="path")
+        read = e.node("byte_buffer",name="data",source=e.read(param))
+        selector = e.node("function",name="read_first",params=[param],returns="path",
+                          body=e.node("block",statements=[read]),result=e.read(param))
+        source = e.node("parameter",name="input",ty="path")
+        out = e.node("parameter",name="output",ty="path")
+        alternate = e.node("parameter",name="alternate",ty="path")
+        computed = e.node("call",function=selector,args=[e.read(source)])
+        buffer = e.node("byte_buffer",name="empty")
+        save = e.node("save_bytes",buffer=buffer,path=computed)
+        target = e.node("function",name="process",params=[source,out,alternate],returns="i32",
+                        body=e.node("block",statements=[buffer,save]),result=e.integer(0))
+        e.commit(self.binary,self.graph)
+        before = self.graph.read_bytes()
+        node = dict(kind="requirement",statement="Read input and publish only to output",targets=[target],
+                    allowed_file_effects=["read",{"effect":"write","parameter":out}])
+        failed,result = self.tool("apply",revision=1,edits=[
+            dict(op="insert",node=node),dict(op="enforce_file_policy",requirement=e.next_id),
+        ])
+        self.assertTrue(failed)
+        diagnostic, = result["diagnostics"]
+        self.assertEqual(diagnostic["code"],"file_path_evaluation_required")
+        self.assertEqual(diagnostic["node"], computed)
+        self.assertEqual(self.graph.read_bytes(),before)
+        node["allowed_file_effects"].append({"effect":"write","parameter":alternate})
+        failed,result = self.tool("apply",revision=1,edits=[
+            dict(op="insert",node=node),dict(op="enforce_file_policy",requirement=e.next_id),
+        ])
+        self.assertTrue(failed)
+        self.assertEqual(result["diagnostics"][0]["code"],"ambiguous_file_destination")
+        self.assertEqual(self.graph.read_bytes(),before)

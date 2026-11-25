@@ -39,6 +39,9 @@ pub(crate) enum Request {
         id: Id,
     },
     DeriveExample(DerivedExample),
+    EnforceFilePolicy {
+        requirement: Id,
+    },
     SetRequirementRetained {
         id: Id,
         retained: bool,
@@ -157,6 +160,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::Replace { id, node } => kernel.replace(id, node)?,
         Request::Remove { id } => kernel.remove(id)?,
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
+        Request::EnforceFilePolicy { requirement } => {
+            return Ok(json!(kernel.enforce_file_policy(requirement)?));
+        }
         Request::SetRequirementRetained { id, retained } => {
             kernel.set_requirement_retained(id, retained)?
         }

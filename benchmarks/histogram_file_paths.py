@@ -8,7 +8,8 @@ import subprocess
 import tempfile
 
 from api_migration import GraphEdits, ROOT
-from histogram import INPUT, OUTPUT, expected
+from file_cli import Case, case_passed, exercise
+from histogram import FILENAMES, INPUT, OUTPUT, expected, workload
 from literal_repair_replay import call
 
 ARCHIVE = ROOT / "docs/measurements/histogram-codex-0-repair.spg.json.gz"
@@ -112,6 +113,56 @@ def trial(binary, work, scoped):
     return result
 
 
+def recover_destination(binary, work):
+    path = work/"candidate.spg.json"
+    entry,source,output = fixture(path)
+    require(binary,path,entry,source,output,False)
+    revision,changes,save = edits(path,source,output)
+    envelope,faulty = call(binary,path,"apply",dict(revision=revision,verify=True,edits=changes))
+    if envelope["isError"] or len(faulty["verified_requirements"])!=9:
+        raise ValueError("the archived regression must pass the saved cases")
+    old = json.loads(path.read_bytes())
+    policy = old["next_id"]
+    path_expression = old["nodes"][str(save)]["path"]
+    node = dict(kind="requirement",statement="Use the input and output roles for all file operations",
+                targets=[entry],retained=True,exit_code=None,allowed_file_effects=[
+                    {"effect":"read","parameter":source},{"effect":"write","parameter":output}])
+    repair = [dict(op="insert", node=node), dict(op="enforce_file_policy",requirement=policy)]
+    response,report = call(binary,path,"apply",dict(revision=old["revision"],verify=True,edits=repair))
+    if response["isError"] or len(report["verified_requirements"])!=9:
+        raise ValueError(report)
+    route, = report["refactorings"]
+    if route["routed_file_operations"]!=1 or route["requirement"]!=policy:
+        raise ValueError("the same operation should be rerouted once")
+    new = json.loads(path.read_bytes())
+    if new["nodes"][str(path_expression)] != {"kind":"read","binding":output}:
+        raise ValueError("the published result does not route through its declared argument")
+    changed = sorted(int(i) for i,n in old["nodes"].items() if new["nodes"].get(i)!=n)
+    if changed != [path_expression] or len(new["nodes"])!=len(old["nodes"])+1:
+        raise ValueError("unrelated graph nodes changed")
+    # Includes the unseen input that exposes the fault as well as ordinary grading cases.
+    response,body = call(binary,path,"build",{"output":"routed"})
+    if response["isError"]:
+        raise ValueError(body)
+    probe = Case("wrong_destination_for_nine_bytes",PROBE,"existing")
+    fixtures = [*workload("change"),(probe,probe.outcome(expected(PROBE,"change")))]
+    checked = []
+    for i,(case,oracle) in enumerate(fixtures):
+        root = work/f"external-{i}"
+        root.mkdir()
+        result, _ = exercise(work/"routed",root,case,oracle,FILENAMES)
+        if not case_passed(result):
+            raise ValueError((case.name,result))
+        checked.append(case.name)
+    saved = path.read_bytes()
+    regression = dict(op="replace",id=path_expression,node=old["nodes"][str(path_expression)])
+    rejected,body = call(binary,path,"apply",dict(revision=new["revision"],edits=[regression]))
+    if not rejected["isError"] or body["diagnostics"][0]["code"]!="file_path_not_allowed" or path.read_bytes()!=saved:
+        raise ValueError("retained routing policy did not prevent a later regression")
+    return dict(receipt=report, operation=save, previous_nodes_changed=changed,
+                downstream_passed=checked, later_regression=body["diagnostics"][0])
+
+
 def typed_controls(work):
     work.mkdir()
     sources = {
@@ -165,16 +216,21 @@ int main() { return destination({"in"}, {"out"}, true).value == "out" ? 0 : 1; }
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--coarse-only",action="store_true")
+    selector = parser.add_mutually_exclusive_group()
+    selector.add_argument("--coarse-only",action="store_true")
+    selector.add_argument("--repair-only",action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="coctra-histogram-file-policy-") as temp:
         work = Path(temp).resolve()
-        out = dict(archive_sha256=sha256(ARCHIVE.read_bytes()).hexdigest(), probe_bytes=len(PROBE),
-                   kind_only=trial(binary,work/"coarse",False))
-        if not args.coarse_only:
-            out["scoped"] = trial(binary,work/"scoped",True)
-            out["typed_controls"] = typed_controls(work/"typed")
+        out = dict(archive_sha256=sha256(ARCHIVE.read_bytes()).hexdigest(), probe_bytes=len(PROBE))
+        if args.repair_only:
+            out["repair"] = recover_destination(binary,work/"repair")
+        else:
+            out["kind_only"] = trial(binary,work/"coarse",False)
+            if not args.coarse_only:
+                out["scoped"] = trial(binary,work/"scoped",True)
+                out["typed_controls"] = typed_controls(work/"typed")
         print(json.dumps(out,indent=2))
 
 
