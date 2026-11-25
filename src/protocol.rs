@@ -68,6 +68,7 @@ pub(crate) enum Request {
     },
     RepairFromSnapshot {
         reference: String,
+        retain_example: Option<native::snapshot_repair::ReferenceExample>,
     },
     SetEntry {
         entry: EntrySelection,
@@ -196,8 +197,12 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             let (merged, verified) = kernel.merge_literals(&base, &incoming)?;
             return Ok(json!({"merged_literals":merged, "verified_requirements":verified}));
         }
-        Request::RepairFromSnapshot { reference } => {
-            let (repair, verified) = kernel.repair_from_snapshot(&reference)?;
+        Request::RepairFromSnapshot {
+            reference,
+            retain_example,
+        } => {
+            let (repair, verified) =
+                kernel.repair_from_snapshot(&reference, retain_example.as_ref())?;
             return Ok(json!({"snapshot_repair":repair, "verified_requirements":verified}));
         }
         Request::ChangeCallArgument(change) => {

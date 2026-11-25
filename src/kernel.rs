@@ -314,10 +314,11 @@ impl Kernel {
     pub fn repair_from_snapshot(
         &mut self,
         name: &str,
+        retain: Option<&crate::native::snapshot_repair::ReferenceExample>,
     ) -> Outcome<(crate::native::snapshot_repair::Repair, Vec<Id>)> {
         self.draft()?;
         let reference = self.repair_reference(name)?;
-        crate::native::snapshot_repair::repair(self.draft_mut()?, &reference)
+        crate::native::snapshot_repair::repair(self.draft_mut()?, &reference, retain)
     }
 
     pub(crate) fn repair_reference(&self, name: &str) -> Outcome<Graph> {
@@ -327,13 +328,22 @@ impl Kernel {
     pub fn recover(
         &mut self,
         revision: Option<u32>,
+        approval: Option<&crate::native::history_repair::Approval>,
     ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
         self.begin(revision.unwrap_or(self.committed.revision))?;
         let result = (|| {
-            let (receipt, replacements) =
-                crate::native::history_repair::propose(&self.committed, self.store.path())?;
-            for (id, node) in replacements {
+            let plan = crate::native::history_repair::propose(
+                &self.committed,
+                self.store.path(),
+                approval,
+            )?;
+            let receipt = plan.receipt;
+            for (id, node) in plan.replacements {
                 self.replace(id, node)?;
+            }
+            if let Some(example) = plan.example {
+                let id = self.insert(example)?;
+                debug_assert_eq!(Some(id), receipt.snapshot_repair.retained_example);
             }
             let unchanged = self.store.load().map_err(|_| {
                 failure(

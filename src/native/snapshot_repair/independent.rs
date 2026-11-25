@@ -148,6 +148,7 @@ pub(super) fn select(
             selection: Selection::Independent { nodes: selected },
             candidates: pool.len(),
             native_trials,
+            retained_example: None,
         },
         passed,
     )))

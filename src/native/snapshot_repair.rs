@@ -2,13 +2,13 @@
 mod independent;
 use super::{Verification, returns, verify};
 use crate::{
-    check::validate,
-    diagnostic::{Diagnostic, DistinguishingExample},
+    check::{signature_matches, validate},
+    diagnostic::{Diagnostic, DistinguishingExample, DistinguishingInputs},
     identity::keeps_old_numbers,
-    kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Node, Role, Substitution, Type},
+    kernel::{Outcome, failure, insert_node},
+    model::{Graph, Id, Input, Literal, Node, Role, Substitution, Type},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 const MAX_TRIALS: usize = 8;
@@ -20,6 +20,16 @@ pub(crate) struct Repair {
     selection: Selection,
     candidates: usize,
     native_trials: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) retained_example: Option<Id>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReferenceExample {
+    from_requirement: Id,
+    expected_result: Option<Literal>,
+    statement: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -107,9 +117,27 @@ fn distinguish(
             )
         })
         .collect();
+    let (index, observed) = different_returns(trial, reference, candidates, substitute, &examples)?;
+    Some(observed.map(|value| DistinguishingExample {
+        function: function[0],
+        substitute,
+        input_source: DistinguishingInputs::Inline {
+            inputs: tuples[index].clone(),
+        },
+        observed: value,
+    }))
+}
+
+fn different_returns(
+    trial: &mut Graph,
+    reference: &Graph,
+    candidates: [Id; 2],
+    substitute: Option<Substitution>,
+    examples: &[returns::Example<'_>],
+) -> Option<(usize, [Literal; 2])> {
     let mut observe = |id: Id| {
         let current = trial.nodes.insert(id, reference.nodes[&id].clone())?;
-        let result = returns::run_group(trial, substitute, &examples);
+        let result = returns::run_group(trial, substitute, examples);
         trial.nodes.insert(id, current);
         result.ok()
     };
@@ -117,25 +145,147 @@ fn distinguish(
     let right = observe(candidates[1])?;
     left.into_iter()
         .zip(right)
-        .zip(tuples)
-        .find_map(|((a, b), inputs)| {
+        .enumerate()
+        .find_map(|(index, (a, b))| {
             let values = [a.result.actual?, b.result.actual?];
-            (values[0] != values[1]).then(|| {
-                values.map(|observed| DistinguishingExample {
-                    function: function[0],
-                    substitute,
-                    inputs: inputs.clone(),
-                    observed,
-                })
-            })
+            (values[0] != values[1]).then_some((index, values))
         })
 }
 
-pub(crate) fn repair(graph: &mut Graph, reference: &Graph) -> Outcome<(Repair, Vec<Id>)> {
+fn distinguish_prior(
+    trial: &mut Graph,
+    reference: &Graph,
+    checks: &[returns::Check],
+    candidates: [Id; 2],
+) -> Option<[DistinguishingExample; 2]> {
+    for check in checks.iter().filter(|check| !check.passed) {
+        let function = [check.result.function];
+        let substitute = check.result.substitute;
+        let examples: Vec<_> = reference
+            .nodes
+            .iter()
+            .filter_map(|(&id, node)| {
+                let Node::Requirement {
+                    inputs,
+                    targets,
+                    expected_result: Some(expected),
+                    substitute: using,
+                    ..
+                } = node
+                else {
+                    return None;
+                };
+                (targets.as_slice() == function
+                    && *using == substitute
+                    && !trial.nodes.get(&id).is_some_and(|prior| prior == node)
+                    && signature_matches(
+                        trial,
+                        function[0],
+                        expected.ty(),
+                        inputs.iter().map(Input::ty),
+                    ))
+                .then_some((
+                    id,
+                    targets.as_slice(),
+                    inputs.as_slice(),
+                    *expected,
+                ))
+            })
+            .take(4)
+            .collect();
+        if examples.is_empty() {
+            continue;
+        }
+        let (index, values) =
+            different_returns(trial, reference, candidates, substitute, &examples)?;
+        let (requirement, _, inputs, expected) = examples[index];
+        return Some(values.map(|observed| DistinguishingExample {
+            function: function[0],
+            substitute,
+            input_source: DistinguishingInputs::Reference {
+                reference_requirement: requirement,
+                reference_expected: expected,
+                input_count: inputs.len(),
+            },
+            observed,
+        }));
+    }
+    None
+}
+
+pub(crate) fn stage_example(
+    graph: &mut Graph,
+    reference: &Graph,
+    choice: &ReferenceExample,
+) -> Outcome<Id> {
+    check_reference(graph, reference)?;
+    let Some(Node::Requirement {
+        targets,
+        inputs,
+        expected_result: Some(expected),
+        substitute,
+        statement,
+        ..
+    }) = reference.nodes.get(&choice.from_requirement)
+    else {
+        return Err(failure(
+            "invalid_reference_example",
+            choice.from_requirement,
+            "select a function return example from the reference snapshot",
+        ));
+    };
+    let required = choice.expected_result.unwrap_or(*expected);
+    if required != *expected
+        && choice
+            .statement
+            .as_ref()
+            .is_none_or(|text| text.trim().is_empty())
+    {
+        return Err(failure(
+            "missing_reference_statement",
+            choice.from_requirement,
+            "provide the new requirement statement when changing its historical expected result",
+        ));
+    }
+    insert_node(
+        graph,
+        Node::Requirement {
+            retained: true,
+            statement: choice.statement.as_ref().unwrap_or(statement).clone(),
+            targets: targets.clone(),
+            inputs: inputs.clone(),
+            expected_result: Some(required),
+            substitute: *substitute,
+            exit_code: None,
+            files: None,
+            delegation: None,
+            allowed_file_effects: None,
+            file_read_limits: None,
+        },
+    )
+}
+
+pub(crate) fn repair(
+    graph: &mut Graph,
+    reference: &Graph,
+    retain: Option<&ReferenceExample>,
+) -> Outcome<(Repair, Vec<Id>)> {
     validate(graph)?;
-    let (repair, passed) = propose(graph, reference, None)?;
+    let mut staged = if let Some(choice) = retain {
+        let mut trial = graph.clone();
+        let retained = stage_example(&mut trial, reference, choice)?;
+        Some((trial, retained))
+    } else {
+        None
+    };
+    let draft = staged.as_mut().map_or(&mut *graph, |(trial, _)| trial);
+    let (mut repair, passed) = propose(draft, reference, None)?;
     for &id in repair.nodes() {
-        graph.nodes.insert(id, reference.nodes[&id].clone());
+        draft.nodes.insert(id, reference.nodes[&id].clone());
+    }
+    if let Some((trial, retained)) = staged {
+        repair.retained_example = Some(retained);
+        *graph = trial;
     }
     Ok((repair, passed))
 }
@@ -147,16 +297,7 @@ pub(crate) fn propose(
     reference: &Graph,
     report: Option<&Verification<'_>>,
 ) -> Outcome<(Repair, Vec<Id>)> {
-    if reference.revision >= graph.revision
-        || reference.next_id > graph.next_id
-        || !keeps_old_numbers(reference, graph)
-    {
-        return Err(failure(
-            "invalid_repair_reference",
-            None,
-            "supply an earlier snapshot of this project",
-        ));
-    }
+    check_reference(graph, reference)?;
     validate(reference)?;
     let fresh;
     let current = match report {
@@ -169,6 +310,20 @@ pub(crate) fn propose(
     let roots = affected_roots(graph, reference, current)?;
     verify(reference)?.passed_requirements()?;
     select_restoration(graph, reference, current, roots)
+}
+
+fn check_reference(graph: &Graph, reference: &Graph) -> Outcome<()> {
+    if reference.revision >= graph.revision
+        || reference.next_id > graph.next_id
+        || !keeps_old_numbers(reference, graph)
+    {
+        return Err(failure(
+            "invalid_repair_reference",
+            None,
+            "supply an earlier snapshot of this project",
+        ));
+    }
+    Ok(())
 }
 
 /// The automatic history path has validated and verified this reference while selecting it.
@@ -308,6 +463,7 @@ fn select_restoration(
             selection: Selection::Single { node: id },
             candidates: candidates.len(),
             native_trials,
+            retained_example: None,
         },
         passed,
     ))
@@ -326,6 +482,7 @@ fn ambiguous(
         .collect();
     if let [a, b] = candidates
         && let Some(observations) = distinguish(trial, reference, checks, [*a, *b])
+            .or_else(|| distinguish_prior(trial, reference, checks, [*a, *b]))
     {
         for (diagnostic, observed) in diagnostics.iter_mut().zip(observations) {
             diagnostic.distinguishing_example = Some(Box::new(observed));

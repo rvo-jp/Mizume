@@ -1,0 +1,61 @@
+{
+  "binary_sha256": "ed5dfbadd8a4be9a47d875557ba19511125c2e5e0ce2326def830193de1aeb58",
+  "reference": "ed6b091b418d6937d23a66081ac4b8b86eb314e7",
+  "source_example": 737,
+  "fixture_bytes": 1048576,
+  "fixture_sha256": "5a685212849462fe830eb2aaddee3daa5fdef8f552db235178648e65703d333d",
+  "question_bytes": 641,
+  "answer_bytes": 98,
+  "question": {
+    "diagnostics": [
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "function": 733,
+          "input_count": 1,
+          "observed": 784838698,
+          "reference_expected": 784838698,
+          "reference_requirement": 737
+        },
+        "message": "restoring this expression passes the saved checks",
+        "node": 709,
+        "recovery_reference": "ed6b091b418d6937d23a66081ac4b8b86eb314e7"
+      },
+      {
+        "code": "ambiguous_snapshot_repair",
+        "distinguishing_example": {
+          "function": 733,
+          "input_count": 1,
+          "observed": 784838699,
+          "reference_expected": 784838698,
+          "reference_requirement": 737
+        },
+        "message": "restoring this expression passes the saved checks",
+        "node": 710,
+        "recovery_reference": "ed6b091b418d6937d23a66081ac4b8b86eb314e7"
+      }
+    ]
+  },
+  "repair": {
+    "candidates": 2,
+    "native_trials": 2,
+    "node": 709,
+    "reference_revision": 11,
+    "retained_example": 738
+  },
+  "verified": 494,
+  "external": {
+    "XXH32": 480,
+    "XXH32_unseeded": 120,
+    "XXH32_record": 120,
+    "XXH32_historical_profile": 120
+  },
+  "explicit_matches": true,
+  "revised_expectation": {
+    "candidates": 2,
+    "native_trials": 2,
+    "node": 710,
+    "reference_revision": 11,
+    "retained_example": 738
+  }
+}

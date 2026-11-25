@@ -53,12 +53,14 @@ pub fn tools() -> Value {
     let derived_inputs = json!({"type":"array","items":{"anyOf":[node["properties"]["inputs"]["items"],
         {"type":"object","properties":{"from_input":{"type":"integer","minimum":0}},
             "required":["from_input"],"additionalProperties":false}]}});
+    let reference_example = json!({"type":"object","additionalProperties":false,"required":["from_requirement"],
+        "properties":{"from_requirement":id,"expected_result":literal,"statement":{"type":"string","minLength":1}}});
     let edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
                     "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","enforce_file_policy","implement_delegation","complete_call","extract_parameter","introduce_variant","bind_c_argument","change_call_argument","repair_literal","repair_from_snapshot","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":literal,"substitute":node["properties"]["substitute"],
-                    "reference":{"type":"string"},"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
+                    "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
                     "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX}
                 },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},{"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},{"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},{"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},{"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
                     {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
@@ -125,8 +127,9 @@ pub fn tools() -> Value {
         ),
         tool(
             "recover",
-            "First repair step for a reported regression in a Git-tracked project with retained public function examples. Checks the current failures, finds the nearest passing ancestor, and commits a unique restoration, including disjoint scalar regressions when their saved checks separate them. A successful receipt confirms that all current saved executable checks passed and every other graph node, including C export declarations and retained requirements, stayed unchanged. Use diagnostics for follow-up if recovery cannot finish. Optionally pass revision to require an exact starting revision.",
-            json!({"revision":revision}),
+            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree on a reference example, retain_example can pin its commit and preserve its expected result without sending the input. The receipt lists the changed nodes and any additional retained example. Optionally pass revision to require an exact starting revision.",
+            json!({"revision":revision,"retain_example":{"type":"object","additionalProperties":false,
+                "required":["reference_commit","example"],"properties":{"reference_commit":{"type":"string"},"example":reference_example}}}),
             &[],
             false
         )
@@ -361,6 +364,7 @@ struct Verify {
 #[serde(deny_unknown_fields)]
 struct Recover {
     revision: Option<u32>,
+    retain_example: Option<native::history_repair::Approval>,
 }
 
 #[derive(Deserialize)]
@@ -405,7 +409,8 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
         "recover" => with_args(args, |args: Recover| {
-            let (receipt, revision) = kernel.recover(args.revision)?;
+            let (receipt, revision) =
+                kernel.recover(args.revision, args.retain_example.as_ref())?;
             let mut body = json!(receipt);
             body["revision"] = json!(revision);
             Ok(body)

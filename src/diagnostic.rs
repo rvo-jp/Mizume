@@ -35,6 +35,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distinguishing_example: Option<Box<DistinguishingExample>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recovery_reference: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
 }
 
@@ -60,6 +62,7 @@ impl Diagnostic {
             file_effect: None,
             function_result: None,
             distinguishing_example: None,
+            recovery_reference: None,
             call_synthesis: None,
         }
     }
@@ -146,8 +149,22 @@ pub struct DistinguishingExample {
     pub function: Id,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub substitute: Option<Substitution>,
-    pub inputs: Vec<Input>,
+    #[serde(flatten)]
+    pub(crate) input_source: DistinguishingInputs,
     pub observed: Literal,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum DistinguishingInputs {
+    Inline {
+        inputs: Vec<Input>,
+    },
+    Reference {
+        reference_requirement: Id,
+        reference_expected: Literal,
+        input_count: usize,
+    },
 }
 
 #[derive(Debug, Serialize)]
