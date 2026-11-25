@@ -8,12 +8,13 @@ pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{CAbiType, CSignature, CSignatureRef, Delegation, Graph, Id, Literal, Node},
+    library,
+    model::{CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Node},
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     cell::LazyCell,
     collections::{BTreeMap, BTreeSet},
@@ -98,40 +99,34 @@ pub(crate) struct BindCArgument {
     pub variant: String,
     pub argument: usize,
     pub value: i32,
+    #[serde(default)]
+    pub inherit_examples: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct BoundCArgument {
+    pub id: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inherited_examples: Option<usize>,
 }
 
 impl BindCArgument {
-    pub fn apply(self, graph: &mut Graph) -> Outcome<Id> {
+    pub fn apply(self, graph: &mut Graph) -> Outcome<BoundCArgument> {
         validate(graph)?;
         let Self {
             symbol,
             variant,
             argument,
             value,
+            inherit_examples,
         } = self;
-        let (function, mut signature) = graph
-            .nodes
-            .values()
-            .find_map(|node| match node {
-                Node::CExport {
-                    symbol: name,
-                    function,
-                    arity,
-                    signature,
-                } if *name == symbol => {
-                    let signature = CSignatureRef::declared(*arity, signature.as_ref())
-                        .expect("validated C export");
-                    Some((
-                        *function,
-                        CSignature {
-                            params: signature.params().collect(),
-                            returns: signature.returns(),
-                        },
-                    ))
-                }
-                _ => None,
-            })
+        let (old_export, _, function, original) = library::exports(graph)
+            .find(|(_, name, _, _)| *name == symbol)
             .ok_or_else(|| failure("missing_c_export", None, "select an existing C symbol"))?;
+        let mut signature = CSignature {
+            params: original.params().collect(),
+            returns: original.returns(),
+        };
         if !matches!(
             signature.params.get(argument),
             Some(CAbiType::I32 | CAbiType::U32)
@@ -206,10 +201,82 @@ impl BindCArgument {
         };
         functions.push(wrapper);
         exports.push(wrapper);
+        let inherited_examples = inherit_examples
+            .then(|| {
+                inherit_bound_examples(
+                    graph,
+                    &mut candidate,
+                    [function, old_export],
+                    export,
+                    argument,
+                    value,
+                )
+            })
+            .transpose()?;
         validate(&candidate)?;
         *graph = candidate;
-        Ok(export)
+        Ok(BoundCArgument {
+            id: export,
+            inherited_examples,
+        })
     }
+}
+
+fn inherit_bound_examples(
+    base: &Graph,
+    candidate: &mut Graph,
+    sources: [Id; 2],
+    export: Id,
+    argument: usize,
+    value: i32,
+) -> Outcome<usize> {
+    let mut cases = BTreeMap::<Vec<Input>, Vec<_>>::new();
+    let mut count = 0;
+    for node in base.nodes.values() {
+        let Node::Requirement {
+            retained: true,
+            statement,
+            targets,
+            inputs,
+            expected_result: Some(expected),
+            substitute: None,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if !matches!(targets.as_slice(), [target] if sources.contains(target))
+            || inputs.get(argument) != Some(&Input::I32(value))
+        {
+            continue;
+        }
+        let mut inputs = inputs.clone();
+        inputs.remove(argument);
+        let seen = cases.entry(inputs.clone()).or_default();
+        if seen.contains(&expected) {
+            continue;
+        }
+        seen.push(expected);
+        insert_node(
+            candidate,
+            Node::Requirement {
+                retained: true,
+                preserve_reference: false,
+                delegation: None,
+                allowed_file_effects: None,
+                file_read_limits: None,
+                statement: statement.clone(),
+                targets: vec![export],
+                expected_result: Some(expected.clone()),
+                substitute: None,
+                exit_code: None,
+                inputs,
+                files: None,
+            },
+        )?;
+        count += 1;
+    }
+    Ok(count)
 }
 
 /// Lift one pure constant into a parameter, preserving every existing call.

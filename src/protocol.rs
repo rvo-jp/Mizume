@@ -221,7 +221,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             return Ok(json!(kernel.expose_return_details(spec)?));
         }
         Request::BindCArgument(spec) => {
-            return Ok(json!({"id":kernel.bind_c_argument(spec)?}));
+            return Ok(json!(kernel.bind_c_argument(spec)?));
         }
         Request::SetEntry { entry } => {
             let entry = match entry {

@@ -1,0 +1,2 @@
+{"binary_sha256": "36d2b3ad615ea26c7447cae75c733a679394b569d92d710c864a29cb862bbd8a", "independent_XXH32_examples": 480}
+{"automatic": {"argument_bytes": 248, "edits": 1, "requests": 1}, "base_commit": "ea6973a376fb95add9857183322a12db6e0c5480", "bound_c_symbol": "XXH32_default_zero", "c_examples_verified": {"automatic": 118, "manual": 118}, "existing_examples": 492, "independent_c_cases": 120, "manual_with_existing_fixture_references": {"argument_bytes": 20492, "edits": 119, "requests": 2}}

@@ -1046,6 +1046,14 @@ fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
         insert(
             json!({"kind":"requirement","retained":true,"statement":"Keep all seed bits","targets":[5],"inputs":[[], -1],"expected_result":-1}),
         ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Observe the same C bits",
+            "targets":[7],"inputs":[[], -1],"expected_result":-1}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Observe a different seed",
+            "targets":[5],"inputs":[[], 3],"expected_result":3}),
+        ),
     ];
     let initial = tool(
         &mut session,
@@ -1068,6 +1076,7 @@ fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
     assert_eq!(fs::read(&path).unwrap(), before);
 
     binding["argument"] = json!(1);
+    binding["inherit_examples"] = json!(true);
     let (failed, result) = tool(
         &mut session,
         "apply",
@@ -1075,6 +1084,7 @@ fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
     );
     assert!(!failed, "{result}");
     let export = result["inserted"][0]["id"].clone();
+    assert_eq!(result["refactorings"][0]["inherited_examples"], 1);
     let read = tool(&mut session, "nodes", json!({"ids":[7,export]})).1;
     assert_eq!(
         read["nodes"][0]["node"]["signature"]["params"],
@@ -1085,9 +1095,13 @@ fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
         json!(["const_bytes"])
     );
     let report = tool(&mut session, "verify", json!({"summary":true})).1;
-    assert_eq!(report["native_checks"], 1);
+    assert_eq!(report["native_checks"], 4);
     assert_eq!(report["failed"], 0);
     assert!(report.get("function_checks").is_none());
+    let verified = tool(&mut session, "verify", json!({})).1;
+    let inherited = &verified["function_checks"][3];
+    assert_eq!(inherited["actual"], -1);
+    assert_eq!(inherited["c_export"], export);
     session.close();
 }
 

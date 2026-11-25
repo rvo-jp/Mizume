@@ -6,8 +6,9 @@ use crate::{
     model::{Graph, Id, Input, Node, ReturnValue, Substitution},
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
-        BindCArgument, CallArgumentChange, CallArgumentReceipt, ExposeResultDetails,
-        ExposedResultDetails, LiteralSelection, MigrationReceipt, PublicMigration,
+        BindCArgument, BoundCArgument, CallArgumentChange, CallArgumentReceipt,
+        ExposeResultDetails, ExposedResultDetails, LiteralSelection, MigrationReceipt,
+        PublicMigration,
     },
     review::{Baseline, Comparison, Projection},
     store::{Store, load_snapshot},
@@ -468,7 +469,7 @@ impl Kernel {
         spec.apply(self.draft_mut()?)
     }
 
-    pub fn bind_c_argument(&mut self, spec: BindCArgument) -> Outcome<Id> {
+    pub fn bind_c_argument(&mut self, spec: BindCArgument) -> Outcome<BoundCArgument> {
         spec.apply(self.draft_mut()?)
     }
 

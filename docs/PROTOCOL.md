@@ -72,6 +72,8 @@ JSON Lines では `begin` の後に使用し、`parameter` と `updated_calls` �
 {"op":"bind_c_argument","symbol":"XXH32","variant":"XXH32_unseeded","argument":1,"value":0}
 ```
 
+`inherit_examples:true` を加えると、固定する位置に同じ値を渡す保持例を旧 C 公開宣言とその実装関数から選ぶ。その引数だけを除き、残りの入力と期待値を新しい C 公開宣言の条件として保存する。実行時だけ依存を差し替える例は引き継がない。同じ入力と期待値の組は一件にまとめ、`inherited_examples` に件数を返す。`verify:true` または `deliver` を使うと、新しい C の入口でこれらの条件を実行する。
+
 元の C 宣言と関数を保持し、固定した項目以外の仮引数と ABI を宣言順で引き継ぐ。名前の衝突、位置や型の不一致は編集前の作業版を保持して拒否する。戻り値の `id` は新しい C 公開宣言の ID。MCP の `apply` では該当する `inserted` 項目に入る。既存の保存例を同時に検証するには `verify:true` を使う。
 
 ## 呼び出し時の引数条件

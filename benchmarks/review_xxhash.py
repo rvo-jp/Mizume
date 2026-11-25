@@ -5,6 +5,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import tempfile
 from time import monotonic
 
@@ -417,12 +418,72 @@ def inspect_c_boundary(binary, root, oracle):
             "redefined_expectations_rejected_at_delivery":len(ids)}
 
 
+def measure_inherited_wrapper(binary, root, oracle):
+    project = root / "automatic"
+    graph, _ = workload(project,binary,len(oracle))
+    snapshot = semantic_snapshot(graph)
+    seeded, = [node["function"] for node in snapshot["nodes"].values() if node.get("symbol") == "XXH32"]
+    symbol = "XXH32_default_zero"
+    independent = [row for row in oracle_examples(oracle,fixture_bytes,{symbol:0}) if row["symbol"] == symbol]
+    expected = {tuple(row["bytes"]):wrap(row["expected"]) for row in independent}
+    references = {}
+    for identifier,node in snapshot["nodes"].items():
+        inputs = node.get("inputs", [])
+        if (node.get("retained") and node.get("targets") == [seeded] and len(inputs) == 2
+                and inputs[1] == 0 and node.get("substitute") is None):
+            references.setdefault(tuple(inputs[0]),(int(identifier),node))
+    if {fixture:node["expected_result"] for fixture,(_,node) in references.items()} != expected:
+        raise ValueError("examples for seed zero did not match the independent fixture set")
+    git(project,"init","--quiet")
+    (project/".git/info/exclude").write_text(".coctra.lock\n")
+    baseline = commit(project,"Approve the examples of the seeded hash")
+    manual = root / "manual"
+    shutil.copytree(project,manual)
+    older = manual / graph.name
+    refactor = dict(op="bind_c_argument",symbol="XXH32",variant=symbol,argument=1,value=0)
+    output = "wrapper.dylib"
+    automatic = dict(revision=snapshot["revision"],artifact="dylib",output=output,preserve_from=baseline,
+                     edits=[{**refactor,"inherit_examples":True}])
+    prepared = dict(revision=snapshot["revision"],edits=[refactor])
+    reply,_ = graph_query(binary,older,"apply",prepared)
+    export, = [row["id"] for row in reply["inserted"]]
+    explicit = dict(automatic,revision=reply["revision"],edits=[
+        dict(op="derive_example",from_requirement=identifier,function=export,statement=node["statement"],
+             inputs=[{"from_input":0}],expected_result=node["expected_result"],retained=True)
+        for identifier,node in references.values()])
+    receipts = {label:graph_query(binary,path,"deliver",request)[0] for label,path,request in
+                (("automatic",graph,automatic),("manual",older,explicit))}
+    new = receipts["automatic"]
+    if new["refactorings"][0]["inherited_examples"] != len(expected):
+        raise ValueError("binding carried the wrong set of retained native observations")
+    inserted = {}
+    for label,directory,path in (("automatic",project,graph),("manual",manual,older)):
+        receipt = receipts[label]
+        verified = receipt["verified_requirements"]
+        state = semantic_snapshot(path)["nodes"]
+        observed = {tuple(node["inputs"][0]):node["expected_result"] for identifier in verified
+                    for node in [state[str(identifier)]] if node["targets"] == [export]}
+        if (observed != expected or receipt["artifact"]["status"] != "published"
+                or receipt["preservation"]["checks"]["status"] != "passed"
+                or not all(row["passed"] for row in check(directory/output,independent))):
+            raise ValueError("publication differs from the independent C conditions")
+        inserted[label] = len(observed)
+
+    compact_bytes = lambda request:len(json.dumps(request,separators=(",",":")).encode())
+    return {"bound_c_symbol":symbol,"base_commit":baseline,"c_examples_verified":inserted,
+            "independent_c_cases":len(independent),"existing_examples":len(new["verified_requirements"])-len(expected),
+            "automatic":{"requests":1,"edits":1,"argument_bytes":compact_bytes(automatic)},
+            "manual_with_existing_fixture_references":{"requests":2,"edits":1+len(explicit["edits"]),
+                "argument_bytes":compact_bytes(prepared)+compact_bytes(explicit)}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
     mode.add_argument("--c-boundary", action="store_true", help="redirect one C symbol without changing its declared ABI")
+    mode.add_argument("--inherit-c", action="store_true", help="inherit existing examples into a C wrapper")
     args = parser.parse_args()
     binary = args.binary.resolve()
     oracle, _ = reference_data()
@@ -432,6 +493,9 @@ def main():
         root = Path(directory)
         if args.c_boundary:
             print(json.dumps(inspect_c_boundary(binary,root,oracle),sort_keys=True),flush=True)
+            return
+        if args.inherit_c:
+            print(json.dumps(measure_inherited_wrapper(binary,root,oracle),sort_keys=True),flush=True)
             return
         if args.selection:
             for row in inspect_selection(binary, root, oracle):

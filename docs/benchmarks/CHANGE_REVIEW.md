@@ -76,6 +76,12 @@ XXH32 の `XXH32_unseeded` 宣言を、同じ C 署名を持つ `XXH32_record` �
 
 候補に合わせて 120 件の期待値も書き換えた場合は、候補の試験がすべて合格した後に、`deliver` が承認済みコミットの旧例を発行予定のライブラリで検査した。120 件とも旧版からの回帰を示し、SPG の確定と動的ライブラリの発行を取り消した。 [発行時の照合](../measurements/review-c-boundary-examples.jsonl)
 
+### 新しい公開入口へ旧例を引き継ぐ
+
+XXH32 のシード 0 を固定した新しい公開入口を追加した。Kernel が旧関数の保存例から該当する入力を選び、重複する空入力をまとめて 118 件を新しい C 公開宣言に結び付けた。旧関数の保存例 492 件と新しい C の例 118 件に合格し、独立した C 利用側でも 120 件を確認できた。
+
+同じ Coctra API で、旧入力を ID で参照する `derive_example` をまとめて送る対照も試した。候補の公開動作と検査対象は一致した。対照は 2 照会・119 編集で、引数 JSON は合計 20,492 バイト。自動引き継ぎは 1 照会・1 編集で 248 バイトだった。比較には対照が元の条件 ID を特定する作業を含めていない。これは Coctra 内の操作比較で、従来言語のデータ駆動テストでも、入力と期待値を追加 API に流用できる。 [引き継いだ条件と要求サイズ](../measurements/xxhash-inherited-c-examples.jsonl)
+
 ## 定義が同じ旧例を選んで実行する
 
 XXH32 のラッパー `XXH32_unseeded` に限って既定値を 0 から 1 に変え、保存例をすべて保持した。`example_scope:"affected"` は 492 件の保持例から該当する 2 件を選び、両方の不一致を報告した。全例を実行しても不一致は同じ 2 件で、独立した ABI 検査では同名の入口で 120 件失敗した。Rust・C++ の対照も、影響する入口名を与えて同じ 2 件に絞ると不一致を確認でき、全 ABI 検査も一致した。
@@ -123,6 +129,7 @@ python3 benchmarks/review_calibration.py
 python3 benchmarks/review_xxhash.py
 python3 benchmarks/review_xxhash.py --selection
 python3 benchmarks/review_xxhash.py --c-boundary
+python3 benchmarks/review_xxhash.py --inherit-c
 python3 benchmarks/review_scaling.py
 python3 benchmarks/review_scaling.py --session
 python3 benchmarks/review_scaling.py --large
