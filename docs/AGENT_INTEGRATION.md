@@ -87,7 +87,7 @@ stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版�
 
 通常の `coctra mcp PROJECT` は `apply` に編集引数の完全なスキーマを掲載する。`deliver` では、同じ編集の型情報を必要なときに `describe` で取得する。維持管理で大きな構造編集が不要な場合は `coctra mcp --compact PROJECT` を使うと、両方の編集名を残し、詳細を必要時に照会できる。接続時に全スキーマが必要なクライアントには `coctra mcp --full PROJECT` がある。どの起動形式でも Kernel が引数と実行条件を検証し、`apply` と `deliver` は別のツールとして許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
-同じ版で MCP の `tools/list` 応答を比較すると、全スキーマ 34,224 バイト、既定 24,145 バイト、簡潔な方式 11,026 バイトだった。どの方式でも必要時に受け取る完全なスキーマは同じで、不合格の編集は発行せず、合格した編集は同じ SPG と実行ファイルの挙動に到達した。この比較は MCP の通信量。 [検証記録](measurements/mcp-catalog-protocol.json)・[再現](../benchmarks/mcp_catalog.py)
+`8cb908f` で MCP の `tools/list` 応答を比較すると、全スキーマ 34,224 バイト、既定 24,145 バイト、簡潔な方式 11,026 バイトだった。修復と互換方針の引数を加えた `e64bd14` では、順に 36,459、26,048、12,471 バイトだった。どの方式でも必要時に受け取る完全なスキーマは同じで、不合格の編集は発行せず、合格した編集は同じ SPG と実行ファイルの挙動に到達した。この比較は MCP の通信量。 [初回の検証記録](measurements/mcp-catalog-protocol.json)・[再現](../benchmarks/mcp_catalog.py)
 
 Codex CLI 0.171.0-alpha.13 と `gpt-6.2-sol` で、ツールを呼ばず `OK` と答える試行を全スキーマと簡潔な方式でそれぞれ 3 回行った。入力は各方式の全試行でそれぞれ 18,677 と 18,685 トークンで、うちキャッシュ済みの入力はいずれも 13,952 トークンだった。次に `overview` を一度呼んでリビジョンを答える試行を三方式で 1 回ずつ行い、すべて成功した。累積入力は全スキーマ 58,128、既定 37,523、簡潔な方式 58,152 トークンだった。後者の試行数では方式による差を判定できない。 [Codex の計測記録](measurements/mcp-catalog-codex.json)
 
