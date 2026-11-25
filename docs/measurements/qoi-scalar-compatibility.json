@@ -1,0 +1,417 @@
+{
+  "coctra_sha256": "1571a4b8d036d124c643997d605d0e0fc551226370647f60ad9724e65f5d2eea",
+  "fixtures": [
+    [
+      0,
+      0,
+      0,
+      255
+    ],
+    [
+      255,
+      128,
+      71,
+      255
+    ],
+    [
+      4,
+      6,
+      7,
+      1
+    ],
+    [
+      224,
+      1,
+      255,
+      128
+    ]
+  ],
+  "ordering_seed": 0,
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "results": [
+    {
+      "arm": "rust",
+      "baseline_result": 49,
+      "candidate_result": 38,
+      "inputs": [
+        4294967295,
+        4294967295,
+        4294967295,
+        0
+      ],
+      "native_seconds": 0.936969,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.759097,
+      "status": "different",
+      "upstream_input": [
+        255,
+        255,
+        255,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.380836,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.504343,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "coctra",
+      "baseline_result": 20,
+      "candidate_result": 9,
+      "inputs": [
+        6,
+        1610612736,
+        1303829358,
+        0
+      ],
+      "repetition": 1,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.536933,
+      "status": "different",
+      "upstream_input": [
+        6,
+        0,
+        110,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.386343,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.521459,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "cpp",
+      "baseline_result": 13,
+      "candidate_result": 2,
+      "inputs": [
+        137712042,
+        214748365,
+        1168113666,
+        0
+      ],
+      "native_seconds": 0.407418,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.068505,
+      "status": "different",
+      "upstream_input": [
+        170,
+        205,
+        2,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "coctra",
+      "node": 50,
+      "reason": "unsupported_statement",
+      "repetition": 1,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.086858,
+      "side": "candidate",
+      "status": "unsupported",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "coctra",
+      "repetition": 1,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.092908,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.435325,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.347162,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.421921,
+      "repetition": 1,
+      "saved_examples": 4,
+      "seconds": 0.384262,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "coctra",
+      "node": 50,
+      "reason": "unsupported_statement",
+      "repetition": 2,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.088737,
+      "side": "candidate",
+      "status": "unsupported",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "coctra",
+      "repetition": 2,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.091737,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.377044,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.460142,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.433641,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.360431,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.446569,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.376999,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "coctra",
+      "baseline_result": 20,
+      "candidate_result": 9,
+      "inputs": [
+        6,
+        1610612736,
+        1303829358,
+        0
+      ],
+      "repetition": 2,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.520958,
+      "status": "different",
+      "upstream_input": [
+        6,
+        0,
+        110,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "cpp",
+      "baseline_result": 13,
+      "candidate_result": 2,
+      "inputs": [
+        137712042,
+        214748365,
+        1168113666,
+        0
+      ],
+      "native_seconds": 0.400205,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.05926,
+      "status": "different",
+      "upstream_input": [
+        170,
+        205,
+        2,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.397956,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.5001,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "rust",
+      "baseline_result": 49,
+      "candidate_result": 38,
+      "inputs": [
+        4294967295,
+        4294967295,
+        4294967295,
+        0
+      ],
+      "native_seconds": 0.437221,
+      "repetition": 2,
+      "saved_examples": 4,
+      "seconds": 0.324272,
+      "status": "different",
+      "upstream_input": [
+        255,
+        255,
+        255,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "coctra",
+      "node": 50,
+      "reason": "unsupported_statement",
+      "repetition": 3,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.084957,
+      "side": "candidate",
+      "status": "unsupported",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "coctra",
+      "repetition": 3,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.09041,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.421469,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.465446,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.429346,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.380219,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "rust",
+      "native_seconds": 0.425941,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.38503,
+      "status": "equivalent",
+      "variant": "equivalent"
+    },
+    {
+      "arm": "cpp",
+      "native_seconds": 0.401579,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.498202,
+      "status": "equivalent",
+      "variant": "unsupported"
+    },
+    {
+      "arm": "rust",
+      "baseline_result": 49,
+      "candidate_result": 38,
+      "inputs": [
+        4294967295,
+        4294967295,
+        4294967295,
+        0
+      ],
+      "native_seconds": 0.451082,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.310794,
+      "status": "different",
+      "upstream_input": [
+        255,
+        255,
+        255,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "cpp",
+      "baseline_result": 13,
+      "candidate_result": 2,
+      "inputs": [
+        137712042,
+        214748365,
+        1168113666,
+        0
+      ],
+      "native_seconds": 0.399293,
+      "repetition": 3,
+      "saved_examples": 4,
+      "seconds": 0.063529,
+      "status": "different",
+      "upstream_input": [
+        170,
+        205,
+        2,
+        0
+      ],
+      "variant": "regression"
+    },
+    {
+      "arm": "coctra",
+      "baseline_result": 20,
+      "candidate_result": 9,
+      "inputs": [
+        6,
+        1610612736,
+        1303829358,
+        0
+      ],
+      "repetition": 3,
+      "review_arguments_bytes": 107,
+      "saved_examples": 4,
+      "seconds": 0.538608,
+      "status": "different",
+      "upstream_input": [
+        6,
+        0,
+        110,
+        0
+      ],
+      "variant": "regression"
+    }
+  ],
+  "upstream_header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "verification_tools": {
+    "cpp": "6.11.0 (cbmc-6.11.0)",
+    "rust": "Kani Rust Verifier 0.68.0 (standalone)",
+    "z3": "Z3 version 4.15.7 - 64 bit"
+  }
+}

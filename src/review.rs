@@ -47,6 +47,7 @@ pub(crate) enum Section {
     Preservation,
     Boundaries,
     Functions,
+    Equivalence,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -560,12 +561,12 @@ impl Comparison {
                 },
             ));
         }
-        let wants_path = matches!(section, Section::ImpactPath);
-        if wants_path != target.is_some() || wants_path && after.is_some() {
+        let needs_target = matches!(section, Section::ImpactPath | Section::Equivalence);
+        if needs_target != target.is_some() || needs_target && after.is_some() {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "impact_path requires target and does not take a page cursor",
+                "impact_path and equivalence require target without a page cursor",
             ));
         }
         let Self {
@@ -696,6 +697,24 @@ impl Comparison {
                 let before = impact::route(id, baseline, candidate, seeds, true);
                 let after = impact::route(id, baseline, candidate, seeds, false);
                 (vec![json!({"id":id,"before":before,"after":after})], None)
+            }
+            Section::Equivalence => {
+                let target = target.expect("equivalence has a target");
+                if !base.nodes.contains_key(&target) {
+                    return Err(failure(
+                        "invalid_equivalence_target",
+                        target,
+                        "select a public function with the same allocation in both snapshots",
+                    ));
+                }
+                let prior = baseline.historical();
+                let prior_target = baseline.source_id(target);
+                let result =
+                    crate::native::equivalence::compare(prior, candidate, prior_target, target)?;
+                return Ok(
+                    json!({"section":section,"target":target,"revision":candidate.revision,
+                                 "base_revision":prior.revision,"base_target":prior_target,"equivalence":result}),
+                );
             }
             Section::Boundaries => page(
                 boundaries,

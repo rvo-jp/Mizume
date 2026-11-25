@@ -1,0 +1,198 @@
+use super::smt::{AFTER, BEFORE, Signature, arguments};
+use crate::{
+    diagnostic::Execution,
+    model::{Input, Literal, Type},
+    native::process,
+};
+use std::{
+    env,
+    fs::{self, File},
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const MAX_REPLY: u64 = 16 * 1024;
+
+pub(super) enum Answer {
+    Equal,
+    Distinct {
+        inputs: Vec<Input>,
+        before: Literal,
+        after: Literal,
+    },
+}
+
+pub(super) fn solve(mut query: String, signature: &Signature) -> Result<Answer, &'static str> {
+    let executable = solver()?;
+    let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
+    // Normalize commuted arithmetic and let SMT simplify the bit-vector theory
+    // before reducing every bit of intermediate products to Boolean clauses.
+    query.push_str("(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n");
+    match run(&executable, directory.path(), &query)?.trim() {
+        "unsat" => return Ok(Answer::Equal),
+        "unknown" | "timeout" => return Err("solver_unknown"),
+        "sat" => {}
+        _ => return Err("unexpected_solver_answer"),
+    }
+    let args = arguments(signature);
+    let requested = args
+        .iter()
+        .map(String::as_str)
+        .chain([BEFORE, AFTER])
+        .collect::<Vec<_>>()
+        .join(" ");
+    query.push_str(&format!("(get-value ({requested}))\n"));
+    let output = run(&executable, directory.path(), &query)?;
+    if matches!(output.lines().next(), Some("unknown" | "timeout")) {
+        return Err("solver_unknown");
+    }
+    parse(&output, &args, signature).ok_or("unexpected_solver_model")
+}
+
+fn solver() -> Result<PathBuf, &'static str> {
+    match env::var_os("COCTRA_Z3") {
+        None => Ok(PathBuf::from("z3")),
+        Some(path) if Path::new(&path).is_absolute() => Ok(PathBuf::from(path)),
+        Some(_) => Err("solver_path_not_absolute"),
+    }
+}
+
+fn run(executable: &Path, work: &Path, query: &str) -> Result<String, &'static str> {
+    let source = work.join("compare.smt2");
+    let output = work.join("answer.txt");
+    fs::write(&source, query).map_err(|_| "solver_workspace_unavailable")?;
+    let stdout = File::create(&output).map_err(|_| "solver_workspace_unavailable")?;
+    let result = process::execute(
+        executable,
+        [
+            "-smt2".to_owned(),
+            "-t:1000".to_owned(),
+            "compare.smt2".to_owned(),
+        ],
+        work,
+        stdout.into(),
+    )
+    .map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            "solver_unavailable"
+        } else {
+            "solver_execution_failed"
+        }
+    })?;
+    match result {
+        Execution::Exited { code: 0 } => {}
+        Execution::TimedOut => return Err("solver_timeout"),
+        _ => return Err("solver_execution_failed"),
+    }
+    let mut answer = String::new();
+    File::open(output)
+        .and_then(|file| file.take(MAX_REPLY).read_to_string(&mut answer))
+        .map_err(|_| "unexpected_solver_answer")?;
+    if answer.len() as u64 >= MAX_REPLY {
+        return Err("solver_answer_limit");
+    }
+    Ok(answer)
+}
+
+fn parse(output: &str, arguments: &[String], signature: &Signature) -> Option<Answer> {
+    let separated = output.replace('(', " ( ").replace(')', " ) ");
+    let mut tokens = separated.split_ascii_whitespace();
+    if tokens.next()? != "sat" || tokens.next()? != "(" {
+        return None;
+    }
+    let mut inputs = Vec::with_capacity(arguments.len());
+    for (name, &ty) in arguments.iter().zip(&signature.params) {
+        let value = entry(&mut tokens, name, ty)?;
+        inputs.push(match value {
+            Literal::Integer(v) => Input::I32(v),
+            Literal::Boolean(v) => Input::Bool(v),
+            Literal::Size { size } => Input::Size { size },
+        });
+    }
+    let before = entry(&mut tokens, BEFORE, signature.returns)?;
+    let after = entry(&mut tokens, AFTER, signature.returns)?;
+    (before != after && tokens.next()? == ")" && tokens.next().is_none()).then_some(
+        Answer::Distinct {
+            inputs,
+            before,
+            after,
+        },
+    )
+}
+
+fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) -> Option<Literal> {
+    if tokens.next()? != "(" || tokens.next()? != name {
+        return None;
+    }
+    let value = match ty {
+        Type::Bool => match tokens.next()? {
+            "true" => Literal::Boolean(true),
+            "false" => Literal::Boolean(false),
+            _ => return None,
+        },
+        Type::I32 | Type::Size => {
+            if tokens.next()? != "(" || tokens.next()? != "_" {
+                return None;
+            }
+            let bits = tokens.next()?.strip_prefix("bv")?;
+            let width = tokens.next()?;
+            if tokens.next()? != ")" {
+                return None;
+            }
+            match (ty, width) {
+                (Type::I32, "32") => Literal::Integer(bits.parse::<u32>().ok()? as i32),
+                (Type::Size, "64") => Literal::Size {
+                    size: bits.parse().ok()?,
+                },
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    (tokens.next()? == ")").then_some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counterexample_has_exact_types_and_distinct_results() {
+        let signature = Signature {
+            params: vec![Type::I32, Type::Size, Type::Bool],
+            returns: Type::Bool,
+        };
+        let names = arguments(&signature);
+        let output = "sat\n((arg0 (_ bv4294967295 32))\n\
+          (arg1 (_ bv18446744073709551615 64)) (arg2 true)\n\
+          (output_before false) (output_after true))";
+        let Some(Answer::Distinct {
+            inputs,
+            before,
+            after,
+        }) = parse(output, &names, &signature)
+        else {
+            panic!("the solver model should decode");
+        };
+        assert_eq!(
+            inputs,
+            vec![
+                Input::I32(-1),
+                Input::Size { size: u64::MAX },
+                Input::Bool(true)
+            ]
+        );
+        assert_eq!(
+            (before, after),
+            (Literal::Boolean(false), Literal::Boolean(true))
+        );
+        for invalid in [
+            output.replace("4294967295 32", "4294967296 32"),
+            output.replace("4294967295 32", "4294967295 64"),
+            output.replace("output_after true", "output_after false"),
+            format!("{output} unexpected"),
+        ] {
+            assert!(parse(&invalid, &names, &signature).is_none());
+        }
+    }
+}

@@ -11,7 +11,7 @@ use crate::{
         MigrationReceipt, PackParameters, PackedParameters, PublicMigration,
         ReferenceRecordExamples,
     },
-    review::{Baseline, Comparison, Projection, evidence, plan},
+    review::{Baseline, Comparison, Projection, Section, evidence, plan},
     store::{Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
@@ -451,6 +451,15 @@ impl Kernel {
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
+        }
+        if matches!(projection.section, Section::Equivalence)
+            && !matches!(&baseline, Baseline::Git(reference) if *reference != "HEAD")
+        {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "equivalence requires an exact Git base_commit",
+            ));
         }
         match baseline {
             Baseline::Snapshot(name) => {

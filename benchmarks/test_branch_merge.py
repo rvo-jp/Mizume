@@ -333,6 +333,10 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(removed["baseline"]["observation"]["function"], original)
         self.assertEqual(removed["comparison"], "candidate_unchecked")
         self.assertEqual(divergent["changes"], dict(added=4, removed=4, updated=1, entry_changed=False))
+        reply, incompatible = call(self.binary,self.graph,"review",dict(
+            base_commit=right_head,section="equivalence",target=local))
+        self.assertTrue(reply["isError"],incompatible)
+        self.assertEqual(incompatible["diagnostics"][0]["code"],"invalid_equivalence_target")
 
         self.merge()
         unchanged = review("requirement_changes")
@@ -362,6 +366,10 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(paired["observation"]["function"], current)
         self.assertEqual(paired["baseline"]["observation"]["function"], original)
         self.assertEqual((paired["baseline"]["observation"]["actual"], paired["observation"]["actual"]), (3, 5))
+        proof = review("equivalence",target=current)
+        self.assertEqual((proof["base_target"],proof["target"]),(original,current))
+        if proof["equivalence"]["status"] != "inconclusive":
+            self.assertEqual(proof["equivalence"],dict(status="different",inputs=[],baseline_result=3,candidate_result=5))
 
     def test_moved_record_types_keep_their_references_in_functions_and_values(self):
         self.new_function("local", self.model, 3)
