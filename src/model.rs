@@ -65,11 +65,16 @@ pub enum Type {
     Path,
     Size,
     ByteView,
+    ByteOutput,
 }
 
 impl Type {
     pub(crate) fn is_native_scalar(self) -> bool {
         matches!(self, Self::I32 | Self::Bool | Self::Size)
+    }
+
+    pub(crate) fn is_borrowed_bytes(self) -> bool {
+        matches!(self, Self::ByteView | Self::ByteOutput)
     }
 }
 
@@ -80,6 +85,7 @@ pub enum CAbiType {
     U32,
     Size,
     ConstBytes,
+    MutableBytes,
 }
 
 impl CAbiType {
@@ -88,6 +94,7 @@ impl CAbiType {
             Self::I32 | Self::U32 => Type::I32,
             Self::Size => Type::Size,
             Self::ConstBytes => Type::ByteView,
+            Self::MutableBytes => Type::ByteOutput,
         }
     }
 }
@@ -432,6 +439,11 @@ pub enum Node {
         index: Id,
         on_short: i32,
     },
+    ViewWriteByte {
+        view: Id,
+        index: Id,
+        value: Id,
+    },
     I32 {
         value: i32,
     },
@@ -579,6 +591,11 @@ macro_rules! node_edges {
             Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
                 $child!(view, Expression);
                 $child!(index, Expression);
+            }
+            Node::ViewWriteByte { view, index, value } => {
+                $child!(view, Expression);
+                $child!(index, Expression);
+                $child!(value, Expression);
             }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
@@ -741,6 +758,7 @@ impl Node {
             | Self::SizeLowI32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
+            | Self::ViewWriteByte { .. }
             | Self::ViewLen { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }

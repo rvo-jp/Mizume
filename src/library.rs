@@ -75,7 +75,7 @@ fn emit_c_export(
     let mut args = Vec::new();
     let mut setup = String::new();
     for (i, param) in parameters.enumerate() {
-        if param == CAbiType::ConstBytes {
+        if param.graph_type().is_borrowed_bytes() {
             params.extend([format!("ptr %p{i}"), format!("i64 %len{i}")]);
             writeln!(setup, "  %ptr{i} = insertvalue {{ ptr, i64 }} poison, ptr %p{i}, 0\n  %view{i} = insertvalue {{ ptr, i64 }} %ptr{i}, i64 %len{i}, 1").unwrap();
             args.push(format!("{{ ptr, i64 }} %view{i}"));
@@ -189,6 +189,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewLen { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
+            | Node::ViewWriteByte { .. }
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}

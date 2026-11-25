@@ -152,3 +152,91 @@ int main(void) {
             self.assertTrue(result["isError"])
             self.assertIn("invalid_library_input", [e["code"] for e in payload["diagnostics"]])
             self.assertEqual(original, graph.read_bytes())
+
+    def test_writable_view_respects_the_c_capacity_and_uses_full_width_indices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+
+            def write_result(name, params, destination, offset, value):
+                written = e.node("let", name="written", ty="i32", value=e.integer(0))
+                guarded = e.node("view_write_byte", view=destination, index=offset, value=value)
+                update = e.node("set", binding=written, value=e.integer(1))
+                then = e.node("block", statements=[update])
+                other = e.node("block", statements=[])
+                branch = e.node("if", condition=guarded, then_block=then, else_block=other)
+                body = e.node("block", statements=[written, branch])
+                return e.node("function", name=name, params=params, body=body, result=e.read(written), returns="i32")
+
+            dst = e.node("parameter", name="destination", ty="byte_output")
+            at = e.node("parameter", name="index", ty="size")
+            value = e.node("parameter", name="value", ty="i32")
+            target_expr = e.read(dst)
+            store = write_result("put", [dst, at, value], target_expr, e.read(at), e.read(value))
+            signature = {"params":["mutable_bytes","size","i32"], "returns":"i32"}
+            binding = e.node("c_export", function=store, symbol="put", signature=signature)
+
+            dest = e.node("parameter", name="destination", ty="byte_output")
+            view = e.read(dest)
+            length = e.node("view_len", view=view)
+            capacity = e.node("function", name="capacity", params=[dest], body=e.node("block", statements=[]),
+                              result=length, returns="size")
+            capacity_export = e.node("c_export", function=capacity, symbol="capacity",
+                                     signature={"params":["mutable_bytes"], "returns":"size"})
+
+            src = e.node("parameter", name="source", ty="byte_view")
+            dest2 = e.node("parameter", name="destination", ty="byte_output")
+            first = e.node("view_byte", view=e.read(src), index=e.node("size", value=0))
+            copy = write_result("copy_first", [src, dest2], e.read(dest2), e.node("size", value=0), first)
+            e.node("c_export", function=copy, symbol="copy_first",
+                   signature={"params":["const_bytes","mutable_bytes"], "returns":"i32"})
+            apis = [store, capacity, copy]
+            e.node("module", name="bytes", functions=apis, exports=apis)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            (root / "client.c").write_text("""#include <stddef.h>
+#include <stdint.h>
+#include <sys/mman.h>
+extern int32_t put(void *, size_t, size_t, int32_t);
+extern size_t capacity(void *, size_t);
+extern int32_t copy_first(const void *, size_t, void *, size_t);
+int main(void) {
+    unsigned char bytes[] = {7, 8, 9, 10};
+    if (!put(bytes+1,2,0,255) || !put(bytes+1,2,1,0) ||
+        put(bytes+1,2,2,14) || put(bytes+1,2,SIZE_MAX,14) ||
+        put(bytes+1,2,0,-1) || put(bytes+1,2,1,256) ||
+        put(NULL,0,0,14) || capacity(NULL,0) != 0 ||
+        bytes[0] != 7 || bytes[1] != 255 || bytes[2] != 0 || bytes[3] != 10)
+        return 1;
+    if (!copy_first(bytes+1,2,bytes+2,2) || bytes[2] != 255 ||
+        copy_first(NULL,0,bytes+2,2) || bytes[2] != 255 || bytes[3] != 10)
+        return 2;
+    size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
+    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
+    if (p == MAP_FAILED) return 3;
+    p[0] = 42;
+    int ok = capacity(p,n) == n && put(p,n,high,231) && !put(p,n,n,1) &&
+             p[0] == 42 && p[high] == 231;
+    return munmap(p,n) || !ok;
+}
+""")
+            for command in (["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", "client.c",
+                              "-L.", "-lbytes", "-Wl,-rpath,@loader_path", "-o", "client"], [root / "client"]):
+                code, _, err, _ = run(command, root, 30)
+                self.assertEqual(code, 0, err)
+
+            nodes = json.loads(original)["nodes"]
+            for changes, expected in [
+                ([dict(op="replace", id=target_expr, node=dict(kind="i32", value=0))], "type_mismatch"),
+                ([dict(op="replace", id=binding, node=dict(nodes[str(binding)], signature={**signature,
+                      "params":["const_bytes","size","i32"]}))], "invalid_c_export"),
+                ([dict(op="replace", id=capacity, node=dict(nodes[str(capacity)], returns="byte_output")),
+                  dict(op="replace", id=length, node=dict(kind="read", binding=dest)),
+                  dict(op="remove", id=view), dict(op="remove", id=capacity_export)], "escaping_byte_view"),
+            ]:
+                reply, payload = call(self.binary, graph, "apply", {"revision":1,"edits":changes})
+                self.assertTrue(reply["isError"], payload)
+                self.assertIn(expected, [diagnostic["code"] for diagnostic in payload["diagnostics"]])
+                self.assertEqual(graph.read_bytes(), original)

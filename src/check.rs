@@ -479,7 +479,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         Type::I32,
                         std::iter::repeat_n(Type::I32, *n as usize),
                     ),
-                    (None, Some(sig)) if sig.returns.graph_type() != Type::ByteView => {
+                    (None, Some(sig)) if sig.returns.graph_type().is_native_scalar() => {
                         signature_matches(
                             graph,
                             *function,
@@ -842,7 +842,7 @@ impl Checker<'_> {
             } = node
             {
                 self.name(id, name);
-                if *returns == Type::ByteView {
+                if returns.is_borrowed_bytes() {
                     self.analysis.error(
                         "escaping_byte_view",
                         id,
@@ -1082,13 +1082,32 @@ impl Checker<'_> {
                 Some(Type::I32)
             }
             Node::ViewLen { view } => {
-                self.expect(*view, Type::ByteView, scope);
+                if let Some(actual) = self.expression(*view, scope)
+                    && !actual.is_borrowed_bytes()
+                {
+                    let mut diagnostic = Diagnostic::new(
+                        "type_mismatch",
+                        *view,
+                        "view_len needs byte_view or byte_output",
+                    );
+                    diagnostic.mismatch = Some(TypeMismatch {
+                        expected: Type::ByteView,
+                        actual,
+                    });
+                    self.analysis.diagnostics.push(diagnostic);
+                }
                 Some(Type::Size)
             }
             Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
+            }
+            Node::ViewWriteByte { view, index, value } => {
+                self.expect(*view, Type::ByteOutput, scope);
+                self.expect(*index, Type::Size, scope);
+                self.expect(*value, Type::I32, scope);
+                Some(Type::Bool)
             }
             Node::I32Table { index, .. } => {
                 self.expect(*index, Type::I32, scope);

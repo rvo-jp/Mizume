@@ -95,7 +95,7 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
         Type::Bool => "i1",
         Type::Size => "i64",
         Type::Path => "{ ptr, ptr }",
-        Type::ByteView => "{ ptr, i64 }",
+        Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
     }
 }
 
@@ -411,6 +411,28 @@ read_done_{id}:
         .unwrap();
     }
 
+    fn write_view_byte(&mut self, id: Id, view: Id, index: Id, value: Id) {
+        let view = self.expression(view);
+        let index = self.expression(index);
+        let value = self.expression(value);
+        writeln!(
+            self.body,
+            r#"  %length_{id} = extractvalue {{ ptr, i64 }} {view}, 1
+  %fits_{id} = icmp ult i64 {index}, %length_{id}
+  %byte_{id} = icmp ule i32 {value}, 255
+  %v_{id} = and i1 %fits_{id}, %byte_{id}
+  br i1 %v_{id}, label %write_{id}, label %write_done_{id}
+write_{id}:
+  %base_{id} = extractvalue {{ ptr, i64 }} {view}, 0
+  %addr_{id} = getelementptr i8, ptr %base_{id}, i64 {index}
+  %raw_{id} = trunc i32 {value} to i8
+  store i8 %raw_{id}, ptr %addr_{id}, align 1
+  br label %write_done_{id}
+write_done_{id}:"#
+        )
+        .unwrap();
+    }
+
     fn immutable_lookup(&mut self, id: Id, index: Id, values: &[i32], default: i32) -> String {
         let index = self.expression(index);
         if values.is_empty() {
@@ -470,6 +492,9 @@ read_done_{id}:
                 index,
                 on_short,
             } => self.read_view(id, *view, *index, Some(*on_short)),
+            Node::ViewWriteByte { view, index, value } => {
+                self.write_view_byte(id, *view, *index, *value)
+            }
             Node::I32Table {
                 index,
                 values,

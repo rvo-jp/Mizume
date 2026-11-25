@@ -62,7 +62,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         let parser = match ty {
             Type::I32 => "coctra_arg_i32",
             Type::Bool => "coctra_arg_bool",
-            Type::Size | Type::ByteView => unreachable!("entry parameter types were checked"),
+            Type::Size | Type::ByteView | Type::ByteOutput => {
+                unreachable!("entry parameter types were checked")
+            }
             Type::Path => {
                 let budget = emit_budget(
                     ir,
