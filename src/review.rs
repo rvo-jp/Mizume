@@ -11,6 +11,7 @@ pub(crate) mod proofs;
 mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;
+pub(crate) mod verification;
 
 use self::alignment::AlignedBase;
 use crate::{

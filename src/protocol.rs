@@ -8,6 +8,7 @@ use crate::{
         BindCArgument, CallArgumentChange, ExposeResultDetails, LiteralSelection, PackParameters,
         PublicMigration, ReferenceRecordExamples,
     },
+    review::verification::{self, Verify},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -114,10 +115,7 @@ pub(crate) enum Request {
         #[serde(default)]
         artifact: native::Artifact,
     },
-    Verify {
-        #[serde(default)]
-        reuse: bool,
-    },
+    Verify(Verify),
 }
 
 #[derive(Default, Deserialize)]
@@ -310,15 +308,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             native::compile(committed, &output, artifact)?;
             return Ok(json!({ "revision": committed.revision, "output": output }));
         }
-        Request::Verify { reuse } => {
-            let report = kernel.verify_graph(kernel.committed(), reuse)?;
-            let mut body = json!(&report);
-            if reuse {
-                report.add_reuse_counts(&mut body);
-            }
-            kernel.remember_verification(report.into_observations());
-            return Ok(body);
-        }
+        Request::Verify(args) => return verification::verify(kernel, args),
     }
     Ok(json!({}))
 }

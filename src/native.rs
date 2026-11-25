@@ -779,9 +779,12 @@ impl Verification<'_> {
                 .is_none_or(|e| matches!(e, Execution::Exited { .. }))
     }
 
-    pub(crate) fn summary(&self) -> serde_json::Value {
+    pub(crate) fn summary(&self, has_proofs: bool) -> serde_json::Value {
         let total = self.checks.len() + self.function_checks.len();
-        let diagnostics = self.passed_requirements().err().unwrap_or_default();
+        let diagnostics = self
+            .passed_requirements_with_proofs(has_proofs)
+            .err()
+            .unwrap_or_default();
         let mut summary = serde_json::json!({
             "revision":self.revision, "native_checks":total,
             "failed":if total == 0 { 0 } else { diagnostics.len() },

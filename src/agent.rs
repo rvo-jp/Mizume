@@ -10,7 +10,9 @@ use crate::{
     refactor::PublicMigration,
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
-        plan::MAX_REQUIREMENT_REVISIONS, proofs, result_equivalence,
+        plan::MAX_REQUIREMENT_REVISIONS,
+        proofs,
+        verification::{add_proof_reuse_counts, verify},
     },
 };
 use serde::{Deserialize, Serializer, ser::SerializeMap};
@@ -582,20 +584,6 @@ struct Publication<'a> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Verify {
-    reference: Option<String>,
-    #[serde(default)]
-    summary: bool,
-    #[serde(default)]
-    strict: bool,
-    #[serde(default)]
-    reuse: bool,
-    #[serde(default)]
-    export_baseline_evidence: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Review {
     base: Option<String>,
     base_commit: Option<String>,
@@ -760,124 +748,6 @@ fn describe(args: Describe) -> Outcome<Value> {
         .find(|tool| tool["name"] == name)
         .ok_or_else(|| failure("unknown_tool", None, name.clone()))?;
     Ok(std::mem::take(tool))
-}
-
-fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
-    if args.export_baseline_evidence && args.reuse {
-        return Err(crate::review::evidence::invalid(
-            "export evidence from a fresh native verification",
-        ));
-    }
-    let graph = kernel.committed();
-    let report = kernel.verify_graph(graph, args.reuse)?;
-    let mut response = if args.summary {
-        report.summary()
-    } else {
-        json!(&report)
-    };
-    if args.strict {
-        if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
-            return Err(failure(
-                "pending_verification_conditions",
-                None,
-                "a saved structural condition is unresolved",
-            ));
-        }
-        report
-            .passed_requirements_with_proofs(proofs::has_checks(graph))
-            .map_err(|mut diagnostics| {
-                if args.summary {
-                    summarize_native_failures(&mut diagnostics);
-                }
-                diagnostics
-            })?;
-    }
-    let equality = kernel.result_equivalence(args.reuse, args.strict);
-    let accepted_equality = args
-        .strict
-        .then(|| result_equivalence::require(&equality))
-        .transpose()?;
-    let postconditions = kernel.postconditions(args.reuse, args.strict);
-    let accepted_postconditions = args
-        .strict
-        .then(|| proofs::require_postconditions(&postconditions))
-        .transpose()?;
-    if let (Some(equality), Some(postconditions)) = (accepted_equality, accepted_postconditions) {
-        if args.summary {
-            response["verified_result_equivalence_count"] = json!(equality.len());
-            if !postconditions.is_empty() {
-                response["verified_postconditions_count"] = json!(postconditions.len());
-            }
-        } else {
-            response["verified_result_equivalence"] = json!(equality);
-            if !postconditions.is_empty() {
-                response["verified_postconditions"] = json!(postconditions);
-            }
-        }
-    } else {
-        if !equality.is_empty() {
-            if args.summary {
-                response["result_equivalence_summary"] = result_equivalence::summary(&equality);
-            } else {
-                response["result_equivalence"] = json!(equality);
-            }
-        }
-        if !postconditions.is_empty() {
-            if args.summary {
-                response["postconditions_summary"] = proofs::postcondition_summary(&postconditions);
-            } else {
-                response["postconditions"] = json!(postconditions);
-            }
-        }
-    }
-    if args.export_baseline_evidence {
-        let evidence = crate::review::evidence::Evidence::observe(graph, report.function_checks())?;
-        response["baseline_evidence"] = json!(evidence);
-    }
-    if let Some(name) = args.reference.as_deref() {
-        let proposal = kernel.repair_reference(name).and_then(|prior| {
-            let (repair, verified) =
-                native::snapshot_repair::propose(graph, &prior, Some(&report))?;
-            let edits: Vec<_> = repair
-                .nodes()
-                .iter()
-                .map(|id| json!({"op":"replace","id":id,"node":prior.nodes[id]}))
-                .collect();
-            Ok((repair, verified, edits))
-        });
-        match proposal {
-            Ok((repair, verified, edits)) => {
-                response["snapshot_repair"] = json!(repair);
-                response["verified_candidate_requirements"] = json!(verified);
-                response["suggested_call"] = json!({"tool":"apply",
-                    "arguments":{"revision":graph.revision,"verify":true,"edits":edits}});
-            }
-            Err(diagnostics) => response["snapshot_diagnostics"] = json!(diagnostics),
-        }
-    } else if report.has_unique_literal_repair() {
-        response["suggested_call"] = json!({"tool":"apply",
-            "arguments":{"revision":graph.revision,"edits":[{"op":"repair_literal"}]}});
-    }
-    if args.reuse {
-        report.add_reuse_counts(&mut response);
-        add_proof_reuse_counts(
-            &mut response,
-            equality.iter().filter(|check| check.reused).count(),
-            postconditions.iter().filter(|check| check.reused).count(),
-        );
-    }
-    kernel.remember_verification(report.into_observations());
-    kernel.remember_proof_checks(&equality, &postconditions);
-    Ok(response)
-}
-
-fn add_proof_reuse_counts(response: &mut Value, equality: usize, postconditions: usize) {
-    if equality != 0 {
-        response["reused_result_equivalence_checks"] = json!(equality);
-    }
-    if postconditions != 0 {
-        response["reused_postcondition_checks"] = json!(postconditions);
-    }
 }
 
 fn with_args<T: serde::de::DeserializeOwned>(

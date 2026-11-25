@@ -409,7 +409,9 @@ MCP・シェルではバッチの唯一の編集として指定する。JSON Lin
 
 通常の型・参照、呼び出し方針、公開 API 移行の検査も確定前に行う。新しい失敗例、曖昧な候補、異常終了などでは元の検証診断と修復できなかった理由を返す。`draft:keep` で保留した場合は同じ設定が `draft:resume` に引き継がれる。Git のコミットや追加の SPG ファイルは不要。 [二回帰を含む検証](benchmarks/HISTORY_RECOVERY.md#故障を-git-に保存する前に直す)
 
-MCP またはシェルの `verify` に `{"reference":"passing.spg.json"}` を渡すと、現在の検証結果と、参照版から復元した候補の試験結果を一度に取得できる。参照版は呼び出し側が選ぶ。現在の版を一度実行し、同じ失敗例を使って上記の候補を調べる。一意に通る場合、`snapshot_repair` に候補数・試験数・ID、`verified_candidate_requirements` に候補で合格した実行条件、`suggested_call` に基準リビジョンと `verify:true` を持つ `apply` を返す。この応答中の `function_checks` は現在の版の観測値。提示した置換は具体的なノード値を保持し、適用時点に再び全条件を検査する。基準リビジョンが進んだ場合は拒否する。照会後に参照ファイルが変更されても置換の意味は変わらない。候補が一意に決まらない場合や参照が無効な場合は、通常の検証結果に `snapshot_diagnostics` を添える。照会でプロジェクトを更新することはない。
+`verify` に `{"reference":"passing.spg.json"}` を渡すと、現在の検証結果と、参照版から復元した候補の試験結果を一度に取得できる。参照版は呼び出し側が選ぶ。現在の版を一度実行し、同じ失敗例を使って上記の候補を調べる。一意に通る場合、`snapshot_repair` に候補数・試験数・ID、`verified_candidate_requirements` に候補で合格した実行条件、`suggested_call` に基準リビジョンと `verify:true` を持つ `apply` を返す。この応答中の `function_checks` は現在の版の観測値。提示した置換は具体的なノード値を保持し、適用時点に再び全条件を検査する。基準リビジョンが進んだ場合は拒否する。照会後に参照ファイルが変更されても置換の意味は変わらない。候補が一意に決まらない場合や参照が無効な場合は、通常の検証結果に `snapshot_diagnostics` を添える。照会でプロジェクトを更新することはない。
+
+MCP の `verify`、シェルの `coctra call <project> verify`、JSON Lines の `{"op":"verify"}` は、同じ保存条件と承認済みの証明を検査する。JSON Lines でも `summary:true`、`strict:true`、`reuse:true` を指定できる。厳密検証の失敗は、シェルでは終了コード、JSON Lines では該当行の `ok:false`、MCP ではツールエラーで示す。証明だけがある場合の `native_checks` は0で、証明の結果は別のフィールドで返す。
 
 `summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。参照版を併用したときも修復候補と `suggested_call` を返す。
 
