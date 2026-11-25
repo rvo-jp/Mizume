@@ -311,19 +311,29 @@ fn emit_c_export(
     }
 }
 
-/// A successful scalar example can be reused only when its transitive program
-/// slice is unchanged. Including the original function's full subtree at an
-/// alias is conservative: the emitter needs the original parameter types.
+/// Compare a function's transitive code and type dependencies. Keep the
+/// original function in the slice at a substituted call because linking
+/// still uses the original signature.
 pub(crate) fn same_function_slice(
     previous: &Graph,
     current: &Graph,
     function: Id,
     substitute: Option<Substitution>,
 ) -> bool {
+    same_function_dependencies(previous, current, function, substitute, |_| false)
+}
+
+pub(crate) fn same_function_dependencies(
+    previous: &Graph,
+    current: &Graph,
+    function: Id,
+    substitute: Option<Substitution>,
+    mut equivalent_dependency: impl FnMut(Id) -> bool,
+) -> bool {
     let mut pending = vec![function];
     let mut seen = BTreeSet::new();
     while let Some(id) = pending.pop() {
-        if !seen.insert(id) {
+        if !seen.insert(id) || (id != function && equivalent_dependency(id)) {
             continue;
         }
         let Some(node) = previous.nodes.get(&id) else {

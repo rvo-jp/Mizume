@@ -3,9 +3,9 @@ use super::{alignment::AlignedBase, result_equivalence};
 use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    library::same_function_slice,
+    library::{same_function_dependencies, same_function_slice},
     model::{Graph, Id, Node},
-    native::equivalence::Postcondition,
+    native::equivalence::{Postcondition, proves_same_result},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -14,6 +14,9 @@ use std::{
     path::Path,
     sync::Arc,
 };
+
+const MIN_SHARED_CALL_SITES: usize = 4;
+const MAX_SHARED_PROOFS: usize = 2;
 
 #[derive(Default, Serialize)]
 pub(crate) struct Verified {
@@ -74,13 +77,69 @@ impl Evidence {
         (!evidence.equality.is_empty() || !evidence.postconditions.is_empty()).then_some(evidence)
     }
 
-    pub(super) fn equality(&self, key: &(String, Id, Id), candidate: &Graph) -> bool {
-        self.equality.contains(key) && same_function_slice(&self.graph, candidate, key.2, None)
+    pub(super) fn reuse_for<'a>(&'a self, current: &'a Graph) -> Reuse<'a> {
+        Reuse {
+            evidence: self,
+            current,
+            shared: None,
+            equivalent: BTreeMap::new(),
+            budget: MAX_SHARED_PROOFS,
+        }
+    }
+}
+
+pub(super) struct Reuse<'a> {
+    evidence: &'a Evidence,
+    current: &'a Graph,
+    shared: Option<BTreeSet<Id>>,
+    equivalent: BTreeMap<Id, bool>,
+    budget: usize,
+}
+
+impl Reuse<'_> {
+    pub(super) fn equality(&mut self, key: &(String, Id, Id)) -> bool {
+        self.evidence.equality.contains(key) && self.unchanged(key.2)
     }
 
-    fn satisfies(&self, key: &(String, Id, Id), candidate: &Graph) -> bool {
-        self.postconditions.contains(key)
-            && same_function_slice(&self.graph, candidate, key.2, None)
+    fn satisfies(&mut self, key: &(String, Id, Id)) -> bool {
+        self.evidence.postconditions.contains(key) && self.unchanged(key.2)
+    }
+
+    fn unchanged(&mut self, root: Id) -> bool {
+        let prior = &self.evidence.graph;
+        let current = self.current;
+        if same_function_slice(prior, current, root, None) {
+            return true;
+        }
+        let shared = self.shared.get_or_insert_with(|| {
+            let mut callers = BTreeMap::<Id, usize>::new();
+            for node in current.nodes.values() {
+                if let Node::Call { function, .. } = node {
+                    *callers.entry(*function).or_default() += 1;
+                }
+            }
+            callers
+                .into_iter()
+                .filter(|(_, uses)| *uses >= MIN_SHARED_CALL_SITES)
+                .map(|(id, _)| id)
+                .collect()
+        });
+        same_function_dependencies(prior, current, root, None, |dependency| {
+            // This changes only one premise of the prior proof. A helper's
+            // effect-free total result must match for every input before its
+            // dependents can reuse their statements.
+            shared.contains(&dependency)
+                && *self.equivalent.entry(dependency).or_insert_with(|| {
+                    if same_function_slice(prior, current, dependency, None) {
+                        return true;
+                    }
+                    if self.budget == 0 {
+                        return false;
+                    }
+                    self.budget -= 1;
+                    proves_same_result(prior, current, dependency)
+                })
+        })
     }
 }
 
@@ -184,6 +243,7 @@ pub(crate) fn check_postconditions(
 ) -> Vec<Check> {
     let mut baselines: BTreeMap<String, Result<AlignedBase, &'static str>> = BTreeMap::new();
     let mut checks = Vec::new();
+    let mut reuse = evidence.map(|previous| previous.reuse_for(candidate));
 
     for (&requirement, node) in &candidate.nodes {
         let Node::Requirement {
@@ -205,8 +265,7 @@ pub(crate) fn check_postconditions(
             .entry(commit.clone())
             .or_insert_with(|| result_equivalence::baseline(path, &commit, candidate));
         let key = (commit.clone(), condition.predicate, *function);
-        let reused =
-            baseline.is_ok() && evidence.is_some_and(|prior| prior.satisfies(&key, candidate));
+        let reused = baseline.is_ok() && reuse.as_mut().is_some_and(|prior| prior.satisfies(&key));
         let result = match baseline {
             Ok(_) if reused => Postcondition::Satisfied,
             Ok(reference) => reference

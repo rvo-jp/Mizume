@@ -90,3 +90,65 @@ class ProofReuseTests(unittest.TestCase):
             diagnostic = rejected["diagnostics"][0]
             self.assertEqual(diagnostic["code"], "postcondition_failed")
             self.assertEqual(diagnostic["postcondition"]["base_commit"], revised)
+
+    def test_propagates_an_equivalent_private_helper_only_when_proven(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            graph = home/"shared.spg.json"
+            edit = GraphEdits()
+            input_value, = edit.parameters(["x"])
+            left, right = edit.read(input_value), edit.integer(1)
+            computation = edit.binary("add",left,right)
+            body = edit.node("block",statements=[])
+            helper = edit.node("function",name="private",params=[input_value],body=body,
+                               result=computation,returns="i32")
+            callers = []
+            for i in range(4):
+                arg, = edit.parameters(["x"])
+                result = edit.node("call",function=helper,args=[edit.read(arg)])
+                callers.append(edit.function(f"public_{i}",[arg],result))
+            module = edit.node("module",name="public",functions=[helper,*callers],exports=callers)
+            argument, returned = edit.parameters(["x","returned"])
+            expected = edit.binary("add",edit.read(argument),edit.integer(1))
+            predicate = edit.node("function",name="preserves_increment",params=[argument,returned],
+                returns="bool",body=edit.node("block",statements=[]),
+                result=edit.binary("equal",edit.read(returned),expected))
+            edit.node("module",name="spec",functions=[predicate],exports=[predicate])
+            edit.commit(self.binary,graph)
+            git(home,"init","--quiet")
+            baseline = checkpoint(graph,"Approve the increment for all values")
+            installed = checked(self.binary,graph,"apply",dict(revision=1,edits=[
+                dict(op="insert",node=dict(kind="requirement",retained=True,statement="Keep public results",
+                    targets=[module],preserve_result_from=baseline)),
+                dict(op="insert",node=dict(kind="requirement",retained=True,statement="Increment the input",
+                    targets=[callers[0]],postcondition=dict(commit=baseline,predicate=predicate))),
+            ]))
+            next_id = installed["inserted"][-1]["id"] + 1
+            unsupported = GraphEdits(revision=3,next_id=next_id)
+            loop = unsupported.node("while",condition=unsupported.node("bool",value=False),
+                                    body=unsupported.node("block",statements=[]))
+            opts = dict(reuse=True,summary=True)
+            _, events, results = exchange(self.binary,graph,[
+                ("verify",dict(summary=True)),
+                ("apply",dict(revision=2,verify=True,reuse=True,edits=[
+                    replacement(computation,"binary",op="add",left=right,right=left),
+                ])),
+                ("apply",dict(revision=3,verify=True,reuse=True,edits=unsupported.requests[1:]+[
+                    replacement(body,"block",statements=[loop]),
+                ])),
+                ("apply",dict(revision=3,edits=[
+                    replacement(computation,"binary",op="subtract",left=right,right=left),
+                ])),
+                ("verify",opts),
+                ("verify",dict(summary=True,strict=True)),
+            ])
+            self.assertEqual([row["result"]["isError"] for row in events],[False,False,True,False,False,True])
+            _, accepted, unproven, _, ordinary, strict = results
+            self.assertEqual(accepted["reused_result_equivalence_checks"],4)
+            self.assertEqual(accepted["reused_postcondition_checks"],1)
+            self.assertEqual(unproven["diagnostics"][0]["code"],"result_equivalence_unresolved")
+            self.assertNotIn("reused_result_equivalence_checks",ordinary)
+            self.assertNotIn("reused_postcondition_checks",ordinary)
+            self.assertEqual(ordinary["result_equivalence_summary"]["different"],4)
+            self.assertEqual(ordinary["postconditions_summary"]["violated"],1)
+            self.assertEqual(strict["diagnostics"][0]["code"],"result_equivalence_failed")

@@ -41,35 +41,7 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
             "select the same public SPG function in both snapshots",
         ));
     }
-    let baseline = match shape::Boundary::for_function(prior, target) {
-        Ok(signature) => signature,
-        Err(issue) => return Ok(unsupported("baseline", issue)),
-    };
-    let signature = match shape::Boundary::for_function(candidate, target) {
-        Ok(signature) => signature,
-        Err(issue) => return Ok(unsupported("candidate", issue)),
-    };
-    if baseline != signature {
-        return Ok(Equivalence::Unsupported {
-            side: "candidate",
-            reason: "different_signature",
-            node: target,
-        });
-    }
-    let query = match smt::query(prior, candidate, target, &signature) {
-        Ok(query) => query,
-        Err((side, issue)) => return Ok(unsupported(side, issue)),
-    };
-    let model = solver::solve(
-        query,
-        &signature,
-        &[
-            (smt::BEFORE, &signature.returns),
-            (smt::AFTER, &signature.returns),
-        ],
-        solver::Strategy::Equality,
-    );
-    match model {
+    match comparison(prior, candidate, target) {
         Ok(None) => Ok(Equivalence::Equivalent),
         Ok(Some(model)) => {
             let [before, after]: [ReturnValue; 2] =
@@ -89,8 +61,51 @@ pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<E
                 })
             }
         }
-        Err(reason) => Ok(Equivalence::Inconclusive { reason }),
+        Err(result) => Ok(result),
     }
+}
+
+/// Equality for a shared helper needs no public boundary. Only a solver proof
+/// can authorize reuse, so an unsupported or potentially differing helper
+/// falls back to the normal public checks.
+pub(crate) fn proves_same_result(prior: &Graph, candidate: &Graph, target: Id) -> bool {
+    matches!(comparison(prior, candidate, target), Ok(None))
+}
+
+fn comparison(
+    prior: &Graph,
+    candidate: &Graph,
+    target: Id,
+) -> Result<Option<solver::Counterexample>, Equivalence> {
+    let baseline = match shape::Boundary::for_function(prior, target) {
+        Ok(signature) => signature,
+        Err(issue) => return Err(unsupported("baseline", issue)),
+    };
+    let signature = match shape::Boundary::for_function(candidate, target) {
+        Ok(signature) => signature,
+        Err(issue) => return Err(unsupported("candidate", issue)),
+    };
+    if baseline != signature {
+        return Err(Equivalence::Unsupported {
+            side: "candidate",
+            reason: "different_signature",
+            node: target,
+        });
+    }
+    let query = match smt::query(prior, candidate, target, &signature) {
+        Ok(query) => query,
+        Err((side, issue)) => return Err(unsupported(side, issue)),
+    };
+    solver::solve(
+        query,
+        &signature,
+        &[
+            (smt::BEFORE, &signature.returns),
+            (smt::AFTER, &signature.returns),
+        ],
+        solver::Strategy::Equality,
+    )
+    .map_err(|reason| Equivalence::Inconclusive { reason })
 }
 
 fn is_public_function(graph: &Graph, id: Id) -> bool {

@@ -13,7 +13,7 @@ from api_migration import GraphEdits, ROOT
 from migration_transport import rpc_requests
 from qoi_module_proofs import checkpoint
 from qoi_record_proof import checked
-from scalar_compatibility import QOI_COMMIT, original_graph
+from scalar_compatibility import QOI_COMMIT, original_graph, prepare_upstream_index
 
 
 def create_graph(binary, graph, consumers):
@@ -53,6 +53,9 @@ def variants(calls, shared):
             edits=[dict(op="replace", id=shared_node, node=dict(kind="binary", op="add",
                 left=shared_right, right=shared_left))]), None),
         ("shared_fresh", "verify", dict(summary=True, strict=True), None),
+        ("shared_fault", "apply", dict(revision=5, verify=True, reuse=True, receipt="summary",
+            edits=[dict(op="replace", id=shared_node, node=dict(kind="binary", op="subtract",
+                left=shared_right, right=shared_left))]), "result_equivalence_failed"),
     )
 
 
@@ -83,10 +86,11 @@ def measure(binary, graph, calls):
     return state
 
 
-def case(binary, graph, n):
+def case(binary, graph, n, exact_only):
     edits, shared = create_graph(binary, graph, n)
     results = measure(binary, graph, variants(edits, shared))
-    for phase, expected in (("approved_reused", n), ("local_equivalent", n-1), ("shared_equivalent", 0)):
+    shared_count = 0 if exact_only or n < 4 else n
+    for phase, expected in (("approved_reused", n), ("local_equivalent", n-1), ("shared_equivalent", shared_count)):
         if results[phase][1].get("reused_result_equivalence_checks", 0) != expected:
             raise ValueError((phase, expected, results[phase][1]))
     for phase in ("approved_fresh", "approved_reused", "local_fresh"):
@@ -101,9 +105,25 @@ def case(binary, graph, n):
     return dict(
         measured_seconds={label: round(elapsed, 6) for label, (elapsed, _) in results.items()},
         reused={label: body.get("reused_result_equivalence_checks", 0)
-                for label, (_, body) in results.items() if label != "local_fault"},
+                for label, (_, body) in results.items() if not label.endswith("_fault")},
         fault=results["local_fault"][1]["diagnostics"][0]["result_equivalence"],
+        shared_fault=results["shared_fault"][1]["diagnostics"][0]["result_equivalence"],
     )
+
+
+def crosscheck_faults(qoi, results):
+    with TemporaryDirectory(prefix="coctra-proof-oracle-") as scratch:
+        oracle, header = prepare_upstream_index(qoi.resolve(), Path(scratch))
+        count = 0
+        for scale in results:
+            for trial in scale["trials"]:
+                for label, offset in (("fault", scale["consumers"]//2), ("shared_fault", 0)):
+                    witness = trial[label]
+                    expected = oracle(*(value & 255 for value in witness["inputs"])) + offset
+                    if witness["baseline_result"] != expected or witness["candidate_result"] == expected:
+                        raise ValueError((label, witness, expected))
+                    count += 1
+    return dict(header_sha256=header, checked_witnesses=count)
 
 
 def main():
@@ -111,6 +131,9 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT/"target/release/coctra")
     parser.add_argument("--consumers", type=int, nargs="+", default=[20, 200])
     parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument("--qoi", type=Path, help="cross-check fault witnesses with the fixed upstream C implementation")
+    parser.add_argument("--exact-slice-only", action="store_true",
+                        help="expect the original verifier to recheck all callers of a changed dependency")
     args = parser.parse_args()
     if min(args.consumers) < 1 or args.repetitions < 1:
         parser.error("each consumer count and the number of repetitions must be positive")
@@ -123,12 +146,15 @@ def main():
             for repeat in range(args.repetitions):
                 parent = root/str(repeat)
                 parent.mkdir()
-                trials.append(case(binary, parent/"qoi.spg.json", n))
+                trials.append(case(binary, parent/"qoi.spg.json", n, args.exact_slice_only))
         medians = {phase: round(median(t["measured_seconds"][phase] for t in trials), 6)
                    for phase in trials[0]["measured_seconds"]}
         data.append(dict(consumers=n, median_seconds=medians, trials=trials))
-    print(json.dumps(dict(qoi=QOI_COMMIT, coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
-                          results=data), indent=2, sort_keys=True))
+    report = dict(qoi=QOI_COMMIT, coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
+                  exact_slice_only=args.exact_slice_only, results=data)
+    if args.qoi:
+        report["reference"] = crosscheck_faults(args.qoi, data)
+    print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

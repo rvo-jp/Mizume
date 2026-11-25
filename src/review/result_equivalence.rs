@@ -119,6 +119,8 @@ pub(crate) fn check(
     let mut baselines = BTreeMap::new();
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
+    let mut reuse = evidence.map(|prior| prior.reuse_for(candidate));
+
     'requirements: for (&requirement, node) in &candidate.nodes {
         if matches!(selection, Selection::Requirement(wanted) if wanted != requirement) {
             continue;
@@ -215,8 +217,8 @@ pub(crate) fn check(
                 .or_insert_with(|| {
                     let prior = reference.source_id(function);
                     if reference.graph.nodes.contains_key(&function)
-                        && evidence.is_some_and(|previous| {
-                            previous.equality(&(commit.clone(), prior, function), candidate)
+                        && reuse.as_mut().is_some_and(|previous| {
+                            previous.equality(&(commit.clone(), prior, function))
                         })
                     {
                         return (Some(prior), true, Equivalence::Equivalent);
