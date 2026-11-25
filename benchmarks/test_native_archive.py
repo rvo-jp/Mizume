@@ -27,6 +27,84 @@ class NativeArchiveTests(unittest.TestCase):
         archive.rename(assets / f"{digest}.a")
         return digest
 
+    def test_c_import_observes_buffer_length_pointers_and_return_status(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "measure", """
+                #include <stddef.h>
+                #include <stdint.h>
+                int32_t host_measure(uint8_t *out, size_t *written, const uint8_t *in, size_t *consumed) {
+                    if (written == consumed || !*consumed || !*written) return -7;
+                    if (in[0] == 119) {
+                        *consumed = UINT64_C(4294967301);
+                        *written = 0;
+                        return 9;
+                    }
+                    out[0] = in[0];
+                    *consumed = *written = 1;
+                    return 0;
+                }
+            """)
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            status = e.node("record_field", name="status", ty="i32")
+            consumed = e.node("record_field", name="consumed", ty="size")
+            written = e.node("record_field", name="written", ty="size")
+            record = e.node("record_type", name="Counts", fields=[consumed, status, written])
+            capture = dict(record=record, returned=status, lengths=[
+                dict(parameter=1, field=consumed), dict(parameter=0, field=written),
+            ])
+            signature = dict(params=["mutable_u8_bytes", "const_u8_bytes"], returns="i32")
+            declaration = dict(kind="c_import", symbol="host_measure", signature=signature, archive=digest, result=capture)
+            imported = e.node(**declaration)
+            outputs = e.node("parameter", name="out", ty="byte_output")
+            source = e.node("parameter", name="input", ty="byte_view")
+            returned = e.node("unsafe_c_call", **{"import":imported, "args":[e.read(outputs), e.read(source)]})
+            function = e.node("function", name="measure", params=[outputs, source], returns={"record":record},
+                              body=e.node("block", statements=[]), result=returned)
+            e.node("module", name="api", functions=[function], exports=[function])
+            requirements = []
+            for data, bytes_out, counts in (
+                ([65,66], [65,49], (0,1,1)),
+                ([], [48,49], (-7,0,2)),
+                ([119], [48,49], (9,4294967301,0)),
+            ):
+                code, used, size = counts
+                requirements.append(e.node(
+                    "requirement", statement="Observe the C result and both initialized lengths", targets=[function],
+                    inputs=[{"output":{"initial":[48,49], "expected":bytes_out}}, data],
+                    expected_result={"record":record,"fields":{str(status):code,str(consumed):{"size":used},
+                                                                str(written):{"size":size}}}, retained=True,
+                ))
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                reply, checked = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], checked)
+                self.assertEqual([row["requirement"] for row in checked["function_checks"] if row["passed"]],
+                                 requirements)
+                reply, header = call(self.binary, graph, "build", dict(artifact="c_import_header", output="imports.h"))
+                self.assertFalse(reply["isError"], header)
+                self.assertIn(
+                    "int32_t host_measure(uint8_t *, size_t *, const uint8_t *, size_t *);",
+                    (root / "imports.h").read_text(),
+                )
+                before = graph.read_bytes()
+                for lengths in (
+                    [dict(parameter=0, field=consumed), dict(parameter=0, field=written)],
+                    [dict(parameter=1, field=consumed), dict(parameter=0, field=consumed)],
+                    [dict(parameter=1, field=consumed), dict(parameter=2, field=written)],
+                    [dict(parameter=1, field=status), dict(parameter=0, field=written)],
+                ):
+                    invalid = dict(declaration, result=dict(capture, lengths=lengths))
+                    reply, result = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=imported, node=invalid),
+                    ]))
+                    self.assertTrue(reply["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_import_result")
+                    self.assertEqual(graph.read_bytes(), before)
+
     def test_pin_selects_the_archive_and_isolates_native_examples(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

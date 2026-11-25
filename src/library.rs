@@ -48,14 +48,21 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     if imports {
         for node in graph.nodes.values() {
             if let Node::CImport {
-                symbol, signature, ..
+                symbol,
+                signature,
+                result,
+                ..
             } = node
             {
-                declarations.insert(symbol.as_str(), CSignatureRef::Typed(signature));
+                declarations.insert(
+                    symbol.as_str(),
+                    (CSignatureRef::Typed(signature), result.as_ref()),
+                );
             }
         }
     } else {
-        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, signature)));
+        declarations
+            .extend(exports(graph).map(|(_, symbol, _, signature)| (symbol, (signature, None))));
     }
     if declarations.is_empty() {
         return Err(if imports {
@@ -71,13 +78,29 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
         "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n",
         "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n#endif\n\n",
     ));
-    for (symbol, signature) in declarations {
+    for (symbol, (signature, result)) in declarations {
         let params = if signature.params().len() == 0 {
             "void".into()
         } else {
             signature
                 .params()
-                .map(CAbiType::c_spelling)
+                .enumerate()
+                .map(|(index, parameter)| {
+                    let spelling = parameter.c_spelling();
+                    if parameter.graph_type().is_borrowed_bytes() {
+                        let length = if result
+                            .and_then(|capture| capture.length_field(index))
+                            .is_some()
+                        {
+                            "size_t *"
+                        } else {
+                            "size_t"
+                        };
+                        format!("{spelling}, {length}")
+                    } else {
+                        spelling.to_owned()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(", ")
         };

@@ -87,6 +87,8 @@ pub enum CAbiType {
     Size,
     ConstBytes,
     MutableBytes,
+    ConstU8Bytes,
+    MutableU8Bytes,
 }
 
 impl CAbiType {
@@ -95,8 +97,10 @@ impl CAbiType {
             Self::I32 => "int32_t",
             Self::U32 => "uint32_t",
             Self::Size => "size_t",
-            Self::ConstBytes => "const void *, size_t",
-            Self::MutableBytes => "void *, size_t",
+            Self::ConstBytes => "const void *",
+            Self::MutableBytes => "void *",
+            Self::ConstU8Bytes => "const uint8_t *",
+            Self::MutableU8Bytes => "uint8_t *",
         }
     }
 
@@ -104,8 +108,8 @@ impl CAbiType {
         match self {
             Self::I32 | Self::U32 => Type::I32,
             Self::Size => Type::Size,
-            Self::ConstBytes => Type::ByteView,
-            Self::MutableBytes => Type::ByteOutput,
+            Self::ConstBytes | Self::ConstU8Bytes => Type::ByteView,
+            Self::MutableBytes | Self::MutableU8Bytes => Type::ByteOutput,
         }
     }
 }
@@ -115,6 +119,30 @@ impl CAbiType {
 pub struct CSignature {
     pub params: Vec<CAbiType>,
     pub returns: CAbiType,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CImportResult {
+    pub record: Id,
+    pub returned: Id,
+    pub lengths: Vec<CLengthResult>,
+}
+
+impl CImportResult {
+    pub(crate) fn length_field(&self, parameter: usize) -> Option<Id> {
+        self.lengths
+            .iter()
+            .find(|length| length.parameter == parameter)
+            .map(|length| length.field)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CLengthResult {
+    pub parameter: usize,
+    pub field: Id,
 }
 
 #[derive(Clone, Copy)]
@@ -509,6 +537,8 @@ pub enum Node {
         signature: CSignature,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         archive: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<CImportResult>,
     },
     CExport {
         symbol: String,
@@ -997,6 +1027,21 @@ macro_rules! node_edges {
             }
             Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
                 type_reference!(ty, $reference);
+            }
+            Node::CImport {
+                result:
+                    Some(CImportResult {
+                        record,
+                        returned,
+                        lengths,
+                    }),
+                ..
+            } => {
+                $reference!(record);
+                $reference!(returned);
+                for CLengthResult { field, .. } in lengths {
+                    $reference!(field);
+                }
             }
             Node::CImport { .. } | Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
         }

@@ -112,16 +112,28 @@ pub(crate) fn declare_imports(
 ) {
     for id in declarations {
         let Node::CImport {
-            symbol, signature, ..
+            symbol,
+            signature,
+            result,
+            ..
         } = &graph.nodes[&id]
         else {
             unreachable!("C imports were validated")
         };
         let mut params = Vec::new();
-        for param in &signature.params {
+        for (index, param) in signature.params.iter().enumerate() {
             let ty = param.graph_type();
             if ty.is_borrowed_bytes() {
-                params.extend([Cow::Borrowed("ptr"), Cow::Borrowed("i64")]);
+                let length = if result
+                    .as_ref()
+                    .and_then(|capture| capture.length_field(index))
+                    .is_some()
+                {
+                    "ptr"
+                } else {
+                    "i64"
+                };
+                params.extend([Cow::Borrowed("ptr"), Cow::Borrowed(length)]);
             } else {
                 params.push(llvm_type(ty));
             }
@@ -543,19 +555,95 @@ write_done_{id}:"#
     }
 
     fn record_value(&mut self, id: Id, record: Id, fields: &[FieldValue]) -> String {
-        let ty = llvm_type(Type::Record(record));
+        let ty = Type::Record(record);
         let mut aggregate = "zeroinitializer".to_owned();
         for (position, FieldValue { field, value }) in fields.iter().enumerate() {
-            let layout = self.fields[field];
             let value = self.expression(*value);
             let next = format!("%record_{id}_{position}");
+            self.insert_field(ty, &aggregate, *field, &value, &next);
+            aggregate = next;
+        }
+        aggregate
+    }
+
+    fn insert_field(&mut self, record: Type, aggregate: &str, field: Id, value: &str, next: &str) {
+        let layout = self.fields[&field];
+        writeln!(
+            self.body,
+            "  {next} = insertvalue {} {aggregate}, {} {value}, {}",
+            llvm_type(record),
+            llvm_type(layout.ty),
+            layout.index
+        )
+        .unwrap();
+    }
+
+    fn call_c(&mut self, id: Id, import: Id, args: &[Id]) -> String {
+        let Node::CImport {
+            symbol,
+            signature,
+            result,
+            ..
+        } = &self.graph.nodes[&import]
+        else {
+            unreachable!("C calls were validated")
+        };
+        let mut operands = Vec::new();
+        for (index, (&arg, param)) in args.iter().zip(&signature.params).enumerate() {
+            let value = self.expression(arg);
+            let ty = param.graph_type();
+            if ty.is_borrowed_bytes() {
+                writeln!(self.body, "  %c_ptr_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 1").unwrap();
+                operands.push(format!("ptr %c_ptr_{id}_{index}"));
+                if result
+                    .as_ref()
+                    .and_then(|capture| capture.length_field(index))
+                    .is_some()
+                {
+                    writeln!(self.allocas, "  %c_count_{id}_{index} = alloca i64").unwrap();
+                    writeln!(
+                        self.body,
+                        "  store i64 %c_len_{id}_{index}, ptr %c_count_{id}_{index}"
+                    )
+                    .unwrap();
+                    operands.push(format!("ptr %c_count_{id}_{index}"));
+                } else {
+                    operands.push(format!("i64 %c_len_{id}_{index}"));
+                }
+            } else {
+                operands.push(format!("{} {value}", llvm_type(ty)));
+            }
+        }
+        let value = format!("%v_{id}");
+        writeln!(
+            self.body,
+            "  {value} = call {} @{symbol}({})",
+            llvm_type(signature.returns.graph_type()),
+            operands.join(", ")
+        )
+        .unwrap();
+        let Some(result) = result else {
+            return value;
+        };
+        let record = Type::Record(result.record);
+        let mut aggregate = format!("%c_result_{id}");
+        self.insert_field(
+            record,
+            "zeroinitializer",
+            result.returned,
+            &value,
+            &aggregate,
+        );
+        for length in &result.lengths {
+            let index = length.parameter;
+            let observed = format!("%c_written_{id}_{index}");
             writeln!(
                 self.body,
-                "  {next} = insertvalue {ty} {aggregate}, {} {value}, {}",
-                llvm_type(layout.ty),
-                layout.index
+                "  {observed} = load i64, ptr %c_count_{id}_{index}"
             )
             .unwrap();
+            let next = format!("%c_result_{id}_{index}");
+            self.insert_field(record, &aggregate, length.field, &observed, &next);
             aggregate = next;
         }
         aggregate
@@ -703,33 +791,7 @@ write_done_{id}:"#
                 .unwrap();
             }
             Node::UnsafeCCall { import, args } => {
-                let Node::CImport {
-                    symbol, signature, ..
-                } = &self.graph.nodes[import]
-                else {
-                    unreachable!("C calls were validated")
-                };
-                let mut operands = Vec::new();
-                for (index, (&arg, param)) in args.iter().zip(&signature.params).enumerate() {
-                    let value = self.expression(arg);
-                    let ty = param.graph_type();
-                    if ty.is_borrowed_bytes() {
-                        writeln!(self.body, "  %c_ptr_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 0\n  %c_len_{id}_{index} = extractvalue {{ ptr, i64 }} {value}, 1").unwrap();
-                        operands.extend([
-                            format!("ptr %c_ptr_{id}_{index}"),
-                            format!("i64 %c_len_{id}_{index}"),
-                        ]);
-                    } else {
-                        operands.push(format!("{} {value}", llvm_type(ty)));
-                    }
-                }
-                writeln!(
-                    self.body,
-                    "  %v_{id} = call {} @{symbol}({})",
-                    llvm_type(signature.returns.graph_type()),
-                    operands.join(", ")
-                )
-                .unwrap();
+                return self.call_c(id, *import, args);
             }
             _ => unreachable!("buildable expressions were validated"),
         }

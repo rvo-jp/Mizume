@@ -6,13 +6,41 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    BYTE_LIMIT, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input,
-    Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    BYTE_LIMIT, CImportResult, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission,
+    FileReadLimit, Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue, Role, Type,
+    USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_DEPTH: usize = 128;
+
+fn c_import_result_matches(graph: &Graph, signature: &CSignature, result: &CImportResult) -> bool {
+    let Some(fields) = graph.record_fields(result.record) else {
+        return false;
+    };
+    if result.lengths.is_empty() {
+        return false;
+    }
+    let mut parameters = BTreeSet::new();
+    let mut mapped = BTreeMap::from([(result.returned, signature.returns.graph_type())]);
+    for length in &result.lengths {
+        if !parameters.insert(length.parameter)
+            || !signature
+                .params
+                .get(length.parameter)
+                .is_some_and(|parameter| parameter.graph_type().is_borrowed_bytes())
+            || mapped.insert(length.field, Type::Size).is_some()
+        {
+            return false;
+        }
+    }
+    fields.len() == mapped.len()
+        && fields.iter().all(|field| {
+            matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. })
+                if mapped.get(field) == Some(ty))
+        })
+}
 
 pub(crate) fn bool_parameter_position(graph: &Graph, params: &[Id], flag: Id) -> Option<usize> {
     params
@@ -798,6 +826,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 symbol,
                 signature,
                 archive,
+                result,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
@@ -808,6 +837,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_import",
                         id,
                         "a C import needs an i32, u32 or size return type",
+                    );
+                }
+                if let Some(result) = result
+                    && !c_import_result_matches(graph, signature, result)
+                {
+                    analysis.error(
+                        "invalid_c_import_result",
+                        id,
+                        "map the C return value and distinct byte-parameter lengths to all fields of a compatible record",
                     );
                 }
                 if archive.as_ref().is_some_and(|sha| {
@@ -1578,7 +1616,10 @@ impl Checker<'_> {
     }
 
     fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: &Scope) -> Option<Type> {
-        let Some(Node::CImport { signature, .. }) = self.graph.nodes.get(&import) else {
+        let Some(Node::CImport {
+            signature, result, ..
+        }) = self.graph.nodes.get(&import)
+        else {
             self.analysis.error(
                 "invalid_c_import",
                 id,
@@ -1607,7 +1648,10 @@ impl Checker<'_> {
                 self.expression(arg, scope);
             }
         }
-        Some(signature.returns.graph_type())
+        Some(result.as_ref().map_or_else(
+            || signature.returns.graph_type(),
+            |result| Type::Record(result.record),
+        ))
     }
 
     fn call(&mut self, id: Id, function: Id, args: &[Id], scope: &Scope) -> Option<Type> {

@@ -7,7 +7,7 @@
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
 | C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。引数の `const_bytes` と `mutable_bytes` は C のポインタ・長さの組を `byte_view` と `byte_output` に束ねる。 |
-| C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブの SHA-256、小文字の 16 進数 64 桁）。 |
+| C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブの SHA-256、小文字の 16 進数 64 桁）、任意の `result`（C が更新する長さを含むレコード）。 |
 | レコード型 | `record_type` | `name`、`fields`（レイアウト順の `record_field` ID 配列）。型を参照する値は `{"record":型ID}` を使う。 |
 | フィールド | `record_field` | `name`（同じ型の中で一意）、`ty`（`i32`・`bool`・`size`）。 |
 | モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |
@@ -40,13 +40,15 @@
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
-| 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。外部リンク用オブジェクト、または版を固定した実行ファイル・動的ライブラリ・関数例で呼び出せる。 |
+| 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。インポートの `result` があれば型付きレコードを返す。外部リンク用オブジェクト、または版を固定した実行ファイル・動的ライブラリ・関数例で呼び出せる。 |
 | 式 | `hole` | `ty` |
 | 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、任意の `preserve_reference`（保持付き要求が指定する公開関数で、曖昧な履歴修復に旧版の結果を使う）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`、`{"function":ID,"project":ID}`、`{"function":ID,"field":ID}`。引数の転送と既定値または結果の投影を確定時に検証）、任意の `expected_result`（公開関数または C 公開宣言 1 個の戻り値）。公開関数の例には任意の `substitute`（検証時にだけ適用する `{"function":ID,"replacement":ID}`）を指定可能。または `exit_code`（0～255）、任意の `inputs`（CLI は整数・真偽値・パス名。関数例では整数・真偽値・バイト配列・`{"size":値}`）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在）、任意の `allowed_file_effects`（関数に許可する `read`・`write`。空配列で両方を禁止し、`{"effect":"write","parameter":ID}` で仮引数を限定）、任意の `file_read_limits`（実行入口の `max_bytes` と任意の `parameter`・`scope`。`parameter` なしなら入口全体。既定は `per_read`、累計は `per_invocation`） |
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。
 
 関数例の `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":期待値}}` も指定できる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果を照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
+
+`c_import.result` の形式は `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}`。`parameter` は 0 始まりのバイト引数位置。指定した引数の長さを C へ `size_t *` で渡し、呼び出し後に対応する `size` フィールドへ取り込む。C 戻り値と長さの一覧でレコードの全フィールドを一度ずつ指定する。`const_u8_bytes` と `mutable_u8_bytes` は C で `uint8_t` へのポインタを使う。 [検証と実行の範囲](PROTOCOL.md#外部-c-が更新するバイト長)
 
 `delegation` の `{"function":ID,"argument":位置,"value":固定値}` は、指定位置に値を固定して残りの引数を順に転送する契約。C 公開宣言も委譲契約の対象にできる。 [C 入口を固定する操作](PROTOCOL.md#c-公開関数の固定引数付き入口)
 
