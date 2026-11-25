@@ -1,6 +1,7 @@
-"""Query a project language server for references, a rename edit, or available code actions."""
+"""Query a project language server for references, callers, renames or code actions."""
 
 import argparse
+from collections import deque
 import json
 from pathlib import Path
 import queue
@@ -26,7 +27,8 @@ def receive(stream, inbox):
         inbox.put(error)
 
 
-def query(root, filename, server, method, line, character, new_name=None, timeout=60, minimum=0):
+def query(root, filename, server, method, line, character, new_name=None, timeout=60, minimum=0,
+          open_files=()):
     uri = filename.as_uri()
     rust = filename.suffix == ".rs"
     commands = [server] if rust else [server, "--background-index", f"--compile-commands-dir={root}"]
@@ -72,6 +74,7 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
         try:
             init = request("initialize", {"processId": None, "rootUri": root.as_uri(), "workspaceFolders": folders,
                 "capabilities": {"general": {"positionEncodings": ["utf-16"]},
+                                 "textDocument": {"callHierarchy": {"dynamicRegistration": False}},
                                  "workspace": {"workspaceFolders": True, "workspaceEdit": {"documentChanges": True}}}})
             if "error" in init:
                 raise ValueError(init["error"])
@@ -80,7 +83,7 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
             send({"method": "initialized", "params": {}})
             # clangd indexes translation units; opening the caller also makes its header references available.
             primary = root / ("solution.rs" if rust else "solution.cpp")
-            for path in dict.fromkeys([primary, filename]):
+            for path in dict.fromkeys([primary, *open_files, filename]):
                 if path.is_file():
                     send({"method": "textDocument/didOpen", "params": {"textDocument": {
                         "uri": path.as_uri(), "languageId": "rust" if rust else "cpp",
@@ -93,11 +96,13 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
                 params["position"] = pos
                 if method == "references":
                     params["context"] = {"includeDeclaration": True}
-                else:
+                elif method == "rename":
                     params["newName"] = new_name
+
             def ready_query(operation, arguments, min_results):
+                name = operation if "/" in operation else f"textDocument/{operation}"
                 while True:
-                    response = request(f"textDocument/{operation}", arguments)
+                    response = request(name, arguments)
                     if "error" in response:
                         if response["error"]["code"] != -32801:
                             raise ValueError(response["error"])
@@ -112,7 +117,12 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
             if method == "rename" or (minimum and method != "references"):
                 ready_query("references", {"textDocument": {"uri": uri}, "position": pos,
                                            "context": {"includeDeclaration": True}}, max(1, minimum))
-            result = ready_query(method, params, minimum if method == "references" else 0)
+            if method == "callHierarchy":
+                if not init["result"]["capabilities"].get("callHierarchyProvider"):
+                    raise ValueError("server does not advertise call hierarchy")
+                result = callers(ready_query, params)
+            else:
+                result = ready_query(method, params, minimum if method == "references" else 0)
             request("shutdown", None)
             send({"method": "exit"})
             return result
@@ -121,9 +131,26 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
                 proc.terminate()
 
 
+def callers(query, position):
+    pending = deque(query("prepareCallHierarchy", position, 1))
+    seen = set()
+    observations = []
+    while pending:
+        item = pending.popleft()
+        start = item["selectionRange"]["start"]
+        key = (item["uri"], start["line"], start["character"])
+        if key in seen:
+            continue
+        seen.add(key)
+        incoming = query("callHierarchy/incomingCalls", {"item": item}, 0) or []
+        observations.append({"item": item, "incoming": incoming})
+        pending.extend(call["from"] for call in incoming)
+    return observations
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("method", choices=("references", "rename", "codeAction"))
+    parser.add_argument("method", choices=("references", "rename", "codeAction", "callHierarchy"))
     parser.add_argument("root", type=Path)
     parser.add_argument("file", type=Path, help="path relative to project root")
     parser.add_argument("line", type=int, help="zero-based line")

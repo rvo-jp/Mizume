@@ -38,6 +38,20 @@ Coctra の構造レビューは、影響する 3 個の公開関数と 3 個の 
 
 検査をすり抜ける候補として、この 293 例の期待値を候補の実測値に書き換えた。候補内の 492 例が全て合格した後、Git の基準版の旧例を再実行すると 293 件の不一致が出た。Rust・C++ でも同じ旧マニフェストを使うと、全方式共通の 288 件の不一致が出た。Coctra で旧例をページごとに確認した場合は 15 照会・49,761 バイトだった。全対象を一度に実行する `prior_summary` では、不一致 293 件、未実行と判断不能は 0 件で、先頭 4 件の観測を含めて 1 照会・1,179 バイトだった。同じ候補を同一バイナリで処理した 1 試行では、ページ別の合計 7.76 秒に対し、一括は 0.99 秒。入力量や時間は Coctra 内部の呼び出し方式の比較で、レビュー担当のトークンや Rust・C++ 対比の費用は未計測。 [XXH32 の三方式の記録](../measurements/review-xxhash.jsonl)
 
+## 言語サーバーとコンパイラの対照
+
+同じ XXH32 の変更について、復元した Rust・C++ のソースを言語サーバーで開き、変更位置を含む関数の宣言から、LSP の呼び出し階層を逆向きに辿った。起点の関数は校正側で指定した。C++ では実装ヘッダーを開くために、実際の翻訳単位が定義するマクロをコンパイルデータベースにも記録した。 [LSP の仕様](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#callHierarchy_incomingCalls)・[clangd の参照機能](https://clangd.llvm.org/features#cross-references)
+
+| 対照 | 追跡したシンボル | 辿れた公開入口 |
+| --- | ---: | ---: |
+| C++ の clangd | 6 | 3/3 |
+| Rust の rust-analyzer | 2 | 0/3 |
+| Rust のコンパイラが出す MIR | 6 | 3/3 |
+
+この rust-analyzer 試行では、通常のメソッド呼び出しを辿れた一方、三つの公開入口につながるマクロ展開後の経路が応答に現れなかった。Rust のコンパイラが出す MIR を使うと、その経路も含めて三つの公開入口すべてを取得できた。MIR のテキストを読むスクリプトはこの二つのクレートとツール版で確認した。実際のレビューでは、差分から起点を求める仕事、複数言語のビルド設定、契約や旧例への対応付けも測る。 [rustc の出力形式](https://doc.rust-lang.org/rustc/command-line-arguments.html#--emit-specifies-the-types-of-output-files-to-generate)・[対照の記録](../measurements/review-language-controls.jsonl)
+
+この課題では、全方式が既存の開発ツールを使って同じ公開境界と実行時の回帰を確認できた。Coctra の検証すべき仮説は、その範囲の計算、基準コミットからの要求取得、旧例の再実行を組み合わせるための準備や再確認が、引き継ぎや多数の変更を通じて減るかどうかにある。
+
 ## 再現
 
 macOS arm64 で `cargo build --release --locked --offline` を実行した後、リポジトリのルートから実行する。
@@ -48,3 +62,9 @@ python3 benchmarks/review_xxhash.py
 ```
 
 `--callers 2 --unrelated 0` で小さい同等ケースを確認できる。候補、ビルドした利用側、Git 対照は一時ディレクトリに作られる。
+
+言語サーバーの対照は、利用できる rust-analyzer と clangd の実行ファイルを指定する。
+
+```sh
+python3 benchmarks/review_lsp.py --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
+```
