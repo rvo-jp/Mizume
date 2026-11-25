@@ -758,7 +758,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         break;
                     }
                     if let Input::Output { output } = input {
-                        if output.initial.len() != output.expected.len() {
+                        if output
+                            .expected
+                            .as_ref()
+                            .is_some_and(|bytes| bytes.len() != output.initial.len())
+                        {
                             analysis.error(
                                 "invalid_output_fixture", id,
                                 format!("argument {index} needs initial and expected bytes of the same length"),

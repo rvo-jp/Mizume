@@ -244,7 +244,7 @@ fn node_schema(id: &Value) -> Value {
                 bytes,
                 {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
                 {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
-                    "required":["initial","expected"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}},
+                    "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}},
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},
@@ -833,6 +833,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
                 .iter()
                 .map(|input| match input {
                     Input::Bytes(bytes) => json!({"byte_count":bytes.len()}),
+                    Input::Output { output } if output.expected.is_none() => {
+                        json!({"output_bytes":output.initial.len(),"output_checked":false})
+                    }
                     Input::Output { output } => json!({"output_bytes":output.initial.len()}),
                     other => json!(other),
                 })

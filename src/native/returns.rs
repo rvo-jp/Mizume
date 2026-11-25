@@ -200,10 +200,7 @@ fn run_group_with_mode(
                 Input::Bytes(bytes) => [Some(bytes.as_ref()), None],
                 Input::Output { output } => {
                     has_outputs = true;
-                    [
-                        Some(output.initial.as_ref()),
-                        Some(output.expected.as_ref()),
-                    ]
+                    [Some(output.initial.as_ref()), output.expected.as_deref()]
                 }
                 _ => [None, None],
             };

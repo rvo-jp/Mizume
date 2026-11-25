@@ -270,6 +270,10 @@ int main(void) {
             e.node(**template, statement="An empty capacity has no writes",
                    inputs=[output([], []), output([], [])])
             e.node("requirement", statement="Mixed pure and writable calls in one driver", targets=[other], expected_result=7)
+            unchecked = e.node(**template, statement="Only the second buffer is part of this result",
+                               inputs=[{"output":{"initial":[13, 14]}}, output([13, 14], [2, 14])])
+            e.node(**template, statement="Both buffers are scratch space",
+                   inputs=[{"output":{"initial":[]}}, {"output":{"initial":[13, 14]}}])
             e.commit(self.binary, graph)
             original = graph.read_bytes()
             (root / "base.spg.json").write_bytes(original)
@@ -281,10 +285,14 @@ int main(void) {
             self.assertEqual(values[0]["outputs"], [{"argument":0,"bytes":2},{"argument":1,"bytes":2}])
             self.assertEqual(values[1]["outputs"], [{"argument":0,"bytes":0},{"argument":1,"bytes":0}])
             self.assertNotIn("outputs", values[2])
+            self.assertEqual(values[3]["outputs"], [{"argument":1,"bytes":2}])
+            self.assertNotIn("outputs", values[4])
 
-            reply, compact = call(self.binary, graph, "nodes", {"ids":[case],"file_sizes_only":True})
+            reply, compact = call(self.binary, graph, "nodes", {"ids":[case,unchecked],"file_sizes_only":True})
             self.assertFalse(reply["isError"], compact)
             self.assertEqual(compact["nodes"][0]["node"]["inputs"], [{"output_bytes":2},{"output_bytes":2}])
+            self.assertEqual(compact["nodes"][1]["node"]["inputs"],
+                             [{"output_bytes":2,"output_checked":False},{"output_bytes":2}])
 
             edit = dict(op="replace",id=value,node=dict(kind="i32",value=66))
             reply, failure = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[edit]})

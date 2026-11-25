@@ -73,15 +73,19 @@ pub(super) fn observe(
     buffers: &BTreeMap<&[u8], usize>,
 ) {
     for (argument, fixture) in fixtures(inputs) {
-        let length = fixture.expected.len();
+        let length = fixture.initial.len();
         if length == 0 {
-            ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
+            if fixture.expected.is_some() {
+                ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
+            }
             continue;
         }
-        let expected = buffers[fixture.expected.as_ref()];
-        writeln!(ir, r#"  %diff{case}_{argument} = call i64 @coctra.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
-  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{argument})
-  call void @free(ptr %out{case}_{argument})"#).unwrap();
+        if let Some(expected) = fixture.expected.as_deref() {
+            let expected = buffers[expected];
+            writeln!(ir, r#"  %diff{case}_{argument} = call i64 @coctra.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
+  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{argument})"#).unwrap();
+        }
+        writeln!(ir, "  call void @free(ptr %out{case}_{argument})").unwrap();
     }
 }
 
@@ -90,13 +94,16 @@ pub(super) fn parse(
     fields: &mut SplitWhitespace<'_>,
 ) -> Option<Vec<OutputCheck>> {
     fixtures(inputs)
-        .map(|(argument, fixture)| {
+        .filter_map(|(argument, fixture)| {
+            fixture.expected.as_deref().map(|bytes| (argument, bytes))
+        })
+        .map(|(argument, expected_bytes)| {
             let encoded = fields.next()?.parse::<u64>().ok()?;
             let first_difference = if encoded == u64::MAX {
                 None
             } else {
                 let index = usize::try_from(encoded >> 8).ok()?;
-                let expected = *fixture.expected.get(index)?;
+                let expected = *expected_bytes.get(index)?;
                 let actual = encoded as u8;
                 if actual == expected {
                     return None;
@@ -109,7 +116,7 @@ pub(super) fn parse(
             };
             Some(OutputCheck {
                 argument,
-                bytes: fixture.expected.len(),
+                bytes: expected_bytes.len(),
                 first_difference,
             })
         })
