@@ -7,7 +7,10 @@ use crate::{
     diagnostic::{Execution, FunctionResult},
     kernel::Outcome,
     model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue, Substitution},
-    native::{self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample},
+    native::{
+        self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
+        VerifiedExecutable,
+    },
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -109,6 +112,7 @@ pub(super) fn run<'a>(
     baseline_entry: Option<Id>,
     memberships: &BTreeMap<Id, Membership>,
     examples: &[(Id, &'a Node)],
+    verified: Option<&VerifiedExecutable>,
 ) -> Vec<Row<'a>> {
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
@@ -212,7 +216,7 @@ pub(super) fn run<'a>(
     }
     if !executable.is_empty() {
         let old_entry = baseline_entry.expect("the historical executable examples share an entry");
-        match native::run_executable_examples(candidate, &executable) {
+        match native::run_executable_examples(candidate, &executable, verified) {
             Ok(results) => rows.extend(results.into_iter().map(executable_observation)),
             Err(diagnostics) => rows.extend(executable.iter().map(|&(id, _, expected, _)| {
                 unavailable(

@@ -1341,17 +1341,20 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             let (passed, binary) = native::verified_binary(kernel.draft()?, kernel.directory())?;
             response["verified_requirements"] = json!(passed);
             response["changes"] = json!(kernel.diff(None)?);
-            Some((binary, publication.path))
+            Some((publication, binary))
         } else {
             if checks.verify && !verified_edit {
                 observations = Some(verify_edits(kernel, &checks, &mut response)?);
             }
             None
         };
+        let preserve = binary.as_ref().and_then(|(publication, binary)| {
+            publication.preserve_from.map(|baseline| (baseline, binary))
+        });
         let commit = kernel.commit_preserving(
             checks.policy.as_ref(),
             checks.migration.as_ref(),
-            publication.as_ref().and_then(|output| output.preserve_from),
+            preserve,
         )?;
         if let Some(checks) = observations {
             kernel.remember_verification(checks);
@@ -1366,7 +1369,8 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if let Some(receipt) = commit.preservation {
             response["preservation"] = receipt;
         }
-        if let Some((binary, path)) = binary {
+        if let Some((publication, binary)) = binary {
+            let path = publication.path;
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {
                 Ok(()) => json!({"status":"published","output":path}),

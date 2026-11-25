@@ -230,9 +230,16 @@ pub(crate) struct ExecutableObservation<'a> {
 pub(crate) fn run_executable_examples<'a>(
     graph: &'a Graph,
     criteria: &[ExecutableExample<'a>],
+    verified: Option<&VerifiedExecutable>,
 ) -> Outcome<Vec<ExecutableObservation<'a>>> {
     let program = Buildable::new(graph)?;
-    let report = executable::verify(&program, None, criteria.to_vec(), None, CheckRun::Full)?;
+    let report = executable::verify(
+        &program,
+        None,
+        criteria.to_vec(),
+        verified.map(executable::Reuse::Publication),
+        CheckRun::Full,
+    )?;
     Ok(report
         .checks
         .into_iter()
@@ -360,7 +367,21 @@ impl SessionEvidence {
     }
 }
 
-pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
+pub(crate) struct VerifiedExecutable {
+    binary: StagedBinary,
+    evidence: executable::Evidence,
+}
+
+impl VerifiedExecutable {
+    pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
+        self.binary.publish(path)
+    }
+}
+
+pub(crate) fn verified_binary(
+    graph: &Graph,
+    directory: &Path,
+) -> Outcome<(Vec<Id>, VerifiedExecutable)> {
     let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full)?;
     let passed = report.passed_requirements()?;
     let binary = binary.ok_or_else(|| {
@@ -370,7 +391,10 @@ pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, Sta
             "deliver needs an exit-code requirement that exercises the emitted executable",
         )
     })?;
-    Ok((passed, binary))
+    let evidence = report
+        .executable_observations
+        .expect("a verified executable has observations");
+    Ok((passed, VerifiedExecutable { binary, evidence }))
 }
 
 fn verify_native<'a>(
@@ -465,7 +489,13 @@ fn verify_native<'a>(
         return Ok((report, None));
     }
     let program = Buildable::from_analysis(graph, analysis)?;
-    let executable = executable::verify(&program, directory, criteria, previous_executable, mode)?;
+    let executable = executable::verify(
+        &program,
+        directory,
+        criteria,
+        previous_executable.map(|(graph, evidence)| executable::Reuse::Session(graph, evidence)),
+        mode,
+    )?;
     report.execution = executable.execution;
     report.runs = executable.runs;
     report.checks = executable.checks;

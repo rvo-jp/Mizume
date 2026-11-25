@@ -3,6 +3,7 @@ use super::{
     Change, Comparison, ExampleScope, c_abi, declaration_row, prior, retained_example, rules,
     superseded_rule,
 };
+use crate::native::VerifiedExecutable;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -26,7 +27,10 @@ pub(super) struct Assessment {
     baseline_comparison: prior::ComparisonCounts,
 }
 
-pub(super) fn summarize(comparison: &Comparison) -> (Assessment, Vec<Value>) {
+pub(super) fn summarize(
+    comparison: &Comparison,
+    verified: Option<&VerifiedExecutable>,
+) -> (Assessment, Vec<Value>) {
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
@@ -36,7 +40,7 @@ pub(super) fn summarize(comparison: &Comparison) -> (Assessment, Vec<Value>) {
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
     let (observations, paired, examples) =
-        prior::summarize(comparison.replay(&examples, true), true);
+        prior::summarize(comparison.replay(&examples, true, verified), true);
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements
         .values()

@@ -1,5 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
-use super::{Acceptance, CheckRun, Run, StagedBinary, VerifiedFile, file_matches, run};
+use super::{
+    Acceptance, CheckRun, Run, StagedBinary, VerifiedExecutable, VerifiedFile, file_matches, run,
+};
 use crate::{
     check::Buildable,
     diagnostic::Execution,
@@ -18,13 +20,25 @@ pub(super) struct Code {
     pub(super) llvm: String,
     pub(super) file_runtime: bool,
     pub(super) imports: BTreeSet<Id>,
+    archive_pins: Vec<Option<String>>,
 }
 
 impl Code {
     pub(super) fn new(program: &Buildable<'_>) -> Self {
+        let archive_pins = program
+            .imports()
+            .iter()
+            .map(|id| {
+                let Node::CImport { archive, .. } = &program.graph().nodes[id] else {
+                    unreachable!("the executable import set contains C imports");
+                };
+                archive.clone()
+            })
+            .collect();
         Self {
             llvm: lower::llvm(program),
             imports: program.imports().clone(),
+            archive_pins,
             file_runtime: program
                 .graph()
                 .nodes
@@ -50,16 +64,37 @@ pub(super) struct Report<'a> {
     pub(super) binary: Option<StagedBinary>,
 }
 
+pub(super) enum Reuse<'a> {
+    Session(&'a Graph, &'a Evidence),
+    Publication(&'a VerifiedExecutable),
+}
+
 pub(super) fn verify<'a>(
     program: &Buildable<'a>,
     directory: Option<&Path>,
     criteria: Vec<Criterion<'a>>,
-    previous: Option<(&Graph, &Evidence)>,
+    reuse: Option<Reuse<'_>>,
     mode: CheckRun,
 ) -> Outcome<Report<'a>> {
     let code = Code::new(program);
-    let previous =
-        previous.filter(|(_, evidence)| code.imports.is_empty() && evidence.code == code);
+    let (previous, publication) = match reuse {
+        Some(Reuse::Session(graph, evidence))
+            if code.imports.is_empty() && evidence.code == code =>
+        {
+            (Some((graph, evidence)), None)
+        }
+        Some(Reuse::Publication(verified)) if verified.evidence.code == code => {
+            (None, Some(verified))
+        }
+        Some(Reuse::Publication(_)) => {
+            return Err(failure(
+                "release_artifact_mismatch",
+                None,
+                "the staged executable must match the reviewed candidate and native dependencies",
+            ));
+        }
+        _ => (None, None),
+    };
     let legacy =
         program.entry_types().is_empty() && criteria.iter().all(|(_, _, _, files)| files.is_none());
     let mut by_fixture = BTreeMap::new();
@@ -83,26 +118,44 @@ pub(super) fn verify<'a>(
     let mut reused = 0;
     for (index, group) in groups.into_iter().enumerate() {
         let (first, inputs, _, first_files) = group[0];
-        let cached = previous.and_then(|(graph, evidence)| {
-            let execution = *evidence.passed.get(&first)?;
-            group
-                .iter()
-                .all(|(requirement, _, _, _)| {
-                    graph.nodes.get(requirement) == program.graph().nodes.get(requirement)
-                        && evidence.passed.get(requirement) == Some(&execution)
+        let cached = if let Some(verified) = publication {
+            let matches_current = |&(id, inputs, expected, files): &Criterion<'_>| {
+                matches!(program.graph().nodes.get(&id), Some(Node::Requirement {
+                    inputs: current_inputs, exit_code: Some(code), files: current_files, ..
+                }) if current_inputs == inputs && *code == expected && current_files.as_ref() == files)
+            };
+            let passed = &verified.evidence.passed;
+            passed.get(&first).copied().filter(|execution| {
+                group.iter().all(|criterion| {
+                    matches_current(criterion) && passed.get(&criterion.0) == Some(execution)
                 })
-                .then_some(execution)
-        });
+            })
+        } else {
+            previous.and_then(|(graph, evidence)| {
+                let execution = *evidence.passed.get(&first)?;
+                group
+                    .iter()
+                    .all(|(requirement, _, _, _)| {
+                        graph.nodes.get(requirement) == program.graph().nodes.get(requirement)
+                            && evidence.passed.get(requirement) == Some(&execution)
+                    })
+                    .then_some(execution)
+            })
+        };
         let workspace;
         let execution = if let Some(cached) = cached {
             workspace = None;
             reused += group.len();
             cached
         } else {
-            if binary.is_none() {
-                binary = Some(StagedBinary::from_code(&code, program.graph(), directory)?);
-            }
-            let staged = binary.as_ref().expect("native binary is staged");
+            let staged = if let Some(verified) = publication {
+                &verified.binary
+            } else {
+                if binary.is_none() {
+                    binary = Some(StagedBinary::from_code(&code, program.graph(), directory)?);
+                }
+                binary.as_ref().expect("native binary is staged")
+            };
             let failed = |error: io::Error| failure("run_failed", first, error.to_string());
             let work = tempfile::tempdir_in(staged.directory.path()).map_err(failed)?;
             for (name, contents) in first_files.into_iter().flat_map(|files| &files.setup) {

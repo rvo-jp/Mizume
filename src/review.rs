@@ -13,6 +13,7 @@ use crate::{
     diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
+    native::VerifiedExecutable,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -377,6 +378,7 @@ impl Comparison {
         &'a self,
         examples: &[(Id, &'a Node)],
         compare_baseline: bool,
+        verified: Option<&VerifiedExecutable>,
     ) -> Vec<prior::ComparedRow<'a>> {
         let baseline_rows = compare_baseline.then(|| {
             let historic = self.baseline.historical();
@@ -384,19 +386,30 @@ impl Comparison {
                 .iter()
                 .map(|&(id, _)| (id, &historic.nodes[&self.baseline.source_id(id)]))
                 .collect::<Vec<_>>();
-            prior::run(historic, historic.entry, &self.base_members, &examples)
+            prior::run(
+                historic,
+                historic.entry,
+                &self.base_members,
+                &examples,
+                None,
+            )
         });
         let candidate = prior::run(
             &self.candidate,
             self.baseline.graph.entry,
             &self.current_members,
             examples,
+            verified,
         );
         prior::compare(candidate, baseline_rows)
     }
 
-    pub(crate) fn require_preservation(&self, commit: String) -> Outcome<Value> {
-        let (assessment, mut items) = preservation::summarize(self);
+    pub(crate) fn require_preservation(
+        &self,
+        commit: String,
+        verified: &VerifiedExecutable,
+    ) -> Outcome<Value> {
+        let (assessment, mut items) = preservation::summarize(self, Some(verified));
         if assessment.status == preservation::Status::Passed {
             return Ok(json!({"base_commit":commit,"checks":assessment}));
         }
@@ -524,7 +537,7 @@ impl Comparison {
                 } else {
                     page(requirements, after, retained_example, example)
                 };
-                let rows = self.replay(&examples, compare_baseline);
+                let rows = self.replay(&examples, compare_baseline, None);
                 let rows = if matches!(section, Section::PriorSummary) {
                     let (counts, compared, rows) = prior::summarize(rows, compare_baseline);
                     prior_summary = Some(counts);
@@ -548,7 +561,7 @@ impl Comparison {
                 page(&rows, after, |_| true, |_, row| json!(row))
             }
             Section::Preservation => {
-                let (summary, cases) = preservation::summarize(self);
+                let (summary, cases) = preservation::summarize(self, None);
                 preservation_summary = Some(summary);
                 (cases, None)
             }

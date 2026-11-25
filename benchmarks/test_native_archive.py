@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT, run
+from concurrent_git import git
 from draft_recovery import exchange
 from literal_repair_replay import call
 
@@ -150,3 +151,74 @@ class NativeArchiveTests(unittest.TestCase):
                 item, = compared["items"]
                 self.assertEqual(item["baseline"]["executable"]["execution"]["code"],42)
                 self.assertEqual(item["executable"]["execution"]["code"],43)
+
+    def test_release_uses_its_staged_executable_for_old_criteria(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+
+            def library(label, offset):
+                source = "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n"
+                source += f"""int32_t step(int32_t value) {{
+                    const char *path = getenv("COCTRA_TEST_TRACE");
+                    if (path) {{
+                        FILE *f = fopen(path, "a");
+                        if (f == NULL) return 0;
+                        fputc('{label}', f);
+                        fclose(f);
+                    }}
+                    return value + {offset};
+                }}"""
+                return self.make_archive(root,assets,label,source)
+
+            old, changed, compatible = library("A",1), library("B",2), library("C",1)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            imported = dict(kind="c_import",symbol="step",signature=dict(params=["i32"],returns="i32"),archive=old)
+            binding = e.node(**imported)
+            parameter, = e.parameters(["value"])
+            result = e.node("unsafe_c_call", **{"import":binding,"args":[e.read(parameter)]})
+            entry = e.function("run",[parameter],result)
+            e.requests.append(dict(op="set_entry",entry=entry))
+            original_example = dict(kind="requirement",statement="Exit 42",targets=[entry],inputs=[41],exit_code=42,retained=True)
+            requirement = e.node(**original_example)
+            e.commit(self.binary,graph)
+            git(root,"init","--quiet")
+            git(root,"add","--",graph.name)
+            git(root,"commit","--quiet","-m","Approve the first archive")
+            reference = git(root,"rev-parse","HEAD").stdout.strip()
+            original = graph.read_bytes()
+            compiles = root / "compiles"
+            compiler = root / "clang"
+            compiler.write_text('#!/bin/sh\necho build >> "$COCTRA_TEST_COMPILES"\nexec /usr/bin/clang "$@"\n')
+            compiler.chmod(0o755)
+
+            env = {"COCTRA_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_TRACE":str(trace),
+                   "COCTRA_TEST_COMPILES":str(compiles),"PATH":str(root)+os.pathsep+os.environ["PATH"]}
+            with patch.dict(os.environ,env):
+                def deliver(archive, extra=()):
+                    edit = dict(op="replace",id=binding,node=dict(imported,archive=archive))
+                    return call(self.binary,graph,"deliver",dict(revision=1,output="program",preserve_from=reference,
+                                    edits=[edit,*extra]))
+
+                reply, failed = deliver(changed,[dict(op="set_requirement_retained",id=requirement,retained=False),
+                    dict(op="replace",id=requirement,node=dict(original_example,exit_code=43))])
+                self.assertTrue(reply["isError"],failed)
+                self.assertEqual(failed["diagnostics"][0]["code"],"release_preservation_failed")
+                self.assertEqual(trace.read_text(),"BAB")
+                self.assertEqual(compiles.read_text().splitlines(),["build","build"])
+                self.assertEqual(graph.read_bytes(),original)
+                self.assertFalse((root/"program").exists())
+
+                trace.write_text("")
+                compiles.write_text("")
+                reply, accepted = deliver(compatible)
+                self.assertFalse(reply["isError"],accepted)
+                self.assertEqual(accepted["artifact"]["status"],"published")
+                self.assertEqual(accepted["preservation"]["checks"]["baseline_comparison"]["passes_in_both"],1)
+                self.assertEqual(trace.read_text(),"CA")
+                self.assertEqual(compiles.read_text().splitlines(),["build","build"])
+                self.assertEqual(run([root/"program","41"],root,30)[0],42)
+                self.assertEqual(trace.read_text(),"CAC")
