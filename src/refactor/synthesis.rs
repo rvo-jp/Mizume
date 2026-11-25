@@ -161,7 +161,11 @@ pub(crate) fn complete(
         }
         if equivalence {
             equivalence_trials += 1;
-            let checks = result_equivalence::check(snapshot, &trial, Some(target));
+            let checks = result_equivalence::check(
+                snapshot,
+                &trial,
+                result_equivalence::Selection::DirectFunction(target),
+            );
             if let Some(conflict) = checks
                 .iter()
                 .find(|proof| matches!(proof.result, Equivalence::Different { .. }))

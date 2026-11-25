@@ -18,7 +18,10 @@ use std::{
 #[derive(Serialize)]
 pub(crate) struct Check {
     requirement: Id,
-    function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    function: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    module: Option<Id>,
     base_commit: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     base_function: Option<Id>,
@@ -70,11 +73,19 @@ pub(crate) fn require_preserved(
     Ok(())
 }
 
-pub(crate) fn check(path: &Path, candidate: &Graph, only: Option<Id>) -> Vec<Check> {
+/// Ordinary review reports all checks. A verified edit can stop at the first refusal in a module.
+#[derive(Clone, Copy)]
+pub(crate) enum Selection {
+    All,
+    StopOnModuleFailure,
+    DirectFunction(Id),
+}
+
+pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec<Check> {
     let mut baselines = BTreeMap::new();
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
-    for (&requirement, node) in &candidate.nodes {
+    'requirements: for (&requirement, node) in &candidate.nodes {
         let Node::Requirement {
             preserve_result_from: Some(commit),
             targets,
@@ -83,39 +94,97 @@ pub(crate) fn check(path: &Path, candidate: &Graph, only: Option<Id>) -> Vec<Che
         else {
             continue;
         };
-        let &[function] = targets.as_slice() else {
-            unreachable!("result equivalence refers to one validated public function");
+        let &[scope] = targets.as_slice() else {
+            unreachable!("result equivalence refers to one validated scope");
         };
-        if only.is_some_and(|wanted| function != wanted) {
+        let module = matches!(candidate.nodes[&scope], Node::Module { .. }).then_some(scope);
+        if matches!(selection, Selection::DirectFunction(wanted) if module.is_some() || scope != wanted)
+        {
             continue;
         }
+        let stop = module.is_some() && matches!(selection, Selection::StopOnModuleFailure);
         let commit = commit.to_ascii_lowercase();
-        let (base_function, result) = observations
-            .entry((commit.clone(), function))
-            .or_insert_with(|| {
-                let reference = baselines
-                    .entry(commit.clone())
-                    .or_insert_with(|| baseline(path, &commit, candidate));
-                match reference {
-                    Ok(aligned) => match aligned.equivalence(candidate, function) {
-                        Ok((prior, result)) => (Some(prior), result),
-                        Err(_) => (
-                            None,
-                            Equivalence::Inconclusive {
-                                reason: "required_function_unavailable",
-                            },
-                        ),
-                    },
-                    Err(reason) => (None, Equivalence::Inconclusive { reason }),
-                }
-            });
-        checks.push(Check {
+        let baseline = baselines
+            .entry(commit.clone())
+            .or_insert_with(|| baseline(path, &commit, candidate));
+        let row = |function, base_function, result| Check {
             requirement,
             function,
-            base_commit: commit,
-            base_function: *base_function,
-            result: result.clone(),
-        });
+            module,
+            base_commit: commit.clone(),
+            base_function,
+            result,
+        };
+        let reference = match baseline {
+            Ok(reference) => reference,
+            Err(reason) => {
+                checks.push(row(
+                    module.is_none().then_some(scope),
+                    None,
+                    Equivalence::Inconclusive { reason },
+                ));
+                if stop {
+                    break;
+                }
+                continue;
+            }
+        };
+        let mut current_exports = BTreeSet::new();
+        let functions = if let Some(module) = module {
+            let Node::Module { exports, .. } = &candidate.nodes[&module] else {
+                unreachable!("validated result equivalence module");
+            };
+            current_exports.extend(exports.iter().copied());
+            match reference.graph.nodes.get(&module) {
+                Some(Node::Module { exports, .. }) if !exports.is_empty() => exports.as_slice(),
+                _ => {
+                    checks.push(row(
+                        None,
+                        None,
+                        Equivalence::Inconclusive {
+                            reason: "no_approved_module_exports",
+                        },
+                    ));
+                    if stop {
+                        break;
+                    }
+                    continue;
+                }
+            }
+        } else {
+            std::slice::from_ref(&scope)
+        };
+
+        for &function in functions {
+            if module.is_some() && !current_exports.contains(&function) {
+                checks.push(row(
+                    Some(function),
+                    Some(reference.source_id(function)),
+                    Equivalence::Inconclusive {
+                        reason: "required_module_export_unavailable",
+                    },
+                ));
+                if stop {
+                    break 'requirements;
+                }
+                continue;
+            }
+            let (prior, result) = observations
+                .entry((commit.clone(), function))
+                .or_insert_with(|| match reference.equivalence(candidate, function) {
+                    Ok((prior, result)) => (Some(prior), result),
+                    Err(_) => (
+                        None,
+                        Equivalence::Inconclusive {
+                            reason: "required_function_unavailable",
+                        },
+                    ),
+                });
+            checks.push(row(Some(function), *prior, result.clone()));
+            if stop && !matches!(result, Equivalence::Equivalent) {
+                break 'requirements;
+            }
+        }
     }
     checks
 }
@@ -164,6 +233,7 @@ pub(crate) fn require(checks: Vec<Check>) -> Outcome<Vec<Id>> {
         diagnostics.push(diagnostic);
     }
     if diagnostics.is_empty() {
+        passed.dedup();
         Ok(passed)
     } else {
         Err(diagnostics)

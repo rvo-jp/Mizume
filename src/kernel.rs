@@ -141,7 +141,11 @@ impl Kernel {
     }
 
     pub(crate) fn result_equivalence(&self) -> Vec<result_equivalence::Check> {
-        result_equivalence::check(self.store.path(), &self.committed, None)
+        result_equivalence::check(
+            self.store.path(),
+            &self.committed,
+            result_equivalence::Selection::All,
+        )
     }
 
     pub(crate) fn verify_draft_result_equivalence(&self) -> Outcome<Vec<Id>> {
@@ -155,7 +159,7 @@ impl Kernel {
         result_equivalence::require(result_equivalence::check(
             self.store.path(),
             &candidate,
-            None,
+            result_equivalence::Selection::StopOnModuleFailure,
         ))
     }
 
@@ -703,9 +707,12 @@ impl Kernel {
                 prepared.comparison = Some((commit, comparison));
             }
             if check_results {
-                prepared.commit.receipt.verified_result_equivalence = result_equivalence::require(
-                    result_equivalence::check(self.store.path(), &proposed, None),
-                )?;
+                prepared.commit.receipt.verified_result_equivalence =
+                    result_equivalence::require(result_equivalence::check(
+                        self.store.path(),
+                        &proposed,
+                        result_equivalence::Selection::StopOnModuleFailure,
+                    ))?;
             }
         }
         Ok(prepared)

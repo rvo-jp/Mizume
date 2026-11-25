@@ -421,15 +421,15 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 ### 承認した戻り値の互換性を発行条件にする
 
-公開 SPG 関数の戻り値を全入力で維持する方針は、保持要求に `preserve_result_from` を加えて保存できる。値は承認したローカル Git コミットの完全な ID。同じパスの SPG を読み、両版の同じ公開関数を対応付ける。`targets` は `i32`、`bool`、`size` の引数と結果を持つ公開関数一つ。ループ、再帰、実行時の外部効果を含まない解析範囲は `review` と共通。 [全入力比較の条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
+公開 SPG 関数の戻り値を全入力で維持する方針は、保持要求に `preserve_result_from` を加えて保存できる。値は承認したローカル Git コミットの完全な ID。同じパスの SPG を読み、両版の同じ公開関数を対応付ける。`targets` には、`i32`、`bool`、`size` の引数と結果を持つ公開関数一つか、モジュール一つを指定する。モジュールを指定すると、承認した版でそのモジュールが公開していたすべての関数を照合する。公開関数が一つ以上必要で、承認した関数が引き続き同じモジュールから公開されていなければ判断不能とする。承認後に追加した公開関数は、次に基準を承認するまで対象に入らない。ループ、再帰、実行時の外部効果を含まない解析範囲は `review` と共通。 [全入力比較の条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
 
 ```json
 {"kind":"requirement","retained":true,"statement":"承認した版と同じ添字を返す","targets":[52],"preserve_result_from":"0123456789abcdef0123456789abcdef01234567"}
 ```
 
-`verify` は `result_equivalence` に要求 ID、比較先、判定を返す。`summary:true` の場合は `result_equivalence_summary` に同値、相違、判断不能の件数と、同値以外の先頭 4 件を返す。`apply` の `verify:true` と `deliver` は条件を再実行し、相違や判断不能があれば確定を拒否する。成功時の `verified_result_equivalence` は条件の ID。`receipt:"summary"` では `verified_result_equivalence_count` を返す。発行ではこの条件に加え、成果物の種類に対応するネイティブ試験にも合格する必要がある。
+`verify` は `result_equivalence` に要求 ID、比較先、判定を返す。モジュールを指定した条件では、モジュールと比較した関数の ID も返す。`summary:true` の場合は `result_equivalence_summary` に関数ごとの同値、相違、判断不能の件数と、同値以外の先頭 4 件を返す。基準版のモジュールから対象を取得できない場合は、条件について一件の判断不能を返す。`apply` の `verify:true` と `deliver` は条件を再実行し、相違や判断不能があれば確定を拒否する。モジュールを照合中に見つけた最初の拒否理由で打ち切る。成功時の `verified_result_equivalence` は条件の ID。`receipt:"summary"` では `verified_result_equivalence_count` を返す。発行ではこの条件に加え、成果物の種類に対応するネイティブ試験にも合格する必要がある。
 
-`deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と `revise_requirements` によって改訂対象を指定する。比較対象の関数と条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。
+`deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と `revise_requirements` によって改訂対象を指定する。比較対象として指定した関数またはモジュールと条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。モジュールの基準を改訂すると、新たに承認した版の公開範囲を使う。
 
 ### 承認済みの旧実行結果を引き継ぐ
 

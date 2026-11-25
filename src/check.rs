@@ -1090,16 +1090,29 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             } => {
                 seen.insert(id);
                 if let Some(commit) = preserve_result_from {
-                    let valid = *retained
-                        && crate::history::valid_oid(commit)
-                        && matches!(targets.as_slice(), [target]
-                            if memberships.get(target).is_some_and(|member| member.exported)
-                            && matches!(graph.nodes.get(target), Some(Node::Function { returns, params, .. })
-                                if returns.is_native_scalar() && params.iter().all(|param|
-                                    matches!(graph.nodes.get(param), Some(Node::Parameter { ty, .. }) if ty.is_native_scalar()))));
+                    let valid_scope = match targets.as_slice() {
+                        [target] => match graph.nodes.get(target) {
+                            Some(Node::Module { .. }) => true,
+                            Some(Node::Function {
+                                returns, params, ..
+                            }) => {
+                                memberships
+                                    .get(target)
+                                    .is_some_and(|member| member.exported)
+                                    && returns.is_native_scalar()
+                                    && params.iter().all(|param| {
+                                        matches!(graph.nodes.get(param),
+                                        Some(Node::Parameter { ty, .. }) if ty.is_native_scalar())
+                                    })
+                            }
+                            _ => false,
+                        },
+                        _ => false,
+                    };
+                    let valid = *retained && crate::history::valid_oid(commit) && valid_scope;
                     if !valid {
                         analysis.error("invalid_result_equivalence", id,
-                            "retain the exact approved Git commit and one public function with a scalar signature");
+                            "retain the exact approved Git commit and one module or public scalar function");
                     }
                 }
                 if *preserve_reference {

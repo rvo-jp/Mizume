@@ -156,3 +156,56 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual(report["manual_checks"],0)
             self.assertEqual(report["native_checks"],0)
             self.assertEqual(report["result_equivalence_summary"]["equivalent"],1)
+
+    def test_module_obligation_uses_the_approved_set_of_public_functions(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "scope.spg.json"
+            e = GraphEdits()
+            first = e.function("first",[],e.integer(1))
+            second = e.function("second",[],e.integer(2))
+            functions = [first,second]
+            module = e.node("module",name="api",functions=functions,exports=functions)
+            e.commit(self.binary,graph)
+            git(root,"init","--quiet")
+            git(root,"add",graph.name)
+            git(root,"commit","--quiet","-m","Approve both original public results")
+            approval = git(root,"rev-parse","HEAD").decode().strip()
+
+            later = GraphEdits(revision=1,next_id=e.next_id)
+            record = later.node("record_type",name="NewResult",fields=[])
+            value = later.node("record_value",record=record,fields=[])
+            variant = later.node("function",name="new_result",params=[],returns=dict(record=record),
+                                 body=later.node("block",statements=[]),result=value)
+            expanded = [*functions,variant]
+            later.requests.append(dict(op="replace",id=module,node=dict(kind="module",name="api",
+                                                                       functions=expanded,exports=expanded)))
+            proof = later.node("requirement",statement="Keep the published module's original return values",
+                               retained=True,targets=[module],preserve_result_from=approval)
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=later.requests[1:]))
+            self.assertFalse(reply["isError"],accepted)
+            self.assertEqual(accepted["verified_result_equivalence"],[proof])
+            reply, report = call(self.binary,graph,"verify",{})
+            self.assertFalse(reply["isError"],report)
+            self.assertEqual([(row["module"],row["function"],row["status"]) for row in report["result_equivalence"]],
+                             [(module,first,"equivalent"),(module,second,"equivalent")])
+
+            before = graph.read_bytes()
+            hidden = dict(op="replace",id=module,node=dict(kind="module",name="api",functions=expanded,
+                                                          exports=[first,variant]))
+            reply, refused = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[hidden]))
+            self.assertTrue(reply["isError"],refused)
+            issue, = refused["diagnostics"]
+            self.assertEqual(issue["code"],"result_equivalence_unresolved")
+            self.assertEqual(issue["result_equivalence"]["function"],second)
+            self.assertEqual(graph.read_bytes(),before)
+
+            moved = dict(hidden,node=dict(hidden["node"],functions=[first,variant]))
+            new_owner = dict(op="insert",node=dict(kind="module",name="other",
+                                                functions=[second],exports=[second]))
+            reply, refused = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[moved,new_owner]))
+            self.assertTrue(reply["isError"],refused)
+            issue, = refused["diagnostics"]
+            self.assertEqual(issue["result_equivalence"]["reason"],"required_module_export_unavailable")
+            self.assertEqual(issue["result_equivalence"]["function"],second)
+            self.assertEqual(graph.read_bytes(),before)
