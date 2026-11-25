@@ -129,12 +129,15 @@ class FunctionExampleTests(unittest.TestCase):
 
     def test_timed_out_call_is_isolated_from_other_inputs(self):
         edits = GraphEdits()
-        flag = edits.node("parameter", name="wait", ty="bool")
-        loop = edits.node("while", condition=edits.read(flag), body=edits.node("block", statements=[]))
+        flag = edits.node("parameter", name="finish", ty="i32")
+        # The test driver sorts inputs. Put the hang first so a successful
+        # later input has to run independently when the batch cannot finish.
+        condition = edits.binary("equal", edits.read(flag), edits.integer(0))
+        loop = edits.node("while", condition=condition, body=edits.node("block", statements=[]))
         func = edits.node("function", name="test", params=[flag], body=edits.node("block", statements=[loop]),
                           result=edits.integer(7), returns="i32")
         edits.node("module", name="api", functions=[func], exports=[func])
-        for value in (True, False):
+        for value in (0, 1):
             edits.node("requirement", statement="returns seven", targets=[func], inputs=[value], expected_result=7)
         edits.commit(self.binary, self.source)
         hung, finished = self.tool("verify")["function_checks"]

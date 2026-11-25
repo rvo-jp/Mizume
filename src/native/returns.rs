@@ -9,7 +9,7 @@ use crate::{
     model::{Graph, Id, Input, Literal, Substitution, Type},
 };
 use serde::Serialize;
-use std::{collections::BTreeMap, fmt::Write, fs};
+use std::{collections::BTreeMap, fmt::Write, fs, io};
 
 pub(super) type Example<'a> = (Id, &'a [Id], &'a [Input], Literal);
 
@@ -85,14 +85,8 @@ pub(super) fn run_group(
 @fmt = private constant [4 x i8] c"%d\0A\00"
 declare i32 @printf(ptr, ...)
 declare i64 @strtol(ptr, ptr, i32)
-define i32 @main(i32 %argc, ptr %argv) {
+define internal i32 @coctra.test.case(i64 %case) {
 entry:
-  %valid = icmp eq i32 %argc, 2
-  br i1 %valid, label %dispatch, label %invalid
-dispatch:
-  %slot = getelementptr ptr, ptr %argv, i64 1
-  %arg = load ptr, ptr %slot
-  %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
   switch i64 %case, label %invalid [
 "#,
     );
@@ -138,32 +132,88 @@ dispatch:
         .unwrap();
     }
     ir.push_str("}\n");
+    write!(
+        ir,
+        r#"
+define i32 @main(i32 %argc, ptr %argv) {{
+entry:
+  switch i32 %argc, label %invalid [i32 1, label %batch i32 2, label %single]
+invalid:
+  ret i32 1
+single:
+  %slot = getelementptr ptr, ptr %argv, i64 1
+  %arg = load ptr, ptr %slot
+  %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
+  %status = call i32 @coctra.test.case(i64 %case)
+  ret i32 %status
+batch:
+  br label %loop
+loop:
+  %index = phi i64 [0, %batch], [%next, %run]
+  %done = icmp eq i64 %index, {}
+  br i1 %done, label %finish, label %run
+run:
+  call i32 @coctra.test.case(i64 %index)
+  %next = add i64 %index, 1
+  br label %loop
+finish:
+  ret i32 0
+}}
+"#,
+        cases.len()
+    )
+    .unwrap();
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
     let binary = link(ir, false, None, &path)?;
     let capture = path.join("result");
+    // Library functions have only local state and immutable inputs. A batch that
+    // finishes within the normal per-case timeout meets every case's time limit.
+    // Retry isolated cases if the batch times out or traps to identify the culprit.
+    let mut batch = None;
+    let success = Execution::Exited { code: 0 };
+    if cases.len() > 1 {
+        let output = fs::File::create(&capture).map_err(output_failure)?;
+        let execution =
+            execute(&binary, [], &path, output.into()).map_err(|error| run_failure(None, error))?;
+        if matches!(execution, Execution::Exited { code: 0 }) {
+            let values = fs::read_to_string(&capture).map_err(output_failure)?;
+            if values.lines().count() != cases.len() {
+                return Err(failure(
+                    "invalid_native_result",
+                    None,
+                    "expected one scalar result for each test case",
+                ));
+            }
+            batch = Some(values);
+        }
+    }
+    let mut values = batch.as_deref().map(str::lines);
     let mut results = BTreeMap::new();
     for (index, (key, ty)) in cases.into_iter().enumerate() {
-        let output = fs::File::create(&capture).map_err(output_failure)?;
-        let execution = execute(&binary, [index.to_string()], &path, output.into())
-            .map_err(|error| failure("run_failed", key.0, error.to_string()))?;
-        let actual = if matches!(execution, Execution::Exited { code: 0 }) {
-            let text = fs::read_to_string(&capture).map_err(output_failure)?;
-            match (ty, text.trim().parse::<i32>()) {
-                (Type::I32, Ok(v)) => Some(Literal::Integer(v)),
-                (Type::Bool, Ok(v @ (0 | 1))) => Some(Literal::Boolean(v == 1)),
-                _ => {
-                    return Err(failure(
-                        "invalid_native_result",
-                        key.0,
-                        "expected a scalar result from the test driver",
-                    ));
-                }
+        let observation = match &mut values {
+            Some(lines) => (
+                Some(parse_result(
+                    key.0,
+                    ty,
+                    lines.next().expect("batch count validated"),
+                )?),
+                success,
+            ),
+            None => {
+                let output = fs::File::create(&capture).map_err(output_failure)?;
+                let execution = execute(&binary, [index.to_string()], &path, output.into())
+                    .map_err(|error| run_failure(key.0, error))?;
+                let actual = if matches!(execution, Execution::Exited { code: 0 }) {
+                    let text = fs::read_to_string(&capture).map_err(output_failure)?;
+                    Some(parse_result(key.0, ty, &text)?)
+                } else {
+                    None
+                };
+                (actual, execution)
             }
-        } else {
-            None
         };
-        results.insert(key, (actual, execution));
+        results.insert(key, observation);
     }
     Ok(examples
         .iter()
@@ -183,4 +233,20 @@ dispatch:
             }
         })
         .collect())
+}
+
+fn parse_result(function: Id, ty: Type, text: &str) -> Outcome<Literal> {
+    match (ty, text.trim().parse::<i32>()) {
+        (Type::I32, Ok(v)) => Ok(Literal::Integer(v)),
+        (Type::Bool, Ok(v @ (0 | 1))) => Ok(Literal::Boolean(v == 1)),
+        _ => Err(failure(
+            "invalid_native_result",
+            function,
+            "expected a scalar result from the test driver",
+        )),
+    }
+}
+
+fn run_failure(function: impl Into<Option<Id>>, error: io::Error) -> crate::kernel::Failure {
+    failure("run_failed", function, error.to_string())
 }
