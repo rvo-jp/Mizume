@@ -1,0 +1,80 @@
+{
+  "binary_sha256": "f3aefb1b6546560e43b11848842f11f46b90db2508347d976db26ceb05ea441e",
+  "results": [
+    {
+      "kind": "transport",
+      "failure": "type",
+      "method": "resend",
+      "initial_edits": 78,
+      "retry_edits": 78,
+      "revision_after_failure": 1,
+      "verified": 3,
+      "snapshot_sha256": "68c5854b3ea8e57faa9e7812071ccff6331cf8dede667adc8dd6d37a1a1d420f",
+      "request_bytes": 11314,
+      "response_bytes": 3080,
+      "seconds": 0.7004556669853628
+    },
+    {
+      "kind": "transport",
+      "failure": "type",
+      "method": "resume",
+      "initial_edits": 78,
+      "retry_edits": 1,
+      "revision_after_failure": 1,
+      "verified": 3,
+      "snapshot_sha256": "68c5854b3ea8e57faa9e7812071ccff6331cf8dede667adc8dd6d37a1a1d420f",
+      "request_bytes": 6012,
+      "response_bytes": 1311,
+      "seconds": 0.33717433304991573
+    },
+    {
+      "kind": "transport",
+      "failure": "native",
+      "method": "resend",
+      "initial_edits": 78,
+      "retry_edits": 78,
+      "revision_after_failure": 1,
+      "verified": 3,
+      "snapshot_sha256": "68c5854b3ea8e57faa9e7812071ccff6331cf8dede667adc8dd6d37a1a1d420f",
+      "request_bytes": 11318,
+      "response_bytes": 3153,
+      "seconds": 0.898595624952577
+    },
+    {
+      "kind": "transport",
+      "failure": "native",
+      "method": "resume",
+      "initial_edits": 78,
+      "retry_edits": 1,
+      "revision_after_failure": 1,
+      "verified": 3,
+      "snapshot_sha256": "68c5854b3ea8e57faa9e7812071ccff6331cf8dede667adc8dd6d37a1a1d420f",
+      "request_bytes": 6014,
+      "response_bytes": 1384,
+      "seconds": 0.6823287080042064
+    },
+    {
+      "kind": "independent_cli",
+      "cases": [
+        "no_arguments",
+        "one_argument",
+        "extra_argument",
+        "empty_absent",
+        "empty_existing",
+        "single_nul",
+        "tie_high_low",
+        "rank_change",
+        "ties_in_two_groups",
+        "all_once_reverse",
+        "decimal_boundaries",
+        "missing_input",
+        "output_is_directory",
+        "just_below_limit",
+        "exact_limit",
+        "oversize_existing",
+        "oversize_absent",
+        "throughput"
+      ]
+    }
+  ]
+}

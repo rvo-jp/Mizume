@@ -67,6 +67,15 @@ fn call(path: &Path, name: &OsStr, arguments: &OsStr) -> Outcome<Value> {
             "expected an argument object",
         ));
     }
+    if (name == "apply" && args.get("draft").is_some())
+        || (name == "nodes" && args.get("draft") == Some(&Value::Bool(true)))
+    {
+        return Err(failure(
+            "mcp_session_required",
+            None,
+            "held drafts are available only on a continuing MCP connection",
+        ));
+    }
     let mut kernel = Kernel::open(path)?;
     agent::call(name, args, &mut kernel).ok_or_else(|| failure("unknown_tool", None, name))?
 }

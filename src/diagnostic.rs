@@ -19,6 +19,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) draft: Option<DraftReceipt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub acceptance: Option<AcceptanceFailure>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fixture: Option<FixtureName>,
@@ -48,6 +50,7 @@ impl Diagnostic {
             literal_conflict: None,
             mismatch: None,
             edit: None,
+            draft: None,
             acceptance: None,
             fixture: None,
             call_policy: None,
@@ -70,6 +73,13 @@ pub struct LiteralConflict {
 pub struct RevisionConflict {
     pub requested: u32,
     pub current: u32,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct DraftReceipt {
+    pub revision: u32,
+    pub next_id: u32,
+    pub applied_edits: usize,
 }
 
 #[derive(Debug, Serialize)]

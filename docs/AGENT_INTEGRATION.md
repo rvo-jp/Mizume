@@ -33,7 +33,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `overview` | リビジョン、入口、次の割当 ID、モジュール・トップレベル関数・要求の一覧を取得する。`module` にモジュール ID を指定すると所属関数を返す。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得する。大きな関数は `subtree_limit` で一度に取得する件数を増やせる。`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
-| `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [指定形式](PROTOCOL.md#c-公開関数の固定引数付き入口) |
+| `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](PROTOCOL.md#c-公開関数の固定引数付き入口) |
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `{"artifact":"dylib","output":"libbilling.dylib"}` で動的ライブラリを生成できる。 |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した委譲条件の結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](PROTOCOL.md#一意な修正の検証付き適用) |
 | `deliver` | 最後の一括編集をネイティブ検証して確定し、検証に使用した実行ファイルを指定名で発行する。 |
@@ -67,13 +67,19 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)
 
-`apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返し、作業版をロールバックする。同じセッションで直近の関数例の観測を使う場合は `reuse: true` を加える。依存先まで同じ例の再実行を省き、`reused_function_checks` に再利用件数を返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
+`apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返す。同じセッションで直近の関数例の観測を使う場合は `reuse: true` を加える。依存先まで同じ例の再実行を省き、`reused_function_checks` に再利用件数を返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 
 `deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。発行する実行ファイルに対する終了コード条件が少なくとも 1 件あり、関数の戻り値を含む全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した実行ファイルがある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
 
 SPG の保存と実行ファイルの発行はこの順で行う。確定直後に他のプロセスが出力名を取得した場合などは、確定したリビジョンと `artifact.status: "failed"`、`artifact.diagnostics` が返る。この場合は同じリビジョンを `build` で新しい名前に発行できる。応答を受け取る前にセッションが切れた場合は、再接続して `overview` のリビジョンと出力先を確認する。
 
-編集または確定に失敗した一括操作は、作業版全体が破棄される。個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
+個別の編集失敗は 0 始まりの `diagnostics[].edit` を、構造・型検査の失敗は該当するノード ID を返す。応答には JSON を含む MCP テキストコンテンツを使う。対話的な作業版と Hole 候補の問い合わせは JSON Lines API から利用できる。
+
+### 失敗した編集の再開
+
+通常の `apply` は失敗すると作業版を破棄する。大きな編集には `"draft":"keep"` を指定できる。編集処理の失敗なら失敗の直前までに適用した部分、型検査や実行検証の失敗なら検査直前の作業版を、その MCP 接続内だけに保持する。最初の診断に `draft.revision`、`draft.next_id`、今回の `draft.applied_edits` が入る。必要な場合は `nodes` に `draft:true` と個別の `ids` を渡して読む。既定の照会やビルドは確定版に対して行う。
+
+同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `coctra call` は通常の確定方式を使う。 [頻度表での再実行](HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
 

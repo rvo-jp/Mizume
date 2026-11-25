@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) const MAX_EXCEPTIONS: usize = 32;
 const MAX_EXAMPLES: usize = 8;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CallerException {
     caller: Id,
     value: Literal,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CallPolicy {
     function: Id,

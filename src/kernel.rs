@@ -49,7 +49,16 @@ pub struct Kernel {
     store: Store,
     committed: Arc<Graph>,
     draft: Option<Graph>,
+    held_checks: Option<EditChecks>,
     function_evidence: Option<FunctionEvidence>,
+}
+
+#[derive(Clone)]
+pub(crate) struct EditChecks {
+    pub verify: bool,
+    pub reuse: bool,
+    pub policy: Option<CallPolicy>,
+    pub migration: Option<PublicMigration>,
 }
 
 impl Kernel {
@@ -70,6 +79,7 @@ impl Kernel {
             store,
             committed: Arc::new(committed),
             draft: None,
+            held_checks: None,
             function_evidence: None,
         })
     }
@@ -122,6 +132,12 @@ impl Kernel {
                 "finish the active transaction first",
             ));
         }
+        self.require_revision(revision)?;
+        self.draft = Some(self.committed.as_ref().clone());
+        Ok(())
+    }
+
+    fn require_revision(&self, revision: u32) -> Outcome<()> {
         if revision != self.committed.revision {
             let current = self.committed.revision;
             let mut diagnostic = Diagnostic::new(
@@ -135,12 +151,29 @@ impl Kernel {
             });
             return Err(vec![diagnostic]);
         }
-        self.draft = Some(self.committed.as_ref().clone());
         Ok(())
+    }
+
+    pub(crate) fn begin_held(&mut self, revision: u32, checks: EditChecks) -> Outcome<()> {
+        self.begin(revision)?;
+        self.held_checks = Some(checks);
+        Ok(())
+    }
+
+    pub(crate) fn resume_checks(&self, revision: u32) -> Outcome<EditChecks> {
+        self.require_revision(revision)?;
+        self.held_checks.clone().ok_or_else(|| {
+            failure(
+                "no_held_draft",
+                None,
+                "start an edit with draft:keep in this session",
+            )
+        })
     }
 
     pub fn rollback(&mut self) -> Outcome<()> {
         self.draft.take().ok_or_else(no_transaction)?;
+        self.held_checks = None;
         Ok(())
     }
 
@@ -407,6 +440,7 @@ impl Kernel {
             return Err(failure("save_failed", None, error.to_string()));
         }
         self.committed = Arc::new(candidate);
+        self.held_checks = None;
         Ok(Commit {
             revision,
             checked_calls,

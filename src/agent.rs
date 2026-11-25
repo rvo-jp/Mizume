@@ -1,8 +1,9 @@
 use crate::{
     call_policy::{CallPolicy, MAX_EXCEPTIONS},
     check::MAX_DEPTH,
+    diagnostic::DraftReceipt,
     effects::EffectIndex,
-    kernel::{Kernel, Outcome, failure},
+    kernel::{EditChecks, Kernel, Outcome, failure},
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Request, execute},
@@ -62,6 +63,8 @@ pub fn tools() -> Value {
                 },"allOf":[{"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},{"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},{"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},{"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},{"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
                     {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
                     {"if":{"properties":{"op":{"enum":["enforce_file_policy","implement_delegation"]}}},"then":{"required":["requirement"]}}],"additionalProperties":false}});
+    let mut apply_edits = edits.clone();
+    apply_edits["minItems"] = json!(0);
     json!([
         tool(
             "overview",
@@ -78,7 +81,7 @@ pub fn tools() -> Value {
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "file_sizes_only":{"type":"boolean"},"incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
+                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
             &[],
             true
         ),
@@ -92,7 +95,9 @@ pub fn tools() -> Value {
         tool(
             "apply",
             "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. Set verify:true to check saved examples. With reuse:true, unchanged function examples can reuse native observations from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"edits":edits,"call_policy":policy,"public_migration":migration}),
+            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"edits":apply_edits,
+                "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
+                "call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
             false
         ),
@@ -254,6 +259,8 @@ struct Nodes {
     incoming_context: bool,
     #[serde(default)]
     file_sizes_only: bool,
+    #[serde(default)]
+    draft: bool,
     after: Option<Id>,
 }
 
@@ -301,7 +308,20 @@ struct Apply {
     verify: bool,
     #[serde(default)]
     reuse: bool,
+    #[serde(default)]
+    draft: DraftMode,
     edits: Vec<Request>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum DraftMode {
+    #[default]
+    #[serde(skip_deserializing)]
+    Atomic,
+    Keep,
+    Resume,
+    Discard,
 }
 
 #[derive(Deserialize)]
@@ -370,6 +390,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     public_migration: args.public_migration,
                     verify: true,
                     reuse: false,
+                    draft: DraftMode::Atomic,
                     edits: args.edits,
                 },
                 kernel,
@@ -733,8 +754,19 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             ));
         }
     }
+    if args.draft && (args.subtrees.is_some() || paged) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "draft node queries need an explicit list of IDs",
+        ));
+    }
     let after = cursor(args.after)?;
-    let graph = kernel.committed();
+    let graph = if args.draft {
+        kernel.draft()?
+    } else {
+        kernel.committed()
+    };
     let read = |id| {
         graph
             .nodes
@@ -804,6 +836,9 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
         None
     };
     let mut result = json!({"revision":graph.revision,"nodes":selected,"incoming":incoming,"subtree":one_subtree});
+    if args.draft {
+        result["draft"] = json!(true);
+    }
     if let Some(queries) = args.subtrees {
         let mut selections = Vec::with_capacity(queries.len());
         for query in &queries {
@@ -966,7 +1001,32 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
 }
 
 fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Value> {
-    if args.edits.is_empty() || args.edits.len() > MAX_EDITS {
+    let mode = args.draft;
+    if matches!(mode, DraftMode::Resume | DraftMode::Discard)
+        && (args.verify
+            || args.reuse
+            || args.call_policy.is_some()
+            || args.public_migration.is_some())
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "a held draft uses the checks provided with its initial edit",
+        ));
+    }
+    if mode == DraftMode::Discard {
+        if !args.edits.is_empty() {
+            return Err(failure(
+                "invalid_edit_count",
+                None,
+                "discard requires an empty edit list",
+            ));
+        }
+        kernel.resume_checks(args.revision)?;
+        kernel.rollback()?;
+        return Ok(json!({"revision":args.revision,"discarded":true}));
+    }
+    if (args.edits.is_empty() && mode != DraftMode::Resume) || args.edits.len() > MAX_EDITS {
         return Err(failure(
             "invalid_edit_count",
             None,
@@ -979,6 +1039,13 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             | Request::RepairFromSnapshot { .. }
             | Request::MergeLiterals { .. }]
     );
+    if verified_edit && mode != DraftMode::Atomic {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "a verified repair or merge runs as a standalone atomic edit",
+        ));
+    }
     if args.reuse && (!args.verify || verified_edit) {
         return Err(failure(
             "invalid_arguments",
@@ -1013,20 +1080,36 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             return Err(diagnostics);
         }
     }
-    let migration = args
-        .public_migration
-        .or_else(|| match args.edits.as_slice() {
-            [Request::IntroduceVariant(spec)] => Some(spec.clone()),
-            _ => None,
-        });
-    kernel.begin(args.revision)?;
-    let result = (|| {
+    let checks = if mode == DraftMode::Resume {
+        kernel.resume_checks(args.revision)?
+    } else {
+        let checks = EditChecks {
+            verify: args.verify,
+            reuse: args.reuse,
+            policy: args.call_policy,
+            migration: args
+                .public_migration
+                .or_else(|| match args.edits.as_slice() {
+                    [Request::IntroduceVariant(spec)] => Some(spec.clone()),
+                    _ => None,
+                }),
+        };
+        if mode == DraftMode::Keep {
+            kernel.begin_held(args.revision, checks.clone())?;
+        } else {
+            kernel.begin(args.revision)?;
+        }
+        checks
+    };
+    let mut applied = 0;
+    let mut result = (|| {
         let mut response = json!({});
         let mut inserted = Vec::new();
         let mut refactorings = Vec::new();
         for (index, edit) in args.edits.into_iter().enumerate() {
             match execute(edit, kernel) {
                 Ok(result) => {
+                    applied += 1;
                     if verified_edit {
                         response = result;
                         continue;
@@ -1062,8 +1145,8 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             response["changes"] = json!(kernel.diff(None)?);
             Some((binary, path))
         } else {
-            if args.verify && !verified_edit {
-                let report = kernel.verify_graph(kernel.draft()?, args.reuse)?;
+            if checks.verify && !verified_edit {
+                let report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
                 response["verified_requirements"] = json!(report.passed_requirements()?);
                 if !report.pending_file_effects.is_empty() {
                     response["pending_file_effects"] = json!(report.pending_file_effects);
@@ -1071,14 +1154,14 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
                 if !report.pending_delegations.is_empty() {
                     response["pending_delegations"] = json!(report.pending_delegations);
                 }
-                if args.reuse {
+                if checks.reuse {
                     response["reused_function_checks"] = json!(report.reused_function_checks);
                 }
                 observations = Some(report.function_observations());
             }
             None
         };
-        let commit = kernel.commit(args.call_policy.as_ref(), migration.as_ref())?;
+        let commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
         if let Some(checks) = observations {
             kernel.remember_verification(checks);
         }
@@ -1100,8 +1183,17 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
         }
         Ok(response)
     })();
-    if result.is_err() {
-        kernel.rollback().expect("failed apply retains its draft");
+    if let Err(diagnostics) = &mut result {
+        if mode == DraftMode::Atomic {
+            kernel.rollback().expect("failed apply retains its draft");
+        } else if let Some(first) = diagnostics.first_mut() {
+            let draft = kernel.draft().expect("failed apply retains its draft");
+            first.draft = Some(DraftReceipt {
+                revision: args.revision,
+                next_id: draft.next_id,
+                applied_edits: applied,
+            });
+        }
     }
     result
 }
