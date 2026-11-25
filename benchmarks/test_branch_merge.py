@@ -485,7 +485,7 @@ class BranchMergeTests(unittest.TestCase):
         (moved, declaration), = [(int(id), node) for id, node in nodes.items() if node.get("name") == "Details"]
         self.assertNotEqual(moved, record)
         self.assertNotEqual(declaration["fields"], [field])
-        detail, = [node for node in nodes.values() if node.get("name") == "details"]
+        (detail_id,detail), = [(int(id),node) for id,node in nodes.items() if node.get("name") == "details"]
         self.assertEqual(detail["returns"], {"record":moved})
         self.assertEqual(nodes[str(detail["result"])]["fields"][0]["field"], declaration["fields"][0])
         expected, = [node["expected_result"] for node in nodes.values()
@@ -495,6 +495,20 @@ class BranchMergeTests(unittest.TestCase):
         self.assertFalse(reply["isError"], review)
         added, = review["items"]
         self.assertEqual(added["change"], "added")
+        if os.environ.get("COCTRA_Z3") or which("z3"):
+            args = dict(base_commit=right_head,section="equivalence",target=detail_id)
+            reply, proof = call(self.binary,self.graph,"review",args)
+            self.assertFalse(reply["isError"],proof)
+            self.assertEqual((proof["base_target"],proof["target"]),(make,detail_id))
+            self.assertEqual(proof["equivalence"],dict(status="equivalent"))
+            (field_value,) = nodes[str(detail["result"])]["fields"]
+            self.apply(dict(op="replace",id=field_value["value"],node=dict(kind="i32",value=7)))
+            reply, proof = call(self.binary,self.graph,"review",args)
+            self.assertFalse(reply["isError"],proof)
+            witness = proof["equivalence"]
+            self.assertEqual(witness["status"],"different")
+            self.assertEqual(witness["baseline_result"],expected)
+            self.assertEqual(witness["candidate_result"],{"record":moved,"fields":{str(declaration["fields"][0]):7}})
 
     def test_parameter_scoped_file_requirement_uses_the_remapped_argument(self):
         self.new_function("local", self.model, 3)

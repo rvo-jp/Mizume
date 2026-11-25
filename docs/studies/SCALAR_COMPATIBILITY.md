@@ -1,4 +1,4 @@
-# 全入力に対するスカラー関数の互換性
+# 全入力に対する公開関数の戻り値の互換性
 
 公開関数の保存例をすべて通る変更でも、例が扱わなかった入力で旧版と結果が異なることがある。ビット幅の定まった値だけを扱う副作用のない関数では、承認した版と候補の戻り値が異なる入力が存在するかを SMT ソルバーに問える。Kernel が SPG から両版の条件を構築し、成立する入力を返す。比較対象について、エージェントが旧実装と新実装のテスト用コピーや入力集合を作る作業をどこまで省けるかを確かめる。 [SMT-LIB の固定長ビットベクトル](https://smt-lib.org/theories-FixedSizeBitVectors.shtml)・[Z3](https://github.com/Z3Prover/z3)
 
@@ -69,6 +69,14 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 
 統合試験では、直接の修正1件で影響を受けた2関数が合格することも確認した。局所候補が二つある場合、指定した版が完全なコミット ID でない場合、対応を復旧しても別の故障が残る場合は確定を拒否した。ここでの対象は、安定した ID があり、同じ呼び出しの値式とフィールドの対応を過去版から確認できる変更。外部を含む作用や、変更前後の意図が複数あり得る場合は別に評価する。 [復旧の統合試験](../../benchmarks/test_result_field_repair.py)
 
+## レコードを公開する関数の戻り値を照合する
+
+公開関数のレコード引数と戻り値を、安定したフィールド ID とスカラー型の組で照合する。比較式では、各版の宣言順に入力を配置し、戻り値を共通のフィールド単位で比較する。統合で番号が変わった場合のレコード型と値の対応、空レコード、64 ビットの最大値と真偽値を含む反例、フィールドを追加した際の署名変更を統合試験で確認した。 [公開レコードの統合試験](../../benchmarks/test_public_record_equivalence.py)・[割り当てが移る統合の試験](../../benchmarks/test_branch_merge.py)
+
+QOI の `QOI_OP_DIFF` は、前の画素に色ごとの小さい差分を加えて次の画素を得る。画素をレコードで受け取り、更新後のレコードを返す公開関数を構成した。宣言順を入れ替えた版を発行し、4 種の値から成る各成分の組み合わせと 64 個の差分命令について、実際の上流 C デコーダーとの比較で16,384件が一致した。 [QOI の差分デコード](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h#L561)
+
+出力の赤と透明度を取り違えた版は、型検査と保存例8件を通った。同値性の検査は両版のネイティブ実行で反例を確認し、発行を拒否した。故障を含む対照用ライブラリを独立した C 利用側で調べると、16,384件中14,080件が上流の結果と異なった。 [実行記録](../measurements/qoi-public-record-equivalence.json)
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
@@ -83,4 +91,5 @@ python3 benchmarks/qoi_module_proofs.py /path/to/qoi --z3 /path/to/z3 --callers 
 python3 benchmarks/qoi_module_controls.py /path/to/qoi --callers 200 \
   --cbmc /path/to/cbmc --kani /path/to/kani-driver
 python3 benchmarks/qoi_field_repair.py /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
+python3 benchmarks/qoi_public_record_proof.py /path/to/qoi --z3 /path/to/z3
 ```

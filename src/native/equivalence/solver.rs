@@ -1,7 +1,10 @@
-use super::smt::{AFTER, BEFORE, Signature, arguments};
+use super::{
+    shape::{Boundary, ValueShape, field_symbol},
+    smt::{AFTER, BEFORE, arguments},
+};
 use crate::{
     diagnostic::Execution,
-    model::{Input, Literal, Type},
+    model::{Input, Literal, ReturnValue, Type},
     native::process,
 };
 use std::{
@@ -17,12 +20,12 @@ pub(super) enum Answer {
     Equal,
     Distinct {
         inputs: Vec<Input>,
-        before: Literal,
-        after: Literal,
+        before: ReturnValue,
+        after: ReturnValue,
     },
 }
 
-pub(super) fn solve(mut query: String, signature: &Signature) -> Result<Answer, &'static str> {
+pub(super) fn solve(mut query: String, signature: &Boundary) -> Result<Answer, &'static str> {
     let executable = solver()?;
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
     // Normalize commuted arithmetic and let SMT simplify the bit-vector theory
@@ -37,8 +40,11 @@ pub(super) fn solve(mut query: String, signature: &Signature) -> Result<Answer, 
     let args = arguments(signature);
     let requested = args
         .iter()
-        .map(String::as_str)
-        .chain([BEFORE, AFTER])
+        .zip(&signature.params)
+        .flat_map(|(name, shape)| shape.scalars(name))
+        .chain(signature.returns.scalars(BEFORE))
+        .chain(signature.returns.scalars(AFTER))
+        .map(|(symbol, _)| symbol)
         .collect::<Vec<_>>()
         .join(" ");
     query.push_str(&format!("(get-value ({requested}))\n"));
@@ -94,23 +100,23 @@ fn run(executable: &Path, work: &Path, query: &str) -> Result<String, &'static s
     Ok(answer)
 }
 
-fn parse(output: &str, arguments: &[String], signature: &Signature) -> Option<Answer> {
+fn parse(output: &str, arguments: &[String], signature: &Boundary) -> Option<Answer> {
     let separated = output.replace('(', " ( ").replace(')', " ) ");
     let mut tokens = separated.split_ascii_whitespace();
     if tokens.next()? != "sat" || tokens.next()? != "(" {
         return None;
     }
     let mut inputs = Vec::with_capacity(arguments.len());
-    for (name, &ty) in arguments.iter().zip(&signature.params) {
-        let value = entry(&mut tokens, name, ty)?;
-        inputs.push(match value {
-            Literal::Integer(v) => Input::I32(v),
-            Literal::Boolean(v) => Input::Bool(v),
-            Literal::Size { size } => Input::Size { size },
+    for (name, shape) in arguments.iter().zip(&signature.params) {
+        inputs.push(match value(&mut tokens, name, shape)? {
+            ReturnValue::Scalar(Literal::Integer(v)) => Input::I32(v),
+            ReturnValue::Scalar(Literal::Boolean(v)) => Input::Bool(v),
+            ReturnValue::Scalar(Literal::Size { size }) => Input::Size { size },
+            ReturnValue::Record { record, fields } => Input::Record { record, fields },
         });
     }
-    let before = entry(&mut tokens, BEFORE, signature.returns)?;
-    let after = entry(&mut tokens, AFTER, signature.returns)?;
+    let before = value(&mut tokens, BEFORE, &signature.returns)?;
+    let after = value(&mut tokens, AFTER, &signature.returns)?;
     (before != after && tokens.next()? == ")" && tokens.next().is_none()).then_some(
         Answer::Distinct {
             inputs,
@@ -118,6 +124,26 @@ fn parse(output: &str, arguments: &[String], signature: &Signature) -> Option<An
             after,
         },
     )
+}
+
+fn value(
+    tokens: &mut std::str::SplitAsciiWhitespace<'_>,
+    name: &str,
+    shape: &ValueShape,
+) -> Option<ReturnValue> {
+    match shape {
+        ValueShape::Scalar(ty) => entry(tokens, name, *ty).map(ReturnValue::from),
+        ValueShape::Record { id, fields } => {
+            let fields = fields
+                .iter()
+                .map(|(&field, &ty)| Some((field, entry(tokens, &field_symbol(name, field), ty)?)))
+                .collect::<Option<_>>()?;
+            Some(ReturnValue::Record {
+                record: *id,
+                fields,
+            })
+        }
+    }
 }
 
 fn entry(tokens: &mut std::str::SplitAsciiWhitespace<'_>, name: &str, ty: Type) -> Option<Literal> {
@@ -158,9 +184,12 @@ mod tests {
 
     #[test]
     fn counterexample_has_exact_types_and_distinct_results() {
-        let signature = Signature {
-            params: vec![Type::I32, Type::Size, Type::Bool],
-            returns: Type::Bool,
+        let signature = Boundary {
+            params: [Type::I32, Type::Size, Type::Bool]
+                .into_iter()
+                .map(ValueShape::Scalar)
+                .collect(),
+            returns: ValueShape::Scalar(Type::Bool),
         };
         let names = arguments(&signature);
         let output = "sat\n((arg0 (_ bv4294967295 32))\n\
@@ -184,7 +213,10 @@ mod tests {
         );
         assert_eq!(
             (before, after),
-            (Literal::Boolean(false), Literal::Boolean(true))
+            (
+                Literal::Boolean(false).into(),
+                Literal::Boolean(true).into()
+            )
         );
         for invalid in [
             output.replace("4294967295 32", "4294967296 32"),

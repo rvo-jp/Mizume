@@ -1,4 +1,5 @@
-//! Translate the total, effect-free scalar fragment to quantifier-free bit vectors.
+//! Translate the total, effect-free fragment to quantifier-free bit vectors.
+use super::shape::{Boundary, ValueShape, field_symbol};
 use crate::model::{Graph, Id, Literal, Node, Operator, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -24,18 +25,13 @@ impl Unsupported {
     }
 }
 
-#[derive(Eq, PartialEq)]
-pub(super) struct Signature {
-    pub params: Vec<Type>,
-    pub returns: Type,
+struct Signature {
+    params: Vec<Type>,
+    returns: Type,
 }
 
 impl Signature {
-    pub(super) fn for_function(graph: &Graph, id: Id) -> Lowered<Self> {
-        Self::read(graph, id, false)
-    }
-
-    fn read(graph: &Graph, id: Id, records: bool) -> Lowered<Self> {
+    fn read(graph: &Graph, id: Id) -> Lowered<Self> {
         let Some(Node::Function {
             params, returns, ..
         }) = graph.nodes.get(&id)
@@ -45,13 +41,13 @@ impl Signature {
         if params.len() > MAX_PARAMETERS {
             return Unsupported::at(id, "parameter_limit");
         }
-        if !supported_type(*returns, records) {
+        if !supported_type(*returns) {
             return Unsupported::at(id, "non_scalar_return");
         }
         let params = params
             .iter()
             .map(|&param| match graph.nodes.get(&param) {
-                Some(Node::Parameter { ty, .. }) if supported_type(*ty, records) => Ok(*ty),
+                Some(Node::Parameter { ty, .. }) if supported_type(*ty) => Ok(*ty),
                 _ => Unsupported::at(param, "non_scalar_parameter"),
             })
             .collect::<Lowered<_>>()?;
@@ -62,8 +58,23 @@ impl Signature {
     }
 }
 
-fn supported_type(ty: Type, records: bool) -> bool {
-    ty.is_native_scalar() || records && matches!(ty, Type::Record(_))
+impl Boundary {
+    pub(super) fn for_function(graph: &Graph, id: Id) -> Lowered<Self> {
+        let signature = Signature::read(graph, id)?;
+        let params = signature
+            .params
+            .into_iter()
+            .map(|ty| ValueShape::for_type(graph, ty))
+            .collect();
+        Ok(Self {
+            params,
+            returns: ValueShape::for_type(graph, signature.returns),
+        })
+    }
+}
+
+fn supported_type(ty: Type) -> bool {
+    ty.is_native_scalar() || matches!(ty, Type::Record(_))
 }
 
 fn sort(ty: Type) -> Option<&'static str> {
@@ -128,6 +139,34 @@ struct PackedField {
     ty: Type,
     offset: u32,
     width: u32,
+}
+
+impl PackedField {
+    fn extract(self, source: &str) -> String {
+        let highest = self.offset + self.width - 1;
+        let extracted = format!("((_ extract {highest} {}) {source})", self.offset);
+        if self.ty == Type::Bool {
+            format!("(= {extracted} #b1)")
+        } else {
+            extracted
+        }
+    }
+}
+
+fn bit_term(ty: Type, term: String) -> String {
+    if ty == Type::Bool {
+        format!("(ite {term} #b1 #b0)")
+    } else {
+        term
+    }
+}
+
+fn pack(terms: Vec<String>) -> String {
+    match terms.as_slice() {
+        [] => "#b0".to_owned(),
+        [single] => single.clone(),
+        _ => format!("(concat {})", terms.join(" ")),
+    }
 }
 
 impl<'a> Lower<'a> {
@@ -204,7 +243,7 @@ impl<'a> Lower<'a> {
         if !self.active.insert(id) {
             return Unsupported::at(id, "recursive_call");
         }
-        let signature = Signature::read(self.graph, id, true)?;
+        let signature = Signature::read(self.graph, id)?;
         let Node::Function {
             params,
             body,
@@ -258,7 +297,7 @@ impl<'a> Lower<'a> {
         for &statement in statements {
             self.visit(statement, depth)?;
             match self.graph.nodes[&statement] {
-                Node::Let { ty, value, .. } if supported_type(ty, true) => {
+                Node::Let { ty, value, .. } if supported_type(ty) => {
                     let initialized = self.expression(value, env, values, depth + 1)?;
                     env.insert(statement, initialized);
                 }
@@ -319,36 +358,24 @@ impl<'a> Lower<'a> {
                 let mut items = BTreeMap::new();
                 for field in fields {
                     let term = self.expression(field.value, env, values, depth + 1)?;
-                    let term = if self.packed_fields[&field.field].ty == Type::Bool {
-                        format!("(ite {term} #b1 #b0)")
-                    } else {
-                        term
-                    };
-                    items.insert(field.field, term);
+                    items.insert(
+                        field.field,
+                        bit_term(self.packed_fields[&field.field].ty, term),
+                    );
                 }
                 let order = self
                     .graph
                     .record_fields(*record)
                     .expect("record was validated");
-                match order {
-                    [] => return Ok("#b0".to_owned()),
-                    [field] => items.remove(field).expect("field was validated"),
-                    fields => {
-                        let ordered: Vec<_> = fields.iter().map(|id| items[id].as_str()).collect();
-                        format!("(concat {})", ordered.join(" "))
-                    }
-                }
+                let terms = order
+                    .iter()
+                    .map(|field| items.remove(field).expect("validated field"))
+                    .collect();
+                pack(terms)
             }
             Node::RecordGet { value, field } => {
                 let term = self.expression(*value, env, values, depth + 1)?;
-                let layout = self.packed_fields[field];
-                let highest = layout.offset + layout.width - 1;
-                let extracted = format!("((_ extract {highest} {}) {term})", layout.offset);
-                if layout.ty == Type::Bool {
-                    format!("(= {extracted} #b1)")
-                } else {
-                    extracted
-                }
+                self.packed_fields[field].extract(&term)
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left, env, values, depth + 1)?;
@@ -403,41 +430,104 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
 pub(super) const BEFORE: &str = "output_before";
 pub(super) const AFTER: &str = "output_after";
 
-pub(super) fn arguments(signature: &Signature) -> Vec<String> {
+pub(super) fn arguments(signature: &Boundary) -> Vec<String> {
     (0..signature.params.len())
         .map(|index| format!("arg{index}"))
         .collect()
 }
 
+fn input_term(lower: &Lower<'_>, name: &str, shape: &ValueShape) -> String {
+    match shape {
+        ValueShape::Scalar(_) => name.to_owned(),
+        ValueShape::Record { id, fields } => {
+            let order = lower
+                .graph
+                .record_fields(*id)
+                .expect("record was validated");
+            let terms = order
+                .iter()
+                .map(|field| bit_term(fields[field], field_symbol(name, *field)))
+                .collect();
+            pack(terms)
+        }
+    }
+}
+
+fn output_terms(
+    query: &mut String,
+    name: &str,
+    lower: &mut Lower<'_>,
+    function: Id,
+    signature: &Boundary,
+    args: &[String],
+) -> Lowered<()> {
+    let inputs: Vec<_> = args
+        .iter()
+        .zip(&signature.params)
+        .map(|(arg, shape)| input_term(lower, arg, shape))
+        .collect();
+    let call = invoke(&lower.symbol(function), &inputs);
+    match &signature.returns {
+        ValueShape::Scalar(ty) => {
+            let output_sort = sort(*ty).expect("signature has a supported scalar output");
+            writeln!(query, "(define-fun {name} () {output_sort} {call})").unwrap();
+        }
+        ValueShape::Record { id, fields } => {
+            let raw = format!("{name}_record");
+            let output_sort = lower.type_sort(Type::Record(*id))?;
+            writeln!(query, "(define-fun {raw} () {output_sort} {call})").unwrap();
+            for (&field, &ty) in fields {
+                let field_sort = sort(ty).expect("record fields are scalars");
+                let symbol = field_symbol(name, field);
+                let value = lower.packed_fields[&field].extract(&raw);
+                writeln!(query, "(define-fun {symbol} () {field_sort} {value})").unwrap();
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn query(
     prior: &Graph,
     candidate: &Graph,
-    prior_target: Id,
     target: Id,
-    signature: &Signature,
+    signature: &Boundary,
 ) -> Result<String, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
     before
-        .function(prior_target, 0)
+        .function(target, 0)
         .map_err(|failure| ("baseline", failure))?;
     after
         .function(target, 0)
         .map_err(|failure| ("candidate", failure))?;
+
     let args = arguments(signature);
     let mut query = "(set-logic QF_BV)\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n".to_owned();
     query.push_str(&before.definitions);
     query.push_str(&after.definitions);
-    for (name, ty) in args.iter().zip(&signature.params) {
-        writeln!(query, "(declare-const {name} {})", sort(*ty).unwrap()).unwrap();
+    for (name, shape) in args.iter().zip(&signature.params) {
+        for (symbol, ty) in shape.scalars(name) {
+            writeln!(query, "(declare-const {symbol} {})", sort(ty).unwrap()).unwrap();
+        }
     }
-    let ty = sort(signature.returns).unwrap();
-    for (output, implementation, function) in
-        [(BEFORE, &before, prior_target), (AFTER, &after, target)]
-    {
-        let call = invoke(&implementation.symbol(function), &args);
-        writeln!(query, "(define-fun {output} () {ty} {call})").unwrap();
-    }
-    writeln!(query, "(assert (distinct {BEFORE} {AFTER}))").unwrap();
+    output_terms(&mut query, BEFORE, &mut before, target, signature, &args)
+        .map_err(|failure| ("baseline", failure))?;
+    output_terms(&mut query, AFTER, &mut after, target, signature, &args)
+        .map_err(|failure| ("candidate", failure))?;
+
+    let before_scalars = signature.returns.scalars(BEFORE);
+    let after_scalars = signature.returns.scalars(AFTER);
+    let different: Vec<_> = before_scalars
+        .iter()
+        .zip(after_scalars)
+        .map(|((prior, _), (next, _))| format!("(distinct {prior} {next})"))
+        .collect();
+    let condition = match different.as_slice() {
+        [] => "false".to_owned(),
+        [output] => output.clone(),
+        _ => format!("(or {})", different.join(" ")),
+    };
+    writeln!(query, "(assert {condition})").unwrap();
     Ok(query)
 }

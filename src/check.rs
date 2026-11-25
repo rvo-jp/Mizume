@@ -1090,6 +1090,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             } => {
                 seen.insert(id);
                 if let Some(commit) = preserve_result_from {
+                    let result_type =
+                        |ty: Type| ty.is_native_scalar() || matches!(ty, Type::Record(_));
                     let valid_scope = match targets.as_slice() {
                         [target] => match graph.nodes.get(target) {
                             Some(Node::Module { .. }) => true,
@@ -1099,10 +1101,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                                 memberships
                                     .get(target)
                                     .is_some_and(|member| member.exported)
-                                    && returns.is_native_scalar()
+                                    && result_type(*returns)
                                     && params.iter().all(|param| {
                                         matches!(graph.nodes.get(param),
-                                        Some(Node::Parameter { ty, .. }) if ty.is_native_scalar())
+                                        Some(Node::Parameter { ty, .. }) if result_type(*ty))
                                     })
                             }
                             _ => false,
@@ -1112,7 +1114,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     let valid = *retained && crate::history::valid_oid(commit) && valid_scope;
                     if !valid {
                         analysis.error("invalid_result_equivalence", id,
-                            "retain the exact approved Git commit and one module or public scalar function");
+                            "retain the exact approved Git commit and one module or public function with scalar or record values");
                     }
                 }
                 if *preserve_reference {

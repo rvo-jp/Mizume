@@ -1,0 +1,19 @@
+{
+  "coctra_sha256": "1e8d47b0c81011539320cd147808cc542d4b8474335c055d8d31bc8f245b2c64",
+  "fault_disagreements": 14080,
+  "fault_word": 2147417850,
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "native_observations": 16384,
+  "publication_seconds": 1.593345,
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "reference_word": 4211015295,
+  "refusal_seconds": 0.593022,
+  "saved_examples_accepted_in_fault": 8,
+  "witness_operation": 80,
+  "witness_rgba": [
+    128,
+    0,
+    0,
+    250
+  ]
+}

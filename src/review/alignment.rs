@@ -66,8 +66,8 @@ impl AlignedBase {
         }
 
         let key = |id| translation.get(&id).copied().unwrap_or(id);
-        // This graph is only a view for differencing and dependency traversal.
-        // Historical native execution uses the original snapshot below.
+        // The aligned view lets pure proofs compare logical fields after a merge.
+        // Ordinary historical replay uses the original snapshot below.
         let nodes: BTreeMap<_, _> = base
             .nodes
             .iter()
@@ -122,8 +122,19 @@ impl AlignedBase {
             ));
         }
         let prior = self.source_id(target);
-        let result =
-            crate::native::equivalence::compare(self.historical(), candidate, prior, target)?;
+        use crate::native::equivalence::{self, Equivalence};
+        // The proof fragment cannot observe allocation numbers. Using the
+        // aligned old graph makes both executions report logical record values
+        // with the same current field identities.
+        let mut result = equivalence::compare(&self.graph, candidate, target)?;
+        if let Equivalence::Unsupported {
+            side: "baseline",
+            node,
+            ..
+        } = &mut result
+        {
+            *node = self.source_id(*node);
+        }
         Ok((prior, result))
     }
 

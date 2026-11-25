@@ -1,11 +1,12 @@
-//! Compare bit-exact return values of an explicitly selected pure public function.
+//! Compare exact return values of an explicitly selected pure public function.
+mod shape;
 mod smt;
 mod solver;
 
 use crate::{
     diagnostic::Execution,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, ReturnValue},
+    model::{Graph, Id, Input, ReturnValue},
     native::run_function_examples,
 };
 use serde::Serialize;
@@ -16,8 +17,8 @@ pub(crate) enum Equivalence {
     Equivalent,
     Different {
         inputs: Vec<Input>,
-        baseline_result: Literal,
-        candidate_result: Literal,
+        baseline_result: ReturnValue,
+        candidate_result: ReturnValue,
     },
     Unsupported {
         side: &'static str,
@@ -29,30 +30,25 @@ pub(crate) enum Equivalence {
     },
 }
 
-pub(crate) fn compare(
-    prior: &Graph,
-    candidate: &Graph,
-    prior_target: Id,
-    target: Id,
-) -> Outcome<Equivalence> {
+pub(crate) fn compare(prior: &Graph, candidate: &Graph, target: Id) -> Outcome<Equivalence> {
     let export = |graph: &Graph, target| {
         graph
             .function_memberships()
             .get(&target)
             .is_some_and(|entry| entry.exported)
     };
-    if !export(prior, prior_target) || !export(candidate, target) {
+    if !export(prior, target) || !export(candidate, target) {
         return Err(failure(
             "invalid_equivalence_target",
             target,
             "select the same public SPG function in both snapshots",
         ));
     }
-    let baseline = match smt::Signature::for_function(prior, prior_target) {
+    let baseline = match shape::Boundary::for_function(prior, target) {
         Ok(signature) => signature,
         Err(issue) => return Ok(unsupported("baseline", issue)),
     };
-    let signature = match smt::Signature::for_function(candidate, target) {
+    let signature = match shape::Boundary::for_function(candidate, target) {
         Ok(signature) => signature,
         Err(issue) => return Ok(unsupported("candidate", issue)),
     };
@@ -63,7 +59,7 @@ pub(crate) fn compare(
             node: target,
         });
     }
-    let query = match smt::query(prior, candidate, prior_target, target, &signature) {
+    let query = match smt::query(prior, candidate, target, &signature) {
         Ok(query) => query,
         Err((side, issue)) => return Ok(unsupported(side, issue)),
     };
@@ -74,8 +70,7 @@ pub(crate) fn compare(
             before,
             after,
         }) => {
-            if replay(prior, prior_target, &inputs, before)
-                && replay(candidate, target, &inputs, after)
+            if replay(prior, target, &inputs, &before) && replay(candidate, target, &inputs, &after)
             {
                 Ok(Equivalence::Different {
                     inputs,
@@ -100,9 +95,8 @@ fn unsupported(side: &'static str, issue: smt::Unsupported) -> Equivalence {
     }
 }
 
-fn replay(graph: &Graph, target: Id, inputs: &[Input], expected: Literal) -> bool {
-    let expected = ReturnValue::from(expected);
-    run_function_examples(graph, None, &[(target, &[target], inputs, &expected)], None).is_ok_and(
+fn replay(graph: &Graph, target: Id, inputs: &[Input], expected: &ReturnValue) -> bool {
+    run_function_examples(graph, None, &[(target, &[target], inputs, expected)], None).is_ok_and(
         |results| {
             matches!(results.as_slice(), [check] if check.passed
             && matches!(check.result.execution, Execution::Exited { code: 0 }))
