@@ -1,5 +1,6 @@
 """Compare scalar example verification against the former process-per-input implementation."""
 import argparse
+from base64 import b64decode, b64encode
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -151,11 +152,51 @@ def experiment(args):
         yield oversized_recovery_refusal(Path(temp), args.baseline)
 
 
+def storage_estimate(graph):
+    state = json.loads(graph.read_bytes())
+
+    def packed(value):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+    compact = packed(state)
+    fixtures = {}
+    references = []
+    for node in state["nodes"].values():
+        if node.get("expected_result") is None:
+            continue
+        inputs = node.get("inputs", [])
+        for i, value in enumerate(inputs):
+            if isinstance(value, list):
+                data = bytes(value)
+                digest = sha256(data).hexdigest()
+                if digest not in fixtures:
+                    fixtures[digest] = b64encode(data).decode("ascii")
+                inputs[i] = {"bytes_sha256":digest}
+                references.append((inputs, i, digest))
+    candidate_size = len(packed({"graph":state, "fixtures":fixtures}))
+    for inputs, i, digest in references:
+        data = b64decode(fixtures[digest], validate=True)
+        if sha256(data).hexdigest() != digest:
+            raise ValueError("restored fixture did not match its reference")
+        inputs[i] = list(data)
+    if packed(state) != compact:
+        raise ValueError("round trip changed the existing graph")
+    return dict(pretty_bytes=graph.stat().st_size, compact_bytes=len(compact),
+                shared_base64_bytes=candidate_size, distinct_fixtures=len(fixtures),
+                roundtrip_sha256=sha256(compact).hexdigest())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=lambda p: Path(p).resolve())
     parser.add_argument("--binary", default=ROOT/"target/release/coctra", type=lambda p: Path(p).resolve())
+    parser.add_argument("--storage-only", action="store_true")
     args = parser.parse_args()
+    if args.storage_only:
+        with tempfile.TemporaryDirectory(prefix="coctra-fixture-pilot-") as temp:
+            graph, _ = workload(Path(temp), args.baseline, SIZES[-1])
+            print(json.dumps(storage_estimate(graph)))
+        return
     for row in experiment(args):
         print(json.dumps(row), flush=True)
 

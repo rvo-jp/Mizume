@@ -1,0 +1,7 @@
+{
+  "pretty_bytes": 184388433,
+  "compact_bytes": 45235252,
+  "shared_base64_bytes": 4355524,
+  "distinct_fixtures": 118,
+  "roundtrip_sha256": "efe2b7b6dd4650a7de86d247c7ad5fac81ffe07c9a6c66e3064a9f056bde15a4"
+}
