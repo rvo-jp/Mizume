@@ -161,8 +161,33 @@ def coctra(binary, project, graph, imported, binding, digest, blocks):
     if (not reply["isError"] or refusal["diagnostics"][0]["code"] != "delegation_mismatch"
             or graph.read_bytes() != original):
         raise ValueError("the changed length should be rejected before native verification")
+
+    aliases = GraphEdits(second["revision"], json.loads(original)["next_id"])
+    first, second_half = (aliases.integer(PREFIX // 2) for _ in range(2))
+    combined = aliases.binary("add", first, second_half)
+    predefined = aliases.node("let", name="header_length", ty="i32", value=combined)
+    aliased_input = aliases.node("let", name="data", ty="byte_view", value=aliases.read(wrapper["params"][0]))
+    first_argument = nodes[str(wrapper["result"])]["args"][0]
+    extra = [dict(op="replace", id=wrapper["body"], node=dict(kind="block", statements=[predefined, aliased_input])),
+             dict(op="replace", id=literal, node=dict(kind="read", binding=predefined)),
+             dict(op="replace", id=first_argument, node=dict(kind="read", binding=aliased_input))]
+    alias_filename = "with-constant.dylib"
+    refactored, _ = graph_query(binary, graph, "deliver", dict(revision=second["revision"], artifact="dylib",
+                                output=alias_filename, preserve_from=baseline, edits=[*aliases.requests[1:], *extra]))
+    if (refactored["artifact"]["status"] != "published"
+            or observe(project / alias_filename, blocks, fixed=True) != compatible_results
+            or refactored["verified_requirements"] != second["verified_requirements"]):
+        raise ValueError("the local aliases must preserve the native C contracts")
+    refactored_graph = graph.read_bytes()
+    fault = dict(op="replace", id=second_half, node=dict(kind="i32", value=0))
+    reply, refused = call(binary, graph, "apply", dict(revision=refactored["revision"], edits=[fault]))
+    if (not reply["isError"] or refused["diagnostics"][0]["code"] != "delegation_mismatch"
+            or graph.read_bytes() != refactored_graph):
+        raise ValueError("a changed constant component must still fail static forwarding")
     return {"original":baseline_results,"published":compatible_results,"verified_retained_and_new":len(second["verified_requirements"]),
-            "cases_inherited":len(blocks),"edits_for_migration":1,"fixed_argument":1,"static_rejection":refusal["diagnostics"][0]["code"]}
+            "cases_inherited":len(blocks),"edits_for_migration":1,"fixed_argument":1,"static_rejection":refusal["diagnostics"][0]["code"],
+            "equivalent_local_bindings":{"verified": len(refactored["verified_requirements"]),
+                                         "changed_component": refused["diagnostics"][0]["code"]}}
 
 
 def control(arm, root, header, archive, blocks):

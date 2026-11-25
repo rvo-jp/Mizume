@@ -1183,6 +1183,54 @@ fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
         "{receipt}"
     );
     assert_eq!(fs::read(&path).unwrap(), old_bytes);
+
+    let first = state["next_id"].as_u64().unwrap();
+    let parameter = &wrapper["params"][0];
+    let computed = vec![
+        insert(json!({"kind":"i32","value":i32::MAX})),
+        insert(json!({"kind":"i32","value":i32::MAX - 2})),
+        insert(json!({"kind":"binary","op":"add","left":first,"right":first+1})),
+        insert(json!({"kind":"let","name":"preset","ty":"i32","value":first+2})),
+        insert(json!({"kind":"read","binding":parameter})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"binary","op":"subtract","left":first+4,"right":first+5})),
+        insert(json!({"kind":"let","name":"unchanged","ty":"i32","value":first+6})),
+        json!({"op":"replace","id":wrapper["body"],"node":{"kind":"block","statements":[first+3,first+7]}}),
+        json!({"op":"replace","id":fixed,"node":{"kind":"read","binding":first+3}}),
+        json!({"op":"replace","id":call["args"][1],"node":{"kind":"read","binding":first+7}}),
+    ];
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":computed}),
+    );
+    assert!(!error, "{receipt}");
+    let approved = fs::read(&path).unwrap();
+    for edit in [
+        json!({"op":"replace","id":first+1,"node":{"kind":"i32","value":i32::MAX-3}}),
+        json!({"op":"replace","id":first+5,"node":{"kind":"i32","value":1}}),
+    ] {
+        let (error, receipt) = tool(&mut session, "apply", json!({"revision":3,"edits":[edit]}));
+        assert!(
+            error && diagnostic(&receipt, "delegation_mismatch"),
+            "{receipt}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), approved);
+    }
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":[
+            insert(json!({"kind":"i32","value":-4})),
+            insert(json!({"kind":"set","binding":first+3,"value":first+8})),
+            {"op":"replace","id":wrapper["body"],"node":{"kind":"block","statements":[first+3,first+7,first+9]}}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&receipt, "delegation_mismatch"),
+        "{receipt}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), approved);
 }
 
 #[test]

@@ -1,3 +1,5 @@
+mod forwarding;
+
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
@@ -10,79 +12,6 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const MAX_DEPTH: usize = 128;
-
-/// Check explicit forwarding only. The normal type checker verifies both signatures.
-fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool {
-    let Some(Node::Function {
-        body,
-        result,
-        params,
-        ..
-    }) = graph.nodes.get(&wrapper)
-    else {
-        return false;
-    };
-    if wrapper == expected.function()
-        || !matches!(graph.nodes.get(body), Some(Node::Block { statements }) if statements.is_empty())
-    {
-        return false;
-    }
-    match (expected, graph.nodes.get(result)) {
-        (
-            Delegation::Default { function, .. } | Delegation::Bound { function, .. },
-            Some(Node::Call {
-                function: called,
-                args,
-            }),
-        ) => {
-            called == function
-                && args.len() == params.len() + 1
-                && expected
-                    .fixed_argument(params.len())
-                    .is_some_and(|(index, value)| {
-                        forwards(graph, &params[..index], &args[..index])
-                            && forwards(graph, &params[index..], &args[index + 1..])
-                            && graph
-                                .nodes
-                                .get(&args[index])
-                                .and_then(|node| value.matches(node))
-                                == Some(true)
-                    })
-        }
-        (
-            Delegation::Projection { function, project },
-            Some(Node::Call {
-                function: called,
-                args,
-            }),
-        ) => {
-            called == project
-                && wrapper != *project
-                && function != project
-                && matches!(args.as_slice(), [result] if
-                    matches!(graph.nodes.get(result), Some(Node::Call { function: delegate, args })
-                        if delegate == function && forwards(graph, params, args)))
-        }
-        (
-            Delegation::Field { function, field },
-            Some(Node::RecordGet {
-                value,
-                field: projected,
-            }),
-        ) => {
-            projected == field
-                && matches!(graph.nodes.get(value), Some(Node::Call { function: delegate, args })
-                if delegate == function && forwards(graph, params, args))
-        }
-        _ => false,
-    }
-}
-
-fn forwards(graph: &Graph, params: &[Id], args: &[Id]) -> bool {
-    args.len() == params.len() && args.iter().zip(params).all(|(arg, param)| {
-        matches!(graph.nodes.get(arg), Some(Node::Read { binding }) if binding == param)
-    })
-}
 
 fn delegation_stub(
     graph: &Graph,
@@ -224,7 +153,7 @@ fn check_delegation_requirement<'a>(
     }
     for (wrapper, targets) in wrappers {
         let public = memberships.get(&wrapper).is_some_and(|m| m.exported);
-        let complete = public && checks_delegation(graph, wrapper, expected);
+        let complete = public && forwarding::satisfies(graph, wrapper, expected);
         let stub = public
             .then(|| delegation_stub(graph, memberships, wrapper, expected))
             .flatten();
@@ -471,7 +400,7 @@ pub(crate) fn validate_transition(base: &Graph, draft: &Graph) -> Result<(), Vec
             if prior == expected
                 && pending.targets.iter().any(|&target| {
                     targets.contains(&target)
-                        && checks_delegation(base, delegation_wrapper(base, target), prior)
+                        && forwarding::satisfies(base, delegation_wrapper(base, target), prior)
                 })
             {
                 let mut diagnostic = Diagnostic::new(
