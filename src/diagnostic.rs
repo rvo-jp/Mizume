@@ -34,6 +34,8 @@ pub struct Diagnostic {
     pub function_result: Option<FunctionResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub distinguishing_example: Option<Box<DistinguishingExample>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
 }
 
 impl Diagnostic {
@@ -58,6 +60,7 @@ impl Diagnostic {
             file_effect: None,
             function_result: None,
             distinguishing_example: None,
+            call_synthesis: None,
         }
     }
 }
@@ -145,6 +148,28 @@ pub struct DistinguishingExample {
     pub substitute: Option<Substitution>,
     pub inputs: Vec<Input>,
     pub observed: Literal,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct CallSynthesisEvidence {
+    pub candidate_count: usize,
+    pub passing: Vec<Id>,
+    pub inconclusive: Vec<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub separating_example: Option<SeparatingExample>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct SeparatingExample {
+    pub from_requirement: Id,
+    pub input_count: usize,
+    pub returns: Vec<SynthesisReturn>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct SynthesisReturn {
+    pub function: Id,
+    pub actual: Literal,
 }
 
 #[derive(Debug, Serialize)]

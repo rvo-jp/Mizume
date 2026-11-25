@@ -190,5 +190,5 @@ fn observations(graph: &Graph, examples: &[returns::Check]) -> Outcome<Vec<retur
             *expected,
         ));
     }
-    returns::verify(graph, &groups, None).map(|(checked, _)| checked)
+    returns::verify(graph, &groups, None, crate::native::CheckRun::Full).map(|(checked, _)| checked)
 }

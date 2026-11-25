@@ -1,0 +1,77 @@
+{
+  "binary_sha256": "95d355dfcff3cd4c72f12f7782a0952be73df673fb2e112fb0e279c0d7d5f5f0",
+  "coctra": {
+    "request": {
+      "op": "complete_call",
+      "function": 711,
+      "library": 200
+    },
+    "source_example": 705,
+    "seconds": 1.1814905420178548,
+    "completed": {
+      "callee": 223,
+      "function": 711,
+      "hole": 709,
+      "native_trials": 2
+    },
+    "native_requirements": 493,
+    "external_calls": {
+      "XXH32": 480,
+      "XXH32_unseeded": 120,
+      "XXH32_record": 120,
+      "XXH32_compatibility_profile": 120
+    },
+    "changed_existing_nodes": [
+      709
+    ]
+  },
+  "input_bytes": 1048576,
+  "controls": {
+    "rust": {
+      "choices": [
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 784838698,
+          "actual": 2870292525,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32_record",
+          "expected": 784838698,
+          "actual": 784838698,
+          "passed": true
+        }
+      ],
+      "selected": "XXH32_record",
+      "external_calls": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_compatibility_profile": 120
+      }
+    },
+    "cpp": {
+      "choices": [
+        {
+          "symbol": "XXH32_unseeded",
+          "expected": 784838698,
+          "actual": 2870292525,
+          "passed": false
+        },
+        {
+          "symbol": "XXH32_record",
+          "expected": 784838698,
+          "actual": 784838698,
+          "passed": true
+        }
+      ],
+      "selected": "XXH32_record",
+      "external_calls": {
+        "XXH32": 480,
+        "XXH32_unseeded": 120,
+        "XXH32_record": 120,
+        "XXH32_compatibility_profile": 120
+      }
+    }
+  }
+}

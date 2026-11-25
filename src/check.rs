@@ -132,7 +132,7 @@ fn check_delegation_requirement<'a>(
     }
 }
 
-fn signature_matches(
+pub(crate) fn signature_matches(
     graph: &Graph,
     function: Id,
     result: Type,

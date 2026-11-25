@@ -1,5 +1,5 @@
 //! Native return examples for public library functions, independent of the executable entry.
-use super::{FunctionEvidence, execute, link, output_failure};
+use super::{CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, link, output_failure};
 use crate::{
     diagnostic::{Execution, FunctionResult},
     kernel::{Outcome, failure},
@@ -24,6 +24,7 @@ pub(super) fn verify(
     graph: &Graph,
     groups: &BTreeMap<Option<Substitution>, Vec<Example<'_>>>,
     previous: Option<&FunctionEvidence>,
+    mode: CheckRun,
 ) -> Outcome<(Vec<Check>, usize)> {
     if groups.is_empty() {
         return Ok((Vec::new(), 0));
@@ -54,7 +55,7 @@ pub(super) fn verify(
             }
         }
         if !pending.is_empty() {
-            checks.extend(run_group(graph, substitute, &pending)?);
+            checks.extend(run_group_with_mode(graph, substitute, &pending, mode)?);
         }
     }
     checks.sort_by_key(|check| check.requirement);
@@ -65,6 +66,15 @@ pub(super) fn run_group(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
+) -> Outcome<Vec<Check>> {
+    run_group_with_mode(graph, substitute, examples, CheckRun::Full)
+}
+
+fn run_group_with_mode(
+    graph: &Graph,
+    substitute: Option<Substitution>,
+    examples: &[Example<'_>],
+    mode: CheckRun,
 ) -> Outcome<Vec<Check>> {
     let cases: BTreeMap<_, _> = examples
         .iter()
@@ -206,6 +216,12 @@ finish:
                 ));
             }
             batch = Some(values);
+        } else if mode == CheckRun::Candidate {
+            return Err(failure(
+                INCONCLUSIVE_CANDIDATE,
+                None,
+                "candidate did not finish a batch of return examples",
+            ));
         }
     }
     let mut values = batch.as_deref().map(str::lines);
@@ -224,6 +240,15 @@ finish:
                 let output = fs::File::create(&capture).map_err(output_failure)?;
                 let execution = execute(&binary, [index.to_string()], &path, output.into())
                     .map_err(|error| run_failure(key.0, error))?;
+                if mode == CheckRun::Candidate
+                    && !matches!(execution, Execution::Exited { code: 0 })
+                {
+                    return Err(failure(
+                        INCONCLUSIVE_CANDIDATE,
+                        key.0,
+                        "candidate did not return a result",
+                    ));
+                }
                 let actual = if matches!(execution, Execution::Exited { code: 0 }) {
                     let text = fs::read_to_string(&capture).map_err(output_failure)?;
                     Some(parse_result(key.0, ty, &text)?)

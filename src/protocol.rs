@@ -42,6 +42,10 @@ pub(crate) enum Request {
     ImplementDelegation {
         requirement: Id,
     },
+    CompleteCall {
+        function: Id,
+        library: Id,
+    },
     EnforceFilePolicy {
         requirement: Id,
     },
@@ -165,6 +169,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
         Request::ImplementDelegation { requirement } => {
             return Ok(json!(kernel.implement_delegation(requirement)?));
+        }
+        Request::CompleteCall { function, library } => {
+            let (completion, verified) = kernel.complete_call(function, library)?;
+            return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
         }
         Request::EnforceFilePolicy { requirement } => {
             return Ok(json!(kernel.enforce_file_policy(requirement)?));

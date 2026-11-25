@@ -116,6 +116,12 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 作業版または MCP の `apply` の編集に `{"op":"implement_delegation","requirement":23}` を渡すと、Kernel がその要求にある保留中のラッパーを作る。公開関数・仮引数・戻り値ノードの ID を維持し、委譲先の呼び出しと転送引数、指定された型付き既定値を追加する。すでに契約に合うラッパーは編集しない。応答の `implemented_wrappers` は作った件数。MCP では `verify:true` を指定して保存済みの実行条件も確定前に検査できる。
 
+### 保存例から呼び出し先を選ぶ
+
+`{"op":"complete_call","function":52,"library":14}` は、関数 52 の戻り値の Hole を、モジュール 14 の公開関数への呼び出しで埋める。対象には空の本体と、直接呼び出した場合の保持済み戻り値例が必要。引数を宣言順で転送でき、同じ型の結果を返し、ファイル効果と Hole を含まない公開関数を最大 8 件まで検査する。作業版や MCP の単独編集として使用し、合格した場合は `completed_call` と検証済み要求 ID を返す。
+
+保存条件に合格した候補が一つあり、判定できなかった候補がなければ確定できる。複数が合格したときは `ambiguous_synthesis` と候補 ID を返す。候補の保存例に同じ入力で異なる観測があれば、`call_synthesis.separating_example` に入力元の要求 ID と各結果を付ける。承認した結果を `derive_example` で対象関数の新しい条件にして再試行できる。異常終了や時間切れは `synthesis_inconclusive` となる。判定の根拠は指定モジュールの候補と保存条件。 [XXH32 での検証](API_MIGRATION.md#保存例から既存の実装を選ぶ)
+
 `verify` の `structural` は確定版で成立する委譲要求の ID。実行ファイルと関数戻り値のネイティブ試験はそれぞれ `checks` と `function_checks` に現れる。委譲契約だけを持つライブラリにも使える。要件が変わったときは `set_requirement_retained` で保護を解除し、同じトランザクションで契約と実装を改訂して再度保護できる。
 
 ## 公開関数の戻り値を保存する

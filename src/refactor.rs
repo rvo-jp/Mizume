@@ -3,6 +3,7 @@ pub(crate) mod branch_merge;
 mod call_argument;
 pub(crate) mod delegation;
 pub(crate) mod merge;
+pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},

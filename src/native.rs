@@ -96,7 +96,32 @@ pub(crate) fn verify_with_evidence<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Verification<'a>> {
-    Ok(verify_native(graph, None, previous)?.0)
+    Ok(verify_native(graph, None, previous, CheckRun::Full)?.0)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CheckRun {
+    Full,
+    Candidate,
+}
+
+const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
+
+pub(crate) fn verify_candidate<'a>(
+    graph: &'a Graph,
+    previous: Option<&FunctionEvidence>,
+) -> Outcome<Option<Verification<'a>>> {
+    match verify_native(graph, None, previous, CheckRun::Candidate) {
+        Ok((report, _)) => Ok(Some(report)),
+        Err(diagnostics)
+            if diagnostics
+                .first()
+                .is_some_and(|item| item.code == INCONCLUSIVE_CANDIDATE) =>
+        {
+            Ok(None)
+        }
+        Err(diagnostics) => Err(diagnostics),
+    }
 }
 
 pub(crate) struct FunctionEvidence {
@@ -116,7 +141,7 @@ impl FunctionEvidence {
 }
 
 pub fn verified_binary(graph: &Graph, directory: &Path) -> Outcome<(Vec<Id>, StagedBinary)> {
-    let (report, binary) = verify_native(graph, Some(directory), None)?;
+    let (report, binary) = verify_native(graph, Some(directory), None, CheckRun::Full)?;
     let passed = report.passed_requirements()?;
     let binary = binary.ok_or_else(|| {
         failure(
@@ -132,6 +157,7 @@ fn verify_native<'a>(
     graph: &'a Graph,
     directory: Option<&Path>,
     previous: Option<&FunctionEvidence>,
+    mode: CheckRun,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
@@ -190,7 +216,8 @@ fn verify_native<'a>(
         }
     }
 
-    let (function_checks, reused_function_checks) = returns::verify(graph, &examples, previous)?;
+    let (function_checks, reused_function_checks) =
+        returns::verify(graph, &examples, previous, mode)?;
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
@@ -228,6 +255,13 @@ fn verify_native<'a>(
                     fs::write(work.path().join(name), contents.bytes()).map_err(run_failure)?;
                 }
                 let execution = run(&staged.binary, inputs, work.path()).map_err(run_failure)?;
+                if mode == CheckRun::Candidate && !matches!(execution, Execution::Exited { .. }) {
+                    return Err(failure(
+                        INCONCLUSIVE_CANDIDATE,
+                        requirement,
+                        "candidate did not finish a native run",
+                    ));
+                }
                 let index = report.runs.len();
                 report.runs.push(Run { inputs, execution });
                 workspaces.push(work);
