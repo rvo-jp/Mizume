@@ -18,7 +18,7 @@
 
 [評価方針](EVALUATION.md) は対照方式、計測指標、反復比較の開始条件を定めます。[ベンチマークの実行手順](../benchmarks/README.md) と各報告から、採点コード、試行結果、再現コマンドを参照できます。
 
-- **API 変更と回帰修復** [公開 API 移行](benchmarks/API_MIGRATION.md)、[Git 履歴からの回帰修復](benchmarks/HISTORY_RECOVERY.md)、[修復と累積入力](benchmarks/REPAIR_ROUNDS.md)
+- **API 変更と回帰修復** [公開 API 移行](benchmarks/API_MIGRATION.md)、[変更レビュー](benchmarks/CHANGE_REVIEW.md)、[Git 履歴からの回帰修復](benchmarks/HISTORY_RECOVERY.md)、[修復と累積入力](benchmarks/REPAIR_ROUNDS.md)
 - **既存ソフトウェアの継続保守** [XXH32](benchmarks/INTEGRATED_MAINTENANCE.md)、[CRC32C](benchmarks/CRC32C_BENCHMARK.md)、[状態を持つ処理の移行](benchmarks/STATEFUL_MAINTENANCE.md)
 - **ファイル処理 CLI** [TSV 集計](benchmarks/TSV_BENCHMARK.md)、[16 進デコーダー](benchmarks/HEX_BENCHMARK.md)、[ランレングス展開](benchmarks/RLE_BENCHMARK.md)、[バイト頻度表](benchmarks/HISTOGRAM_BENCHMARK.md)、[長さ付きレコード抽出](benchmarks/FRAME_BENCHMARK.md)
 
