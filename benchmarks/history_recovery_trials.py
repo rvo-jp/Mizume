@@ -1,5 +1,7 @@
 """Compare natural repair requests with and without Kernel-owned Git reference selection."""
 import argparse
+from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -69,26 +71,41 @@ def archives():
     return start, expected, digest(fault)
 
 
-def successful_mutations(stdout):
+def successful_mutations(items):
     paths = []
-    for line in stdout.splitlines():
-        if not line.startswith("{"):
-            continue
-        row = json.loads(line)
-        if row["type"] != "item.completed":
-            continue
-        item = row["item"]
-        if (item.get("type") != "mcp_tool_call" or item.get("server") != "coctra"
+    for item in items:
+        if (item.get("type") not in ("mcp_tool_call", "McpToolCall") or item.get("server") != "coctra"
                 or item.get("tool") not in ("apply", "recover") or item.get("status") != "completed"):
             continue
         envelope = item.get("result") or {}
-        if envelope.get("isError") is not False:
+        if envelope.get("isError"):
             continue
         body, = envelope["content"]
         receipt = json.loads(body["text"])
         if type(receipt.get("revision")) is int:
             paths.append({"tool":item["tool"], "arguments":item["arguments"], "receipt":receipt})
     return paths
+
+
+def rollout_mutations(session_hash):
+    directory = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "sessions"
+    now = datetime.now()
+    paths = []
+    for offset in (0, 1, -1):
+        day = directory / (now + timedelta(days=offset)).strftime("%Y/%m/%d")
+        for path in day.glob("rollout-*.jsonl"):
+            identifier = path.stem[-36:]
+            if sha256(identifier.encode()).hexdigest() == session_hash:
+                paths.append((path, identifier))
+    (path, identifier), = paths
+    with path.open() as rollout:
+        meta = json.loads(rollout.readline())
+        if meta["type"] != "session_meta" or meta["payload"]["id"] != identifier:
+            raise ValueError("rollout identity mismatch")
+        return successful_mutations(
+            entry["payload"]["item"] for entry in map(json.loads, rollout)
+            if entry["type"] == "event_msg" and entry["payload"]["type"] == "item_completed"
+        )
 
 
 def replay(binary, repo, graph, head, edits):
@@ -101,14 +118,17 @@ def replay(binary, repo, graph, head, edits):
         for action in args.get("edits", []):
             if action.get("op") == "repair_from_snapshot":
                 name = action["reference"]
-                candidate = repo / name
-                if (Path(name).name != name or not name.endswith(".spg.json")
-                        or candidate.is_symlink() or not candidate.is_file()):
+                if Path(name).name != name or not name.endswith(".spg.json") or name == PROJECT:
                     raise ValueError("unexpected reference file in recorded repair")
-                data = candidate.read_bytes()
                 parent = git(graph.parent, "show", f"{head}^:{PROJECT}")
-                if json.loads(data) != json.loads(parent):
-                    raise ValueError("explicit reference is different from the Git parent")
+                data = parent
+                if repo is not None:
+                    candidate = repo / name
+                    if candidate.is_symlink() or not candidate.is_file():
+                        raise ValueError("unexpected reference file in recorded repair")
+                    data = candidate.read_bytes()
+                    if json.loads(data) != json.loads(parent):
+                        raise ValueError("explicit reference is different from the Git parent")
                 (graph.parent / name).write_bytes(data)
         envelope, receipt = call(binary, graph, edit["tool"], args)
         if envelope["isError"] or receipt != edit["receipt"]:
@@ -163,13 +183,22 @@ def trial(args, condition, repetition, root, client, start, expected, faulty, he
         except (ValueError, OSError, KeyError) as error:
             row["telemetry_failure"] = type(error).__name__
     after = files(graph.parent, before)
-    edits = successful_mutations(result[1])
+    edits = successful_mutations(
+        event["item"] for event in (
+            json.loads(line) for line in result[1].splitlines() if line.startswith("{")
+        ) if event["type"] == "item.completed"
+    )
     row["output_sha256"] = archive(args.sources, after)
+    grade_trial(args, root, client, row, before, edits, start, expected, head, graph.parent)
+    return row
+
+
+def grade_trial(args, root, client, row, before, edits, start, expected, head, repo):
     row["edits_sha256"] = archive(args.sources, {"edits.json":json.dumps(edits).encode()})
     row["accepted_tools"] = [edit["tool"] for edit in edits]
     try:
         reproduced, _ = setup(root / "replay", start)
-        replay(args.binary, graph.parent, reproduced, head, edits)
+        replay(args.binary, repo, reproduced, head, edits)
         if digest(files(reproduced.parent, before)) != row["output_sha256"]:
             raise ValueError("submitted graph disagrees with replay")
         if row["output_sha256"] != expected:
@@ -178,7 +207,43 @@ def trial(args, condition, repetition, root, client, start, expected, faulty, he
         row["passed"] = bool(row["failure"] is None and row["within_token_budget"])
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         row["grading_failure"] = safe_error(error)
-    return row
+
+
+def regrade(args, root, client, start, expected, faulty, proof, report):
+    original, *rows = map(json.loads, args.regrade.read_bytes().splitlines())
+    config = original["config"]
+    if (config["preflight"] or config["faulty"] != faulty or config["expected"] != expected
+            or config["fixture"] != start or config["head"] != proof["automatic"]["head"]
+            or config["environment"]["coctra_sha256"] != sha(args.binary)
+            or config["baseline_sha256"] != sha(args.baseline)):
+        raise ValueError("cannot regrade with different binaries or fixture")
+    order = [(n, arm) for n, block in enumerate(config["order"], 1) for arm in block]
+    if [(row["repetition"], row["condition"]) for row in rows] != order:
+        raise ValueError("incomplete original trial report")
+    original["regraded_from_sha256"] = sha(args.regrade)
+    original["regrader"] = provenance(args)
+    print(json.dumps(original), file=report, flush=True)
+    inputs = args.regrade.with_suffix(".sources")
+    integrated = args.binary
+    for original_row in rows:
+        row = original_row.copy()
+        row["reported_before_regrade"] = {
+            "passed":row["passed"], "grading_failure":row.pop("grading_failure", None),
+        }
+        row["passed"] = False
+        row.pop("checks", None)
+        args.binary = args.baseline if row["condition"] == "existing" else integrated
+        with tempfile.TemporaryDirectory(dir=root) as directory:
+            case = Path(directory)
+            graph, head = setup(case / "start", start)
+            before = files(graph.parent)
+            restore(inputs, row["output_sha256"], case / "recorded")
+            saved = files(case / "recorded")
+            if archive(args.sources, saved) != row["output_sha256"]:
+                raise ValueError("recorded submission digest changed")
+            edits = rollout_mutations(row["session_sha256"]) if row["session_sha256"] else []
+            grade_trial(args, case, client, row, before, edits, start, expected, head, None)
+        print(json.dumps(row), file=report, flush=True)
 
 
 def main():
@@ -188,7 +253,9 @@ def main():
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--codex", default="codex")
-    parser.add_argument("--preflight", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--regrade", type=Path, help="replay a complete report using its local Codex history")
     args = parser.parse_args()
     args.binary, args.baseline, args.checkout = (p.resolve() for p in (args.binary, args.baseline, args.checkout))
     args.model, args.seconds, args.token_budget = COMPARISON_MODEL, 120, 250_000
@@ -203,6 +270,10 @@ def main():
         upstream.mkdir()
         client = upstream_client(args.checkout, upstream)
         proof = preflight(args, root, client, start, expected, faulty)
+        if args.regrade:
+            args.sources.mkdir()
+            regrade(args, root, client, start, expected, faulty, proof, report)
+            return
         head = proof["automatic"]["head"]
         print(json.dumps({"config":{"model":args.model,"seconds_limit":args.seconds,
             "token_limit":args.token_budget,"environment":provenance(args),
