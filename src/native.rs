@@ -34,6 +34,13 @@ pub(crate) enum Artifact {
     #[default]
     Executable,
     Dylib,
+    Object,
+}
+
+enum BackendArtifact<'a> {
+    Executable,
+    Dylib(&'a str),
+    Object,
 }
 
 pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> {
@@ -44,14 +51,29 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
     let destination = directory.join(name);
     let staged = match artifact {
         Artifact::Executable => StagedBinary::build(&Buildable::new(graph)?, Some(&directory))?,
-        Artifact::Dylib => {
-            let filename = name
-                .to_str()
-                .filter(|n| n.ends_with(".dylib"))
-                .ok_or_else(|| failure("invalid_output", None, "use a UTF-8 .dylib filename"))?;
+        Artifact::Dylib | Artifact::Object => {
+            let backend = match (artifact, name.to_str()) {
+                (Artifact::Dylib, Some(filename)) if filename.ends_with(".dylib") => {
+                    BackendArtifact::Dylib(filename)
+                }
+                (Artifact::Object, Some(filename)) if filename.ends_with(".o") => {
+                    BackendArtifact::Object
+                }
+                (Artifact::Dylib, _) => {
+                    return Err(failure(
+                        "invalid_output",
+                        None,
+                        "use a UTF-8 .dylib filename",
+                    ));
+                }
+                (Artifact::Object, _) => {
+                    return Err(failure("invalid_output", None, "use a UTF-8 .o filename"));
+                }
+                (Artifact::Executable, _) => unreachable!("library artifact"),
+            };
             let ir = crate::library::llvm(graph)?;
             let directory = tempfile::tempdir_in(directory).map_err(output_failure)?;
-            let binary = link(ir, false, Some(filename), directory.path())?;
+            let binary = generate(ir, false, backend, directory.path())?;
             StagedBinary { binary, directory }
         }
     };
@@ -74,10 +96,10 @@ impl StagedBinary {
             None => tempfile::tempdir(),
         }
         .map_err(output_failure)?;
-        let binary = link(
+        let binary = generate(
             &code.llvm,
             code.file_runtime,
-            None,
+            BackendArtifact::Executable,
             &directory.path().canonicalize().map_err(output_failure)?,
         )?;
         Ok(Self { binary, directory })
@@ -364,10 +386,10 @@ fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool
     Ok(bytes.matches(&fs::read(path)?))
 }
 
-fn link(
+fn generate(
     module: impl AsRef<[u8]>,
     files: bool,
-    dylib: Option<&str>,
+    artifact: BackendArtifact<'_>,
     directory: &Path,
 ) -> Outcome<PathBuf> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -386,10 +408,16 @@ fn link(
         .arg(&ir)
         .arg("-o")
         .arg(&binary);
-    if let Some(filename) = dylib {
-        command
-            .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
-            .arg(format!("@rpath/{filename}"));
+    match artifact {
+        BackendArtifact::Executable => {}
+        BackendArtifact::Object => {
+            command.arg("-c");
+        }
+        BackendArtifact::Dylib(filename) => {
+            command
+                .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
+                .arg(format!("@rpath/{filename}"));
+        }
     }
     if files {
         let runtime = directory.join("file_runtime.c");

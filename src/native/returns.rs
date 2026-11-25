@@ -1,7 +1,10 @@
 //! Native return examples for public library functions, independent of the executable entry.
 mod output;
 
-use super::{CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, link, output_failure};
+use super::{
+    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, generate,
+    output_failure,
+};
 use crate::{
     check::return_value_compatible,
     diagnostic::{Execution, FunctionResult, OutputCheck},
@@ -360,7 +363,7 @@ finish:
     .unwrap();
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
-    let binary = link(ir, false, None, &path)?;
+    let binary = generate(ir, false, BackendArtifact::Executable, &path)?;
     let capture = path.join("result");
     // Library functions have only local state and immutable inputs. A batch that
     // finishes within the normal per-case timeout meets every case's time limit.

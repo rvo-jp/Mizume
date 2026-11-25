@@ -18,6 +18,8 @@ macOS arm64 では、独立した根 `c_export` でモジュール公開関数�
 
 `artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。到達する Hole、配列・バッファ・ファイル操作は生成前に診断する。後者のプロセス終了を呼び出し側へ伝える規約は未定。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。インストール名は `@rpath/<出力ファイル名>`。利用側で探索先を設定し、同名のライブラリを差し替える。 [Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
 
+`artifact:"object"` は同じ C 公開宣言で Mach-O の `.o` を生成する。外部の C・C++・Rust プロジェクトからリンクできる。C17 の独立クライアントをリンクし、符号、バイトビュー、4 GiB を超える添字を動的ライブラリと同じ条件で検査した。 [Clang の処理段階](https://clang.llvm.org/docs/CommandGuide/clang.html#stage-selection-options)・[利用側の試験](../benchmarks/test_byte_view.py)
+
 読み取り専用の引数 `const_bytes` は、C の `const void *, size_t` を 1 個の `byte_view` として渡す。呼び出し中、外部側は非空領域の全バイトが読み取り可能で、解放や競合する書き換えが起きないことを保証する。空ならヌルポインタを渡せる。SPG はビューをローカルで読み取り、別の関数へ同期的に渡せる。関数からの返却、配列への格納、アドレスの取得、書き込みを許す操作はない。借用を選んだ根拠は [上流実装でのコピー費用](benchmarks/API_MIGRATION.md#読み取り専用バイト列の境界コスト)。外部の確保サイズや解放時期は Kernel の検証範囲外にある。
 
 `view_len` は受け取った長さを保持する。`view_byte` は符号なし添字が長さより小さい場合だけ 1 バイトをロードし、範囲外は −1 を返す。要素値 255 と読み取り失敗を区別できる。連続する 4 バイトには `view_u32_le` を使う。4 バイト残っていればリトルエンディアンの 32 ビット値を返し、足りなければロードせずに指定済みの `on_short` を返す。`size` の加減算は現在の対象で 64 ビットの折り返し、大小比較は符号なし。範囲チェックは演算後の添字に対して行う。

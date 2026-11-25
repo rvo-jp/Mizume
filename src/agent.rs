@@ -153,8 +153,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "build",
-            "Build the committed revision as an executable, or choose artifact:dylib for typed C exports declared with c_export nodes. Use a new filename in the project directory.",
-            json!({"output":output,"artifact":{"enum":["executable","dylib"]}}),
+            "Build the committed revision as an executable. For declared C exports, choose artifact:dylib or artifact:object. Use a new filename in the project directory.",
+            json!({"output":output,"artifact":{"enum":["executable","dylib","object"]}}),
             &["output"],
             false
         ),

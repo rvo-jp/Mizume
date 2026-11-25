@@ -80,6 +80,22 @@ int main(void) {
                 code, _, err, _ = run(command, root, 30)
                 self.assertEqual(code, 0, err)
 
+            output = {"artifact":"object","output":"exports.o"}
+            reply, artifact = call(self.binary, graph, "build", output)
+            self.assertFalse(reply["isError"], artifact)
+            self.assertEqual(artifact["revision"],1)
+            code, _, err, _ = run(["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", client,
+                                   "exports.o", "-o", "object-client"], root, 30)
+            self.assertEqual(code,0,err)
+            self.assertEqual(run([root / "object-client"], root, 30)[0],0)
+            reply, reused_name = call(self.binary, graph, "build", output)
+            self.assertTrue(reply["isError"], reused_name)
+            self.assertEqual(reused_name["diagnostics"][0]["code"],"output_exists")
+            reply, wrong_suffix = call(self.binary, graph, "build", {**output,"output":"object.bin"})
+            self.assertTrue(reply["isError"], wrong_suffix)
+            self.assertEqual(wrong_suffix["diagnostics"][0]["code"],"invalid_output")
+            self.assertEqual(graph.read_bytes(), original)
+
             state = json.loads(original)
             nodes = state["nodes"]
             result_view = nodes[str(length)]["result"]
