@@ -242,7 +242,9 @@ MCP・シェルではバッチの唯一の編集として指定する。JSON Lin
 
 確認した過去の例を修復と同じトランザクションで保持するには、`repair_from_snapshot` に `"retain_example":{"from_requirement":ID}` を指定する。Git の `recover` では `"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":ID}}` を使う。選ばれた参照のコミットが異なると拒否する。以前とは異なる `expected_result` を選ぶときは、意図を表す `statement` も渡す。付け加えた例を含む全実行条件で一意の修復を検証し、同時に保存した例の ID を `snapshot_repair.retained_example` に返す。 [XXH32 での再現](benchmarks/HISTORY_RECOVERY.md#候補を区別する過去の入力を参照する)
 
-過去の例でも区別できず、二候補が残る場合は、現在の保持付き失敗例を一件選び、`i32`・`bool`・`size` の引数を一つだけ変えた入力を最大 8 件試す。両候補から異なる戻り値が観測できた入力は、`distinguishing_example` に `revision`、`from_requirement`、`with_argument`、各 `observed` を返す。元のバイト列など、残りの入力は変更せずに使う。診断から選んだ新しい結果を保存する場合は、現在の例の ID と `with_argument`、明示的な `expected_result` と `statement` を `retain_example` に含める。引数位置は 0 始まり。Git の `recover` は質問に含まれた `revision` と `recovery_reference` も要求する。
+過去の例でも区別できず、二候補が残る場合は、現在の保持付き失敗例を一件選び、`i32`・`bool`・`size` の引数を変えた入力を最大 8 件試す。単独の引数を変える試行に加え、真偽値の引数が二つ以上あれば先頭の二つを同時に反転する。両候補の戻り値が異なった入力は、`distinguishing_example` に `revision`、`from_requirement`、各 `observed` と、1 引数なら `with_argument`、2 引数なら `with_arguments` を返す。真偽値だけの組み合わせを試す場合も、二つの引数を変更して保持例から作った入力はこの形式で返す。
+
+診断から結果を選んで保存するには、現在の例の ID と変更する引数、明示的な `expected_result` と `statement` を `retain_example` に含める。`with_arguments` には異なる 0 始まりの位置を二つ指定する。変更する値の型を維持し、元のバイト列など残りの入力は Kernel が再利用する。Git の `recover` は質問に含まれた `revision` と `recovery_reference` も要求する。
 
 ```json
 {"revision":12,"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":735,"with_argument":{"position":1,"value":1},"expected_result":17,"statement":"既定のハッシュはシード 1 の場合も変えない"}}}

@@ -191,8 +191,29 @@ pub(crate) enum DistinguishingInputs {
     Derived {
         revision: u32,
         from_requirement: Id,
+        #[serde(flatten)]
+        changes: ArgumentChanges,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum ArgumentChanges {
+    Single {
         with_argument: ArgumentOverride,
     },
+    Pair {
+        with_arguments: [ArgumentOverride; 2],
+    },
+}
+
+impl ArgumentChanges {
+    pub(crate) fn as_slice(&self) -> &[ArgumentOverride] {
+        match self {
+            Self::Single { with_argument } => std::slice::from_ref(with_argument),
+            Self::Pair { with_arguments } => with_arguments,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

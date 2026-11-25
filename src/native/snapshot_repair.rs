@@ -5,7 +5,9 @@ mod pairs;
 use super::{Verification, returns, verify, verify_candidate};
 use crate::{
     check::{return_value_compatible, signature_matches, validate},
-    diagnostic::{ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs},
+    diagnostic::{
+        ArgumentChanges, ArgumentOverride, Diagnostic, DistinguishingExample, DistinguishingInputs,
+    },
     identity::keeps_old_numbers,
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Role, Substitution, Type},
@@ -38,7 +40,14 @@ pub(crate) struct ReferenceExample {
     from_requirement: Id,
     expected_result: Option<ReturnValue>,
     statement: Option<String>,
-    pub(crate) with_argument: Option<ArgumentOverride>,
+    with_argument: Option<ArgumentOverride>,
+    with_arguments: Option<[ArgumentOverride; 2]>,
+}
+
+impl ReferenceExample {
+    pub(crate) fn derived(&self) -> bool {
+        self.with_argument.is_some() || self.with_arguments.is_some()
+    }
 }
 
 #[derive(Serialize)]
@@ -134,12 +143,41 @@ fn distinguish(
         })
         .collect();
     let (index, observed) = different_returns(trial, reference, candidates, substitute, &examples)?;
+    let derived_pair = match &trial.nodes[&check.requirement] {
+        Node::Requirement {
+            retained: true,
+            inputs,
+            ..
+        } => {
+            let changes: Vec<_> = inputs
+                .iter()
+                .zip(&tuples[index])
+                .enumerate()
+                .filter_map(|(position, (old, new))| match new {
+                    Input::Bool(value) if old != new => Some(ArgumentOverride {
+                        position,
+                        value: Literal::Boolean(*value),
+                    }),
+                    _ => None,
+                })
+                .collect();
+            <[ArgumentOverride; 2]>::try_from(changes).ok()
+        }
+        _ => None,
+    };
     Some(observed.map(|value| DistinguishingExample {
         function: function[0],
         substitute,
-        input_source: DistinguishingInputs::Inline {
-            inputs: tuples[index].clone(),
-        },
+        input_source: derived_pair.map_or_else(
+            || DistinguishingInputs::Inline {
+                inputs: tuples[index].clone(),
+            },
+            |with_arguments| DistinguishingInputs::Derived {
+                revision: trial.revision,
+                from_requirement: check.requirement,
+                changes: ArgumentChanges::Pair { with_arguments },
+            },
+        ),
         observed: value,
     }))
 }
@@ -230,8 +268,8 @@ fn distinguish_prior(
     None
 }
 
-// Ask about one saved failed example. Probe at most eight input tuples and only
-// alter one scalar at a time. The other arguments (including any bytes) are shared.
+// Ask about one saved failed example. Reserve at most one of eight probes for
+// toggling two Boolean inputs together. Byte fixtures are shared with the original.
 fn distinguish_derived(
     trial: &mut Graph,
     reference: &Graph,
@@ -250,17 +288,35 @@ fn distinguish_derived(
             else {
                 return None;
             };
+            let pair = inputs
+                .iter()
+                .enumerate()
+                .filter_map(|(position, input)| match input {
+                    Input::Bool(value) => Some(ArgumentOverride {
+                        position,
+                        value: Literal::Boolean(!value),
+                    }),
+                    _ => None,
+                })
+                .take(2)
+                .collect::<Vec<_>>();
+            let together = <[ArgumentOverride; 2]>::try_from(pair)
+                .ok()
+                .map(|with_arguments| ArgumentChanges::Pair { with_arguments });
             let variants: Vec<_> = inputs
                 .iter()
                 .enumerate()
                 .flat_map(|(position, input)| {
                     probe_values(input).map(move |value| ArgumentOverride { position, value })
                 })
-                .take(8)
-                .map(|change| {
+                .take(8 - usize::from(together.is_some()))
+                .map(|with_argument| ArgumentChanges::Single { with_argument })
+                .chain(together)
+                .map(|changes| {
                     let mut arguments = inputs.clone();
-                    arguments[change.position] = override_input(change.value);
-                    (change, arguments)
+                    replace_example_arguments(&mut arguments, changes.as_slice())
+                        .expect("generated scalar overrides fit the input");
+                    (changes, arguments)
                 })
                 .collect();
             (!variants.is_empty()).then_some((check, variants))
@@ -285,7 +341,7 @@ fn distinguish_derived(
         input_source: DistinguishingInputs::Derived {
             revision: trial.revision,
             from_requirement: check.requirement,
-            with_argument: variants[index].0,
+            changes: variants[index].0,
         },
         observed: value,
     }))
@@ -318,15 +374,22 @@ fn override_input(value: Literal) -> Input {
     }
 }
 
-pub(super) fn replace_example_argument(
+pub(super) fn replace_example_arguments(
     inputs: &mut [Input],
-    change: ArgumentOverride,
+    changes: &[ArgumentOverride],
 ) -> Option<()> {
-    let replacement = override_input(change.value);
-    let argument = inputs
-        .get_mut(change.position)
-        .filter(|argument| argument.ty() == replacement.ty() && **argument != replacement)?;
-    *argument = replacement;
+    if let [left, right] = changes
+        && left.position == right.position
+    {
+        return None;
+    }
+    for change in changes {
+        let replacement = override_input(change.value);
+        let argument = inputs
+            .get_mut(change.position)
+            .filter(|argument| argument.ty() == replacement.ty() && **argument != replacement)?;
+        *argument = replacement;
+    }
     Some(())
 }
 
@@ -359,11 +422,19 @@ pub(crate) fn chosen_example(
     choice: &ReferenceExample,
 ) -> Outcome<Node> {
     check_reference(graph, reference)?;
-    let source = if choice.with_argument.is_some() {
-        graph
-    } else {
-        reference
+    let changes = match (choice.with_argument, choice.with_arguments) {
+        (None, None) => None,
+        (Some(with_argument), None) => Some(ArgumentChanges::Single { with_argument }),
+        (None, Some(with_arguments)) => Some(ArgumentChanges::Pair { with_arguments }),
+        (Some(_), Some(_)) => {
+            return Err(failure(
+                "invalid_derived_repair_argument",
+                choice.from_requirement,
+                "supply with_argument or with_arguments",
+            ));
+        }
     };
+    let source = if changes.is_some() { graph } else { reference };
     let Some(Node::Requirement {
         retained,
         targets,
@@ -382,7 +453,7 @@ pub(crate) fn chosen_example(
     };
     let required = choice.expected_result.as_ref().unwrap_or(expected);
     let mut inputs = inputs.clone();
-    if let Some(change) = choice.with_argument {
+    if let Some(changes) = changes {
         if !retained || choice.expected_result.is_none() {
             return Err(failure(
                 "invalid_derived_repair_example",
@@ -390,15 +461,15 @@ pub(crate) fn chosen_example(
                 "select a retained current example and give the expected result for the modified inputs",
             ));
         }
-        if replace_example_argument(&mut inputs, change).is_none() {
+        if replace_example_arguments(&mut inputs, changes.as_slice()).is_none() {
             return Err(failure(
                 "invalid_derived_repair_argument",
                 choice.from_requirement,
-                "select a zero-based scalar argument and supply a different value of the same type",
+                "select distinct zero-based scalar arguments and supply different values of the same types",
             ));
         }
     }
-    if (required != expected || choice.with_argument.is_some())
+    if (required != expected || changes.is_some())
         && choice
             .statement
             .as_ref()

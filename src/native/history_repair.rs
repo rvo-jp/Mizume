@@ -53,7 +53,7 @@ impl Approval {
         if revision.is_none()
             && examples
                 .iter()
-                .any(|example| example.with_argument.is_some())
+                .any(snapshot_repair::ReferenceExample::derived)
         {
             return Err(failure(
                 "missing_recovery_revision",

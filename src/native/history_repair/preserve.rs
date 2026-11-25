@@ -213,7 +213,7 @@ fn inputs(
         DistinguishingInputs::Derived {
             revision,
             from_requirement,
-            with_argument,
+            changes,
         } => {
             let Node::Requirement {
                 inputs,
@@ -232,7 +232,7 @@ fn inputs(
                 return None;
             }
             let mut inputs = inputs.clone();
-            snapshot_repair::replace_example_argument(&mut inputs, *with_argument)?;
+            snapshot_repair::replace_example_arguments(&mut inputs, changes.as_slice())?;
             Some((inputs, None))
         }
     }

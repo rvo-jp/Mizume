@@ -151,6 +151,50 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(saved["expected_result"],0)
         self.assertTrue(saved["retained"])
 
+    def test_preserves_a_decision_that_requires_two_flags_to_change_together(self):
+        e = GraphEdits()
+        payload = e.node("parameter",name="payload",ty="byte_view")
+        modes = [e.node("parameter",name=mode,ty="bool") for mode in ("streaming","allow_partial")]
+        left, right = [e.node("bool",value=False) for _ in modes]
+        a = e.node("let",name="a",ty="bool",value=left)
+        b = e.node("let",name="b",ty="bool",value=right)
+        answer = e.node("let",name="answer",ty="bool",value=e.binary("and",e.read(a),e.read(b)))
+        joint = e.binary("and", *(e.read(mode) for mode in modes))
+        choose = e.node("if",condition=joint,else_block=e.node("block",statements=[]),
+                        then_block=e.node("block",statements=[e.node("set",binding=answer,value=e.read(a))]))
+        function = e.node("function",name="accept",params=[payload,*modes],returns="bool",
+                          body=e.node("block",statements=[a,b,answer,choose]),result=e.read(answer))
+        e.node("module",name="decoder",functions=[function],exports=[function])
+        data = [0,129,255]
+        requirement = e.node("requirement",statement="Ordinary call remains disabled",targets=[function],
+                             inputs=[data,False,False],expected_result=False,retained=True)
+        e.commit(self.binary,self.graph)
+        reference = self.checkpoint()
+        self.apply(self.replace(left,"bool",value=True),self.replace(right,"bool",value=True))
+        self.checkpoint()
+        refusal = self.refusal("ambiguous_snapshot_repair")
+        signals = [d["distinguishing_example"] for d in refusal["diagnostics"]]
+        revision = self.state()["revision"]
+        changes = [dict(position=1,value=True),dict(position=2,value=True)]
+        self.assertEqual(signals,[dict(function=function,revision=revision,from_requirement=requirement,
+                                      with_arguments=changes,observed=observed) for observed in (False,True)])
+        choice = dict(from_requirement=requirement,with_arguments=changes,expected_result=False,
+                      statement="The joint streaming mode must remain disabled")
+        request = dict(reference_commit=reference,example=choice)
+        self.refusal("missing_recovery_revision",retain_example=request)
+        for extra in (dict(with_arguments=[changes[0]]*2),dict(with_argument=changes[0]),
+                      dict(with_arguments=[dict(position=0,value=True),changes[1]])):
+            self.refusal("invalid_derived_repair_argument",revision=revision,
+                         retain_example=dict(request,example={**choice,**extra}))
+        broken = self.graph.read_bytes()
+        for decision in (dict(retain_example=request), dict(preserve_reference="Keep the previous decoder behavior")):
+            self.graph.write_bytes(broken)
+            response, receipt = self.recover(revision=revision, **decision)
+            self.assertFalse(response["isError"],receipt)
+            self.assertEqual(receipt["snapshot_repair"]["node"],left)
+            saved = self.state()["nodes"][str(receipt["snapshot_repair"]["retained_example"])]
+            self.assertEqual((saved["inputs"],saved["expected_result"],saved["retained"]),([data,True,True],False,True))
+
     def test_returns_independent_questions_together_and_keeps_all_answers_atomically(self):
         e = GraphEdits()
         parts = [self.ambiguous_scalar(e,f"adjust_{ix}") for ix in range(4)]

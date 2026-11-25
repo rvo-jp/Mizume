@@ -74,11 +74,13 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let derived_inputs = json!({"type":"array","items":{"anyOf":[node["properties"]["inputs"]["items"],
         {"type":"object","properties":{"from_input":{"type":"integer","minimum":0}},
             "required":["from_input"],"additionalProperties":false}]}});
+    let argument_override = json!({"type":"object","additionalProperties":false,"required":["position","value"],
+        "properties":{"position":{"type":"integer","minimum":0},"value":literal}});
     let reference_example = json!({"type":"object","additionalProperties":false,"required":["from_requirement"],
         "properties":{"from_requirement":id,"expected_result":node["properties"]["expected_result"],"statement":{"type":"string","minLength":1},
-            "with_argument":{"type":"object","additionalProperties":false,"required":["position","value"],
-                "properties":{"position":{"type":"integer","minimum":0},"value":literal}}},
-        "dependentRequired":{"with_argument":["expected_result","statement"]}});
+            "with_argument":argument_override,"with_arguments":{"type":"array","minItems":2,"maxItems":2,"items":argument_override}},
+        "not":{"required":["with_argument","with_arguments"]},
+        "dependentRequired":{"with_argument":["expected_result","statement"],"with_arguments":["expected_result","statement"]}});
     let result_bindings = json!({"type":"array","items":{"type":"object","properties":{"field":id,"binding":id},
         "required":["field","binding"],"additionalProperties":false}});
     let edit_requirements = json!([
@@ -172,7 +174,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions. The receipt lists changed nodes, retained examples and any stored policies used.",
+            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For generated inputs, pass with_argument or with_arguments from the diagnostic, plus the exact revision, intended result and statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions. The receipt lists changed nodes, retained examples and any stored policies used.",
             json!({"revision":revision,"preserve_reference":{"type":"string","minLength":1},
                 "retain_example":{"type":"object","additionalProperties":false,
                 "required":["reference_commit"],"oneOf":[{"required":["example"]},{"required":["examples"]}],
