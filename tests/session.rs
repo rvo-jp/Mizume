@@ -3180,13 +3180,13 @@ fn review_projects_changed_contracts_and_transitive_public_impact() {
     let helper = seed.insert(json!({"kind":"function","name":"helper","params":[],
         "body":body,"result":literal,"returns":"i32"}));
     let body = empty_block(&mut seed);
-    let call = seed.insert(json!({"kind":"call","function":helper,"args":[]}));
+    let helper_call = seed.insert(json!({"kind":"call","function":helper,"args":[]}));
     let relay = seed.insert(json!({"kind":"function","name":"relay","params":[],
-        "body":body,"result":call,"returns":"i32"}));
+        "body":body,"result":helper_call,"returns":"i32"}));
     let body = empty_block(&mut seed);
-    let call = seed.insert(json!({"kind":"call","function":relay,"args":[]}));
+    let relay_call = seed.insert(json!({"kind":"call","function":relay,"args":[]}));
     let entry = seed.insert(json!({"kind":"function","name":"start","params":[],
-        "body":body,"result":call,"returns":"i32"}));
+        "body":body,"result":relay_call,"returns":"i32"}));
     let module = seed.insert(
         json!({"kind":"module","name":"native","functions":[helper,relay,entry],
         "exports":[entry]}),
@@ -3262,6 +3262,38 @@ fn review_projects_changed_contracts_and_transitive_public_impact() {
         json!({"base":"base.spg.json","section":"requirement_changes"}),
     );
     assert_eq!(changes["items"], json!([removed_row]));
+    let witness = |first, relation| {
+        json!({"relation":relation,"change":"revised","omitted_steps":0,"steps":[
+            {"id":first},{"id":entry,"name":"start"},{"id":relay_call},{"id":relay,"name":"relay"},
+            {"id":helper_call},{"id":helper,"name":"helper"},{"id":literal}
+        ]})
+    };
+    for (target, relation) in [
+        (example.clone(), "dependency"),
+        (executable_example.clone(), "executable_entry"),
+    ] {
+        let (error, evidence) = tool(
+            &mut mcp,
+            "review",
+            json!({"base":"base.spg.json","revision":2,"section":"impact_path","target":target}),
+        );
+        assert!(!error, "{evidence}");
+        let expected = witness(target.clone(), relation);
+        assert_eq!(
+            evidence["items"],
+            json!([{ "id":target,"before":expected,"after":expected }])
+        );
+    }
+    let (error, unrelated_trace) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","revision":2,"section":"impact_path","target":unrelated}),
+    );
+    assert!(!error, "{unrelated_trace}");
+    assert_eq!(
+        unrelated_trace["items"],
+        json!([{ "id":unrelated,"before":null,"after":null }])
+    );
     let (_, boundaries) = tool(
         &mut mcp,
         "review",
@@ -3458,6 +3490,18 @@ fn review_surfaces_runtime_limit_changes_without_a_function_edit() {
     );
     assert_eq!(reviewed["items"][1]["id"], example);
     assert_eq!(reviewed["items"][1]["change"], "affected");
+    let (error, evidence) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json","section":"impact_path","target":example}),
+    );
+    assert!(!error, "{evidence}");
+    let witness = json!({"relation":"executable_read_policy","change":"revised","omitted_steps":0,
+        "steps":[{"id":example},{"id":limit}]});
+    assert_eq!(
+        evidence["items"],
+        json!([{"id":example,"before":witness,"after":witness}])
+    );
 }
 
 #[test]

@@ -112,6 +112,16 @@ def inspect_graph(binary, root, oracle):
     scope, _ = graph_query(binary, graph, "review", {"base_commit": "HEAD", "section": "boundaries"})
     if scope["changes"]["updated"] != 1 or scope["next_after"] is not None:
         raise ValueError("expected one private edit with a finite public impact list")
+    paths = []
+    for export in (row["id"] for row in scope["items"] if row.get("after",{}).get("kind") == "c_export"):
+        traced, size = graph_query(binary, graph, "review", {"base_commit": scope["base_commit"],
+                                    "revision": scope["revision"], "section":"impact_path", "target":export})
+        row, = traced["items"]
+        before = row["before"]
+        if (row["after"] != before or before["relation"] != "dependency"
+                or before["steps"][-1]["id"] != location or before["change"] != "revised"):
+            raise ValueError("the explanation should lead back to the changed private expression")
+        paths.append({"route":before,"response_bytes":size})
     corrupted = graph_checks(binary, graph)
     failed = {row["requirement"]: row for row in corrupted if not row["passed"]}
     if not failed or scope["impact"]["requirements"] != len(initial):
@@ -176,7 +186,7 @@ def inspect_graph(binary, root, oracle):
                    for row in paired["items"]) or graph.read_bytes() != recorded):
         raise ValueError("paired review did not reproduce the passing baseline")
     return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
-            "renamed_c_symbol": renamed_c, "candidate_declared_c_abi": declared["prior_c_abi"],
+            "renamed_c_symbol": renamed_c, "candidate_declared_c_abi": declared["prior_c_abi"], "impact_paths":paths,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
             "historical_failures": len(failed), "historical_XXH32_failures": sum(
                 row["requirement"] in failed for row in corrupted[-len(expected):]),

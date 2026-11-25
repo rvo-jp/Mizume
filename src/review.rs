@@ -2,6 +2,7 @@
 mod alignment;
 mod c_abi;
 mod fields;
+mod impact;
 mod prior;
 mod rules;
 
@@ -36,6 +37,7 @@ pub(crate) enum Section {
     PriorSummary,
     PriorRules,
     PriorCAbi,
+    ImpactPath,
     Boundaries,
     Functions,
 }
@@ -51,6 +53,7 @@ pub(crate) enum ExampleScope {
 pub(crate) struct Projection {
     pub section: Section,
     pub after: Option<Id>,
+    pub target: Option<Id>,
     pub compare_baseline: bool,
     pub example_scope: ExampleScope,
 }
@@ -175,6 +178,7 @@ pub(crate) struct Comparison {
     candidate: Arc<Graph>,
     base_members: BTreeMap<Id, Membership>,
     current_members: BTreeMap<Id, Membership>,
+    seeds: BTreeSet<Id>,
     requirements: BTreeMap<Id, Item<Requirement>>,
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
@@ -356,6 +360,7 @@ impl Comparison {
             candidate,
             base_members,
             current_members,
+            seeds,
             requirements,
             boundaries,
             functions,
@@ -367,6 +372,7 @@ impl Comparison {
         let Projection {
             section,
             after,
+            target,
             compare_baseline,
             example_scope,
         } = projection;
@@ -385,11 +391,20 @@ impl Comparison {
                 "prior_summary checks all matching examples in one request",
             ));
         }
+        let wants_path = matches!(section, Section::ImpactPath);
+        if wants_path != target.is_some() || wants_path && after.is_some() {
+            return Err(failure(
+                "invalid_arguments",
+                None,
+                "impact_path requires target and does not take a page cursor",
+            ));
+        }
         let Self {
             baseline,
             candidate,
             base_members,
             current_members,
+            seeds,
             requirements,
             boundaries,
             functions,
@@ -498,6 +513,19 @@ impl Comparison {
                 let (summary, rows) = c_abi::compare(base, candidate);
                 c_abi_summary = Some(summary);
                 page(&rows, after, |_| true, |_, row| json!(row))
+            }
+            Section::ImpactPath => {
+                let id = target.expect("impact path has a target");
+                if !base.nodes.contains_key(&id) && !candidate.nodes.contains_key(&id) {
+                    return Err(failure(
+                        "unknown_review_target",
+                        id,
+                        "select a node from either compared snapshot",
+                    ));
+                }
+                let before = impact::route(id, baseline, candidate, seeds, true);
+                let after = impact::route(id, baseline, candidate, seeds, false);
+                (vec![json!({"id":id,"before":before,"after":after})], None)
             }
             Section::Boundaries => page(
                 boundaries,
