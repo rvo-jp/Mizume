@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from api_migration import GraphEdits, ROOT
+from draft_recovery import exchange
 from literal_repair_replay import call
 
 
@@ -487,6 +488,86 @@ class HistoryRecoveryTests(unittest.TestCase):
     def test_coverage_keeps_a_passing_callers_dependency_scope(self):
         self.large_independent_branches(coupled=True)
         self.refusal("repair_search_limit")
+
+    def test_verified_edit_repairs_from_the_committed_graph_without_a_git_commit(self):
+        e = GraphEdits()
+        returning = e.integer(7)
+        f = e.function("stable",[],returning)
+        e.node("module",name="api",functions=[f],exports=[f])
+        retained = e.node("requirement",retained=True,statement="Published result stays seven",
+                          targets=[f],expected_result=7)
+        e.commit(self.binary,self.graph)
+        baseline = self.graph.read_bytes()
+        note = dict(kind="requirement",statement="Keep this release note",targets=[f],exit_code=None)
+        edits = [self.replace(returning,"i32",value=8),dict(op="insert",node=note)]
+        request = dict(revision=1,verify=True,edits=edits)
+        reply, result = call(self.binary,self.graph,"apply",request)
+        self.assertTrue(reply["isError"],result)
+        self.assertEqual(result["diagnostics"][0]["code"],"function_example_failed")
+        self.assertEqual(self.graph.read_bytes(),baseline)
+        reply, result = call(self.binary,self.graph,"apply",dict(request,repair_from_base=True))
+        self.assertFalse(reply["isError"],result)
+        self.assertEqual(result["revision"],2)
+        self.assertEqual(result["verified_requirements"],[retained])
+        self.assertEqual(result["snapshot_repair"]["node"],returning)
+        self.assertEqual(result["snapshot_repair"]["reference_revision"],1)
+        state = self.state()
+        self.assertEqual(state["nodes"][str(returning)]["value"],7)
+        self.assertEqual(state["nodes"][str(result["inserted"][0]["id"])],note)
+
+    def test_edit_repair_refuses_to_guess_a_new_expectation(self):
+        e = GraphEdits()
+        returning = e.integer(7)
+        f = e.function("stable",[],returning)
+        self.seed(e,f,7)
+        expectation = dict(kind="requirement",retained=True,statement="Requires a different value",
+                           targets=[f],expected_result=9)
+        before = self.graph.read_bytes()
+        edits = [self.replace(returning,"i32",value=8),dict(op="insert",node=expectation)]
+        reply, result = call(self.binary,self.graph,"apply",dict(revision=1,verify=True,
+                             repair_from_base=True,edits=edits))
+        self.assertTrue(reply["isError"],result)
+        self.assertIn("changed_base_repair_contract",[item["code"] for item in result["diagnostics"]])
+        self.assertEqual(self.graph.read_bytes(),before)
+
+    def test_repair_policy_survives_an_earlier_type_error_in_a_held_draft(self):
+        e = GraphEdits()
+        existing, intentional = e.integer(7), e.integer(2)
+        f,g = e.function("stable",[],existing),e.function("new_number",[],intentional)
+        e.node("module",name="api",functions=[f,g],exports=[f,g])
+        e.node("requirement",retained=True,statement="Published result stays seven",targets=[f],expected_result=7)
+        e.commit(self.binary,self.graph)
+        edits = [self.replace(existing,"i32",value=8),self.replace(intentional,"bool",value=True)]
+        fix = self.replace(intentional,"i32",value=9)
+        request = ("apply",dict(revision=1,draft="keep",verify=True,repair_from_base=True,edits=edits))
+        resume = ("apply",dict(revision=1,draft="resume",edits=[fix]))
+        _,events,results = exchange(self.binary,self.graph,[request,resume])
+        self.assertEqual([event["result"]["isError"] for event in events],[True,False])
+        self.assertEqual(results[0]["diagnostics"][0]["code"],"type_mismatch")
+        self.assertEqual(results[0]["diagnostics"][0]["draft"]["revision"],1)
+        self.assertEqual(results[1]["snapshot_repair"]["node"],existing)
+        state = self.state()
+        self.assertEqual(state["nodes"][str(existing)]["value"],7)
+        self.assertEqual(state["nodes"][str(intentional)]["value"],9)
+
+    def test_repair_of_native_contract_preserves_the_commit_call_policy(self):
+        e = GraphEdits()
+        parameter = e.node("parameter",name="requested",ty="i32")
+        returning,argument = e.integer(7),e.integer(3)
+        target = e.function("result",[parameter],returning)
+        caller = e.function("caller",[],e.node("call",function=target,args=[argument]))
+        e.node("module",name="api",functions=[target,caller],exports=[target,caller])
+        e.node("requirement",retained=True,statement="Keep the published result",targets=[target],
+               inputs=[3],expected_result=7)
+        e.commit(self.binary,self.graph)
+        saved = self.graph.read_bytes()
+        reply, failure = call(self.binary,self.graph,"apply",dict(
+            revision=1,verify=True,repair_from_base=True,call_policy=dict(function=target,argument=0,value=3),
+            edits=[self.replace(returning,"i32",value=8),self.replace(argument,"i32",value=4)],
+        ))
+        self.assertTrue(reply["isError"],failure)
+        self.assertEqual(failure["diagnostics"][0]["code"],"call_policy_failed")
+        self.assertEqual(self.graph.read_bytes(),saved)
 
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()

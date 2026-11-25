@@ -120,8 +120,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using its retained examples. Set verify:true to check saved examples. With reuse:true, matching native observations can be reused from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
-            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},"edits":apply_edits,
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using its retained examples. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, matching native observations can be reused from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},
+                "repair_from_base":{"type":"boolean"},"edits":apply_edits,
                 "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
                 "call_policy":policy,"public_migration":migration}),
             &["revision", "edits"],
@@ -359,6 +360,8 @@ struct Apply {
     #[serde(default)]
     reuse: bool,
     #[serde(default)]
+    repair_from_base: bool,
+    #[serde(default)]
     draft: DraftMode,
     edits: Vec<Request>,
 }
@@ -444,6 +447,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     public_migration: args.public_migration,
                     verify: true,
                     reuse: false,
+                    repair_from_base: false,
                     draft: DraftMode::Atomic,
                     edits: args.edits,
                 },
@@ -1096,6 +1100,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
     if matches!(mode, DraftMode::Resume | DraftMode::Discard)
         && (args.verify
             || args.reuse
+            || args.repair_from_base
             || args.call_policy.is_some()
             || args.public_migration.is_some())
     {
@@ -1145,6 +1150,13 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             "reuse requires verify:true on ordinary structural edits",
         ));
     }
+    if args.repair_from_base && (!args.verify || verified_edit) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "repair_from_base requires verify:true on ordinary structural edits",
+        ));
+    }
     for (index, edit) in args.edits.iter().enumerate() {
         if !verified_edit
             && !matches!(
@@ -1178,6 +1190,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
         let checks = EditChecks {
             verify: args.verify,
             reuse: args.reuse,
+            repair_from_base: args.repair_from_base,
             policy: args.call_policy,
             migration: args
                 .public_migration
@@ -1238,18 +1251,7 @@ fn apply(args: Apply, kernel: &mut Kernel, output: Option<&Path>) -> Outcome<Val
             Some((binary, path))
         } else {
             if checks.verify && !verified_edit {
-                let report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
-                response["verified_requirements"] = json!(report.passed_requirements()?);
-                if !report.pending_file_effects.is_empty() {
-                    response["pending_file_effects"] = json!(report.pending_file_effects);
-                }
-                if !report.pending_delegations.is_empty() {
-                    response["pending_delegations"] = json!(report.pending_delegations);
-                }
-                if checks.reuse {
-                    report.add_reuse_counts(&mut response);
-                }
-                observations = Some(report.into_observations());
+                observations = Some(verify_edits(kernel, &checks, &mut response)?);
             }
             None
         };
@@ -1304,6 +1306,51 @@ fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {
         ));
     }
     Ok(kernel.directory().join(output))
+}
+
+fn verify_edits(
+    kernel: &mut Kernel,
+    checks: &EditChecks,
+    response: &mut Value,
+) -> Outcome<native::Observations> {
+    let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
+    let mut passed = report.passed_requirements();
+    if let Err(diagnostics) = &mut passed
+        && checks.repair_from_base
+    {
+        let base = kernel.committed();
+        let (repair, _) =
+            native::snapshot_repair::propose_from_base(kernel.draft()?, base, &report).map_err(
+                |details| {
+                    let mut combined = std::mem::take(diagnostics);
+                    combined.extend(details);
+                    combined
+                },
+            )?;
+        let restorations: Vec<_> = repair
+            .nodes()
+            .iter()
+            .map(|&id| (id, base.nodes[&id].clone()))
+            .collect();
+        drop(report);
+        for (id, restored) in restorations {
+            kernel.replace(id, restored)?;
+        }
+        report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
+        passed = report.passed_requirements();
+        response["snapshot_repair"] = json!(repair);
+    }
+    response["verified_requirements"] = json!(passed?);
+    if !report.pending_file_effects.is_empty() {
+        response["pending_file_effects"] = json!(report.pending_file_effects);
+    }
+    if !report.pending_delegations.is_empty() {
+        response["pending_delegations"] = json!(report.pending_delegations);
+    }
+    if checks.reuse {
+        report.add_reuse_counts(response);
+    }
+    Ok(report.into_observations())
 }
 
 fn build(args: Build, kernel: &Kernel) -> Outcome<Value> {

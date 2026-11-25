@@ -1,0 +1,44 @@
+{
+  "binary_sha256": "6f1391eb4950e962e1e485b57c84103db0f04e80624173edbc9e701242fbe74b",
+  "baseline_sha256": "69a6daec6d0fa055dadb521d6e54ecbfb7861dbf143ea127148548ecc34fa350",
+  "coctra": {
+    "before_candidates": 48,
+    "seconds": 2.488973,
+    "baseline_diagnostic": {
+      "code": "function_example_failed",
+      "function_result": {
+        "actual": -1424674770,
+        "execution": {
+          "code": 0,
+          "status": "exited"
+        },
+        "expected": -1424674771,
+        "function": 772
+      },
+      "message": "the native call did not return the required value",
+      "node": 842
+    },
+    "repair": {
+      "candidates": 2,
+      "coverage": {
+        "cases": 2,
+        "excluded": 46
+      },
+      "native_trials": 2,
+      "nodes": [
+        710,
+        777
+      ],
+      "reference_revision": 11
+    },
+    "mode": "verified_edit",
+    "verified": 496,
+    "external": {
+      "XXH32": 480,
+      "XXH32_unseeded": 120,
+      "XXH32_record": 120,
+      "XXH32_guarded_profile": 480,
+      "XXH32_guarded_second": 480
+    }
+  }
+}

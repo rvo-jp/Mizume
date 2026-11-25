@@ -59,7 +59,7 @@ def profile_wrapper(e, delegate, symbol):
     return root,active,inactive
 
 
-def seed_program(binary, work, base, oracle, symbols):
+def seed_program(binary, work, base, oracle, symbols, in_transaction=False):
     path, _ = workload(work,binary,480)
     state = json.loads(path.read_bytes())
     delegate, = [node for node in state["nodes"].values() if node.get("symbol")=="XXH32"]
@@ -85,20 +85,39 @@ def seed_program(binary, work, base, oracle, symbols):
                   expected_result=wrap(oracle[length,start,1]+LATE),
                   statement="Nonzero seeds use the later release's adjustment")
              for id,check in zip(requirements,checks,strict=True)]
-    git(work,"init","-b","main","--quiet")
-    parent = commit(work,"Published profile with no later adjustment",PROJECT)
     changes = [dict(op="replace",id=id,node=dict(kind="i32",value=1))
-               for _,active,inactive in wrappers for id in (active,*inactive)]
-    faulty = apply(binary,path,[*changes,*newer])
-    commit(work,"New adjustment and seed-zero regression",PROJECT)
-    saved = path.read_bytes()
-    reply, rejected = call(base,path,"recover",{})
-    if (not reply["isError"] or rejected["diagnostics"][0]["code"]!="repair_search_limit"
-            or path.read_bytes()!=saved):
-        raise ValueError(rejected)
-    start_time = monotonic()
-    reply, receipt = call(binary,path,"recover",{})
-    seconds = monotonic()-start_time
+               for _,active,inactive in wrappers for id in (active,*inactive)] + newer
+    if in_transaction:
+        starting = path.read_bytes()
+        request = dict(revision=confirmed["revision"],verify=True,edits=changes)
+        reply, rejected = call(base,path,"apply",request)
+        if (not reply["isError"] or rejected["diagnostics"][0]["code"]!="function_example_failed"
+                or path.read_bytes()!=starting):
+            raise ValueError(rejected)
+        comparison = work/"unverified.spg.json"
+        comparison.write_bytes(starting)
+        unverified = apply(binary,comparison,changes)
+        saved = comparison.read_bytes()
+        revision = unverified["revision"]
+        start_time = monotonic()
+        reply, receipt = call(binary,path,"apply",dict(request,repair_from_base=True))
+        seconds = monotonic()-start_time
+        anchor_valid = receipt.get("snapshot_repair",{}).get("reference_revision")==confirmed["revision"]
+    else:
+        git(work,"init","-b","main","--quiet")
+        parent = commit(work,"Published profile with no later adjustment",PROJECT)
+        faulty = apply(binary,path,changes)
+        commit(work,"New adjustment and seed-zero regression",PROJECT)
+        saved = path.read_bytes()
+        reply, rejected = call(base,path,"recover",{})
+        if (not reply["isError"] or rejected["diagnostics"][0]["code"]!="repair_search_limit"
+                or path.read_bytes()!=saved):
+            raise ValueError(rejected)
+        revision = faulty["revision"]+1
+        start_time = monotonic()
+        reply, receipt = call(binary,path,"recover",{})
+        seconds = monotonic()-start_time
+        anchor_valid = receipt.get("reference_commit")==parent
     if reply["isError"]:
         raise ValueError(receipt)
     repair = receipt["snapshot_repair"]
@@ -107,16 +126,17 @@ def seed_program(binary, work, base, oracle, symbols):
     changed = [int(id) for id,node in before["nodes"].items() if after["nodes"].get(id)!=node]
     selected = [active for _,active,_ in wrappers]
     applied = [repair["node"]] if len(symbols)==1 else repair["nodes"]
-    if (receipt["reference_commit"]!=parent or applied!=selected or changed!=selected
+    if (not anchor_valid or applied!=selected or changed!=selected
             or repair["coverage"]!={"cases":len(symbols),"excluded":LATE*len(symbols)}
             or repair["native_trials"]!=len(symbols)
             or len(receipt["verified_requirements"])!=len(original["verified_requirements"])+len(symbols)
-            or receipt["revision"]!=faulty["revision"]+1):
+            or receipt["revision"]!=revision):
         raise ValueError(receipt)
     profile = {key:wrap(value+(LATE if key[2] else 0)) for key,value in oracle.items()}
     image = build_library("coctra",work,work/"native",binary)
     record = dict(before_candidates=(LATE+1)*len(symbols),seconds=round(seconds,6),
                   baseline_diagnostic=rejected["diagnostics"][0],repair=repair,
+                  mode="verified_edit" if in_transaction else "git_recovery",
                   verified=len(receipt["verified_requirements"]),external=grade(image,oracle,symbols,profile))
     return record,payload,[wanted,profile[length,start,1]],profile
 
@@ -254,6 +274,7 @@ def main():
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
     parser.add_argument("--baseline",type=Path,required=True,help="Binary at c8d76c6")
     parser.add_argument("--multiple",action="store_true",help="Exercise two independent guarded profiles against 17d62bf.")
+    parser.add_argument("--in-transaction",action="store_true",help="Repair while verifying the edits against the committed SPG.")
     parser.add_argument("--controls",action="store_true")
     parser.add_argument("--coverage-controls",action="store_true",help="Try source coverage on both compiled controls.")
     args = parser.parse_args()
@@ -264,7 +285,7 @@ def main():
     oracle,_ = reference_data()
     with TemporaryDirectory() as folder:
         work = Path(folder)
-        result,data,expected,profile = seed_program(binary,work/"coctra",baseline,oracle,symbols)
+        result,data,expected,profile = seed_program(binary,work/"coctra",baseline,oracle,symbols,args.in_transaction)
         record = {"binary_sha256":sha256(binary.read_bytes()).hexdigest(),
                   "baseline_sha256":sha256(baseline.read_bytes()).hexdigest(),"coctra":result}
         if args.controls or args.coverage_controls:

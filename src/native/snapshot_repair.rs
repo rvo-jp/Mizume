@@ -459,6 +459,39 @@ pub(crate) fn propose(
     select_restoration(graph, reference, current, roots)
 }
 
+/// The base and draft share a revision because the current transaction has not
+/// committed. The base is the actual committed graph held by the Kernel.
+pub(crate) fn propose_from_base(
+    draft: &Graph,
+    base: &Graph,
+    current: &Verification<'_>,
+) -> Outcome<(Repair, Vec<Id>)> {
+    if !current.exited_normally() {
+        return Err(failure(
+            "inconclusive_repair_trial",
+            None,
+            "the draft must finish the saved native checks normally before repair",
+        ));
+    }
+    for check in current.function_checks.iter().filter(|check| !check.passed) {
+        let id = check.requirement;
+        if !matches!(
+            draft.nodes.get(&id),
+            Some(Node::Requirement { retained: true, .. })
+        ) || draft.nodes.get(&id) != base.nodes.get(&id)
+        {
+            return Err(failure(
+                "changed_base_repair_contract",
+                id,
+                "automatic base repair needs unchanged retained failing function examples",
+            ));
+        }
+    }
+    let roots = affected_roots(draft, base, current)?;
+    verify(base)?.passed_requirements()?;
+    select_restoration(draft, base, current, roots)
+}
+
 fn check_reference(graph: &Graph, reference: &Graph) -> Outcome<()> {
     if reference.revision >= graph.revision
         || reference.next_id > graph.next_id

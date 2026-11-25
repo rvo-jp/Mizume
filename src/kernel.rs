@@ -57,6 +57,7 @@ pub struct Kernel {
 pub(crate) struct EditChecks {
     pub verify: bool,
     pub reuse: bool,
+    pub repair_from_base: bool,
     pub policy: Option<CallPolicy>,
     pub migration: Option<PublicMigration>,
 }
