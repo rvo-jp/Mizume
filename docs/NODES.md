@@ -51,6 +51,8 @@
 
 関数例の `inputs` と `expected_result` にはレコードの `{"record":型ID,"fields":{"フィールドID":値}}` も指定できる。入力には全フィールドの同じ型の値を指定し、戻り値では検証するフィールドを選べる。`c_export` を唯一の対象にする例では、実際の動的ライブラリを C ABI で呼び出してスカラー結果と、指定した長さを照合する。`byte_output` は `inputs` に `{"output":{"initial":[0],"expected":[65]}}` のように指定し、戻り値と同じ呼び出しの結果を照合する。 [設定と診断](PROTOCOL.md#戻り値と出力バッファを同時に検査する)
 
+`delegation:{"function":ID,"pack":{"start":0,"record":型ID,"fields":[フィールドID,フィールドID]}}` は、旧入口が指定した仮引数をレコードの各フィールドに対応付けて新しい関数を呼ぶことを検証する。 [型付きの引数移行](PROTOCOL.md#連続する引数をレコードにまとめる)
+
 `c_import.result` の形式は `{"record":48,"returned":49,"lengths":[{"parameter":0,"field":50}]}`。`parameter` は 0 始まりのバイト引数位置。指定した引数の長さを C へ `size_t *` で渡し、呼び出し後に対応する `size` フィールドへ取り込む。C 戻り値と長さの一覧でレコードの全フィールドを一度ずつ指定する。`const_u8_bytes` と `mutable_u8_bytes` は C で `uint8_t` へのポインタを使う。 [検証と実行の範囲](PROTOCOL.md#外部-c-が更新するバイト長)
 
 `delegation` の `{"function":ID,"argument":位置,"value":固定値}` は、指定位置に値を固定して残りの引数を順に転送する契約。C 公開宣言も委譲契約の対象にできる。 [C 入口を固定する操作](PROTOCOL.md#c-公開関数の固定引数付き入口)

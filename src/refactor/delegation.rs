@@ -128,6 +128,10 @@ pub(super) fn forwarding_result(
             let value = insert_node(graph, Node::Call { function, args })?;
             Node::RecordGet { value, field }
         }
+        Delegation::Packed { function, ref pack } => {
+            super::parameter_pack::pack_arguments(graph, pack, &mut args)?;
+            Node::Call { function, args }
+        }
         Delegation::Dispatch { .. } => unreachable!("dispatch installs a complete function body"),
     })
 }

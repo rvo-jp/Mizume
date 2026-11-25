@@ -178,6 +178,22 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 成功時の `verified_migration` は基準リビジョン、旧・新関数 ID、型付きの既定値、移行した呼び出し数、保持した元の呼び出し数、照合した基準ノード数を返す。同じ応答の `revision` が結果のリビジョン。食い違いがあれば確定を拒否し、最初の相違箇所を構造診断で返す。JSON Lines の作業版では修正して再試行でき、MCP の一括編集はロールバックする。検証の有効範囲はこのリビジョン間の変更で、後続リビジョンでの互換性は改めて検証する。
 
+## 連続する引数をレコードにまとめる
+
+`pack_parameters` は、既存公開関数の連続する二つ以上のスカラー引数を、同じモジュールに新設する関数のレコード引数にまとめる。`pack.start` は旧宣言の 0 始まりの位置。`pack.fields` は、それ以降の引数に対応する既存レコードの全フィールドを、旧引数順に一度ずつ指定する。型が一致し、`name` が新しい署名で一意である必要がある。
+
+```json
+{"op":"pack_parameters","function":{"module":"codec","name":"header_field"},
+ "variant":"header_field_with_spec","name":"spec",
+ "pack":{"start":1,"record":40,"fields":[41,42,43,44]},
+ "caller_modules":["image"],"inherit_examples":true,
+ "retain_delegation":"旧公開入口は従来の引数を対応するフィールドへ渡す"}
+```
+
+新関数が旧本体と結果式を引き継ぎ、元の仮引数の読み取りを対応するフィールドに結び付ける。旧公開関数は元の署名と ID でレコードを渡す入口になり、旧 C 公開宣言も同じ関数を指す。指定モジュールからの直接呼び出しは ID と引数式の評価順を維持しながら移行する。範囲外の呼び出しは旧入口を使う。`inherit_examples:true` を指定すると、旧関数を直接呼ぶ保持例の入力をレコード形式に変換し、元の期待値と出力条件を新関数で検証できる。
+
+`retain_delegation` を指定すると、`delegation:{"function":新関数ID,"pack":対応表}` の保持要求を作る。後続版でも、旧入口が各仮引数を指定したフィールドに渡すことを確認する。後から追加する呼び出しがどの入口を使うかは、その変更の要求で指定する。JSON Lines の作業版と MCP の `apply`・`deliver` の編集で使え、`refactorings` に `legacy`、`variant`、`parameter`、`updated_calls`、指定した場合は `requirement` と `inherited_examples` を返す。`apply` の `verify:true` で旧・新の保存例を確定前に実行する。 [引数の評価順の試験](../benchmarks/test_records.py)
+
 ## 後続リビジョンでの委譲契約
 
 移行時に `introduce_variant` に `"retain_delegation":"旧料金 API は既定値 3 を使う"` を指定すると、Kernel が元の公開関数、新関数、型付き既定値を結び付け、同じトランザクションで保護付き要求を追加する。値には空白以外を含む要求文を渡す。検証応答 `verified_migration.retained_requirement` は追加した要求 ID。複合編集の `public_migration` にも同じ文を指定すると、確定時に本文・対象・委譲先・既定値・保護の有無を照合する。省略時はその移行リビジョンでの検証だけを行う。

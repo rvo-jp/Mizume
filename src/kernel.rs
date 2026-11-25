@@ -8,7 +8,7 @@ use crate::{
     refactor::{
         BindCArgument, BoundCArgument, CallArgumentChange, CallArgumentReceipt,
         ExposeResultDetails, ExposedResultDetails, LiteralSelection, MigrationReceipt,
-        PublicMigration,
+        PackParameters, PackedParameters, PublicMigration,
     },
     review::{Baseline, Comparison, Projection, plan},
     store::{Store, load_snapshot},
@@ -547,6 +547,10 @@ impl Kernel {
 
     pub fn introduce_variant(&mut self, spec: PublicMigration) -> Outcome<(Id, Id, usize)> {
         crate::refactor::introduce_variant(self.draft_mut()?, spec)
+    }
+
+    pub(crate) fn pack_parameters(&mut self, spec: PackParameters) -> Outcome<PackedParameters> {
+        spec.apply(self.draft_mut()?)
     }
 
     pub(crate) fn expose_return_details(

@@ -1,7 +1,7 @@
 //! Expose existing result observations while retaining the original scalar API.
 use super::{
     PublicFunction, copy_retained_examples, delegation, public_targets, rebind_parameters,
-    retained_examples,
+    retained_examples, variant_owner,
 };
 use crate::{
     check::validate,
@@ -79,28 +79,7 @@ impl ExposeResultDetails {
                 "select the scalar public function to preserve",
             ));
         };
-        let memberships = graph.function_memberships();
-        let Some(owner) = memberships.get(&legacy).filter(|member| member.exported) else {
-            return Err(failure(
-                "expected_export",
-                legacy,
-                "select a function exported by a module",
-            ));
-        };
-        let Node::Module { functions, .. } = &graph.nodes[&owner.module] else {
-            unreachable!()
-        };
-        if variant.trim().is_empty()
-            || functions.iter().any(
-                |id| matches!(&graph.nodes[id], Node::Function { name, .. } if *name == variant),
-            )
-        {
-            return Err(failure(
-                "invalid_variant_name",
-                owner.module,
-                "use a nonempty, unused function name in this module",
-            ));
-        }
+        let owner = variant_owner(graph, &graph.function_memberships(), legacy, &variant)?;
         let Some(fields) = graph.record_fields(record) else {
             return Err(failure(
                 "invalid_record_type",
@@ -214,7 +193,7 @@ impl ExposeResultDetails {
         );
         let Node::Module {
             functions, exports, ..
-        } = candidate.nodes.get_mut(&owner.module).unwrap()
+        } = candidate.nodes.get_mut(&owner).unwrap()
         else {
             unreachable!()
         };

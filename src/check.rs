@@ -188,6 +188,14 @@ fn delegation_stub(
             .is_some_and(|(record, member)| {
                 member == *returns && signature_matches(graph, function, record, types.into_iter())
             }),
+        Delegation::Packed { function, ref pack } => {
+            let range = pack.range(types.len())?;
+            if !pack.matches(graph, types[range.clone()].iter().copied()) {
+                return None;
+            }
+            types.splice(range, [Type::Record(pack.record)]);
+            signature_matches(graph, function, *returns, types.into_iter())
+        }
         Delegation::Dispatch {
             flag,
             when_false,

@@ -329,6 +329,10 @@ pub enum Delegation {
         function: Id,
         field: Id,
     },
+    Packed {
+        function: Id,
+        pack: ArgumentPack,
+    },
     Dispatch {
         flag: Id,
         when_false: Id,
@@ -342,7 +346,8 @@ impl Delegation {
             Self::Default { function, .. }
             | Self::Bound { function, .. }
             | Self::Projection { function, .. }
-            | Self::Field { function, .. } => (function, None),
+            | Self::Field { function, .. }
+            | Self::Packed { function, .. } => (function, None),
             Self::Dispatch {
                 when_false,
                 when_true,
@@ -360,6 +365,38 @@ impl Delegation {
             } if argument <= forwarded => Some((argument, value)),
             _ => None,
         }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArgumentPack {
+    pub start: usize,
+    pub record: Id,
+    pub fields: Vec<Id>,
+}
+
+impl ArgumentPack {
+    pub(crate) fn range(&self, arity: usize) -> Option<std::ops::Range<usize>> {
+        let end = self.start.checked_add(self.fields.len())?;
+        (self.fields.len() >= 2 && end <= arity).then_some(self.start..end)
+    }
+
+    pub(crate) fn matches(&self, graph: &Graph, inputs: impl Iterator<Item = Type>) -> bool {
+        let Some(declared) = graph.record_fields(self.record) else {
+            return false;
+        };
+        let fields: BTreeSet<_> = self.fields.iter().copied().collect();
+        fields.len() == self.fields.len()
+            && declared.len() == fields.len()
+            && declared.iter().all(|field| fields.contains(field))
+            && inputs.map(Some).eq(self
+                .fields
+                .iter()
+                .map(|field| match graph.nodes.get(field) {
+                    Some(Node::RecordField { ty, .. }) => Some(*ty),
+                    _ => None,
+                }))
     }
 }
 
@@ -1179,6 +1216,16 @@ macro_rules! node_edges {
                         Delegation::Field { function, field } => {
                             $reference!(function);
                             $reference!(field);
+                        }
+                        Delegation::Packed {
+                            function,
+                            pack: ArgumentPack { record, fields, .. },
+                        } => {
+                            $reference!(function);
+                            $reference!(record);
+                            for field in fields {
+                                $reference!(field);
+                            }
                         }
                         Delegation::Dispatch {
                             flag,

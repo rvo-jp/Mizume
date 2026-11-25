@@ -1,5 +1,5 @@
 use super::{MAX_DEPTH, bool_parameter_position};
-use crate::model::{Delegation, Graph, Id, Literal, Node, Operator, Type};
+use crate::model::{ArgumentPack, Delegation, Graph, Id, Literal, Node, Operator, Type};
 use std::collections::BTreeMap;
 
 /// Check explicit forwarding after resolving local aliases and constant arguments.
@@ -78,6 +78,23 @@ pub(super) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
             projected == field
                 && matches!(graph.nodes.get(value), Some(Node::Call { function: delegate, args })
                 if delegate == function && bindings.forwards(params, args))
+        }
+        (
+            Delegation::Packed { function, pack },
+            Some(Node::Call {
+                function: called,
+                args,
+            }),
+        ) => {
+            let Some(range) = pack.range(params.len()) else {
+                return false;
+            };
+            let start = range.start;
+            called == function
+                && args.len() == params.len() + 1 - range.len()
+                && bindings.forwards(&params[..start], &args[..start])
+                && bindings.forwards(&params[range.end..], &args[start + 1..])
+                && bindings.forwards_packed(&params[range], args[start], pack)
         }
         _ => false,
     }
@@ -188,6 +205,29 @@ impl<'a> Forwarding<'a> {
                 .iter()
                 .zip(params)
                 .all(|(&arg, &param)| self.value(arg, 0) == Some(Forwarded::Parameter(param)))
+    }
+
+    fn forwards_packed(&self, params: &[Id], packed: Id, expected: &ArgumentPack) -> bool {
+        let Some(Node::RecordValue { record, fields }) = self.graph.nodes.get(&packed) else {
+            return false;
+        };
+        if *record != expected.record || fields.len() != params.len() {
+            return false;
+        }
+        // The old wrapper reads already evaluated parameters and can order these reads freely.
+        let values: BTreeMap<_, _> = fields
+            .iter()
+            .map(|field| (field.field, field.value))
+            .collect();
+        expected
+            .fields
+            .iter()
+            .zip(params)
+            .all(|(field, &parameter)| {
+                values.get(field).is_some_and(|&value| {
+                    self.value(value, 0) == Some(Forwarded::Parameter(parameter))
+                })
+            })
     }
 
     fn value(&self, id: Id, depth: usize) -> Option<Forwarded> {

@@ -4,16 +4,20 @@ mod call_argument;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod merge;
+mod parameter_pack;
 mod result_details;
 pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
     library,
-    model::{CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Node, ReturnValue},
+    model::{
+        CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
+    },
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
+pub(crate) use parameter_pack::{PackParameters, PackedParameters};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -573,6 +577,36 @@ fn public_targets(
     Ok((function, selected))
 }
 
+fn variant_owner(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    function: Id,
+    name: &str,
+) -> Outcome<Id> {
+    let Some(owner) = memberships.get(&function).filter(|member| member.exported) else {
+        return Err(failure(
+            "expected_export",
+            function,
+            "select a function exported by a module",
+        ));
+    };
+    let Node::Module { functions, .. } = &graph.nodes[&owner.module] else {
+        unreachable!()
+    };
+    if name.trim().is_empty()
+        || functions.iter().any(
+            |id| matches!(&graph.nodes[id], Node::Function { name: existing, .. } if existing == name),
+        )
+    {
+        return Err(failure(
+            "invalid_variant_name",
+            owner.module,
+            "use a nonempty, unused function name in this module",
+        ));
+    }
+    Ok(owner.module)
+}
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PublicMigration {
@@ -636,27 +670,7 @@ pub fn introduce_variant(
         ));
     };
     let memberships = graph.function_memberships();
-    let Some(owner) = memberships.get(&function).filter(|m| m.exported) else {
-        return Err(failure(
-            "expected_export",
-            function,
-            "select a function exported by a module",
-        ));
-    };
-    let Node::Module { functions, .. } = &graph.nodes[&owner.module] else {
-        unreachable!()
-    };
-    if variant.trim().is_empty()
-        || functions
-            .iter()
-            .any(|id| matches!(&graph.nodes[id], Node::Function { name, .. } if *name == variant))
-    {
-        return Err(failure(
-            "invalid_variant_name",
-            owner.module,
-            "use a nonempty, unused function name in this module",
-        ));
-    }
+    let owner = variant_owner(graph, &memberships, function, &variant)?;
     if params
         .iter()
         .any(|id| matches!(&graph.nodes[id], Node::Parameter { name: n, .. } if *n == name))
@@ -704,7 +718,7 @@ pub fn introduce_variant(
     );
     let Node::Module {
         functions, exports, ..
-    } = candidate.nodes.get_mut(&owner.module).unwrap()
+    } = candidate.nodes.get_mut(&owner).unwrap()
     else {
         unreachable!()
     };

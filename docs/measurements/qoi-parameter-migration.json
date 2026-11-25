@@ -1,0 +1,174 @@
+{
+  "cohorts": [
+    {
+      "all_callers": 14,
+      "coctra": {
+        "apply_seconds": 0.618925,
+        "mcp_request_bytes": 615,
+        "native_requirements": 42,
+        "receipt": {
+          "edit": 0,
+          "inherited_examples": 14,
+          "legacy": 174,
+          "parameter": 528,
+          "requirement": 563,
+          "updated_calls": 8,
+          "variant": 546
+        },
+        "reference": {
+          "checks_per_entry": 196,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "structural_edits": 1,
+        "wrong_field_static_diagnostic": "delegation_mismatch",
+        "wrong_initial_map": {
+          "checks_per_entry": 196,
+          "mismatched": 0,
+          "typed_mismatches": 28
+        }
+      },
+      "cpp": {
+        "reference": {
+          "checks_per_entry": 196,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 1.089506,
+        "selected_calls": 8,
+        "server": "Apple clangd version 21.0.0 (clang-2100.1.1.101)",
+        "untouched_calls": 3,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 34
+      },
+      "rust": {
+        "reference": {
+          "checks_per_entry": 196,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 11.960842,
+        "selected_calls": 8,
+        "server": "rust-analyzer 0.3.3121-standalone (946b80a756 2026-11-15)",
+        "untouched_calls": 3,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 34
+      },
+      "selected": 8
+    },
+    {
+      "all_callers": 83,
+      "coctra": {
+        "apply_seconds": 0.648806,
+        "mcp_request_bytes": 616,
+        "native_requirements": 42,
+        "receipt": {
+          "edit": 0,
+          "inherited_examples": 14,
+          "legacy": 174,
+          "parameter": 1218,
+          "requirement": 1309,
+          "updated_calls": 64,
+          "variant": 1236
+        },
+        "reference": {
+          "checks_per_entry": 1162,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "structural_edits": 1,
+        "wrong_field_static_diagnostic": "delegation_mismatch",
+        "wrong_initial_map": {
+          "checks_per_entry": 1162,
+          "mismatched": 0,
+          "typed_mismatches": 168
+        }
+      },
+      "cpp": {
+        "reference": {
+          "checks_per_entry": 1162,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 1.050351,
+        "selected_calls": 64,
+        "server": "Apple clangd version 21.0.0 (clang-2100.1.1.101)",
+        "untouched_calls": 16,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 200
+      },
+      "rust": {
+        "reference": {
+          "checks_per_entry": 1162,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 11.824245,
+        "selected_calls": 64,
+        "server": "rust-analyzer 0.3.3121-standalone (946b80a756 2026-11-15)",
+        "untouched_calls": 16,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 200
+      },
+      "selected": 64
+    },
+    {
+      "all_callers": 253,
+      "coctra": {
+        "apply_seconds": 0.725285,
+        "mcp_request_bytes": 616,
+        "native_requirements": 42,
+        "receipt": {
+          "edit": 0,
+          "inherited_examples": 14,
+          "legacy": 174,
+          "parameter": 2918,
+          "requirement": 3145,
+          "updated_calls": 200,
+          "variant": 2936
+        },
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "structural_edits": 1,
+        "wrong_field_static_diagnostic": "delegation_mismatch",
+        "wrong_initial_map": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 510
+        }
+      },
+      "cpp": {
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 0.975832,
+        "selected_calls": 200,
+        "server": "Apple clangd version 21.0.0 (clang-2100.1.1.101)",
+        "untouched_calls": 50,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 608
+      },
+      "rust": {
+        "reference": {
+          "checks_per_entry": 3542,
+          "mismatched": 0,
+          "typed_mismatches": 0
+        },
+        "reference_seconds": 11.577099,
+        "selected_calls": 200,
+        "server": "rust-analyzer 0.3.3121-standalone (946b80a756 2026-11-15)",
+        "untouched_calls": 50,
+        "wrong_field_compiled": true,
+        "wrong_field_mismatches": 608
+      },
+      "selected": 200
+    }
+  ],
+  "machine": "arm64",
+  "qoi_commit": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
+}

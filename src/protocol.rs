@@ -5,7 +5,8 @@ use crate::{
     model::{Graph, Id, Node},
     native,
     refactor::{
-        BindCArgument, CallArgumentChange, ExposeResultDetails, LiteralSelection, PublicMigration,
+        BindCArgument, CallArgumentChange, ExposeResultDetails, LiteralSelection, PackParameters,
+        PublicMigration,
     },
 };
 use serde::Deserialize;
@@ -69,6 +70,7 @@ pub(crate) enum Request {
         name: String,
     },
     IntroduceVariant(PublicMigration),
+    PackParameters(PackParameters),
     ExposeReturnDetails(ExposeResultDetails),
     BindCArgument(BindCArgument),
     InheritCExamples {
@@ -255,6 +257,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             return Ok(
                 json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
             );
+        }
+        Request::PackParameters(spec) => {
+            return Ok(json!(kernel.pack_parameters(spec)?));
         }
         Request::ExposeReturnDetails(spec) => {
             return Ok(json!(kernel.expose_return_details(spec)?));

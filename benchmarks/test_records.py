@@ -11,6 +11,85 @@ from literal_repair_replay import call
 class RecordTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
 
+    def test_pack_parameters_preserves_left_to_right_argument_evaluation(self):
+        with TemporaryDirectory() as tmp:
+            graph = Path(tmp) / "packed.spg.json"
+            e = GraphEdits()
+            left_field = e.node("record_field",name="left",ty="i32")
+            right_field = e.node("record_field",name="right",ty="i32")
+            record = e.node("record_type",name="Options",fields=[right_field,left_field])
+            out = e.node("parameter",name="out",ty="byte_output")
+            marker,value = e.parameters(("marker","value"))
+            wrote = e.node("view_write_byte",view=e.read(out),index=e.node("size",value=0),value=e.read(marker))
+            effect = e.node("let",name="written",ty="bool",value=wrote)
+            tag = e.node("function",name="tag",params=[out,marker,value],returns="i32",
+                         body=e.node("block",statements=[effect]),result=e.read(value))
+            prefix,left,right,suffix = e.parameters(("prefix","left","right","suffix"))
+            output = e.node("parameter",name="output",ty="byte_output")
+            left_sum = e.binary("add",e.binary("multiply",e.read(prefix),e.integer(1000)),
+                                e.binary("multiply",e.read(left),e.integer(10)))
+            right_sum = e.binary("add",e.read(right),e.read(suffix))
+            arguments = [prefix,left,right,suffix,output]
+            legacy = e.function("legacy",arguments,e.binary("add",left_sum,right_sum))
+            e.node("module",name="legacy_api",functions=[legacy,tag],exports=[legacy,tag])
+            c_export = e.node("c_export",function=legacy,symbol="legacy",signature={
+                "params":["i32","i32","i32","i32","mutable_bytes"],"returns":"i32"})
+
+            location = e.node("parameter",name="location",ty="byte_output")
+            writes = [e.node("call",function=tag,args=[e.read(location),e.integer(label),e.integer(number)])
+                      for label,number in ((9,1),(13,2),(17,3))]
+            callsite = e.node("call",function=legacy,args=[*writes,e.integer(4),e.read(location)])
+            caller = e.function("caller",[location],callsite)
+            department = e.node("module",name="migrate",functions=[caller],exports=[caller])
+            e.node("requirement",statement="Call arguments write in order",targets=[caller],retained=True,
+                   inputs=[dict(output=dict(initial=[0],expected=[17]))],expected_result=1027)
+            for boundary in (legacy,c_export):
+                e.node("requirement",statement="The old public signature returns 1027",targets=[boundary],
+                       retained=True,inputs=[1,2,3,4,dict(output=dict(initial=[0],expected=[0]))],expected_result=1027)
+            e.commit(self.binary,graph)
+            baseline = graph.read_bytes()
+            old_nodes = json.loads(baseline)["nodes"]
+            pack = dict(op="pack_parameters",function={"module":"legacy_api","name":"legacy"},
+                        variant="typed",name="options",pack=dict(start=1,record=record,fields=[left_field,right_field]),
+                        caller_modules=[department],retain_delegation="The old entry builds Options",inherit_examples=True)
+            invalid = {**pack,"pack":dict(pack["pack"],fields=[left_field,left_field])}
+            reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[invalid]))
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"invalid_parameter_pack")
+            self.assertEqual(graph.read_bytes(),baseline)
+
+            reply, accepted = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[pack]))
+            self.assertFalse(reply["isError"],accepted)
+            packed, = accepted["refactorings"]
+            self.assertEqual((packed["updated_calls"],packed["inherited_examples"]),(1,1))
+            self.assertEqual(len(accepted["verified_requirements"]),4)
+            candidate = graph.read_bytes()
+            nodes = json.loads(candidate)["nodes"]
+            self.assertEqual(nodes[str(legacy)]["params"],arguments)
+            self.assertEqual(nodes[str(c_export)],old_nodes[str(c_export)])
+            call_after = nodes[str(callsite)]
+            self.assertEqual(call_after["function"],packed["variant"])
+            self.assertEqual(call_after["args"][0],writes[0])
+            self.assertEqual(nodes[str(call_after["args"][1])]["fields"],
+                             [dict(field=left_field,value=writes[1]),dict(field=right_field,value=writes[2])])
+
+            forward = nodes[str(nodes[str(legacy)]["result"])]
+            old_record = forward["args"][1]
+            record_value = nodes[str(old_record)]
+            reordered = dict(op="replace",id=old_record,
+                             node=dict(record_value,fields=list(reversed(record_value["fields"]))))
+            reply, equivalent = call(self.binary,graph,"apply",dict(revision=2,verify=True,edits=[reordered]))
+            self.assertFalse(reply["isError"],equivalent)
+            self.assertEqual(len(equivalent["verified_requirements"]),4)
+            candidate = graph.read_bytes()
+            swapped = [dict(field=item["field"],value=other["value"])
+                       for item,other in zip(record_value["fields"],reversed(record_value["fields"]))]
+            fault = dict(op="replace",id=old_record,node=dict(record_value,fields=swapped))
+            reply, blocked = call(self.binary,graph,"apply",dict(revision=3,edits=[fault]))
+            self.assertTrue(reply["isError"],blocked)
+            self.assertEqual(blocked["diagnostics"][0]["code"],"delegation_mismatch")
+            self.assertEqual(graph.read_bytes(),candidate)
+
     def test_record_input_uses_nominal_fields_and_review_refuses_removed_shape(self):
         with TemporaryDirectory() as tmp:
             graph = Path(tmp) / "record-input.spg.json"
