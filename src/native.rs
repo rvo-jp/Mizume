@@ -401,16 +401,43 @@ pub(crate) struct VerifiedExecutable {
     evidence: executable::Evidence,
 }
 
+pub(crate) struct VerifiedLibrary {
+    pub(crate) library: StagedLibrary,
+    checks: BTreeMap<Id, FunctionCheck>,
+}
+
+impl VerifiedLibrary {
+    pub(crate) fn matching_example(
+        &self,
+        graph: &Graph,
+        (id, targets, inputs, expected): FunctionExample<'_>,
+    ) -> Option<FunctionCheck> {
+        let observed = self.checks.get(&id)?;
+        let Node::Requirement {
+            targets: current_targets,
+            inputs: current_inputs,
+            expected_result: Some(current_expected),
+            substitute: None,
+            ..
+        } = graph.nodes.get(&id)?
+        else {
+            return None;
+        };
+        (current_targets == targets && current_inputs == inputs && current_expected == expected)
+            .then(|| observed.clone())
+    }
+}
+
 pub(crate) enum VerifiedArtifact {
     Executable(VerifiedExecutable),
-    Dylib(StagedLibrary),
+    Dylib(VerifiedLibrary),
 }
 
 impl VerifiedArtifact {
     pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
         match self {
             Self::Executable(executable) => executable.binary.publish(path),
-            Self::Dylib(library) => library.artifact.publish(path),
+            Self::Dylib(verified) => verified.library.artifact.publish(path),
         }
     }
 }
@@ -434,9 +461,16 @@ pub(crate) fn verified_artifact(
         }
         let library = stage_library(graph, directory, Some(filename))?;
         let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
+        let passed = report.passed_requirements()?;
+        let checks = report
+            .function_checks
+            .into_iter()
+            .filter(|check| check.result.c_export.is_some())
+            .map(|check| (check.requirement, check))
+            .collect();
         return Ok((
-            report.passed_requirements()?,
-            VerifiedArtifact::Dylib(library),
+            passed,
+            VerifiedArtifact::Dylib(VerifiedLibrary { library, checks }),
         ));
     }
     let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full, None)?;

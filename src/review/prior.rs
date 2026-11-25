@@ -118,6 +118,10 @@ pub(super) fn run<'a>(
     let mut groups = BTreeMap::<Option<Substitution>, Vec<FunctionExample<'_>>>::new();
     let mut rows = Vec::with_capacity(examples.len());
     let mut executable = Vec::<ExecutableExample<'_>>::new();
+    let dylib = match verified {
+        Some(VerifiedArtifact::Dylib(library)) => Some(library),
+        _ => None,
+    };
     let has_c_examples = examples.iter().any(|(_, node)| {
         matches!(node, Node::Requirement { targets, .. } if targets.iter().any(|id| matches!(baseline.nodes[id], Node::CExport { .. })))
     });
@@ -213,12 +217,19 @@ pub(super) fn run<'a>(
             && same_substitution
             && return_value_compatible(candidate, expected)
         {
-            groups.entry(*substitute).or_default().push((
+            let example = (
                 id,
                 std::slice::from_ref(target),
-                inputs,
+                inputs.as_slice(),
                 expected,
-            ));
+            );
+            if let Some(checked) =
+                dylib.and_then(|dylib| dylib.matching_example(candidate, example))
+            {
+                rows.push(observation(checked));
+            } else {
+                groups.entry(*substitute).or_default().push(example);
+            }
         } else {
             rows.push(unavailable(
                 id,
@@ -228,10 +239,7 @@ pub(super) fn run<'a>(
             ));
         }
     }
-    let library = match verified {
-        Some(VerifiedArtifact::Dylib(library)) => Some(library),
-        _ => None,
-    };
+    let library = dylib.map(|verified| &verified.library);
     for (substitute, group) in groups {
         let result = native::run_function_examples(candidate, substitute, &group, library);
         let contains_unbuildable_target = result.as_ref().err().is_some_and(|diagnostics| {

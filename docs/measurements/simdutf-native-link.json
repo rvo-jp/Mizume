@@ -1,5 +1,5 @@
 {
-  "coctra_sha256": "5caa44d1bf70fb5d0b3d13beec8ee03ed287c92a02287845c52e9cd4f44251fd",
+  "coctra_sha256": "59b94dbee67bb93b18a4675035881869e5e843603db359a00fd1d556ad76bbbf",
   "cxx": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
   "generated_c_import_headers": {
     "detailed": "97ea7c523e3ae638d5d1f99609e00bbc8009ebe40023add53e4a6c525e666c0e",
@@ -7,7 +7,7 @@
   },
   "legacy_links": {
     "v9.1.0": {
-      "archive_sha256": "078cc6ad7058e1607beec5fef60df368c9405a365d32e3057d2992b276d373dd",
+      "archive_sha256": "c10ee6ec9b53b3a493262cc791de6231f992d2e395705459098086afcc2ea9b0",
       "commit": "2d4e249dcfd978b39dd567b156f20a43db97377b",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -15,7 +15,7 @@
       }
     },
     "v9.2.0": {
-      "archive_sha256": "dacec3ac4d2ae2184a2c9a4d70e834fef2d19a85a2b871241732ee851def9d68",
+      "archive_sha256": "0d8528e0f690db86141141a22888ae214d505042ad1154a05cc9d466cff13296",
       "commit": "8abc1d7a466bc882c2d72e1effd8661492db257c",
       "legacy_client": {
         "legacy_counts_and_bounds": 104,
@@ -64,6 +64,65 @@
       "convert_prefix",
       "convert_details"
     ],
+    "c_replay_comparison": {
+      "binary_sha256": {
+        "after": "59b94dbee67bb93b18a4675035881869e5e843603db359a00fd1d556ad76bbbf",
+        "before": "0db623ad96f2874e18ae9dce0b36d3dbf5c6bcdb6d55d56e4df4efc2a23d0e73"
+      },
+      "library_sha256": "bf0b1b36d21a8ab617bda1da472b79aae2175b8f72ef09ec5c38cf56e54f0755",
+      "trials": [
+        {
+          "order": [
+            "before",
+            "after"
+          ],
+          "seconds": {
+            "after": 4.098728,
+            "before": 5.853389
+          }
+        },
+        {
+          "order": [
+            "after",
+            "before"
+          ],
+          "seconds": {
+            "after": 4.104754,
+            "before": 5.395247
+          }
+        },
+        {
+          "order": [
+            "before",
+            "after"
+          ],
+          "seconds": {
+            "after": 4.087819,
+            "before": 5.375586
+          }
+        },
+        {
+          "order": [
+            "after",
+            "before"
+          ],
+          "seconds": {
+            "after": 4.10224,
+            "before": 5.469486
+          }
+        },
+        {
+          "order": [
+            "before",
+            "after"
+          ],
+          "seconds": {
+            "after": 4.175787,
+            "before": 5.635587
+          }
+        }
+      ]
+    },
     "executable": {
       "approved_baseline": {
         "base_commit": "b1c595f1cbb1ef99c709de839ae6af4b770449b5",

@@ -235,27 +235,33 @@ class NativeArchiveTests(unittest.TestCase):
             archive = self.make_archive(root,assets,"identity",r"""
 #define _DARWIN_C_SOURCE
 #include <dlfcn.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
-int library_identity(int value) {
+int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
     Dl_info info;
     struct stat file;
     const char *trace = getenv("COCTRA_TEST_LIBRARY_INODE");
-    if (!trace || !dladdr((void *)&library_identity, &info) || stat(info.dli_fname, &file)) return 0;
-    FILE *out = fopen(trace, "w");
+    if (capacity != 2 || !trace || !dladdr((void *)&library_identity, &info) || stat(info.dli_fname, &file)) return 0;
+    FILE *out = fopen(trace, "a");
     if (!out) return 0;
     fprintf(out, "%llu\n", (unsigned long long)file.st_ino);
     fclose(out);
-    return value;
+    output[0] = (uint8_t)value;
+    return 2;
 }
 """)
             graph = root / "library.spg.json"
             e = GraphEdits()
-            signature = dict(params=["i32"],returns="i32")
-            binding = e.node("c_import",symbol="library_identity",signature=signature,archive=archive)
+            signature = dict(params=["i32", "mutable_bytes"], returns="i32")
+            binding = e.node("c_import", symbol="library_identity", signature=signature, archive=archive)
             parameter, = e.parameters(["value"])
-            function = e.function("identity",[parameter],e.node("unsafe_c_call",**{"import":binding,"args":[e.read(parameter)]}))
+            output_parameter = e.node("parameter", name="output", ty="byte_output")
+            argument, offset = e.read(parameter), e.integer(0)
+            expression = e.binary("add", argument, offset)
+            body = e.node("unsafe_c_call", **{"import": binding, "args": [expression, e.read(output_parameter)]})
+            function = e.function("identity", [parameter, output_parameter], body)
             e.node("module",name="api",functions=[function],exports=[function])
             boundary = e.node("c_export",symbol="identity",function=function,signature=signature)
             e.commit(self.binary,graph)
@@ -263,7 +269,8 @@ int library_identity(int value) {
             target = root / "libidentity.dylib"
             args = dict(revision=1,artifact="dylib",output=target.name)
             acceptance = dict(kind="requirement",statement="Native C identity",targets=[boundary],
-                              inputs=[42],expected_result=42,retained=True)
+                              inputs=[42, {"output": {"initial": [0, 0], "expected": [42, 0]}}],
+                              expected_result=2, retained=True)
 
             env = {"COCTRA_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_LIBRARY_INODE":str(trace)}
             with patch.dict(os.environ,env):
@@ -282,6 +289,40 @@ int library_identity(int value) {
                 code, link_name, error, _ = run(["otool","-D",target],root,30)
                 self.assertEqual(code,0,error)
                 self.assertEqual(link_name.splitlines()[-1],"@rpath/libidentity.dylib")
+
+                git(root, "init", "--quiet")
+                git(root, "add", "--", graph.name)
+                git(root, "commit", "--quiet", "-m", "Approve the original C output")
+                reference = git(root, "rev-parse", "HEAD").stdout.strip()
+                requirement = receipt["verified_requirements"][0]
+                original = graph.read_bytes()
+                args = dict(args, revision=2, preserve_from=reference, output="next.dylib")
+                altered = dict(acceptance, inputs=[42, {"output": {"initial": [0, 0], "expected": [43, 0]}}])
+                edits = [dict(op="replace", id=offset, node=dict(kind="i32", value=1)),
+                         dict(op="set_requirement_retained", id=requirement, retained=False),
+                         dict(op="replace", id=requirement, node=altered)]
+                trace.write_text("")
+                reply, refused = call(self.binary, graph, "deliver", dict(args, edits=edits))
+                self.assertTrue(reply["isError"], refused)
+                diagnostic = refused["diagnostics"][0]
+                self.assertEqual(diagnostic["code"], "release_preservation_failed")
+                self.assertEqual(diagnostic["release_preservation"]["checks"]["baseline_comparison"]["regression"], 1)
+                fresh, baseline, old_candidate = trace.read_text().splitlines()
+                self.assertEqual(fresh, old_candidate)
+                self.assertNotEqual(fresh, baseline)
+                self.assertFalse((root / args["output"]).exists())
+                self.assertEqual(graph.read_bytes(), original)
+
+                trace.write_text("")
+                change = dict(op="replace", id=expression,
+                              node=dict(kind="binary", op="subtract", left=argument, right=offset))
+                reply, accepted = call(self.binary, graph, "deliver", dict(args, edits=[change]))
+                self.assertFalse(reply["isError"], accepted)
+                self.assertEqual(accepted["preservation"]["checks"]["baseline_comparison"]["passes_in_both"], 1)
+                self.assertEqual(accepted["artifact"]["status"], "published")
+                fresh, baseline = map(int, trace.read_text().splitlines())
+                self.assertEqual((root / args["output"]).stat().st_ino, fresh)
+                self.assertNotEqual(fresh, baseline)
 
     def test_output_expectations_share_one_call_to_the_same_public_input(self):
         with TemporaryDirectory() as tmp:

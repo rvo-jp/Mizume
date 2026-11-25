@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
@@ -166,7 +167,35 @@ def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
             "published_executables_checked":2,"approved_baseline":approved}
 
 
-def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
+def compare_c_replay(before, after, graph, library, arguments):
+    original = graph.read_bytes()
+    outcomes = {}
+    trials = []
+    binaries = {"before": before, "after": after}
+    for repetition in range(5):
+        order = tuple(binaries) if repetition % 2 == 0 else tuple(reversed(binaries))
+        seconds = {}
+        for arm in order:
+            start = monotonic()
+            receipt = request(binaries[arm], graph, "deliver", **arguments)
+            seconds[arm] = round(monotonic() - start, 6)
+            if receipt["artifact"]["status"] != "published" or not library.is_file():
+                raise ValueError("a replay comparison did not publish its tested library")
+            outcome = (receipt, sha256(library.read_bytes()).hexdigest(), graph.read_bytes())
+            outcomes.setdefault(arm, outcome)
+            if outcomes[arm] != outcome:
+                raise ValueError("repeating the same replay changed its outcome")
+            library.unlink()
+            graph.write_bytes(original)
+        trials.append({"order": order, "seconds": seconds})
+    if outcomes["before"] != outcomes["after"]:
+        raise ValueError("reusing the release checks changed the graph, receipt or library bytes")
+    return {"trials": trials, "binary_sha256": {name: sha256(path.read_bytes()).hexdigest()
+                                                for name, path in binaries.items()},
+            "library_sha256": outcomes["after"][1]}
+
+
+def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces, comparison=None):
     authorized = root / "authorized"
     authorized.mkdir()
     previous, next_ = (prepare_archive(cxx, root / version, authorized, version == DETAILS_VERSION, interfaces[version])
@@ -207,8 +236,12 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
         edits.requests.append(dict(op="replace",id=module,node=dict(snapshot["nodes"][str(module)],
                                   functions=exports,exports=exports)))
         library = project / "pinned.dylib"
-        accepted = request(binary,graph,"deliver",revision=2,artifact="dylib",output=library.name,
-                           preserve_from=baseline,edits=edits.requests[1:])
+        arguments = dict(revision=2, artifact="dylib", output=library.name, preserve_from=baseline,
+                         edits=edits.requests[1:])
+        evidence = {} if comparison is None else {
+            "c_replay_comparison": compare_c_replay(comparison, binary, graph, library, arguments)
+        }
+        accepted = request(binary, graph, "deliver", **arguments)
         if len(accepted["verified_requirements"]) != len(legacy) + len(details):
             raise ValueError("recorded old and detailed outputs must both pass before committing")
         if (accepted["artifact"]["status"] != "published"
@@ -217,7 +250,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces):
         exported = sorted(run("nm","-gjU",library).decode().splitlines())
         if exported != ["_convert_details","_convert_prefix"]:
             raise ValueError("the distributed library must export exactly the declared C entry points")
-        return {"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
+        return {**evidence,"pinned_adapter_archive_sha256":{LEGACY_VERSION:previous,DETAILS_VERSION:next_},
                 "verified_after_migration":len(accepted["verified_requirements"]),
                 "c_boundaries_exercised":["convert_prefix","convert_details"],
                 "approved_library_baseline":accepted["preservation"],
@@ -232,6 +265,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path, help="local simdutf repository with v9.1.0 and v9.2.0")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--compare-c-replay", type=Path, metavar="BEFORE",
+                        help="time alternate deliveries with a binary that reruns every old C example")
     parser.add_argument("--cxx", default="clang++")
     parser.add_argument("--prepare-archives", type=Path, metavar="DIRECTORY",
                         help="rebuild and install the two content-addressed archives instead of running comparisons")
@@ -302,7 +337,8 @@ def main():
         extra = {"declared_c_abi":report["prior_c_abi"],"legacy_client":check_legacy_c_facade(linked, fixtures, legacy, details),
                  "detailed_client":check_details(linked, details, fixtures)}
         pinned = verify_pinned(binary,root,args.cxx,fixtures,legacy,details,
-                               {LEGACY_VERSION:legacy_imports,DETAILS_VERSION:detail_imports})
+                               {LEGACY_VERSION:legacy_imports,DETAILS_VERSION:detail_imports},
+                               None if args.compare_c_replay is None else args.compare_c_replay.resolve())
         headers = {name:sha256(header.read_bytes()).hexdigest()
                    for name,header in (("legacy",legacy_imports),("detailed",detail_imports))}
 
