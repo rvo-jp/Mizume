@@ -66,6 +66,7 @@ pub enum Type {
     Size,
     ByteView,
     ByteOutput,
+    Record(Id),
 }
 
 impl Type {
@@ -104,6 +105,13 @@ impl CAbiType {
 pub struct CSignature {
     pub params: Vec<CAbiType>,
     pub returns: CAbiType,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldValue {
+    pub field: Id,
+    pub value: Id,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -365,6 +373,14 @@ pub enum Node {
         functions: Vec<Id>,
         exports: Vec<Id>,
     },
+    RecordType {
+        name: String,
+        fields: Vec<Id>,
+    },
+    RecordField {
+        name: String,
+        ty: Type,
+    },
     Function {
         name: String,
         params: Vec<Id>,
@@ -454,6 +470,14 @@ pub enum Node {
         view: Id,
         index: Id,
         value: Id,
+    },
+    RecordValue {
+        record: Id,
+        fields: Vec<FieldValue>,
+    },
+    RecordGet {
+        value: Id,
+        field: Id,
     },
     I32 {
         value: i32,
@@ -559,6 +583,8 @@ mod size_value {
 pub enum Role {
     CExport,
     Module,
+    RecordType,
+    RecordField,
     Function,
     Parameter,
     Block,
@@ -569,6 +595,14 @@ pub enum Role {
 
 // Keep containment traversal and ID translation on the same list of graph edges.
 // Bindings in these patterns can be either shared or mutable references.
+macro_rules! type_reference {
+    ($ty:expr, $reference:ident) => {
+        if let Type::Record(record) = $ty {
+            $reference!(record);
+        }
+    };
+}
+
 macro_rules! node_edges {
     ($node:expr, $child:ident, $reference:ident, $permissions:ident) => {
         match $node {
@@ -582,10 +616,16 @@ macro_rules! node_edges {
                     $reference!(function);
                 }
             }
+            Node::RecordType { fields, .. } => {
+                for field in fields {
+                    $child!(field, RecordField);
+                }
+            }
             Node::Function {
                 params,
                 body,
                 result,
+                returns,
                 ..
             } => {
                 for param in params {
@@ -593,6 +633,7 @@ macro_rules! node_edges {
                 }
                 $child!(body, Block);
                 $child!(result, Expression);
+                type_reference!(returns, $reference);
             }
             Node::Block { statements } => {
                 for statement in statements {
@@ -608,20 +649,36 @@ macro_rules! node_edges {
                 $child!(index, Expression);
                 $child!(value, Expression);
             }
+            Node::RecordValue { record, fields } => {
+                $reference!(record);
+                for FieldValue { field, value } in fields {
+                    $reference!(field);
+                    $child!(value, Expression);
+                }
+            }
+            Node::RecordGet { value, field } => {
+                $child!(value, Expression);
+                $reference!(field);
+            }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
             }
-            Node::SizeLowI32 { value } | Node::Let { value, .. } => {
+            Node::SizeLowI32 { value } => {
                 $child!(value, Expression);
+            }
+            Node::Let { value, ty, .. } => {
+                $child!(value, Expression);
+                type_reference!(ty, $reference);
             }
             Node::Set { binding, value } => {
                 $reference!(binding);
                 $child!(value, Expression);
             }
-            Node::Array { elements, .. } => {
+            Node::Array { elements, ty, .. } => {
                 for element in elements {
                     $child!(element, Expression);
                 }
+                type_reference!(ty, $reference);
             }
             Node::ByteBuffer { source, .. } => {
                 if let Some(source) = source {
@@ -737,11 +794,10 @@ macro_rules! node_edges {
                     }
                 }
             }
-            Node::Parameter { .. }
-            | Node::Size { .. }
-            | Node::I32 { .. }
-            | Node::Bool { .. }
-            | Node::Hole { .. } => {}
+            Node::Parameter { ty, .. } | Node::RecordField { ty, .. } | Node::Hole { ty } => {
+                type_reference!(ty, $reference);
+            }
+            Node::Size { .. } | Node::I32 { .. } | Node::Bool { .. } => {}
         }
     };
 }
@@ -751,6 +807,8 @@ impl Node {
         match self {
             Self::CExport { .. } => Role::CExport,
             Self::Module { .. } => Role::Module,
+            Self::RecordType { .. } => Role::RecordType,
+            Self::RecordField { .. } => Role::RecordField,
             Self::Function { .. } => Role::Function,
             Self::Parameter { .. } => Role::Parameter,
             Self::Block { .. } => Role::Block,
@@ -770,6 +828,8 @@ impl Node {
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
             | Self::ViewWriteByte { .. }
+            | Self::RecordValue { .. }
+            | Self::RecordGet { .. }
             | Self::ViewLen { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }
@@ -865,6 +925,13 @@ pub struct Graph {
 }
 
 impl Graph {
+    pub(crate) fn record_fields(&self, record: Id) -> Option<&[Id]> {
+        match self.nodes.get(&record) {
+            Some(Node::RecordType { fields, .. }) => Some(fields),
+            _ => None,
+        }
+    }
+
     /// Enumerate direct calls in a structurally validated graph, keyed by call ID.
     pub fn call_sites(&self, target: Id) -> BTreeMap<Id, Id> {
         let mut sites = BTreeMap::new();

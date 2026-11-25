@@ -318,6 +318,41 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(paired["baseline"]["observation"]["function"], original)
         self.assertEqual((paired["baseline"]["observation"]["actual"], paired["observation"]["actual"]), (3, 5))
 
+    def test_moved_record_types_keep_their_references_in_functions_and_values(self):
+        self.new_function("local", self.model, 3)
+        self.commit("allocate on the local branch")
+        git(self.project, "checkout", "--quiet", "right")
+        state = self.state()
+        module = state["nodes"][str(self.module)]
+        e = GraphEdits(state["revision"], state["next_id"])
+        field = e.node("record_field", name="reason", ty="i32")
+        record = e.node("record_type", name="Details", fields=[field])
+        ty = {"record":record}
+        value = e.node("record_value", record=record, fields=[{"field":field,"value":e.integer(5)}])
+        make = e.node("function", name="details", params=[], returns=ty, result=value,
+                      body=e.node("block", statements=[]))
+        param = e.node("parameter", name="report", ty=ty)
+        project = e.function("status", [param], e.node("record_get", value=e.read(param), field=field))
+        facade = e.function("legacy", [], e.node("call",function=project,
+                            args=[e.node("call",function=make,args=[])]))
+        e.node("requirement", statement="Preserve the legacy status", targets=[facade], expected_result=5, retained=True)
+        self.apply(*e.requests[1:], dict(op="replace", id=self.module, node=dict(module,
+            functions=[*module["functions"], make, project, facade], exports=[*module["exports"], facade])))
+        right_head = self.commit("add a record and a scalar facade").decode()
+        git(self.project, "checkout", "--quiet", "main")
+        self.merge()
+        nodes = self.state()["nodes"]
+        (moved, declaration), = [(int(id), node) for id, node in nodes.items() if node.get("name") == "Details"]
+        self.assertNotEqual(moved, record)
+        self.assertNotEqual(declaration["fields"], [field])
+        detail, = [node for node in nodes.values() if node.get("name") == "details"]
+        self.assertEqual(detail["returns"], {"record":moved})
+        self.assertEqual(nodes[str(detail["result"])]["fields"][0]["field"], declaration["fields"][0])
+        reply, review = call(self.binary, self.graph, "review", {"base_commit":right_head,"section":"requirement_changes"})
+        self.assertFalse(reply["isError"], review)
+        added, = review["items"]
+        self.assertEqual(added["change"], "added")
+
     def test_parameter_scoped_file_requirement_uses_the_remapped_argument(self):
         self.new_function("local", self.model, 3)
         self.commit("local function and example")

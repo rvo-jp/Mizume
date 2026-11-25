@@ -1,9 +1,9 @@
 use crate::{
     check::Buildable,
     entry,
-    model::{Graph, Id, Node, Operator, Type},
+    model::{FieldValue, Graph, Id, Node, Operator, Type},
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
 pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
@@ -20,6 +20,7 @@ pub(crate) fn functions<'a>(
     probes: Option<&'a BTreeMap<Id, u64>>,
 ) {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
+    let fields = emit_record_types(graph, module);
     let mut uses_arrays = false;
     let mut uses_buffers = false;
     for (id, node) in nodes {
@@ -33,6 +34,7 @@ pub(crate) fn functions<'a>(
         {
             let mut function = Function {
                 graph,
+                fields: &fields,
                 probes,
                 constants: String::new(),
                 allocas: String::new(),
@@ -89,18 +91,49 @@ pub(crate) fn functions<'a>(
     }
 }
 
-pub(crate) fn llvm_type(ty: Type) -> &'static str {
-    match ty {
+pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
+    Cow::Borrowed(match ty {
         Type::I32 => "i32",
         Type::Bool => "i1",
         Type::Size => "i64",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
+        Type::Record(record) => return Cow::Owned(format!("%coctra.record.{record}")),
+    })
+}
+
+#[derive(Clone, Copy)]
+struct FieldLayout {
+    record: Id,
+    index: usize,
+    ty: Type,
+}
+
+fn emit_record_types(graph: &Graph, module: &mut String) -> BTreeMap<Id, FieldLayout> {
+    let mut layouts = BTreeMap::new();
+    for (&record, node) in &graph.nodes {
+        let Node::RecordType { fields, .. } = node else {
+            continue;
+        };
+        write!(module, "{} = type {{", llvm_type(Type::Record(record))).unwrap();
+        for (index, &field) in fields.iter().enumerate() {
+            let Node::RecordField { ty, .. } = graph.nodes[&field] else {
+                unreachable!("record fields were validated");
+            };
+            if index != 0 {
+                module.push_str(", ");
+            }
+            write!(module, "{}", llvm_type(ty)).unwrap();
+            layouts.insert(field, FieldLayout { record, index, ty });
+        }
+        module.push_str("}\n");
     }
+    layouts
 }
 
 struct Function<'a> {
     graph: &'a Graph,
+    fields: &'a BTreeMap<Id, FieldLayout>,
     probes: Option<&'a BTreeMap<Id, u64>>,
     constants: String,
     allocas: String,
@@ -238,7 +271,7 @@ impl Function<'_> {
         writeln!(self.body, "  %bytes_{id} = load ptr, ptr %buffer_{buffer}").unwrap();
     }
 
-    fn array_layout(&self, id: Id) -> (&'static str, usize) {
+    fn array_layout(&self, id: Id) -> (Cow<'static, str>, usize) {
         let Node::Array {
             ty,
             elements,
@@ -314,7 +347,7 @@ fill_done_{id}:"#
         }
     }
 
-    fn checked_element(&mut self, id: Id, array: Id, index: Id) -> &'static str {
+    fn checked_element(&mut self, id: Id, array: Id, index: Id) -> Cow<'static, str> {
         let (ty, length) = self.array_layout(array);
         let index = self.expression(index);
         self.checks_bounds = true;
@@ -466,6 +499,25 @@ write_done_{id}:"#
         format!("%v_{id}")
     }
 
+    fn record_value(&mut self, id: Id, record: Id, fields: &[FieldValue]) -> String {
+        let ty = llvm_type(Type::Record(record));
+        let mut aggregate = "zeroinitializer".to_owned();
+        for (position, FieldValue { field, value }) in fields.iter().enumerate() {
+            let layout = self.fields[field];
+            let value = self.expression(*value);
+            let next = format!("%record_{id}_{position}");
+            writeln!(
+                self.body,
+                "  {next} = insertvalue {ty} {aggregate}, {} {value}, {}",
+                llvm_type(layout.ty),
+                layout.index
+            )
+            .unwrap();
+            aggregate = next;
+        }
+        aggregate
+    }
+
     fn expression(&mut self, id: Id) -> String {
         if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
             writeln!(self.body,
@@ -473,6 +525,18 @@ write_done_{id}:"#
             ).unwrap();
         }
         match &self.graph.nodes[&id] {
+            Node::RecordValue { record, fields } => return self.record_value(id, *record, fields),
+            Node::RecordGet { value, field } => {
+                let layout = self.fields[field];
+                let value = self.expression(*value);
+                writeln!(
+                    self.body,
+                    "  %v_{id} = extractvalue {} {value}, {}",
+                    llvm_type(Type::Record(layout.record)),
+                    layout.index
+                )
+                .unwrap();
+            }
             Node::Size { value } => return value.to_string(),
             Node::SizeLowI32 { value } => {
                 let size = self.expression(*value);

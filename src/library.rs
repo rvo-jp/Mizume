@@ -113,10 +113,7 @@ pub(crate) fn same_function_slice(
         if let Some(alias) = substitute.filter(|alias| id == alias.function) {
             pending.push(alias.replacement);
         }
-        if let Node::Call { function, .. } = node {
-            pending.push(*function);
-        }
-        node.children(|child, _| pending.push(child));
+        node.dependencies(|dependency| pending.push(dependency));
     }
     true
 }
@@ -190,6 +187,8 @@ pub(crate) fn emit_library_functions(
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
             | Node::ViewWriteByte { .. }
+            | Node::RecordValue { .. }
+            | Node::RecordGet { .. }
             | Node::Bool { .. }
             | Node::Read { .. }
             | Node::Binary { .. } => {}

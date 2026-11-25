@@ -1,12 +1,14 @@
 # SPG ノード
 
-ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
+ノードは `kind` を持つ JSON オブジェクト。型は文字列 `i32`、`bool`、`path`、`size`、`byte_view`、`byte_output`、またはレコードの `{"record":ID}`。ID は正の整数。スナップショットの `nodes` は JSON オブジェクトなので、キーのみ ID の十進文字列になる。ノードの契約の実装は [model.rs](../src/model.rs) にある。
 
 リテラルや変数を読む式も含め、各包含ノードを使う位置は一つ。例えば `x + x` は二つの `read` ノードを作り、同じ変数 ID を参照する。関数呼び出しの関数 ID や、要求から実装への参照も共有できる。
 
 | 役割 | `kind` | フィールド |
 | --- | --- | --- |
 | C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。引数の `const_bytes` と `mutable_bytes` は C のポインタ・長さの組を `byte_view` と `byte_output` に束ねる。 |
+| レコード型 | `record_type` | `name`、`fields`（レイアウト順の `record_field` ID 配列）。型を参照する値は `{"record":型ID}` を使う。 |
+| フィールド | `record_field` | `name`（同じ型の中で一意）、`ty`（`i32`・`bool`・`size`）。 |
 | モジュール | `module` | `name`、`functions`（所属関数 ID 配列）、`exports`（公開する所属関数 ID 配列） |
 | 関数 | `function` | `name`、`params`（ID 配列）、`body`（ブロック ID）、`returns`（型）、`result`（式 ID） |
 | パラメータ | `parameter` | `name`、`ty` |
@@ -26,6 +28,8 @@
 | 式 | `view_len`、`view_byte` | `view_len` は `view`（`byte_view` または `byte_output` 式 ID）の長さを `size` で返す。`view_byte` は `byte_view` と `index`（`size` 式 ID）を取り、0～255 の `i32`、範囲外は −1 を返す。 |
 | 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
 | 式 | `view_write_byte` | `view`（`byte_output` 式 ID）、`index`（`size` 式 ID）、`value`（`i32` 式 ID）。添字が範囲内で値が 0～255 なら書き込んで `true`、それ以外は `false`。 |
+| 式 | `record_value` | `record`（型 ID）、`fields`（`{"field":フィールドID,"value":式ID}` の順序付き配列、すべてのフィールドを一度ずつ指定）。 |
+| 式 | `record_get` | `value`（レコード式 ID）、`field`（同じ型のフィールド ID）。 |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
 | 式 | `i32_table` | `index`（`i32` 式 ID）を一度評価し、0 始まりの不変な `values`（`i32` リテラル列）を引く。負数、末尾以降、空表では `default`（`i32` リテラル）を返す。 |
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |

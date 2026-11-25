@@ -456,12 +456,53 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
     }
 
     let mut symbols = BTreeSet::new();
+    let mut record_names = BTreeSet::new();
     let mut pending = Vec::new();
     let mut seen = BTreeSet::new();
     let mut delegations = BTreeMap::new();
     let mut reference_policies = BTreeMap::new();
     for (&id, node) in &graph.nodes {
+        let declared_type = match node {
+            Node::Function { returns, .. } => Some(*returns),
+            Node::Parameter { ty, .. }
+            | Node::RecordField { ty, .. }
+            | Node::Let { ty, .. }
+            | Node::Array { ty, .. }
+            | Node::Hole { ty } => Some(*ty),
+            _ => None,
+        };
+        if let Some(Type::Record(record)) = declared_type
+            && graph.record_fields(record).is_none()
+        {
+            analysis.error(
+                "invalid_record_type",
+                id,
+                "type must reference a record declaration",
+            );
+        }
         match node {
+            Node::RecordType { name, fields } => {
+                pending.push((id, 1));
+                if name.trim().is_empty() || !record_names.insert(name) {
+                    analysis.error(
+                        "invalid_record_name",
+                        id,
+                        "use a distinct name for the record type",
+                    );
+                }
+                let mut names = BTreeSet::new();
+                for &field in fields {
+                    if let Some(Node::RecordField { name, ty }) = graph.nodes.get(&field)
+                        && (name.trim().is_empty() || !names.insert(name) || !ty.is_native_scalar())
+                    {
+                        analysis.error(
+                            "invalid_record_field",
+                            field,
+                            "a record field needs a distinct name and an i32, bool or size type",
+                        );
+                    }
+                }
+            }
             Node::CExport {
                 symbol,
                 function,
@@ -1095,6 +1136,52 @@ impl Checker<'_> {
 
     fn expression(&mut self, id: Id, scope: &Scope) -> Option<Type> {
         match &self.graph.nodes[&id] {
+            Node::RecordValue { record, fields } => {
+                let Some(declared) = self.graph.record_fields(*record) else {
+                    self.analysis.error(
+                        "invalid_record_type",
+                        id,
+                        "construct a declared record type",
+                    );
+                    return None;
+                };
+                let declared: BTreeSet<_> = declared.iter().copied().collect();
+                let provided: BTreeSet<_> = fields.iter().map(|entry| entry.field).collect();
+                if declared != provided || provided.len() != fields.len() {
+                    self.analysis.error(
+                        "invalid_record_value",
+                        id,
+                        "initialize every declared field once",
+                    );
+                    return None;
+                }
+                for entry in fields {
+                    let Node::RecordField { ty, .. } = self.graph.nodes[&entry.field] else {
+                        unreachable!("record field containment was validated");
+                    };
+                    self.expect(entry.value, ty, scope);
+                }
+                Some(Type::Record(*record))
+            }
+            Node::RecordGet { value, field } => {
+                let ty = self.expression(*value, scope)?;
+                if let Type::Record(record) = ty
+                    && self
+                        .graph
+                        .record_fields(record)
+                        .is_some_and(|fields| fields.contains(field))
+                    && let Node::RecordField { ty, .. } = self.graph.nodes[field]
+                {
+                    Some(ty)
+                } else {
+                    self.analysis.error(
+                        "invalid_record_access",
+                        id,
+                        "select a field of the value's record type",
+                    );
+                    None
+                }
+            }
             Node::Size { .. } => Some(Type::Size),
             Node::SizeLowI32 { value } => {
                 self.expect(*value, Type::Size, scope);
