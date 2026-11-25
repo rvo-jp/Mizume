@@ -179,7 +179,8 @@ def main():
         client = upstream_client(args.checkout, directory)
         checks = preflight(args, root, client, start, expected)
         if args.study == "workflow":
-            order = [rng.sample(list(WORKFLOWS), len(WORKFLOWS)) for _ in range(3)]
+            block = rng.sample(list(WORKFLOWS), len(WORKFLOWS))
+            order = [block[i:] + block[:i] for i in range(len(block))]
         else:
             source = root / "discovery_input"
             restore(FIXTURE.with_suffix(".sources"), start, source)

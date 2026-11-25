@@ -1,0 +1,9 @@
+{"session_sha256": "9fad6cffec2be76ff7d566d1d10410f2b0902d16606c8813f6774bf3e39f749d", "repetition": 1, "condition": "atomic", "requests": 3, "catalog_mentions": [1]}
+{"session_sha256": "c448e01d93ac32986f40ef57f62910fda68d68a4a09e2231050126b14a0a8cc1", "repetition": 1, "condition": "open", "requests": 6, "catalog_mentions": [1]}
+{"session_sha256": "53f2d87c8bf87bd0fa921bd18e19d9ec63b6c013a44fdf4dd86191e08d6e93ea", "repetition": 1, "condition": "preview", "requests": 4, "catalog_mentions": [1]}
+{"session_sha256": "2f22cbf31f74de925802246d92316d7fddbc662ec55fa33c84167471c0385ece", "repetition": 2, "condition": "atomic", "requests": 3, "catalog_mentions": [1]}
+{"session_sha256": "72856969f64016ed43437ba88828f78b8db321b61d6f062b2ae4a81243a0df99", "repetition": 2, "condition": "open", "requests": 7, "catalog_mentions": [1]}
+{"session_sha256": "19f4e15a97daf8e07ad5e8603deecad0efce7757599d920521d01ca7403b0bfe", "repetition": 2, "condition": "preview", "requests": 4, "catalog_mentions": [1]}
+{"session_sha256": "96911aa045e578e73450c84c1946f082810dcc8ae4572f8771b13cfb383f4b1f", "repetition": 3, "condition": "atomic", "requests": 3, "catalog_mentions": [1]}
+{"session_sha256": "d9e230e0577a238ade153de6405f00ce53442f7db898280ffb16bfcf95725ff4", "repetition": 3, "condition": "open", "requests": 6, "catalog_mentions": [1]}
+{"session_sha256": "ec23bc0cb7bc95c4ef634588c3e19975ee81cc288431d1f7a29b4b6cd3500653", "repetition": 3, "condition": "preview", "requests": 4, "catalog_mentions": [1]}
