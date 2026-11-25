@@ -1,7 +1,8 @@
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
-    BYTE_LIMIT, Delegation, FORMAT, Graph, Id, Input, Membership, Node, Role, Type, USAGE_EXIT,
+    BYTE_LIMIT, Delegation, FORMAT, FilePermission, Graph, Id, Input, Membership, Node, Role, Type,
+    USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -338,17 +339,26 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 files,
             } => {
                 seen.insert(id);
-                if allowed_file_effects.is_some()
-                    && (targets.is_empty()
-                        || targets.iter().any(|target| {
-                            !matches!(graph.nodes.get(target), Some(Node::Function { .. }))
-                        }))
-                {
-                    analysis.error(
-                        "invalid_file_effect_requirement",
-                        id,
-                        "a file effect policy needs one or more function targets",
-                    );
+                if let Some(allowed) = allowed_file_effects {
+                    let valid_targets = !targets.is_empty()
+                        && targets.iter().all(|target| {
+                            matches!(graph.nodes.get(target), Some(Node::Function { .. }))
+                        });
+                    let valid_parameters = allowed.iter().all(|permission| match permission {
+                        FilePermission::Any(_) => true,
+                        FilePermission::Parameter { parameter, .. } => {
+                            matches!(graph.nodes.get(parameter), Some(Node::Parameter { ty: Type::Path, .. }))
+                                && targets.iter().any(|target| matches!(graph.nodes.get(target),
+                                    Some(Node::Function { params, .. }) if params.contains(parameter)))
+                        }
+                    });
+                    if !valid_targets || !valid_parameters {
+                        analysis.error(
+                            "invalid_file_effect_requirement",
+                            id,
+                            "use function targets and scope file effects to their path parameters",
+                        );
+                    }
                 }
                 if let Some(spec) = delegation {
                     if !memberships.get(&spec.function).is_some_and(|m| m.exported) {

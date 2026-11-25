@@ -1,0 +1,126 @@
+{
+  "archive_sha256": "1abcbb83bd15bac22794d770ebf661fed095c48516075d9b725b19ec039fbdd7",
+  "probe_bytes": 9,
+  "kind_only": {
+    "accepted": true,
+    "snapshot_changed": true,
+    "evidence": {
+      "inserted": [
+        {
+          "edit": 0,
+          "id": 370
+        },
+        {
+          "edit": 1,
+          "id": 371
+        },
+        {
+          "edit": 2,
+          "id": 372
+        },
+        {
+          "edit": 3,
+          "id": 373
+        },
+        {
+          "edit": 4,
+          "id": 374
+        },
+        {
+          "edit": 5,
+          "id": 375
+        },
+        {
+          "edit": 6,
+          "id": 376
+        },
+        {
+          "edit": 7,
+          "id": 377
+        },
+        {
+          "edit": 8,
+          "id": 378
+        },
+        {
+          "edit": 9,
+          "id": 379
+        }
+      ],
+      "revision": 10,
+      "verified_requirements": [
+        333,
+        334,
+        335,
+        336,
+        337,
+        338,
+        366,
+        367,
+        368
+      ]
+    },
+    "observed": {
+      "exit": 0,
+      "stdout": "",
+      "input_hex": "363509350a363609340a",
+      "output_hex": "70726576696f7573"
+    },
+    "input_parameter": 5,
+    "output_parameter": 6,
+    "save_operation": 193
+  },
+  "scoped": {
+    "accepted": false,
+    "snapshot_changed": false,
+    "evidence": {
+      "diagnostics": [
+        {
+          "code": "file_path_not_allowed",
+          "file_effect": {
+            "effect": "write",
+            "parameter": 5,
+            "target": 203,
+            "witness": {
+              "function": 203,
+              "operation": 193
+            }
+          },
+          "message": "a file operation may use an argument outside its saved policy",
+          "node": 369
+        }
+      ]
+    },
+    "observed": {
+      "exit": 0,
+      "stdout": "",
+      "input_hex": "414241424142414241",
+      "output_hex": "363509350a363609340a"
+    },
+    "input_parameter": 5,
+    "output_parameter": 6,
+    "save_operation": 193,
+    "alias_observation": {
+      "exit": 0,
+      "input_hex": "363509350a363609340a"
+    }
+  },
+  "typed_controls": {
+    "rust": {
+      "approved": {
+        "compile_status": 0
+      },
+      "wrong_role": {
+        "compile_status": 1
+      }
+    },
+    "cpp": {
+      "approved": {
+        "compile_status": 0
+      },
+      "wrong_role": {
+        "compile_status": 1
+      }
+    }
+  }
+}

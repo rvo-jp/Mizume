@@ -1,7 +1,10 @@
+mod paths;
+
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
-    model::{FileEffect, Graph, Id, Node},
+    model::{FileEffect, FilePermission, Graph, Id, Node},
 };
+use paths::{Operation, PathIndex};
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque, btree_map::Entry};
 
@@ -31,14 +34,16 @@ pub(crate) struct FunctionEffects {
 
 pub(crate) struct EffectIndex {
     witnesses: BTreeMap<(Id, Signal), EffectWitness>,
+    pub(crate) paths: Option<PathIndex>,
 }
 
 impl EffectIndex {
     /// A structurally validated graph has unique containment and resolved calls.
     /// Reverse propagation visits each call edge once per kind of evidence.
-    pub(crate) fn build(graph: &Graph) -> Self {
+    pub(crate) fn build(graph: &Graph, include_paths: bool) -> Self {
         let mut callers = BTreeMap::<Id, Vec<(Id, Id)>>::new();
         let mut witnesses = BTreeMap::<_, EffectWitness>::new();
+        let mut operations = Vec::new();
         for (&function, node) in &graph.nodes {
             let Node::Function { body, result, .. } = node else {
                 continue;
@@ -53,16 +58,23 @@ impl EffectIndex {
                         callers.entry(*target).or_default().push((function, id));
                     }
                     node => {
-                        if let Some(signal) = classify(node) {
-                            let entry =
-                                witnesses
-                                    .entry((function, signal))
-                                    .or_insert(EffectWitness {
-                                        function,
-                                        operation: id,
-                                        first_call: None,
-                                    });
+                        if let Some((signal, path)) = classify(node) {
+                            let witness = EffectWitness {
+                                function,
+                                operation: id,
+                                first_call: None,
+                            };
+                            let entry = witnesses.entry((function, signal)).or_insert(witness);
                             entry.operation = entry.operation.min(id);
+                            if include_paths
+                                && let (Signal::Effect(kind), Some(path)) = (signal, path)
+                            {
+                                operations.push(Operation {
+                                    kind,
+                                    path,
+                                    witness,
+                                });
+                            }
                         }
                     }
                 }
@@ -83,7 +95,8 @@ impl EffectIndex {
                 }
             }
         }
-        Self { witnesses }
+        let paths = include_paths.then(|| PathIndex::build(graph, &callers, operations));
+        Self { witnesses, paths }
     }
 
     pub(crate) fn effect(&self, function: Id, kind: FileEffect) -> Option<EffectWitness> {
@@ -106,48 +119,87 @@ pub(crate) struct PendingFileEffects {
     pub requirement: Id,
     pub target: Id,
     pub witness: EffectWitness,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect: Option<FileEffect>,
 }
 
 pub(crate) fn check_requirements(
     graph: &Graph,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Vec<PendingFileEffects> {
-    let contracts = graph.nodes.iter().filter_map(|(&requirement, node)| {
-        if let Node::Requirement {
-            allowed_file_effects: Some(allowed),
-            targets,
-            ..
-        } = node
-        {
-            Some((requirement, targets, allowed))
-        } else {
-            None
-        }
-    });
-    let mut contracts = contracts.peekable();
-    if contracts.peek().is_none() {
+    let contracts: Vec<_> = graph
+        .nodes
+        .iter()
+        .filter_map(|(&requirement, node)| {
+            if let Node::Requirement {
+                allowed_file_effects: Some(allowed),
+                targets,
+                ..
+            } = node
+            {
+                Some((requirement, targets, allowed))
+            } else {
+                None
+            }
+        })
+        .collect();
+    if contracts.is_empty() {
         return Vec::new();
     }
-    let index = EffectIndex::build(graph);
+    let include_paths = contracts.iter().any(|(_, _, allowed)| {
+        allowed
+            .iter()
+            .any(|permission| matches!(permission, FilePermission::Parameter { .. }))
+    });
+    let index = EffectIndex::build(graph, include_paths);
     let mut pending = Vec::new();
     for (requirement, targets, allowed) in contracts {
         let mut unresolved = None;
         let mut violation = None;
-        for &target in targets {
+        'targets: for &target in targets {
             for effect in [FileEffect::Read, FileEffect::Write] {
-                if !allowed.contains(&effect)
-                    && let Some(witness) = index.effect(target, effect)
-                {
+                let Some(witness) = index.effect(target, effect) else {
+                    continue;
+                };
+                if allowed.contains(&FilePermission::Any(effect)) {
+                    continue;
+                }
+                let scoped = allowed.iter().any(|permission| {
+                    matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
+                });
+                if !scoped {
                     violation = Some(FileEffectEvidence {
                         target,
                         effect,
                         witness,
+                        parameter: None,
                     });
-                    break;
+                    break 'targets;
                 }
-            }
-            if violation.is_some() {
-                break;
+                let paths = index
+                    .paths
+                    .as_ref()
+                    .expect("some policy scopes an effect by path");
+                for site in paths.uses(target, effect) {
+                    if let Some(parameter) = site.parameter {
+                        if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
+                            violation = Some(FileEffectEvidence {
+                                target,
+                                effect,
+                                witness: site.witness,
+                                parameter: Some(parameter),
+                            });
+                            break 'targets;
+                        }
+                    } else if unresolved.is_none() {
+                        unresolved = Some(PendingFileEffects {
+                            requirement,
+                            target,
+                            witness: site.witness,
+                            effect: Some(effect),
+                        });
+                    }
+                }
             }
             if unresolved.is_none()
                 && let Some(witness) = index.report(target).pending
@@ -156,15 +208,23 @@ pub(crate) fn check_requirements(
                     requirement,
                     target,
                     witness,
+                    effect: None,
                 });
             }
         }
         if let Some(evidence) = violation {
-            let mut diagnostic = Diagnostic::new(
-                "file_effect_not_allowed",
-                requirement,
-                "a function may reach a file operation outside its saved policy",
-            );
+            let (code, message) = if evidence.parameter.is_some() {
+                (
+                    "file_path_not_allowed",
+                    "a file operation may use an argument outside its saved policy",
+                )
+            } else {
+                (
+                    "file_effect_not_allowed",
+                    "a function may reach a file operation outside its saved policy",
+                )
+            };
+            let mut diagnostic = Diagnostic::new(code, requirement, message);
             diagnostic.file_effect = Some(evidence);
             diagnostics.push(diagnostic);
         } else if let Some(item) = unresolved {
@@ -174,13 +234,13 @@ pub(crate) fn check_requirements(
     pending
 }
 
-fn classify(node: &Node) -> Option<Signal> {
+fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
     match node {
         Node::ByteBuffer {
-            source: Some(_), ..
-        } => Some(Signal::Effect(FileEffect::Read)),
-        Node::SaveBytes { .. } => Some(Signal::Effect(FileEffect::Write)),
-        Node::Hole { .. } => Some(Signal::Hole),
+            source: Some(path), ..
+        } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+        Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
+        Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
     }
 }

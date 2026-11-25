@@ -64,8 +64,8 @@ pub fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. Use include_file_effects:true for evidence of reachable file reads/writes; file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -152,7 +152,9 @@ fn node_schema(id: &Value) -> Value {
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
             "statement":{"type":"string"},"retained":{"type":"boolean"},
-            "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"enum":["read","write"]}},
+            "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
+                {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
+                    "required":["effect","parameter"],"additionalProperties":false}]}},
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
                 {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
@@ -227,6 +229,8 @@ struct Overview {
     include_nodes: bool,
     #[serde(default)]
     include_file_effects: bool,
+    #[serde(default)]
+    include_file_paths: bool,
     file_effect: Option<FileEffect>,
     after: Option<Id>,
     module: Option<Id>,
@@ -444,8 +448,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let memberships = graph.function_memberships();
     let after = cursor(args.after)?;
-    let effects = (args.include_file_effects || args.file_effect.is_some())
-        .then(|| EffectIndex::build(graph));
+    let effects =
+        (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
+            .then(|| EffectIndex::build(graph, args.include_file_paths));
     let roots_only = names.is_empty() && args.module.is_none() && args.file_effect.is_none();
     let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
         let summary = match node {
@@ -465,6 +470,12 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                         return None;
                     }
                     value["file_effects"] = json!(index.report(id));
+                    if let Some(paths) = &index.paths {
+                        value["file_paths"] = json!({
+                            "read":paths.page(id, FileEffect::Read),
+                            "write":paths.page(id, FileEffect::Write),
+                        });
+                    }
                 }
                 if let Some(member) = member {
                     value["module"] = json!(member.module);

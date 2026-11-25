@@ -110,3 +110,67 @@ class FileEffectTests(unittest.TestCase):
         now = self.success("verify")
         self.assertNotIn("pending_file_effects", now)
         self.assertEqual(now["structural"], [assurance])
+
+    def test_file_origin_crosses_path_return_and_indirect_save(self):
+        e = GraphEdits()
+        left = e.node("parameter", name="left", ty="path")
+        right = e.node("parameter", name="right", ty="path")
+        flag = e.node("parameter", name="left_selected", ty="bool")
+        destination = e.node("let", name="destination", ty="path", value=e.read(right))
+        replacement = e.node("set", binding=destination, value=e.read(left))
+        choose = e.node("if", condition=e.read(flag), then_block=e.node("block", statements=[replacement]),
+                        else_block=e.node("block", statements=[]))
+        selector = e.node("function", name="choose", returns="path", params=[left,right,flag],
+                          body=e.node("block", statements=[destination,choose]), result=e.read(destination))
+        parameter = e.node("parameter", name="output", ty="path")
+        bytes_ = e.node("byte_buffer", name="empty")
+        save = e.node("save_bytes", buffer=bytes_, path=e.read(parameter))
+        writer = e.node("function", name="write", returns="i32", params=[parameter],
+                        body=e.node("block", statements=[bytes_,save]), result=e.integer(0))
+        a = e.node("parameter", name="input", ty="path")
+        b = e.node("parameter", name="output", ty="path")
+        c = e.node("parameter", name="choose_input", ty="bool")
+        derived = e.node("call", function=selector, args=[e.read(a),e.read(b),e.read(c)])
+        writes = e.node("call", function=writer, args=[derived])
+        wrapper = e.function("wrapper", [a,b,c], writes)
+        e.commit(self.binary,self.graph)
+        observed, = self.success("overview", names=["wrapper"], include_file_paths=True)["roots"]
+        witness = {"function":writer,"operation":save,"first_call":writes}
+        self.assertEqual(observed["file_paths"]["write"], {
+            "count":2, "origins":[{"parameter":a,"witness":witness},{"parameter":b,"witness":witness}],
+        })
+        rule = dict(kind="requirement", statement="Write only to the output role", targets=[wrapper],
+                    allowed_file_effects=[{"effect":"write","parameter":b}], exit_code=None)
+        before = self.graph.read_bytes()
+        failed, result = self.tool("apply",revision=1,edits=[dict(op="insert",node=rule)])
+        self.assertTrue(failed)
+        diagnostic, = result["diagnostics"]
+        self.assertEqual(diagnostic["code"],"file_path_not_allowed")
+        self.assertEqual(diagnostic["file_effect"],dict(target=wrapper,effect="write",parameter=a,witness=witness))
+        self.assertEqual(self.graph.read_bytes(), before)
+        bad = dict(rule,allowed_file_effects=[{"effect":"write","parameter":parameter}])
+        failed, result = self.tool("apply",revision=1,edits=[dict(op="insert",node=bad)])
+        self.assertTrue(failed)
+        self.assertEqual(result["diagnostics"][0]["code"],"invalid_file_effect_requirement")
+
+    def test_unresolved_path_does_not_satisfy_a_parameter_bound(self):
+        e = GraphEdits()
+        target = e.node("parameter", name="output", ty="path")
+        buffer = e.node("byte_buffer", name="empty")
+        destination = e.node("hole", ty="path")
+        save = e.node("save_bytes", buffer=buffer, path=destination)
+        function = e.node("function", name="write", returns="i32", params=[target],
+                          body=e.node("block", statements=[buffer,save]), result=e.integer(0))
+        requirement = e.node("requirement", statement="Only the output can be written", retained=True,
+                             targets=[function], allowed_file_effects=[{"effect":"write","parameter":target}])
+        e.commit(self.binary,self.graph)
+        checked = self.success("verify")
+        self.assertNotIn("structural",checked)
+        self.assertEqual(checked["pending_file_effects"], [{
+            "requirement":requirement, "target":function, "effect":"write",
+            "witness":{"function":function,"operation":save},
+        }])
+        self.success("apply",revision=1,edits=[
+            dict(op="replace",id=destination,node={"kind":"read","binding":target}),
+        ])
+        self.assertEqual(self.success("verify")["structural"], [requirement])

@@ -97,6 +97,8 @@ pub(crate) struct FileEffectEvidence {
     pub target: Id,
     pub effect: FileEffect,
     pub witness: EffectWitness,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parameter: Option<Id>,
 }
 
 #[derive(Debug, Serialize)]

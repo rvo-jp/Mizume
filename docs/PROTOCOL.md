@@ -128,7 +128,9 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 {"kind":"requirement","statement":"入力を読むが書き換えない","targets":[52],"retained":true,"allowed_file_effects":["read"],"exit_code":null}
 ```
 
-`targets` は一つ以上の関数 ID を指定する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+`targets` は一つ以上の関数 ID を指定する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。許可リストの項目を `{"effect":"write","parameter":6}` と書くと、対象関数の仮引数 6 を由来とする書き込みに限定する。複数の項目を並べると許可の和集合になる。文字列の `"write"` は引数の由来を問わず書き込みを許可する。許可外の引数を使い得る変更は `file_path_not_allowed` で拒否し、診断にその仮引数 ID を返す。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+
+`overview` の `include_file_paths:true` は、`file_paths.read` と `file_paths.write` に仮引数ごとの証拠を追加する。各効果の `count` は全由来数、`origins` は最大 8 件。`parameter:null` は由来が未確定。実行時のファイルの同一性はこの照会の対象外。
 
 ### 保存済み入力を再利用して関数例を追加する
 

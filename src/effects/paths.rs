@@ -1,0 +1,241 @@
+use super::EffectWitness;
+use crate::model::{FileEffect, Graph, Id, Node, Type};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry};
+
+type Origins = BTreeSet<Option<Id>>;
+
+#[derive(Clone, Copy)]
+pub(super) struct Operation {
+    pub kind: FileEffect,
+    pub path: Id,
+    pub witness: EffectWitness,
+}
+
+enum Rule<'a> {
+    Copy { from: Id, to: Id },
+    Return { from: Id, to: Id, args: &'a [Id] },
+}
+
+impl Rule<'_> {
+    fn connect(&self, at: usize, users: &mut BTreeMap<Id, Vec<usize>>) {
+        match self {
+            Self::Copy { from, .. } => users.entry(*from).or_default().push(at),
+            Self::Return { from, args, .. } => {
+                for source in std::iter::once(from).chain(args.iter()) {
+                    users.entry(*source).or_default().push(at);
+                }
+            }
+        }
+    }
+
+    fn propagate(
+        &self,
+        values: &BTreeMap<Id, Origins>,
+        param_index: &BTreeMap<Id, usize>,
+    ) -> (Id, Origins) {
+        match self {
+            Self::Copy { from, to } => (*to, values.get(from).cloned().unwrap_or_default()),
+            Self::Return { from, to, args } => {
+                let mut origins = Origins::new();
+                for origin in values.get(from).into_iter().flatten() {
+                    match origin {
+                        Some(param) => {
+                            let argument = args[param_index[param]];
+                            origins.extend(values.get(&argument).into_iter().flatten().copied());
+                        }
+                        None => {
+                            origins.insert(None);
+                        }
+                    }
+                }
+                (*to, origins)
+            }
+        }
+    }
+}
+
+fn path_binding(node: &Node) -> bool {
+    matches!(
+        node,
+        Node::Parameter { ty: Type::Path, .. } | Node::Let { ty: Type::Path, .. }
+    )
+}
+
+fn solve(graph: &Graph, param_index: &BTreeMap<Id, usize>) -> BTreeMap<Id, Origins> {
+    let mut values = BTreeMap::<Id, Origins>::new();
+    let mut rules = Vec::new();
+    for (&id, node) in &graph.nodes {
+        match node {
+            Node::Parameter { ty: Type::Path, .. } => {
+                values.insert(id, BTreeSet::from([Some(id)]));
+            }
+            Node::Hole { ty: Type::Path } => {
+                values.insert(id, BTreeSet::from([None]));
+            }
+            Node::Let {
+                ty: Type::Path,
+                value,
+                ..
+            } => {
+                rules.push(Rule::Copy {
+                    from: *value,
+                    to: id,
+                });
+            }
+            Node::Set { binding, value } if path_binding(&graph.nodes[binding]) => {
+                rules.push(Rule::Copy {
+                    from: *value,
+                    to: *binding,
+                });
+            }
+            Node::Read { binding } if path_binding(&graph.nodes[binding]) => {
+                rules.push(Rule::Copy {
+                    from: *binding,
+                    to: id,
+                });
+            }
+            Node::Call { function, args } => {
+                if let Node::Function {
+                    result,
+                    returns: Type::Path,
+                    ..
+                } = graph.nodes[function]
+                {
+                    rules.push(Rule::Return {
+                        from: result,
+                        to: id,
+                        args,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut users = BTreeMap::new();
+    for (at, rule) in rules.iter().enumerate() {
+        rule.connect(at, &mut users);
+    }
+    let mut scheduled = vec![true; rules.len()];
+    let mut queue = VecDeque::from_iter(0..rules.len());
+    while let Some(at) = queue.pop_front() {
+        scheduled[at] = false;
+        let (target, incoming) = rules[at].propagate(&values, param_index);
+        let current = values.entry(target).or_default();
+        let old = current.len();
+        current.extend(incoming);
+        if current.len() != old {
+            for &user in users.get(&target).into_iter().flatten() {
+                if !scheduled[user] {
+                    scheduled[user] = true;
+                    queue.push_back(user);
+                }
+            }
+        }
+    }
+    values
+}
+
+#[derive(Serialize)]
+pub(crate) struct FileUse {
+    pub parameter: Option<Id>,
+    pub witness: EffectWitness,
+}
+
+#[derive(Serialize)]
+pub(crate) struct UsePage {
+    pub count: usize,
+    pub origins: Vec<FileUse>,
+}
+
+pub(crate) struct PathIndex {
+    uses: BTreeMap<(Id, FileEffect, Option<Id>), EffectWitness>,
+}
+
+impl PathIndex {
+    pub(super) fn build(
+        graph: &Graph,
+        callers: &BTreeMap<Id, Vec<(Id, Id)>>,
+        operations: Vec<Operation>,
+    ) -> Self {
+        let param_index: BTreeMap<_, _> = graph
+            .nodes
+            .values()
+            .filter_map(|node| match node {
+                Node::Function { params, .. } => Some(params.iter().enumerate()),
+                _ => None,
+            })
+            .flatten()
+            .map(|(index, &param)| (param, index))
+            .collect();
+        let values = solve(graph, &param_index);
+        let origins = |expression| {
+            let known = values.get(&expression);
+            known
+                .into_iter()
+                .flatten()
+                .copied()
+                .chain(known.is_none_or(BTreeSet::is_empty).then_some(None))
+        };
+
+        let mut uses = BTreeMap::new();
+        for operation in operations {
+            let witness = operation.witness;
+            for parameter in origins(operation.path) {
+                uses.entry((witness.function, operation.kind, parameter))
+                    .and_modify(|prior: &mut EffectWitness| {
+                        if witness.operation < prior.operation {
+                            *prior = witness;
+                        }
+                    })
+                    .or_insert(witness);
+            }
+        }
+        let mut pending = VecDeque::from_iter(uses.keys().copied());
+        while let Some((callee, effect, parameter)) = pending.pop_front() {
+            let witness = uses[&(callee, effect, parameter)];
+            for &(caller, call) in callers.get(&callee).into_iter().flatten() {
+                let Node::Call { args, .. } = &graph.nodes[&call] else {
+                    unreachable!("only calls are stored as incoming edges");
+                };
+                // Unknown origins remain unknown in callers. Known origins
+                // refer to the callee parameter's corresponding argument.
+                let actual = parameter.map(|param| origins(args[param_index[&param]]));
+                for origin in actual
+                    .into_iter()
+                    .flatten()
+                    .chain(parameter.is_none().then_some(None))
+                {
+                    let key = (caller, effect, origin);
+                    if let Entry::Vacant(entry) = uses.entry(key) {
+                        entry.insert(EffectWitness {
+                            first_call: Some(call),
+                            ..witness
+                        });
+                        pending.push_back(key);
+                    }
+                }
+            }
+        }
+        Self { uses }
+    }
+
+    pub(crate) fn uses(
+        &self,
+        target: Id,
+        effect: FileEffect,
+    ) -> impl Iterator<Item = FileUse> + '_ {
+        self.uses
+            .range((target, effect, None)..=(target, effect, Some(Id(u32::MAX))))
+            .map(|(&(_, _, parameter), &witness)| FileUse { parameter, witness })
+    }
+
+    pub(crate) fn page(&self, target: Id, effect: FileEffect) -> UsePage {
+        let uses = self.uses(target, effect);
+        UsePage {
+            count: self.uses(target, effect).count(),
+            origins: uses.take(8).collect(),
+        }
+    }
+}
