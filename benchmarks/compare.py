@@ -504,7 +504,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
 
 
 def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False,
-              persist_session=False, allow_recover=False):
+              persist_session=False, allow_recover=False, catalog=None):
     command = [
         args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -513,9 +513,13 @@ def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False
         command.append("--ephemeral")
     if arm == "coctra":
         project = workspace / "solution.spg.json"
+        mcp_args = ["mcp"]
+        if catalog is not None:
+            mcp_args.append(f"--{catalog}")
+        mcp_args.append(str(project))
         command += [
             "-c", "mcp_servers.coctra.command=" + json.dumps(str(args.binary)),
-            "-c", "mcp_servers.coctra.args=" + json.dumps(["mcp", str(project)]),
+            "-c", "mcp_servers.coctra.args=" + json.dumps(mcp_args),
             "-c", "mcp_servers.coctra.required=true",
             "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
         ]

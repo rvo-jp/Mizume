@@ -1,4 +1,7 @@
-use crate::{agent, kernel::Kernel};
+use crate::{
+    agent::{self, Catalog},
+    kernel::Kernel,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -40,7 +43,12 @@ fn object() -> Value {
     json!({})
 }
 
-pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> io::Result<bool> {
+pub(crate) fn session(
+    path: &Path,
+    catalog: Catalog,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> io::Result<bool> {
     let mut kernel = match Kernel::open(path) {
         Ok(kernel) => kernel,
         Err(diagnostics) => {
@@ -51,7 +59,7 @@ pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> 
     let mut state = State::New;
     let mut line = Vec::new();
     while input.read_until(b'\n', &mut line)? != 0 {
-        if let Some(response) = process(&line, &mut state, &mut kernel) {
+        if let Some(response) = process(&line, &mut state, &mut kernel, catalog) {
             serde_json::to_writer(&mut output, &response)?;
             writeln!(output)?;
             output.flush()?;
@@ -61,7 +69,7 @@ pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> 
     Ok(true)
 }
 
-fn process(line: &[u8], state: &mut State, kernel: &mut Kernel) -> Option<Value> {
+fn process(line: &[u8], state: &mut State, kernel: &mut Kernel, catalog: Catalog) -> Option<Value> {
     let message: Value = match serde_json::from_slice(line) {
         Ok(message) => message,
         Err(_) => return Some(error(Value::Null, -32700, "Parse error")),
@@ -82,7 +90,7 @@ fn process(line: &[u8], state: &mut State, kernel: &mut Kernel) -> Option<Value>
         }
         return None;
     };
-    let result = dispatch(method, params.cloned(), state, kernel);
+    let result = dispatch(method, params.cloned(), state, kernel, catalog);
     Some(match result {
         Ok(result) => json!({"jsonrpc":"2.0","id":id,"result":result}),
         Err((code, message)) => error(id.clone(), code, message),
@@ -97,6 +105,7 @@ fn dispatch(
     params: Option<Value>,
     state: &mut State,
     kernel: &mut Kernel,
+    catalog: Catalog,
 ) -> Result<Value, RpcError> {
     match method {
         "initialize" if *state == State::New => {
@@ -132,7 +141,7 @@ fn dispatch(
             {
                 return Err(INVALID_PARAMS);
             }
-            Ok(json!({"tools":agent::tools()}))
+            Ok(json!({"tools":agent::tools(catalog)}))
         }
         "tools/call" => {
             let request: ToolCall = serde_json::from_value(params.ok_or(INVALID_PARAMS)?)

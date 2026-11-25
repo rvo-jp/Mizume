@@ -18,12 +18,14 @@ mod protocol;
 mod refactor;
 mod store;
 
+use agent::Catalog;
 use kernel::{Kernel, Outcome, failure};
 use serde_json::{Value, json};
 use std::{env, ffi::OsStr, io, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: coctra <session|mcp> <project.spg.json>
-       coctra tools
+const USAGE: &str = "Usage: coctra session <project.spg.json>
+       coctra mcp [--compact|--full] <project.spg.json>
+       coctra tools [--compact|--full]
        coctra call <project.spg.json> <tool> <json-arguments|->
        coctra track-ids <project.spg.json>
        coctra merge-driver <base> <current> <incoming>";
@@ -80,30 +82,54 @@ fn call(path: &Path, name: &OsStr, arguments: &OsStr) -> Outcome<Value> {
     agent::call(name, args, &mut kernel).ok_or_else(|| failure("unknown_tool", None, name))?
 }
 
+fn session(path: &Path, catalog: Option<Catalog>) -> ExitCode {
+    let input = io::stdin().lock();
+    let output = io::stdout().lock();
+    let result = if let Some(catalog) = catalog {
+        mcp::session(path, catalog, input, output)
+    } else {
+        protocol::session(path, input, output)
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("Coctra session I/O failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn usage_error() -> ExitCode {
+    eprintln!("{USAGE}");
+    ExitCode::from(2)
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [command, path] if command == "session" || command == "mcp" => {
-            let path = Path::new(path);
-            let input = io::stdin().lock();
-            let output = io::stdout().lock();
-            let result = if command == "session" {
-                protocol::session(path, input, output)
+        [command, path] if command == "session" || command == "mcp" => session(
+            Path::new(path),
+            (command == "mcp").then_some(Catalog::Standard),
+        ),
+        [command, flag, path] if command == "mcp" => {
+            if let Some(mode) = Catalog::flag(flag) {
+                session(Path::new(path), Some(mode))
             } else {
-                mcp::session(path, input, output)
-            };
-            match result {
-                Ok(true) => ExitCode::SUCCESS,
-                Ok(false) => ExitCode::FAILURE,
-                Err(error) => {
-                    eprintln!("Coctra session I/O failed: {error}");
-                    ExitCode::FAILURE
-                }
+                usage_error()
             }
         }
         [command] if command == "tools" => {
-            println!("{}", agent::tools());
+            println!("{}", agent::tools(Catalog::Standard));
             ExitCode::SUCCESS
+        }
+        [command, flag] if command == "tools" => {
+            if let Some(mode) = Catalog::flag(flag) {
+                println!("{}", agent::tools(mode));
+                ExitCode::SUCCESS
+            } else {
+                usage_error()
+            }
         }
         [command, path, name, args] if command == "call" => {
             write_outcome(call(Path::new(path), name, args), usize::MAX)
@@ -129,9 +155,6 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        _ => {
-            eprintln!("{USAGE}");
-            ExitCode::from(2)
-        }
+        _ => usage_error(),
     }
 }

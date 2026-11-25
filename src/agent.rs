@@ -13,6 +13,7 @@ use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
     ops::Bound::{Excluded, Unbounded},
     path::{Path, PathBuf},
 };
@@ -28,7 +29,26 @@ const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
 const NODE_GUIDE: &str = include_str!("../docs/NODES.md");
 
-pub fn tools() -> Value {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Catalog {
+    Standard,
+    Full,
+    Compact,
+}
+
+impl Catalog {
+    pub(crate) fn flag(value: &OsStr) -> Option<Self> {
+        if value == "--full" {
+            Some(Self::Full)
+        } else if value == "--compact" {
+            Some(Self::Compact)
+        } else {
+            None
+        }
+    }
+}
+
+pub(crate) fn tools(catalog: Catalog) -> Value {
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let node = node_schema(&id);
@@ -68,7 +88,7 @@ pub fn tools() -> Value {
                     {"if":{"properties":{"op":{"const":"complete_call"}}},"then":{"properties":{"function":id},"required":["function","library"]}}],"additionalProperties":false}});
     let mut apply_edits = edits.clone();
     apply_edits["minItems"] = json!(0);
-    json!([
+    let mut tools = json!([
         tool(
             "overview",
             "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
@@ -90,8 +110,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "describe",
-            "Read the SPG node kinds and fields. The same guide is available in overview with include_node_guide:true.",
-            json!({}),
+            "Read the node guide, or set tool to retrieve one complete input schema.",
+            json!({"tool":{"type":"string"}}),
             &[],
             true
         ),
@@ -133,7 +153,23 @@ pub fn tools() -> Value {
             &[],
             false
         )
-    ])
+    ]);
+    for tool in tools.as_array_mut().expect("the catalog is an array") {
+        let name = tool["name"].as_str().expect("every tool has a name");
+        if (name == "deliver" && catalog != Catalog::Full)
+            || (name == "apply" && catalog == Catalog::Compact)
+        {
+            let description = if name == "deliver" {
+                "Commit and publish the tested executable using the same edit objects as apply. Requires a saved executable check. Use describe with tool:deliver for the complete schema."
+            } else {
+                "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
+            };
+            let item = &mut tool["inputSchema"]["properties"]["edits"]["items"];
+            *item = json!({"type":"object","required":["op"],"properties":{"op":item["properties"]["op"]}});
+            tool["description"] = json!(description);
+        }
+    }
+    tools
 }
 
 fn node_schema(id: &Value) -> Value {
@@ -369,13 +405,15 @@ struct Recover {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Empty {}
+struct Describe {
+    tool: Option<String>,
+}
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
     Some(match name {
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
-        "describe" => with_args(args, |_: Empty| Ok(json!({"nodes": NODE_GUIDE.trim()}))),
+        "describe" => with_args(args, describe),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
             let path = output_path(kernel, &args.output)?;
@@ -417,6 +455,20 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         }),
         _ => return None,
     })
+}
+
+fn describe(args: Describe) -> Outcome<Value> {
+    let Some(name) = args.tool else {
+        return Ok(json!({"nodes": NODE_GUIDE.trim()}));
+    };
+    let mut catalog = tools(Catalog::Full);
+    let tool = catalog
+        .as_array_mut()
+        .expect("the catalog is an array")
+        .iter_mut()
+        .find(|tool| tool["name"] == name)
+        .ok_or_else(|| failure("unknown_tool", None, name.clone()))?;
+    Ok(std::mem::take(tool))
 }
 
 fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {

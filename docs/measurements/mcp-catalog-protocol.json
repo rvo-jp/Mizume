@@ -1,0 +1,26 @@
+{
+  "binary_sha256": "9fef30f90c63e289126a6a039db6c51367f9332fbbbff21490e248d337dfc910",
+  "protocol": [
+    {
+      "profile": "full",
+      "catalog_bytes": 34224,
+      "full_apply_reply_bytes": 17801,
+      "full_deliver_reply_bytes": 14604,
+      "passed": true
+    },
+    {
+      "profile": "standard",
+      "catalog_bytes": 24145,
+      "full_apply_reply_bytes": 17801,
+      "full_deliver_reply_bytes": 14604,
+      "passed": true
+    },
+    {
+      "profile": "compact",
+      "catalog_bytes": 11026,
+      "full_apply_reply_bytes": 17801,
+      "full_deliver_reply_bytes": 14604,
+      "passed": true
+    }
+  ]
+}

@@ -15,7 +15,7 @@ claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/
 
 ## シェルから同じ構造操作を呼ぶ
 
-標準シェルを持つエージェントは 1 コマンドにつき 1 操作を実行できる。道具名、引数スキーマ、成功時の JSON 本体は MCP と共通。道具の一覧とスキーマは `coctra tools` で取得する。
+標準シェルを持つエージェントは 1 コマンドにつき 1 操作を実行できる。道具名、引数、成功時の JSON 本体は MCP と共通。道具の一覧は `coctra tools`、すべての入力スキーマは `coctra tools --full` で取得する。
 
 ```sh
 coctra call demo.spg.json overview '{"names":["fee"]}'
@@ -32,7 +32,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | --- | --- |
 | `overview` | リビジョン、入口、次の割当 ID、モジュール・トップレベル関数・要求の一覧を取得する。`module` にモジュール ID を指定すると所属関数を返す。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得する。大きな関数は `subtree_limit` で一度に取得する件数を増やせる。`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
-| `describe` | [ノードの型とフィールド](NODES.md) を読み取る。 |
+| `describe` | [ノードの型とフィールド](NODES.md) を読み取る。`{"tool":"apply"}` のように一つの完全な入力スキーマを取得できる。 |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](PROTOCOL.md#c-公開関数の固定引数付き入口) |
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは `{"artifact":"dylib","output":"libbilling.dylib"}` で動的ライブラリを生成できる。 |
 | `verify` | 保存済みの自動受け入れ条件を確定版で実行する。`summary:true` で条件数と最大 4 件の診断を返す。詳細照会の `checks` は実行入口、`function_checks` は公開関数、`structural` は保存した構造条件の検証結果。一意な修復候補があれば次の操作を `suggested_call` で取得できる。 [修復の適用条件](PROTOCOL.md#一意な修正の検証付き適用) |
@@ -82,6 +82,12 @@ SPG の保存と実行ファイルの発行はこの順で行う。確定直後�
 同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `coctra call` は通常の確定方式を使う。 [頻度表での再実行](HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
+
+## 接続時に渡すツール定義
+
+通常の `coctra mcp PROJECT` は `apply` に編集引数の完全なスキーマを掲載する。`deliver` では、同じ編集の型情報を必要なときに `describe` で取得する。維持管理で大きな構造編集が不要な場合は `coctra mcp --compact PROJECT` を使うと、両方の編集名を残し、詳細を必要時に照会できる。接続時に全スキーマが必要なクライアントには `coctra mcp --full PROJECT` がある。どの起動形式でも Kernel が引数と実行条件を検証し、`apply` と `deliver` は別のツールとして許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+
+同じ版で MCP の `tools/list` 応答を比較すると、全スキーマ 34,224 バイト、既定 24,145 バイト、簡潔な方式 11,026 バイトだった。どの方式でも必要時に受け取る完全なスキーマは同じで、不合格の編集は発行せず、合格した編集は同じ SPG と実行ファイルの挙動に到達した。この比較は MCP の通信量。 [検証記録](measurements/mcp-catalog-protocol.json)・[再現](../benchmarks/mcp_catalog.py)
 
 ## 計測時の確定後の読み取り
 
