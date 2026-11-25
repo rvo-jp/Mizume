@@ -354,6 +354,39 @@ def timing(args, results, report):
                                   "hash": value, "loop_ns": elapsed, **metrics}), file=report, flush=True)
 
 
+def retime(args, root, client, report):
+    results = {}
+    for path in args.retime:
+        config, *rows = map(json.loads, path.read_bytes().splitlines())
+        config = config["config"]
+        if (config["preflight"] or config["upstream"] != UPSTREAM
+                or config["baseline_sha256"] != sha(args.baseline)
+                or config["environment"]["coctra_sha256"] != sha(args.integrated)):
+            raise ValueError("report must name the same pilot binaries and upstream")
+        for row in rows:
+            if row["phase"] != "recovery" or not row["passed"]:
+                continue
+            condition = row["condition"]
+            if condition in results:
+                raise ValueError("ambiguous final submission for " + condition)
+            arm = condition if condition in ("rust", "cpp") else "coctra"
+            binary = args.baseline if condition == "baseline" else args.integrated
+            project = root / condition
+            sources = path.with_suffix(".sources")
+            before = root / (condition + "-before")
+            restore(sources, row["input_sha256"], before)
+            restore(sources, row["output_sha256"], project)
+            checks = audit(project, arm, "recovery", binary, client, files(before))
+            if checks != row["checks"]:
+                raise ValueError("archived submission differs from the original grading")
+            print(json.dumps({"condition": condition, "phase": "regrade", "checks": checks,
+                              "output_sha256": row["output_sha256"]}), file=report, flush=True)
+            results[condition] = (arm, project, binary)
+    if not results:
+        raise ValueError("no accepted final submissions")
+    timing(args, dict(sorted(results.items())), report)
+
+
 def main():
     if len(sys.argv) in (5, 6) and sys.argv[1] == "--probe":
         print(json.dumps(probe(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], len(sys.argv) == 6)))
@@ -362,9 +395,12 @@ def main():
     parser.add_argument("output", type=Path)
     for name in ("checkout", "crate", "baseline", "integrated"):
         parser.add_argument("--" + name, type=lambda path: Path(path).resolve(), required=True)
-    parser.add_argument("--preflight", action="store_true")
-    parser.add_argument("--condition", choices=("baseline", "integrated", "rust", "cpp"),
-                        help="run one specified condition with the same phase budgets")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preflight", action="store_true")
+    mode.add_argument("--condition", choices=("baseline", "integrated", "rust", "cpp"),
+                      help="run one specified condition with the same phase budgets")
+    mode.add_argument("--retime", nargs="+", type=Path, metavar="REPORT",
+                      help="independently regrade and time accepted, archived final submissions together")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--rust-analyzer", default="rust-analyzer")
     parser.add_argument("--clangd", default="clangd")
@@ -379,7 +415,8 @@ def main():
     if not all(tools.values()):
         raise ValueError("both language servers must be available")
     args.sources = args.output.with_suffix(".sources")
-    args.sources.mkdir()
+    if not args.retime:
+        args.sources.mkdir()
     oracle = reference_data()[0]
     order = ["baseline", "integrated", "rust", "cpp"]
     random.Random(0).shuffle(order)
@@ -393,8 +430,12 @@ def main():
         print(json.dumps({"config": {"order": order, "model": args.model, "seconds_per_phase": args.seconds,
               "token_budget_per_phase": args.token_budget, "upstream": UPSTREAM, "crate_sha256": sha(args.crate),
               "baseline_sha256": sha(args.baseline), "preflight": args.preflight, "approach": "four-arm, one trajectory each",
+              "retime_reports": [sha(path) for path in args.retime or ()],
               "time_margin": 1.10, "rss_margin": 1.25, "material_improvement": 0.70,
               "environment": {**provenance(args), **tools}}}), file=report, flush=True)
+        if args.retime:
+            retime(args, root, client, report)
+            return
         results = {}
         for condition in order:
             result = series(args, condition, root / condition, client, oracle, report)
