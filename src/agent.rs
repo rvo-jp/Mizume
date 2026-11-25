@@ -111,7 +111,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "nodes",
-            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact integer or boolean literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. For requirement metadata without file or byte-view fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
+            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact scalar literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. For requirement metadata without file or byte fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "max_depth":depth,"matching":matching,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
@@ -203,6 +203,7 @@ fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
     let ty = json!({"type":"string","enum":["i32","bool","path","size","byte_view","byte_output"]});
     let byte_items = json!({"type":"integer","minimum":0,"maximum":u8::MAX});
+    let bytes = json!({"type":"array","items":byte_items,"maxItems":BYTE_LIMIT});
     let repeated = json!({"type":"object","properties":{"byte":byte_items,"count":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}},"required":["byte","count"],"additionalProperties":false});
     let files = json!({"type":"object","properties":{
         "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
@@ -235,8 +236,10 @@ fn node_schema(id: &Value) -> Value {
                     "max_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX}}}},
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
-                {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
-                {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false}]}},
+                bytes,
+                {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
+                {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
+                    "required":["initial","expected"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}},
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},
@@ -773,7 +776,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         return json!(node);
     };
     if !file_sizes_only
-        || (files.is_none() && !inputs.iter().any(|input| matches!(input, Input::Bytes(_))))
+        || (files.is_none() && !inputs.iter().any(|input| input.ty().is_borrowed_bytes()))
     {
         return json!(node);
     }
@@ -819,6 +822,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
                 .iter()
                 .map(|input| match input {
                     Input::Bytes(bytes) => json!({"byte_count":bytes.len()}),
+                    Input::Output { output } => json!({"output_bytes":output.initial.len()}),
                     other => json!(other),
                 })
                 .collect::<Vec<_>>()

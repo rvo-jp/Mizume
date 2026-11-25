@@ -582,7 +582,7 @@ impl Verification<'_> {
                     check.requirement,
                     "the native call did not return the required value",
                 );
-                diagnostic.function_result = Some(check.result);
+                diagnostic.function_result = Some(check.result.clone());
                 diagnostics.push(diagnostic);
             }
         }

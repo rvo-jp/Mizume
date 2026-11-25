@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, VecDeque, btree_map::Entry};
 #[derive(Clone, Copy, Ord, PartialOrd, Eq, PartialEq)]
 enum Signal {
     Effect(FileEffect),
+    OutputWrite,
     Hole,
 }
 
@@ -117,6 +118,11 @@ impl EffectIndex {
             write: self.effect(function, FileEffect::Write),
             pending: self.witnesses.get(&(function, Signal::Hole)).copied(),
         }
+    }
+
+    pub(crate) fn writes_output(&self, function: Id) -> bool {
+        self.witnesses
+            .contains_key(&(function, Signal::OutputWrite))
     }
 }
 
@@ -246,6 +252,7 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
             source: Some(path), ..
         } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
+        Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
         Node::Hole { .. } => Some((Signal::Hole, None)),
         _ => None,
     }

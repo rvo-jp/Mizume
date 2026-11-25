@@ -140,7 +140,7 @@ pub struct TypeMismatch {
     pub actual: Type,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct FunctionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub substitute: Option<Substitution>,
@@ -148,6 +148,23 @@ pub struct FunctionResult {
     pub expected: Literal,
     pub actual: Option<Literal>,
     pub execution: Execution,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<OutputCheck>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct OutputCheck {
+    pub argument: usize,
+    pub bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_difference: Option<ByteDifference>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ByteDifference {
+    pub index: usize,
+    pub expected: u8,
+    pub actual: u8,
 }
 
 #[derive(Debug, Serialize)]

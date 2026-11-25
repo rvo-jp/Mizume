@@ -240,3 +240,79 @@ int main(void) {
                 self.assertTrue(reply["isError"], payload)
                 self.assertIn(expected, [diagnostic["code"] for diagnostic in payload["diagnostics"]])
                 self.assertEqual(graph.read_bytes(), original)
+
+    def test_return_and_writable_outputs_are_verified_in_the_same_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            payload = e.node("parameter", name="payload", ty="byte_output")
+            metadata = e.node("parameter", name="metadata", ty="byte_output")
+            value = e.integer(65)
+            data = e.node("view_write_byte", view=e.read(payload), index=e.node("size", value=0), value=value)
+            note = e.node("view_write_byte", view=e.read(metadata), index=e.node("size", value=0), value=e.integer(2))
+            first = e.node("let", name="data_written", ty="bool", value=data)
+            second = e.node("let", name="metadata_written", ty="bool", value=note)
+            body = e.node("block", statements=[first, second])
+            api = e.node("function", name="emit", params=[payload, metadata], body=body,
+                         result=e.integer(0), returns="i32")
+            other = e.function("unrelated", [], e.integer(7))
+            e.node("module", name="output", functions=[api, other], exports=[api, other])
+
+            def output(initial, expected):
+                return {"output":{"initial":initial,"expected":expected}}
+
+            template = {"kind":"requirement", "targets":[api], "expected_result":0, "retained":True}
+            saved = {**template, "statement":"Keep both results of one call", "inputs":[
+                output([13, 14], [65, 14]), output([13, 14], [2, 14]),
+            ]}
+            case = e.node(**saved)
+            e.node(**template, statement="An empty capacity has no writes",
+                   inputs=[output([], []), output([], [])])
+            e.node("requirement", statement="Mixed pure and writable calls in one driver", targets=[other], expected_result=7)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            (root / "base.spg.json").write_bytes(original)
+
+            reply, checked = call(self.binary, graph, "verify", {})
+            self.assertFalse(reply["isError"], checked)
+            values = checked["function_checks"]
+            self.assertTrue(all(row["passed"] for row in values))
+            self.assertEqual(values[0]["outputs"], [{"argument":0,"bytes":2},{"argument":1,"bytes":2}])
+            self.assertEqual(values[1]["outputs"], [{"argument":0,"bytes":0},{"argument":1,"bytes":0}])
+            self.assertNotIn("outputs", values[2])
+
+            reply, compact = call(self.binary, graph, "nodes", {"ids":[case],"file_sizes_only":True})
+            self.assertFalse(reply["isError"], compact)
+            self.assertEqual(compact["nodes"][0]["node"]["inputs"], [{"output_bytes":2},{"output_bytes":2}])
+
+            edit = dict(op="replace",id=value,node=dict(kind="i32",value=66))
+            reply, failure = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[edit]})
+            self.assertTrue(reply["isError"], failure)
+            error, = failure["diagnostics"]
+            self.assertEqual(error["code"], "function_example_failed")
+            observation = error["function_result"]
+            self.assertEqual(observation["actual"], observation["expected"])
+            difference = {"index":0,"actual":66,"expected":65}
+            self.assertEqual(observation["outputs"][0]["first_difference"], difference)
+            self.assertEqual(graph.read_bytes(), original)
+
+            changed = {**saved, "inputs":[output([13, 14], [66, 14]), saved["inputs"][1]]}
+            reply, receipt = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[
+                edit, dict(op="set_requirement_retained", id=case, retained=False),
+                dict(op="replace",id=case,node=changed),
+            ]})
+            self.assertFalse(reply["isError"], receipt)
+            reply, review = call(self.binary, graph, "review", {
+                "base":"base.spg.json","section":"prior_examples","compare_baseline":True,
+            })
+            self.assertFalse(reply["isError"], review)
+            compared, = review["items"]
+            self.assertEqual(compared["comparison"], "regression")
+            self.assertEqual(compared["observation"]["outputs"][0]["first_difference"], difference)
+            self.assertTrue(all("first_difference" not in row for row in compared["baseline"]["observation"]["outputs"]))
+
+            bad = {**saved, "inputs":[output([13, 14], [66]), saved["inputs"][1]]}
+            reply, rejected = call(self.binary, graph, "apply", {"revision":2,"edits":[dict(op="insert",node=bad)]})
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "invalid_output_fixture")

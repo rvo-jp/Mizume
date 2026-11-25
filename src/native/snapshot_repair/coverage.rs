@@ -84,7 +84,11 @@ pub(super) fn measure<'a>(
         .filter(|check| !check.passed)
         .take(MAX_CASES)
     {
-        if !matches!(check.result.execution, Execution::Exited { code: 0 }) {
+        // The scalar trace can be checked for exact equality. An output report
+        // records only the first difference, so it cannot establish trace equivalence.
+        if !matches!(check.result.execution, Execution::Exited { code: 0 })
+            || !check.result.outputs.is_empty()
+        {
             return None;
         }
         let Node::Requirement {

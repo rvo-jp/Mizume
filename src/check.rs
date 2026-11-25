@@ -613,8 +613,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     );
                 }
                 for (index, input) in inputs.iter().enumerate() {
-                    if matches!(input, Input::Bytes(_) | Input::Size { .. })
-                        && expected_result.is_none()
+                    if matches!(
+                        input,
+                        Input::Bytes(_) | Input::Output { .. } | Input::Size { .. }
+                    ) && expected_result.is_none()
                     {
                         analysis.error(
                             "invalid_library_input",
@@ -630,6 +632,23 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             "an example byte view exceeds the fixture limit",
                         );
                         break;
+                    }
+                    if let Input::Output { output } = input {
+                        if output.initial.len() != output.expected.len() {
+                            analysis.error(
+                                "invalid_output_fixture", id,
+                                format!("argument {index} needs initial and expected bytes of the same length"),
+                            );
+                            break;
+                        }
+                        if output.initial.len() > BYTE_LIMIT {
+                            analysis.error(
+                                "fixture_too_large",
+                                id,
+                                "an output fixture exceeds the byte limit",
+                            );
+                            break;
+                        }
                     }
                     if let Input::Path(name) = input
                         && !fixture_name(name)

@@ -172,6 +172,9 @@ pub enum Input {
     Bool(bool),
     Path(String),
     Bytes(Arc<[u8]>),
+    Output {
+        output: OutputFixture,
+    },
     Size {
         #[serde(with = "size_value")]
         size: u64,
@@ -185,6 +188,7 @@ impl Input {
             Self::Bool(_) => Type::Bool,
             Self::Path(_) => Type::Path,
             Self::Bytes(_) => Type::ByteView,
+            Self::Output { .. } => Type::ByteOutput,
             Self::Size { .. } => Type::Size,
         }
     }
@@ -194,9 +198,16 @@ impl Input {
             Self::I32(n) => Some(n.to_string()),
             Self::Bool(b) => Some(b.to_string()),
             Self::Path(path) => Some(path.clone()),
-            Self::Bytes(_) | Self::Size { .. } => None,
+            Self::Bytes(_) | Self::Output { .. } | Self::Size { .. } => None,
         }
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputFixture {
+    pub initial: Arc<[u8]>,
+    pub expected: Arc<[u8]>,
 }
 
 #[derive(Deserialize)]

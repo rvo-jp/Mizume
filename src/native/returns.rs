@@ -1,7 +1,9 @@
 //! Native return examples for public library functions, independent of the executable entry.
+mod output;
+
 use super::{CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, execute, link, output_failure};
 use crate::{
-    diagnostic::{Execution, FunctionResult},
+    diagnostic::{Execution, FunctionResult, OutputCheck},
     kernel::{Outcome, failure},
     library::{emit_library_functions, same_function_slice},
     lower::llvm_type,
@@ -20,6 +22,12 @@ pub(crate) struct Check {
     pub result: FunctionResult,
     #[serde(skip)]
     pub(super) coverage: Option<u64>,
+}
+
+struct Observation {
+    scalar: Literal,
+    coverage: Option<u64>,
+    outputs: Vec<OutputCheck>,
 }
 
 pub(super) fn verify(
@@ -110,48 +118,68 @@ fn run_group_with_mode(
         probes,
     )?;
     let mut buffers = BTreeMap::new();
+    let mut has_outputs = false;
     for (_, inputs) in cases.keys() {
         for input in *inputs {
-            if let Input::Bytes(bytes) = input
-                && !bytes.is_empty()
-                && !buffers.contains_key(bytes.as_ref())
-            {
+            let sources = match input {
+                Input::Bytes(bytes) => [Some(bytes.as_ref()), None],
+                Input::Output { output } => {
+                    has_outputs = true;
+                    [
+                        Some(output.initial.as_ref()),
+                        Some(output.expected.as_ref()),
+                    ]
+                }
+                _ => [None, None],
+            };
+            for bytes in sources.into_iter().flatten() {
+                if bytes.is_empty() || buffers.contains_key(bytes) {
+                    continue;
+                }
                 let index = buffers.len();
                 write!(
                     ir,
-                    "@fixture.{index} = private unnamed_addr constant [{} x i8] c\"",
+                    "@fixture.{index} = private unnamed_addr constant [{} x i8] ",
                     bytes.len()
                 )
                 .unwrap();
-                for byte in bytes.iter() {
-                    write!(ir, "\\{byte:02X}").unwrap();
+                if bytes.iter().all(|byte| *byte == 0) {
+                    ir.push_str("zeroinitializer\n");
+                } else {
+                    ir.push_str("c\"");
+                    for byte in bytes {
+                        write!(ir, "\\{byte:02X}").unwrap();
+                    }
+                    ir.push_str("\"\n");
                 }
-                ir.push_str("\"\n");
-                buffers.insert(bytes.as_ref(), index);
+                buffers.insert(bytes, index);
             }
         }
     }
-    if probes.is_some() {
-        ir.push_str(
-            r#"
-@fmt = private constant [9 x i8] c"%d %llu\0A\00"
-@coctra.coverage = internal global i64 0
-"#,
-        );
+    let cover = if probes.is_some() {
+        ir.push_str("@coctra.coverage = internal global i64 0\n");
+        " %llu"
     } else {
-        ir.push_str(
-            r#"@fmt = private constant [4 x i8] c"%d\0A\00"
-"#,
-        );
-    }
+        ""
+    };
+    let (newline, newline_width) = if has_outputs { ("", 0) } else { (r"\0A", 1) };
+    let format_width = 1 + cover.len() + newline_width;
+    writeln!(
+        ir,
+        r#"@fmt = private constant [{} x i8] c"%d{cover}{newline}\00""#,
+        2 + format_width
+    )
+    .unwrap();
     if cases.values().any(|ty| *ty == Type::Size) {
-        ir.push_str(if probes.is_some() {
-            r#"@fmt.size = private constant [11 x i8] c"%llu %llu\0A\00"
-"#
-        } else {
-            r#"@fmt.size = private constant [6 x i8] c"%llu\0A\00"
-"#
-        });
+        writeln!(
+            ir,
+            r#"@fmt.size = private constant [{} x i8] c"%llu{cover}{newline}\00""#,
+            4 + format_width
+        )
+        .unwrap();
+    }
+    if has_outputs {
+        ir.push_str(output::RUNTIME);
     }
     ir.push_str(
         r#"
@@ -166,10 +194,18 @@ entry:
         writeln!(ir, "    i64 {index}, label %case{index}").unwrap();
     }
     ir.push_str("  ]\ninvalid:\n  ret i32 1\n");
+    if has_outputs {
+        ir.push_str(output::ALLOCATION_FAILURE);
+    }
     for (index, ((function, inputs), ty)) in cases.iter().enumerate() {
+        writeln!(ir, "case{index}:").unwrap();
+        if probes.is_some() {
+            ir.push_str("  store i64 0, ptr @coctra.coverage\n");
+        }
         let args = inputs
             .iter()
-            .map(|input| match input {
+            .enumerate()
+            .map(|(argument, input)| match input {
                 Input::I32(n) => format!("i32 {n}"),
                 Input::Bool(b) => format!("i1 {b}"),
                 Input::Size { size } => format!("i64 {size}"),
@@ -181,14 +217,13 @@ entry:
                     buffers[bytes.as_ref()],
                     bytes.len()
                 ),
+                Input::Output { output } => {
+                    output::setup(&mut ir, index, argument, output, &buffers)
+                }
                 Input::Path(_) => unreachable!("validated library example"),
             })
             .collect::<Vec<_>>()
             .join(", ");
-        writeln!(ir, "case{index}:").unwrap();
-        if probes.is_some() {
-            ir.push_str("  store i64 0, ptr @coctra.coverage\n");
-        }
         writeln!(
             ir,
             "  %r{index} = call {} @coctra.fn.{function}({args})",
@@ -214,6 +249,9 @@ entry:
                 "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
             )
             .unwrap();
+        }
+        if has_outputs {
+            output::observe(&mut ir, index, inputs, &buffers);
         }
         ir.push_str("  ret i32 0\n");
     }
@@ -268,7 +306,7 @@ finish:
                 return Err(failure(
                     "invalid_native_result",
                     None,
-                    "expected one scalar result for each test case",
+                    "expected one observation for each test case",
                 ));
             }
             batch = Some(values);
@@ -290,6 +328,7 @@ finish:
                     ty,
                     lines.next().expect("batch count validated"),
                     probes.is_some(),
+                    key.1,
                 )?),
                 success,
             ),
@@ -308,7 +347,7 @@ finish:
                 }
                 let actual = if matches!(execution, Execution::Exited { code: 0 }) {
                     let text = fs::read_to_string(&capture).map_err(output_failure)?;
-                    Some(parse_result(key.0, ty, &text, probes.is_some())?)
+                    Some(parse_result(key.0, ty, &text, probes.is_some(), key.1)?)
                 } else {
                     None
                 };
@@ -321,18 +360,26 @@ finish:
         .iter()
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
-            let (returned, execution) = results[&(function, inputs)];
-            let actual = returned.map(|(actual, _)| actual);
+            let (returned, execution) = &results[&(function, inputs)];
+            let actual = returned.as_ref().map(|observed| observed.scalar);
+            let outputs = returned
+                .as_ref()
+                .map(|observed| observed.outputs.clone())
+                .unwrap_or_default();
             Check {
                 requirement,
-                passed: actual == Some(expected),
-                coverage: returned.and_then(|(_, coverage)| coverage),
+                passed: actual == Some(expected)
+                    && outputs
+                        .iter()
+                        .all(|output| output.first_difference.is_none()),
+                coverage: returned.as_ref().and_then(|observed| observed.coverage),
                 result: FunctionResult {
                     substitute,
                     function,
                     expected,
                     actual,
-                    execution,
+                    execution: *execution,
+                    outputs,
                 },
             }
         })
@@ -344,12 +391,13 @@ fn parse_result(
     ty: Type,
     text: &str,
     instrumented: bool,
-) -> Outcome<(Literal, Option<u64>)> {
+    inputs: &[Input],
+) -> Outcome<Observation> {
     let bad = || {
         failure(
             "invalid_native_result",
             function,
-            "expected a scalar result from the test driver",
+            "expected a typed observation from the test driver",
         )
     };
     let mut fields = text.split_whitespace();
@@ -375,10 +423,15 @@ fn parse_result(
     } else {
         None
     };
+    let outputs = output::parse(inputs, &mut fields).ok_or_else(bad)?;
     if fields.next().is_some() {
         return Err(bad());
     }
-    Ok((actual, coverage))
+    Ok(Observation {
+        scalar: actual,
+        coverage,
+        outputs,
+    })
 }
 
 fn run_failure(function: impl Into<Option<Id>>, error: io::Error) -> crate::kernel::Failure {
