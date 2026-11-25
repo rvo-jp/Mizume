@@ -17,7 +17,7 @@ from xxhash_trials import files, observations, prove_mcp, safe_error
 
 
 FIXTURE = ROOT / "docs/measurements/integrated-maintenance-codex.jsonl"
-PHASES = {
+WORKFLOWS = {
     "open": "Choose any of the provided Coctra repair and verification tools.",
     "preview": ("Call Coctra verify with summary:true and reference:passing.spg.json. If it offers a unique "
                 "verified suggested_call, use its arguments in apply. The successful apply receipt with all "
@@ -26,6 +26,12 @@ PHASES = {
                '{"op":"repair_from_snapshot","reference":"passing.spg.json"}. '
                "The successful apply receipt with all saved checks passing is sufficient. "
                "Follow up only if anything fails."),
+}
+DISCOVERY = {
+    "catalog": ("First look up the Coctra apply tool in the available tool catalog. Then invoke it once "
+                "using the supplied recipe. The apply receipt with all saved checks passing is sufficient."),
+    "direct": ("Invoke the named Coctra apply tool directly using the supplied recipe. Consult the tool "
+               "catalog only if direct invocation fails. The apply receipt with all saved checks passing is sufficient."),
 }
 METRICS = ("input_tokens", "cached_input_tokens", "output_tokens")
 SCOPE = ("Repair the XXH32 regression. Preserve the existing C ABI, both newer C entry points and their "
@@ -57,6 +63,7 @@ def requests(stdout, metrics):
     path, = paths
     usage = []
     previous = dict.fromkeys(METRICS, 0)
+    catalog = False
     with path.open() as rollout:
         meta = json.loads(rollout.readline())
         if meta["type"] != "session_meta" or meta["payload"]["id"] != thread_id:
@@ -65,6 +72,9 @@ def requests(stdout, metrics):
             row = json.loads(line)
             body = row["payload"]
             kind = body.get("type")
+            if row["type"] == "response_item" and kind == "custom_tool_call":
+                # Record only use of the public tool-catalog identifier, never model-authored code.
+                catalog |= "ALL_TOOLS" in body.get("input", "")
             if row["type"] != "event_msg" or kind != "token_count" or body.get("info") is None:
                 continue
             info = body["info"]
@@ -75,7 +85,8 @@ def requests(stdout, metrics):
             if (any(delta[key] != info["last_token_usage"][key] or delta[key] < 0 for key in METRICS)
                     or not 0 <= delta["cached_input_tokens"] <= delta["input_tokens"]):
                 raise ValueError("rollout delta and last request usage disagree")
-            usage.append(delta)
+            usage.append({**delta, "catalog_mentioned": catalog})
+            catalog = False
             previous = total
     if not usage or any(previous[key] != metrics[key] for key in METRICS):
         raise ValueError("completed turn usage and rollout usage disagree")
@@ -114,7 +125,7 @@ def trial(args, root, client, arm, repetition, start, expected):
     project = root / "project"
     restore(FIXTURE.with_suffix(".sources"), start, project)
     before = files(project)
-    result = agent_run(args, "coctra", project, SCOPE + "\n\n" + PHASES[arm],
+    result = agent_run(args, "coctra", project, args.common_prompt + "\n\n" + args.routes[arm],
                        allow_build=True, persist_session=True)
     row = codex_metrics(result, args.token_budget, observe_commands=True)
     for step in row["coctra_trace"]:
@@ -151,6 +162,7 @@ def main():
     cli.add_argument("--checkout", required=True, type=Path)
     cli.add_argument("--codex", default="codex")
     cli.add_argument("--preflight", action="store_true")
+    cli.add_argument("--study", choices=("workflow", "discovery"), default="workflow")
     args = cli.parse_args()
     args.binary = args.binary.resolve()
     args.checkout = args.checkout.resolve()
@@ -158,17 +170,29 @@ def main():
     args.sources = args.report.with_suffix(".sources")
     start, expected = specimen()
     rng = random.Random(0)
-    order = [rng.sample(list(PHASES), len(PHASES)) for _ in range(3)]
+    args.routes = WORKFLOWS if args.study == "workflow" else DISCOVERY
+    args.common_prompt = SCOPE
     with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-rounds-") as temp:
         root = Path(temp).resolve()
         directory = root / "upstream"
         directory.mkdir()
         client = upstream_client(args.checkout, directory)
         checks = preflight(args, root, client, start, expected)
+        if args.study == "workflow":
+            order = [rng.sample(list(WORKFLOWS), len(WORKFLOWS)) for _ in range(3)]
+        else:
+            source = root / "discovery_input"
+            restore(FIXTURE.with_suffix(".sources"), start, source)
+            revision = json.loads((source / "solution.spg.json").read_bytes())["revision"]
+            recipe = {"revision": revision, "edits": [{"op":"repair_from_snapshot","reference":"passing.spg.json"}]}
+            args.common_prompt += ("\n\nKnown tool name: mcp__coctra__apply. Use these exact arguments: "
+                                   + json.dumps(recipe, separators=(",", ":")))
+            order = [["catalog", "direct"], ["direct", "catalog"]]
         data = {"config": {"model": args.model, "seconds_limit": args.seconds,
                            "token_limit": args.token_budget, "upstream": UPSTREAM, "order": order,
+                           "study": args.study,
                            "input_sha256": start, "expected_sha256": expected, "preflight": args.preflight,
-                           "prompts": {"common": SCOPE, **PHASES},
+                           "prompts": {"common": args.common_prompt, **args.routes},
                            "source_fixture_sha256": sha(FIXTURE), "environment": provenance(args)},
                 "preflight_verdicts": checks}
         print(json.dumps(data), file=report, flush=True)
