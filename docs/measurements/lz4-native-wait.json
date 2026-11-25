@@ -1,0 +1,60 @@
+{
+  "binaries": {
+    "exit_notification": "ee6b2c86acb3dbedb38dd7fe7f864a4230d56d7cae6d6193e0014eba91636543",
+    "polling": "f8253eafb94849d9d8a2e1cebe02777db2a3a903b546baefff29bc5ee022ab73"
+  },
+  "trials": [
+    {
+      "order": [
+        "polling",
+        "exit_notification"
+      ],
+      "seconds": {
+        "exit_notification": 0.968542,
+        "polling": 1.958587
+      }
+    },
+    {
+      "order": [
+        "exit_notification",
+        "polling"
+      ],
+      "seconds": {
+        "exit_notification": 1.016874,
+        "polling": 1.301094
+      }
+    },
+    {
+      "order": [
+        "polling",
+        "exit_notification"
+      ],
+      "seconds": {
+        "exit_notification": 1.031884,
+        "polling": 1.258425
+      }
+    },
+    {
+      "order": [
+        "exit_notification",
+        "polling"
+      ],
+      "seconds": {
+        "exit_notification": 1.248132,
+        "polling": 1.228624
+      }
+    },
+    {
+      "order": [
+        "polling",
+        "exit_notification"
+      ],
+      "seconds": {
+        "exit_notification": 0.978818,
+        "polling": 1.217146
+      }
+    }
+  ],
+  "verification_sha256": "7d24a48192c71e93483fe22a9173bdbd148f1370a0fd1580b39160f458a4b1ef",
+  "verified_c_examples": 61
+}

@@ -2,6 +2,7 @@ mod archives;
 mod executable;
 pub(crate) mod history_repair;
 mod literal_repair;
+mod process;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use executable::Criterion as ExecutableExample;
@@ -10,6 +11,7 @@ pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
 };
 
+use self::process::execute;
 use crate::{
     check::{Buildable, CheckMode, PendingDelegation, analyze},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
@@ -25,8 +27,6 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Arc,
-    thread,
-    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Default, serde::Deserialize)]
@@ -702,36 +702,6 @@ fn run(binary: &Path, inputs: &[Input], directory: &Path) -> io::Result<Executio
             io::Error::new(io::ErrorKind::InvalidInput, "expected command-line inputs")
         })?;
     execute(binary, args, directory, Stdio::null())
-}
-
-fn execute(
-    binary: &Path,
-    args: impl IntoIterator<Item = String>,
-    directory: &Path,
-    stdout: Stdio,
-) -> io::Result<Execution> {
-    let mut child = Command::new(binary)
-        .current_dir(directory)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(stdout)
-        .stderr(Stdio::null())
-        .spawn()?;
-    let deadline = Instant::now() + Duration::from_secs(2);
-    loop {
-        if let Some(status) = child.try_wait()? {
-            return Ok(match status.code() {
-                Some(code) => Execution::Exited { code },
-                None => Execution::Terminated,
-            });
-        }
-        if Instant::now() >= deadline {
-            child.kill()?;
-            child.wait()?;
-            return Ok(Execution::TimedOut);
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
 }
 
 #[derive(Serialize)]

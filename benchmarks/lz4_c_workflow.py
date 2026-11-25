@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from api_migration import GraphEdits, ROOT
@@ -344,10 +345,36 @@ def check_source_plan(arm, root, artifact, blocks):
     return {"planned_input":case["length"],"accepted_native_examples":1,"omission_detected":not omitted}
 
 
+def compare_wait(before, after, graph):
+    binaries = {"polling": before, "exit_notification": after}
+    trials = []
+    expected = None
+    for i in range(5):
+        order = list(binaries) if i % 2 == 0 else list(reversed(binaries))
+        durations = {}
+        for mode in order:
+            start = monotonic()
+            report, _ = graph_query(binaries[mode], graph, "verify", {})
+            durations[mode] = round(monotonic() - start, 6)
+            if expected is None:
+                expected = report
+            if report != expected or not all(case["passed"] for case in report["function_checks"]):
+                raise ValueError("the execution wait modes produced different verification results")
+        trials.append({"order": order, "seconds": durations})
+    return {
+        "binaries": {mode: sha256(path.read_bytes()).hexdigest() for mode, path in binaries.items()},
+        "verified_c_examples": len(expected["function_checks"]),
+        "verification_sha256": sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest(),
+        "trials": trials,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path, help="an installed LZ4 1.10.0 prefix with include/ and lib/")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--compare-native-wait", type=Path, metavar="BEFORE",
+                        help="compare two wait implementations on the same pinned verification")
     args = parser.parse_args()
     binary = args.binary.resolve()
     include = args.prefix.resolve() / "include"
@@ -372,6 +399,10 @@ def main():
         archive.rename(installed)
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
             graph_result = coctra(binary, project, graph, imported, binding, digest, blocks)
+            if args.compare_native_wait:
+                measured = compare_wait(args.compare_native_wait.resolve(), binary, graph)
+                print(json.dumps(measured, indent=2, sort_keys=True))
+                return
         controls = {arm: control(arm, root, header, installed, blocks) for arm in ("rust", "cpp")}
         positive = {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}
         negative = {**positive,FIXED:{"passed":0,"failed":len(blocks)}}
