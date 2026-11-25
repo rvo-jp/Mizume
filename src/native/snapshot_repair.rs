@@ -24,7 +24,9 @@ pub(crate) struct Repair {
     #[serde(skip_serializing_if = "Option::is_none")]
     pair_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) retained_example: Option<Id>,
+    retained_example: Option<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    retained_examples: Vec<Id>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +50,13 @@ impl Repair {
         match &self.selection {
             Selection::Single { node } => std::slice::from_ref(node),
             Selection::Multiple { nodes } => nodes,
+        }
+    }
+
+    pub(crate) fn record_examples(&mut self, ids: &[Id]) {
+        match ids {
+            [id] => self.retained_example = Some(*id),
+            ids => self.retained_examples = ids.to_vec(),
         }
     }
 }
@@ -299,14 +308,14 @@ fn override_input(value: Literal) -> Input {
     }
 }
 
-pub(crate) fn stage_example(
-    graph: &mut Graph,
+pub(crate) fn chosen_example(
+    graph: &Graph,
     reference: &Graph,
     choice: &ReferenceExample,
-) -> Outcome<Id> {
+) -> Outcome<Node> {
     check_reference(graph, reference)?;
     let source = if choice.with_argument.is_some() {
-        &*graph
+        graph
     } else {
         reference
     };
@@ -361,22 +370,19 @@ pub(crate) fn stage_example(
             "provide the new requirement statement for modified inputs or a modified historical result",
         ));
     }
-    insert_node(
-        graph,
-        Node::Requirement {
-            retained: true,
-            statement: choice.statement.as_ref().unwrap_or(statement).clone(),
-            targets: targets.clone(),
-            inputs,
-            expected_result: Some(required),
-            substitute: *substitute,
-            exit_code: None,
-            files: None,
-            delegation: None,
-            allowed_file_effects: None,
-            file_read_limits: None,
-        },
-    )
+    Ok(Node::Requirement {
+        retained: true,
+        statement: choice.statement.as_ref().unwrap_or(statement).clone(),
+        targets: targets.clone(),
+        inputs,
+        expected_result: Some(required),
+        substitute: *substitute,
+        exit_code: None,
+        files: None,
+        delegation: None,
+        allowed_file_effects: None,
+        file_read_limits: None,
+    })
 }
 
 pub(crate) fn repair(
@@ -387,7 +393,7 @@ pub(crate) fn repair(
     validate(graph)?;
     let mut staged = if let Some(choice) = retain {
         let mut trial = graph.clone();
-        let retained = stage_example(&mut trial, reference, choice)?;
+        let retained = insert_node(&mut trial, chosen_example(graph, reference, choice)?)?;
         Some((trial, retained))
     } else {
         None
@@ -398,7 +404,7 @@ pub(crate) fn repair(
         draft.nodes.insert(id, reference.nodes[&id].clone());
     }
     if let Some((trial, retained)) = staged {
-        repair.retained_example = Some(retained);
+        repair.record_examples(&[retained]);
         *graph = trial;
     }
     Ok((repair, passed))
@@ -580,6 +586,7 @@ fn select_restoration(
             native_trials,
             pair_trials: None,
             retained_example: None,
+            retained_examples: Vec::new(),
         },
         passed,
     ))

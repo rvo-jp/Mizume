@@ -60,6 +60,7 @@ pub(super) fn select(
                     native_trials: single_trials + pair_trials,
                     pair_trials: Some(pair_trials),
                     retained_example: None,
+                    retained_examples: Vec::new(),
                 },
                 passed,
             )))

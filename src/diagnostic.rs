@@ -37,6 +37,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) recovery_reference: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) repair_group: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) repair_pair: Option<[Id; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
@@ -65,6 +67,7 @@ impl Diagnostic {
             function_result: None,
             distinguishing_example: None,
             recovery_reference: None,
+            repair_group: None,
             repair_pair: None,
             call_synthesis: None,
         }

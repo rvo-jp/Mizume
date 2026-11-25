@@ -84,6 +84,7 @@ pub(super) fn select(
 
     let mut work = graph.clone();
     let mut selected = Vec::new();
+    let mut unresolved = Vec::new();
     let mut native_trials = 0;
     for component in &components {
         let examples: Vec<_> = current
@@ -120,15 +121,22 @@ pub(super) fn select(
             [id] => selected.push(*id),
             [] => return Ok(None),
             _ => {
-                return Err(ambiguous(
+                let mut diagnostics = ambiguous(
                     &mut work,
                     reference,
                     &examples,
                     &solutions,
                     "restoring this expression passes the connected function examples",
-                ));
+                );
+                for item in &mut diagnostics {
+                    item.repair_group = component.first().copied();
+                }
+                unresolved.extend(diagnostics);
             }
         }
+    }
+    if !unresolved.is_empty() {
+        return Err(unresolved);
     }
 
     selected.sort_unstable();
@@ -145,6 +153,7 @@ pub(super) fn select(
             native_trials,
             pair_trials: None,
             retained_example: None,
+            retained_examples: Vec::new(),
         },
         passed,
     )))

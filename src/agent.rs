@@ -150,9 +150,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree on an example, retain_example can pin the reference commit and reuse saved inputs. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. The receipt lists changed nodes and any additional retained example.",
+            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For a generated example (with_argument), provide the exact revision, intended result and requirement statement. The receipt lists changed nodes and retained examples.",
             json!({"revision":revision,"retain_example":{"type":"object","additionalProperties":false,
-                "required":["reference_commit","example"],"properties":{"reference_commit":{"type":"string"},"example":reference_example}}}),
+                "required":["reference_commit"],"oneOf":[{"required":["example"]},{"required":["examples"]}],
+                "properties":{"reference_commit":{"type":"string"},"example":reference_example,
+                    "examples":{"type":"array","minItems":2,"maxItems":native::history_repair::MAX_APPROVED_EXAMPLES,"items":reference_example}}}}),
             &[],
             false
         )

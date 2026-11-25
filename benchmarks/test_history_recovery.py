@@ -102,15 +102,19 @@ class HistoryRecoveryTests(unittest.TestCase):
         result = self.refusal("ambiguous_snapshot_repair")
         self.assertEqual([d["node"] for d in result["diagnostics"]], [left, right])
 
-    def test_derives_and_keeps_a_discriminating_scalar_example(self):
-        e = GraphEdits()
+    def ambiguous_scalar(self, e, name):
         parameter = e.node("parameter",name="seed",ty="i32")
         left,right = e.integer(0),e.integer(0)
         weighted = e.binary("add",e.read(parameter),right)
-        f = e.function("adjust",[parameter],e.binary("multiply",left,weighted))
-        e.node("module",name="api",functions=[f],exports=[f])
+        f = e.function(name,[parameter],e.binary("multiply",left,weighted))
         requirement = e.node("requirement",retained=True,statement="Zero seed must stay zero",
                              targets=[f],inputs=[0],expected_result=0)
+        return f,requirement,left,right
+
+    def test_derives_and_keeps_a_discriminating_scalar_example(self):
+        e = GraphEdits()
+        f,requirement,left,right = self.ambiguous_scalar(e,"adjust")
+        e.node("module",name="api",functions=[f],exports=[f])
         e.commit(self.binary,self.graph)
         reference = self.checkpoint()
         self.apply(self.replace(left,"i32",value=1),self.replace(right,"i32",value=1))
@@ -145,6 +149,49 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(saved["inputs"],[1])
         self.assertEqual(saved["expected_result"],0)
         self.assertTrue(saved["retained"])
+
+    def test_returns_independent_questions_together_and_keeps_all_answers_atomically(self):
+        e = GraphEdits()
+        parts = [self.ambiguous_scalar(e,f"adjust_{ix}") for ix in range(4)]
+        exports = [function for function,_,_,_ in parts]
+        e.node("module",name="api",functions=exports,exports=exports)
+        e.commit(self.binary,self.graph)
+        reference = self.checkpoint()
+        self.apply(*(self.replace(node,"i32",value=1) for _,_,left,right in parts for node in (left,right)))
+        self.checkpoint()
+        result = self.refusal("ambiguous_snapshot_repair")
+        revision = self.state()["revision"]
+        choices = []
+        for i,(function,requirement,left,right) in enumerate(parts):
+            group = result["diagnostics"][2*i:2*i+2]
+            self.assertEqual([d["node"] for d in group],[left,right])
+            self.assertEqual([d["repair_group"] for d in group],[left,left])
+            self.assertEqual([d["recovery_reference"] for d in group],[reference,reference])
+            observed = [d["distinguishing_example"] for d in group]
+            self.assertEqual([item["function"] for item in observed],[function,function])
+            self.assertEqual([item["observed"] for item in observed],[0,1])
+            choices.append(dict(from_requirement=requirement,with_argument=observed[0]["with_argument"],
+                                expected_result=0,statement="Disable the adjustment at seed one"))
+        request = dict(reference_commit=reference,examples=choices)
+        self.refusal("invalid_recovery_examples",revision=revision,retain_example=dict(request,example=choices[0]))
+        self.refusal("invalid_recovery_examples",revision=revision,retain_example=dict(request,examples=choices+[choices[0]]))
+        self.refusal("missing_recovery_revision",retain_example=request)
+        refusal = self.refusal("ambiguous_snapshot_repair",revision=revision,
+                              retain_example=dict(request,examples=choices[:2]))
+        self.assertEqual([d["repair_group"] for d in refusal["diagnostics"]],
+                         [left for _,_,left,_ in parts[2:] for _ in range(2)])
+        self.assertTrue(all(d["recovery_reference"]==reference for d in refusal["diagnostics"]))
+        future = self.state()["next_id"]
+        self.refusal("invalid_reference_example",revision=revision,
+                     retain_example=dict(request,examples=[choices[0],dict(choices[1],from_requirement=future)]))
+        response, receipt = self.recover(revision=revision,retain_example=request)
+        self.assertFalse(response["isError"],receipt)
+        self.assertEqual(receipt["snapshot_repair"]["nodes"],[left for _,_,left,_ in parts])
+        self.assertEqual(receipt["snapshot_repair"]["native_trials"],8)
+        required = receipt["snapshot_repair"]["retained_examples"]
+        self.assertNotIn("retained_example",receipt["snapshot_repair"])
+        self.assertEqual(len(receipt["verified_requirements"]),8)
+        self.assertEqual([self.state()["nodes"][str(id)]["inputs"] for id in required],[[1]]*4)
 
     def test_does_not_restore_across_changed_or_unretained_contracts(self):
         e = GraphEdits()
