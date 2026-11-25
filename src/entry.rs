@@ -1,7 +1,7 @@
 use crate::{
     check::Buildable,
     lower::llvm_type,
-    model::{BYTE_LIMIT, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
+    model::{BYTE_LIMIT, FileReadLimit, Graph, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -27,10 +27,9 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
         unreachable!("validated executable entry");
     };
-    let read_limits = read_limits(program);
-    let shared = read_limits.get(&None);
+    let read_limits = ReadBudgets::from_graph(program.graph());
     writeln!(ir, "define i32 @main(i32 %argc, ptr %argv) {{\nentry:").unwrap();
-    let shared_remaining = if let Some(total) = shared.and_then(|limits| limits.per_invocation) {
+    let shared_remaining = if let Some(total) = read_limits.limit(None).per_invocation {
         writeln!(
             ir,
             "  %shared_remaining = alloca i64\n  store i64 {total}, ptr %shared_remaining"
@@ -66,13 +65,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
                 unreachable!("entry parameter types were checked")
             }
             Type::Path => {
-                let budget = emit_budget(
-                    ir,
-                    index,
-                    read_limits.get(&Some(params[index])),
-                    shared,
-                    shared_remaining,
-                );
+                let budget = emit_budget(ir, index, params[index], &read_limits, shared_remaining);
                 writeln!(ir,
                     "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
@@ -95,52 +88,95 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     .unwrap();
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct ReadLimits {
     per_read: Option<u32>,
     per_invocation: Option<u32>,
 }
 
-fn read_limits(program: &Buildable<'_>) -> BTreeMap<Option<Id>, ReadLimits> {
-    let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
-    for node in program.graph().nodes.values() {
-        if let Node::Requirement {
-            file_read_limits: Some(entries),
-            ..
-        } = node
-        {
-            for limit in entries {
-                let for_path = limits.entry(limit.parameter).or_default();
-                let bound = match limit.scope {
-                    ReadLimitScope::PerRead => &mut for_path.per_read,
-                    ReadLimitScope::PerInvocation => &mut for_path.per_invocation,
-                };
-                *bound = Some(bound.map_or(limit.max_bytes, |old| old.min(limit.max_bytes)));
+pub(crate) struct ReadBudgets(BTreeMap<Option<Id>, ReadLimits>);
+
+impl ReadBudgets {
+    pub(crate) fn from_graph(graph: &Graph) -> Self {
+        let mut limits = BTreeMap::<Option<Id>, ReadLimits>::new();
+        for node in graph.nodes.values() {
+            if let Node::Requirement {
+                file_read_limits: Some(entries),
+                ..
+            } = node
+            {
+                for limit in entries {
+                    let for_path = limits.entry(limit.parameter).or_default();
+                    let bound = match limit.scope {
+                        ReadLimitScope::PerRead => &mut for_path.per_read,
+                        ReadLimitScope::PerInvocation => &mut for_path.per_invocation,
+                    };
+                    *bound = Some(bound.map_or(limit.max_bytes, |old| old.min(limit.max_bytes)));
+                }
             }
         }
+        Self(limits)
     }
-    limits
+
+    fn limit(&self, argument: Option<Id>) -> ReadLimits {
+        self.0.get(&argument).copied().unwrap_or_default()
+    }
+
+    fn per_read(&self, argument: Id) -> u64 {
+        [
+            self.limit(Some(argument)).per_read,
+            self.limit(None).per_read,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .map_or(BYTE_LIMIT as u64, u64::from)
+    }
+
+    fn total(&self, argument: Option<Id>) -> u64 {
+        self.limit(argument)
+            .per_invocation
+            .map_or(u64::MAX, u64::from)
+    }
+
+    pub(crate) fn maximum(&self, paths: &[Id], condition: &FileReadLimit) -> u64 {
+        let shared = self.total(None);
+        let single = |path| self.per_read(path).min(self.total(Some(path)));
+        // Any positive per-read budget allows repeated one-byte reads. A zero
+        // budget is the only per-read cap that bounds the invocation total by itself.
+        let cumulative = |path| {
+            if self.per_read(path) == 0 {
+                0
+            } else {
+                self.total(Some(path))
+            }
+        };
+        let maximum = match (condition.scope, condition.parameter) {
+            (ReadLimitScope::PerRead, Some(path)) => single(path),
+            (ReadLimitScope::PerRead, None) => paths.iter().copied().map(single).max().unwrap_or(0),
+            (ReadLimitScope::PerInvocation, Some(path)) => cumulative(path),
+            (ReadLimitScope::PerInvocation, None) => paths
+                .iter()
+                .copied()
+                .map(cumulative)
+                .fold(0, u64::saturating_add),
+        };
+        maximum.min(shared)
+    }
 }
 
 fn emit_budget(
     ir: &mut String,
     index: usize,
-    argument: Option<&ReadLimits>,
-    shared: Option<&ReadLimits>,
+    argument: Id,
+    limits: &ReadBudgets,
     shared_remaining: &str,
 ) -> String {
-    if argument.is_none() && shared.is_none() {
+    if !limits.0.contains_key(&Some(argument)) && !limits.0.contains_key(&None) {
         return "null".into();
     }
-    let per_read = [argument, shared]
-        .into_iter()
-        .flatten()
-        .filter_map(|limits| limits.per_read)
-        .min()
-        .unwrap_or(BYTE_LIMIT as u32);
-    let total = argument
-        .and_then(|limits| limits.per_invocation)
-        .map_or(u64::MAX, u64::from);
+    let per_read = limits.per_read(argument);
+    let total = limits.total(Some(argument));
     writeln!(ir,
         "  %budget_{index} = alloca {{ i64, i64, ptr }}\n  %budget_value_{index} = insertvalue {{ i64, i64, ptr }} {{ i64 {per_read}, i64 {total}, ptr null }}, ptr {shared_remaining}, 2\n  store {{ i64, i64, ptr }} %budget_value_{index}, ptr %budget_{index}"
     ).unwrap();

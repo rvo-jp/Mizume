@@ -31,11 +31,11 @@ class FileReadLimitTests(unittest.TestCase):
         read = e.node("function",name="length",params=[input_],returns="i32",
                       body=e.node("block",statements=[contents]),result=e.node("byte_len",buffer=contents))
         self.a = e.node("parameter",name="first",ty="path")
-        b = e.node("parameter",name="second",ty="path")
+        self.b = e.node("parameter",name="second",ty="path")
         self.pick = e.node("parameter",name="pick_first",ty="bool")
-        derived = e.node("call",function=select,args=[e.read(self.a),e.read(b),e.read(self.pick)])
+        derived = e.node("call",function=select,args=[e.read(self.a),e.read(self.b),e.read(self.pick)])
         self.length = e.node("call",function=read,args=[derived])
-        self.entry = e.function("main", [self.a,b,self.pick], self.length)
+        self.entry = e.function("main", [self.a,self.b,self.pick], self.length)
         self.other = read
         e.requests.append(dict(op="set_entry",entry=self.entry))
         e.commit(self.binary,self.graph)
@@ -153,6 +153,80 @@ class FileReadLimitTests(unittest.TestCase):
         self.assertFalse(response["isError"],result)
         self.assertEqual(len(result["verified_requirements"]),3)
         self.assertEqual(json.loads(self.graph.read_bytes())["nodes"][policy_id],before)
+
+    def test_review_checks_effective_limits_when_an_ordinary_example_still_passes(self):
+        def scoped(size, parameter=None):
+            bound = dict(max_bytes=size,scope="per_invocation")
+            return bound if parameter is None else dict(bound,parameter=parameter)
+
+        original = self.policy(dict(max_bytes=6), scoped(8), scoped(4,self.a))
+        edits = [*self.double_read(),
+                 *(dict(op="insert",node=node) for node in (original,self.native("",False,3)))]
+        response, seed = call(self.binary,self.graph,"apply",dict(revision=1,verify=True,edits=edits))
+        self.assertFalse(response["isError"],seed)
+        policy, example = [row["id"] for row in seed["inserted"][-2:]]
+        base = self.graph.with_name("base.spg.json")
+        base.write_bytes(self.graph.read_bytes())
+
+        def amend(revision, *edits, verify=True):
+            response, receipt = call(self.binary,self.graph,"apply",dict(revision=revision,verify=verify,edits=edits))
+            self.assertFalse(response["isError"],receipt)
+            return receipt
+
+        def release(rule):
+            return dict(op="set_requirement_retained",id=rule,retained=False)
+
+        def replace(*limits):
+            return dict(op="replace",id=policy,node=self.policy(*limits))
+
+        def review():
+            response, report = call(self.binary,self.graph,"review",dict(base=base.name,section="prior_rules"))
+            self.assertFalse(response["isError"],report)
+            self.assertEqual(report["checked"]["native"],"not_run")
+            item, = report["items"]
+            self.assertEqual(item["id"],policy)
+            self.assertEqual(item["read_limits"]["total"],3)
+            return item
+
+        # The two independent ceilings preserve the old shared ceiling by their sum.
+        amend(2,release(policy),replace(scoped(4,self.a),scoped(4,self.b)))
+        preserved = review()
+        self.assertEqual(preserved["status"],"passed")
+        self.assertEqual([i["effective_max_bytes"] for i in preserved["read_limits"]["items"]],[4,8,4])
+
+        ordinary = amend(3,release(policy),replace(scoped(5,self.a),scoped(4,self.b)))
+        self.assertEqual(ordinary["verified_requirements"],[example])
+        widened = review()
+        self.assertEqual((widened["status"],widened["read_limits"]["widened"]),("failed",2))
+        self.assertEqual(widened["read_limits"]["items"], [
+            dict(scoped(8),status="failed",effective_max_bytes=9),
+            dict(scoped(4,self.a),status="failed",effective_max_bytes=5),
+            dict(max_bytes=6,status="passed",effective_max_bytes=5),
+        ])
+
+        # In a separate run the predicted weakening is visible through the native boundary.
+        old = base.with_name("old-with-probe.spg.json")
+        old.write_bytes(base.read_bytes())
+        for snapshot, revision, expected in ((old,2,65),(self.graph,4,9)):
+            probe = dict(op="insert",node=self.native("ABCDE",False,expected,second="WXYZ"))
+            response, result = call(self.binary,snapshot,"apply",dict(revision=revision,verify=True,edits=[probe]))
+            self.assertFalse(response["isError"],result)
+
+        probe_id = result["inserted"][0]["id"]
+        amend(5,release(policy),replace(dict(max_bytes=0,parameter=self.a),scoped(6,self.b)),
+              release(probe_id),dict(op="remove",id=probe_id))
+        zero = review()
+        self.assertEqual(zero["status"],"passed")
+        self.assertEqual([i["effective_max_bytes"] for i in zero["read_limits"]["items"]],[6,6,0])
+        amend(6,release(policy),dict(op="remove",id=policy))
+        unrestricted = review()
+        self.assertEqual(unrestricted["read_limits"]["widened"],3)
+        self.assertEqual(sum(item.get("unbounded",False) for item in unrestricted["read_limits"]["items"]),2)
+
+        amend(7,release(example),dict(op="remove",id=example),
+              dict(op="set_entry",entry=self.other),verify=False)
+        unavailable = review()
+        self.assertEqual((unavailable["status"],unavailable["read_limits"]["unavailable"]),("not_run",3))
 
     def test_reuses_executable_observations_only_for_the_same_program_and_fixture(self):
         first = self.native("A",True,1)

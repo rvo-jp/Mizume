@@ -481,7 +481,9 @@ impl Comparison {
                     |row| {
                         row.change != Change::Affected
                             && row.before.is_some_and(|before| {
-                                before.retained && before.static_condition.is_some()
+                                before.retained
+                                    && (before.static_condition.is_some()
+                                        || before.runtime_read_limit)
                             })
                     },
                     |id, _| (id, &base.nodes[&id]),
