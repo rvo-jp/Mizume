@@ -75,7 +75,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_buffers {
         module.push_str(concat!(
-            "declare ptr @coctra_bytes_new(ptr, ptr, i64)\n",
+            "declare ptr @coctra_bytes_new(ptr, ptr, ptr)\n",
             "declare void @coctra_bytes_drop(ptr)\n",
             "declare i32 @coctra_bytes_len(ptr)\n",
             "declare i32 @coctra_bytes_at(ptr, i32)\n",
@@ -92,7 +92,8 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
         Type::I32 => "i32",
         Type::Bool => "i1",
         Type::Size => "i64",
-        Type::Path | Type::ByteView => "{ ptr, i64 }",
+        Type::Path => "{ ptr, ptr }",
+        Type::ByteView => "{ ptr, i64 }",
     }
 }
 
@@ -215,19 +216,19 @@ impl Function<'_> {
             "  %buffer_{id} = alloca ptr\n  store ptr null, ptr %buffer_{id}"
         )
         .unwrap();
-        let (source, limit) = if let Some(path) = source {
+        let (source, budget) = if let Some(path) = source {
             let path = self.expression(path);
             let path_ty = llvm_type(Type::Path);
             writeln!(
                 self.body,
-                "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_limit_{id} = extractvalue {path_ty} {path}, 1"
+                "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1"
             ).unwrap();
-            (format!("%file_source_{id}"), format!("%file_limit_{id}"))
+            (format!("%file_source_{id}"), format!("%file_budget_{id}"))
         } else {
-            ("null".to_owned(), "0".to_owned())
+            ("null".to_owned(), "null".to_owned())
         };
         self.load_buffer(id, id);
-        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source}, i64 {limit})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
     }
 
     fn load_buffer(&mut self, id: Id, buffer: Id) {

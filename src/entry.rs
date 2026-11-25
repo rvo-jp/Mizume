@@ -1,7 +1,7 @@
 use crate::{
     check::Buildable,
     lower::llvm_type,
-    model::{BYTE_LIMIT, Id, Node, Type, USAGE_EXIT},
+    model::{BYTE_LIMIT, Id, Node, ReadLimitScope, Type, USAGE_EXIT},
 };
 use std::{collections::BTreeMap, fmt::Write};
 
@@ -52,12 +52,14 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             Type::Bool => "coctra_arg_bool",
             Type::Size | Type::ByteView => unreachable!("entry parameter types were checked"),
             Type::Path => {
-                let limit = read_limits
-                    .get(&params[index])
-                    .copied()
-                    .unwrap_or(BYTE_LIMIT as u32);
+                let budget = read_limits.get(&params[index]).map_or_else(|| "null".into(), |limits| {
+                    let per_read = limits.per_read.unwrap_or(BYTE_LIMIT as u32);
+                    let total = limits.per_invocation.map_or(u64::MAX, u64::from);
+                    writeln!(ir, "  %budget_{index} = alloca {{ i64, i64 }}\n  store {{ i64, i64 }} {{ i64 {per_read}, i64 {total} }}, ptr %budget_{index}").unwrap();
+                    format!("%budget_{index}")
+                });
                 writeln!(ir,
-                    "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, i64 {limit}, 1\n  br label %{next}"
+                    "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, ptr {budget}, 1\n  br label %{next}"
                 ).unwrap();
                 operands.push(format!("{llvm_ty} %argument_{index}"));
                 continue;
@@ -78,8 +80,14 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     .unwrap();
 }
 
-fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, u32> {
-    let mut limits = BTreeMap::<Id, u32>::new();
+#[derive(Default)]
+struct ReadLimits {
+    per_read: Option<u32>,
+    per_invocation: Option<u32>,
+}
+
+fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, ReadLimits> {
+    let mut limits = BTreeMap::<Id, ReadLimits>::new();
     for node in program.graph().nodes.values() {
         if let Node::Requirement {
             file_read_limits: Some(entries),
@@ -87,10 +95,12 @@ fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, u32> {
         } = node
         {
             for limit in entries {
-                limits
-                    .entry(limit.parameter)
-                    .and_modify(|prior| *prior = (*prior).min(limit.max_bytes))
-                    .or_insert(limit.max_bytes);
+                let for_path = limits.entry(limit.parameter).or_default();
+                let bound = match limit.scope {
+                    ReadLimitScope::PerRead => &mut for_path.per_read,
+                    ReadLimitScope::PerInvocation => &mut for_path.per_invocation,
+                };
+                *bound = Some(bound.map_or(limit.max_bytes, |old| old.min(limit.max_bytes)));
             }
         }
     }

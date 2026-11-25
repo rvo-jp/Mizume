@@ -33,8 +33,8 @@ class FileReadLimitTests(unittest.TestCase):
         b = e.node("parameter",name="second",ty="path")
         self.pick = e.node("parameter",name="pick_first",ty="bool")
         derived = e.node("call",function=select,args=[e.read(self.a),e.read(b),e.read(self.pick)])
-        length = e.node("call",function=read,args=[derived])
-        self.entry = e.function("main", [self.a,b,self.pick], length)
+        self.length = e.node("call",function=read,args=[derived])
+        self.entry = e.function("main", [self.a,b,self.pick], self.length)
         self.other = read
         e.requests.append(dict(op="set_entry",entry=self.entry))
         e.commit(self.binary,self.graph)
@@ -78,6 +78,33 @@ class FileReadLimitTests(unittest.TestCase):
                                     self.native("",True,0),self.native("A",True,65),verify=True)
         self.assertFalse(reply["isError"],outcome)
         self.assertEqual(len(outcome["verified_requirements"]),2)
+
+    def test_per_invocation_limit_is_shared_by_calls_and_applied_at_each_read(self):
+        original = json.loads(self.graph.read_bytes())
+        current = original["nodes"][str(self.entry)]
+        e = GraphEdits(1,self.first_id)
+        first_pass = e.node("call",function=self.other,args=[e.read(self.a)])
+        first_length = e.node("let",name="prefix_length",ty="i32",value=first_pass)
+        combined = e.binary("add",e.read(first_length),self.length)
+        rule = self.policy(
+            dict(parameter=self.a,max_bytes=3),
+            dict(parameter=self.a,max_bytes=4,scope="per_invocation"),
+        )
+        test_cases = (
+            self.native("AB",True,4),
+            self.native("ABC",True,65),
+            self.native("ABC",False,6),
+            self.native("ABCD",False,65),
+            self.native("",True,0),
+            self.native("ABC",False,6,alias=True),
+        )
+        response, receipt = call(self.binary,self.graph,"apply",dict(revision=1,verify=True,edits=[
+            *e.requests[1:],dict(op="replace",id=current["body"],node=dict(kind="block",statements=[first_length])),
+            dict(op="replace",id=self.entry,node=dict(current,result=combined)),
+            *(dict(op="insert",node=node) for node in (rule,*test_cases)),
+        ]))
+        self.assertFalse(response["isError"],receipt)
+        self.assertEqual(len(receipt["verified_requirements"]),len(test_cases))
 
     def test_invalid_limit_scope_keeps_the_previous_program(self):
         before = self.graph.read_bytes()

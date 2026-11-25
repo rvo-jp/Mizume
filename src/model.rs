@@ -38,6 +38,22 @@ pub(crate) enum FilePermission {
 pub(crate) struct FileReadLimit {
     pub parameter: Id,
     pub max_bytes: u32,
+    #[serde(default, skip_serializing_if = "ReadLimitScope::is_per_read")]
+    pub scope: ReadLimitScope,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReadLimitScope {
+    #[default]
+    PerRead,
+    PerInvocation,
+}
+
+impl ReadLimitScope {
+    fn is_per_read(&self) -> bool {
+        *self == Self::PerRead
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]

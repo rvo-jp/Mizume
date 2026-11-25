@@ -164,7 +164,8 @@ fn node_schema(id: &Value) -> Value {
                     "required":["effect","parameter"],"additionalProperties":false}]}},
             "file_read_limits":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
                 "required":["parameter","max_bytes"],"properties":{"parameter":id,
-                    "max_bytes":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}}}},
+                    "scope":{"enum":["per_read","per_invocation"],"default":"per_read"},
+                    "max_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX}}}},
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
                 {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},

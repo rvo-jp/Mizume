@@ -1,0 +1,223 @@
+{
+  "binary_sha256": "4d488043a39ec52ee30b142c2a187b0e53f5b47e8896e5d825cda3f24a80a814",
+  "existing_calls": 200,
+  "total_budget": 400,
+  "coctra": [
+    {
+      "scope": "per_read",
+      "cases": [
+        {
+          "case": "empty",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "case": "one_byte",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "case": "exact_total",
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "case": "each_allowed_total_exceeded",
+          "expected": 3,
+          "actual": 3
+        },
+        {
+          "case": "one_read_exceeded",
+          "expected": 65,
+          "actual": 65
+        },
+        {
+          "case": "missing",
+          "expected": 74,
+          "actual": 74
+        }
+      ]
+    },
+    {
+      "scope": "per_invocation",
+      "cases": [
+        {
+          "case": "empty",
+          "expected": 0,
+          "actual": 0
+        },
+        {
+          "case": "one_byte",
+          "expected": 1,
+          "actual": 1
+        },
+        {
+          "case": "exact_total",
+          "expected": 2,
+          "actual": 2
+        },
+        {
+          "case": "each_allowed_total_exceeded",
+          "expected": 65,
+          "actual": 65
+        },
+        {
+          "case": "one_read_exceeded",
+          "expected": 65,
+          "actual": 65
+        },
+        {
+          "case": "missing",
+          "expected": 74,
+          "actual": 74
+        }
+      ]
+    }
+  ],
+  "controls": {
+    "rust": [
+      {
+        "scope": "per_read",
+        "cases": [
+          {
+            "case": "empty",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "case": "one_byte",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "case": "exact_total",
+            "expected": 2,
+            "actual": 2
+          },
+          {
+            "case": "each_allowed_total_exceeded",
+            "expected": 3,
+            "actual": 3
+          },
+          {
+            "case": "one_read_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "missing",
+            "expected": 74,
+            "actual": 74
+          }
+        ]
+      },
+      {
+        "scope": "per_invocation",
+        "cases": [
+          {
+            "case": "empty",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "case": "one_byte",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "case": "exact_total",
+            "expected": 2,
+            "actual": 2
+          },
+          {
+            "case": "each_allowed_total_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "one_read_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "missing",
+            "expected": 74,
+            "actual": 74
+          }
+        ]
+      }
+    ],
+    "cpp": [
+      {
+        "scope": "per_read",
+        "cases": [
+          {
+            "case": "empty",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "case": "one_byte",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "case": "exact_total",
+            "expected": 2,
+            "actual": 2
+          },
+          {
+            "case": "each_allowed_total_exceeded",
+            "expected": 3,
+            "actual": 3
+          },
+          {
+            "case": "one_read_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "missing",
+            "expected": 74,
+            "actual": 74
+          }
+        ]
+      },
+      {
+        "scope": "per_invocation",
+        "cases": [
+          {
+            "case": "empty",
+            "expected": 0,
+            "actual": 0
+          },
+          {
+            "case": "one_byte",
+            "expected": 1,
+            "actual": 1
+          },
+          {
+            "case": "exact_total",
+            "expected": 2,
+            "actual": 2
+          },
+          {
+            "case": "each_allowed_total_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "one_read_exceeded",
+            "expected": 65,
+            "actual": 65
+          },
+          {
+            "case": "missing",
+            "expected": 74,
+            "actual": 74
+          }
+        ]
+      }
+    ]
+  }
+}

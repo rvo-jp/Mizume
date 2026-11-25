@@ -2,7 +2,7 @@ use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatc
 use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
     BYTE_LIMIT, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Membership,
-    Node, Role, Type, USAGE_EXIT,
+    Node, ReadLimitScope, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -188,8 +188,8 @@ fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit
     };
     let mut seen = BTreeSet::new();
     limits.iter().all(|limit| {
-        limit.max_bytes as usize <= BYTE_LIMIT
-            && seen.insert(limit.parameter)
+        (limit.scope == ReadLimitScope::PerInvocation || limit.max_bytes as usize <= BYTE_LIMIT)
+            && seen.insert((limit.parameter, limit.scope))
             && params.contains(&limit.parameter)
             && matches!(
                 graph.nodes.get(&limit.parameter),
@@ -539,7 +539,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_file_read_limit",
                         id,
-                        "select the executable entry and give each limited path parameter one valid size",
+                        "select a path parameter of the executable entry and give one valid size per scope",
                     );
                 }
                 if let Some(spec) = delegation {

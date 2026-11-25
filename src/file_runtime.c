@@ -17,6 +17,11 @@ struct bytes {
     size_t capacity;
 };
 
+struct read_budget {
+    uint64_t per_read;
+    uint64_t remaining;
+};
+
 void coctra_bytes_drop(struct bytes *buffer) {
     if (buffer != NULL) {
         free(buffer->data);
@@ -97,16 +102,23 @@ static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
     return status;
 }
 
-struct bytes *coctra_bytes_new(struct bytes *old, const char *path, uint64_t read_limit) {
+struct bytes *coctra_bytes_new(struct bytes *old, const char *path, struct read_budget *budget) {
     coctra_bytes_drop(old);
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
         _Exit(no_memory);
     }
-    int status = path == NULL ? 0 : read_file(buffer, path, read_limit);
+    uint64_t limit = byte_limit;
+    if (budget != NULL) {
+        limit = budget->per_read < budget->remaining ? budget->per_read : budget->remaining;
+    }
+    int status = path == NULL ? 0 : read_file(buffer, path, limit);
     if (status != 0) {
         coctra_bytes_drop(buffer);
         _Exit(status);
+    }
+    if (budget != NULL && budget->remaining != UINT64_MAX) {
+        budget->remaining -= buffer->len;
     }
     return buffer;
 }

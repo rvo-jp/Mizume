@@ -201,12 +201,13 @@ int main(int argc, char **argv) {
     underreport_size = strcmp(argv[1], "size_underreported") == 0;
     if (underreport_size || strcmp(argv[1], "oversize") == 0) {
         expected_reads = underreport_size ? 1 : 0;
-        coctra_bytes_drop(coctra_bytes_new(NULL, "input", 2));
+        struct read_budget budget = {2, UINT64_MAX};
+        coctra_bytes_drop(coctra_bytes_new(NULL, "input", &budget));
         return 1;
     }
     struct bytes *buffer = NULL;
     for (int i = 0; i != 1024; ++i) {
-        buffer = coctra_bytes_new(buffer, "input", byte_limit);
+        buffer = coctra_bytes_new(buffer, "input", NULL);
         assert(descriptors == 0);
     }
     fail_stream = strcmp(argv[1], "write_failure") == 0;
