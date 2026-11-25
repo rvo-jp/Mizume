@@ -57,8 +57,11 @@ pub(super) fn forwarding_result(
 ) -> Outcome<Node> {
     let mut args = forwarding_reads(graph, params)?;
     Ok(match *spec {
-        Delegation::Default { function, default } => {
-            args.push(insert_node(graph, default.node())?);
+        Delegation::Default { function, .. } | Delegation::Bound { function, .. } => {
+            let (index, value) = spec
+                .fixed_argument(args.len())
+                .expect("validated pending forwarding argument");
+            args.insert(index, insert_node(graph, value.node())?);
             Node::Call { function, args }
         }
         Delegation::Projection { function, project } => {

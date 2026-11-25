@@ -172,17 +172,42 @@ pub enum Literal {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Delegation {
-    Default { function: Id, default: Literal },
-    Projection { function: Id, project: Id },
-    Field { function: Id, field: Id },
+    Default {
+        function: Id,
+        default: Literal,
+    },
+    Bound {
+        function: Id,
+        argument: usize,
+        value: Literal,
+    },
+    Projection {
+        function: Id,
+        project: Id,
+    },
+    Field {
+        function: Id,
+        field: Id,
+    },
 }
 
 impl Delegation {
     pub(crate) fn function(&self) -> Id {
         match *self {
             Self::Default { function, .. }
+            | Self::Bound { function, .. }
             | Self::Projection { function, .. }
             | Self::Field { function, .. } => function,
+        }
+    }
+
+    pub(crate) fn fixed_argument(&self, forwarded: usize) -> Option<(usize, Literal)> {
+        match *self {
+            Self::Default { default, .. } => Some((forwarded, default)),
+            Self::Bound {
+                argument, value, ..
+            } if argument <= forwarded => Some((argument, value)),
+            _ => None,
         }
     }
 }
@@ -909,7 +934,8 @@ macro_rules! node_edges {
                 }
                 if let Some(spec) = delegation {
                     match spec {
-                        Delegation::Default { function, .. } => {
+                        Delegation::Default { function, .. }
+                        | Delegation::Bound { function, .. } => {
                             $reference!(function);
                         }
                         Delegation::Projection { function, project } => {

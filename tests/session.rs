@@ -1106,6 +1106,86 @@ fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
 }
 
 #[test]
+fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("binding.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits: Vec<_> = [
+        json!({"kind":"parameter","name":"left","ty":"i32"}),
+        json!({"kind":"parameter","name":"right","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"binary","op":"subtract","left":4,"right":5}),
+        json!({"kind":"function","name":"difference","params":[1,2],"body":3,"result":6,"returns":"i32"}),
+        json!({"kind":"parameter","name":"other","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":99}),
+        json!({"kind":"function","name":"unrelated","params":[8],"body":9,"result":10,"returns":"i32"}),
+        json!({"kind":"parameter","name":"pending","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"hole","ty":"i32"}),
+        json!({"kind":"function","name":"pending_wrapper","params":[12],"body":13,"result":14,"returns":"i32"}),
+        json!({"kind":"module","name":"api","functions":[7,11,15],"exports":[7,11,15]}),
+        json!({"kind":"c_export","symbol":"difference","function":7,"arity":2}),
+    ].into_iter().map(insert).collect();
+    let (error, initial) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!error, "{initial}");
+    let (error, bound) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"bind_c_argument","symbol":"difference","variant":"from_fixed_left","argument":0,"value":-4,
+             "retain_delegation":"Keep the first argument and forward the caller's second argument"}
+        ]}),
+    );
+    assert!(!error, "{bound}");
+    let boundary = bound["inserted"][0]["id"].clone();
+    let requirement = bound["refactorings"][0]["delegation_requirement"].clone();
+    let old_bytes = fs::read(&path).unwrap();
+    let state: Value = serde_json::from_slice(&old_bytes).unwrap();
+    let select = |id: &Value| &state["nodes"][id.as_u64().unwrap().to_string()];
+    let export = select(&boundary);
+    let wrapper = select(&export["function"]);
+    let call = select(&wrapper["result"]);
+    let fixed = &call["args"][0];
+    assert_eq!(select(fixed)["value"], -4);
+    let rule = select(&requirement);
+    assert_eq!(rule["targets"], json!([boundary]));
+    assert_eq!(
+        rule["delegation"],
+        json!({"function":7,"argument":0,"value":-4})
+    );
+    for (implementation, code) in [(11, "delegation_mismatch"), (15, "delegation_reopened")] {
+        let mut changed = export.clone();
+        changed["function"] = json!(implementation);
+        let (error, receipt) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":2,"edits":[
+                {"op":"replace","id":boundary,"node":changed}
+            ]}),
+        );
+        assert!(error && diagnostic(&receipt, code), "{receipt}");
+        assert_eq!(receipt["diagnostics"][0]["node"], requirement);
+        assert_eq!(fs::read(&path).unwrap(), old_bytes);
+    }
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":fixed,"node":{"kind":"i32","value":-5}}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&receipt, "delegation_mismatch"),
+        "{receipt}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), old_bytes);
+}
+
+#[test]
 fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

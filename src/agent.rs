@@ -266,11 +266,12 @@ fn node_schema(id: &Value) -> Value {
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},
-            "delegation":{"type":"object","required":["function"],"additionalProperties":false,
-                "oneOf":[{"required":["default"]},{"required":["project"]},{"required":["field"]}],
-                "properties":{"function":id,"default":literal_schema(),"project":id,"field":id}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
     });
+    fields["delegation"] = json!({"type":"object","required":["function"],"additionalProperties":false,
+        "oneOf":[{"required":["default"]},{"required":["argument","value"]},{"required":["project"]},{"required":["field"]}],
+        "properties":{"function":id,"default":literal_schema(),"argument":{"type":"integer","minimum":0},
+            "value":literal_schema(),"project":id,"field":id}});
     for name in [
         "params",
         "statements",
@@ -1322,6 +1323,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         || result.get("implemented_wrappers").is_some()
                         || result.get("legacy_field").is_some()
                         || result.get("inherited_examples").is_some()
+                        || result.get("delegation_requirement").is_some()
                     {
                         let mut summary = result.clone();
                         summary["edit"] = json!(index);

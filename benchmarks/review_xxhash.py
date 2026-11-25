@@ -469,12 +469,35 @@ def measure_inherited_wrapper(binary, root, oracle):
             raise ValueError("publication differs from the independent C conditions")
         inserted[label] = len(observed)
 
+    guard = {**refactor,"variant":"XXH32_guarded_zero",
+             "retain_delegation":"Keep forwarding all bytes to XXH32 with seed zero"}
+    built,_ = graph_query(binary,graph,"apply",dict(revision=new["revision"],edits=[guard]))
+    protected = built["inserted"][0]["id"]
+    requirement = built["refactorings"][0]["delegation_requirement"]
+    state = semantic_snapshot(graph)["nodes"]
+    original = state[str(protected)]
+
+    def retarget(function):
+        return dict(op="replace",id=protected,node=dict(original,function=function))
+
+    identical = state[str(export)]["function"]
+    allowed,_ = graph_query(binary,graph,"apply",dict(revision=built["revision"],edits=[retarget(identical)]))
+    other, = [node["function"] for node in state.values() if node.get("symbol") == "XXH32_record"]
+    last = graph.read_bytes()
+    result, refused = call(binary,graph,"apply",dict(revision=allowed["revision"],edits=[retarget(other)]))
+    diagnostic = refused.get("diagnostics",[{}])[0]
+    if (not result["isError"] or diagnostic.get("code") != "delegation_mismatch"
+            or diagnostic.get("node") != requirement or graph.read_bytes() != last):
+        raise ValueError("a recorded forwarding contract must protect the C binding without a native example")
+
     compact_bytes = lambda request:len(json.dumps(request,separators=(",",":")).encode())
     return {"bound_c_symbol":symbol,"base_commit":baseline,"c_examples_verified":inserted,
             "independent_c_cases":len(independent),"existing_examples":len(new["verified_requirements"])-len(expected),
             "automatic":{"requests":1,"edits":1,"argument_bytes":compact_bytes(automatic)},
             "manual_with_existing_fixture_references":{"requests":2,"edits":1+len(explicit["edits"]),
-                "argument_bytes":compact_bytes(prepared)+compact_bytes(explicit)}}
+                "argument_bytes":compact_bytes(prepared)+compact_bytes(explicit)},
+            "saved_forwarding":{"equivalent_wrapper_accepted":True,"other_default_rejected":True,
+                                "target_c_symbol":guard["variant"],"native_examples_for_target":0}}
 
 
 def main():

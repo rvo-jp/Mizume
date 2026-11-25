@@ -101,6 +101,7 @@ pub(crate) struct BindCArgument {
     pub value: i32,
     #[serde(default)]
     pub inherit_examples: bool,
+    pub retain_delegation: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -108,6 +109,8 @@ pub(crate) struct BoundCArgument {
     pub id: Id,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inherited_examples: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delegation_requirement: Option<Id>,
 }
 
 impl BindCArgument {
@@ -119,6 +122,7 @@ impl BindCArgument {
             argument,
             value,
             inherit_examples,
+            retain_delegation,
         } = self;
         let (old_export, _, function, original) = library::exports(graph)
             .find(|(_, name, _, _)| *name == symbol)
@@ -213,11 +217,26 @@ impl BindCArgument {
                 )
             })
             .transpose()?;
+        let delegation_requirement = retain_delegation
+            .map(|statement| {
+                delegation::retain(
+                    &mut candidate,
+                    export,
+                    statement,
+                    Delegation::Bound {
+                        function,
+                        argument,
+                        value: Literal::Integer(value),
+                    },
+                )
+            })
+            .transpose()?;
         validate(&candidate)?;
         *graph = candidate;
         Ok(BoundCArgument {
             id: export,
             inherited_examples,
+            delegation_requirement,
         })
     }
 }

@@ -29,18 +29,25 @@ fn checks_delegation(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool 
     }
     match (expected, graph.nodes.get(result)) {
         (
-            Delegation::Default { function, default },
+            Delegation::Default { function, .. } | Delegation::Bound { function, .. },
             Some(Node::Call {
                 function: called,
                 args,
             }),
         ) => {
             called == function
-                && args.split_last().is_some_and(|(last, forwarded)| {
-                    forwards(graph, params, forwarded)
-                        && graph.nodes.get(last).and_then(|node| default.matches(node))
-                            == Some(true)
-                })
+                && args.len() == params.len() + 1
+                && expected
+                    .fixed_argument(params.len())
+                    .is_some_and(|(index, value)| {
+                        forwards(graph, &params[..index], &args[..index])
+                            && forwards(graph, &params[index..], &args[index + 1..])
+                            && graph
+                                .nodes
+                                .get(&args[index])
+                                .and_then(|node| value.matches(node))
+                                == Some(true)
+                    })
         }
         (
             Delegation::Projection { function, project },
@@ -107,8 +114,9 @@ fn delegation_stub(
         })
         .collect::<Option<_>>()?;
     let compatible = match *expected {
-        Delegation::Default { function, default } => {
-            types.push(default.ty());
+        Delegation::Default { function, .. } | Delegation::Bound { function, .. } => {
+            let (index, value) = expected.fixed_argument(types.len())?;
+            types.insert(index, value.ty());
             signature_matches(graph, function, *returns, types.into_iter())
         }
         Delegation::Projection { function, project } => {
@@ -152,6 +160,13 @@ fn field_projection(graph: &Graph, function: Id, field: Id) -> Option<(Type, Typ
         .record_fields(*record)?
         .contains(&field)
         .then_some((*result, *ty))
+}
+
+fn delegation_wrapper(graph: &Graph, target: Id) -> Id {
+    match graph.nodes.get(&target) {
+        Some(Node::CExport { function, .. }) => *function,
+        _ => target,
+    }
 }
 
 fn check_delegation_requirement<'a>(
@@ -200,7 +215,14 @@ fn check_delegation_requirement<'a>(
         );
         return;
     }
-    for wrapper in targets.iter().copied().collect::<BTreeSet<_>>() {
+    let mut wrappers = BTreeMap::<Id, Vec<Id>>::new();
+    for &target in targets {
+        wrappers
+            .entry(delegation_wrapper(graph, target))
+            .or_default()
+            .push(target);
+    }
+    for (wrapper, targets) in wrappers {
         let public = memberships.get(&wrapper).is_some_and(|m| m.exported);
         let complete = public && checks_delegation(graph, wrapper, expected);
         let stub = public
@@ -243,6 +265,7 @@ fn check_delegation_requirement<'a>(
                 requirement,
                 wrapper,
                 hole,
+                targets,
             });
         }
     }
@@ -381,6 +404,8 @@ pub(crate) struct PendingDelegation {
     pub requirement: Id,
     pub wrapper: Id,
     pub hole: Id,
+    #[serde(skip)]
+    targets: Vec<Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -444,8 +469,10 @@ pub(crate) fn validate_transition(base: &Graph, draft: &Graph) -> Result<(), Vec
                 unreachable!("pending delegation identifies a delegation requirement");
             };
             if prior == expected
-                && targets.contains(&pending.wrapper)
-                && checks_delegation(base, pending.wrapper, prior)
+                && pending.targets.iter().any(|&target| {
+                    targets.contains(&target)
+                        && checks_delegation(base, delegation_wrapper(base, target), prior)
+                })
             {
                 let mut diagnostic = Diagnostic::new(
                     "delegation_reopened",
