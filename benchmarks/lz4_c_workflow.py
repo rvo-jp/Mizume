@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
@@ -26,6 +27,7 @@ HOST = "host_decode_prefix"
 API = "decode_prefix"
 FIXED = "decode_head"
 SIGNATURE = dict(params=["const_bytes", "i32", "mutable_bytes"], returns="i32")
+DIRECT_SIGNATURE = dict(params=["const_char_bytes", "i32", "mutable_char_bytes"], returns="i32")
 
 ADAPTER = r'''
 #include <limits.h>
@@ -113,13 +115,51 @@ def observe(path, blocks, fixed, lengths=SIZES, fixed_length=PREFIX):
             for name, values in checks.items() if values}
 
 
-def prepare_graph(binary, project, blocks):
+def direct_decoder(edits, binding, params):
+    data, requested, out = params
+
+    def length(parameter):
+        return edits.node("view_len",view=edits.read(parameter))
+
+    def too_wide(parameter):
+        return edits.binary("size_less_than",edits.node("size",value=2**31-1),length(parameter))
+
+    width_check = edits.binary("or",too_wide(data),too_wide(out))
+    capacity = edits.node("size_low_i32",value=length(out))
+    invalid_size = edits.binary("or",edits.binary("less_than",edits.read(requested),edits.integer(0)),
+                               edits.binary("less_than",capacity,edits.read(requested)))
+    invalid = edits.binary("or",width_check,invalid_size)
+    result = edits.node("let",name="result",ty="i32",value=edits.integer(-1))
+    call_lz4 = edits.node("unsafe_c_call", **{"import":binding,"args":[edits.read(param) for param in params]})
+    empty = edits.node("set",binding=result,value=edits.integer(0))
+    decode = edits.node("set",binding=result,value=call_lz4)
+    valid = edits.node("if",condition=edits.binary("equal",edits.read(requested),edits.integer(0)),
+                       then_block=edits.node("block",statements=[empty]),else_block=edits.node("block",statements=[decode]))
+    choose = edits.node("if",condition=invalid,then_block=edits.node("block",statements=[]),
+                        else_block=edits.node("block",statements=[valid]))
+    return edits.node("function",name=API,params=params,returns="i32",result=edits.read(result),
+                      body=edits.node("block",statements=[result,choose]))
+
+
+def prepare_graph(binary, project, blocks, direct=False):
     e = GraphEdits()
     imported = dict(kind="c_import", symbol=HOST, signature=SIGNATURE)
+    if direct:
+        imported = dict(kind="c_import",symbol="LZ4_decompress_safe_partial",signature=DIRECT_SIGNATURE,
+                        layout={"on_overflow":-1,"arguments":[
+                            {"part":"address","parameter":0},
+                            {"part":"address","parameter":2},
+                            {"part":"length","parameter":0,"encoding":"i32"},
+                            {"part":"value","parameter":1},
+                            {"part":"length","parameter":2,"encoding":"i32"},
+                        ]})
     binding = e.node(**imported)
     params = [e.node("parameter", name=name, ty=ty) for name,ty in
               (("input", "byte_view"), ("requested", "i32"), ("output", "byte_output"))]
-    target = e.function(API, params, e.node("unsafe_c_call", **{"import":binding,"args":[e.read(p) for p in params]}))
+    if direct:
+        target = direct_decoder(e,binding,params)
+    else:
+        target = e.function(API, params, e.node("unsafe_c_call", **{"import":binding,"args":[e.read(p) for p in params]}))
     e.node("module", name="api", functions=[target], exports=[target])
     boundary = e.node("c_export", symbol=API, function=target, signature=SIGNATURE)
     for number, (compressed, plaintext) in enumerate(blocks, 1):
@@ -129,7 +169,7 @@ def prepare_graph(binary, project, blocks):
                                                     "expected":list(plaintext[:requested])}}], expected_result=requested)
     graph = project / "codec.spg.json"
     e.commit(binary, graph)
-    graph_query(binary, graph, "build", dict(artifact="c_import_header", output="host.h"))
+    graph_query(binary, graph, "build", dict(artifact="c_import_header", output="lz4-import.h" if direct else "host.h"))
     return graph, imported, binding
 
 
@@ -375,6 +415,8 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
     parser.add_argument("--compare-native-wait", type=Path, metavar="BEFORE",
                         help="compare two wait implementations on the same pinned verification")
+    parser.add_argument("--direct-import",action="store_true",
+                        help="build the graph directly against the released liblz4 with generated C arguments")
     args = parser.parse_args()
     binary = args.binary.resolve()
     include = args.prefix.resolve() / "include"
@@ -386,8 +428,16 @@ def main():
         assets = root / "archives"
         project.mkdir()
         assets.mkdir()
-        graph, imported, binding = prepare_graph(binary, project, blocks)
+        graph, imported, binding = prepare_graph(binary, project, blocks, args.direct_import)
         header = project / "host.h"
+        if args.direct_import:
+            control_header = root / "control-header"
+            control_header.mkdir()
+            prepare_graph(binary,control_header,[])
+            header = control_header / "host.h"
+            for compiler, standard, language in (("clang","c17","c"),("clang++","c++17","c++")):
+                run(compiler,f"-std={standard}","-fsyntax-only","-x",language,
+                    "-include",include / "lz4.h","-include",project / "lz4-import.h",os.devnull)
         adapter, obj, archive = (root / f"shim.{suffix}" for suffix in ("c", "o", "a"))
         adapter.write_text(ADAPTER)
         static_library = library / "liblz4.a"
@@ -397,8 +447,12 @@ def main():
         digest = sha256(archive.read_bytes()).hexdigest()
         installed = assets / f"{digest}.a"
         archive.rename(installed)
+        graph_digest = digest
+        if args.direct_import:
+            graph_digest = sha256(static_library.read_bytes()).hexdigest()
+            shutil.copyfile(static_library,assets / f"{graph_digest}.a")
         with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
-            graph_result = coctra(binary, project, graph, imported, binding, digest, blocks)
+            graph_result = coctra(binary, project, graph, imported, binding, graph_digest, blocks)
             if args.compare_native_wait:
                 measured = compare_wait(args.compare_native_wait.resolve(), binary, graph)
                 print(json.dumps(measured, indent=2, sort_keys=True))
@@ -411,10 +465,13 @@ def main():
                 or report["changed"] != {"native":negative,"static_argument_matches_approval":False}
                 for report in controls.values()):
             raise ValueError("the independent C clients gave unexpected results")
-        print(json.dumps({"release":"v1.10.0","blocks":len(blocks),"prefix_lengths":SIZES,
-                          "coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
-                          "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
-                          "pinned_archive_sha256":digest,"coctra":graph_result,"source_controls":controls},indent=2,sort_keys=True))
+        result = {"release":"v1.10.0","blocks":len(blocks),"prefix_lengths":SIZES,
+                  "coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
+                  "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
+                  "pinned_archive_sha256":graph_digest,"coctra":graph_result,"source_controls":controls}
+        if args.direct_import:
+            result.update(direct_import=True,source_control_archive_sha256=digest)
+        print(json.dumps(result,indent=2,sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -52,6 +52,12 @@
 
 空のバイト引数でも C 実装が非ヌルのアドレスを求める場合、`c_import.non_null_empty` に 0 始まりの引数位置を列挙する。長さが 0 でアドレスがヌルの場合、Kernel はその呼び出し中だけ有効な 1 バイトの領域のアドレスを渡す。長さは 0 のまま渡し、空の範囲を読み書きする権限は増えない。既に非ヌルのアドレスはそのまま渡す。同じ位置を繰り返したり、バイト引数以外を指定したりすると `invalid_c_empty_pointer_policy` になる。 [ゼロ長での照合](../benchmarks/test_native_archive.py)
 
+### C の引数の順序と長さの幅を指定する
+
+`c_import.layout.arguments` では、`signature.params` の各論理引数から、C が受け取る引数を順に指定する。スカラーは `{"part":"value","parameter":1}`、バイト引数は同じ位置について `address` と `length` を各一回指定する。借用する資源のポインタには `{"part":"resource"}` を使う。型に合わない部品、部品の重複や欠落は `invalid_c_argument_layout` になる。`const_char_bytes` と `mutable_char_bytes` は `const char *` と `char *` を使い、SPG では従来のバイトビューを受け取る。
+
+`length` は既定の `size_t` または、C が長さを更新する場合の `size_t *` に展開する。値で受け取る長さに `"encoding":"i32"` を指定すると、Kernel は `INT32_MAX` を超える長さを確認する。超過時は SPG の引数評価後に C 呼び出しを省略し、`layout.on_overflow` で指定した型付きスカラーを返す。レコードを返す宣言では、この場合も各入出力長のフィールドに初期値を入れる。 [並べ替えと 32 ビット境界の試験](../benchmarks/test_native_archive.py)
+
 ### C の利用側へバイト長を返す
 
 `c_export.result` も同じ対応表を指定できる。対象のモジュール公開関数は指定したレコードを返す。生成した入口は `size_t *` から初期長を読み、バイトビューを渡して関数を一度呼び、結果に含まれる長さを各ポインタへ書き戻して C のスカラー値を返す。指定しないバイト引数の長さは値で渡す。長さポインタは初期化済みで読み書きでき、互いに別領域で、データの範囲とも重ならないことを C の利用側が保証する。対応するフィールドや型が不正なら `invalid_c_export_result` を返す。
@@ -78,7 +84,7 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 `{"kind":"with_c_resource","resource":17,"body":31,"on_unavailable":34}` は取得を一度呼ぶ。非ヌルならブロック 31 を実行してから同じハンドルの解放を一度呼び、ヌルならブロック 34 を実行する。ブロックを入れ子にすると、通常の実行では内側から順に解放する。取得失敗後の戻り値や別の処理は、呼び出す側がブロック 34 で決める。
 
-ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
+ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。明示した引数順を使う場合は `borrow.argument` を省略し、その引数順で `resource` を一回指定する。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
 
 C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Coctra は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/test_native_archive.py)
 

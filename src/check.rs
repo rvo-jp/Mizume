@@ -6,9 +6,9 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ArchivePin, BYTE_LIMIT, CBufferResult, CSignature, CSignatureRef, Delegation, FORMAT,
-    FilePermission, FileReadLimit, Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue,
-    Role, Type, USAGE_EXIT,
+    ArchivePin, BYTE_LIMIT, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
+    CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit,
+    Graph, Id, Input, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,6 +44,45 @@ fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBuff
             matches!(graph.nodes.get(field), Some(Node::RecordField { ty, .. })
                 if mapped.get(field) == Some(ty))
         })
+}
+
+fn c_argument_layout_matches(
+    signature: CSignatureRef<'_>,
+    borrow: Option<CResourceBorrow>,
+    layout: &CArgumentLayout,
+) -> bool {
+    let mut needed: BTreeSet<_> = signature
+        .c_arguments(borrow, None)
+        .iter()
+        .copied()
+        .collect();
+    let mut narrows_length = false;
+    for &argument in &layout.arguments {
+        let role = match argument {
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::I32,
+            } => {
+                if signature.passes_length_by_reference(parameter) {
+                    return false;
+                }
+                narrows_length = true;
+                CArgument::Length {
+                    parameter,
+                    encoding: CLengthEncoding::Size,
+                }
+            }
+            argument => argument,
+        };
+        if !needed.remove(&role) {
+            return false;
+        }
+    }
+    needed.is_empty()
+        && match layout.on_overflow {
+            Some(value) => narrows_length && value.ty() == signature.returns().graph_type(),
+            None => !narrows_length,
+        }
 }
 
 fn check_archive_digest(sha: &str, id: Id, analysis: &mut Analysis) {
@@ -884,6 +923,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 result,
                 non_null_empty,
                 borrow,
+                layout,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
@@ -920,13 +960,29 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     && (!matches!(
                         graph.nodes.get(&borrow.resource),
                         Some(Node::CResource { .. })
-                    ) || borrow.argument > signature.params.len()
-                        || archive.is_some())
+                    ) || match (borrow.argument, layout.is_some()) {
+                        (Some(position), false) => position > signature.params.len(),
+                        (None, true) => false,
+                        _ => true,
+                    } || archive.is_some())
                 {
                     analysis.error(
                         "invalid_c_resource_borrow",
                         id,
-                        "select a resource and a valid argument position and use the resource's archive",
+                        "select a resource, place its argument in the natural or explicit order, and use the resource's archive",
+                    );
+                }
+                if let Some(layout) = layout
+                    && !c_argument_layout_matches(
+                        CSignatureRef::Typed(signature, result.as_ref()),
+                        *borrow,
+                        layout,
+                    )
+                {
+                    analysis.error(
+                        "invalid_c_argument_layout",
+                        id,
+                        "place each C argument component once and set a typed overflow result for narrowed lengths passed by value",
                     );
                 }
             }

@@ -248,7 +248,7 @@ fn node_schema(id: &Value) -> Value {
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "signature":{"type":"object","properties":{
-                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes"]}},
+                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes","const_char_bytes","mutable_char_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "record":id,"field":id,"fields":{"type":"array","items":{"oneOf":[id,
@@ -290,8 +290,18 @@ fn node_schema(id: &Value) -> Value {
         fields[name] = id.clone();
     }
     fields["release_returns"] = json!({"enum":["i32","u32","size"]});
-    fields["borrow"] = json!({"type":"object","required":["resource","argument"],"additionalProperties":false,
+    fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,
         "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
+    let position = json!({"type":"integer","minimum":0});
+    fields["layout"] = json!({"type":"object","required":["arguments"],"additionalProperties":false,
+    "properties":{"on_overflow":literal_schema(),"arguments":{"type":"array","items":{"oneOf":[
+        {"type":"object","required":["part","parameter"],"additionalProperties":false,
+            "properties":{"part":{"enum":["address","value"]},"parameter":position}},
+        {"type":"object","required":["part","parameter"],"additionalProperties":false,
+            "properties":{"part":{"const":"length"},"parameter":position,"encoding":{"enum":["size","i32"]}}},
+        {"type":"object","required":["part"],"additionalProperties":false,
+            "properties":{"part":{"const":"resource"}}}
+    ]}}}});
     fields["result"] = json!({"oneOf":[id,{"type":"object","required":["record","returned","lengths"],"additionalProperties":false,
         "properties":{"record":id,"returned":id,"lengths":{"type":"array","minItems":1,
             "items":{"type":"object","required":["parameter","field"],"additionalProperties":false,

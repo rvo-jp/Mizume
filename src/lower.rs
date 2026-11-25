@@ -1,7 +1,10 @@
 use crate::{
     check::Buildable,
     entry,
-    model::{CSignatureRef, FieldValue, Graph, Id, Node, Operator, Type},
+    model::{
+        CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, Literal, Node, Operator,
+        Type,
+    },
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
@@ -132,28 +135,37 @@ pub(crate) fn declare_imports(
             signature,
             result,
             borrow,
+            layout,
             ..
         } = &graph.nodes[&id]
         else {
             unreachable!("C imports were validated")
         };
         let signature = CSignatureRef::Typed(signature, result.as_ref());
-        let mut params = Vec::new();
-        for (param, counted) in signature.abi_parameters() {
-            let ty = param.graph_type();
-            if ty.is_borrowed_bytes() {
-                let length = if counted { "ptr" } else { "i64" };
-                params.extend([Cow::Borrowed("ptr"), Cow::Borrowed(length)]);
-            } else {
-                params.push(llvm_type(ty));
-            }
-        }
-        if let Some(borrow) = borrow {
-            params.insert(
-                signature.abi_position(borrow.argument),
-                Cow::Borrowed("ptr"),
-            );
-        }
+        let arguments = signature.c_arguments(*borrow, layout.as_ref());
+        let params: Vec<_> = arguments
+            .iter()
+            .map(|arg| match *arg {
+                CArgument::Value { parameter } => llvm_type(
+                    signature
+                        .params()
+                        .nth(parameter)
+                        .expect("validated C argument")
+                        .graph_type(),
+                ),
+                CArgument::Address { .. } | CArgument::Resource => Cow::Borrowed("ptr"),
+                CArgument::Length {
+                    parameter,
+                    encoding,
+                } => Cow::Borrowed(match encoding {
+                    CLengthEncoding::I32 => "i32",
+                    CLengthEncoding::Size if signature.passes_length_by_reference(parameter) => {
+                        "ptr"
+                    }
+                    CLengthEncoding::Size => "i64",
+                }),
+            })
+            .collect();
         writeln!(
             module,
             "declare {} @{symbol}({})",
@@ -641,13 +653,14 @@ resource_unavailable_{scope}:"#
             result,
             non_null_empty,
             borrow,
+            layout,
             ..
         } = &self.graph.nodes[&import]
         else {
             unreachable!("C calls were validated")
         };
         let signature = CSignatureRef::Typed(signature, result.as_ref());
-        let mut operands = Vec::new();
+        let mut values = Vec::new();
         for (index, (&arg, (param, counted))) in
             args.iter().zip(signature.abi_parameters()).enumerate()
         {
@@ -666,7 +679,7 @@ resource_unavailable_{scope}:"#
                 } else {
                     format!("%c_ptr_{id}_{index}")
                 };
-                operands.push(format!("ptr {pointer}"));
+                values.push(format!("ptr {pointer}"));
                 if counted {
                     writeln!(self.allocas, "  %c_count_{id}_{index} = alloca i64").unwrap();
                     writeln!(
@@ -674,29 +687,89 @@ resource_unavailable_{scope}:"#
                         "  store i64 %c_len_{id}_{index}, ptr %c_count_{id}_{index}"
                     )
                     .unwrap();
-                    operands.push(format!("ptr %c_count_{id}_{index}"));
-                } else {
-                    operands.push(format!("i64 %c_len_{id}_{index}"));
                 }
             } else {
-                operands.push(format!("{} {value}", llvm_type(ty)));
+                values.push(format!("{} {value}", llvm_type(ty)));
             }
         }
-        if let Some(borrow) = borrow {
-            let owner = scope.expect("validated native resource scope");
-            operands.insert(
-                signature.abi_position(borrow.argument),
-                format!("ptr %resource_{owner}"),
-            );
+        let arguments = signature.c_arguments(*borrow, layout.as_ref());
+        let mut operands = Vec::new();
+        let mut overflow = None;
+        for argument in arguments.iter() {
+            let operand = match *argument {
+                CArgument::Value { parameter } | CArgument::Address { parameter } => {
+                    values[parameter].clone()
+                }
+                CArgument::Resource => {
+                    format!("ptr %resource_{}", scope.expect("validated resource scope"))
+                }
+                CArgument::Length {
+                    parameter,
+                    encoding: CLengthEncoding::Size,
+                } => {
+                    if signature.passes_length_by_reference(parameter) {
+                        format!("ptr %c_count_{id}_{parameter}")
+                    } else {
+                        format!("i64 %c_len_{id}_{parameter}")
+                    }
+                }
+                CArgument::Length {
+                    parameter,
+                    encoding: CLengthEncoding::I32,
+                } => {
+                    let limit = format!("%c_overflow_{id}_{parameter}");
+                    writeln!(
+                        self.body,
+                        "  {limit} = icmp ugt i64 %c_len_{id}_{parameter}, {}",
+                        i32::MAX
+                    )
+                    .unwrap();
+                    overflow = Some(if let Some(previous) = overflow {
+                        let combined = format!("%c_range_{id}_{parameter}");
+                        writeln!(self.body, "  {combined} = or i1 {previous}, {limit}").unwrap();
+                        combined
+                    } else {
+                        limit
+                    });
+                    let narrowed = format!("%c_i32_len_{id}_{parameter}");
+                    writeln!(
+                        self.body,
+                        "  {narrowed} = trunc i64 %c_len_{id}_{parameter} to i32"
+                    )
+                    .unwrap();
+                    format!("i32 {narrowed}")
+                }
+            };
+            operands.push(operand);
         }
         let value = format!("%v_{id}");
-        writeln!(
-            self.body,
-            "  {value} = call {} @{symbol}({})",
-            llvm_type(signature.returns().graph_type()),
-            operands.join(", ")
-        )
-        .unwrap();
+        let return_type = llvm_type(signature.returns().graph_type());
+        let operands = operands.join(", ");
+        if let Some(overflow) = overflow {
+            let fallback = match layout.as_ref().and_then(|layout| layout.on_overflow) {
+                Some(Literal::Integer(value)) => value.to_string(),
+                Some(Literal::Size { size }) => size.to_string(),
+                _ => unreachable!("validated C overflow result"),
+            };
+            writeln!(
+                self.body,
+                r#"  br i1 {overflow}, label %c_skip_{id}, label %c_invoke_{id}
+c_invoke_{id}:
+  %c_called_{id} = call {return_type} @{symbol}({operands})
+  br label %c_done_{id}
+c_skip_{id}:
+  br label %c_done_{id}
+c_done_{id}:
+  {value} = phi {return_type} [ %c_called_{id}, %c_invoke_{id} ], [ {fallback}, %c_skip_{id} ]"#
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                self.body,
+                "  {value} = call {return_type} @{symbol}({operands})"
+            )
+            .unwrap();
+        }
         let Some(result) = result else {
             return value;
         };

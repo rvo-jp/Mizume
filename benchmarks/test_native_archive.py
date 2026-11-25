@@ -187,6 +187,130 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual([row["actual"]["fields"][str(status)] for row in checked["function_checks"]],
                                  [0,-8,-8,9])
 
+    def test_c_import_reorders_arguments_and_checks_both_signed_lengths(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root,assets,"layout","""
+                #include <stddef.h>
+                #include <stdint.h>
+                int32_t layout_test(const char *source, char *out, int32_t bytes, int32_t want, int32_t capacity) {
+                    if (bytes == INT32_MAX && capacity == INT32_MAX && want == 77) return 89;
+                    if (bytes != 3 || want != 1 || capacity != 2) return -93;
+                    out[0] = source[0];
+                    return 13;
+                }
+                int32_t layout_count(const char *source, char *out, int32_t bytes, size_t *capacity) {
+                    if (bytes != 2 || *capacity != 3) return -94;
+                    out[0] = source[0];
+                    *capacity = 1;
+                    return 14;
+                }
+            """)
+            signature = {"params":["const_char_bytes","i32","mutable_char_bytes"],"returns":"i32"}
+            arguments = [
+                {"part":"address","parameter":0}, {"part":"address","parameter":2},
+                {"part":"length","parameter":0,"encoding":"i32"}, {"part":"value","parameter":1},
+                {"part":"length","parameter":2,"encoding":"i32"},
+            ]
+            layout = {"arguments":arguments,"on_overflow":-55}
+            declaration = dict(kind="c_import",symbol="layout_test",signature=signature,archive=digest,layout=layout)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            imported = e.node(**declaration)
+            source = e.node("parameter", name="source", ty="byte_view")
+            want, = e.parameters(["wanted"])
+            out = e.node("parameter", name="output", ty="byte_output")
+            params = [source,want,out]
+            result = e.node("unsafe_c_call",args=[e.read(param) for param in params],**{"import":imported})
+            function = e.function("test",params,result)
+            boundary = e.node("c_export",symbol="call_layout",function=function,signature=signature)
+            requirement = e.node("requirement",statement="Route the C arguments by position",targets=[boundary],
+                                 inputs=[[27,31,0],1,{"output":{"initial":[0,28],"expected":[27,28]}}],
+                                 expected_result=13,retained=True)
+            status = e.node("record_field",name="status",ty="i32")
+            written = e.node("record_field",name="written",ty="size")
+            record = e.node("record_type",name="Count",fields=[written,status])
+            capture = {"record":record,"returned":status,"lengths":[{"parameter":1,"field":written}]}
+            count_signature = {"params":["const_char_bytes","mutable_char_bytes"],"returns":"i32"}
+            count_layout = {"on_overflow":-61,"arguments":[
+                {"part":"address","parameter":0},{"part":"address","parameter":1},
+                {"part":"length","parameter":0,"encoding":"i32"},{"part":"length","parameter":1},
+            ]}
+            count_import = dict(kind="c_import",symbol="layout_count",signature=count_signature,archive=digest,
+                                layout=count_layout,result=capture)
+            counted = e.node(**count_import)
+            count_params = [e.node("parameter",name=name,ty=ty) for name,ty in
+                            (("data","byte_view"),("out","byte_output"))]
+            count_result = e.node("unsafe_c_call",args=[e.read(param) for param in count_params],
+                                  **{"import":counted})
+            count_function = e.node("function",name="counted",params=count_params,returns={"record":record},
+                                    body=e.node("block",statements=[]),result=count_result)
+            count_boundary = e.node("c_export",symbol="capture_layout",function=count_function,
+                                    signature=count_signature,result=capture)
+            count_requirement = e.node("requirement",statement="Capture the in/out count with a narrowed input",
+                                        targets=[count_boundary],inputs=[[29,33],{"output":{"initial":[0,9,8],
+                                                                                          "expected":[29,9,8]}}],
+                                        expected_result={"record":record,"fields":{str(status):14,str(written):{"size":1}}},
+                                        retained=True)
+            functions = [function,count_function]
+            e.node("module",name="api",functions=functions,exports=functions)
+            e.commit(self.binary,graph)
+            baseline = graph.read_bytes()
+            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+                reply, verified = call(self.binary,graph,"verify",{})
+                self.assertFalse(reply["isError"],verified)
+                self.assertEqual([row["requirement"] for row in verified["function_checks"] if row["passed"]],
+                                 [requirement,count_requirement])
+                for mode, filename in (("c_import_header","imports.h"),("c_header","client.h"),("dylib","libffi.dylib")):
+                    reply, built = call(self.binary,graph,"build",dict(artifact=mode,output=filename))
+                    self.assertFalse(reply["isError"],built)
+                self.assertIn("int32_t layout_test(const char *, char *, int32_t, int32_t, int32_t);",
+                              (root/"imports.h").read_text())
+                (root/"main.c").write_text("""
+                    #include <sys/mman.h>
+                    #include "client.h"
+                    int main(void) {
+                        const size_t low = INT32_MAX, high = low + 1;
+                        char *memory = mmap(0, high, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
+                        if (memory == MAP_FAILED) return 1;
+                        memory[0] = 59;
+                        size_t unchanged = 3;
+                        int ok = call_layout(memory, low, 77, memory, low) == 89 &&
+                                 call_layout(memory, high, 77, memory, low) == -55 &&
+                                 call_layout(memory, low, 77, memory, high) == -55 &&
+                                 call_layout(memory, high, 77, memory, high) == -55 &&
+                                 capture_layout(memory, high, memory, &unchanged) == -61 &&
+                                 unchanged == 3 &&
+                                 memory[0] == 59;
+                        return munmap(memory, high) || !ok;
+                    }
+                """)
+                for command in (["clang","-std=c17","-D_DARWIN_C_SOURCE","-Wall","-Werror","main.c",
+                                 "-L.","-lffi","-Wl,-rpath,@loader_path","-o","client"],[root/"client"]):
+                    code, _, error, _ = run(command,root,30)
+                    self.assertEqual(code,0,error)
+                for malformed in (
+                    {"arguments":arguments},
+                    {**layout,"on_overflow":{"size":3}},
+                    {**layout,"arguments":[*arguments,arguments[0]]},
+                    {**layout,"arguments":arguments[:-1]},
+                    {**layout,"arguments":[dict(arguments[0],parameter=1),*arguments[1:]]},
+                ):
+                    edit = dict(op="replace",id=imported,node=dict(declaration,layout=malformed))
+                    reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                    self.assertTrue(reply["isError"],refused)
+                    self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_argument_layout")
+                    self.assertEqual(graph.read_bytes(),baseline)
+                slots = count_layout["arguments"]
+                bad_counts = dict(count_layout,arguments=[*slots[:-1],dict(slots[-1],encoding="i32")])
+                edit = dict(op="replace",id=counted,node=dict(count_import,layout=bad_counts))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_argument_layout")
+                self.assertEqual(graph.read_bytes(),baseline)
+
     def test_pin_selects_the_archive_and_isolates_native_examples(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -653,6 +777,15 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertTrue(reply["isError"], refused)
                 self.assertEqual(refused["diagnostics"][0]["code"], "invalid_c_resource_scope")
                 self.assertEqual(graph.read_bytes(),before)
+                explicit = dict(declaration,borrow={"resource":available},layout={"arguments":[
+                    {"part":"address","parameter":0},{"part":"length","parameter":0},
+                    {"part":"resource"},{"part":"value","parameter":1},
+                ]})
+                edit = dict(op="replace",id=operation,node=explicit)
+                reply, applied = call(self.binary,graph,"apply",dict(revision=1,edits=[edit],verify=True))
+                self.assertFalse(reply["isError"],applied)
+                self.assertEqual(len(applied["verified_requirements"]),2)
+                self.assertEqual(trace.read_text(),"A1B12baN" * 4)
 
     def test_release_uses_its_staged_executable_for_old_criteria(self):
         with TemporaryDirectory() as tmp:

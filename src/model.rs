@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt,
     sync::Arc,
@@ -89,6 +90,8 @@ pub enum CAbiType {
     MutableBytes,
     ConstU8Bytes,
     MutableU8Bytes,
+    ConstCharBytes,
+    MutableCharBytes,
 }
 
 impl CAbiType {
@@ -101,6 +104,8 @@ impl CAbiType {
             Self::MutableBytes => "void *",
             Self::ConstU8Bytes => "const uint8_t *",
             Self::MutableU8Bytes => "uint8_t *",
+            Self::ConstCharBytes => "const char *",
+            Self::MutableCharBytes => "char *",
         }
     }
 
@@ -108,8 +113,8 @@ impl CAbiType {
         match self {
             Self::I32 | Self::U32 => Type::I32,
             Self::Size => Type::Size,
-            Self::ConstBytes | Self::ConstU8Bytes => Type::ByteView,
-            Self::MutableBytes | Self::MutableU8Bytes => Type::ByteOutput,
+            Self::ConstBytes | Self::ConstU8Bytes | Self::ConstCharBytes => Type::ByteView,
+            Self::MutableBytes | Self::MutableU8Bytes | Self::MutableCharBytes => Type::ByteOutput,
         }
     }
 }
@@ -149,7 +154,41 @@ pub struct CLengthResult {
 #[serde(deny_unknown_fields)]
 pub struct CResourceBorrow {
     pub resource: Id,
-    pub argument: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub argument: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CLengthEncoding {
+    #[default]
+    Size,
+    I32,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(tag = "part", rename_all = "snake_case", deny_unknown_fields)]
+pub enum CArgument {
+    Value {
+        parameter: usize,
+    },
+    Address {
+        parameter: usize,
+    },
+    Length {
+        parameter: usize,
+        #[serde(default)]
+        encoding: CLengthEncoding,
+    },
+    Resource,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CArgumentLayout {
+    pub arguments: Vec<CArgument>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_overflow: Option<Literal>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -210,27 +249,45 @@ impl<'a> CSignatureRef<'a> {
     }
 
     pub fn abi_parameters(self) -> impl ExactSizeIterator<Item = (CAbiType, bool)> + 'a {
-        self.params().enumerate().map(move |(index, ty)| {
-            (
-                ty,
-                self.result()
-                    .and_then(|result| result.length_field(index))
-                    .is_some(),
-            )
-        })
+        self.params()
+            .enumerate()
+            .map(move |(index, ty)| (ty, self.passes_length_by_reference(index)))
     }
 
-    pub fn abi_position(self, parameter: usize) -> usize {
-        self.params()
-            .take(parameter)
-            .map(|ty| {
-                if ty.graph_type().is_borrowed_bytes() {
-                    2
-                } else {
-                    1
-                }
-            })
-            .sum()
+    pub fn passes_length_by_reference(self, parameter: usize) -> bool {
+        self.result()
+            .and_then(|result| result.length_field(parameter))
+            .is_some()
+    }
+
+    pub fn c_arguments(
+        self,
+        borrow: Option<CResourceBorrow>,
+        layout: Option<&'a CArgumentLayout>,
+    ) -> Cow<'a, [CArgument]> {
+        if let Some(layout) = layout {
+            return Cow::Borrowed(&layout.arguments);
+        }
+        let resource_position = borrow.map(|borrow| borrow.argument.unwrap_or(self.params().len()));
+        let mut result = Vec::new();
+        for (parameter, ty) in self.params().enumerate() {
+            if resource_position == Some(parameter) {
+                result.push(CArgument::Resource);
+            }
+            if ty.graph_type().is_borrowed_bytes() {
+                result.push(CArgument::Address { parameter });
+                result.push(CArgument::Length {
+                    parameter,
+                    encoding: CLengthEncoding::Size,
+                });
+            } else {
+                result.push(CArgument::Value { parameter });
+            }
+        }
+        if resource_position == Some(self.params().len()) {
+            result.push(CArgument::Resource);
+        }
+        Cow::Owned(result)
     }
 }
 
@@ -611,6 +668,8 @@ pub enum Node {
         non_null_empty: Vec<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         borrow: Option<CResourceBorrow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layout: Option<CArgumentLayout>,
     },
     CExport {
         symbol: String,

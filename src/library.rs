@@ -3,7 +3,10 @@ use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
-    model::{CAbiType, CSignatureRef, Graph, Id, Node, Substitution},
+    model::{
+        CAbiType, CArgument, CArgumentLayout, CLengthEncoding, CResourceBorrow, CSignatureRef,
+        Graph, Id, Node, Substitution,
+    },
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -46,7 +49,8 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
 enum CDeclaration<'a> {
     Function {
         signature: CSignatureRef<'a>,
-        borrow: Option<(usize, &'a str)>,
+        borrow: Option<(CResourceBorrow, &'a str)>,
+        layout: Option<&'a CArgumentLayout>,
     },
     Acquire(&'a str),
     Release(&'a str, Option<CAbiType>),
@@ -64,19 +68,21 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
                     signature,
                     result,
                     borrow,
+                    layout,
                     ..
                 } => {
                     let borrow = borrow.map(|borrow| {
                         let Node::CResource { c_tag, .. } = &graph.nodes[&borrow.resource] else {
                             unreachable!("native borrow was validated");
                         };
-                        (borrow.argument, c_tag.as_str())
+                        (borrow, c_tag.as_str())
                     });
                     declarations.insert(
                         symbol.as_str(),
                         CDeclaration::Function {
                             signature: CSignatureRef::Typed(signature, result.as_ref()),
                             borrow,
+                            layout: layout.as_ref(),
                         },
                     );
                 }
@@ -104,6 +110,7 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
                 CDeclaration::Function {
                     signature,
                     borrow: None,
+                    layout: None,
                 },
             )
         }));
@@ -127,9 +134,13 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     }
     for (symbol, declaration) in declarations {
         let (returns, params) = match declaration {
-            CDeclaration::Function { signature, borrow } => (
+            CDeclaration::Function {
+                signature,
+                borrow,
+                layout,
+            } => (
                 signature.returns().c_spelling().to_owned(),
-                c_parameters(signature, borrow),
+                c_parameters(signature, borrow, layout),
             ),
             CDeclaration::Acquire(tag) => (format!("struct {tag} *"), "void".into()),
             CDeclaration::Release(tag, output) => (
@@ -143,22 +154,40 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     Ok(header)
 }
 
-fn c_parameters(signature: CSignatureRef<'_>, borrow: Option<(usize, &str)>) -> String {
-    let mut params: Vec<_> = signature
-        .abi_parameters()
-        .map(|(parameter, counted)| {
-            let spelling = parameter.c_spelling();
-            if parameter.graph_type().is_borrowed_bytes() {
-                let length = if counted { "size_t *" } else { "size_t" };
-                format!("{spelling}, {length}")
-            } else {
+fn c_parameters<'a>(
+    signature: CSignatureRef<'a>,
+    borrow: Option<(CResourceBorrow, &str)>,
+    layout: Option<&'a CArgumentLayout>,
+) -> String {
+    let arguments = signature.c_arguments(borrow.map(|(borrow, _)| borrow), layout);
+    let params: Vec<_> = arguments
+        .iter()
+        .map(|argument| match *argument {
+            CArgument::Value { parameter } | CArgument::Address { parameter } => signature
+                .params()
+                .nth(parameter)
+                .expect("validated C argument")
+                .c_spelling()
+                .to_owned(),
+            CArgument::Length {
+                parameter,
+                encoding,
+            } => {
+                let spelling = match encoding {
+                    CLengthEncoding::I32 => "int32_t",
+                    CLengthEncoding::Size if signature.passes_length_by_reference(parameter) => {
+                        "size_t *"
+                    }
+                    CLengthEncoding::Size => "size_t",
+                };
                 spelling.to_owned()
             }
+            CArgument::Resource => format!(
+                "struct {} *",
+                borrow.expect("validated resource argument").1
+            ),
         })
         .collect();
-    if let Some((argument, tag)) = borrow {
-        params.insert(argument, format!("struct {tag} *"));
-    }
     if params.is_empty() {
         "void".into()
     } else {
