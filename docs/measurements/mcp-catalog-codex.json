@@ -1,0 +1,157 @@
+{
+  "coctra_commit": "8cb908f",
+  "binary_sha256": "9fef30f90c63e289126a6a039db6c51367f9332fbbbff21490e248d337dfc910",
+  "codex_cli": "0.171.0-alpha.13",
+  "model": "gpt-6.2-sol",
+  "token_budget": 150000,
+  "seconds_limit": 75,
+  "startup_input_median": {
+    "full": 18677,
+    "compact": 18685
+  },
+  "startup_trials": [
+    {
+      "profile": "compact",
+      "condition": "startup",
+      "trial": 1,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 4.959858124959283,
+      "input_tokens": 18685,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    },
+    {
+      "profile": "full",
+      "condition": "startup",
+      "trial": 1,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 4.192963499925099,
+      "input_tokens": 18677,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    },
+    {
+      "profile": "compact",
+      "condition": "startup",
+      "trial": 2,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 4.949022209038958,
+      "input_tokens": 18685,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    },
+    {
+      "profile": "full",
+      "condition": "startup",
+      "trial": 2,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 4.6830315419938415,
+      "input_tokens": 18677,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    },
+    {
+      "profile": "full",
+      "condition": "startup",
+      "trial": 3,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 4.7715281249256805,
+      "input_tokens": 18677,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    },
+    {
+      "profile": "compact",
+      "condition": "startup",
+      "trial": 3,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 71.12718320800923,
+      "input_tokens": 18685,
+      "cached_input_tokens": 13952,
+      "output_tokens": 5,
+      "tool_calls": 0,
+      "coctra_calls": 0
+    }
+  ],
+  "single_read_trials": [
+    {
+      "profile": "compact",
+      "condition": "use",
+      "trial": 1,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 9.142977125011384,
+      "final_reply_matched": true,
+      "intermediate_messages": 1,
+      "observed_tools": [
+        "overview"
+      ],
+      "input_tokens": 58152,
+      "cached_input_tokens": 52096,
+      "output_tokens": 71,
+      "tool_calls": 1,
+      "coctra_calls": 1
+    },
+    {
+      "profile": "standard",
+      "condition": "use",
+      "trial": 1,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 7.839091416914016,
+      "final_reply_matched": true,
+      "intermediate_messages": 1,
+      "observed_tools": [
+        "overview"
+      ],
+      "input_tokens": 37523,
+      "cached_input_tokens": 32512,
+      "output_tokens": 68,
+      "tool_calls": 1,
+      "coctra_calls": 1
+    },
+    {
+      "profile": "full",
+      "condition": "use",
+      "trial": 1,
+      "accepted": true,
+      "exit": 0,
+      "failure": null,
+      "seconds": 9.045398209011182,
+      "final_reply_matched": true,
+      "intermediate_messages": 1,
+      "observed_tools": [
+        "overview"
+      ],
+      "input_tokens": 58128,
+      "cached_input_tokens": 52096,
+      "output_tokens": 71,
+      "tool_calls": 1,
+      "coctra_calls": 1
+    }
+  ]
+}

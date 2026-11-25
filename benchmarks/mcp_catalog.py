@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import random
+import shutil
 from statistics import median
 import subprocess
 from tempfile import TemporaryDirectory
@@ -98,8 +99,11 @@ def agent_experiment(args, work):
     results = []
     rng = random.Random(718)
     startup = [list(rng.sample(("full","compact"),2)) for _ in range(REPETITIONS)]
-    conditions = [(profile,"startup",trial) for trial, order in enumerate(startup,1) for profile in order]
-    conditions.extend((profile,"use",1) for profile in rng.sample(PROFILES,len(PROFILES)))
+    conditions = []
+    if args.agent_phase != "use":
+        conditions.extend((profile,"startup",trial) for trial, order in enumerate(startup,1) for profile in order)
+    if args.agent_phase != "startup":
+        conditions.extend((profile,"use",1) for profile in rng.sample(PROFILES,len(PROFILES)))
     for profile, condition, trial in conditions:
         directory = work/f"{profile}-{condition}-{trial}"
         project = directory/"solution.spg.json"
@@ -108,12 +112,17 @@ def agent_experiment(args, work):
                         catalog=None if profile=="standard" else profile)
         summary = codex_metrics(raw,args.token_budget)
         usage = {key:summary[key] for key in ("input_tokens","cached_input_tokens","output_tokens","tool_calls","coctra_calls")}
-        goal = ["OK"] if condition=="startup" else ["REVISION=1"]
+        replies = observed_reply(raw)
+        goal = "OK" if condition=="startup" else "REVISION=1"
+        tools = [step["tool"] for step in summary["coctra_trace"]]
         expected_calls = 0 if condition=="startup" else 1
-        is_valid = (raw[0]==0 and observed_reply(raw)==goal and usage["input_tokens"] is not None
-                    and usage["tool_calls"]==expected_calls and usage["coctra_calls"]==expected_calls)
+        goal_met = bool(replies) and replies[-1]==goal
+        is_valid = (raw[0]==0 and goal_met and summary["within_token_budget"]
+                    and usage["tool_calls"]==expected_calls
+                    and tools==([] if condition=="startup" else ["overview"]))
         results.append(dict(profile=profile,condition=condition,trial=trial,accepted=is_valid,exit=raw[0],
-                            failure=summary["failure"],seconds=raw[3],**usage))
+                            failure=summary["failure"],seconds=raw[3],final_reply_matched=goal_met,
+                            intermediate_messages=max(0,len(replies)-1),observed_tools=tools,**usage))
         if usage["input_tokens"] is None and summary["failure"] is not None:
             break
     baselines = {profile:[row["input_tokens"] for row in results
@@ -127,11 +136,16 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
     parser.add_argument("--codex",help="Run the paired live Codex calibration using this executable.")
+    parser.add_argument("--agent-phase",choices=("startup","use","all"),default="all")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     args.seconds, args.model, args.token_budget = 75,COMPARISON_MODEL,150_000
     with TemporaryDirectory() as temp:
         root = Path(temp)
+        if args.codex:
+            pinned = root/"coctra"
+            shutil.copy2(args.binary,pinned)
+            args.binary = pinned
         record = dict(binary_sha256=sha256(args.binary.read_bytes()).hexdigest(),protocol=protocol(args.binary,root))
         if args.codex:
             record["agent"] = agent_experiment(args,root)
