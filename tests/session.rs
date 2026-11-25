@@ -4062,3 +4062,127 @@ fn review_selects_unchanged_examples_when_a_branch_gains_code() {
     assert_eq!(page["items"][1]["id"], changed_answer);
     assert_eq!(page["items"].as_array().unwrap().len(), 2);
 }
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let maximal = "18446744073709551615";
+    let beyond_exact_json = "9007199254740993";
+    let body = empty_block(&mut seed);
+    let limit = seed.insert(json!({"kind":"size","value":maximal}));
+    let private = seed.insert(json!({"kind":"function","name":"limit","params":[],
+        "body":body,"result":limit,"returns":"size"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"call","function":private,"args":[]}));
+    let exported = seed.insert(
+        json!({"kind":"function","name":"published_limit","params":[],
+        "body":body,"result":result,"returns":"size"}),
+    );
+    let param = seed.insert(json!({"kind":"parameter","name":"count","ty":"size"}));
+    let body = empty_block(&mut seed);
+    let count = seed.insert(json!({"kind":"read","binding":param}));
+    let echo = seed.insert(
+        json!({"kind":"function","name":"echo_count","params":[param],
+        "body":body,"result":count,"returns":"size"}),
+    );
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":i32::MIN}));
+    let signed = seed.insert(json!({"kind":"function","name":"signed","params":[],
+        "body":body,"result":result,"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"bool","value":true}));
+    let boolean = seed.insert(json!({"kind":"function","name":"boolean","params":[],
+        "body":body,"result":result,"returns":"bool"}));
+    seed.insert(
+        json!({"kind":"module","name":"test","functions":[private,exported,echo,signed,boolean],
+        "exports":[exported,echo,signed,boolean]}),
+    );
+    let oldest = json!({"kind":"requirement","statement":"Keep the full capacity",
+        "targets":[exported],"expected_result":{"size":maximal},"retained":true});
+    let requirement = seed.insert(oldest.clone());
+    for (target, input, expected) in [
+        (
+            echo,
+            json!([{"size":beyond_exact_json}]),
+            json!({"size":beyond_exact_json}),
+        ),
+        (signed, json!([]), json!(i32::MIN)),
+        (boolean, json!([]), json!(true)),
+    ] {
+        seed.insert(
+            json!({"kind":"requirement","statement":"Preserve the typed result",
+            "targets":[target],"inputs":input,"expected_result":expected,"retained":true}),
+        );
+    }
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let baseline = dir.path().join("base.spg.json");
+    fs::copy(&path, &baseline).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, verified) = tool(&mut mcp, "verify", json!({}));
+    assert!(!error, "{verified}");
+    let results = verified["function_checks"].as_array().unwrap();
+    let observed: Vec<_> = results.iter().map(|row| row["actual"].clone()).collect();
+    assert_eq!(
+        observed,
+        vec![
+            json!({"size":maximal}),
+            json!({"size":beyond_exact_json}),
+            json!(i32::MIN),
+            json!(true)
+        ]
+    );
+    assert!(results.iter().all(|row| row["passed"] == true));
+
+    let (error, lifted) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"extract_parameter","function":private,"literal":limit,"name":"capacity"}
+        ]}),
+    );
+    assert!(!error, "{lifted}");
+    let mut new = oldest;
+    new["expected_result"] = json!({"size":12});
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"change_call_argument","caller":exported,"callee":private,"parameter":"capacity",
+                "from":{"size":maximal},"to":{"size":12}},
+            {"op":"set_requirement_retained","id":requirement,"retained":false},
+            {"op":"replace","id":requirement,"node":new}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, reviewed) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "section":"prior_examples","compare_baseline":true}),
+    );
+    assert!(!error, "{reviewed}");
+    let case = &reviewed["items"][0];
+    assert_eq!(case["comparison"], "regression");
+    assert_eq!(
+        case["baseline"]["observation"]["actual"],
+        json!({"size":maximal})
+    );
+    assert_eq!(case["observation"]["actual"], json!({"size":12}));
+
+    let (error, invalid) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"edits":[
+            {"op":"insert","node":{"kind":"size","value":"18446744073709551616"}}
+        ]}),
+    );
+    assert!(error && diagnostic(&invalid, "invalid_arguments"));
+}

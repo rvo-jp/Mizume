@@ -67,6 +67,12 @@ pub enum Type {
     ByteView,
 }
 
+impl Type {
+    pub(crate) fn is_native_scalar(self) -> bool {
+        matches!(self, Self::I32 | Self::Bool | Self::Size)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CAbiType {
@@ -94,10 +100,14 @@ pub struct CSignature {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub enum Literal {
     Integer(i32),
     Boolean(bool),
+    Size {
+        #[serde(with = "size_value")]
+        size: u64,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -120,7 +130,16 @@ impl Literal {
         match node {
             Node::I32 { value } => Some(Self::Integer(*value)),
             Node::Bool { value } => Some(Self::Boolean(*value)),
+            Node::Size { value } => Some(Self::Size { size: *value }),
             _ => None,
+        }
+    }
+
+    pub fn node(self) -> Node {
+        match self {
+            Self::Integer(value) => Node::I32 { value },
+            Self::Boolean(value) => Node::Bool { value },
+            Self::Size { size } => Node::Size { value: size },
         }
     }
 
@@ -128,15 +147,14 @@ impl Literal {
         match self {
             Self::Integer(_) => Type::I32,
             Self::Boolean(_) => Type::Bool,
+            Self::Size { .. } => Type::Size,
         }
     }
 
     pub fn matches(self, node: &Node) -> Option<bool> {
-        match (self, node) {
-            (Self::Integer(want), Node::I32 { value }) => Some(want == *value),
-            (Self::Boolean(want), Node::Bool { value }) => Some(want == *value),
-            _ => None,
-        }
+        Self::from_node(node)
+            .filter(|actual| actual.ty() == self.ty())
+            .map(|actual| actual == self)
     }
 }
 
@@ -147,7 +165,10 @@ pub enum Input {
     Bool(bool),
     Path(String),
     Bytes(Arc<[u8]>),
-    Size { size: u64 },
+    Size {
+        #[serde(with = "size_value")]
+        size: u64,
+    },
 }
 
 impl Input {
@@ -393,6 +414,7 @@ pub enum Node {
         body: Id,
     },
     Size {
+        #[serde(with = "size_value")]
         value: u64,
     },
     SizeLowI32 {
@@ -473,6 +495,41 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         files: Option<FileCheck>,
     },
+}
+
+mod size_value {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    const MAX_EXACT_JSON_INTEGER: u64 = (1 << 53) - 1;
+
+    pub(super) fn serialize<S: Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+        if *value <= MAX_EXACT_JSON_INTEGER {
+            serializer.serialize_u64(*value)
+        } else {
+            serializer.serialize_str(&value.to_string())
+        }
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Wire {
+            Integer(u64),
+            Decimal(String),
+        }
+        match Wire::deserialize(deserializer)? {
+            Wire::Integer(value) => Ok(value),
+            Wire::Decimal(text)
+                if !text.is_empty()
+                    && (text == "0" || !text.starts_with('0'))
+                    && text.bytes().all(|byte| byte.is_ascii_digit()) =>
+            {
+                text.parse()
+                    .map_err(|_| D::Error::custom("size must fit u64"))
+            }
+            Wire::Decimal(_) => Err(D::Error::custom("size needs unsigned decimal digits")),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

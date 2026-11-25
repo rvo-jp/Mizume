@@ -91,6 +91,6 @@ fn unsupported(id: Id) -> crate::kernel::Failure {
     failure(
         "unsupported_merge_change",
         id,
-        "only same-type i32 and bool literal edits are supported",
+        "only same-type i32, bool and size literal edits are supported",
     )
 }

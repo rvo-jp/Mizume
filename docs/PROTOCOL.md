@@ -40,9 +40,9 @@
 
 ## 定数からの引数抽出
 
-`{"op":"extract_parameter","function":3,"literal":1,"name":"weight"}` は、指定関数に含まれる `i32` または `bool` の定数 1 個を引数にする。Kernel は型をその定数から取り、引数を末尾に追加し、元の定数 ID を新しい引数の読み取りに置き換える。同じ関数 ID を指すすべての呼び出し（再帰を含む）に従来値を追加する。各呼び出しの既存引数と評価順、他の同値の定数、関数・呼び出し・要求の ID は維持する。新しい呼び出しでは別の値を選べる。
+`{"op":"extract_parameter","function":3,"literal":1,"name":"weight"}` は、指定関数に含まれる `i32`・`bool`・`size` のいずれかの定数 1 個を引数にする。Kernel は型をその定数から取り、引数を末尾に追加し、元の定数 ID を新しい引数の読み取りに置き換える。同じ関数 ID を指すすべての呼び出し（再帰を含む）に従来値を追加する。各呼び出しの既存引数と評価順、他の同値の定数、関数・呼び出し・要求の ID は維持する。新しい呼び出しでは別の値を選べる。
 
-両方の引数化操作で、`literal` にはノード ID または `{"value":3}`、`{"value":true}` のような型付きの値を指定できる。値を指定すると Kernel が対象関数内の包含ノードを照合する。整数 1 と真偽値 true は区別する。呼び出し先や別の関数にある同値の定数は範囲外になる。候補が 1 個ならその ID を指定した場合と同じ編集になる。0 個では `literal_not_found`、複数では `ambiguous_literal` と最初に見つけた 2 個の `literal_candidate` 診断を返し、作業版を保持する。各候補の `node` が定数 ID。`nodes` の `subtree` と `matching.literal` で全候補をページ順に取得できる。
+両方の引数化操作で、`literal` にはノード ID または `{"value":3}`、`{"value":true}`、`{"value":{"size":3}}` のような型付きの値を指定できる。値を指定すると Kernel が対象関数内の包含ノードを照合する。整数 1、真偽値 true、`{"size":1}` は区別する。呼び出し先や別の関数にある同値の定数は範囲外になる。候補が 1 個ならその ID を指定した場合と同じ編集になる。0 個では `literal_not_found`、複数では `ambiguous_literal` と最初に見つけた 2 個の `literal_candidate` 診断を返し、作業版を保持する。各候補の `node` が定数 ID。`nodes` の `subtree` と `matching.literal` で全候補をページ順に取得できる。
 
 操作には構造・型検査を通る作業版が必要。実行入口とモジュールの公開関数は `external_signature` で返す。その移行には外部契約についての判断が必要になる。関数外の定数は `literal_outside_function`、定数以外の式は `expected_literal` で返す。操作の前提が満たされなければ作業版は変化しない。
 
@@ -66,7 +66,7 @@ JSON Lines では `begin` の後に使用し、`parameter` と `updated_calls` �
 {"function":4,"argument":1,"value":3,"exceptions":[{"caller":12,"value":-2}]}
 ```
 
-`function` と `caller` は関数 ID、`argument` は変更後の 0 始まりの引数位置。`value` はその引数と同じ型の `i32` または `bool`。例外を省略すると全件に共通の値を使う。例外は実際に呼び出す関数を最大 32 個指定でき、同じ呼び出し元からの全箇所に適用する。
+`function` と `caller` は関数 ID、`argument` は変更後の 0 始まりの引数位置。`value` はその引数と同じ型の `i32`・`bool`・`size` の値。例外を省略すると全件に共通の値を使う。例外は実際に呼び出す関数を最大 32 個指定でき、同じ呼び出し元からの全箇所に適用する。
 
 Kernel は変更前・変更後のグラフで対象関数への全呼び出しを列挙し、呼び出し ID と所属関数 ID の組が一致することを確認する。変更前に対象が 0 件なら `no_prior_calls`、呼び出しの追加・削除・所属変更は `call_sites_changed`。指定位置の定数値が違えば `call_literal_mismatch`、変数の読み取り、Hole、その他の式なら `call_literal_unknown`。失敗した引数条件では `call_policy_failed` に総検査数・不合格数が付き、最大 8 件の反例に引数ノード、呼び出し、所属関数の ID が付く。成功応答の `checked_calls` は照合した呼び出し件数。失敗した MCP 編集は全体を破棄し、JSON Lines の失敗は修正可能な作業版を保持する。
 
@@ -82,7 +82,7 @@ JSON Lines の作業版と MCP・シェルの `apply`・`deliver` で利用で�
 
 ## 公開関数の互換性を保つ引数化
 
-`introduce_variant` は、モジュールが公開している関数内の `i32` または `bool` 定数を引数に取る新しい関数を同じモジュールに公開する。既存関数の ID・名前・仮引数の ID と型・戻り値型・公開状態・入口指定を保持する。旧関数は元の引数と定数を渡して新関数に委譲する。
+`introduce_variant` は、モジュールが公開している関数内の `i32`・`bool`・`size` の定数を引数に取る新しい関数を同じモジュールに公開する。既存関数の ID・名前・仮引数の ID と型・戻り値型・公開状態・入口指定を保持する。旧関数は元の引数と定数を渡して新関数に委譲する。
 
 ```json
 {"op":"introduce_variant","function":{"module":"rates","name":"fee"},"literal":{"value":3},"name":"delta","variant":"fee_with_delta","caller_modules":["routes"]}
@@ -126,7 +126,7 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 ## 公開関数の戻り値を保存する
 
-`{"kind":"requirement","statement":"最大値の次は最小値に折り返す","targets":[17],"inputs":[2147483647,1],"expected_result":-2147483648}` は、指定した引数で公開関数 17 を呼んだ結果を検査する。対象はモジュール公開関数 1 個。入力は `i32`、`bool`、`byte_view`（0～255 の整数配列、各 8 MiB まで）、`size`（例 `{"size":4}`）を受け付ける。期待する戻り値は `i32` または `bool`。終了コードやファイル条件は別の要求で指定する。確定時には署名と引数・期待値の型を検査する。戻り値の照合は `verify` または `apply` の `verify:true` で実行する。SPG に CLI 入口や C 公開宣言を追加する必要はない。
+`{"kind":"requirement","statement":"最大値の次は最小値に折り返す","targets":[17],"inputs":[2147483647,1],"expected_result":-2147483648}` は、指定した引数で公開関数 17 を呼んだ結果を検査する。対象はモジュール公開関数 1 個。入力は `i32`、`bool`、`byte_view`（0～255 の整数配列、各 8 MiB まで）、`size`（例 `{"size":4}`）を受け付ける。期待する戻り値は `i32`・`bool`・`size`。入力と期待値の `size` には同じ `{"size":値}` を使う。`値` は符号なし整数または十進文字列。`2^53−1` を超える場合、SPG とツール応答は十進文字列を使う。たとえば `{"size":"18446744073709551615"}` は 64 ビットの最大値を表す。終了コードやファイル条件は別の要求で指定する。確定時には署名と引数・期待値の型を検査する。戻り値の照合は `verify` または `apply` の `verify:true` で実行する。SPG に CLI 入口や C 公開宣言を追加する必要はない。
 
 Kernel は対象から到達するスカラー関数を一つの一時試験バイナリにコンパイルする。到達する Hole やファイル・配列操作は生成前に診断する。対象・入力の重複はまとめる。書き込みや外部ファイル効果を持たない関数例は、同じ依存差し替え条件の組を一つのプロセスで試す。試行が 2 秒で完了しないか異常終了した場合は各入力を別プロセスで再実行し、入力ごとの 2 秒制限と診断を保つ。戻り値の全ビットを取得し、要求ごとに `function_checks` へ対象 ID、期待値、実測値、プロセス終了状態、合否を返す。2 秒のタイムアウトや異常終了では実測値は `null`。検証付き編集の失敗では `function_example_failed` 診断の `function_result` に結果を含め、確定版を保持する。有限個の入力での観測なので、すべての呼び出しの経路・互換性を確かめるには別途、構造契約や独立した利用側試験を使う。
 
@@ -220,7 +220,7 @@ MCP・シェルではバッチの唯一の編集として指定する。JSON Lin
 
 確認した過去の例を修復と同じトランザクションで保持するには、`repair_from_snapshot` に `"retain_example":{"from_requirement":ID}` を指定する。Git の `recover` では `"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":ID}}` を使う。選ばれた参照のコミットが異なると拒否する。以前とは異なる `expected_result` を選ぶときは、意図を表す `statement` も渡す。付け加えた例を含む全実行条件で一意の修復を検証し、同時に保存した例の ID を `snapshot_repair.retained_example` に返す。 [XXH32 での再現](benchmarks/HISTORY_RECOVERY.md#候補を区別する過去の入力を参照する)
 
-過去の例でも区別できず、二候補が残る場合は、現在の保持付き失敗例を一件選び、`i32` または `bool` の引数を一つだけ変えた入力を最大 8 件試す。両候補から異なる戻り値が観測できた入力は、`distinguishing_example` に `revision`、`from_requirement`、`with_argument`、各 `observed` を返す。元のバイト列など、残りの入力は変更せずに使う。診断から選んだ新しい結果を保存する場合は、現在の例の ID と `with_argument`、明示的な `expected_result` と `statement` を `retain_example` に含める。引数位置は 0 始まり。Git の `recover` は質問に含まれた `revision` と `recovery_reference` も要求する。
+過去の例でも区別できず、二候補が残る場合は、現在の保持付き失敗例を一件選び、`i32`・`bool`・`size` の引数を一つだけ変えた入力を最大 8 件試す。両候補から異なる戻り値が観測できた入力は、`distinguishing_example` に `revision`、`from_requirement`、`with_argument`、各 `observed` を返す。元のバイト列など、残りの入力は変更せずに使う。診断から選んだ新しい結果を保存する場合は、現在の例の ID と `with_argument`、明示的な `expected_result` と `statement` を `retain_example` に含める。引数位置は 0 始まり。Git の `recover` は質問に含まれた `revision` と `recovery_reference` も要求する。
 
 ```json
 {"revision":12,"retain_example":{"reference_commit":"COMMIT","example":{"from_requirement":735,"with_argument":{"position":1,"value":1},"expected_result":17,"statement":"既定のハッシュはシード 1 の場合も変えない"}}}
@@ -280,6 +280,6 @@ MCP とシェルの `apply` に次を渡す。編集中のプロジェクトが�
 {"revision":2,"edits":[{"op":"merge_literals","base":"base.spg.json","incoming":"right.spg.json"}]}
 ```
 
-この操作は単独で送る。3 版の型・参照を検査し、変更が同じ ID の `i32` または `bool` 定数の値に限られることを確認する。片側だけの変更を残し、同じ値への変更は一つにまとめる。同じ定数に異なる値を求めると、最初の競合 ID と `literal_conflict` 内の `base`・`current`・`incoming` を返す。ノード集合や入口の変更、要求文や関数本体の書き換えは対象外。統合した候補の構造を検査し、保存した実行条件が一つ以上あり全件合格したときだけ受理する。条件が不合格なら通常の診断で要求 ID と失敗内容を返す。検査できる挙動は保存条件の範囲に限られる。
+この操作は単独で送る。3 版の型・参照を検査し、変更が同じ ID の `i32`・`bool`・`size` 定数の値に限られることを確認する。片側だけの変更を残し、同じ値への変更は一つにまとめる。同じ定数に異なる値を求めると、最初の競合 ID と `literal_conflict` 内の `base`・`current`・`incoming` を返す。ノード集合や入口の変更、要求文や関数本体の書き換えは対象外。統合した候補の構造を検査し、保存した実行条件が一つ以上あり全件合格したときだけ受理する。条件が不合格なら通常の診断で要求 ID と失敗内容を返す。検査できる挙動は保存条件の範囲に限られる。
 
 成功応答の `merged_literals` は参照 2 版のリビジョン、新たに採用した定数数 `applied`、両側ですでに一致した変更数 `already_applied` を含む。`verified_requirements` は合格した実行条件の ID。繰り返し適用で値が変わらない場合も、成功した `apply` は通常の確定と同様にリビジョンを一つ進める。JSON Lines では `begin` 後に適用し、`commit` 前に結果を確認できる。失敗時は操作前の作業版と確定版を保持する。

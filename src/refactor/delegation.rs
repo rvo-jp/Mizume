@@ -1,7 +1,7 @@
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Literal, Node},
+    model::{Graph, Id, Node},
 };
 use serde::Serialize;
 
@@ -33,10 +33,7 @@ pub(crate) fn implement(graph: &mut Graph, requirement: Id) -> Outcome<Synthesiz
         .filter(|pending| pending.requirement == requirement)
         .collect();
     if !stubs.is_empty() {
-        let default = match spec.default {
-            Literal::Integer(value) => Node::I32 { value },
-            Literal::Boolean(value) => Node::Bool { value },
-        };
+        let default = spec.default.node();
         let mut trial = graph.clone();
         for stub in &stubs {
             let Node::Function { params, .. } = &graph.nodes[&stub.wrapper] else {

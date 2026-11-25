@@ -163,7 +163,7 @@ pub(crate) fn same_example_signature(graph: &Graph, original: Id, replacement: I
             _ => None,
         })
         .collect::<Option<Vec<_>>>();
-    matches!(returns, Type::I32 | Type::Bool | Type::Size)
+    returns.is_native_scalar()
         && types.is_some_and(|t| signature_matches(graph, replacement, *returns, t.into_iter()))
 }
 
@@ -525,8 +525,8 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     let valid = *retained && !targets.is_empty() && targets.iter().all(|target| {
                         memberships.get(target).is_some_and(|m| m.exported)
                             && matches!(graph.nodes.get(target), Some(Node::Function {
-                                returns: Type::I32 | Type::Bool, params, ..
-                            }) if params.iter().all(|param| matches!(graph.nodes.get(param),
+                                returns, params, ..
+                            }) if returns.is_native_scalar() && params.iter().all(|param| matches!(graph.nodes.get(param),
                                 Some(Node::Parameter { ty: Type::I32 | Type::Bool | Type::Size | Type::ByteView, .. }))))
                     });
                     if !valid {

@@ -299,6 +299,11 @@ fn probe_values(input: &Input) -> impl Iterator<Item = Literal> {
             }
         }
         Input::Bool(value) => values[0] = Some(Literal::Boolean(!value)),
+        Input::Size { size } => {
+            for (slot, trial) in values.iter_mut().zip([0, 1, u32::MAX.into(), u64::MAX]) {
+                *slot = (trial != *size).then_some(Literal::Size { size: trial });
+            }
+        }
         _ => {}
     }
     values.into_iter().flatten()
@@ -308,6 +313,7 @@ fn override_input(value: Literal) -> Input {
     match value {
         Literal::Integer(value) => Input::I32(value),
         Literal::Boolean(value) => Input::Bool(value),
+        Literal::Size { size } => Input::Size { size },
     }
 }
 

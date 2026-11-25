@@ -22,7 +22,7 @@
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
-| 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
+| 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64、十進文字列も可）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
 | 式 | `view_len`、`view_byte` | `view`（`byte_view` 式 ID）。長さは `size`。読み取りは `index`（`size` 式 ID）も取り、0～255 の `i32`、範囲外は −1 を返す。 |
 | 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
 | 式 | `read` | `binding`（パラメータまたは局所変数 ID） |
@@ -33,6 +33,6 @@
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `hole` | `ty` |
-| 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、任意の `preserve_reference`（保持付き要求が指定する公開関数で、曖昧な履歴修復に旧版の結果を使う）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`。各対象が指定の公開関数に全引数と末尾の整数／真偽値を渡すことを確定時に検証）、任意の `expected_result`（公開関数 1 個の戻り値、整数または真偽値）に任意の `substitute`（検証時にだけ適用する `{"function":ID,"replacement":ID}`）を指定可能。または `exit_code`（0～255）、任意の `inputs`（CLI は整数・真偽値・パス名。関数例では整数・真偽値・バイト配列・`{"size":整数}`）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在）、任意の `allowed_file_effects`（関数に許可する `read`・`write`。空配列で両方を禁止し、`{"effect":"write","parameter":ID}` で仮引数を限定）、任意の `file_read_limits`（実行入口の `max_bytes` と任意の `parameter`・`scope`。`parameter` なしなら入口全体。既定は `per_read`、累計は `per_invocation`） |
+| 要求 | `requirement` | 任意の `retained`（要求を通常編集から保護）、任意の `preserve_reference`（保持付き要求が指定する公開関数で、曖昧な履歴修復に旧版の結果を使う）、`statement`（自然言語）、`targets`（実装ノード ID 配列）、任意の `delegation`（`{"function":ID,"default":3}`。各対象が指定の公開関数に全引数と末尾の型付き定数を渡すことを確定時に検証）、任意の `expected_result`（公開関数 1 個の戻り値、整数・真偽値・`{"size":値}` のいずれか）に任意の `substitute`（検証時にだけ適用する `{"function":ID,"replacement":ID}`）を指定可能。または `exit_code`（0～255）、任意の `inputs`（CLI は整数・真偽値・パス名。関数例では整数・真偽値・バイト配列・`{"size":値}`）、任意の `files`（`setup` と `expect` のファイル名マップ、UTF-8 文字列、0～255 の整数配列、または同じバイトを繰り返す `{"byte":128,"count":1048576}`。各内容は展開後 8 MiB まで。`expect` の `null` は不存在）、任意の `allowed_file_effects`（関数に許可する `read`・`write`。空配列で両方を禁止し、`{"effect":"write","parameter":ID}` で仮引数を限定）、任意の `file_read_limits`（実行入口の `max_bytes` と任意の `parameter`・`scope`。`parameter` なしなら入口全体。既定は `per_read`、累計は `per_invocation`） |
 
 型付き入口の個数違いを検証するには、想定した個数外の `inputs` と `exit_code: 64` を指定する。テスト用のパスとファイル名は ASCII 英数字で始まる 128 バイト以内の名前とし、2 文字目以降には `.`・`_`・`-` も使える（例 `input.tsv`）。ノードの意味と確定時の条件は [具体設計](DESIGN.md) に記す。

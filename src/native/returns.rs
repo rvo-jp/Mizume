@@ -144,6 +144,15 @@ fn run_group_with_mode(
 "#,
         );
     }
+    if cases.values().any(|ty| *ty == Type::Size) {
+        ir.push_str(if probes.is_some() {
+            r#"@fmt.size = private constant [11 x i8] c"%llu %llu\0A\00"
+"#
+        } else {
+            r#"@fmt.size = private constant [6 x i8] c"%llu\0A\00"
+"#
+        });
+    }
     ir.push_str(
         r#"
 declare i32 @printf(ptr, ...)
@@ -192,10 +201,19 @@ entry:
         } else {
             format!("%r{index}")
         };
-        if probes.is_some() {
-            writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value}, i64 %coverage{index})").unwrap();
+        let (format, argument_type) = if *ty == Type::Size {
+            ("@fmt.size", "i64")
         } else {
-            writeln!(ir, "  call i32 (ptr, ...) @printf(ptr @fmt, i32 {value})").unwrap();
+            ("@fmt", "i32")
+        };
+        if probes.is_some() {
+            writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
+        } else {
+            writeln!(
+                ir,
+                "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
+            )
+            .unwrap();
         }
         ir.push_str("  ret i32 0\n");
     }
@@ -335,14 +353,18 @@ fn parse_result(
         )
     };
     let mut fields = text.split_whitespace();
-    let actual = match (
-        ty,
-        fields.next().and_then(|field| field.parse::<i32>().ok()),
-    ) {
-        (Type::I32, Some(v)) => Literal::Integer(v),
-        (Type::Bool, Some(v @ (0 | 1))) => Literal::Boolean(v == 1),
-        _ => return Err(bad()),
-    };
+    let scalar = fields.next().ok_or_else(bad)?;
+    let actual = match ty {
+        Type::I32 => scalar.parse().ok().map(Literal::Integer),
+        Type::Bool => match scalar {
+            "0" => Some(Literal::Boolean(false)),
+            "1" => Some(Literal::Boolean(true)),
+            _ => None,
+        },
+        Type::Size => scalar.parse().ok().map(|size| Literal::Size { size }),
+        _ => None,
+    }
+    .ok_or_else(bad)?;
     let coverage = if instrumented {
         Some(
             fields

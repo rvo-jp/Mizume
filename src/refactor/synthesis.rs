@@ -5,7 +5,7 @@ use crate::{
     diagnostic::{CallSynthesisEvidence, Diagnostic, SeparatingExample, SynthesisReturn},
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Literal, Node, Type},
+    model::{Graph, Id, Input, Literal, Node},
     native::{self, FunctionEvidence},
 };
 use serde::Serialize;
@@ -37,7 +37,7 @@ pub(crate) fn complete(
     else {
         return Err(expected_stub(target));
     };
-    if !matches!(returns, Type::I32 | Type::Bool)
+    if !returns.is_native_scalar()
         || !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
         || !matches!(&graph.nodes[result], Node::Hole { .. })
     {

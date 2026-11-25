@@ -7,7 +7,7 @@ pub(crate) mod synthesis;
 use crate::{
     check::{CheckMode, analyze},
     kernel::{Outcome, failure, insert_node},
-    model::{CAbiType, CSignature, Delegation, Graph, Id, Literal, Node, Type},
+    model::{CAbiType, CSignature, Delegation, Graph, Id, Literal, Node},
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
@@ -28,15 +28,12 @@ impl LiteralSelection {
     // The caller has structurally validated the draft. Follow only containment edges.
     fn resolve(self, graph: &Graph, function: Id) -> Outcome<Id> {
         if let Self::Id(id) = self
-            && !matches!(
-                graph.nodes.get(&id),
-                Some(Node::I32 { .. } | Node::Bool { .. })
-            )
+            && graph.nodes.get(&id).and_then(Literal::from_node).is_none()
         {
             return Err(failure(
                 "expected_literal",
                 id,
-                "select an i32 or bool literal",
+                "select an i32, bool or size literal",
             ));
         }
         let mut pending = vec![function];
@@ -237,17 +234,18 @@ pub fn extract_parameter(
 }
 
 fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(Id, usize)> {
-    let (value, ty) = match graph.nodes.get(&literal) {
-        Some(n @ Node::I32 { .. }) => (n.clone(), Type::I32),
-        Some(n @ Node::Bool { .. }) => (n.clone(), Type::Bool),
-        _ => {
-            return Err(failure(
+    let value = graph
+        .nodes
+        .get(&literal)
+        .and_then(Literal::from_node)
+        .ok_or_else(|| {
+            failure(
                 "expected_literal",
                 literal,
-                "select an i32 or bool literal",
-            ));
-        }
-    };
+                "select an i32, bool or size literal",
+            )
+        })?;
+    let ty = value.ty();
     if name.trim().is_empty() {
         return Err(failure("empty_name", function, "provide a parameter name"));
     }
@@ -274,7 +272,7 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
         .nodes
         .insert(literal, Node::Read { binding: parameter });
     for (&call, id) in calls.iter().zip(parameter.0 + 1..next) {
-        graph.nodes.insert(Id(id), value.clone());
+        graph.nodes.insert(Id(id), value.node());
         let Some(Node::Call { args, .. }) = graph.nodes.get_mut(&call) else {
             unreachable!()
         };

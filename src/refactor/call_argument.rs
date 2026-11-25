@@ -39,13 +39,6 @@ fn function(graph: &Graph, selector: &IdOrName) -> Outcome<Id> {
     }
 }
 
-fn literal_node(literal: Literal) -> Node {
-    match literal {
-        Literal::Integer(value) => Node::I32 { value },
-        Literal::Boolean(value) => Node::Bool { value },
-    }
-}
-
 impl CallArgumentChange {
     pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<CallArgumentReceipt> {
         validate(graph)?;
@@ -126,11 +119,11 @@ impl CallArgumentChange {
         }
         // Structural validation guarantees each argument expression has exactly one owner.
         for id in &sites {
-            graph.nodes.insert(*id, literal_node(self.to));
+            graph.nodes.insert(*id, self.to.node());
         }
         if let Err(errors) = validate(graph) {
             for id in &sites {
-                graph.nodes.insert(*id, literal_node(self.from));
+                graph.nodes.insert(*id, self.from.node());
             }
             return Err(errors);
         }

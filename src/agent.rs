@@ -54,7 +54,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let node = node_schema(&id);
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
-    let literal = json!({"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX});
+    let literal = literal_schema();
     let matching = json!({"oneOf":[
         {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
         {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
@@ -130,7 +130,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "apply",
-            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using its retained examples. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, matching native observations can be reused from this session. For two branches with only i32/bool literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32/bool constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (or a boolean) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
+            "Validate and commit ordered edits atomically against a revision. For library changes, call_policy checks a literal at zero-based argument of every prior call to function, with optional exceptions by caller ID. Returns checked_calls, rejects changed call sites and unknown values. To change a caller-specific literal, change_call_argument {caller,callee,parameter,from,to} checks all direct calls in the caller and replaces their matching arguments together. Select functions by unique name or ID and parameters within the callee. Use derive_example with from_requirement and inputs such as [{from_input:0},3] to reuse saved arguments without sending their contents. Use enforce_file_policy {requirement} to route file operations or their call arguments to the unique role in a saved policy. implement_delegation {requirement} fills matching empty public wrappers from a saved forwarding contract. As a sole edit, complete_call {function,library} selects the unique pure matching export for an empty function using its retained examples. Set verify:true to check saved examples. With repair_from_base:true, try to restore an unchanged retained function example from the committed graph before publishing ordinary edits. With reuse:true, matching native observations can be reused from this session. For two branches with only i32, bool or size literal changes, sole edit {op:merge_literals,base:common.spg.json,incoming:branch.spg.json} checks both sides and saved native conditions before commit. Given an earlier passing project snapshot, sole edit {op:repair_from_snapshot,reference:filename.spg.json} trials changed expressions reachable from the failed examples and restores a unique passing one. On ambiguity, inspect candidate IDs and any distinguishing_example before choosing the intended result. As the sole edit, {op:repair_literal} fits one integer literal in the sole failing function, requires one location and one value, and verifies every saved native condition before committing. Use bind_c_argument {symbol,variant,argument,value} to publish a C wrapper that fixes one zero-based i32/u32 parameter and keeps the original export. Encode u32 values by their signed i32 bit pattern. Use op: insert {node}, replace {id,node}, remove {id}, set_entry {entry}, set_requirement_retained {id,retained}, extract_parameter {function,literal,name} to lift one i32, bool or size constant and update all graph callers. For public APIs introduce_variant {function,literal,name,variant,caller_modules} keeps the old signature, exports the new function, and migrates calls in the listed modules. Set retain_delegation to the requirement statement to enforce forwarding in future revisions. A single introduce_variant edit returns verified_migration: the Kernel checks the final graph against the base, including delegation, all prior call arguments and defaults, and unchanged nodes. For a batch request the same check with public_migration containing the five migration fields. For introduce_variant select function by ID or {module,name}, and modules by ID or exact name. Both operations accept literal:{value:3} (also accepts bool or {size:N}) to select a unique occurrence in the function, or a literal node ID. Insert allocates the next ID and allows forward references. Extraction consumes one parameter ID plus one ID per affected call. Each contained node has one parent: create a new node for every literal or read occurrence. References to functions and bindings can share a target. Failed batches leave the revision unchanged.",
             json!({"revision":revision,"verify":{"type":"boolean"},"reuse":{"type":"boolean"},
                 "repair_from_base":{"type":"boolean"},"edits":apply_edits,
                 "draft":{"enum":["keep","resume","discard"],"description":"On failure keep private edits in this MCP session. Resume with corrections and saved checks, or discard with empty edits."},
@@ -190,6 +190,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     tools
 }
 
+fn size_schema() -> Value {
+    json!({"type":["integer","string"],"minimum":0,"maximum":u64::MAX,"pattern":"^(0|[1-9][0-9]{0,19})$"})
+}
+
+fn literal_schema() -> Value {
+    json!({"type":["integer","boolean","object"],"minimum":i32::MIN,"maximum":i32::MAX,
+        "properties":{"size":size_schema()},"required":["size"],"additionalProperties":false})
+}
+
 fn node_schema(id: &Value) -> Value {
     let ids = json!({"type":"array","items":id});
     let ty = json!({"type":"string","enum":["i32","bool","path","size","byte_view"]});
@@ -210,11 +219,12 @@ fn node_schema(id: &Value) -> Value {
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
             "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_less_than"]},
-            "value":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":u64::MAX},
+            "value":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":u64::MAX,
+                "pattern":"^(0|[1-9][0-9]{0,19})$"},
             "values":{"type":"array","items":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}},
             "default":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "expected_result":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX},
+            "expected_result":literal_schema(),
             "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
             "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
@@ -226,12 +236,12 @@ fn node_schema(id: &Value) -> Value {
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
                 {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
-                {"type":"object","properties":{"size":{"type":"integer","minimum":0,"maximum":u64::MAX}},"required":["size"],"additionalProperties":false}]}},
+                {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false}]}},
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},
             "delegation":{"type":"object","required":["function","default"],"additionalProperties":false,
-                "properties":{"function":id,"default":{"type":["integer","boolean"],"minimum":i32::MIN,"maximum":i32::MAX}}},
+                "properties":{"function":id,"default":literal_schema()}},
             "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
     });
     for name in [
