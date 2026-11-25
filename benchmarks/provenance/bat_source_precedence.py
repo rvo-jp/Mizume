@@ -15,6 +15,19 @@ from bat_paging_history import git
 from bat_position_contract import APP
 
 SOURCE_MERGE = "78a67ac77e689e132193476f37f7bb69a9571304"
+TAB_FLAGS = ("--style=plain", "--decorations=always", "--paging=never", "--color=never")
+
+
+def tab_case(project, binary, config, opts, value, argv, **extra_env):
+    (project/"tab.txt").write_bytes(b"A\tZ\n")
+    path = project/"test-config"
+    path.write_text(config)
+    env = dict(PATH=os.defpath, HOME=str(project), LC_ALL="C", BAT_CONFIG_PATH=str(path), **extra_env)
+    if opts is not None:
+        env["BAT_OPTS"] = opts
+    if value is not None:
+        env["BAT_TABS"] = value
+    return subprocess.run([binary, *argv, *TAB_FLAGS, "tab.txt"], env=env, cwd=project, capture_output=True)
 
 
 def collision(project):
@@ -23,16 +36,14 @@ def collision(project):
     marker = "        Ok(clap_app::build_app(interactive_output).get_matches_from(args))"
     if original.count(marker) != 1:
         raise ValueError("unknown argument parser entry")
-    (project/"tab.txt").write_bytes(b"A\tZ\n")
-    config = project/"test-config"
     record = project/"parser-input"
-    env = dict(PATH=os.defpath, HOME=str(project), LC_ALL="C", BAT_CONFIG_PATH=str(config),
-               BAT_TABS="4", COCTRA_ARGV=str(record))
+
     def run(binary, from_file):
-        config.write_text("--tabs=2\n" if from_file else "")
-        args = [] if from_file else ["--tabs=2"]
-        return subprocess.check_output([binary, *args, "--style=plain", "--decorations=always", "--paging=never", "--color=never", "tab.txt"],
-                                       env=env, cwd=project)
+        config, args = ("--tabs=2\n", []) if from_file else ("", ["--tabs=2"])
+        result = tab_case(project, binary, config, None, "4", args, COCTRA_ARGV=str(record))
+        result.check_returncode()
+        return result.stdout
+
     binary = build(project)
     expected = [run(binary, where) for where in (True, False)]
     probe = r"""
@@ -59,15 +70,13 @@ def collision(project):
                 raise ValueError("invalid argv recording")
             rows.append(dict(source="config" if from_file else "cli", parser_args=[a.decode() for a in argv[1:-1]],
                              stdout=wanted.decode()))
-        return dict(identical_parser_input=vectors[0]==vectors[1], environment_tabs=env["BAT_TABS"], rows=rows)
+        return dict(identical_parser_input=vectors[0]==vectors[1], environment_tabs="4", rows=rows)
     finally:
         path.write_text(original)
 
 
 def tab_outputs(project):
     binary = build(project)
-    (project/"tab.txt").write_bytes(b"A\tZ\n")
-    config = project/"test-config"
     outcomes = {}
     for name, cfg, opts, value, argv in (
         ("env_only", "", None, "4", []), ("cli_only", "", None, None, ["--tabs=2"]),
@@ -77,15 +86,9 @@ def tab_outputs(project):
         ("bad_env", "", None, "bogus", []),
         ("bad_env_valid_cli", "", None, "bogus", ["--tabs=2"]),
         ("empty_env", "", None, "", [])):
-        config.write_text(cfg)
-        env = dict(PATH=os.defpath, HOME=str(project), LC_ALL="C", BAT_CONFIG_PATH=str(config))
-        if opts is not None:
-            env["BAT_OPTS"] = opts
-        if value is not None:
-            env["BAT_TABS"] = value
-        cmd = [binary, *argv, "--style=plain", "--decorations=always", "--paging=never", "--color=never", "tab.txt"]
-        result = subprocess.run(cmd, env=env, cwd=project, capture_output=True)
+        result = tab_case(project, binary, cfg, opts, value, argv)
         outcomes[name] = dict(status=result.returncode, stdout=result.stdout.decode())
+    config = project/"test-config"
     config.write_text("")
     env = dict(PATH=os.defpath, HOME=str(project), LC_ALL="C", BAT_CONFIG_PATH=str(config), BAT_TABS="bogus")
     help_run = subprocess.run([binary, "cache", "--help"], env=env, cwd=project, capture_output=True)
@@ -143,8 +146,18 @@ def select_insertion(parent, merged):
     route, = [name for name, obs in bypass_results.items() if
               obs["no_config_bad_env"] == states[winner]["bad_env"]
               and obs["cache_bad_env"] == base["cache_bad_env"]]
-    path.write_text(routes[route])
-    # Only now expose the merged product and its three new tabs integration tests.
+    candidate = routes[route]
+    try:
+        path.write_text(candidate)
+        official = tabs_official(parent, merged)
+    finally:
+        path.write_text(original)
+    return dict(mapping=pairs, original=base, placements=states, selected=winner, bypass=bypass_results, selected_bypass=route, tests=official,
+                upstream=tab_outputs(merged))
+
+
+def tabs_official(parent, merged):
+    # Expose the merged product's tests only after a candidate is selected.
     old_tests = parent/"tests/integration_tests.rs"
     saved = old_tests.read_bytes()
     fixture = parent/"tests/examples/bat-tabs.conf"
@@ -156,13 +169,10 @@ def select_insertion(parent, merged):
         names = re.findall(r"^fn (tabs_4_(?:env_overrides_config|arg_overrides_env(?:_noconfig)?))\(", old_tests.read_text(), re.M)
         if len(names) != 3:
             raise ValueError("expected three independent tabs tests")
-        official = official_tests(parent, dict(FAIL_TO_PASS=names, PASS_TO_PASS=[]))
+        return official_tests(parent, dict(FAIL_TO_PASS=names, PASS_TO_PASS=[]))
     finally:
-        path.write_text(original)
         old_tests.write_bytes(saved)
         fixture.unlink(missing_ok=True)
-    return dict(mapping=pairs, original=base, placements=states, selected=winner, bypass=bypass_results, selected_bypass=route, tests=official,
-                upstream=tab_outputs(merged))
 
 
 def source_history(repo, work, fetch):

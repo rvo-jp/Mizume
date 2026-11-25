@@ -1,0 +1,237 @@
+{
+  "parent": "f21d3502e1c4a8b8c712b0097c29098033af26ad",
+  "merged": "26111950b368f9ce5552284b5d923bc62568bc9b",
+  "path": "src/bin/bat/config.rs",
+  "table_before": [
+    [
+      "--tabs",
+      "BAT_TABS"
+    ],
+    [
+      "--theme",
+      "BAT_THEME"
+    ],
+    [
+      "--pager",
+      "BAT_PAGER"
+    ],
+    [
+      "--style",
+      "BAT_STYLE"
+    ]
+  ],
+  "explicit_rule": [
+    "--paging",
+    "BAT_PAGING"
+  ],
+  "cases": 162,
+  "key_order": [
+    "config",
+    "BAT_OPTS",
+    "env",
+    "cli",
+    "output"
+  ],
+  "changed": {
+    "-/-/always/-/pipe": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "-/-/never/-/tty": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "-/always/never/-/pipe": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "-/always/never/-/tty": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "-/never/always/-/pipe": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "-/never/always/-/tty": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "always/-/never/-/pipe": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "always/-/never/-/tty": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "always/always/never/-/pipe": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "always/always/never/-/tty": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "always/never/always/-/pipe": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "always/never/always/-/tty": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "never/-/always/-/pipe": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "never/-/always/-/tty": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "never/always/never/-/pipe": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "never/always/never/-/tty": [
+      [
+        true,
+        false
+      ],
+      [
+        false,
+        false
+      ]
+    ],
+    "never/never/always/-/pipe": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "never/never/always/-/tty": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ]
+  },
+  "mismatched": {},
+  "metadata": {
+    "old": {
+      "help_mentions_variable": false,
+      "diagnostic_status": 0,
+      "diagnostic_reports_value": false
+    },
+    "proposed": {
+      "help_mentions_variable": false,
+      "diagnostic_status": 0,
+      "diagnostic_reports_value": false
+    },
+    "upstream": {
+      "help_mentions_variable": true,
+      "diagnostic_status": 0,
+      "diagnostic_reports_value": true
+    }
+  },
+  "discovery_seconds": 0.072,
+  "candidate_seconds": 17.169
+}
