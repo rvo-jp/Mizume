@@ -538,6 +538,10 @@ pub enum Node {
         buffer: Id,
         value: Id,
     },
+    TruncateBytes {
+        buffer: Id,
+        length: Id,
+    },
     SaveBytes {
         buffer: Id,
         path: Id,
@@ -560,6 +564,11 @@ pub enum Node {
     },
     ViewLen {
         view: Id,
+    },
+    BufferView {
+        buffer: Id,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        writable: bool,
     },
     ViewByte {
         view: Id,
@@ -807,6 +816,10 @@ macro_rules! node_edges {
                 $child!(value, Expression);
                 $child!(count, Expression);
             }
+            Node::TruncateBytes { buffer, length } => {
+                $reference!(buffer);
+                $child!(length, Expression);
+            }
             Node::SaveBytes { buffer, path } => {
                 $reference!(buffer);
                 $child!(path, Expression);
@@ -866,7 +879,7 @@ macro_rules! node_edges {
             Node::ArrayLen { array } => {
                 $reference!(array);
             }
-            Node::ByteLen { buffer } => {
+            Node::ByteLen { buffer } | Node::BufferView { buffer, .. } => {
                 $reference!(buffer);
             }
             Node::CExport { function, .. } => {
@@ -965,6 +978,7 @@ impl Node {
             | Self::AppendByte { .. }
             | Self::AppendRepeatedByte { .. }
             | Self::AppendI32 { .. }
+            | Self::TruncateBytes { .. }
             | Self::SaveBytes { .. }
             | Self::If { .. }
             | Self::While { .. } => Role::Statement,
@@ -976,6 +990,7 @@ impl Node {
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }
             | Self::ViewLen { .. }
+            | Self::BufferView { .. }
             | Self::I32 { .. }
             | Self::Bool { .. }
             | Self::Read { .. }

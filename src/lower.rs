@@ -83,6 +83,8 @@ pub(crate) fn functions<'a>(
             "declare ptr @coctra_bytes_new(ptr, ptr, ptr)\n",
             "declare void @coctra_bytes_drop(ptr)\n",
             "declare i32 @coctra_bytes_len(ptr)\n",
+            "declare ptr @coctra_bytes_data(ptr)\n",
+            "declare void @coctra_bytes_truncate(ptr, i64)\n",
             "declare i32 @coctra_bytes_at(ptr, i32)\n",
             "declare void @coctra_bytes_append(ptr, i32)\n",
             "declare void @coctra_bytes_repeat(ptr, i32, i32)\n",
@@ -234,6 +236,15 @@ impl Function<'_> {
                         self.body,
                         "  call void @coctra_bytes_repeat(ptr %bytes_{id}, i32 {value}, i32 {count})"
                     ).unwrap();
+                }
+                Node::TruncateBytes { buffer, length } => {
+                    let length = self.expression(length);
+                    self.load_buffer(id, buffer);
+                    writeln!(
+                        self.body,
+                        "  call void @coctra_bytes_truncate(ptr %bytes_{id}, i64 {length})"
+                    )
+                    .unwrap();
                 }
                 Node::SaveBytes { buffer, path } => {
                     let path = self.expression(path);
@@ -622,6 +633,10 @@ write_done_{id}:"#
                     "  %v_{id} = call i32 @coctra_bytes_len(ptr %bytes_{id})"
                 )
                 .unwrap();
+            }
+            Node::BufferView { buffer, .. } => {
+                self.load_buffer(id, *buffer);
+                writeln!(self.body, "  %view_data_{id} = call ptr @coctra_bytes_data(ptr %bytes_{id})\n  %view_len32_{id} = call i32 @coctra_bytes_len(ptr %bytes_{id})\n  %view_len64_{id} = zext i32 %view_len32_{id} to i64\n  %view_ptr_{id} = insertvalue {{ ptr, i64 }} poison, ptr %view_data_{id}, 0\n  %v_{id} = insertvalue {{ ptr, i64 }} %view_ptr_{id}, i64 %view_len64_{id}, 1").unwrap();
             }
             Node::ByteAt { buffer, index } => {
                 let index = self.expression(*index);

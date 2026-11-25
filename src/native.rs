@@ -126,6 +126,8 @@ impl StagedBinary {
             "coctra_bytes_new",
             "coctra_bytes_drop",
             "coctra_bytes_len",
+            "coctra_bytes_data",
+            "coctra_bytes_truncate",
             "coctra_bytes_at",
             "coctra_bytes_append",
             "coctra_bytes_repeat",

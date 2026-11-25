@@ -988,7 +988,12 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             );
             continue;
         }
-        graph.nodes[&id].children(|child, role| match graph.nodes.get(&child) {
+        let parent = &graph.nodes[&id];
+        parent.children(|child, role| match graph.nodes.get(&child) {
+            Some(Node::BufferView { .. }) if role == Role::Expression && !immediate_view(parent, child) => {
+                analysis.error("escaping_buffer_view", child,
+                    "use a local buffer view directly as a call argument or the input of a checked view operation");
+            }
             Some(node) if node.role() == role => pending.push((child, depth + 1)),
             Some(_) => analysis.error(
                 "wrong_child_kind",
@@ -1003,6 +1008,17 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
         for &id in graph.nodes.keys().filter(|id| !seen.contains(id)) {
             analysis.error("detached_node", id, "node is not contained by a function");
         }
+    }
+}
+
+fn immediate_view(parent: &Node, child: Id) -> bool {
+    match *parent {
+        Node::Call { .. } | Node::UnsafeCCall { .. } => true,
+        Node::ViewLen { view }
+        | Node::ViewByte { view, .. }
+        | Node::ViewU32Le { view, .. }
+        | Node::ViewWriteByte { view, .. } => view == child,
+        _ => false,
     }
 }
 
@@ -1236,6 +1252,10 @@ impl Checker<'_> {
                     self.expect(*value, Type::I32, scope);
                     self.expect(*count, Type::I32, scope);
                 }
+                Node::TruncateBytes { buffer, length } => {
+                    self.expect_buffer(statement, *buffer, scope);
+                    self.expect(*length, Type::Size, scope);
+                }
                 Node::SaveBytes { buffer, path } => {
                     self.expect_buffer(statement, *buffer, scope);
                     self.expect(*path, Type::Path, scope);
@@ -1393,6 +1413,15 @@ impl Checker<'_> {
                     self.analysis.diagnostics.push(diagnostic);
                 }
                 Some(Type::Size)
+            }
+            Node::BufferView { buffer, writable } => {
+                self.expect_buffer(id, *buffer, scope).map(|_| {
+                    if *writable {
+                        Type::ByteOutput
+                    } else {
+                        Type::ByteView
+                    }
+                })
             }
             Node::ViewByte { view, index } | Node::ViewU32Le { view, index, .. } => {
                 self.expect(*view, Type::ByteView, scope);

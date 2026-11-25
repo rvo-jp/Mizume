@@ -136,6 +136,17 @@ int32_t coctra_bytes_len(const struct bytes *buffer) {
     return (int32_t)buffer->len;
 }
 
+unsigned char *coctra_bytes_data(struct bytes *buffer) {
+    return buffer->data;
+}
+
+void coctra_bytes_truncate(struct bytes *buffer, uint64_t length) {
+    if (length > buffer->len) {
+        _Exit(bad_data);
+    }
+    buffer->len = (size_t)length;
+}
+
 int32_t coctra_bytes_at(const struct bytes *buffer, int32_t index) {
     if (index < 0 || (size_t)index >= buffer->len) {
         _Exit(bad_data);

@@ -11,6 +11,55 @@ from literal_repair_replay import call
 class ByteViewTests(unittest.TestCase):
     binary = ROOT / "target/release/coctra"
 
+    def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / ARTIFACTS["coctra"]
+            e = GraphEdits()
+            out = e.node("parameter",name="out",ty="byte_output")
+            written = e.node("view_write_byte",view=e.read(out),index=e.node("size",value=0),value=e.integer(65))
+            writer = e.node("function",name="write_byte",params=[out],returns="bool",
+                            body=e.node("block",statements=[]),result=written)
+            path = e.node("parameter",name="file",ty="path")
+            data = e.node("byte_buffer",name="data")
+            initialize = e.node("append_repeated_byte",buffer=data,value=e.integer(90),count=e.integer(3))
+            view = e.node("buffer_view",buffer=data,writable=True)
+            invoked = e.node("call",function=writer,args=[view])
+            stage = e.node("let",name="wrote",ty="bool",value=invoked)
+            total = e.node("size",value=2)
+            shrink = e.node("truncate_bytes",buffer=data,length=total)
+            save = e.node("save_bytes",buffer=data,path=e.read(path))
+            entry = e.node("function",name="run",params=[path],returns="i32",result=e.integer(0),
+                           body=e.node("block",statements=[data,initialize,stage,shrink,save]))
+            e.requests.append(dict(op="set_entry",entry=entry))
+            e.node("requirement",statement="Keep only the written prefix",targets=[entry],inputs=["out.bin"],
+                   exit_code=0,files={"expect":{"out.bin":"AZ"}},retained=True)
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            reply, report = call(self.binary,graph,"verify",{})
+            self.assertFalse(reply["isError"],report)
+            self.assertTrue(report["checks"][0]["passed"],report)
+
+            escape = dict(op="replace",id=stage,node=dict(kind="let",name="view",ty="byte_output",value=view))
+            reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[escape,dict(op="remove",id=invoked)]))
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"escaping_buffer_view")
+            self.assertEqual(graph.read_bytes(),before)
+
+            oversize = dict(op="replace",id=total,node=dict(kind="size",value=4))
+            reply, rejected = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[oversize]))
+            self.assertTrue(reply["isError"],rejected)
+            self.assertEqual(rejected["diagnostics"][0]["acceptance"]["actual"]["code"],65)
+            self.assertEqual(graph.read_bytes(),before)
+            reply, staged = call(self.binary,graph,"apply",dict(revision=1,edits=[oversize]))
+            self.assertFalse(reply["isError"],staged)
+            reply, built = call(self.binary,graph,"build",dict(output="run"))
+            self.assertFalse(reply["isError"],built)
+            target = root / "out.bin"
+            target.write_bytes(b"prior")
+            self.assertEqual(run([root/"run", "out.bin"],root,30)[0],65)
+            self.assertEqual(target.read_bytes(),b"prior")
+
     def test_checked_reads_and_persisted_signature(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

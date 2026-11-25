@@ -21,12 +21,14 @@
 | 文 | `byte_buffer` | `name`、任意の `source`（`path` 式 ID。省略時は空バッファ） |
 | 文 | `append_byte`、`append_i32` | `buffer`（バッファ宣言 ID）、`value`（`i32` 式 ID。1 バイトまたは十進文字列を追記） |
 | 文 | `append_repeated_byte` | `buffer`（バッファ宣言 ID）、`value`、`count`（`i32` 式 ID）。値と回数を順に 1 回ずつ評価し、同じバイトを回数分追記する。値は 0～255、回数は非負。範囲外や追記後の 8 MiB 超過は終了コード 65。回数 0 でも値を検査する。 |
+| 文 | `truncate_bytes` | `buffer`（バッファ宣言 ID）、`length`（`size` 式 ID）。初期化済みの現在の長さ以下に切り詰める。長さを増やす指定は終了コード 65。 |
 | 文 | `save_bytes` | `buffer`（バッファ宣言 ID）、`path`（出力先の式 ID） |
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
 | 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64、十進文字列も可）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
 | 式 | `view_len`、`view_byte` | `view_len` は `view`（`byte_view` または `byte_output` 式 ID）の長さを `size` で返す。`view_byte` は `byte_view` と `index`（`size` 式 ID）を取り、0～255 の `i32`、範囲外は −1 を返す。 |
+| 式 | `buffer_view` | `buffer`（バッファ宣言 ID）、任意の `writable:true`。現在のバイト列を `byte_view` または書き込み用の `byte_output` で借りる。呼び出しの直接の引数か、ビュー操作の直接の `view` に限る。 |
 | 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
 | 式 | `view_write_byte` | `view`（`byte_output` 式 ID）、`index`（`size` 式 ID）、`value`（`i32` 式 ID）。添字が範囲内で値が 0～255 なら書き込んで `true`、それ以外は `false`。 |
 | 式 | `record_value` | `record`（型 ID）、`fields`（`{"field":フィールドID,"value":式ID}` の順序付き配列、すべてのフィールドを一度ずつ指定）。 |

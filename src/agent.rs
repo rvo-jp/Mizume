@@ -225,7 +225,13 @@ fn node_schema(id: &Value) -> Value {
     },"additionalProperties":false});
     let kinds = json!({"type":"string","enum":["c_export","c_import","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
                 "while","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
-                "byte_buffer","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
+                "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
+    let native_inputs = json!({"type":"array","items":{"oneOf":[
+        {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
+        bytes,
+        {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
+        {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
+            "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}});
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "archive":{"type":"string","pattern":"^[0-9a-f]{64}$"},
@@ -235,7 +241,7 @@ fn node_schema(id: &Value) -> Value {
             "name":{"type":"string"}, "ty":ty, "returns":ty,
             "record":id,"field":id,"fields":{"type":"array","items":{"oneOf":[id,
                 {"type":"object","properties":{"field":id,"value":id},"required":["field","value"],"additionalProperties":false}]}},
-            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},
+            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},"writable":{"type":"boolean"},"length":id,
             "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_less_than"]},
             "value":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":u64::MAX,
                 "pattern":"^(0|[1-9][0-9]{0,19})$"},
@@ -253,12 +259,7 @@ fn node_schema(id: &Value) -> Value {
                 "required":["max_bytes"],"properties":{"parameter":id,
                     "scope":{"enum":["per_read","per_invocation"],"default":"per_read"},
                     "max_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX}}}},
-            "inputs":{"type":"array","items":{"oneOf":[
-                {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
-                bytes,
-                {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
-                {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
-                    "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}},
+            "inputs":native_inputs,
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
                 "properties":{"function":id,"replacement":id}},
