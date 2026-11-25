@@ -33,6 +33,13 @@ pub(crate) enum FilePermission {
     Parameter { effect: FileEffect, parameter: Id },
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FileReadLimit {
+    pub parameter: Id,
+    pub max_bytes: u32,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
@@ -433,6 +440,8 @@ pub enum Node {
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         allowed_file_effects: Option<BTreeSet<FilePermission>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_read_limits: Option<Vec<FileReadLimit>>,
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -591,6 +600,7 @@ macro_rules! node_edges {
                 targets,
                 delegation,
                 allowed_file_effects,
+                file_read_limits,
                 substitute,
                 ..
             } => {
@@ -610,6 +620,11 @@ macro_rules! node_edges {
                 }
                 if let Some(entries) = allowed_file_effects {
                     $permissions!(entries);
+                }
+                if let Some(limits) = file_read_limits {
+                    for FileReadLimit { parameter, .. } in limits {
+                        $reference!(parameter);
+                    }
                 }
             }
             Node::Parameter { .. }

@@ -131,12 +131,16 @@ fn file_runtime_releases_descriptors_on_success_and_failure() {
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static int descriptors;
 static int fail_stream;
 static int short_write;
 static int fail_close;
+static int underreport_size;
+static int read_calls;
+static int expected_reads = -1;
 
 static int track_open(const char *path, int flags) {
     int fd = open(path, flags);
@@ -163,8 +167,18 @@ static int track_close_stream(FILE *file) {
 static size_t track_write(const void *data, size_t size, size_t count, FILE *file) {
     return fwrite(data, size, short_write && count > 0 ? count - 1 : count, file);
 }
+static int track_stat(int fd, struct stat *info) {
+    int status = fstat(fd, info);
+    if (status == 0 && underreport_size) info->st_size = 0;
+    return status;
+}
+static size_t track_read(void *data, size_t size, size_t count, FILE *file) {
+    ++read_calls;
+    return fread(data, size, count, file);
+}
 static _Noreturn void track_exit(int status) {
     assert(descriptors == 0);
+    assert(expected_reads < 0 || read_calls == expected_reads);
     _Exit(status);
 }
 
@@ -174,6 +188,8 @@ static _Noreturn void track_exit(int status) {
 #define close track_close
 #define fclose track_close_stream
 #define fwrite track_write
+#define fstat track_stat
+#define fread track_read
 #define _Exit track_exit
 "#,
             include_str!("../file_runtime.c"),
@@ -182,9 +198,15 @@ static _Noreturn void track_exit(int status) {
 int main(int argc, char **argv) {
     assert(argc == 2);
     fail_stream = strcmp(argv[1], "read_failure") == 0;
+    underreport_size = strcmp(argv[1], "size_underreported") == 0;
+    if (underreport_size || strcmp(argv[1], "oversize") == 0) {
+        expected_reads = underreport_size ? 1 : 0;
+        coctra_bytes_drop(coctra_bytes_new(NULL, "input", 2));
+        return 1;
+    }
     struct bytes *buffer = NULL;
     for (int i = 0; i != 1024; ++i) {
-        buffer = coctra_bytes_new(buffer, "input");
+        buffer = coctra_bytes_new(buffer, "input", byte_limit);
         assert(descriptors == 0);
     }
     fail_stream = strcmp(argv[1], "write_failure") == 0;
@@ -215,6 +237,8 @@ int main(int argc, char **argv) {
     for (phase, expected) in [
         ("success", 0),
         ("read_failure", 74),
+        ("oversize", 65),
+        ("size_underreported", 65),
         ("write_failure", 74),
         ("short_write", 74),
         ("close_failure", 74),

@@ -1,0 +1,170 @@
+[
+  {
+    "arm": "rust",
+    "preflight": false,
+    "results": [
+      {
+        "case": "exact_limit",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "case": "oversize",
+        "expected": 65,
+        "actual": 65,
+        "passed": true
+      },
+      {
+        "case": "absent_selected",
+        "expected": 74,
+        "actual": 74,
+        "passed": true
+      },
+      {
+        "case": "oversize_unused",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "case": "absent_unused",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "case": "same_file_other_role",
+        "expected": 2,
+        "actual": 2,
+        "passed": true
+      }
+    ]
+  },
+  {
+    "arm": "rust",
+    "preflight": true,
+    "results": [
+      {
+        "case": "exact_limit",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "case": "oversize",
+        "expected": 65,
+        "actual": 65,
+        "passed": true
+      },
+      {
+        "case": "absent_selected",
+        "expected": 74,
+        "actual": 74,
+        "passed": true
+      },
+      {
+        "case": "oversize_unused",
+        "expected": 3,
+        "actual": 65,
+        "passed": false
+      },
+      {
+        "case": "absent_unused",
+        "expected": 3,
+        "actual": 74,
+        "passed": false
+      },
+      {
+        "case": "same_file_other_role",
+        "expected": 2,
+        "actual": 65,
+        "passed": false
+      }
+    ]
+  },
+  {
+    "arm": "cpp",
+    "preflight": false,
+    "results": [
+      {
+        "case": "exact_limit",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "case": "oversize",
+        "expected": 65,
+        "actual": 65,
+        "passed": true
+      },
+      {
+        "case": "absent_selected",
+        "expected": 74,
+        "actual": 74,
+        "passed": true
+      },
+      {
+        "case": "oversize_unused",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "case": "absent_unused",
+        "expected": 3,
+        "actual": 3,
+        "passed": true
+      },
+      {
+        "case": "same_file_other_role",
+        "expected": 2,
+        "actual": 2,
+        "passed": true
+      }
+    ]
+  },
+  {
+    "arm": "cpp",
+    "preflight": true,
+    "results": [
+      {
+        "case": "exact_limit",
+        "expected": 1,
+        "actual": 1,
+        "passed": true
+      },
+      {
+        "case": "oversize",
+        "expected": 65,
+        "actual": 65,
+        "passed": true
+      },
+      {
+        "case": "absent_selected",
+        "expected": 74,
+        "actual": 74,
+        "passed": true
+      },
+      {
+        "case": "oversize_unused",
+        "expected": 3,
+        "actual": 65,
+        "passed": false
+      },
+      {
+        "case": "absent_unused",
+        "expected": 3,
+        "actual": 74,
+        "passed": false
+      },
+      {
+        "case": "same_file_other_role",
+        "expected": 2,
+        "actual": 65,
+        "passed": false
+      }
+    ]
+  }
+]

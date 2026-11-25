@@ -75,7 +75,7 @@ pub(crate) fn functions<'a>(
     }
     if uses_buffers {
         module.push_str(concat!(
-            "declare ptr @coctra_bytes_new(ptr, ptr)\n",
+            "declare ptr @coctra_bytes_new(ptr, ptr, i64)\n",
             "declare void @coctra_bytes_drop(ptr)\n",
             "declare i32 @coctra_bytes_len(ptr)\n",
             "declare i32 @coctra_bytes_at(ptr, i32)\n",
@@ -91,9 +91,8 @@ pub(crate) fn llvm_type(ty: Type) -> &'static str {
     match ty {
         Type::I32 => "i32",
         Type::Bool => "i1",
-        Type::Path => "ptr",
         Type::Size => "i64",
-        Type::ByteView => "{ ptr, i64 }",
+        Type::Path | Type::ByteView => "{ ptr, i64 }",
     }
 }
 
@@ -170,9 +169,10 @@ impl Function<'_> {
                 Node::SaveBytes { buffer, path } => {
                     let path = self.expression(path);
                     self.load_buffer(id, buffer);
+                    let path_ty = llvm_type(Type::Path);
                     writeln!(
                         self.body,
-                        "  call void @coctra_bytes_save(ptr %bytes_{id}, ptr {path})"
+                        "  %file_destination_{id} = extractvalue {path_ty} {path}, 0\n  call void @coctra_bytes_save(ptr %bytes_{id}, ptr %file_destination_{id})"
                     )
                     .unwrap();
                 }
@@ -215,9 +215,19 @@ impl Function<'_> {
             "  %buffer_{id} = alloca ptr\n  store ptr null, ptr %buffer_{id}"
         )
         .unwrap();
-        let source = source.map_or_else(|| "null".to_owned(), |path| self.expression(path));
+        let (source, limit) = if let Some(path) = source {
+            let path = self.expression(path);
+            let path_ty = llvm_type(Type::Path);
+            writeln!(
+                self.body,
+                "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_limit_{id} = extractvalue {path_ty} {path}, 1"
+            ).unwrap();
+            (format!("%file_source_{id}"), format!("%file_limit_{id}"))
+        } else {
+            ("null".to_owned(), "0".to_owned())
+        };
         self.load_buffer(id, id);
-        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source}, i64 {limit})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
     }
 
     fn load_buffer(&mut self, id: Id, buffer: Id) {

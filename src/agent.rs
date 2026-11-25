@@ -4,7 +4,7 @@ use crate::{
     diagnostic::DraftReceipt,
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, failure},
-    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node},
+    model::{BYTE_LIMIT, FileEffect, FilePermission, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
@@ -162,6 +162,9 @@ fn node_schema(id: &Value) -> Value {
             "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
                 {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
                     "required":["effect","parameter"],"additionalProperties":false}]}},
+            "file_read_limits":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
+                "required":["parameter","max_bytes"],"properties":{"parameter":id,
+                    "max_bytes":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}}}},
             "inputs":{"type":"array","items":{"oneOf":[
                 {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
                 {"type":"array","items":byte_items,"maxItems":BYTE_LIMIT},
@@ -630,6 +633,7 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
         files,
         delegation,
         allowed_file_effects,
+        file_read_limits,
         expected_result,
         substitute,
     } = node
@@ -661,6 +665,9 @@ fn node_view(node: &Node, file_sizes_only: bool) -> Value {
     }
     if let Some(allowed) = allowed_file_effects {
         view["allowed_file_effects"] = json!(allowed);
+    }
+    if let Some(limits) = file_read_limits {
+        view["file_read_limits"] = json!(limits);
     }
     if let Some(expected) = expected_result {
         view["expected_result"] = json!(expected);
@@ -964,13 +971,24 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         Node::Requirement {
             targets,
             delegation,
+            allowed_file_effects,
+            file_read_limits,
             substitute,
             ..
         } if targets.contains(&target)
             || substitute.is_some_and(|s| s.function == target || s.replacement == target)
             || delegation
                 .as_ref()
-                .is_some_and(|spec| spec.function == target) =>
+                .is_some_and(|spec| spec.function == target)
+            || allowed_file_effects.as_ref().is_some_and(|allowed| {
+                allowed.iter().any(|permission| {
+                    matches!(permission,
+                    FilePermission::Parameter { parameter, .. } if *parameter == target)
+                })
+            })
+            || file_read_limits
+                .as_ref()
+                .is_some_and(|limits| limits.iter().any(|limit| limit.parameter == target)) =>
         {
             return Some("requirement");
         }

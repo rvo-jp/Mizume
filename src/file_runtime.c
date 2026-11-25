@@ -53,15 +53,22 @@ static int extend(struct bytes *buffer, const void *data, size_t count) {
     return status;
 }
 
-static int read_file(struct bytes *buffer, const char *path) {
+static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
     int fd = open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0) {
         return io_error;
     }
     struct stat info;
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
         close(fd);
         return io_error;
+    }
+    if (limit > byte_limit) {
+        limit = byte_limit;
+    }
+    if ((uint64_t)info.st_size > limit) {
+        close(fd);
+        return bad_data;
     }
     FILE *input = fdopen(fd, "rb");
     if (input == NULL) {
@@ -71,23 +78,32 @@ static int read_file(struct bytes *buffer, const char *path) {
     unsigned char chunk[16 * 1024];
     int status;
     size_t count;
+    size_t requested;
     do {
-        count = fread(chunk, 1, sizeof chunk, input);
-        status = ferror(input) ? io_error : extend(buffer, chunk, count);
-    } while (status == 0 && count == sizeof chunk);
+        size_t remaining = (size_t)limit - buffer->len;
+        requested = remaining < sizeof chunk ? remaining + 1 : sizeof chunk;
+        count = fread(chunk, 1, requested, input);
+        if (ferror(input)) {
+            status = io_error;
+        } else if (count > remaining) {
+            status = bad_data;
+        } else {
+            status = extend(buffer, chunk, count);
+        }
+    } while (status == 0 && count == requested);
     if (fclose(input) != 0 && status == 0) {
         status = io_error;
     }
     return status;
 }
 
-struct bytes *coctra_bytes_new(struct bytes *old, const char *path) {
+struct bytes *coctra_bytes_new(struct bytes *old, const char *path, uint64_t read_limit) {
     coctra_bytes_drop(old);
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
         _Exit(no_memory);
     }
-    int status = path == NULL ? 0 : read_file(buffer, path);
+    int status = path == NULL ? 0 : read_file(buffer, path, read_limit);
     if (status != 0) {
         coctra_bytes_drop(buffer);
         _Exit(status);

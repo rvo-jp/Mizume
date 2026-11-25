@@ -173,9 +173,12 @@ fn verify_native<'a>(
         if let Node::Requirement {
             delegation,
             allowed_file_effects,
+            file_read_limits,
             ..
         } = node
-            && (delegation.is_some() || allowed_file_effects.is_some())
+            && (delegation.is_some()
+                || allowed_file_effects.is_some()
+                || file_read_limits.is_some())
             && pending_file_effects
                 .binary_search_by_key(&id, |pending| pending.requirement)
                 .is_err()
@@ -210,6 +213,7 @@ fn verify_native<'a>(
                 exit_code: None,
                 delegation: None,
                 allowed_file_effects: None,
+                file_read_limits: None,
                 ..
             } => manual.push(id),
             _ => {}

@@ -1,0 +1,95 @@
+"""Verify bounded file capabilities through parameter forwarding and path returns."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from api_migration import GraphEdits, ROOT
+from literal_repair_replay import call
+
+
+class FileReadLimitTests(unittest.TestCase):
+    binary = ROOT / "target/release/coctra"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.graph = Path(directory.name)/"bounded.spg.json"
+        e = GraphEdits()
+        low = e.node("parameter",name="low",ty="path")
+        high = e.node("parameter",name="high",ty="path")
+        choose_low = e.node("parameter",name="use_low",ty="bool")
+        path = e.node("let",name="chosen",ty="path",value=e.read(high))
+        use_low = e.node("set",binding=path,value=e.read(low))
+        switch = e.node("if",condition=e.read(choose_low),then_block=e.node("block",statements=[use_low]),
+                        else_block=e.node("block",statements=[]))
+        select = e.node("function",name="select",params=[low,high,choose_low],returns="path",
+                        body=e.node("block",statements=[path,switch]),result=e.read(path))
+        input_ = e.node("parameter",name="file",ty="path")
+        contents = e.node("byte_buffer",name="contents",source=e.read(input_))
+        read = e.node("function",name="length",params=[input_],returns="i32",
+                      body=e.node("block",statements=[contents]),result=e.node("byte_len",buffer=contents))
+        self.a = e.node("parameter",name="first",ty="path")
+        b = e.node("parameter",name="second",ty="path")
+        self.pick = e.node("parameter",name="pick_first",ty="bool")
+        derived = e.node("call",function=select,args=[e.read(self.a),e.read(b),e.read(self.pick)])
+        length = e.node("call",function=read,args=[derived])
+        self.entry = e.function("main", [self.a,b,self.pick], length)
+        self.other = read
+        e.requests.append(dict(op="set_entry",entry=self.entry))
+        e.commit(self.binary,self.graph)
+        self.first_id = e.next_id
+
+    def apply(self, *nodes, verify=False):
+        return call(self.binary,self.graph,"apply",dict(
+            revision=1,verify=verify,edits=[dict(op="insert",node=node) for node in nodes]))
+
+    def policy(self, *limits, target=None):
+        return dict(kind="requirement",statement="Limit file size along this argument",retained=True,
+                    targets=[target or self.entry],file_read_limits=list(limits))
+
+    def native(self, first, pick, expected, alias=False):
+        setup = {"b":"XYZ"}
+        if first is not None:
+            setup["a"] = first
+        return dict(kind="requirement",statement="Observe the selected limit",retained=True,
+                    targets=[self.entry],exit_code=expected,inputs=["a","a" if alias else "b",pick],
+                    files={"setup":setup,"expect":{"a":first,"b":"XYZ"}})
+
+    def test_path_budget_survives_a_mutable_binding_and_a_return(self):
+        broad = self.policy(dict(parameter=self.a,max_bytes=2))
+        strict = self.policy(dict(parameter=self.a,max_bytes=1)) | self.native("AB",True,65)
+        reply, receipt = self.apply(broad,strict,self.native("A",True,1),self.native("AB",False,3),
+                                    self.native(None,False,3),self.native(None,True,74),
+                                    self.native("AB",False,2,alias=True),verify=True)
+        self.assertFalse(reply["isError"],receipt)
+        ids = [self.first_id,self.first_id+1]
+        reply, result = call(self.binary,self.graph,"verify",{})
+        self.assertFalse(reply["isError"],result)
+        self.assertEqual(result["structural"],ids)
+        self.assertEqual(len(receipt["verified_requirements"]),6)
+        reply, selection = call(self.binary,self.graph,"nodes",dict(ids=ids,incoming_to=self.a,file_sizes_only=True))
+        self.assertFalse(reply["isError"],selection)
+        self.assertEqual(selection["nodes"][1]["node"]["file_read_limits"],strict["file_read_limits"])
+        self.assertTrue(any(item["id"]==ids[1] for item in selection["incoming"]["sources"]))
+
+    def test_zero_budget_allows_only_empty_files(self):
+        reply, outcome = self.apply(self.policy(dict(parameter=self.a,max_bytes=0)),
+                                    self.native("",True,0),self.native("A",True,65),verify=True)
+        self.assertFalse(reply["isError"],outcome)
+        self.assertEqual(len(outcome["verified_requirements"]),2)
+
+    def test_invalid_limit_scope_keeps_the_previous_program(self):
+        before = self.graph.read_bytes()
+        good = dict(parameter=self.a,max_bytes=2)
+        for rule in (
+            self.policy(good,target=self.other),
+            self.policy(dict(parameter=self.pick,max_bytes=2)),
+            self.policy(good,dict(good,max_bytes=3)),
+            self.policy(dict(parameter=self.a,max_bytes=8*1024*1024+1)),
+        ):
+            with self.subTest(rule=rule):
+                reply, verdict = self.apply(rule)
+                self.assertTrue(reply["isError"],verdict)
+                self.assertEqual(verdict["diagnostics"][0]["code"],"invalid_file_read_limit")
+                self.assertEqual(self.graph.read_bytes(),before)

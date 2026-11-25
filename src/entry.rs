@@ -1,9 +1,9 @@
 use crate::{
     check::Buildable,
     lower::llvm_type,
-    model::{Type, USAGE_EXIT},
+    model::{BYTE_LIMIT, Id, Node, Type, USAGE_EXIT},
 };
-use std::fmt::Write;
+use std::{collections::BTreeMap, fmt::Write};
 
 pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     let entry = program.entry();
@@ -24,6 +24,10 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
 
     let argc = types.len() + 1;
+    let Node::Function { params, .. } = &program.graph().nodes[&entry] else {
+        unreachable!("validated executable entry");
+    };
+    let read_limits = read_limits(program);
     writeln!(
         ir,
         "define i32 @main(i32 %argc, ptr %argv) {{\nentry:\n  %argc_ok = icmp eq i32 %argc, {argc}\n  br i1 %argc_ok, label %read_0, label %invalid"
@@ -48,8 +52,14 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
             Type::Bool => "coctra_arg_bool",
             Type::Size | Type::ByteView => unreachable!("entry parameter types were checked"),
             Type::Path => {
-                writeln!(ir, "  br label %{next}").unwrap();
-                operands.push(format!("ptr %text_{index}"));
+                let limit = read_limits
+                    .get(&params[index])
+                    .copied()
+                    .unwrap_or(BYTE_LIMIT as u32);
+                writeln!(ir,
+                    "  %path_{index} = insertvalue {llvm_ty} poison, ptr %text_{index}, 0\n  %argument_{index} = insertvalue {llvm_ty} %path_{index}, i64 {limit}, 1\n  br label %{next}"
+                ).unwrap();
+                operands.push(format!("{llvm_ty} %argument_{index}"));
                 continue;
             }
         };
@@ -66,6 +76,25 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         operands.join(", ")
     )
     .unwrap();
+}
+
+fn read_limits(program: &Buildable<'_>) -> BTreeMap<Id, u32> {
+    let mut limits = BTreeMap::<Id, u32>::new();
+    for node in program.graph().nodes.values() {
+        if let Node::Requirement {
+            file_read_limits: Some(entries),
+            ..
+        } = node
+        {
+            for limit in entries {
+                limits
+                    .entry(limit.parameter)
+                    .and_modify(|prior| *prior = (*prior).min(limit.max_bytes))
+                    .or_insert(limit.max_bytes);
+            }
+        }
+    }
+    limits
 }
 
 // argv supplies NUL-terminated strings. The loop advances only after a digit,

@@ -1,8 +1,8 @@
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
 use crate::effects::{PendingFileEffects, check_requirements as check_file_effect_requirements};
 use crate::model::{
-    BYTE_LIMIT, Delegation, FORMAT, FilePermission, Graph, Id, Input, Membership, Node, Role, Type,
-    USAGE_EXIT,
+    BYTE_LIMIT, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Membership,
+    Node, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -174,6 +174,28 @@ fn fixture_name(name: &str) -> bool {
             .next()
             .is_some_and(|byte| byte.is_ascii_alphanumeric())
         && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit]) -> bool {
+    let [entry] = targets else {
+        return false;
+    };
+    if graph.entry != Some(*entry) || limits.is_empty() {
+        return false;
+    }
+    let Some(Node::Function { params, .. }) = graph.nodes.get(entry) else {
+        return false;
+    };
+    let mut seen = BTreeSet::new();
+    limits.iter().all(|limit| {
+        limit.max_bytes as usize <= BYTE_LIMIT
+            && seen.insert(limit.parameter)
+            && params.contains(&limit.parameter)
+            && matches!(
+                graph.nodes.get(&limit.parameter),
+                Some(Node::Parameter { ty: Type::Path, .. })
+            )
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -482,6 +504,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 targets,
                 delegation,
                 allowed_file_effects,
+                file_read_limits,
                 substitute,
                 expected_result,
                 exit_code,
@@ -509,6 +532,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             "use function targets and scope file effects to their path parameters",
                         );
                     }
+                }
+                if let Some(limits) = file_read_limits
+                    && !valid_file_read_limits(graph, targets, limits)
+                {
+                    analysis.error(
+                        "invalid_file_read_limit",
+                        id,
+                        "select the executable entry and give each limited path parameter one valid size",
+                    );
                 }
                 if let Some(spec) = delegation {
                     check_delegation_requirement(

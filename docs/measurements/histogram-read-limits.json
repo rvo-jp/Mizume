@@ -1,0 +1,454 @@
+{
+  "binary_sha256": "c949cb8c625b83f5d108fb87554996414ac2bd926ba0b063958bfacdd40ae0a8",
+  "repetitions": 9,
+  "independent_cli": {
+    "original": [
+      "no_arguments",
+      "one_argument",
+      "extra_argument",
+      "empty_absent",
+      "empty_existing",
+      "single_nul",
+      "tie_high_low",
+      "rank_change",
+      "ties_in_two_groups",
+      "all_once_reverse",
+      "decimal_boundaries",
+      "missing_input",
+      "output_is_directory",
+      "just_below_limit",
+      "exact_limit",
+      "oversize_existing",
+      "oversize_absent",
+      "throughput"
+    ],
+    "bounded": [
+      "no_arguments",
+      "one_argument",
+      "extra_argument",
+      "empty_absent",
+      "empty_existing",
+      "single_nul",
+      "tie_high_low",
+      "rank_change",
+      "ties_in_two_groups",
+      "all_once_reverse",
+      "decimal_boundaries",
+      "missing_input",
+      "output_is_directory",
+      "just_below_limit",
+      "exact_limit",
+      "oversize_existing",
+      "oversize_absent",
+      "throughput"
+    ]
+  },
+  "medians": {
+    "original": {
+      "1048576": {
+        "wall_ns": 5526209,
+        "max_rss_bytes": 2490368
+      },
+      "6291456": {
+        "wall_ns": 4287042,
+        "max_rss_bytes": 9830400
+      }
+    },
+    "bounded": {
+      "1048576": {
+        "wall_ns": 5621833,
+        "max_rss_bytes": 2490368
+      },
+      "6291456": {
+        "wall_ns": 2949333,
+        "max_rss_bytes": 1327104
+      }
+    }
+  },
+  "mutation": {
+    "original": {
+      "committed": false,
+      "diagnostic": {
+        "acceptance": {
+          "actual": {
+            "code": 0,
+            "status": "exited"
+          },
+          "expected_exit_code": 65,
+          "failed_files": [
+            "counts.tsv"
+          ]
+        },
+        "code": "acceptance_failed",
+        "message": "the native run did not satisfy this requirement",
+        "node": 368
+      }
+    },
+    "bounded": {
+      "committed": true,
+      "verified": 9
+    }
+  },
+  "measurements": [
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 1,
+      "exit": 0,
+      "wall_ns": 12712500,
+      "user_seconds": 0.003159,
+      "system_seconds": 0.001357,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 1,
+      "exit": 0,
+      "wall_ns": 5779542,
+      "user_seconds": 0.003257,
+      "system_seconds": 0.0014629999999999999,
+      "max_rss_bytes": 2473984
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 2,
+      "exit": 0,
+      "wall_ns": 5831417,
+      "user_seconds": 0.003277,
+      "system_seconds": 0.001506,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 2,
+      "exit": 0,
+      "wall_ns": 5402958,
+      "user_seconds": 0.003146,
+      "system_seconds": 0.0013009999999999999,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 3,
+      "exit": 0,
+      "wall_ns": 5744500,
+      "user_seconds": 0.00323,
+      "system_seconds": 0.0016619999999999998,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 3,
+      "exit": 0,
+      "wall_ns": 6321458,
+      "user_seconds": 0.0031609999999999997,
+      "system_seconds": 0.001609,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 4,
+      "exit": 0,
+      "wall_ns": 5394917,
+      "user_seconds": 0.00311,
+      "system_seconds": 0.001302,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 4,
+      "exit": 0,
+      "wall_ns": 5698750,
+      "user_seconds": 0.003127,
+      "system_seconds": 0.001364,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 5,
+      "exit": 0,
+      "wall_ns": 5526209,
+      "user_seconds": 0.0031049999999999997,
+      "system_seconds": 0.001457,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 5,
+      "exit": 0,
+      "wall_ns": 5314834,
+      "user_seconds": 0.003088,
+      "system_seconds": 0.001295,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 6,
+      "exit": 0,
+      "wall_ns": 5453500,
+      "user_seconds": 0.003109,
+      "system_seconds": 0.0013009999999999999,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 6,
+      "exit": 0,
+      "wall_ns": 5342500,
+      "user_seconds": 0.0030889999999999997,
+      "system_seconds": 0.001284,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 7,
+      "exit": 0,
+      "wall_ns": 5202792,
+      "user_seconds": 0.0030759999999999997,
+      "system_seconds": 0.0013549999999999999,
+      "max_rss_bytes": 2473984
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 7,
+      "exit": 0,
+      "wall_ns": 5676792,
+      "user_seconds": 0.0032029999999999997,
+      "system_seconds": 0.0013959999999999999,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 8,
+      "exit": 0,
+      "wall_ns": 5413666,
+      "user_seconds": 0.003116,
+      "system_seconds": 0.00129,
+      "max_rss_bytes": 2473984
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 8,
+      "exit": 0,
+      "wall_ns": 5224458,
+      "user_seconds": 0.0030759999999999997,
+      "system_seconds": 0.001267,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 1048576,
+      "attempt": 9,
+      "exit": 0,
+      "wall_ns": 6497542,
+      "user_seconds": 0.0032489999999999997,
+      "system_seconds": 0.001748,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "bounded",
+      "bytes": 1048576,
+      "attempt": 9,
+      "exit": 0,
+      "wall_ns": 5621833,
+      "user_seconds": 0.0031579999999999998,
+      "system_seconds": 0.001375,
+      "max_rss_bytes": 2490368
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 1,
+      "exit": 65,
+      "wall_ns": 4472625,
+      "user_seconds": 0.001125,
+      "system_seconds": 0.002022,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 1,
+      "exit": 65,
+      "wall_ns": 2964708,
+      "user_seconds": 0.000842,
+      "system_seconds": 0.000997,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 2,
+      "exit": 65,
+      "wall_ns": 2294958,
+      "user_seconds": 0.0007059999999999999,
+      "system_seconds": 0.0007599999999999999,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 2,
+      "exit": 65,
+      "wall_ns": 3800208,
+      "user_seconds": 0.001034,
+      "system_seconds": 0.001908,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 3,
+      "exit": 65,
+      "wall_ns": 4228583,
+      "user_seconds": 0.001142,
+      "system_seconds": 0.0020729999999999998,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 3,
+      "exit": 65,
+      "wall_ns": 2949333,
+      "user_seconds": 0.000922,
+      "system_seconds": 0.001024,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 4,
+      "exit": 65,
+      "wall_ns": 2545125,
+      "user_seconds": 0.00079,
+      "system_seconds": 0.000874,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 4,
+      "exit": 65,
+      "wall_ns": 4162541,
+      "user_seconds": 0.001135,
+      "system_seconds": 0.002093,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 5,
+      "exit": 65,
+      "wall_ns": 4300875,
+      "user_seconds": 0.001103,
+      "system_seconds": 0.002202,
+      "max_rss_bytes": 9814016
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 5,
+      "exit": 65,
+      "wall_ns": 2887125,
+      "user_seconds": 0.000906,
+      "system_seconds": 0.000963,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 6,
+      "exit": 65,
+      "wall_ns": 3006250,
+      "user_seconds": 0.0008659999999999999,
+      "system_seconds": 0.00099,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 6,
+      "exit": 65,
+      "wall_ns": 3787916,
+      "user_seconds": 0.0009939999999999999,
+      "system_seconds": 0.0018549999999999999,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 7,
+      "exit": 65,
+      "wall_ns": 4295083,
+      "user_seconds": 0.001075,
+      "system_seconds": 0.0022489999999999997,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 7,
+      "exit": 65,
+      "wall_ns": 3373500,
+      "user_seconds": 0.001057,
+      "system_seconds": 0.001318,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 8,
+      "exit": 65,
+      "wall_ns": 3706250,
+      "user_seconds": 0.000803,
+      "system_seconds": 0.001333,
+      "max_rss_bytes": 1327104
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 8,
+      "exit": 65,
+      "wall_ns": 4331166,
+      "user_seconds": 0.001119,
+      "system_seconds": 0.002061,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "original",
+      "bytes": 6291456,
+      "attempt": 9,
+      "exit": 65,
+      "wall_ns": 4287042,
+      "user_seconds": 0.001109,
+      "system_seconds": 0.002163,
+      "max_rss_bytes": 9830400
+    },
+    {
+      "arm": "bounded",
+      "bytes": 6291456,
+      "attempt": 9,
+      "exit": 65,
+      "wall_ns": 2673083,
+      "user_seconds": 0.0008259999999999999,
+      "system_seconds": 0.00085,
+      "max_rss_bytes": 1327104
+    }
+  ]
+}
