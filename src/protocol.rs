@@ -94,6 +94,10 @@ pub(crate) enum Request {
         reference: String,
         retain_example: Option<native::snapshot_repair::ReferenceExample>,
     },
+    RestoreResultFields {
+        requirement: Id,
+        reference_commit: String,
+    },
     SetEntry {
         entry: EntrySelection,
     },
@@ -198,6 +202,13 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
         Request::EnforceCallScope { requirement } => {
             return Ok(json!(kernel.enforce_call_scope(requirement)?));
+        }
+        Request::RestoreResultFields {
+            requirement,
+            reference_commit,
+        } => {
+            let repair = kernel.restore_result_fields(requirement, &reference_commit)?;
+            return Ok(json!({"result_field_repair":repair}));
         }
         Request::ImportCHeader { header, imports } => {
             let declared = kernel.import_c_header(&header, imports)?;

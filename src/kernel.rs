@@ -464,6 +464,16 @@ impl Kernel {
         crate::native::snapshot_repair::repair(self.draft_mut()?, &reference, retain)
     }
 
+    pub(crate) fn restore_result_fields(
+        &mut self,
+        requirement: Id,
+        reference_commit: &str,
+    ) -> Outcome<result_equivalence::Repair> {
+        let path = self.store.path();
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        result_equivalence::restore_fields(path, draft, requirement, reference_commit)
+    }
+
     pub(crate) fn repair_reference(&self, name: &str) -> Outcome<Graph> {
         self.neighbor_snapshot(name, "invalid_repair_reference")
     }

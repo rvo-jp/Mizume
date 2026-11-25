@@ -1,4 +1,8 @@
 //! Check retained output equivalence against the exact approved revisions.
+mod repair;
+
+pub(crate) use repair::{Repair, restore_fields};
+
 use super::alignment::AlignedBase;
 use crate::{
     check::validate,
@@ -27,6 +31,25 @@ pub(crate) struct Check {
     base_function: Option<Id>,
     #[serde(flatten)]
     pub(crate) result: Equivalence,
+}
+
+impl Check {
+    fn diagnostic(&self) -> Option<Diagnostic> {
+        let (code, message) = match self.result {
+            Equivalence::Equivalent => return None,
+            Equivalence::Different { .. } => (
+                "result_equivalence_failed",
+                "a native input distinguishes the candidate from the approved result",
+            ),
+            _ => (
+                "result_equivalence_unresolved",
+                "the required equivalence could not be established",
+            ),
+        };
+        let mut diagnostic = Diagnostic::new(code, self.requirement, message);
+        diagnostic.result_equivalence = Some(Box::new(json!(self)));
+        Some(diagnostic)
+    }
 }
 
 fn baseline(path: &Path, commit: &str, candidate: &Graph) -> Result<AlignedBase, &'static str> {
@@ -79,6 +102,7 @@ pub(crate) enum Selection {
     All,
     StopOnModuleFailure,
     DirectFunction(Id),
+    Requirement(Id),
 }
 
 pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec<Check> {
@@ -86,6 +110,9 @@ pub(crate) fn check(path: &Path, candidate: &Graph, selection: Selection) -> Vec
     let mut observations = BTreeMap::new();
     let mut checks = Vec::new();
     'requirements: for (&requirement, node) in &candidate.nodes {
+        if matches!(selection, Selection::Requirement(wanted) if wanted != requirement) {
+            continue;
+        }
         let Node::Requirement {
             preserve_result_from: Some(commit),
             targets,
@@ -214,23 +241,11 @@ pub(crate) fn require(checks: Vec<Check>) -> Outcome<Vec<Id>> {
     let mut passed = Vec::with_capacity(checks.len());
     let mut diagnostics = Vec::new();
     for check in checks {
-        let (code, message) = match check.result {
-            Equivalence::Equivalent => {
-                passed.push(check.requirement);
-                continue;
-            }
-            Equivalence::Different { .. } => (
-                "result_equivalence_failed",
-                "a native input distinguishes the candidate from the approved result",
-            ),
-            _ => (
-                "result_equivalence_unresolved",
-                "the required equivalence could not be established",
-            ),
-        };
-        let mut diagnostic = Diagnostic::new(code, check.requirement, message);
-        diagnostic.result_equivalence = Some(Box::new(json!(check)));
-        diagnostics.push(diagnostic);
+        if let Some(diagnostic) = check.diagnostic() {
+            diagnostics.push(diagnostic);
+        } else {
+            passed.push(check.requirement);
+        }
     }
     if diagnostics.is_empty() {
         passed.dedup();
