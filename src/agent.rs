@@ -254,8 +254,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "For a regression in an existing saved behavior, start with recover. It finds the nearest passing Git ancestor, checks the current native examples and retained proofs, and commits the unique verified repair. A successful receipt gives the committed revision and checked requirements. restored_c_binding names an updated C entry and both implementation IDs with its C ABI preserved. Use the receipt for those checks. When examples pass, it can repair a retained result proof with a unique expression or rebuild an affine function for a direct proof. Module recovery requires pure call paths and coverage of all affected public functions. It checks all retained proofs before commit. The receipt gives restored_expression or restored_affine_body. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For generated inputs, pass with_argument or with_arguments from the diagnostic, plus the exact revision, intended result and statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions.",
-            json!({"revision":revision,"preserve_reference":{"type":"string","minLength":1},
+            "For a regression in an existing saved behavior, start with recover. It finds the nearest passing Git ancestor, checks the current native examples and retained proofs, and commits the unique verified repair. A successful receipt gives the committed revision and checked requirements. restored_c_binding names an updated C entry and both implementation IDs with its C ABI preserved. Use the receipt for those checks. When examples pass, it can repair a retained result proof with a unique expression or rebuild an affine function for a direct proof. Module recovery requires pure call paths and coverage of all affected public functions. Set repair_independent:true to restore disjoint module regressions in one commit. It checks all retained proofs before commit. The receipt gives restored_expression, restored_affine_body, or restored_expressions. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For generated inputs, pass with_argument or with_arguments from the diagnostic, plus the exact revision, intended result and statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions.",
+            json!({"revision":revision,"preserve_reference":{"type":"string","minLength":1},"repair_independent":{"type":"boolean"},
                 "retain_example":{"type":"object","additionalProperties":false,
                 "required":["reference_commit"],"oneOf":[{"required":["example"]},{"required":["examples"]}],
                 "properties":{"reference_commit":{"type":"string"},"example":reference_example,
@@ -653,6 +653,8 @@ struct Recover {
     revision: Option<u32>,
     retain_example: Option<native::history_repair::Approval>,
     preserve_reference: Option<String>,
+    #[serde(default)]
+    repair_independent: bool,
 }
 
 #[derive(Deserialize)]
@@ -876,6 +878,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 args.revision,
                 args.retain_example.as_ref(),
                 args.preserve_reference.as_deref(),
+                args.repair_independent,
             )?;
             Ok(json!(receipt))
         }),

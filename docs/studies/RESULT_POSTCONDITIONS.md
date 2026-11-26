@@ -123,3 +123,5 @@ python3 -m benchmarks.compatibility.png_paeth_recovery_controls --module-only --
 ```
 
 4入口の比較では、Mizume のコマンドに `--clients 4 --before /path/to/mizume-at-de3a226` を指定する。
+
+独立した二つの回帰では、通常の復旧は他方に残った回帰を検出して確定を見送った。独立した修復を許可した場合は、二箇所を戻してすべての公開結果を照合し、一回の確定で直した。両方の変更を使う公開関数がある対照では、呼び出し元の範囲が重なるため確定を拒否した。 [独立性と原子性の統合試験](../../benchmarks/review/test_result_proofs.py)

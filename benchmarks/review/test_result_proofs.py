@@ -331,3 +331,70 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual(issue["code"], "uncovered_recovery_boundary")
             self.assertEqual(issue["node"], unprotected)
             self.assertEqual(graph.read_bytes(), saved)
+
+    def test_independent_module_repairs_are_atomic(self):
+        for overlap in (False, True):
+            with self.subTest(overlap=overlap), TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                graph = root / "project.spg.json"
+                edit = GraphEdits()
+                helpers, exports, expressions = [], [], []
+                for name, coefficient in (("first", 3), ("second", 5)):
+                    arg, = edit.parameters(["value"])
+                    expression = edit.binary("multiply", edit.read(arg), edit.integer(coefficient))
+                    helper = edit.function(f"{name}_helper", [arg], expression)
+                    parameter, = edit.parameters(["value"])
+                    invoke = edit.node("call", function=helper, args=[edit.read(parameter)])
+                    public = edit.function(name, [parameter], invoke)
+                    helpers.append(helper)
+                    exports.append(public)
+                    expressions.append(expression)
+                if overlap:
+                    parameter, = edit.parameters(["value"])
+                    terms = [edit.node("call", function=public, args=[edit.read(parameter)]) for public in exports]
+                    both = edit.function("both", [parameter], edit.binary("add", *terms))
+                    exports.append(both)
+                scope = edit.node("module", name="public_api", functions=[*helpers, *exports], exports=exports)
+                edit.commit(self.binary, graph)
+                run([self.binary, "track-ids", graph], check=True, capture_output=True, timeout=10)
+                git(root, "init", "--quiet")
+
+                def checkpoint(message):
+                    git(root, "add", graph.name)
+                    git(root, "commit", "--quiet", "-m", message)
+                    return git(root, "rev-parse", "HEAD").decode().strip()
+
+                approved = checkpoint("Approve the exact public results")
+                state = json.loads(graph.read_bytes())
+                rule = dict(kind="requirement", targets=[scope], retained=True,
+                            statement="Keep the previously approved results", preserve_result_from=approved)
+                reply, accepted = call(self.binary, graph, "apply", dict(
+                    revision=state["revision"], verify=True, edits=[dict(op="insert", node=rule)]))
+                self.assertFalse(reply["isError"], accepted)
+                checkpoint("Keep the approved module condition")
+                nodes = json.loads(graph.read_bytes())["nodes"]
+                faults = [dict(op="replace", id=node, node=dict(nodes[str(node)], op="add"))
+                          for node in expressions]
+                reply, broken = call(self.binary, graph, "apply", dict(revision=accepted["revision"], edits=faults))
+                self.assertFalse(reply["isError"], broken)
+                checkpoint("Save both regressions")
+                original = graph.read_bytes()
+
+                request = dict(revision=broken["revision"])
+                reply, single = call(self.binary, graph, "recover", request)
+                self.assertTrue(reply["isError"], single)
+                self.assertEqual(graph.read_bytes(), original)
+                reply, recovered = call(self.binary, graph, "recover", dict(request, repair_independent=True))
+                if overlap:
+                    self.assertTrue(reply["isError"], recovered)
+                    self.assertEqual(recovered["diagnostics"][0]["code"], "overlapping_expression_recovery")
+                    self.assertEqual(graph.read_bytes(), original)
+                else:
+                    self.assertFalse(reply["isError"], recovered)
+                    self.assertEqual(recovered["revision"], broken["revision"] + 1)
+                    self.assertEqual([r["function"] for r in recovered["restored_expressions"]], helpers)
+                    self.assertEqual([r["reference_commit"] for r in recovered["restored_expressions"]],
+                                     [approved, approved])
+                    self.assertEqual(recovered["verified_result_equivalence"],
+                                     accepted["verified_result_equivalence"])
+                    self.assertEqual(json.loads(graph.read_bytes())["nodes"], nodes)

@@ -697,7 +697,15 @@ impl Kernel {
         revision: Option<u32>,
         approval: Option<&crate::native::history_repair::Approval>,
         preserve_reference: Option<&str>,
+        repair_independent: bool,
     ) -> Outcome<RecoveryReceipt> {
+        if repair_independent && (approval.is_some() || preserve_reference.is_some()) {
+            return Err(failure(
+                "invalid_recovery_policy",
+                None,
+                "independent proof recovery uses the saved result conditions",
+            ));
+        }
         let instruction = crate::native::history_repair::Instruction::validate(
             revision,
             approval,
@@ -707,6 +715,17 @@ impl Kernel {
         let result = (|| {
             let default = matches!(&instruction, native::history_repair::Instruction::Default);
             let current = native::verify(&self.committed)?;
+            if repair_independent {
+                current.passed_requirements_with_proofs(true)?;
+                return self.recover_from_proof(
+                    failure(
+                        "no_module_result_regression",
+                        None,
+                        "no retained module result regression",
+                    ),
+                    true,
+                );
+            }
             let plan = match native::history_repair::propose(
                 &self.committed,
                 self.store.path(),
@@ -729,7 +748,7 @@ impl Kernel {
                         })
                         && current.passed_requirements_with_proofs(true).is_ok() =>
                 {
-                    return self.recover_from_proof(errors);
+                    return self.recover_from_proof(errors, false);
                 }
                 Err(errors) => return Err(errors),
             };
@@ -755,7 +774,11 @@ impl Kernel {
         result
     }
 
-    fn recover_from_proof(&mut self, no_failed_examples: Failure) -> Outcome<RecoveryReceipt> {
+    fn recover_from_proof(
+        &mut self,
+        no_failed_examples: Failure,
+        repair_independent: bool,
+    ) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
             self.store.path(),
             &self.committed,
@@ -763,8 +786,11 @@ impl Kernel {
             None,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
-            return self.recover_from_module_proof(no_failed_examples);
+            return self.recover_from_module_proof(no_failed_examples, repair_independent);
         };
+        if repair_independent {
+            return Err(failed);
+        }
         let [problem] = failed.as_slice() else {
             return Err(failed);
         };
@@ -805,12 +831,18 @@ impl Kernel {
                 passed,
             )
         };
-        self.finish_proof_recovery(anchor_commit, reference, restoration, verified_requirements)
+        self.finish_proof_recovery(
+            anchor_commit,
+            Some(reference),
+            restoration,
+            verified_requirements,
+        )
     }
 
     fn recover_from_module_proof(
         &mut self,
         no_failed_examples: Failure,
+        repair_independent: bool,
     ) -> Outcome<RecoveryReceipt> {
         let checks = result_equivalence::check(
             self.store.path(),
@@ -832,26 +864,37 @@ impl Kernel {
             .to_owned();
         let path = self.store.path();
         let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
-        let Some(restored_expression) =
-            result_equivalence::restore_module_expression(path, draft, &regression)?
-        else {
-            return Err(failed);
+        let (reference, restoration) = if repair_independent {
+            let restored_expressions = result_equivalence::restore_independent_module_expressions(
+                path, draft, regression,
+            )?;
+            (
+                None,
+                ProofRestoration::Independent {
+                    restored_expressions,
+                },
+            )
+        } else {
+            let Some(restored_expression) =
+                result_equivalence::restore_module_expression(path, draft, &regression)?
+            else {
+                return Err(failed);
+            };
+            (
+                Some(regression.commit),
+                ProofRestoration::Expression {
+                    restored_expression,
+                },
+            )
         };
         let passed = native::verify(self.draft()?)?.passed_requirements_with_proofs(true)?;
-        self.finish_proof_recovery(
-            anchor_commit,
-            regression.commit,
-            ProofRestoration::Expression {
-                restored_expression,
-            },
-            passed,
-        )
+        self.finish_proof_recovery(anchor_commit, reference.as_deref(), restoration, passed)
     }
 
     fn finish_proof_recovery(
         &mut self,
         anchor_commit: String,
-        reference: &str,
+        reference: Option<&str>,
         restoration: ProofRestoration,
         verified_requirements: Vec<Id>,
     ) -> Outcome<RecoveryReceipt> {
@@ -860,7 +903,7 @@ impl Kernel {
         Ok(RecoveryReceipt {
             recovery: RecoveryDetails::Proof(ProofRecovery {
                 anchor_commit,
-                reference_commit: reference.to_owned(),
+                reference_commit: reference.map(str::to_owned),
                 restoration,
                 verified_requirements,
             }),
@@ -1180,7 +1223,8 @@ enum RecoveryDetails {
 #[derive(Serialize)]
 struct ProofRecovery {
     anchor_commit: String,
-    reference_commit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference_commit: Option<String>,
     #[serde(flatten)]
     restoration: ProofRestoration,
     verified_requirements: Vec<Id>,
@@ -1191,6 +1235,9 @@ struct ProofRecovery {
 enum ProofRestoration {
     Expression {
         restored_expression: result_equivalence::ExpressionRepair,
+    },
+    Independent {
+        restored_expressions: Vec<result_equivalence::ModuleExpressionRepair>,
     },
     Affine {
         restored_affine_body: crate::refactor::affine::Completion,

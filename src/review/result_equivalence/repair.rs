@@ -1,5 +1,5 @@
 //! Restore approved result conditions with bounded edits to current expressions and field associations.
-use super::{AlignedBase, ModuleRegression, Selection, baseline, check};
+use super::{AlignedBase, Check, ModuleRegression, Selection, baseline, check, require};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -69,12 +69,12 @@ pub(crate) fn restore_expression(
 pub(crate) fn restore_module_expression(
     path: &Path,
     graph: &mut Graph,
-    regression: &ModuleRegression<'_>,
+    regression: &ModuleRegression,
 ) -> Outcome<Option<ExpressionRepair>> {
     let ModuleRegression {
         requirement,
         function,
-        commit,
+        ref commit,
         ..
     } = *regression;
     let reference = baseline(path, commit, graph).map_err(|reason| {
@@ -110,6 +110,55 @@ pub(crate) fn restore_module_expression(
     authorize_module_restoration(path, graph, regression, &reference, restored.function)?;
     restored.public_function = Some(function);
     Ok(Some(restored))
+}
+
+#[derive(Serialize)]
+pub(crate) struct ModuleExpressionRepair {
+    reference_commit: String,
+    #[serde(flatten)]
+    expression: ExpressionRepair,
+}
+
+pub(crate) fn restore_independent_module_expressions(
+    path: &Path,
+    graph: &mut Graph,
+    mut regression: ModuleRegression,
+) -> Outcome<Vec<ModuleExpressionRepair>> {
+    // The permitted operator and literal edits preserve the call graph.
+    let effects = EffectIndex::build(graph, false);
+    let mut already_affected = BTreeSet::new();
+    let mut repairs = Vec::new();
+    loop {
+        let Some(expression) = restore_module_expression(path, graph, &regression)? else {
+            return Err(failure(
+                "no_unique_expression_recovery",
+                regression.function,
+                "no single expression repair restores the selected public result",
+            ));
+        };
+        let affected = effects.caller_closure([expression.function]);
+        if let Some(function) = already_affected.intersection(&affected).next() {
+            return Err(failure(
+                "overlapping_expression_recovery",
+                *function,
+                "automatic batch recovery requires disjoint caller sets",
+            ));
+        }
+        already_affected.extend(affected);
+        repairs.push(ModuleExpressionRepair {
+            reference_commit: regression.commit,
+            expression,
+        });
+
+        let checks = check(path, graph, Selection::ModulesUntilFailure, None);
+        let Err(failed) = require(&checks) else {
+            return Ok(repairs);
+        };
+        regression = checks
+            .iter()
+            .find_map(Check::module_regression)
+            .ok_or(failed)?;
+    }
 }
 
 fn choose_expression(
@@ -224,7 +273,7 @@ fn called_nodes(graph: &Graph, root: Id) -> BTreeMap<Id, Id> {
 fn authorize_module_restoration(
     path: &Path,
     graph: &Graph,
-    regression: &ModuleRegression<'_>,
+    regression: &ModuleRegression,
     reference: &AlignedBase,
     repaired_function: Id,
 ) -> Outcome<()> {

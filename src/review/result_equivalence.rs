@@ -2,7 +2,8 @@
 mod repair;
 
 pub(crate) use repair::{
-    ExpressionRepair, Repair, restore_expression, restore_fields, restore_module_expression,
+    ExpressionRepair, ModuleExpressionRepair, Repair, restore_expression, restore_fields,
+    restore_independent_module_expressions, restore_module_expression,
 };
 
 use super::{alignment::AlignedBase, proofs::Evidence};
@@ -37,11 +38,11 @@ pub(crate) struct Check {
     pub(crate) result: Equivalence,
 }
 
-pub(crate) struct ModuleRegression<'a> {
+pub(crate) struct ModuleRegression {
     requirement: Id,
     module: Id,
     function: Id,
-    pub(crate) commit: &'a str,
+    pub(crate) commit: String,
 }
 
 impl Check {
@@ -64,13 +65,13 @@ impl Check {
         .then_some((self.requirement, function, &self.base_commit))
     }
 
-    pub(crate) fn module_regression(&self) -> Option<ModuleRegression<'_>> {
+    pub(crate) fn module_regression(&self) -> Option<ModuleRegression> {
         matches!(self.result, Equivalence::Different { .. }).then_some(())?;
         Some(ModuleRegression {
             requirement: self.requirement,
             module: self.module?,
             function: self.function?,
-            commit: &self.base_commit,
+            commit: self.base_commit.clone(),
         })
     }
 
