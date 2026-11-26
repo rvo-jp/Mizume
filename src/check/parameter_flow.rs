@@ -128,8 +128,8 @@ impl CallIndex {
             .iter()
             .find(|id| self.is_public(**id) && !scope.sources.contains_key(id))
         {
-            return Err(failure(
-                "parameter_flow_violation",
+            return Err(violation(
+                requirement,
                 boundary,
                 format!(
                     "requirement {requirement} needs an explicit source at this public boundary"
@@ -138,8 +138,8 @@ impl CallIndex {
         }
         let contexts = self.infer(graph, &scope, flow.previous);
         if let Some((&function, _)) = contexts.iter().find(|(_, slots)| slots.is_empty()) {
-            return Err(failure(
-                "parameter_flow_violation",
+            return Err(violation(
+                requirement,
                 function,
                 format!(
                     "requirement {requirement} needs a parameter with the selected value on each incoming path"
@@ -152,8 +152,8 @@ impl CallIndex {
             };
             let argument = call_argument(graph, call, scope.target_slot);
             if !reads_candidate(&graph.nodes[&argument], slots) {
-                return Err(failure(
-                    "parameter_flow_violation",
+                return Err(violation(
+                    requirement,
                     argument,
                     format!("call {call} needs the forwarded value required by {requirement}"),
                 ));
@@ -224,6 +224,12 @@ impl CallIndex {
         }
         candidates
     }
+}
+
+fn violation(requirement: Id, node: Id, message: String) -> crate::kernel::Failure {
+    let mut diagnostic = Diagnostic::new("parameter_flow_violation", node, message);
+    diagnostic.parameter_flow_requirement = Some(requirement);
+    vec![diagnostic]
 }
 
 fn reads_candidate(node: &Node, slots: &[(usize, Id)]) -> bool {

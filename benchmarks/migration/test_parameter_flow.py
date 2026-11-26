@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.migration.api_migration import GraphEdits, ROOT, run
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.parameter_flow import DEFAULT, calibrated, grade, graph, step
 from benchmarks.native.native_format import library_name
@@ -153,6 +153,100 @@ class ParameterFlowTests(unittest.TestCase):
             self.assertEqual(library.configured(23, 0, 0, 50), 46053)
             self.assertEqual(library.legacy(0, 0, 50), 14053)
             self.assertEqual(library.second(23, 0, 0, 50), 23050)
+
+
+    def test_merge_replays_a_common_parameter_policy_without_losing_either_change(self):
+        for mode in ("compatible", "different_value", "native_conflict", "unapproved_policy"):
+            with self.subTest(mode=mode), TemporaryDirectory() as work:
+                root = Path(work).resolve()
+                common = root / "common.spg.json"
+                local = root / "local.spg.json"
+                incoming = root / "incoming.spg.json"
+                propagate, _, _ = graph(self.binary, common, 3)
+                retained = dict(propagate, retain_parameter_flow="Preserve the selected budget on every reachable path")
+                state = json.loads(common.read_bytes())
+                if mode != "unapproved_policy":
+                    step(self.binary, common, "apply", dict(revision=state["revision"], edits=[retained]))
+                state = json.loads(common.read_bytes())
+                nodes = state["nodes"]
+
+                def function(name, items):
+                    return next(node for node in items.values()
+                                if node["kind"] == "function" and node["name"] == name)
+
+                def include_call(e, caller, items, helper):
+                    previous = e.node(**items[str(caller["result"])])
+                    added = e.node("call", function=helper, args=[e.integer(3)])
+                    e.requests.append(dict(op="replace", id=caller["result"],
+                                           node=dict(kind="binary", op="add", left=previous, right=added)))
+
+                setup = GraphEdits(state["revision"], state["next_id"])
+                value, = setup.parameters(["value"])
+                helper = setup.function("extra", [value], setup.read(value))
+                module, = [(int(id), node) for id, node in nodes.items() if node["kind"] == "module"]
+                setup.requests.append(dict(op="replace", id=module[0], node=dict(
+                    module[1], functions=[*module[1]["functions"], helper])))
+                include_call(setup, function("legacy", nodes), nodes, helper)
+                shared_export = next(int(id) for id, node in nodes.items()
+                                     if node["kind"] == "c_export" and node["symbol"] == "second")
+                setup.node("requirement", statement="Keep the second published entry", retained=True,
+                           targets=[shared_export], inputs=[DEFAULT, 0, 0, 5], expected_result=7005)
+                setup.commit(self.binary, common)
+                code, output, error, _ = run([self.binary, "track-ids", common], root, 30)
+                self.assertEqual(code, 0, output or error)
+                original = common.read_bytes()
+                for project in (local, incoming):
+                    project.write_bytes(original)
+
+                state = json.loads(original)
+                nodes = state["nodes"]
+                left = GraphEdits(state["revision"], state["next_id"])
+                include_call(left, function("configured", nodes), nodes, helper)
+                if mode == "native_conflict":
+                    export = next(int(id) for id, node in nodes.items()
+                                  if node["kind"] == "c_export" and node["symbol"] == "configured")
+                    left.node("requirement", statement="This branch keeps the new call at three", retained=True,
+                              targets=[export], inputs=[23, 0, 0, 50], expected_result=23053)
+                if mode == "unapproved_policy":
+                    left.requests.append(retained)
+                left.commit(self.binary, local)
+
+                right = GraphEdits(state["revision"], state["next_id"])
+                budget = DEFAULT + int(mode == "different_value")
+                args = [right.read(value), right.integer(budget)]
+                right.requests.append(dict(op="replace", id=nodes[str(helper)]["result"],
+                                           node=dict(kind="call", function=propagate["target"], args=args)))
+                right.commit(self.binary, incoming)
+                outgoing = local.read_bytes()
+                other = incoming.read_bytes()
+
+                code, output, error, _ = run([self.binary, "merge-driver", common, local, incoming], root, 30)
+                self.assertTrue(output, error)
+                result = json.loads(output)
+                if mode == "compatible":
+                    self.assertEqual(code, 0, result)
+                    replay = result["parameter_flow_replay"]
+                    self.assertEqual({key: replay[key] for key in ("added_parameters", "forwarded_calls",
+                                                                  "fallback_calls", "target_calls")},
+                                     dict(added_parameters=1, forwarded_calls=1, fallback_calls=1, target_calls=1))
+                    self.assertEqual(result["verified_requirements"], 1)
+                    output = library_name("merged")
+                    step(self.binary, local, "build", dict(artifact="dylib", output=output))
+                    library = ctypes.CDLL(str(root / output))
+                    self.assertEqual(library.configured(23, 0, 0, 50), 46053)
+                    self.assertEqual(library.legacy(0, 0, 50), 14053)
+                    self.assertEqual(library.second(23, 0, 0, 50), 23050)
+                else:
+                    expected = {
+                        "different_value": "parameter_previous_value_mismatch",
+                        "native_conflict": "function_example_failed",
+                        "unapproved_policy": "parameter_flow_merge_needs_approval",
+                    }[mode]
+                    self.assertEqual(code, 1, result)
+                    self.assertIn(expected, [item["code"] for item in result["diagnostics"]])
+                    self.assertEqual(local.read_bytes(), outgoing)
+                self.assertEqual(common.read_bytes(), original)
+                self.assertEqual(incoming.read_bytes(), other)
 
 
     def test_old_flow_remains_a_publication_requirement_after_deletion(self):

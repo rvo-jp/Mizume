@@ -8,7 +8,7 @@ use crate::{
     model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,6 +168,20 @@ pub(crate) struct Repair {
 }
 
 pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outcome<Repair> {
+    if graph.nodes.get(&requirement) != base.nodes.get(&requirement) {
+        return Err(expected_policy(requirement));
+    }
+    validate(base)?;
+    let known = relay_scope(base, requirement)?;
+    repair(graph, requirement, &known)
+}
+
+pub(super) fn relay_scope(graph: &Graph, requirement: Id) -> Outcome<BTreeSet<Id>> {
+    let (_, target, flow) = retained_policy(graph, requirement)?;
+    Ok(CallIndex::new(graph).scope(graph, target, flow)?.affected)
+}
+
+fn retained_policy(graph: &Graph, requirement: Id) -> Outcome<(&Node, Id, &ParameterFlow)> {
     let Some(
         approved @ Node::Requirement {
             retained: true,
@@ -175,20 +189,18 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
             parameter_flow: Some(flow),
             ..
         },
-    ) = base.nodes.get(&requirement)
+    ) = graph.nodes.get(&requirement)
     else {
         return Err(expected_policy(requirement));
     };
-    if graph.nodes.get(&requirement) != Some(approved) {
-        return Err(expected_policy(requirement));
-    }
-    validate(base)?;
     let [target] = targets.as_slice() else {
-        unreachable!("validated parameter flow target");
+        return Err(expected_policy(requirement));
     };
-    let old_index = CallIndex::new(base);
-    let old_scope = old_index.scope(base, *target, flow)?;
+    Ok((approved, *target, flow))
+}
 
+pub(super) fn repair(graph: &mut Graph, requirement: Id, known: &BTreeSet<Id>) -> Outcome<Repair> {
+    let (approved, target, flow) = retained_policy(graph, requirement)?;
     let mut candidate = graph.clone();
     let Node::Requirement { parameter_flow, .. } = candidate.nodes.get_mut(&requirement).unwrap()
     else {
@@ -197,7 +209,7 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     *parameter_flow = None;
     validate(&candidate)?;
     let index = CallIndex::new(&candidate);
-    let current = index.scope(&candidate, *target, flow)?;
+    let current = index.scope(&candidate, target, flow)?;
     let carriers = index.infer(&candidate, &current, flow.previous);
     let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
         unreachable!("validated target parameter");
@@ -214,7 +226,7 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
         }
         if let Some(&(_, parameter)) = slots.first() {
             context.insert(function, parameter);
-        } else if !old_scope.affected.contains(&function) {
+        } else if !known.contains(&function) {
             relays.push((function, relay_name(&candidate, function, name)));
         } else {
             return Err(failure(
@@ -226,7 +238,7 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     }
 
     let mut edits = Vec::new();
-    for (call, caller) in index.incoming(*target) {
+    for (call, caller) in index.incoming(target) {
         let Some(slots) = carriers.get(&caller) else {
             continue;
         };
@@ -282,7 +294,7 @@ fn expected_policy(requirement: Id) -> crate::kernel::Failure {
 fn relay_name(graph: &Graph, function: Id, base: &str) -> String {
     let params = parameters(graph, function).expect("validated relay");
     let mut result = base.to_owned();
-    let mut suffix = 2;
+    let mut suffix = 2usize;
     while params.iter().any(|id| {
         matches!(
             &graph.nodes[id], Node::Parameter {name, ..} if *name == result

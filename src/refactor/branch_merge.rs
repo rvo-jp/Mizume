@@ -1,5 +1,8 @@
 //! Merge validated Git snapshots while preserving the current branch's node IDs.
-use super::scope::{self, MergeScopeRepair};
+use super::{
+    parameter_flow,
+    scope::{self, MergeScopeRepair},
+};
 use crate::{
     check::{delegation_wrapper, forwarding, validate, validate_transition},
     identity::{self, Identity, TrackedIds},
@@ -31,6 +34,8 @@ pub(crate) struct Receipt {
     verified_postconditions: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     call_scope_replay: Option<MergeScopeRepair>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parameter_flow_replay: Option<parameter_flow::Repair>,
 }
 
 #[derive(Serialize)]
@@ -154,13 +159,34 @@ fn merge(
             candidate.tracked_ids.as_ref().expect("merged lineage"),
             &keys,
         );
-        let plan = scope::plan_merge(&candidate, diagnostics, |restriction, policy, wrapper| {
-            [&current_view, &incoming_view]
-                .iter()
-                .any(|parent| parent.approved_forwarding(&merged, restriction, policy, wrapper))
-        })?;
         let first_generated = Id(candidate.next_id);
-        receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
+        let flow = match diagnostics.as_slice() {
+            [diagnostic] if diagnostic.code == "parameter_flow_violation" => {
+                diagnostic.parameter_flow_requirement
+            }
+            _ => None,
+        };
+        if let Some(requirement) = flow {
+            let replay = base_view
+                .approved_parameter_relays(&merged, requirement)
+                .and_then(|known| parameter_flow::repair(&mut candidate, requirement, &known));
+            match replay {
+                Ok(report) => receipt.parameter_flow_replay = Some(report),
+                Err(reason) => {
+                    let mut diagnostics = diagnostics;
+                    diagnostics.extend(reason);
+                    return Err(diagnostics);
+                }
+            }
+        } else {
+            let plan =
+                scope::plan_merge(&candidate, diagnostics, |restriction, policy, wrapper| {
+                    [&current_view, &incoming_view].iter().any(|parent| {
+                        parent.approved_forwarding(&merged, restriction, policy, wrapper)
+                    })
+                })?;
+            receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
+        }
         candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
         validate_transition(current, &candidate)?;
         receipt.record_changes(current, &candidate);
@@ -250,6 +276,27 @@ impl<'a> Indexed<'a> {
         let mut node = self.graph.nodes[&self.handle(key)?].clone();
         node.map_ids(|id| self.unified[&id]);
         Some(node)
+    }
+
+    fn approved_parameter_relays(&self, merged: &Self, requirement: Id) -> Outcome<BTreeSet<Id>> {
+        let key = merged.unified[&requirement];
+        let approved = || {
+            failure(
+                "parameter_flow_merge_needs_approval",
+                requirement,
+                "automatic repair requires the same retained parameter flow in the common ancestor",
+            )
+        };
+        let id = self.handle(key).ok_or_else(approved)?;
+        if self.node(key) != merged.node(key) {
+            return Err(approved());
+        }
+        // Node selection already requires both branches to keep the ancestor's retained rules.
+        let scope = parameter_flow::relay_scope(self.graph, id)?;
+        Ok(scope
+            .into_iter()
+            .filter_map(|old| merged.handle(self.unified[&old]))
+            .collect())
     }
 
     fn approved_forwarding(&self, merged: &Self, restriction: Id, policy: Id, wrapper: Id) -> bool {
@@ -370,6 +417,7 @@ fn materialize(
         verified_result_equivalence: None,
         verified_postconditions: None,
         call_scope_replay: None,
+        parameter_flow_replay: None,
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);

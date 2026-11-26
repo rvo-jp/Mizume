@@ -28,6 +28,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call_policy: Option<PolicyEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) parameter_flow_requirement: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub delegation: Option<DelegationEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_effect: Option<FileEffectEvidence>,
@@ -77,6 +79,7 @@ impl Diagnostic {
             acceptance: None,
             fixture: None,
             call_policy: None,
+            parameter_flow_requirement: None,
             delegation: None,
             file_effect: None,
             function_result: None,
