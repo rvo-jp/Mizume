@@ -7,6 +7,7 @@ mod compatibility;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod merge;
+pub(crate) mod parameter_flow;
 mod parameter_pack;
 mod pipeline_examples;
 mod pipeline_plan;

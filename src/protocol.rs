@@ -82,6 +82,7 @@ pub(crate) enum Request {
         literal: LiteralSelection,
         name: String,
     },
+    PropagateParameter(crate::refactor::parameter_flow::Propagation),
     IntroduceVariant(PublicMigration),
     PackParameters(PackParameters),
     ExposeReturnDetails(ExposeResultDetails),
@@ -309,6 +310,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         }
         Request::SetRequirementRetained { id, retained } => {
             kernel.set_requirement_retained(id, retained)?
+        }
+        Request::PropagateParameter(propagation) => {
+            return Ok(json!({"propagated_parameter":kernel.propagate_parameter(propagation)?}));
         }
         Request::ExtractParameter {
             function,

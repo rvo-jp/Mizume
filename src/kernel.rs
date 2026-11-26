@@ -1007,6 +1007,13 @@ impl Kernel {
         change.apply(self.draft_mut()?)
     }
 
+    pub(crate) fn propagate_parameter(
+        &mut self,
+        propagation: crate::refactor::parameter_flow::Propagation,
+    ) -> Outcome<crate::refactor::parameter_flow::Propagated> {
+        propagation.apply(self.draft_mut()?)
+    }
+
     pub fn extract_parameter(
         &mut self,
         function: Id,

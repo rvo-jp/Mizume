@@ -1,0 +1,57 @@
+{
+  "cases": [
+    {
+      "propagated": {
+        "added_parameters": 2,
+        "fallback_calls": 1,
+        "forwarded_calls": 4,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 1,
+        "target_parameter": 2
+      },
+      "request_bytes": 514,
+      "response_bytes": 865,
+      "results_after": 16,
+      "results_before": 16,
+      "seconds": 0.009819749975576997,
+      "target_calls": 1
+    },
+    {
+      "propagated": {
+        "added_parameters": 40,
+        "fallback_calls": 1,
+        "forwarded_calls": 42,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 20,
+        "target_parameter": 2
+      },
+      "request_bytes": 518,
+      "response_bytes": 869,
+      "results_after": 320,
+      "results_before": 320,
+      "seconds": 0.01264304097276181,
+      "target_calls": 20
+    },
+    {
+      "propagated": {
+        "added_parameters": 400,
+        "fallback_calls": 1,
+        "forwarded_calls": 402,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 200,
+        "target_parameter": 2
+      },
+      "request_bytes": 522,
+      "response_bytes": 873,
+      "results_after": 3200,
+      "results_before": 3200,
+      "seconds": 0.04438420897349715,
+      "target_calls": 200
+    }
+  ],
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "processor_sha256": "d09114f28ecfab31854fed090ef18d7d000d4e94c07fd232c1641353a1d389d0"
+}
