@@ -44,6 +44,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) call_synthesis: Option<Box<CallSynthesisEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) affine_synthesis: Option<Box<AffineSynthesisEvidence>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) dispatch_synthesis: Option<Box<DispatchSynthesisEvidence>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) release_preservation: Option<Box<serde_json::Value>>,
@@ -83,6 +85,7 @@ impl Diagnostic {
             repair_group: None,
             repair_pair: None,
             call_synthesis: None,
+            affine_synthesis: None,
             dispatch_synthesis: None,
             release_preservation: None,
             planned_requirements: None,
@@ -348,6 +351,19 @@ impl ArgumentChanges {
 pub(crate) struct ArgumentOverride {
     pub position: usize,
     pub value: Literal,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct AffineSynthesisEvidence {
+    pub examples: usize,
+    pub independent_inputs_needed: usize,
+    pub witness: AffineWitness,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct AffineWitness {
+    pub inputs: Vec<i32>,
+    pub results: [i32; 2],
 }
 
 #[derive(Debug, Serialize)]

@@ -1,0 +1,96 @@
+{
+  "cases": [
+    {
+      "completion": {
+        "coefficients": [
+          1024,
+          1
+        ],
+        "constant": -1024,
+        "examples": 4,
+        "function": 5,
+        "hole": 3
+      },
+      "database_sha256": "89f76a833fc3e09b50af844afc1c24b6997c6f9e968a50e518947807ccfb860c",
+      "decisions": [
+        {
+          "expected": 1024,
+          "inputs": [
+            2,
+            0
+          ],
+          "remaining": 2,
+          "results": [
+            1024,
+            -2147482624
+          ]
+        },
+        {
+          "expected": 1,
+          "inputs": [
+            1,
+            1
+          ],
+          "remaining": 1,
+          "results": [
+            0,
+            -2147483648
+          ]
+        }
+      ],
+      "external_observations": 1460,
+      "page_size": 1024,
+      "pages": 365,
+      "rejected_inconsistent_examples": true,
+      "structural_edits_to_construct": 1,
+      "verified_requirements": 5
+    },
+    {
+      "completion": {
+        "coefficients": [
+          4096,
+          1
+        ],
+        "constant": -4096,
+        "examples": 4,
+        "function": 5,
+        "hole": 3
+      },
+      "database_sha256": "feb235ae9c4b8c13a0889a0bc4fe5014c41add26cd079f2ffc17387935300f6b",
+      "decisions": [
+        {
+          "expected": 4096,
+          "inputs": [
+            2,
+            0
+          ],
+          "remaining": 2,
+          "results": [
+            4096,
+            -2147479552
+          ]
+        },
+        {
+          "expected": 1,
+          "inputs": [
+            1,
+            1
+          ],
+          "remaining": 1,
+          "results": [
+            0,
+            -2147483648
+          ]
+        }
+      ],
+      "external_observations": 228,
+      "page_size": 4096,
+      "pages": 57,
+      "rejected_inconsistent_examples": true,
+      "structural_edits_to_construct": 1,
+      "verified_requirements": 5
+    }
+  ],
+  "processor_sha256": "9e8b2723de0f7616cca80687104b76a2c62aacfb63d8dc15b48ef2d8340c838a",
+  "sqlite": "3.50.1"
+}

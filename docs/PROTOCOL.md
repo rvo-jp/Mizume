@@ -306,6 +306,12 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 保存例で区別できない純粋な関数候補が2～8件ある場合は、必要に応じて一つの入力で異なる戻り値を得られるかを Z3 で調べる。3件以上では、同じ戻り値になる候補の最大数が小さい入力を優先する。見つけた入力は各候補のネイティブ実行で照合し、`call_synthesis.computed_example` に `inputs` と `returns` を返す。各戻り値には候補の `function` と `actual` が付き、3件以上では一つの回答の後に残りうる最大数 `max_remaining` も返す。全候補の戻り値が全入力で同じと証明したときは `equivalent_results:true` を返し、実装の選択を保留する。ソルバーなし、未対応の式、期限切れでは証明済みと扱わない。 [4候補の PNG 比較](studies/RESULT_POSTCONDITIONS.md#四候補を二つの質問で選ぶ)
 
+### 保存例からアフィン式を構築する
+
+`complete_affine {function}` は、引数が0～16個の `i32` で、戻り値が `i32` の空の公開関数を対象にする。式の範囲は定数と各引数の定数倍の和。32ビットでラップする演算を使う。対象関数に直接付いた保持例を最大128件使い、この範囲で係数が一意なら型付き Hole を埋める。保存済みの条件をネイティブ実行で照合し、`completed_affine` に定数と引数順の係数を返す。
+
+矛盾があれば `inconsistent_affine_examples` で拒否する。係数を一意に決められない場合は `underdetermined_affine_expression` と、`affine_synthesis.independent_inputs_needed`、`witness.inputs`、まだ両立する二つの式の出力例を返す。出力例のほかにも条件を満たす値がありうる。`witness.inputs` で承認された値を得て、保持例の追加を先に、`complete_affine` を最後に送ると、条件と構築を一つのトランザクションで確定できる。 [SQLite の実測](studies/AFFINE_SYNTHESIS.md)
+
 `apply`・`deliver` では、対象関数の保持付き直接例の `insert` または `derive_example` に続けて、編集配列の最後に `complete_call` を置ける。条件の保存と候補の選択を一度に確定し、候補が選べない場合は条件も保存しない。 [PNG の同点判断](studies/RESULT_POSTCONDITIONS.md#候補を区別する入力を求める)
 
 `preserve_result_from` の保持要求が対象関数にあれば、各候補の転送先を試し、承認した戻り値と異なる候補を除く。判定不能の候補が残った場合は `synthesis_inconclusive` に候補 ID と理由を返す。合格時の `equivalence_trials` は同値性を照合した候補数、`eliminated_by_equivalence` は相違を確認した候補数。ほかの保存例があるプロジェクトでは、それにも合格した候補が一つに決まれば確定する。 [QOI での実装選択](studies/SCALAR_COMPATIBILITY.md#承認した振る舞いから実装を選ぶ)

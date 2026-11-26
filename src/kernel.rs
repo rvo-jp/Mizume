@@ -411,6 +411,13 @@ impl Kernel {
         crate::refactor::synthesis::complete(draft, function, library, byte_fold, path)
     }
 
+    pub(crate) fn complete_affine(
+        &mut self,
+        function: Id,
+    ) -> Outcome<(crate::refactor::affine::Completion, Vec<Id>)> {
+        crate::refactor::affine::complete(self.draft_mut()?, function)
+    }
+
     pub(crate) fn complete_dispatch(
         &mut self,
         function: Id,

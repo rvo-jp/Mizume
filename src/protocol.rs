@@ -57,6 +57,9 @@ pub(crate) enum Request {
         #[serde(default)]
         byte_fold: bool,
     },
+    CompleteAffine {
+        function: Id,
+    },
     CompleteDispatch {
         function: Id,
         library: Id,
@@ -258,6 +261,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (completion, verified) = kernel.complete_call(function, library, byte_fold)?;
             return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
+        }
+        Request::CompleteAffine { function } => {
+            let (completion, verified) = kernel.complete_affine(function)?;
+            return Ok(json!({"completed_affine":completion,"verified_requirements":verified}));
         }
         Request::CompleteDispatch {
             function,

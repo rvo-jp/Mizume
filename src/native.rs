@@ -10,7 +10,7 @@ mod process;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use executable::Criterion as ExecutableExample;
-pub(crate) use literal_repair::{Applied, repair_literal};
+pub(crate) use literal_repair::{Applied, invert_odd_u32, repair_literal};
 pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
 };

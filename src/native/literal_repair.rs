@@ -66,11 +66,7 @@ fn solve(current: i32, k: u32, difference: u32) -> Option<Choice> {
     if difference.trailing_zeros() < shift {
         return None;
     }
-    let odd = k >> shift;
-    let mut inverse = 1u32;
-    for _ in 0..5 {
-        inverse = inverse.wrapping_mul(2u32.wrapping_sub(odd.wrapping_mul(inverse)));
-    }
+    let inverse = invert_odd_u32(k >> shift);
     let value = (current as u32).wrapping_add(inverse.wrapping_mul(difference >> shift));
     Some(if shift == 0 {
         Choice::Unique {
@@ -83,6 +79,15 @@ fn solve(current: i32, k: u32, difference: u32) -> Option<Choice> {
             modulus,
         }
     })
+}
+
+pub(crate) fn invert_odd_u32(odd: u32) -> u32 {
+    debug_assert_eq!(odd & 1, 1);
+    let mut inverse = 1u32;
+    for _ in 0..5 {
+        inverse = inverse.wrapping_mul(2u32.wrapping_sub(odd.wrapping_mul(inverse)));
+    }
+    inverse
 }
 
 fn result(graph: &Graph, function: Id) -> Option<(Id, &[Id])> {
