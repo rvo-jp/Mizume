@@ -91,11 +91,11 @@ fn comparison(
         let model = compare_scalar((prior, before), (candidate, after), smt::Domain::ByteStep)?;
         return model
             .map(|mut witness| {
-                if let [Input::I32(state), Input::I32(byte)] = witness.inputs.as_slice()
+                if let [state, Input::I32(byte)] = witness.inputs.as_slice()
                     && let Ok(byte) = u8::try_from(*byte)
                 {
                     // Every state is reachable as an initial seed.
-                    witness.inputs = vec![Input::I32(*state), Input::Bytes([byte].into())];
+                    witness.inputs = vec![state.clone(), Input::Bytes([byte].into())];
                     Ok(witness)
                 } else {
                     Err(Equivalence::Inconclusive {

@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from benchmarks.compatibility.crc32c_table_proof import byte_fold
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.draft_recovery import exchange
@@ -96,7 +95,7 @@ class CallSynthesisTests(unittest.TestCase):
             result = e.binary("add",e.read(state),e.read(octet))
             functions.append(e.function(name,[state,octet],result))
         original, first, second = functions
-        target, _, _, _ = byte_fold(e,"accumulate",original)
+        target, _, _, _ = e.byte_fold("accumulate",original)
         library = e.node("module",name="updates",functions=[first,second],exports=[first,second])
         e.node("module",name="api",functions=[original,target],exports=[target])
         e.commit(self.binary,self.graph)

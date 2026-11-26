@@ -83,25 +83,6 @@ def lookup_step(edits, name="lookup_step", corrupt_at=None):
     return function, table, lookup
 
 
-def byte_fold(edits, name, step):
-    seed, = edits.parameters(["seed"])
-    data = edits.node("parameter", name="data", ty="byte_view")
-    state = edits.node("let", name="state", ty="i32", value=edits.read(seed))
-    offset = edits.node("let", name="offset", ty="size", value=edits.node("size", value=0))
-    length = edits.node("view_len", view=edits.read(data))
-    condition = edits.binary("size_less_than", edits.read(offset), length)
-    byte = edits.node("view_byte", view=edits.read(data), index=edits.read(offset))
-    invocation = dict(kind="call", function=step, args=[edits.read(state), byte])
-    call_id = edits.node(**invocation)
-    update = edits.node("set", binding=state, value=call_id)
-    one = edits.node("size", value=1)
-    advance = edits.node("set", binding=offset, value=edits.binary("size_add", edits.read(offset), one))
-    repeat = edits.node("while", condition=condition, body=edits.node("block", statements=[update,advance]))
-    function = edits.node("function", name=name, params=[seed,data], returns="i32",
-                          body=edits.node("block", statements=[state,offset,repeat]), result=edits.read(state))
-    return function, call_id, invocation, one
-
-
 def c_entry(edits, function, symbol, params):
     return edits.node("c_export", symbol=symbol, function=function,
                       signature=dict(params=params, returns="u32"))
@@ -112,7 +93,7 @@ def setup(binary, graph, whole_buffer, select_update):
     baseline = bitwise_step(edits)
     candidate, table, definition = lookup_step(edits)
     if whole_buffer:
-        public, call_id, invocation, increment = byte_fold(edits, "crc32c_extend", baseline)
+        public, call_id, invocation, increment = edits.byte_fold("crc32c_extend", baseline)
         export = c_entry(edits, public, "crc32c_extend", ["u32","const_u8_bytes"])
         data = edits.node("parameter", name="data", ty="byte_view")
         value = edits.function("crc32c_value", [data],

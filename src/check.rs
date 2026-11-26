@@ -366,6 +366,17 @@ pub(crate) fn signature_matches(
     })
 }
 
+/// A supported byte traversal receives and returns the same value state.
+pub(crate) fn byte_fold_state(graph: &Graph, function: Id) -> Option<Type> {
+    let Node::Function { returns, .. } = graph.nodes.get(&function)? else {
+        return None;
+    };
+    let state = *returns;
+    ((state.is_native_scalar() || matches!(state, Type::Record(_)))
+        && signature_matches(graph, function, state, [state, Type::ByteView].into_iter()))
+    .then_some(state)
+}
+
 pub(crate) fn example_target_matches(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -1103,13 +1114,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
                         let public_byte_fold = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
-                            && signature_matches(graph, *target, Type::I32, [Type::I32, Type::ByteView].into_iter()));
+                            && byte_fold_state(graph, *target).is_some());
                         if !*retained
                             || !crate::history::valid_oid(commit)
                             || !(module || public_function || public_byte_fold)
                         {
                             analysis.error("invalid_result_equivalence", id,
-                                "retain an exact approved Git commit and one module, a public function with scalar or record values, or a public i32/byte_view fold");
+                                "retain an exact approved Git commit and one module, a public function with scalar or record values, or a public fold with value state and a byte_view");
                         }
                     }
                     if let Some(condition) = postcondition

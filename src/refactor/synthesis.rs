@@ -129,7 +129,7 @@ pub(crate) fn complete(
             )
         });
     let types: Vec<_> = if update.is_some() {
-        vec![Type::I32, Type::I32]
+        vec![*returns, Type::I32]
     } else {
         params
             .iter()

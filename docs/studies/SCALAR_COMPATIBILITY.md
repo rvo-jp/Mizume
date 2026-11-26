@@ -169,7 +169,7 @@ CRC32C の `crc32c_extend` と `crc32c_value` を、外部ライブラリに依�
 
 ビット演算の更新を256要素の参照表に置き換える発行に成功した。上流 1.1.2 にリンク済みの C 利用側で、入力の分割、非整列、空入力などを含む284入力、合計852件の戻り値が一致した。故障として表の1要素を変えた版は保存例4件を通ったが、全長の条件は発行を拒否した。1バイトの反例を両版でネイティブ実行し、上流ライブラリでも承認版の結果を確認した。バイトを飛ばす走査へ変えた場合は、候補の走査が対応範囲外だと診断して発行を拒否した。
 
-証明は値を順に読み、一つの32ビット状態へ集約する形に限る。その形を保ちながら内部のアルゴリズムを置き換える場合、エージェントが入力長ごとの証明やハーネスを用意せずに発行条件を引き継げる。一般のループ、外部 C 実装、変更目的に対する正当性、上流の実行性能と同等かはこの結果の範囲外。 [全長の発行結果](../measurements/crc32c-buffer-proof.json)・[0から255の範囲に限定する回帰試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
+この CRC32C では、値を順に読み、一つの32ビット状態へ集約する形を検証した。その形を保ちながら内部のアルゴリズムを置き換える場合、エージェントが入力長ごとの証明やハーネスを用意せずに発行条件を引き継げる。一般のループ、外部 C 実装、変更目的に対する正当性、上流の実行性能と同等かはこの結果の範囲外。 [全長の発行結果](../measurements/crc32c-buffer-proof.json)・[0から255の範囲に限定する回帰試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
 
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --whole-buffer
@@ -183,6 +183,16 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --c
 
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --select-update
+```
+
+### レコード状態の Adler-32 で照合する
+
+Adler-32 の状態を下位和と上位和のレコードで表現した。剰余の計算を、15倍から16倍して元の値を引く式へ変え、同時にレコードのフィールド宣言順を逆にした。Kernel が安定したフィールド ID で状態を照合し、全長の互換性を証明して発行した。C 利用側では、両和が0から65,520までのシードについて100件を zlib 1.2.12 と照合した。入力には空、65,536バイト、zlib の5,552バイト処理単位の前後を含む。 [zlib の剰余計算と処理単位](https://github.com/madler/zlib/blob/v1.2.12/adler32.c#L12-L39)
+
+結果の両フィールドを入れ替えた版は、同じ値になる保存例3件に合格した。全長の検査は、フィールドごとの値を含む状態と1バイトの反例を返し、発行を拒否した。反例には公開 C 利用側で使うシードより広いレコード状態が含まれ、その範囲は独立した整数の剰余計算で照合した。 [レコード状態の証明と反例](../measurements/adler32-record-proof.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.adler32_record_proof
 ```
 
 ## 再現

@@ -42,6 +42,24 @@ class GraphEdits:
         return self.node("function", name=name, params=params, body=self.node("block", statements=[]),
                          returns="i32", result=result)
 
+    def byte_fold(self, name, step, state_type="i32"):
+        seed = self.node("parameter", name="seed", ty=state_type)
+        data = self.node("parameter", name="data", ty="byte_view")
+        state = self.node("let", name="state", ty=state_type, value=self.read(seed))
+        offset = self.node("let", name="offset", ty="size", value=self.node("size", value=0))
+        length = self.node("view_len", view=self.read(data))
+        condition = self.binary("size_less_than", self.read(offset), length)
+        byte = self.node("view_byte", view=self.read(data), index=self.read(offset))
+        invocation = dict(kind="call", function=step, args=[self.read(state), byte])
+        call_id = self.node(**invocation)
+        update = self.node("set", binding=state, value=call_id)
+        one = self.node("size", value=1)
+        advance = self.node("set", binding=offset, value=self.binary("size_add", self.read(offset), one))
+        repeat = self.node("while", condition=condition, body=self.node("block", statements=[update,advance]))
+        function = self.node("function", name=name, params=[seed,data], returns=state_type,
+                              body=self.node("block", statements=[state,offset,repeat]), result=self.read(state))
+        return function, call_id, invocation, one
+
     def commit(self, binary, source):
         submit(binary, source, [*self.requests, {"op": "commit"}])
 

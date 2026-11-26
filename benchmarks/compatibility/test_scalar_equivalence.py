@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from benchmarks.compatibility.crc32c_table_proof import byte_fold, low_byte
+from benchmarks.compatibility.crc32c_table_proof import low_byte
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
@@ -165,7 +165,7 @@ class ScalarEquivalenceTests(unittest.TestCase):
             position, value = e.parameters(("state","value"))
             narrowed = e.function("narrowed", [position,value],
                                    e.binary("add", e.read(position), low_byte(e,e.read(value))))
-            public, invocation, call_node, increment = byte_fold(e, "accumulate", direct)
+            public, invocation, call_node, increment = e.byte_fold("accumulate", direct)
             e.node("module", name="api", functions=[direct,narrowed,public], exports=[public])
             approved = self.commit(graph, e)
             condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every byte sequence",

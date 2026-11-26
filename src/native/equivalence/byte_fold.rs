@@ -1,6 +1,6 @@
-//! Recognize a sequential byte fold whose only changing state is an i32 accumulator.
+//! Recognize a sequential byte fold whose only changing state is a value accumulator.
 use crate::{
-    check::signature_matches,
+    check::byte_fold_state,
     model::{Graph, Id, Node, Operator, Type},
 };
 
@@ -11,14 +11,7 @@ pub(crate) struct ByteUpdate<'a> {
 }
 
 pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>> {
-    if !signature_matches(
-        graph,
-        function,
-        Type::I32,
-        [Type::I32, Type::ByteView].into_iter(),
-    ) {
-        return None;
-    }
+    let state_type = byte_fold_state(graph, function)?;
     let Node::Function {
         params,
         body,
@@ -40,9 +33,7 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>>
         return None;
     };
     let Node::Let {
-        ty: Type::I32,
-        value: initial,
-        ..
+        ty, value: initial, ..
     } = node(state)
     else {
         return None;
@@ -55,7 +46,8 @@ pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>>
     else {
         return None;
     };
-    if !reads(*initial, seed)
+    if *ty != state_type
+        || !reads(*initial, seed)
         || !reads(*result, state)
         || !matches!(node(*start), Node::Size { value: 0 })
     {
