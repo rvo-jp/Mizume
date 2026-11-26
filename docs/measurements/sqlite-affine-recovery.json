@@ -1,0 +1,105 @@
+{
+  "cases": [
+    {
+      "c_export": 19,
+      "completion": {
+        "coefficients": [
+          1024,
+          1
+        ],
+        "constant": -1024,
+        "examples": 3,
+        "function": 11,
+        "hole": 9,
+        "reference": {
+          "commit": "18927216363f95ac54730c72afa4cb770b13deda",
+          "generated_examples": 3,
+          "requirement": 31
+        }
+      },
+      "counterexample": {
+        "base_commit": "18927216363f95ac54730c72afa4cb770b13deda",
+        "base_function": 11,
+        "baseline_result": 64512,
+        "candidate_result": -1024,
+        "function": 11,
+        "inputs": [
+          0,
+          65536
+        ],
+        "requirement": 31,
+        "status": "different"
+      },
+      "external_observations": 1460,
+      "native_conditions": 5,
+      "page_size": 1024,
+      "prior_commit": "18927216363f95ac54730c72afa4cb770b13deda",
+      "recovery": {
+        "accepted": true,
+        "external_observations": 1460,
+        "previous_processor": "no_failing_function_example",
+        "revision": 4,
+        "unanchored": "history_head_mismatch",
+        "verified_native": 6,
+        "working_snapshot_sha256": "633af91662ffb62b211107f75b6db4441f0bfae4e189b94dea33583ded610b1a"
+      },
+      "rejected_later_change": "result_equivalence_failed"
+    },
+    {
+      "c_export": 19,
+      "completion": {
+        "coefficients": [
+          4096,
+          1
+        ],
+        "constant": -4096,
+        "examples": 3,
+        "function": 11,
+        "hole": 9,
+        "reference": {
+          "commit": "85584f98c8c625bf378fb9dd84cc478e604b801d",
+          "generated_examples": 3,
+          "requirement": 31
+        }
+      },
+      "counterexample": {
+        "base_commit": "85584f98c8c625bf378fb9dd84cc478e604b801d",
+        "base_function": 11,
+        "baseline_result": 61440,
+        "candidate_result": -4096,
+        "function": 11,
+        "inputs": [
+          0,
+          65536
+        ],
+        "requirement": 31,
+        "status": "different"
+      },
+      "external_observations": 228,
+      "native_conditions": 5,
+      "page_size": 4096,
+      "prior_commit": "85584f98c8c625bf378fb9dd84cc478e604b801d",
+      "recovery": {
+        "accepted": true,
+        "external_observations": 228,
+        "previous_processor": "no_failing_function_example",
+        "revision": 4,
+        "unanchored": "history_head_mismatch",
+        "verified_native": 6,
+        "working_snapshot_sha256": "9427a41b89eea7d7f130b7a488ab00dbf3a087ceeef11c3b4e5fdada73ed9830"
+      },
+      "rejected_later_change": "result_equivalence_failed"
+    }
+  ],
+  "prior_processor_sha256": "266e1977cfedaacc9036027b9c27df4f5c9e11ea83c6d467d33ff46294438394",
+  "processor_sha256": "f72e35444eeaff7d8c53fdd5258c4a6201a3f1b44dcb24ec4c2519b4c96c4192",
+  "rejected_nonlinear_reference": {
+    "baseline_result": 0,
+    "candidate_result": 65536,
+    "inputs": [
+      65536
+    ],
+    "status": "different"
+  },
+  "sqlite": "3.50.1"
+}

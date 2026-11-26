@@ -47,6 +47,14 @@ impl Check {
         ))
     }
 
+    pub(crate) fn direct_regression(&self) -> Option<(Id, Id, &str)> {
+        let function = self.function?;
+        (self.module.is_none()
+            && self.base_function == Some(function)
+            && matches!(self.result, Equivalence::Different { .. }))
+        .then_some((self.requirement, function, &self.base_commit))
+    }
+
     fn diagnostic(&self) -> Option<Diagnostic> {
         let (code, message) = match self.result {
             Equivalence::Equivalent => return None,

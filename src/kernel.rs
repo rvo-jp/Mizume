@@ -705,11 +705,36 @@ impl Kernel {
         )?;
         self.begin(revision.unwrap_or(self.committed.revision))?;
         let result = (|| {
-            let plan = crate::native::history_repair::propose(
+            let default = matches!(&instruction, native::history_repair::Instruction::Default);
+            let current = native::verify(&self.committed)?;
+            let plan = match native::history_repair::propose(
                 &self.committed,
                 self.store.path(),
                 instruction,
-            )?;
+                &current,
+            ) {
+                Ok(plan) => plan,
+                Err(errors)
+                    if default
+                        && errors
+                            .iter()
+                            .all(|item| item.code == "no_failing_function_example")
+                        && self.committed.nodes.values().any(|node| {
+                            matches!(
+                                node,
+                                Node::Requirement {
+                                    retained: true,
+                                    preserve_result_from: Some(_),
+                                    ..
+                                }
+                            )
+                        })
+                        && current.passed_requirements_with_proofs(true).is_ok() =>
+                {
+                    return self.recover_affine(errors);
+                }
+                Err(errors) => return Err(errors),
+            };
             let receipt = plan.receipt;
             for (id, node) in plan.replacements {
                 self.replace(id, node)?;
@@ -719,22 +744,9 @@ impl Kernel {
                 debug_assert_eq!(id, expected);
             }
             let proofs = self.verify_draft_proofs(false)?;
-            let unchanged = self.store.load().map_err(|_| {
-                failure(
-                    "history_anchor_changed",
-                    None,
-                    "could not re-read the locked snapshot",
-                )
-            })? == *self.committed;
-            if !unchanged || crate::history::head(self.directory())? != receipt.anchor_commit {
-                return Err(failure(
-                    "history_anchor_changed",
-                    None,
-                    "the snapshot or Git HEAD changed during recovery",
-                ));
-            }
+            self.require_recovery_anchor(&receipt.anchor_commit)?;
             Ok(RecoveryReceipt {
-                recovery: receipt,
+                recovery: RecoveryDetails::Snapshot(receipt),
                 revision: self.commit(None, None)?.revision,
                 proofs,
             })
@@ -743,6 +755,64 @@ impl Kernel {
             self.rollback().expect("failed recovery retains its draft");
         }
         result
+    }
+
+    fn recover_affine(&mut self, no_failed_examples: Failure) -> Outcome<RecoveryReceipt> {
+        let checks = self.result_equivalence(false, false);
+        let Err(failed) = result_equivalence::require(&checks) else {
+            return Err(no_failed_examples);
+        };
+        let [problem] = failed.as_slice() else {
+            return Err(failed);
+        };
+        let Some((requirement, function, reference)) = checks
+            .iter()
+            .filter_map(result_equivalence::Check::direct_regression)
+            .find(|(requirement, _, _)| Some(*requirement) == problem.node)
+        else {
+            return Err(failed);
+        };
+        if !matches!(
+            self.committed.nodes.get(&requirement),
+            Some(Node::Requirement { retained: true, .. })
+        ) {
+            return Err(failed);
+        }
+        let anchor_commit = crate::history::History::open(self.store.path(), &self.committed)?
+            .anchor()
+            .to_owned();
+        let (restored_affine_body, verified_requirements) =
+            self.complete_affine(function, Some(reference))?;
+        let proofs = self.verify_draft_proofs(false)?;
+        self.require_recovery_anchor(&anchor_commit)?;
+        Ok(RecoveryReceipt {
+            recovery: RecoveryDetails::Affine(AffineRecovery {
+                anchor_commit,
+                reference_commit: reference.to_owned(),
+                restored_affine_body,
+                verified_requirements,
+            }),
+            revision: self.commit(None, None)?.revision,
+            proofs,
+        })
+    }
+
+    fn require_recovery_anchor(&self, anchor: &str) -> Outcome<()> {
+        let unchanged = self.store.load().map_err(|_| {
+            failure(
+                "history_anchor_changed",
+                None,
+                "could not re-read the locked snapshot",
+            )
+        })? == *self.committed;
+        if !unchanged || crate::history::head(self.directory())? != anchor {
+            return Err(failure(
+                "history_anchor_changed",
+                None,
+                "the snapshot or Git HEAD changed during recovery",
+            ));
+        }
+        Ok(())
     }
 
     pub fn merge_literals(
@@ -991,10 +1061,25 @@ pub struct Commit {
 #[derive(Serialize)]
 pub struct RecoveryReceipt {
     #[serde(flatten)]
-    recovery: crate::native::history_repair::Recovery,
+    recovery: RecoveryDetails,
     revision: u32,
     #[serde(flatten)]
     proofs: proofs::Verified,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum RecoveryDetails {
+    Snapshot(native::history_repair::Recovery),
+    Affine(AffineRecovery),
+}
+
+#[derive(Serialize)]
+struct AffineRecovery {
+    anchor_commit: String,
+    reference_commit: String,
+    restored_affine_body: crate::refactor::affine::Completion,
+    verified_requirements: Vec<Id>,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

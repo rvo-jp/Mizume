@@ -128,8 +128,8 @@ pub(crate) fn propose(
     graph: &Graph,
     path: &Path,
     instruction: Instruction<'_>,
+    current: &Verification<'_>,
 ) -> Outcome<RecoveryPlan> {
-    let current = verify(graph)?;
     let failed: Vec<_> = current
         .function_checks
         .iter()
@@ -177,7 +177,7 @@ pub(crate) fn propose(
             if prior.passed_requirements().is_ok() {
                 // A selected passing reference is authoritative for this search.
                 // Keep ambiguity and unsupported cases visible to the caller.
-                let checked = against_reference(graph, &reference, &current, &commit, instruction)
+                let checked = against_reference(graph, &reference, current, &commit, instruction)
                     .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
                 let repair = checked.repair;
                 let restored_c_binding = match repair.nodes() {

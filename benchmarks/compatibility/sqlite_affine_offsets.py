@@ -161,7 +161,7 @@ def reference_edits(root, graph, binary, page_size):
     return function, displacement, boundary, result, checkpoint(graph, "Approve current page offsets")
 
 
-def reference_case(binary, root, page_size):
+def reference_case(binary, root, page_size, recovery=False, before=None):
     offsets, image = controls(root / "database.sqlite", page_size)
     graph = root / "address.spg.json"
     function, displacement, boundary, result, approved = reference_edits(root, graph, binary, page_size)
@@ -205,10 +205,59 @@ def reference_case(binary, root, page_size):
     if not reply["isError"] or graph.read_bytes() != saved or (root / name).exists():
         raise ValueError(("a change that only preserves basis samples was published", blocked))
     proof = next(item for item in blocked["diagnostics"] if "result_equivalence" in item)
-    return dict(page_size=page_size, prior_commit=approved, completion=completion, c_export=boundary,
-                native_conditions=len(release["verified_requirements"]),
-                external_observations=observations, rejected_later_change=proof["code"],
-                counterexample=proof["result_equivalence"])
+    measured = dict(page_size=page_size, prior_commit=approved, completion=completion, c_export=boundary,
+                    native_conditions=len(release["verified_requirements"]),
+                    external_observations=observations, rejected_later_change=proof["code"],
+                    counterexample=proof["result_equivalence"])
+    if recovery:
+        version = e.function("application_version", [], e.integer(123))
+        e.node("module", name="runtime", functions=[version], exports=[version])
+        extra = e.node(**addition(version, [], 123)["node"])
+        edits = [*e.requests[1:], change]
+        fault = checked(binary, graph, "apply", dict(revision=release["revision"], edits=edits))
+        broken = graph.read_bytes()
+        request = dict(revision=fault["revision"])
+        reply, unanchored = call(binary, graph, "recover", request)
+        if (not reply["isError"] or unanchored["diagnostics"][0]["code"] != "history_head_mismatch"
+                or graph.read_bytes() != broken):
+            raise ValueError(("recovery needs a tracked starting point", unanchored))
+        anchor = checkpoint(graph, "Unverified maintenance with an independent addition")
+        comparison = None
+        if before is not None:
+            reply, previous = call(before, graph, "recover", request)
+            if (not reply["isError"] or previous["diagnostics"][0]["code"] != "no_failing_function_example"
+                    or graph.read_bytes() != broken):
+                raise ValueError(("the control must leave the proof-only error untouched", previous))
+            comparison = previous["diagnostics"][0]["code"]
+        repair = checked(binary, graph, "recover", request)
+        nested = repair["restored_affine_body"]["reference"]
+        if (repair["anchor_commit"] != anchor or nested["requirement"] != receipt["requirement"]
+                or nested["generated_examples"] != 0 or extra not in repair["verified_requirements"]
+                or repair["verified_result_equivalence"] != [receipt["requirement"]]
+                or repair["restored_affine_body"]["function"] != function):
+            raise ValueError(("the proof-directed recovery lost the accepted state", repair))
+        repaired_graph = json.loads(graph.read_bytes())
+        faulty_graph = json.loads(broken)
+        for preserved in (version, extra, boundary, receipt["requirement"]):
+            if repaired_graph["nodes"][str(preserved)] != faulty_graph["nodes"][str(preserved)]:
+                raise ValueError(("the recovery changed an independent node", preserved))
+        next_name = "repaired" + extension
+        after = checked(binary, graph, "deliver", dict(revision=repair["revision"], edits=[],
+                        output=next_name, artifact="dylib", preserve_from=approved))
+        if after["artifact"]["status"] != "published":
+            raise ValueError(after)
+        repaired = offset_export(root / next_name)
+        for page, start in offsets.items():
+            for delta in (0,1,page_size//2,page_size-1):
+                if repaired(page, delta) != start + delta:
+                    raise ValueError(("SQLite observation changed during recovery", page, delta))
+        measured["recovery"] = dict(accepted=True, revision=repair["revision"],
+                                    verified_native=len(repair["verified_requirements"]),
+                                    unanchored=unanchored["diagnostics"][0]["code"],
+                                    previous_processor=comparison,
+                                    working_snapshot_sha256=sha256(broken).hexdigest(),
+                                    external_observations=observations)
+    return measured
 
 
 def nonlinear_reference(binary, root):
@@ -240,19 +289,30 @@ def nonlinear_reference(binary, root):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
-    parser.add_argument("--reference", action="store_true", help="synthesize and prove from an approved implementation")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reference", action="store_true", help="synthesize and prove from an approved implementation")
+    mode.add_argument("--recovery", action="store_true", help="also recover a persisted proof-only fault")
+    parser.add_argument("--before", type=Path, help="compare recovery before the proof-directed repair")
     args = parser.parse_args()
+    if args.before and not args.recovery:
+        parser.error("--before is for the recovery comparison")
+    prior = args.before.resolve() if args.before else None
+    reference = args.reference or args.recovery
     with TemporaryDirectory(prefix="mizume-sqlite-affine-") as temporary:
         root = Path(temporary)
         sizes = []
         for size in (1024,4096):
             project = root / str(size)
             project.mkdir()
-            measure = reference_case if args.reference else evaluate
-            sizes.append(measure(args.binary.resolve(), project, size))
+            if reference:
+                sizes.append(reference_case(args.binary.resolve(), project, size, args.recovery, prior))
+            else:
+                sizes.append(evaluate(args.binary.resolve(), project, size))
         report = dict(sqlite=sqlite3.sqlite_version,
                       processor_sha256=sha256(args.binary.read_bytes()).hexdigest(), cases=sizes)
-        if args.reference:
+        if prior:
+            report["prior_processor_sha256"] = sha256(prior.read_bytes()).hexdigest()
+        if reference:
             failed = root / "nonlinear"
             failed.mkdir()
             report["rejected_nonlinear_reference"] = nonlinear_reference(args.binary.resolve(), failed)
