@@ -16,11 +16,11 @@
 
 ### C から呼べる動的ライブラリ
 
-macOS の arm64 と x86_64 では、独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`size` は `size_t` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
+独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`size` は `size_t` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
 
-`artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。到達する Hole、配列・バッファ・ファイル操作は生成前に診断する。後者のプロセス終了を呼び出し側へ伝える規約は未定。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。インストール名は `@rpath/<出力ファイル名>`。利用側で探索先を設定し、同名のライブラリを差し替える。 [Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
+`artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。到達する Hole、配列・バッファ・ファイル操作は生成前に診断する。後者のプロセス終了を呼び出し側へ伝える規約は未定。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。macOS のインストール名は `@rpath/<出力ファイル名>`、GNU/Linux の ELF SONAME は出力ファイル名。利用側で探索先を設定し、同名のライブラリを差し替える。 [ネイティブ出力の構成](ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
 
-`artifact:"object"` は同じ C 公開宣言で Mach-O の `.o` を生成する。外部の C・C++・Rust プロジェクトからリンクできる。C17 の独立クライアントをリンクし、符号、バイトビュー、4 GiB を超える添字を動的ライブラリと同じ条件で検査した。 [Clang の処理段階](https://clang.llvm.org/docs/CommandGuide/clang.html#stage-selection-options)・[利用側の試験](../benchmarks/native/test_byte_view.py)
+`artifact:"object"` は同じ C 公開宣言で対象環境の Mach-O または ELF の `.o` を生成する。外部の C・C++・Rust プロジェクトからリンクできる。C17 の独立クライアントをリンクし、符号、バイトビュー、4 GiB を超える添字を動的ライブラリと同じ条件で検査した。 [Clang の処理段階](https://clang.llvm.org/docs/CommandGuide/clang.html#stage-selection-options)・[利用側の試験](../benchmarks/native/test_byte_view.py)
 
 C および C++ の利用側に配布する宣言は、公開とインポートそれぞれの境界からヘッダーとして生成できる。公開宣言の表記と外部アダプターの型の照合に、同じ SPG 上の署名を使う。 [成果物と照合方法](PROTOCOL.md#c-および-c-向けヘッダーを生成する)
 
@@ -32,7 +32,7 @@ C および C++ の利用側に配布する宣言は、公開とインポート�
 
 C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_output` に束ねる。`view_len` が容量を返し、`view_write_byte` は評価した添字が容量未満かつ値が 0–255 の場合だけ 1 バイトを書き込んで `true` を返す。条件に外れた場合は書き込み先に触れず `false` を返す。ビューは同期呼び出し中の局所値として扱う。呼び出し側は宣言した範囲の寿命と書き込み可能性、他のスレッドからのアクセスとの同期を保証する。空の範囲にはヌルポインタを使える。同じメモリを指すビューの読み書きも通常の式の評価順で観測される。
 
-再現は `cargo build --release --locked` の後に `python3 -m unittest discover -s benchmarks -t . -p test_native_library.py`。C17 の旧クライアントを一度だけリンクし、旧ライブラリを探索先から除外する。旧クライアントのハッシュを照合し、旧 API と追加 API の境界値および Mach-O の公開シンボル集合を検査する。
+macOS での試験は `cargo build --release --locked` の後に `python3 -m unittest discover -s benchmarks -t . -p test_native_library.py`。C17 の旧クライアントを一度だけリンクし、旧ライブラリを探索先から除外する。旧クライアントのハッシュを照合し、旧 API と追加 API の境界値および Mach-O の公開シンボル集合を検査する。GNU/Linux でも、上流 CRC32C 用にビルド済みの C 利用側と ELF の公開シンボルを照合した。 [GNU/Linux の C 利用側](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 
 ### 外部 C 関数をオブジェクトから呼び出す
 
