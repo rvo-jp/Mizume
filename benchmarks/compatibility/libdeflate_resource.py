@@ -30,8 +30,52 @@ PROBE = r"""
 
 typedef size_t (*compress_once)(int32_t, const void *, size_t, void *, size_t);
 
+struct observation {
+    unsigned pattern;
+    int level;
+    size_t length, capacity, written;
+};
+
+static int observe(const char *report, unsigned passed, int code, const struct observation *failed) {
+    if (!report) return code;
+    FILE *file = fopen(report, "wb");
+    if (!file) return 13;
+    int printed;
+    if (failed) {
+        printed = fprintf(file, "{\"passed\":%u,\"pattern\":%u,\"level\":%d,"
+                          "\"length\":%zu,\"capacity\":%zu,\"written\":%zu}\n",
+                          passed, failed->pattern, failed->level, failed->length,
+                          failed->capacity, failed->written);
+    } else {
+        printed = fprintf(file, "{\"passed\":%u}\n", passed);
+    }
+    int closed = fclose(file);
+    return printed < 0 || closed ? 13 : code;
+}
+
+static int verify(const struct observation *seen, const uint8_t *input,
+                  const uint8_t *output, size_t output_size) {
+    int invalid = seen->level < 0 || seen->level > 12;
+    size_t guard = invalid ? 0 : seen->capacity;
+    for (size_t i = guard; i < output_size; ++i) {
+        if (output[i] != 0xa5) return 20;
+    }
+    if (invalid || seen->capacity < 2) return seen->written == 0 ? 0 : 21;
+    if (!seen->written || seen->written > seen->capacity) return 22;
+    uint8_t decoded[4096];
+    uLong input_size = seen->written;
+    uLongf decoded_size = sizeof(decoded);
+    if (uncompress2(decoded, &decoded_size, output, &input_size) != Z_OK
+            || decoded_size != seen->length || input_size != seen->written
+            || memcmp(decoded, input, seen->length)) return 23;
+    if (!seen->pattern && seen->level > 0 && seen->length == sizeof(decoded)
+            && seen->written > seen->length / 8) return 24;
+    return 0;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 2) return 10;
+    if (argc != 2 && argc != 3) return 10;
+    const char *report = argc == 3 ? argv[2] : NULL;
     void *image = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!image) return 11;
     compress_once compress = (compress_once) dlsym(image, "compress_once");
@@ -40,7 +84,7 @@ int main(int argc, char **argv) {
     const size_t lengths[] = {0, 1, 7, 64, 257, 1023, 4096};
     const size_t capacities[] = {0, 1, 8192};
     unsigned cases = 0;
-    uint8_t input[4096], output[8200], decoded[4096];
+    uint8_t input[4096], output[8200];
     uint32_t state = 0xab0421c3;
     for (unsigned pattern = 0; pattern < 2; ++pattern) {
         for (size_t i = 0; i < sizeof(input); ++i) {
@@ -52,27 +96,12 @@ int main(int argc, char **argv) {
         for (size_t l = 0; l < sizeof(levels)/sizeof(*levels); ++l) {
             for (size_t n = 0; n < sizeof(lengths)/sizeof(*lengths); ++n) {
                 for (size_t c = 0; c < sizeof(capacities)/sizeof(*capacities); ++c) {
-                    int level = levels[l];
-                    size_t length = lengths[n], capacity = capacities[c];
+                    struct observation seen = {.pattern = pattern, .level = levels[l],
+                                               .length = lengths[n], .capacity = capacities[c]};
                     memset(output, 0xa5, sizeof(output));
-                    size_t written = compress(level, input, length, output, capacity);
-                    int invalid = level < 0 || level > 12;
-                    size_t guard = invalid ? 0 : capacity;
-                    for (size_t i = guard; i < sizeof(output); ++i) {
-                        if (output[i] != 0xa5) return 20;
-                    }
-                    if (invalid || capacity < 2) {
-                        if (written != 0) return 21;
-                    } else {
-                        if (!written || written > capacity) return 22;
-                        uLong input_size = written;
-                        uLongf decoded_size = sizeof(decoded);
-                        if (uncompress2(decoded, &decoded_size, output, &input_size) != Z_OK
-                                || decoded_size != length || input_size != written
-                                || memcmp(decoded, input, length)) return 23;
-                        if (!pattern && level > 0 && length == sizeof(input) && written > length / 8)
-                            return 24;
-                    }
+                    seen.written = compress(seen.level, input, seen.length, output, seen.capacity);
+                    int code = verify(&seen, input, output, sizeof(output));
+                    if (code) return observe(report, cases, code, &seen);
                     ++cases;
                 }
             }
@@ -80,7 +109,7 @@ int main(int argc, char **argv) {
     }
     printf("%u\n", cases);
     dlclose(image);
-    return 0;
+    return observe(report, cases, 0, NULL);
 }
 """
 CPP = """
@@ -142,6 +171,10 @@ def build(checkout, expected, root, assets):
              "-DLIBDEFLATE_BUILD_SHARED_LIB=OFF", "-DLIBDEFLATE_BUILD_GZIP=OFF"], root)
     command(["cmake", "--build", output, "--parallel", "2", "--target", "libdeflate_static"], root)
     built = output / "libdeflate.a"
+    if not LINUX:
+        canonical = output / "libdeflate-deterministic.a"
+        command(["libtool", "-static", "-D", "-o", canonical, built], root)
+        built = canonical
     archive = assets / f"{digest(built)}.a"
     shutil.copyfile(built, archive)
     return source, archive
@@ -204,7 +237,10 @@ def observe(binary, graph, probe, revision, name, edits=()):
     artifact = graph.parent / name
     if (result["artifact"]["status"] != "published" or result["native_probe"]["artifact_sha256"] != digest(artifact)):
         raise ValueError(result)
-    return dict(independent_cases=int(command([probe, artifact], graph.parent)),
+    cases = int(command([probe, artifact], graph.parent))
+    if result["native_probe"]["metrics"] != dict(passed=cases):
+        raise ValueError(result)
+    return dict(independent_cases=cases,
                 artifact_sha256=digest(artifact), revision=result["revision"])
 
 
@@ -220,7 +256,7 @@ def experiment(binary, repositories, root):
              "-lz", *(["-ldl"] if LINUX else []), "-o", probe], root)
     policy = root / "policy.json"
     policy.write_text(json.dumps(dict(format=1, artifact="dylib", native_probe=dict(
-        executable=str(probe), sha256=digest(probe)))))
+        executable=str(probe), sha256=digest(probe), metrics=True))))
     graph = project / "program.spg.json"
     observations = {}
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "MIZUME_RELEASE_POLICY": str(policy)}):
@@ -257,6 +293,9 @@ def experiment(binary, repositories, root):
         [diagnostic] = refusal["diagnostics"]
         if diagnostic["code"] != "release_probe_failed" or diagnostic["release_probe_execution"]["code"] not in (20, 21):
             raise ValueError(refusal)
+        observed = diagnostic["release_probe_metrics"]
+        if observed["level"] >= 0 or not 0 < observed["written"] <= observed["capacity"]:
+            raise ValueError("the diagnostic should identify a negative level with written output", observed)
     return dict(host=platform.platform(), releases=observations, wrong_level_rejected=diagnostic,
                 update_edits=len(edits))
 

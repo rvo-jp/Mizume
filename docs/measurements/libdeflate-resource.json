@@ -2,7 +2,7 @@
   "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
   "releases": {
     "v1.19": {
-      "archive_sha256": "072fb3322d4fa83a75e1c6d190d9c217dda846bced5bae159063868d680d8a56",
+      "archive_sha256": "4a5302fedc8e5fba9c740c2a696e36bbc2a9e0c4371954a24a4a7360e7cd0db5",
       "controls": {
         "cpp": 336,
         "rust": 336
@@ -19,7 +19,7 @@
       "source_commit": "dd12ff2b36d603dbb7fa8838fe7e7176fcbd4f6f"
     },
     "v1.20": {
-      "archive_sha256": "99b396acb4ff97e6a5123d07a2d91958367f8c617fa7e4a3fbe7b709dc479311",
+      "archive_sha256": "2852fdf881be5c6c10d1f410d5eef633cf72eaeeae917cbe314c8c49d80df993",
       "controls": {
         "cpp": 336,
         "rust": 336
@@ -43,6 +43,14 @@
     "release_probe_execution": {
       "code": 20,
       "status": "exited"
+    },
+    "release_probe_metrics": {
+      "capacity": 8192.0,
+      "length": 0.0,
+      "level": -2147483648.0,
+      "passed": 2.0,
+      "pattern": 0.0,
+      "written": 11.0
     }
   }
 }
