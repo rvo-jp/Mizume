@@ -51,7 +51,7 @@ enum CDeclaration<'a> {
         resource_tag: Option<&'a str>,
         arguments: Cow<'a, [CArgument]>,
     },
-    Acquire(&'a str),
+    Acquire(&'a str, &'a [CAbiType]),
     Release(&'a str, Option<CAbiType>),
 }
 
@@ -125,12 +125,16 @@ fn render_c_header(
                 Node::CResource {
                     c_tag,
                     acquire,
+                    acquire_params,
                     release,
                     release_returns,
                     ..
                 } => {
                     tags.insert(c_tag);
-                    declarations.insert(acquire.as_str(), CDeclaration::Acquire(c_tag));
+                    declarations.insert(
+                        acquire.as_str(),
+                        CDeclaration::Acquire(c_tag, acquire_params),
+                    );
                     declarations.insert(
                         release.as_str(),
                         CDeclaration::Release(c_tag, *release_returns),
@@ -180,7 +184,18 @@ fn render_c_header(
                 signature.returns().c_spelling().to_owned(),
                 c_parameters(signature, resource_tag, &arguments),
             ),
-            CDeclaration::Acquire(tag) => (format!("struct {tag} *"), "void".into()),
+            CDeclaration::Acquire(tag, params) => (
+                format!("struct {tag} *"),
+                if params.is_empty() {
+                    "void".into()
+                } else {
+                    params
+                        .iter()
+                        .map(|ty| ty.c_spelling())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                },
+            ),
             CDeclaration::Release(tag, output) => (
                 output.map_or("void", CAbiType::c_spelling).to_owned(),
                 format!("struct {tag} *"),

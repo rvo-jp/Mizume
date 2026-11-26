@@ -54,6 +54,20 @@ Clang の `-Werror=missing-prototypes` も、問題の版で異なる実装名�
 python3 -m benchmarks.compatibility.stb_header_link /path/to/stb
 ```
 
+## 引数付きの資源取得と依存更新を検査する
+
+libdeflate の `libdeflate_alloc_compressor(int)` を、Mizume の `c_resource.acquire_params` と `with_c_resource.args` で呼んだ。Kernel が取得の型と引数の順序を検査する。成功時は同じハンドルを公開圧縮処理の範囲内で貸し出し、その範囲を出るときに解放する。取得がヌルなら公開関数は 0 を返す。上流の二版で、生成した取得・借用・解放の宣言を実際のヘッダーと合わせて C17 と C++20 で検査した。 [資源の操作](../PROTOCOL.md#c-の資源を範囲内で使う)・[libdeflate 1.19](https://github.com/ebiggers/libdeflate/blob/v1.19/libdeflate.h)・[libdeflate 1.20](https://github.com/ebiggers/libdeflate/blob/v1.20/libdeflate.h)
+
+公開する `compress_once` は、圧縮レベル、入力・長さ、出力・容量を受け取る。二種類のデータ、七つの長さ、八つの圧縮レベル、三つの出力容量を組み合わせた。zlib で圧縮データ全体を伸長して元のバイト列と照合し、圧縮可能な例の出力長、有効範囲の外側、無効レベルのときの戻り値と無書き込みを同じ C 検査で確認した。二版で圧縮後のバイト列が異なる場合も、利用側の条件で判定する。
+
+macOS arm64 で v1.19 と v1.20 を発行し、それぞれ独立の336件に合格した。二版の切り替えは依存ノードのハッシュを更新する一編集。更新後、受け取ったレベルを定数 0 に置き換える編集では、型検査と容量 0 の保持例を満たしても、無効レベルでの書き込みを発行時に検出し、版と発行先を保持した。C++ の `std::unique_ptr` と Rust の `Drop` を用いた実装も、各336件に合格した。通常経路の取得・解放の生成を Kernel に移せることを示す。試行の対象は値で渡すスカラーの取得引数であり、ポインタとコールバックを受け取る上流の別の入口は扱っていない。依存更新の指示、発行試験の保守、エージェントの開発費用は別に測る。 [試行コードと採点器](../../benchmarks/compatibility/libdeflate_resource.py)・[二版の計測データ](../measurements/libdeflate-resource.json)
+
+```sh
+python3 -m benchmarks.compatibility.libdeflate_resource /path/to/libdeflate-1.19 /path/to/libdeflate-1.20
+```
+
+各リポジトリは対応するリリースをチェックアウトする。CMake、Clang、Rust と、`uncompress2` を提供する zlib の開発環境を使う。
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。

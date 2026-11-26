@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | C 公開宣言 | `c_export` | `symbol`（プロジェクト内で一意の ASCII 名、英字か下線で始まり、以後は数字も可）、`function`（モジュール公開関数 ID）、`arity`（全引数・戻り値が `i32` の引数個数）または `signature`（例 `{"params":["const_bytes","u32"],"returns":"u32"}`）の一方。スカラーは `i32`、`u32`、`size`。バイト引数は C のポインタ・長さの組を `byte_view` または `byte_output` に束ねる。`signature` には任意の `result`（C の戻り値と更新する長さの対応表）と `layout`（C 側の引数順と、符号付き長さへの `on_negative_length`）を併記できる。 [宣言と利用側の条件](PROTOCOL.md#c-の利用側へバイト長を返す) |
 | C インポート宣言 | `c_import` | `symbol`（公開宣言を含む全 C シンボルの中で一意）、`signature`（C 公開宣言と同じ型）、任意の `archive`（静的アーカイブ）、任意の `result`（C が更新する長さを含むレコード）、任意の `non_null_empty`（空のとき有効なアドレスを渡すバイト引数位置）。`borrow` を指定すると、宣言した資源のポインタとアーカイブを使う。任意の `layout` は [C の引数順と長さの幅](PROTOCOL.md#c-の引数の順序と長さの幅を指定する) を表す。 |
-| C 資源宣言 | `c_resource` | `c_tag`（C 構造体タグ）、`acquire`（取得シンボル）、`release`（解放シンボル）、任意の `release_returns`（`i32`・`u32`・`size`、省略時は `void`）、任意の `archive`。 [宣言と範囲](PROTOCOL.md#c-の資源を範囲内で使う) |
+| C 資源宣言 | `c_resource` | `c_tag`（C 構造体タグ）、`acquire`（取得シンボル）、任意の `acquire_params`（`i32`・`u32`・`size` の配列）、`release`（解放シンボル）、任意の `release_returns`（`i32`・`u32`・`size`、省略時は `void`）、任意の `archive`。 [宣言と範囲](PROTOCOL.md#c-の資源を範囲内で使う) |
 | ネイティブ依存 | `native_archive` | `name`（表示名）と `sha256`（単一アーカイブの SHA-256）または `targets`（ターゲット名から SHA-256 への対応）。他の C 宣言の `archive` から `{"dependency":ID}` で参照する。 [版の共有](PROTOCOL.md#外部アーカイブの版を固定する) |
 | レコード型 | `record_type` | `name`、`fields`（レイアウト順の `record_field` ID 配列）。型を参照する値は `{"record":型ID}` を使う。 |
 | フィールド | `record_field` | `name`（同じ型の中で一意）、`ty`（`i32`・`bool`・`size`）。 |
@@ -27,7 +27,7 @@
 | 文 | `save_bytes` | `buffer`（バッファ宣言 ID）、`path`（出力先の式 ID） |
 | 文 | `if` | `condition`（式 ID）、`then_block`、`else_block`（ブロック ID） |
 | 文 | `while` | `condition`（式 ID）、`body`（ブロック ID） |
-| 文 | `with_c_resource` | `resource`（C 資源宣言 ID）、`body`（取得成功時のブロック）、`on_unavailable`（ヌル時のブロック）。成功側から通常どおり出ると、同じ資源を解放する。 |
+| 文 | `with_c_resource` | `resource`（C 資源宣言 ID）、任意の `args`（取得引数の式 ID 配列）、`body`（取得成功時のブロック）、`on_unavailable`（ヌル時のブロック）。成功側から通常どおり出ると、同じ資源を解放する。 |
 | 式 | `i32`、`bool` | `value`（整数または真偽値） |
 | 式 | `size`、`size_low_i32` | `size.value` は符号なし 64 ビット整数リテラル（macOS arm64、十進文字列も可）。`size_low_i32.value` は `size` 式 ID。下位 32 ビットを `i32` として返す。 |
 | 式 | `view_len`、`view_byte` | `view_len` は `view`（`byte_view` または `byte_output` 式 ID）の長さを `size` で返す。`view_byte` は `byte_view` と `index`（`size` 式 ID）を取り、0～255 の `i32`、範囲外は −1 を返す。 |

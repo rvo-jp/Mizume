@@ -1,0 +1,48 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "releases": {
+    "v1.19": {
+      "archive_sha256": "072fb3322d4fa83a75e1c6d190d9c217dda846bced5bae159063868d680d8a56",
+      "controls": {
+        "cpp": 336,
+        "rust": 336
+      },
+      "import_header_checked_in": [
+        "C17",
+        "C++20"
+      ],
+      "mizume": {
+        "artifact_sha256": "8ec7724a971c7eeb3ff3bf667187ce557958463c6c61a86a95bd9d86867c93ab",
+        "independent_cases": 336,
+        "revision": 1
+      },
+      "source_commit": "dd12ff2b36d603dbb7fa8838fe7e7176fcbd4f6f"
+    },
+    "v1.20": {
+      "archive_sha256": "99b396acb4ff97e6a5123d07a2d91958367f8c617fa7e4a3fbe7b709dc479311",
+      "controls": {
+        "cpp": 336,
+        "rust": 336
+      },
+      "import_header_checked_in": [
+        "C17",
+        "C++20"
+      ],
+      "mizume": {
+        "artifact_sha256": "a57a5c795ebec0912604e33f007cedac1f83168e2d75094af534dfe0a6d2e7cd",
+        "independent_cases": 336,
+        "revision": 2
+      },
+      "source_commit": "275aa5141db6eda3587214e0f1d3a134768f557d"
+    }
+  },
+  "update_edits": 1,
+  "wrong_level_rejected": {
+    "code": "release_probe_failed",
+    "message": "the approved acceptance executable rejected the staged artifact",
+    "release_probe_execution": {
+      "code": 20,
+      "status": "exited"
+    }
+  }
+}

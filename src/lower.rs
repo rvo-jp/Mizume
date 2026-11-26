@@ -172,6 +172,7 @@ pub(crate) fn declare_imports(
     for id in declarations {
         if let Node::CResource {
             acquire,
+            acquire_params,
             release,
             release_returns,
             ..
@@ -179,9 +180,14 @@ pub(crate) fn declare_imports(
         {
             let result =
                 release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+            let parameters = acquire_params
+                .iter()
+                .map(|ty| llvm_type(ty.graph_type()))
+                .collect::<Vec<_>>()
+                .join(", ");
             writeln!(
                 module,
-                "declare ptr @{acquire}()\ndeclare {result} @{release}(ptr)"
+                "declare ptr @{acquire}({parameters})\ndeclare {result} @{release}(ptr)"
             )
             .unwrap();
             continue;
@@ -438,9 +444,10 @@ impl<'a> Function<'a> {
                 }
                 Node::WithCResource {
                     resource,
+                    ref args,
                     body,
                     on_unavailable,
-                } => self.with_c_resource(id, resource, body, on_unavailable),
+                } => self.with_c_resource(id, resource, args, body, on_unavailable),
                 _ => unreachable!("containment was validated"),
             }
         }
@@ -724,9 +731,10 @@ write_done_{id}:"#
         .unwrap();
     }
 
-    fn with_c_resource(&mut self, scope: Id, resource: Id, body: Id, unavailable: Id) {
+    fn with_c_resource(&mut self, scope: Id, resource: Id, args: &[Id], body: Id, unavailable: Id) {
         let Node::CResource {
             acquire,
+            acquire_params,
             release,
             release_returns,
             ..
@@ -734,9 +742,18 @@ write_done_{id}:"#
         else {
             unreachable!("resource scope was validated");
         };
+        let arguments = acquire_params
+            .iter()
+            .zip(args)
+            .map(|(ty, &argument)| {
+                let value = self.expression(argument);
+                format!("{} {value}", llvm_type(ty.graph_type()))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
         writeln!(
             self.body,
-            r#"  %resource_{scope} = call ptr @{acquire}()
+            r#"  %resource_{scope} = call ptr @{acquire}({arguments})
   %acquired_{scope} = icmp ne ptr %resource_{scope}, null
   br i1 %acquired_{scope}, label %resource_body_{scope}, label %resource_unavailable_{scope}
 resource_body_{scope}:"#

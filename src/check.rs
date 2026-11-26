@@ -9,9 +9,9 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ArchivePin, BYTE_LIMIT, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
-    CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Literal,
-    Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
+    CSignature, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input,
+    Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -1112,6 +1112,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             }
             Node::CResource {
                 c_tag,
+                acquire_params,
                 release_returns,
                 archive,
                 ..
@@ -1127,12 +1128,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     }
                 }
                 if !crate::library::valid_symbol(c_tag)
+                    || !acquire_params
+                        .iter()
+                        .all(|ty| ty.graph_type().is_native_scalar())
                     || release_returns.is_some_and(|ty| !ty.graph_type().is_native_scalar())
                 {
                     analysis.error(
                         "invalid_c_resource",
                         id,
-                        "provide an opaque C struct tag and a void or scalar release result",
+                        "provide an opaque C struct tag, scalar acquisition parameters and a void or scalar release result",
                     );
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
@@ -1710,15 +1714,19 @@ impl Checker<'_> {
                 }
                 Node::WithCResource {
                     resource,
+                    args,
                     body,
                     on_unavailable,
                 } => {
-                    if !matches!(self.graph.nodes.get(resource), Some(Node::CResource { .. })) {
-                        self.analysis.error(
+                    match self.graph.nodes.get(resource) {
+                        Some(Node::CResource { acquire_params, .. }) => {
+                            self.c_arguments(statement, args, acquire_params, scope);
+                        }
+                        _ => self.analysis.error(
                             "invalid_c_resource",
                             statement,
                             "select a C resource declaration",
-                        );
+                        ),
                     }
                     scope.resources.insert(statement, *resource);
                     self.nested_block(*body, scope);
@@ -2012,28 +2020,28 @@ impl Checker<'_> {
                 "use the matching resource inside its active scope",
             );
         }
-        if args.len() != signature.params.len() {
+        self.c_arguments(id, args, &signature.params, scope);
+        Some(result.as_ref().map_or_else(
+            || signature.returns.graph_type(),
+            |result| Type::Record(result.record),
+        ))
+    }
+
+    fn c_arguments(&mut self, id: Id, args: &[Id], params: &[CAbiType], scope: &Scope) {
+        if args.len() != params.len() {
             self.analysis.error(
                 "arity_mismatch",
                 id,
-                format!(
-                    "expected {} C arguments, got {}",
-                    signature.params.len(),
-                    args.len()
-                ),
+                format!("expected {} C arguments, got {}", params.len(), args.len()),
             );
         }
         for (index, &arg) in args.iter().enumerate() {
-            if let Some(ty) = signature.params.get(index) {
+            if let Some(ty) = params.get(index) {
                 self.expect(arg, ty.graph_type(), scope);
             } else {
                 self.expression(arg, scope);
             }
         }
-        Some(result.as_ref().map_or_else(
-            || signature.returns.graph_type(),
-            |result| Type::Record(result.record),
-        ))
     }
 
     fn call(&mut self, id: Id, function: Id, args: &[Id], scope: &Scope) -> Option<Type> {

@@ -415,6 +415,7 @@ fn node_schema(id: &Value) -> Value {
         fields[name] = id.clone();
     }
     fields["release_returns"] = json!({"enum":["i32","u32","size"]});
+    fields["acquire_params"] = json!({"type":"array","items":{"enum":["i32","u32","size"]}});
     fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,
         "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
     let position = json!({"type":"integer","minimum":0});

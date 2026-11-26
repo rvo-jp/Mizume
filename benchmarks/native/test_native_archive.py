@@ -960,8 +960,11 @@ class NativeArchiveTests(unittest.TestCase):
                     fputc(value, file);
                     fclose(file);
                 }
-                struct context *acquire_context(void) {
-                    if (depth == 2) return NULL;
+                struct context *acquire_context(int32_t number, size_t length) {
+                    if (depth == 2 || (number != 7 && number != -7) || length != 1) {
+                        mark('!');
+                        return NULL;
+                    }
                     struct context *handle = malloc(sizeof(*handle));
                     if (!handle) return NULL;
                     active[depth++] = handle;
@@ -986,7 +989,8 @@ class NativeArchiveTests(unittest.TestCase):
             graph = root / "program.spg.json"
             e = GraphEdits()
             available = e.node("c_resource", c_tag="context", acquire="acquire_context",
-                               release="release_context", release_returns="size", archive=digest)
+                               acquire_params=["i32", "size"], release="release_context",
+                               release_returns="size", archive=digest)
             unavailable = e.node("c_resource", c_tag="context", acquire="unavailable_context",
                                  release="unexpected_release", archive=digest)
             declaration = dict(kind="c_import", symbol="use_context",
@@ -1018,6 +1022,8 @@ class NativeArchiveTests(unittest.TestCase):
                 (failed,unavailable,e.node("block",statements=[add(e.integer(1000))]),failed_body),
             ):
                 node = dict(kind="with_c_resource",resource=resource,body=body,on_unavailable=on_unavailable)
+                if resource == available:
+                    node["args"] = [e.read(number), e.node("view_len", view=e.read(data))]
                 e.requests.append(dict(op="replace",id=identifier,node=node))
             function = e.node("function",name="work",params=[data,number],returns="i32",result=e.read(result),
                               body=e.node("block",statements=[result,outer,failed]))
@@ -1034,18 +1040,24 @@ class NativeArchiveTests(unittest.TestCase):
                 reply, header = call(self.binary, graph, "build", dict(artifact="c_import_header",output="imports.h"))
                 self.assertFalse(reply["isError"], header)
                 text = (root / "imports.h").read_text()
-                self.assertIn("struct context * acquire_context(void);",text)
+                self.assertIn("struct context * acquire_context(int32_t, size_t);",text)
+                self.assertIn("struct context * unavailable_context(void);",text)
                 self.assertIn("size_t release_context(struct context *);",text)
                 self.assertIn("int32_t use_context(const uint8_t *, size_t, struct context *, int32_t);",text)
                 before = graph.read_bytes()
                 state = json.loads(before)
                 original = state["nodes"][str(outer_step)]
+                resource = state["nodes"][str(available)]
                 for edit, code in (
                     (dict(op="replace",id=outer_step,node=dict(original,scope=inner)), "invalid_c_resource_scope"),
                     (dict(op="replace",id=outer_step,node=dict(original,scope=failed)), "invalid_c_resource_scope"),
                     (dict(op="replace",id=operation,node=dict(declaration,archive=digest)), "invalid_c_resource_borrow"),
                     (dict(op="replace",id=operation,node=dict(declaration,borrow={"resource":available,"argument":3})),
                      "invalid_c_resource_borrow"),
+                    (dict(op="replace",id=available,node=dict(resource,acquire_params=["i32"])), "arity_mismatch"),
+                    (dict(op="replace",id=available,node=dict(resource,acquire_params=["size","i32"])), "type_mismatch"),
+                    (dict(op="replace",id=available,node=dict(resource,acquire_params=["const_bytes","size"])),
+                     "invalid_c_resource"),
                 ):
                     reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
                     self.assertTrue(reply["isError"], refused)

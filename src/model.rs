@@ -850,6 +850,8 @@ pub enum Node {
     CResource {
         c_tag: String,
         acquire: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        acquire_params: Vec<CAbiType>,
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
@@ -967,6 +969,8 @@ pub enum Node {
     },
     WithCResource {
         resource: Id,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        args: Vec<Id>,
         body: Id,
         on_unavailable: Id,
     },
@@ -1317,10 +1321,14 @@ macro_rules! node_edges {
             }
             Node::WithCResource {
                 resource,
+                args,
                 body,
                 on_unavailable,
             } => {
                 $reference!(resource);
+                for arg in args {
+                    $child!(arg, Expression);
+                }
                 $child!(body, Block);
                 $child!(on_unavailable, Block);
             }
