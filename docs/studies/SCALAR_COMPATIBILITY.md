@@ -218,6 +218,14 @@ Adler-32 の状態を下位和と上位和のレコードで表現した。剰�
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.adler32_record_proof
 ```
 
+### 承認した Adler-32 の結果を復旧する
+
+同じフィールドの入れ替えを後続の作業版に入れ、別に下位和フィールドの表示名を変更した。 `restore_result_fields` に保持条件と、並べ替え後の構造を承認した追跡 ID 付きのコミットを指定した。Kernel が同じ走査・更新関数の結果レコードを見つけ、誤ったフィールド対応だけを直して発行した。表示名、レコードの宣言順、剰余の式の変更は残った。修復後に全長の証明と保存例を再検証し、外部でも zlib との100件の照合に合格した。 [対象と復旧後の観測](../measurements/adler32-record-repair.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.adler32_record_proof --recover
+```
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。

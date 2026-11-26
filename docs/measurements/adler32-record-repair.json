@@ -1,0 +1,50 @@
+{
+  "artifact_sha256": "c8939ded076b84443afe1e7700247dc0bfb2da51f71a8137db937ab0c27daf1f",
+  "independent_native_observations": 100,
+  "mizume_sha256": "bb608b4ffba0719d95c16030a15380957dcf953a40685deccc790a4a7916a4de",
+  "passing_examples_on_fault": 3,
+  "recovery": {
+    "independent_native_observations": 100,
+    "preserved_field_name": "prefix_low",
+    "restored": {
+      "reference_commit": "9d4843ca31157e8ca4d4e4a9ed554c54c97501e0",
+      "repaired_functions": 1,
+      "repaired_records": 1,
+      "requirement": 179
+    }
+  },
+  "witness": {
+    "base_commit": "2bc28dc9d399d5c7fc908d9481ec36e23a37ea86",
+    "base_function": 150,
+    "baseline_result": {
+      "fields": {
+        "1": 45669,
+        "2": 44256
+      },
+      "record": 3
+    },
+    "candidate_result": {
+      "fields": {
+        "1": 44256,
+        "2": 45669
+      },
+      "record": 3
+    },
+    "function": 150,
+    "inputs": [
+      {
+        "fields": {
+          "1": 1040257028,
+          "2": -70895360
+        },
+        "record": 3
+      },
+      [
+        37
+      ]
+    ],
+    "requirement": 179,
+    "status": "different"
+  },
+  "zlib": "1.2.12"
+}

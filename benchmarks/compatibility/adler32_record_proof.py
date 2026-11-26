@@ -11,6 +11,7 @@ import zlib
 from benchmarks.compatibility.crc32c_table_proof import ok, signed
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.native.upstream_abi import output
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -154,7 +155,35 @@ def observe(library):
     return seen
 
 
-def exercise(binary, root):
+def restore(binary, graph, swapped, keep_field, requirement):
+    tracked = json.loads(output(binary,"track-ids",graph))
+    approved = json.loads(graph.read_bytes())
+    git(graph.parent,"add",graph.name)
+    git(graph.parent,"commit","--quiet","-m","Approve the reordered state and rewritten reduction")
+    reference = git(graph.parent,"rev-parse","HEAD").stdout.strip()
+    field_id = str(keep_field)
+    new_field = dict(approved["nodes"][field_id], name="prefix_low")
+    rename = dict(op="replace",id=keep_field,node=new_field)
+    revision = ok(binary,graph,"apply",dict(revision=tracked["revision"],edits=[swapped,rename]))["revision"]
+    operation = dict(op="restore_result_fields",requirement=requirement,reference_commit=reference)
+    receipt = ok(binary,graph,"deliver",dict(revision=revision,edits=[operation],artifact="dylib",
+                                          output="recovered.dylib"))
+    if receipt.get("result_field_repair",{}).get("repaired_records") != 1:
+        raise ValueError(("only the incorrect result record should have been repaired", receipt))
+    repaired = json.loads(graph.read_bytes())["nodes"]
+    result_id = str(swapped["id"])
+    expected = dict(approved["nodes"], **{field_id:new_field})
+    actual_fields = {row["field"]:row["value"] for row in repaired[result_id]["fields"]}
+    expected_fields = {row["field"]:row["value"] for row in expected[result_id]["fields"]}
+    if actual_fields != expected_fields or {k:v for k,v in repaired.items() if k != result_id} != {
+        k:v for k,v in expected.items() if k != result_id
+    }:
+        raise ValueError("recovery discarded a legitimate change")
+    return dict(restored=receipt["result_field_repair"], preserved_field_name=new_field["name"],
+                independent_native_observations=observe(graph.parent/"recovered.dylib"))
+
+
+def exercise(binary, root, repair):
     graph = root / "adler32.spg.json"
     edits, swapped, fields = prepare(binary,graph)
     accepted = ok(binary,graph,"deliver",dict(revision=1,edits=edits,artifact="dylib",output="adler32.dylib"))
@@ -180,18 +209,23 @@ def exercise(binary, root):
         raise ValueError("the saved single-byte examples must miss the field swap")
 
     library = root / "adler32.dylib"
-    return dict(zlib=zlib.ZLIB_RUNTIME_VERSION, independent_native_observations=observe(library),
-                passing_examples_on_fault=len(tests), witness=witness,
-                mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
-                artifact_sha256=sha256(library.read_bytes()).hexdigest())
+    result = dict(zlib=zlib.ZLIB_RUNTIME_VERSION, independent_native_observations=observe(library),
+                  passing_examples_on_fault=len(tests), witness=witness,
+                  mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
+                  artifact_sha256=sha256(library.read_bytes()).hexdigest())
+    if repair:
+        result["recovery"] = restore(binary, graph, swapped, fields[0],
+                                     accepted["verified_result_equivalence"][0])
+    return result
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
+    parser.add_argument("--recover",action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-adler32-proof-") as directory:
-        print(json.dumps(exercise(args.binary.resolve(),Path(directory).resolve()),indent=2,sort_keys=True))
+        print(json.dumps(exercise(args.binary.resolve(),Path(directory).resolve(),args.recover),indent=2,sort_keys=True))
 
 
 if __name__ == "__main__":

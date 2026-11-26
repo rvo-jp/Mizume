@@ -5,7 +5,7 @@ use crate::{
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
-    native::equivalence::Equivalence,
+    native::equivalence::{Equivalence, byte_update},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -131,8 +131,8 @@ fn unresolved(failure: &super::Check, candidates: &[Id]) -> crate::kernel::Failu
     vec![diagnostic]
 }
 
-/// Restrict recovery to direct containment, with the same call, callee, and argument position
-/// in both snapshots. An unrelated record or a newly chosen implementation stays untouched.
+/// Follow stable call positions in both snapshots. Ordinary calls can restore a
+/// direct record argument, and byte updates can restore their direct result.
 fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, Node> {
     let previous: BTreeSet<_> = local_calls(reference, function).into_iter().collect();
     let mut repairs = BTreeMap::new();
@@ -161,7 +161,32 @@ fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, No
             }
         }
     }
+    if let Some((id, repaired)) = byte_update_result(graph, reference, function) {
+        repairs.insert(id, repaired);
+    }
     repairs
+}
+
+fn byte_update_result(graph: &Graph, reference: &Graph, function: Id) -> Option<(Id, Node)> {
+    let current = byte_update(graph, function)?;
+    let previous = byte_update(reference, function)?;
+    if current.call != previous.call || current.step != previous.step {
+        return None;
+    }
+    let Node::Function { result, .. } = graph.nodes.get(&current.step)? else {
+        return None;
+    };
+    let Node::Function {
+        result: approved, ..
+    } = reference.nodes.get(&previous.step)?
+    else {
+        return None;
+    };
+    if result != approved {
+        return None;
+    }
+    association(graph.nodes.get(result)?, reference.nodes.get(approved)?)
+        .map(|repaired| (*result, repaired))
 }
 
 fn local_calls(graph: &Graph, function: Id) -> Vec<Id> {
