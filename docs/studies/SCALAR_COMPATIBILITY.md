@@ -195,6 +195,19 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --c
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --construct-fold
 ```
 
+### 共通の走査を固定した Rust と C++ で候補を選ぶ
+
+同じ三つの参照表を使い、Rust の Kani 0.68.0 と C++ の CBMC 6.11.0 で、任意の32ビットのシードと1バイトに対する更新を検査した。両対照では走査を共通の実装として固定し、承認版のビット演算から検証対象の1バイト更新への差し替えだけを許した。三方式とも正しい候補を選び、保存例4件を通る二つの誤った表を拒否した。上流にリンク済みの C 利用側を使うと、両対照の承認版と選んだ候補は852件すべてで一致し、故障版ではそれぞれ212件、188件が一致しなかった。
+
+対照も、準備した証明ハーネスと発行スクリプトで候補選択を自動化できる。この実験で、全長の振る舞いを比較できるのは共通の走査を固定したため。Mizume は走査の構造を照合し、別の機械操作で走査自体を生成できる。保存条件とハーネスを用意した初回費用、別の課題へ適用する費用、エージェントの選択・レビュー費用は未測定。対照の計時は証明器の実行で、Mizume の発行までの計時とは範囲が異なる。 [判定と独立観測](../measurements/crc32c-source-proofs.json)・[Kani 0.68.0 の配布](https://github.com/model-checking/kani/releases/tag/kani-0.68.0)
+
+Kani のスタンドアロン配布に指定された `nightly-2026-08-21` を使う。配布物の `toolchain` からその Rust の sysroot を参照できるようにし、同梱の `cbmc` を C++ の対照にも使う。
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_source_proofs --checkout /path/to/crc32c \
+  --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
+```
+
 ### レコード状態の Adler-32 で照合する
 
 Adler-32 の状態を下位和と上位和のレコードで表現した。剰余の計算を、15倍から16倍して元の値を引く式へ変え、同時にレコードのフィールド宣言順を逆にした。Kernel が安定したフィールド ID で状態を照合し、全長の互換性を証明して発行した。C 利用側では、両和が0から65,520までのシードについて100件を zlib 1.2.12 と照合した。入力には空、65,536バイト、zlib の5,552バイト処理単位の前後を含む。 [zlib の剰余計算と処理単位](https://github.com/madler/zlib/blob/v1.2.12/adler32.c#L12-L39)
