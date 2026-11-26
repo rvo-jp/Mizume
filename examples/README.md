@@ -69,3 +69,14 @@ review_dir="$(mktemp -d)"
 - ランレングス展開は最大 8 MiB まで展開し、上限を超えた場合に既存の出力を保持します。[再生手順](../docs/benchmarks/RLE_BENCHMARK.md#構造操作での再現)
 - バイト頻度表は各バイトの回数を TSV に集計し、並び順の変更とサイズ上限の回帰修正を再現します。[再生手順](../docs/benchmarks/HISTOGRAM_BENCHMARK.md#再現)
 - 長さ付きレコードの抽出はレコード境界を検査し、抽出する種別を追加します。[再生手順](../docs/benchmarks/FRAME_BENCHMARK.md#構造編集例の再現)
+
+### 四環境での再生と採点
+
+16 進デコーダー、ランレングス展開、バイト頻度表、長さ付きレコード抽出を、macOS と GNU/Linux の arm64・x86_64 で構造操作から再生した。各項目で初版・仕様変更・復旧をビルドし、各環境で249件の実行と、出力制限下で旧ファイルを保持する12件がすべて合格した。同じプログラムを再生した最終 SPG は環境間でバイト単位に一致した。x86_64 は macOS で Rosetta、GNU/Linux で QEMU ユーザーモードを使った。 [環境とコンパイラ](../docs/ARCHITECTURE.md#ネイティブ出力のアーキテクチャ)・[各段階の採点](../docs/measurements/portable-file-clis.json)
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.native.portable_file_clis
+```
+
+別の対象用にビルドした処理系を使う場合は、その実行ファイルを `--binary` で指定する。

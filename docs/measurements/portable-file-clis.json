@@ -1,0 +1,348 @@
+{
+  "targets": {
+    "linux-aarch64-gnu": {
+      "apps": {
+        "frame-filter": {
+          "spg_sha256": "ef0e069ca82d5d192b230ecc8c6b9dddcfce133b9fb9fdce98d6481da230f05f",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "initial": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "repair": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            }
+          }
+        },
+        "hex": {
+          "spg_sha256": "55087e8aa6f6a3a0c15e7d004c13357b80849dabb82f04cd6623d8b832b9c2a4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            }
+          }
+        },
+        "histogram": {
+          "spg_sha256": "15453938221a36504353d778ca1ccd5d8a44943e1ff352a1d3f2e242a61dab19",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            }
+          }
+        },
+        "rle": {
+          "spg_sha256": "c9d113a9215ced02b95171512266d9b4a6fcbf574b816260ec6407f74d2ee5e4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            }
+          }
+        }
+      },
+      "binary_sha256": "3ece2834bc418fbb9c5f05d907d71b33b808442a84ea466035e2aa0cae7bcc55",
+      "target": "linux aarch64"
+    },
+    "linux-x86_64-gnu": {
+      "apps": {
+        "frame-filter": {
+          "spg_sha256": "ef0e069ca82d5d192b230ecc8c6b9dddcfce133b9fb9fdce98d6481da230f05f",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "initial": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "repair": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            }
+          }
+        },
+        "hex": {
+          "spg_sha256": "55087e8aa6f6a3a0c15e7d004c13357b80849dabb82f04cd6623d8b832b9c2a4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            }
+          }
+        },
+        "histogram": {
+          "spg_sha256": "15453938221a36504353d778ca1ccd5d8a44943e1ff352a1d3f2e242a61dab19",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            }
+          }
+        },
+        "rle": {
+          "spg_sha256": "c9d113a9215ced02b95171512266d9b4a6fcbf574b816260ec6407f74d2ee5e4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            }
+          }
+        }
+      },
+      "binary_sha256": "b71296b333eeb445d2207edc7e90c54461232f7bc76676ebec450b0d2e292f4e",
+      "target": "linux x86_64"
+    },
+    "macos-arm64": {
+      "apps": {
+        "frame-filter": {
+          "spg_sha256": "ef0e069ca82d5d192b230ecc8c6b9dddcfce133b9fb9fdce98d6481da230f05f",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "initial": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "repair": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            }
+          }
+        },
+        "hex": {
+          "spg_sha256": "55087e8aa6f6a3a0c15e7d004c13357b80849dabb82f04cd6623d8b832b9c2a4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            }
+          }
+        },
+        "histogram": {
+          "spg_sha256": "15453938221a36504353d778ca1ccd5d8a44943e1ff352a1d3f2e242a61dab19",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            }
+          }
+        },
+        "rle": {
+          "spg_sha256": "c9d113a9215ced02b95171512266d9b4a6fcbf574b816260ec6407f74d2ee5e4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            }
+          }
+        }
+      },
+      "binary_sha256": "72e514172c1e4da45fc0141351658f7e2acde37b8458f6af3a6894723048fbe1",
+      "target": "darwin arm64"
+    },
+    "macos-x86_64": {
+      "apps": {
+        "frame-filter": {
+          "spg_sha256": "ef0e069ca82d5d192b230ecc8c6b9dddcfce133b9fb9fdce98d6481da230f05f",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "initial": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            },
+            "repair": {
+              "failures": [],
+              "native": 19,
+              "writes": 4
+            }
+          }
+        },
+        "hex": {
+          "spg_sha256": "55087e8aa6f6a3a0c15e7d004c13357b80849dabb82f04cd6623d8b832b9c2a4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 24,
+              "writes": 0
+            }
+          }
+        },
+        "histogram": {
+          "spg_sha256": "15453938221a36504353d778ca1ccd5d8a44943e1ff352a1d3f2e242a61dab19",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 18,
+              "writes": 0
+            }
+          }
+        },
+        "rle": {
+          "spg_sha256": "c9d113a9215ced02b95171512266d9b4a6fcbf574b816260ec6407f74d2ee5e4",
+          "stages": {
+            "change": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "initial": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            },
+            "repair": {
+              "failures": [],
+              "native": 22,
+              "writes": 0
+            }
+          }
+        }
+      },
+      "binary_sha256": "b6c88352a6eab805d73782a911298536c567ffed5ca407a6fb9454e4099c330f",
+      "target": "darwin x86_64"
+    }
+  }
+}
