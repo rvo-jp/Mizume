@@ -34,6 +34,15 @@ class ScalarEquivalenceTests(unittest.TestCase):
             e.node("module", name="external", functions=[function], exports=[function])
             base = self.commit(graph, e)
             arguments = dict(section="equivalence", target=function, revision=1)
+            with patch.dict(os.environ, {"MIZUME_Z3":str(root / "uninstalled-z3")}):
+                reply, result = call(self.binary, graph, "review", dict(arguments, base_commit=base))
+                self.assertFalse(reply["isError"], result)
+                self.assertEqual(result["equivalence"], dict(status="equivalent"))
+
+            changed = dict(op="replace", id=value, node=dict(kind="i32", value=6))
+            reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[changed]))
+            self.assertFalse(reply["isError"], applied)
+            arguments["revision"] = 2
             with patch.dict(os.environ, {"MIZUME_Z3": "relative"}):
                 reply, result = call(self.binary, graph, "review", dict(arguments, base_commit=base))
                 self.assertFalse(reply["isError"], result)
@@ -57,9 +66,9 @@ class ScalarEquivalenceTests(unittest.TestCase):
                 dict(op="insert",node=dict(kind="while",condition=condition,body=body)),
                 dict(op="replace",id=entry_body,node=dict(kind="block",statements=[loop])),
             ]
-            reply, applied = call(self.binary,graph,"apply",dict(revision=1,edits=edits))
+            reply, applied = call(self.binary,graph,"apply",dict(revision=2,edits=edits))
             self.assertFalse(reply["isError"],applied)
-            reply, result = call(self.binary,graph,"review",dict(arguments,base_commit=base,revision=2))
+            reply, result = call(self.binary,graph,"review",dict(arguments,base_commit=base,revision=3))
             self.assertFalse(reply["isError"],result)
             self.assertEqual(result["equivalence"],dict(status="unsupported",side="candidate",node=loop,
                                                         reason="unsupported_statement"))

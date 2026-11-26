@@ -98,7 +98,8 @@ fn comparison(
         });
     }
     let query = match smt::query(prior, candidate, target, &signature) {
-        Ok(query) => query,
+        Ok(Some(query)) => query,
+        Ok(None) => return Ok(None),
         Err((side, issue)) => return Err(unsupported(side, issue)),
     };
     solver::solve(

@@ -492,7 +492,7 @@ pub(super) fn query(
     candidate: &Graph,
     target: Id,
     signature: &Boundary,
-) -> Result<String, (&'static str, Unsupported)> {
+) -> Result<Option<String>, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
     before
@@ -503,12 +503,42 @@ pub(super) fn query(
         .map_err(|failure| ("candidate", failure))?;
 
     let args = arguments(signature);
-    let mut query = preamble(signature, &args, &before, &after);
-    output_terms(&mut query, BEFORE, &mut before, target, signature, &args)
-        .map_err(|failure| ("baseline", failure))?;
-    output_terms(&mut query, AFTER, &mut after, target, signature, &args)
-        .map_err(|failure| ("candidate", failure))?;
+    let mut before_outputs = String::new();
+    let mut after_outputs = String::new();
+    output_terms(
+        &mut before_outputs,
+        BEFORE,
+        &mut before,
+        target,
+        signature,
+        &args,
+    )
+    .map_err(|failure| ("baseline", failure))?;
+    output_terms(
+        &mut after_outputs,
+        AFTER,
+        &mut after,
+        target,
+        signature,
+        &args,
+    )
+    .map_err(|failure| ("candidate", failure))?;
 
+    // Lower gives functions only generated names (phase_f<ID>). Compare
+    // both definitions and public projections after renaming those symbols.
+    // Projections also describe the physical ordering of record fields.
+    if before.definitions == after.definitions.replace("after_f", "before_f")
+        && before_outputs
+            == after_outputs
+                .replace("after_f", "before_f")
+                .replace(AFTER, BEFORE)
+    {
+        return Ok(None);
+    }
+
+    let mut query = preamble(signature, &args, &before, &after);
+    query.push_str(&before_outputs);
+    query.push_str(&after_outputs);
     let before_scalars = signature.returns.scalars(BEFORE);
     let after_scalars = signature.returns.scalars(AFTER);
     let different: Vec<_> = before_scalars
@@ -522,7 +552,7 @@ pub(super) fn query(
         _ => format!("(or {})", different.join(" ")),
     };
     writeln!(query, "(assert {condition})").unwrap();
-    Ok(query)
+    Ok(Some(query))
 }
 
 pub(super) fn postcondition_query(

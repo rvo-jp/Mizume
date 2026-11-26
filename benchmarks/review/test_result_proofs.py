@@ -127,10 +127,14 @@ class RetainedEquivalenceTests(unittest.TestCase):
             candidate.restype = ctypes.c_int32
             self.assertEqual([candidate(n) for n in (0,3,-1)],[255,3,-1])
 
+            committed = json.loads(graph.read_bytes())
+            changed = GraphEdits(3, committed["next_id"])
+            left, right = changed.read(selected), changed.integer(0)
+            changed.requests.append(dict(op="replace", id=committed["nodes"][str(function)]["result"],
+                node=dict(kind="binary", op="add", left=left, right=right)))
             with patch.dict(os.environ,{"MIZUME_Z3":str(root / "unavailable")}):
-                result, refused = call(self.binary,graph,"deliver",dict(revision=3,edits=[
-                    dict(op="insert",node=dict(kind="requirement",statement="Publish an annotated revision",targets=[function])),
-                ],artifact="dylib",output="missing-verifier.dylib"))
+                result, refused = call(self.binary,graph,"deliver",dict(revision=3,edits=changed.requests[1:],
+                    artifact="dylib",output="missing-verifier.dylib"))
             self.assertTrue(result["isError"],refused)
             self.assertEqual(refused["diagnostics"][0]["code"],"result_equivalence_unresolved")
             self.assertFalse((root / "missing-verifier.dylib").exists())
@@ -140,7 +144,8 @@ class RetainedEquivalenceTests(unittest.TestCase):
             root = Path(directory).resolve()
             graph = root / "pure.spg.json"
             edits = GraphEdits()
-            answer = edits.function("answer",[],edits.integer(4))
+            value = edits.integer(4)
+            answer = edits.function("answer", [], value)
             edits.node("module",name="api",exports=[answer],functions=[answer])
             edits.commit(self.binary,graph)
             git(root,"init","--quiet")
@@ -167,6 +172,11 @@ class RetainedEquivalenceTests(unittest.TestCase):
             valid = run(command,capture_output=True,text=True,check=True)
             self.assertEqual(json.loads(valid.stdout)["verified_result_equivalence_count"],1)
             with patch.dict(os.environ,{"MIZUME_Z3":str(root / "unavailable")}):
+                exact = run(command, capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(exact.stdout)["verified_result_equivalence_count"], 1)
+                changed = dict(op="replace", id=value, node=dict(kind="i32", value=5))
+                reply, receipt = call(self.binary, graph, "apply", dict(revision=2, edits=[changed]))
+                self.assertFalse(reply["isError"], receipt)
                 blocked = run(command,capture_output=True,text=True,check=False)
             self.assertNotEqual(blocked.returncode,0)
             [diagnostic] = json.loads(blocked.stdout)["diagnostics"]

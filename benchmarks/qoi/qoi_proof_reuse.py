@@ -126,18 +126,62 @@ def crosscheck_faults(qoi, results):
     return dict(header_sha256=header, checked_witnesses=count)
 
 
+def phase_medians(trials):
+    return {
+        phase: round(median(trial["measured_seconds"][phase] for trial in trials), 6)
+        for phase in trials[0]["measured_seconds"]
+    }
+
+
+def compare_fresh(before, current, qoi, consumers, repetitions):
+    binaries = {"before":before, "current":current}
+    digests = {name:sha256(binary.read_bytes()).hexdigest() for name,binary in binaries.items()}
+    if len(set(digests.values())) != 2:
+        raise ValueError("the comparison needs two different Mizume binaries")
+    results = []
+    for count in consumers:
+        trials = []
+        with TemporaryDirectory(prefix="mizume-paired-proofs-") as scratch:
+            root = Path(scratch)
+            for repeat in range(repetitions):
+                order = list(binaries) if repeat % 2 == 0 else list(reversed(binaries))
+                observed = {}
+                for mode in order:
+                    project = root / f"{repeat}-{mode}"
+                    project.mkdir()
+                    observed[mode] = case(binaries[mode], project / "qoi.spg.json", count, False)
+                trials.append(dict(order=order, observations=observed))
+        medians = {mode:phase_medians([trial["observations"][mode] for trial in trials])
+                   for mode in binaries}
+        results.append(dict(consumers=count, medians=medians, trials=trials))
+    reference = crosscheck_faults(qoi, [
+        dict(consumers=scale["consumers"],
+             trials=[observed for trial in scale["trials"] for observed in trial["observations"].values()])
+        for scale in results
+    ])
+    return dict(qoi=QOI_COMMIT, mizume_sha256=digests, results=results, reference=reference)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT/"target/release/mizume")
     parser.add_argument("--consumers", type=int, nargs="+", default=[20, 200])
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--qoi", type=Path, help="cross-check fault witnesses with the fixed upstream C implementation")
+    parser.add_argument("--compare-before", type=Path,
+                        help="alternate fresh and reused proof checks for this and the current binary")
     parser.add_argument("--exact-slice-only", action="store_true",
                         help="expect the original verifier to recheck all callers of a changed dependency")
     args = parser.parse_args()
     if min(args.consumers) < 1 or args.repetitions < 1:
         parser.error("each consumer count and the number of repetitions must be positive")
     binary = args.binary.resolve()
+    if args.compare_before:
+        if args.qoi is None or args.exact_slice_only:
+            parser.error("--compare-before needs --qoi and two binaries with shared-proof reuse")
+        result = compare_fresh(args.compare_before.resolve(), binary, args.qoi, args.consumers, args.repetitions)
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return
     data = []
     for n in args.consumers:
         with TemporaryDirectory(prefix="mizume-proof-reuse-") as scratch:
@@ -147,8 +191,7 @@ def main():
                 parent = root/str(repeat)
                 parent.mkdir()
                 trials.append(case(binary, parent/"qoi.spg.json", n, args.exact_slice_only))
-        medians = {phase: round(median(t["measured_seconds"][phase] for t in trials), 6)
-                   for phase in trials[0]["measured_seconds"]}
+        medians = phase_medians(trials)
         data.append(dict(consumers=n, median_seconds=medians, trials=trials))
     report = dict(qoi=QOI_COMMIT, mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
                   exact_slice_only=args.exact_slice_only, results=data)

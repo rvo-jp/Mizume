@@ -5,6 +5,7 @@ from pathlib import Path
 from shutil import which
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.history_recovery_trials import git
@@ -79,6 +80,38 @@ class PublicRecordEquivalenceTests(unittest.TestCase):
             self.assertEqual(after["fields"][str(first)],before["fields"][str(last)])
             self.assertEqual(after["fields"][str(last)],before["fields"][str(first)])
             self.assertEqual(after["fields"][str(size)],before["fields"][str(size)])
+
+    def test_identical_packed_terms_can_project_different_public_fields(self):
+        with TemporaryDirectory() as work:
+            graph = Path(work).resolve() / "records.spg.json"
+            e = GraphEdits()
+            first = e.node("record_field", name="first", ty="i32")
+            last = e.node("record_field", name="last", ty="i32")
+            record = e.node("record_type", name="Data", fields=[first, last])
+            one, two = e.integer(1), e.integer(2)
+            fields = [dict(field=first, value=one), dict(field=last, value=two)]
+            result = e.node("record_value", record=record, fields=fields)
+            function = e.node("function", name="compute", params=[], returns=dict(record=record),
+                              body=e.node("block", statements=[]), result=result)
+            e.node("module", name="api", functions=[function], exports=[function])
+            e.commit(self.binary, graph)
+            git(graph.parent, "init", "--quiet")
+            approved = checkpoint(graph, "Approve both logical values")
+
+            edits = [
+                dict(op="replace", id=record, node=dict(kind="record_type", name="Data", fields=[last, first])),
+                dict(op="replace", id=result, node=dict(kind="record_value", record=record,
+                      fields=[dict(field=last, value=one), dict(field=first, value=two)])),
+            ]
+            checked(self.binary, graph, "apply", dict(revision=1, edits=edits))
+            args = dict(section="equivalence", base_commit=approved, target=function)
+            with patch.dict(os.environ, {"MIZUME_Z3":str(graph.with_name("missing-z3"))}):
+                unresolved = checked(self.binary, graph, "review", args)
+            self.assertEqual(unresolved["equivalence"], dict(status="inconclusive", reason="solver_unavailable"))
+            witness = checked(self.binary, graph, "review", args)["equivalence"]
+            self.assertEqual(witness["status"], "different")
+            self.assertEqual(witness["baseline_result"]["fields"], {str(first):1, str(last):2})
+            self.assertEqual(witness["candidate_result"]["fields"], {str(first):2, str(last):1})
 
     def test_added_logical_fields_change_the_signature(self):
         with TemporaryDirectory() as work:
