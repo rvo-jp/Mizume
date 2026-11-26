@@ -241,6 +241,89 @@ fn compare_scalar(
     .map_err(|reason| Equivalence::Inconclusive { reason })
 }
 
+pub(crate) struct CandidateWitness {
+    pub inputs: Vec<Input>,
+    pub outputs: Vec<ReturnValue>,
+    pub max_remaining: usize,
+}
+
+pub(crate) enum CandidateDistinction {
+    Witness(CandidateWitness),
+    Equivalent,
+}
+
+/// Find an observation that separates several proposed implementations at once.
+pub(crate) fn separate_candidates(
+    graph: &Graph,
+    candidates: &[Id],
+) -> Option<CandidateDistinction> {
+    let count = candidates.len();
+    if !(3..=8).contains(&count) {
+        return None;
+    }
+    let signature = shape::Boundary::for_function(graph, candidates[0]).ok()?;
+    if candidates[1..].iter().any(|&id| {
+        !shape::Boundary::for_function(graph, id).is_ok_and(|boundary| boundary == signature)
+    }) {
+        return None;
+    }
+    let names: Vec<_> = (0..count).map(|index| format!("output{index}")).collect();
+    let outputs: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), &signature.returns))
+        .collect();
+    let (query, strategy) = smt::split_candidates(graph, candidates, &signature, &names).ok()?;
+    let minimum = if matches!(
+        signature.returns,
+        shape::ValueShape::Scalar(crate::model::Type::Bool)
+    ) {
+        count.div_ceil(2)
+    } else {
+        1
+    };
+    // Try the best possible division, a half-size limit, then any real split.
+    // These are per-query bounds. Unsupported or inconclusive solving preserves ambiguity.
+    let limits = BTreeSet::from([minimum, count.div_ceil(2), count - 1]);
+    for limit in limits {
+        let mut bounded = query.clone();
+        smt::group_limit(&mut bounded, count, limit);
+        let model = match solver::solve(bounded, &signature, &outputs, strategy) {
+            Ok(Some(model)) => model,
+            Ok(None) if limit == count - 1 => return Some(CandidateDistinction::Equivalent),
+            Ok(None) | Err(_) => continue,
+        };
+        let largest = model
+            .outputs
+            .iter()
+            .map(|result| {
+                model
+                    .outputs
+                    .iter()
+                    .filter(|other| *other == result)
+                    .count()
+            })
+            .max()?;
+        if largest > limit {
+            return None;
+        }
+        let targets: Vec<_> = candidates.iter().map(|&function| [function]).collect();
+        let examples: Vec<_> = candidates
+            .iter()
+            .zip(&targets)
+            .zip(&model.outputs)
+            .map(|((&id, target), result)| (id, target.as_slice(), model.inputs.as_slice(), result))
+            .collect();
+        return run_function_examples(graph, None, &examples, None)
+            .is_ok_and(|checks| checks.len() == count && checks.iter().all(|check| check.passed))
+            .then_some(CandidateDistinction::Witness(CandidateWitness {
+                inputs: model.inputs,
+                outputs: model.outputs,
+                max_remaining: largest,
+            }));
+    }
+    None
+}
+
 fn is_public_function(graph: &Graph, id: Id) -> bool {
     graph
         .function_memberships()

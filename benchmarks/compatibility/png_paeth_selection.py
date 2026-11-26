@@ -168,13 +168,14 @@ def approved_program(binary, graph):
     return normalize,absolute,predicate,approved
 
 
-def implementation(edit, name, normalize, absolute, fault):
+def implementation(edit, name, normalize, absolute, fault, *, strict_left=False):
     params = edit.parameters(["left","above","upper_left"])
     block = []
     (left,above,diag),(da,db,dc) = ranges(edit,block,params,normalize,absolute,True)
     result = binding(edit,block,"predictor",edit.read(diag))
     use_above = less(edit,db,dc) if fault else at_most(edit,db,dc)
-    use_left = edit.binary("and",at_most(edit,da,db),at_most(edit,da,dc))
+    left_diag = less(edit,da,dc) if strict_left else at_most(edit,da,dc)
+    use_left = edit.binary("and",at_most(edit,da,db),left_diag)
     block.append(choice(edit,use_above,[edit.node("set",binding=result,value=edit.read(above))]))
     block.append(choice(edit,use_left,[edit.node("set",binding=result,value=edit.read(left))]))
     return edit.node("function",name=name,params=params,returns="i32",

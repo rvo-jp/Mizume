@@ -11,7 +11,7 @@ use crate::{
     model::{Graph, Id, Input, Node, Operator, ReturnValue, Type},
     native::{
         self, FunctionEvidence,
-        equivalence::{self, Equivalence, Postcondition},
+        equivalence::{self, CandidateDistinction, Equivalence, Postcondition},
     },
     review::{proofs, result_equivalence},
 };
@@ -323,11 +323,15 @@ pub(crate) fn complete(
         let witness = (!fold)
             .then(|| separating_example(graph, &passing))
             .flatten();
-        let computed = if !fold && witness.is_none() && !equivalence {
+        let need_witness = witness
+            .as_ref()
+            .is_none_or(|example| example.returns.len() < passing.len());
+        let (computed, equivalent_results) = if !fold && need_witness && !equivalence {
             computed_example(&mut trial, target, call, &args, &passing)
         } else {
-            None
+            (None, false)
         };
+        let witness = if computed.is_some() { None } else { witness };
         let mut diagnostics = diagnose(
             code,
             target,
@@ -337,11 +341,9 @@ pub(crate) fn complete(
             Vec::new(),
             witness,
         );
-        diagnostics[0]
-            .call_synthesis
-            .as_mut()
-            .unwrap()
-            .computed_example = computed;
+        let evidence = diagnostics[0].call_synthesis.as_mut().unwrap();
+        evidence.computed_example = computed;
+        evidence.equivalent_results = equivalent_results;
         if no_match {
             diagnostics[0].result_equivalence = result_conflict.map(Box::new);
             diagnostics[0].postcondition = postcondition_conflict.map(Box::new);
@@ -521,12 +523,27 @@ fn computed_example(
     hole: Id,
     args: &[Id],
     choices: &[Id],
-) -> Option<ComputedSynthesisExample> {
-    // A bounded extra proof turns a two-way ambiguity into a decision about
-    // specific inputs. Both observations must also replay in native code.
+) -> (Option<ComputedSynthesisExample>, bool) {
     let &[first, second] = choices else {
-        return None;
+        return match equivalence::separate_candidates(trial, choices) {
+            Some(CandidateDistinction::Witness(witness)) => (
+                Some(ComputedSynthesisExample {
+                    inputs: witness.inputs,
+                    returns: choices
+                        .iter()
+                        .copied()
+                        .zip(witness.outputs)
+                        .map(|(function, actual)| SynthesisReturn { function, actual })
+                        .collect(),
+                    max_remaining: Some(witness.max_remaining),
+                }),
+                false,
+            ),
+            Some(CandidateDistinction::Equivalent) => (None, true),
+            None => (None, false),
+        };
     };
+    // Confirm both sides of the solver witness in native code.
     let call = |function| Node::Call {
         function,
         args: args.to_vec(),
@@ -534,27 +551,31 @@ fn computed_example(
     trial.nodes.insert(hole, call(first));
     let baseline = trial.clone();
     trial.nodes.insert(hole, call(second));
-    let Equivalence::Different {
-        inputs,
-        baseline_result,
-        candidate_result,
-    } = equivalence::compare(&baseline, trial, target).ok()?
-    else {
-        return None;
-    };
-    Some(ComputedSynthesisExample {
-        inputs,
-        returns: [
-            SynthesisReturn {
-                function: first,
-                actual: baseline_result,
-            },
-            SynthesisReturn {
-                function: second,
-                actual: candidate_result,
-            },
-        ],
-    })
+    match equivalence::compare(&baseline, trial, target) {
+        Ok(Equivalence::Different {
+            inputs,
+            baseline_result,
+            candidate_result,
+        }) => (
+            Some(ComputedSynthesisExample {
+                inputs,
+                returns: vec![
+                    SynthesisReturn {
+                        function: first,
+                        actual: baseline_result,
+                    },
+                    SynthesisReturn {
+                        function: second,
+                        actual: candidate_result,
+                    },
+                ],
+                max_remaining: None,
+            }),
+            false,
+        ),
+        Ok(Equivalence::Equivalent) => (None, true),
+        _ => (None, false),
+    }
 }
 
 fn diagnose(
@@ -573,6 +594,7 @@ fn diagnose(
         inconclusive,
         separating_example,
         computed_example: None,
+        equivalent_results: false,
     }));
     vec![diagnostic]
 }

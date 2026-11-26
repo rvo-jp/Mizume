@@ -131,6 +131,74 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(refused["diagnostics"][0]["code"],"ambiguous_synthesis")
         self.assertEqual(self.graph.read_bytes(),before)
 
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_one_native_witness_separates_four_passing_candidates(self):
+        e = self.edits
+        factors = (1,3,5,7)
+        functions = []
+        for factor in factors:
+            source, = e.parameters(("value",))
+            scaled = e.binary("multiply",e.read(source),e.integer(factor))
+            functions.append(e.function(f"scale_{factor}",[source],scaled))
+        library = e.node("module",name="variants",functions=functions,exports=functions)
+        arg, = e.parameters(("value",))
+        target = e.function("selected",[arg],e.node("hole",ty="i32"))
+        e.node("module",name="api",functions=[target],exports=[target])
+        e.node("requirement",statement="Map zero to zero",targets=[target],
+               retained=True,inputs=[0],expected_result=0)
+        e.commit(self.binary,self.graph)
+        before = self.graph.read_bytes()
+        request = dict(op="complete_call",function=target,library=library)
+
+        with patch.dict(os.environ, {"MIZUME_Z3": str(self.graph.parent / "missing-solver")}):
+            reply, absent = self.apply(1,request)
+        self.assertTrue(reply["isError"],absent)
+        self.assertEqual(absent["diagnostics"][0]["call_synthesis"]["passing"],functions)
+        self.assertNotIn("computed_example",absent["diagnostics"][0]["call_synthesis"])
+
+        reply, pending = self.apply(1,request)
+        self.assertTrue(reply["isError"],pending)
+        self.assertEqual(pending["diagnostics"][0]["code"],"ambiguous_synthesis")
+        self.assertEqual(self.graph.read_bytes(),before)
+        example = pending["diagnostics"][0]["call_synthesis"]["computed_example"]
+        self.assertEqual(example["max_remaining"],1)
+        argument, = example["inputs"]
+        expected = [(factor*argument + (1<<31)) % (1<<32) - (1<<31) for factor in factors]
+        self.assertEqual(example["returns"],[dict(function=id,actual=value)
+                                             for id,value in zip(functions,expected,strict=True)])
+        approved = dict(op="insert",node=dict(kind="requirement",
+                        statement="Use the fifth multiple",targets=[target],
+                        retained=True,inputs=[argument],expected_result=expected[2]))
+        reply, accepted = self.apply(1,approved,request)
+        self.assertFalse(reply["isError"],accepted)
+        self.assertEqual(accepted["completed_call"]["callee"],functions[2])
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_equivalent_candidate_results_leave_implementation_choice_open(self):
+        e = self.edits
+        variants = []
+        for op in ("add","subtract","bit_xor"):
+            parameter, = e.parameters(("value",))
+            result = e.binary(op,e.read(parameter),e.integer(0))
+            variants.append(e.function(op,[parameter],result))
+        library = e.node("module",name="variants",functions=variants,exports=variants)
+        arg, = e.parameters(("value",))
+        target = e.function("selected",[arg],e.node("hole",ty="i32"))
+        e.node("module",name="api",functions=[target],exports=[target])
+        e.node("requirement",statement="Keep the value",targets=[target],
+               retained=True,inputs=[-17],expected_result=-17)
+        e.commit(self.binary,self.graph)
+        before = self.graph.read_bytes()
+        request = dict(op="complete_call",function=target,library=library)
+        result, pending = self.apply(1,request)
+        self.assertTrue(result["isError"],pending)
+        self.assertEqual(pending["diagnostics"][0]["code"],"ambiguous_synthesis")
+        evidence = pending["diagnostics"][0]["call_synthesis"]
+        self.assertEqual(evidence["passing"],variants)
+        self.assertTrue(evidence["equivalent_results"])
+        self.assertNotIn("computed_example",evidence)
+        self.assertEqual(self.graph.read_bytes(),before)
+
     def test_refuses_to_choose_when_a_candidate_does_not_return(self):
         target,library,identity,waiting,*_ = self.prepare(candidate="loop",cases=(0,1,2))
         before = self.graph.read_bytes()

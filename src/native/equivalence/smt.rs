@@ -599,7 +599,7 @@ pub(super) fn query(
         return Ok(None);
     }
 
-    let mut query = preamble(signature, &args, &before, &after);
+    let mut query = preamble(signature, &args, &[&before.definitions, &after.definitions]);
     if matches!(domain, Domain::BytesAfterSeed) {
         // An octet is zero-extended by the native view read.
         for arg in &args[1..] {
@@ -629,6 +629,63 @@ pub(super) fn query(
     Ok(Some((query, strategy)))
 }
 
+pub(super) fn split_candidates(
+    graph: &Graph,
+    functions: &[Id],
+    signature: &Boundary,
+    outputs: &[String],
+) -> Lowered<(String, Strategy)> {
+    let mut lower = Lower::new(graph, "choice");
+    for &function in functions {
+        lower.function(function, 0)?;
+    }
+    let args = arguments(signature);
+    let mut query = preamble(signature, &args, &[&lower.definitions]);
+    for (&function, name) in functions.iter().zip(outputs) {
+        output_terms(&mut query, name, &mut lower, function, signature, &args)?;
+    }
+    let raw: Vec<_> = outputs
+        .iter()
+        .map(|name| match signature.returns {
+            ValueShape::Scalar(_) => name.clone(),
+            ValueShape::Record { .. } => format!("{name}_record"),
+        })
+        .collect();
+    let width = group_width(raw.len());
+    for (index, result) in raw.iter().enumerate() {
+        let mut total = bit_vector(1, width);
+        let one = bit_vector(1, width);
+        let zero = bit_vector(0, width);
+        for (other, sibling) in raw.iter().enumerate() {
+            if other != index {
+                total = format!("(bvadd {total} (ite (= {result} {sibling}) {one} {zero}))");
+            }
+        }
+        writeln!(
+            query,
+            "(define-fun group{index} () (_ BitVec {width}) {total})"
+        )
+        .unwrap();
+    }
+    let strategy = if lower.uses_tables {
+        Strategy::BitBlast
+    } else {
+        Strategy::Postcondition
+    };
+    Ok((query, strategy))
+}
+
+pub(super) fn group_limit(query: &mut String, candidates: usize, max_remaining: usize) {
+    let bound = bit_vector(max_remaining as u64, group_width(candidates));
+    for index in 0..candidates {
+        writeln!(query, "(assert (bvule group{index} {bound}))").unwrap();
+    }
+}
+
+fn group_width(candidates: usize) -> u32 {
+    usize::BITS - candidates.leading_zeros()
+}
+
 pub(super) fn postcondition_query(
     approved: &Graph,
     predicate: Id,
@@ -645,7 +702,11 @@ pub(super) fn postcondition_query(
         .function(target, 0)
         .map_err(|failure| ("candidate", failure))?;
     let args = arguments(signature);
-    let mut query = preamble(signature, &args, &rules, &implementation);
+    let mut query = preamble(
+        signature,
+        &args,
+        &[&rules.definitions, &implementation.definitions],
+    );
     output_terms(
         &mut query,
         AFTER,
@@ -667,15 +728,11 @@ pub(super) fn postcondition_query(
     Ok(query)
 }
 
-fn preamble(
-    signature: &Boundary,
-    args: &[String],
-    first: &Lower<'_>,
-    second: &Lower<'_>,
-) -> String {
+fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> String {
     let mut query = "(set-logic QF_BV)\n(set-option :produce-models true)\n(set-option :pp.bv-literals false)\n".to_owned();
-    query.push_str(&first.definitions);
-    query.push_str(&second.definitions);
+    for definition in definitions {
+        query.push_str(definition);
+    }
     for (name, shape) in args.iter().zip(&signature.params) {
         for (symbol, ty) in shape.scalars(name) {
             writeln!(query, "(declare-const {symbol} {})", sort(ty).unwrap()).unwrap();

@@ -359,12 +359,16 @@ pub(crate) struct CallSynthesisEvidence {
     pub separating_example: Option<SeparatingExample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computed_example: Option<ComputedSynthesisExample>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equivalent_results: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct ComputedSynthesisExample {
     pub inputs: Vec<Input>,
-    pub returns: [SynthesisReturn; 2],
+    pub returns: Vec<SynthesisReturn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_remaining: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]

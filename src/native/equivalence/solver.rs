@@ -21,6 +21,7 @@ pub(super) struct Counterexample {
     pub(super) outputs: Vec<ReturnValue>,
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum Strategy {
     Equality,
     BitBlast,
