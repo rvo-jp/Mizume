@@ -770,7 +770,7 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        let prepared = self.prepare_commit(policy, migration)?;
+        let prepared = self.prepare_commit(policy, migration, true)?;
         self.save_commit(prepared)
     }
 
@@ -779,8 +779,9 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
         release: ReleaseChecks<'_>,
+        advance: bool,
     ) -> Outcome<PreparedRelease> {
-        let commit = self.prepare_commit(policy, migration)?;
+        let commit = self.prepare_commit(policy, migration, advance)?;
         let draft = self.draft()?;
         // Explicit selections are available before reading the approval
         // commits. A target selection must first be bound to the plan.
@@ -790,6 +791,9 @@ impl Kernel {
         let check_results = proofs::has_checks(draft);
         let proposed = (release.plan.is_some() || release.baseline.is_some() || check_results)
             .then(|| {
+                if !advance {
+                    return Arc::clone(&self.committed);
+                }
                 let mut proposed = draft.clone();
                 proposed.tracked_ids = commit.tracked_ids.clone();
                 proposed.revision = commit.receipt.revision;
@@ -852,6 +856,10 @@ impl Kernel {
                 prepared.revision_target,
             )?);
         }
+        if prepared.commit.receipt.revision == self.committed.revision {
+            self.rollback()?;
+            return Ok(prepared.commit.receipt);
+        }
         self.save_commit(prepared.commit)
     }
 
@@ -859,6 +867,7 @@ impl Kernel {
         &self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
+        advance: bool,
     ) -> Outcome<PreparedCommit> {
         let draft = self.draft()?;
         validate_transition(&self.committed, draft)?;
@@ -868,14 +877,19 @@ impl Kernel {
         let verified_migration = migration
             .map(|m| m.check(&self.committed, draft))
             .transpose()?;
-        let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
-            failure(
-                "revision_exhausted",
-                None,
-                "no more revisions are available",
-            )
-        })?;
-        let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
+        let (revision, tracked_ids) = if advance {
+            let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
+                failure(
+                    "revision_exhausted",
+                    None,
+                    "no more revisions are available",
+                )
+            })?;
+            let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
+            (revision, tracked_ids)
+        } else {
+            (self.committed.revision, self.committed.tracked_ids.clone())
+        };
         Ok(PreparedCommit {
             receipt: Commit {
                 revision,

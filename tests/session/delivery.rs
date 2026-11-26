@@ -116,8 +116,15 @@ exec /usr/bin/clang "$@"
     session.close();
     let mut session = Session::open_as("mcp", &snapshot);
     initialize(&mut session, "2025-11-25");
-    let (failed, result) = tool(&mut session, "build", json!({"output":"recovered"}));
+    let saved = fs::read(&snapshot).unwrap();
+    let (failed, result) = deliver(&mut session, 1, &[], "recovered");
+    assert!(failed && diagnostic(&result, "stale_revision"), "{result}");
+    assert!(!root.join("recovered").exists());
+    let (failed, result) = deliver(&mut session, 2, &[], "recovered");
     assert!(!failed && result["revision"] == 2, "{result}");
+    assert_eq!(result["verified_requirements"], json!([4]));
+    assert_eq!(result["artifact"]["status"], "published");
+    assert_eq!(fs::read(&snapshot).unwrap(), saved);
     assert_eq!(
         Command::new(root.join("recovered"))
             .status()

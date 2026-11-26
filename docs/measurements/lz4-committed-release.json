@@ -1,0 +1,240 @@
+{
+  "blocks": 12,
+  "mizume_sha256": "3fc62c2427c9864d8f55f39366a6d9b8ed19ac1f87887c3320355ff94ae60704",
+  "read_only_scoped_revision": {
+    "after_length": 32,
+    "approved_conditions": 13,
+    "before_length": 64,
+    "decisions": {
+      "approved": {
+        "accepted": true,
+        "independent_native": {
+          "decode_head": {
+            "failed": 0,
+            "passed": 12
+          },
+          "decode_prefix": {
+            "failed": 0,
+            "passed": 48
+          }
+        },
+        "stage": "release"
+      },
+      "unapproved": {
+        "accepted": false,
+        "old_fixed_failures": 12,
+        "stage": "preservation"
+      }
+    },
+    "independent_native": {
+      "decode_head": {
+        "failed": 0,
+        "passed": 12
+      },
+      "decode_prefix": {
+        "failed": 0,
+        "passed": 48
+      }
+    },
+    "preserved_public_symbols": 2,
+    "scoped_approval": {
+      "receipt": {
+        "count": 13,
+        "sample_ids": [
+          104,
+          105,
+          106,
+          107
+        ],
+        "target": 103
+      },
+      "selection_bytes": {
+        "explicit": 77,
+        "scope": 31
+      }
+    }
+  },
+  "release": "v1.10.0",
+  "release_acceptance_plan": {
+    "cpp": {
+      "accepted_native_examples": 1,
+      "decisions": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "independent_release": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "omission_detected": true,
+      "planned_input": 48,
+      "without_approval": {
+        "missing": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        },
+        "weakened": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        }
+      }
+    },
+    "mizume": {
+      "accepted_checks": 62,
+      "accepted_native_examples": 61,
+      "decisions": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "independent_release": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "omission_detected": true,
+      "planned_input": 48,
+      "without_approval": {
+        "missing": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        },
+        "weakened": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        }
+      }
+    },
+    "rust": {
+      "accepted_native_examples": 1,
+      "decisions": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "independent_release": {
+        "approved": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": true,
+          "stage": "release"
+        },
+        "missing": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        },
+        "weakened": {
+          "accepted": false,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "plan"
+        }
+      },
+      "omission_detected": true,
+      "planned_input": 48,
+      "without_approval": {
+        "missing": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        },
+        "weakened": {
+          "accepted": true,
+          "approved_behavior": true,
+          "approved_condition": false,
+          "stage": "release"
+        }
+      }
+    }
+  },
+  "source_control_archive_sha256": "8654f1c72bd7295a6c1db6a3dd2f254b59702bab0941c132f54dd289e46e9ed2",
+  "upstream_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f"
+}
