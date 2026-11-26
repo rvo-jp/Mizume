@@ -35,8 +35,7 @@ pub(super) fn solve(
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    // Equivalent expressions benefit from arithmetic normalization. Range and
-    // bit predicates also benefit from propagation in the dedicated QF_BV tactic.
+    // Equivalent expressions benefit from arithmetic normalization.
     query.push_str(match strategy {
         Strategy::Equality => {
             "(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n"
@@ -46,9 +45,13 @@ pub(super) fn solve(
         Strategy::BitBlast => {
             "(check-sat-using (then simplify propagate-values solve-eqs bit-blast sat))\n"
         }
-        Strategy::Postcondition => {
-            "(check-sat-using (then (using-params simplify :bv_sort_ac true) qfbv))\n"
-        }
+        // A guarded equality can share most of its arithmetic across the two branches.
+        // Try preserving that structure briefly, then use the dedicated QF_BV tactic
+        // for predicates that benefit from Boolean propagation.
+        Strategy::Postcondition => concat!(
+            "(check-sat-using (then (using-params simplify :bv_sort_ac true) ",
+            "(or-else (try-for smt 200) qfbv)))\n",
+        ),
     });
     match run(&executable, directory.path(), &query)?.trim() {
         "unsat" => return Ok(None),

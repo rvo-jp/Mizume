@@ -7,9 +7,9 @@ use crate::{
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
         BindCArgument, BoundCArgument, CallArgumentChange, CallArgumentReceipt,
-        ExposeResultDetails, ExposedResultDetails, InheritedReferenceExamples, LiteralSelection,
-        MigrationReceipt, PackParameters, PackedParameters, PublicMigration,
-        ReferenceRecordExamples,
+        CompatibilityPredicate, ExposeResultDetails, ExposedResultDetails,
+        InheritedReferenceExamples, LiteralSelection, MigrationReceipt, PackParameters,
+        PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
     review::{
         Baseline, Comparison, Projection, Section, evidence, plan, proofs, result_equivalence,
@@ -466,6 +466,13 @@ impl Kernel {
             inputs,
             files: None,
         })
+    }
+
+    pub(crate) fn derive_compatibility_predicate(
+        &mut self,
+        spec: CompatibilityPredicate,
+    ) -> Outcome<Id> {
+        spec.apply(self.draft_mut()?)
     }
 
     pub(crate) fn inherit_reference_examples(

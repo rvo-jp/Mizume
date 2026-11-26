@@ -1,6 +1,7 @@
 mod audit;
 pub(crate) mod branch_merge;
 mod call_argument;
+mod compatibility;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod merge;
@@ -19,6 +20,7 @@ use crate::{
 };
 pub(crate) use audit::MigrationReceipt;
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
+pub(crate) use compatibility::CompatibilityPredicate;
 pub(crate) use parameter_pack::{PackParameters, PackedParameters};
 pub(crate) use reference_records::{InheritedReferenceExamples, ReferenceRecordExamples};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};

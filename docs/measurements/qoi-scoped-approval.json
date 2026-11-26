@@ -1,0 +1,53 @@
+{
+  "approved_differences": 64,
+  "approved_examples": 4,
+  "comparisons": {
+    "derived": {
+      "function": 42,
+      "original_result": 13,
+      "predicate": 78,
+      "witness": {
+        "base_commit": "38dd833b8ae4859f667d28dd135bab7c09d47d03",
+        "base_predicate": 78,
+        "function": 42,
+        "inputs": [
+          -1319676586,
+          -1717764096,
+          0,
+          1
+        ],
+        "requirement": 79,
+        "result": 55,
+        "status": "violated"
+      }
+    },
+    "manual": {
+      "function": 42,
+      "original_result": 13,
+      "predicate": 78,
+      "witness": {
+        "base_commit": "ac87639c2fc940dc7a8efda7e05dabcffb81d51f",
+        "base_predicate": 78,
+        "function": 42,
+        "inputs": [
+          -1319676586,
+          -1717764096,
+          0,
+          1
+        ],
+        "requirement": 79,
+        "result": 55,
+        "status": "violated"
+      }
+    }
+  },
+  "derived_bytes": 101,
+  "derived_edits": 1,
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "independent_observations": 256,
+  "live_guard_weakened": true,
+  "manual_bytes": 1408,
+  "manual_edits": 21,
+  "mizume_sha256": "e3932547457dcd14686a88ea7c922c647cec0cfa7265a28cd7b201aa30c380a8",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1"
+}

@@ -482,6 +482,16 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 発行時の条件の取り外しや付け替えは拒否する。条件を意図して改訂する場合は `plan_from` と [改訂対象の指定](AGENT_INTEGRATION.md#検証した成果物を発行する)を使い、明示した承認版の条件が成立することを検査する。 [出力条件の検証](studies/RESULT_POSTCONDITIONS.md)
 
+### 互換性を維持する入力の範囲を組み立てる
+
+`derive_compatibility_predicate` に公開関数、同じ引数を取る真偽値関数、生成する条件名を指定する。指定の真偽値関数が偽になる全入力について、同じ版の公開関数と結果が一致することを求める条件を、その関数と同じモジュールに作る。両関数は外部作用を持たず、戻り値の比較は `i32` または `i32` のフィールドからなるレコードに対応する。
+
+```json
+{"op":"derive_compatibility_predicate","function":52,"except_when":60,"name":"keep_existing_color_index"}
+```
+
+`apply` の `inserted` に入る条件 ID を確認し、例外の範囲と比較元を含むコミットを承認してから、その ID とコミットを保持要求の `postcondition` に記録する。例外内で新たに必要な挙動は、独立した条件や例として記録できる。証明の対象にできる実装の範囲は通常の事後条件と共通。 [QOI の例外を発行する試験](studies/RESULT_POSTCONDITIONS.md#承認した入力だけで結果の変更を許す)
+
 ### 承認済みのフィールド対応を復旧する
 
 `restore_result_fields` は `apply` または `deliver` の単独編集として実行する。`requirement` は保持した戻り値の同値性条件、`reference_commit` はレコードへの移行後に承認した完全な Git コミット ID。現行版と復旧元には同じ系統の追跡付き ID と同じ保持条件が必要になる。条件が指定する元の振る舞いは `preserve_result_from` が決める。復旧元のコミットからはフィールド対応を取得する。

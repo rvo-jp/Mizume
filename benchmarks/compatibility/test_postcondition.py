@@ -18,6 +18,53 @@ from benchmarks.qoi.qoi_record_proof import checked
 class PostconditionTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
 
+    def test_derived_exception_preserves_each_named_result_field(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "record-compatibility.spg.json"
+            edits = GraphEdits()
+            left = edits.node("record_field", name="left", ty="i32")
+            right = edits.node("record_field", name="right", ty="i32")
+            record = edits.node("record_type", name="Pair", fields=[left, right])
+            first, second = edits.integer(3), edits.integer(7)
+            values = [dict(field=left, value=first), dict(field=right, value=second)]
+            result = edits.node("record_value", record=record, fields=values)
+            [argument] = edits.parameters(["actual_result"])
+            target = edits.node("function", name="pair", params=[argument],
+                                returns=dict(record=record), result=result,
+                                body=edits.node("block", statements=[]))
+            [param] = edits.parameters(["value"])
+            guard = edits.node("function", name="allowed", params=[param], returns="bool",
+                               body=edits.node("block", statements=[]),
+                               result=edits.binary("equal", edits.read(param), edits.integer(0)))
+            edits.node("module", name="api", functions=[target, guard], exports=[target])
+            edits.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            derive = dict(op="derive_compatibility_predicate", function=target, except_when=guard,
+                          name="keep_pair")
+            old = graph.read_bytes()
+            reply, invalid = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(derive, except_when=target),
+            ]))
+            self.assertTrue(reply["isError"])
+            self.assertEqual(invalid["diagnostics"][0]["code"], "invalid_compatibility_exception")
+            self.assertEqual(graph.read_bytes(), old)
+            created = checked(self.binary, graph, "apply", dict(revision=1, edits=[derive]))
+            predicate = created["inserted"][0]["id"]
+            approved = checkpoint(graph, "Approve a named result pair")
+            check = dict(section="postcondition", base_commit=approved, target=target, base_predicate=predicate)
+            self.assertEqual(checked(self.binary, graph, "review", check)["postcondition"],
+                             dict(status="satisfied"))
+
+            swapped = [dict(field=left, value=second), dict(field=right, value=first)]
+            checked(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="replace", id=result, node=dict(kind="record_value", record=record, fields=swapped)),
+            ]))
+            witness = checked(self.binary, graph, "review", check)["postcondition"]
+            self.assertEqual(witness["status"], "violated")
+            self.assertNotEqual(witness["inputs"], [0])
+            self.assertEqual(witness["result"], dict(record=record, fields={str(left):7, str(right):3}))
+
     def test_approved_predicate_allows_distinct_implementations_and_new_api(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "new.spg.json"

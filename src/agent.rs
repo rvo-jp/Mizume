@@ -117,6 +117,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"if":{"properties":{"op":{"const":"restore_result_fields"}}},"then":{"required":["requirement","reference_commit"]}},
         {"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
         {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement","inputs","expected_result"]}},
+        {"if":{"properties":{"op":{"const":"derive_compatibility_predicate"}}},"then":{"properties":{"function":id},"required":["function","except_when","name"]}},
         {"if":{"properties":{"op":{"const":"inherit_reference_examples"}}},"then":{"properties":{"function":id},
             "required":["source_entry","function","reference_commit","reference_snapshot","reference_function","legacy_field","reference_fields","statement"]}},
         {"if":{"properties":{"op":{"const":"expose_return_details"}}},"then":{"required":["function","variant","record","legacy_field","bindings"]}},
@@ -127,7 +128,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     let mut edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -135,6 +136,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                     "record":id,"legacy_field":id,"bindings":result_bindings
                 },"allOf":edit_requirements,"additionalProperties":false}});
     edits["items"]["properties"]["inherit_examples"] = json!({"type":"boolean"});
+    edits["items"]["properties"]["except_when"] = id.clone();
     edits["items"]["properties"]["observe_retained_examples"] = json!({"type":"boolean"});
     edits["items"]["properties"]["source_entry"] = id.clone();
     edits["items"]["properties"]["reference_commit"] = git_commit.clone();
@@ -1423,6 +1425,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::SetEntry { .. }
                     | Request::SetRequirementRetained { .. }
                     | Request::DeriveExample(_)
+                    | Request::DeriveCompatibilityPredicate(_)
                     | Request::InheritReferenceExamples(_)
                     | Request::EnforceFilePolicy { .. }
                     | Request::EnforceCallScope { .. }
@@ -1441,7 +1444,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, inherit_reference_examples, enforce_file_policy, enforce_call_scope, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, export_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot, restore_result_fields or merge_literals edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, derive_compatibility_predicate, inherit_reference_examples, enforce_file_policy, enforce_call_scope, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, export_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot, restore_result_fields or merge_literals edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
