@@ -1076,7 +1076,11 @@ impl Kernel {
             evidence::invalid("record observations from a verified shared-library artifact")
         })?;
         let graph = self.prepared_graph(&prepared.commit, self.draft()?);
-        evidence::Evidence::observe(&graph, checked, Some(digest.to_owned()))
+        evidence::Evidence::observe(
+            &graph,
+            checked,
+            Some(native::LibraryFingerprint::standalone(digest.to_owned())),
+        )
     }
 
     pub(crate) fn prepare_release(

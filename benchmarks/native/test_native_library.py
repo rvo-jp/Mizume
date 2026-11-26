@@ -1,5 +1,6 @@
 """Use a separately linked old C consumer across two Mizume library revisions."""
 
+import ctypes
 import hashlib
 import json
 from pathlib import Path
@@ -11,7 +12,7 @@ from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, insp
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.public_migration import make_public
 from benchmarks.native.native_format import (
-    DYNAMIC_RPATH, SHARED_COMPILER_OPTIONS, exported_symbols, library_dependencies, library_name, loader_name,
+    DYNAMIC_RPATH, LINUX, SHARED_COMPILER_OPTIONS, exported_symbols, library_dependencies, library_name, loader_name,
 )
 
 
@@ -616,7 +617,7 @@ class NativeLibraryTests(unittest.TestCase):
             edits = [dict(op="replace", id=boundary, node=declaration)]
             refused = self.call(graph, "deliver", revision=state["revision"], edits=edits,
                                 output=library_name("unapproved"), artifact="dylib", preserve_from=approval)
-            self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed")
+            self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed", refused)
             self.assertFalse((root / library_name("unapproved")).exists())
             self.assertEqual(graph.read_bytes(), before)
             self.assertNotIn("diagnostics", self.call(graph, "apply", revision=state["revision"], edits=edits))
@@ -723,6 +724,118 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(self.call(graph, "apply", revision=applied["revision"],
                                        edits=[edit])["diagnostics"][0]["code"],
                              "invalid_library_observations")
+
+
+    def test_external_bundle_keeps_private_runtime_paths_and_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            package = root / "package"
+            (package / "lib").mkdir(parents=True)
+            (package / "runtime").mkdir()
+            header = root / "fees.h"
+            header.write_text("int fee(int value);\n")
+            source = root / "fee.c"
+            source.write_text('#include "fees.h"\nint adjust(int);\nint fee(int value) { return adjust(value * 3); }\n')
+            dep_source = root / "adjust.c"
+            dep = package / "runtime" / library_name("libmizume_bundle_rate")
+            image = package / "lib" / library_name("libfee")
+            manifest = package / "bundle.json"
+
+            def build_adjustment(offset):
+                dep_source.write_text(f"int adjust(int rate) {{ return rate + {offset}; }}\n")
+                install = (["-Wl,-soname," + dep.name] if LINUX else
+                           ["-install_name", "@loader_path/../runtime/" + dep.name])
+                status, _, error, _ = run(
+                    ["clang", *SHARED_COMPILER_OPTIONS, dep_source, *install, "-o", dep],
+                    root, 30)
+                self.assertEqual(status, 0, error)
+
+            def pin_bundle():
+                files = {file.relative_to(package).as_posix():hashlib.sha256(file.read_bytes()).hexdigest()
+                         for file in (image, dep)}
+                layout = {"format":1, "library":image.relative_to(package).as_posix(), "files":files}
+                manifest.write_text(json.dumps(layout, indent=2))
+                return layout
+
+            def invoke(procedure, args, status):
+                code, output, error, _ = run(
+                    [self.binary, procedure, graph, *args], root, 30)
+                self.assertEqual(code, status, output or error)
+                return json.loads(output)
+
+            build_adjustment(17)
+            search = ["-Wl,-rpath,$ORIGIN/../runtime"] if LINUX else []
+            code, _, error, _ = run(["clang", *SHARED_COMPILER_OPTIONS, source, dep, *search, "-o", image],
+                                     root, 30)
+            self.assertEqual(code, 0, error)
+            self.assertEqual(ctypes.CDLL(str(image)).fee(9), 44)
+            recorded_layout = pin_bundle()
+            image_digest = recorded_layout["files"][recorded_layout["library"]]
+
+            graph = root / "fees.spg.json"
+            code = self.call(graph, "apply", revision=0, edits=[
+                dict(op="declare_c_contracts", header=header.name, module="fees",
+                     contracts=[dict(symbol="fee", arguments=[{"kind":"value", "parameter":0}])])
+            ])
+            declared, = code["refactorings"][0]["declared_contracts"]
+            probes = root / "fees-inputs.json"
+            probes.write_text(json.dumps(dict(export=declared["export"], cases=[
+                dict(statement="Keep the independently verified fee", inputs=[value])
+                for value in (-9, 0, 9)
+            ])))
+            failed = invoke("observe-library", [image, header, probes], 1)
+            self.assertEqual(failed["diagnostics"][0]["code"], "incomplete_library_observation")
+            captured = invoke("observe-library", ["--bundle", manifest, header, probes], 0)
+            self.assertEqual(captured["library_sha256"], image_digest)
+            self.assertEqual([case["expected_result"] for case in captured["cases"]], [-10, 17, 44])
+            proposal = root / "observed.json"
+            proposal.write_text(json.dumps(captured))
+            registered = self.call(graph, "apply", revision=code["revision"], edits=[
+                dict(op="retain_c_observations", observations=proposal.name)
+            ])
+            recorded = invoke("check-library", ["--bundle", manifest, header], 0)
+            evidence = recorded["baseline_evidence"]
+            library = evidence["library"]
+            self.assertEqual(evidence["format"], 4)
+            self.assertEqual(library["sha256"], image_digest)
+            self.assertEqual(library["runtime_bundle_sha256"], captured["runtime_bundle_sha256"])
+            self.assertEqual(library["passed"], registered["refactorings"][0]["retained_c_observations"]["requirements"])
+
+            build_adjustment(19)
+            old_pin = invoke("check-library", ["--bundle", manifest, header], 1)
+            self.assertEqual(old_pin["diagnostics"][0]["code"], "runtime_bundle_digest_mismatch")
+            changed_layout = pin_bundle()
+            self.assertEqual(changed_layout["files"][changed_layout["library"]], image_digest)
+            new_pin = invoke("check-library", ["--bundle", manifest, header], 1)
+            self.assertNotIn("baseline_evidence", new_pin)
+            self.assertEqual(new_pin["diagnostics"][0]["code"], "function_example_failed")
+            self.assertIn(new_pin["diagnostics"][0]["function_result"]["actual"], (-8, 19, 46))
+            outside = dict(changed_layout, files={**changed_layout["files"], "../fees.h": "0" * 64})
+            manifest.write_text(json.dumps(outside))
+            invalid = invoke("check-library", ["--bundle", manifest, header], 1)
+            self.assertEqual(invalid["diagnostics"][0]["code"], "invalid_runtime_bundle")
+
+            # The later release has only the approved graph and observation evidence.
+            (root / "evidence.json").write_text(json.dumps(evidence))
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name, "evidence.json")
+            git(root, "commit", "--quiet", "-m", "Approve observations from the whole legacy runtime")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            package.rename(root / "legacy-unavailable")
+            edit = self.working_edits(graph)
+            read = edit.read(declared["parameters"][0])
+            scaled = edit.binary("multiply", read, edit.integer(3))
+            adjustment = edit.integer(17)
+            edit.requests.append(dict(op="replace", id=declared["result_hole"],
+                                      node=dict(kind="binary", op="add", left=scaled, right=adjustment)))
+            result = self.call(graph, "deliver", revision=registered["revision"], edits=edit.requests[1:],
+                               output=library_name("verified"), artifact="dylib",
+                               preserve_from=approval, baseline_evidence="evidence.json")
+            self.assertNotIn("diagnostics", result, result)
+            reused = result["preservation"]["baseline_evidence"]
+            self.assertEqual(reused["runtime_bundle_sha256"], captured["runtime_bundle_sha256"])
+            self.assertEqual(reused["used"], 3)
+            self.assertEqual(ctypes.CDLL(str(root / library_name("verified"))).fee(9), 44)
 
 
 class WordOperationsTests(unittest.TestCase):

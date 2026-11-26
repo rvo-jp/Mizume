@@ -2,6 +2,7 @@ mod archives;
 pub(crate) mod c_interface;
 pub(crate) mod equivalence;
 mod executable;
+mod external_library;
 pub(crate) mod history_repair;
 mod host;
 mod literal_repair;
@@ -10,6 +11,7 @@ mod process;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use executable::Criterion as ExecutableExample;
+pub(crate) use external_library::{LibraryFingerprint, Source as ExternalLibrary};
 pub(crate) use literal_repair::{Applied, invert_odd_u32, repair_literal};
 pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
@@ -532,9 +534,9 @@ pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verificatio
 
 pub(crate) fn verify_external_library(
     graph: &Graph,
-    image: &Path,
+    image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
-) -> Outcome<(Vec<FunctionCheck>, String)> {
+) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
     let (checks, digest) = run_external_library(graph, image, examples, CheckRun::Full)?;
     let mut diagnostics: Vec<_> = checks
         .iter()
@@ -549,39 +551,23 @@ pub(crate) fn verify_external_library(
 
 pub(crate) fn capture_external_library(
     graph: &Graph,
-    image: &Path,
+    image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
-) -> Outcome<(Vec<FunctionCheck>, String)> {
+) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
     run_external_library(graph, image, examples, CheckRun::CaptureLibrary)
 }
 
 fn run_external_library(
     graph: &Graph,
-    image: &Path,
+    image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
     mode: CheckRun,
-) -> Outcome<(Vec<FunctionCheck>, String)> {
-    let source = image.canonicalize().map_err(output_failure)?;
-    if !fs::metadata(&source).map_err(output_failure)?.is_file() {
-        return Err(failure(
-            "invalid_external_library",
-            None,
-            "select a regular native shared-library file",
-        ));
-    }
-    let directory = tempfile::tempdir().map_err(output_failure)?;
-    let binary = directory
-        .path()
-        .join(format!("external{}", Host::required()?.library_suffix()));
-    fs::copy(source, &binary).map_err(output_failure)?;
-    let library = StagedLibrary {
-        artifact: StagedBinary { binary, directory },
-        has_external: true,
-    };
-    let digest = staged_library_digest(&library)?;
-    let checks = returns::run_group_with_mode(graph, None, examples, mode, None, Some(&library))?;
-    require_staged_library_digest(&library, &digest)?;
-    Ok((checks, digest))
+) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
+    let staged = external_library::stage(image)?;
+    let checks =
+        returns::run_group_with_mode(graph, None, examples, mode, None, Some(&staged.library))?;
+    staged.require_match()?;
+    Ok((checks, staged.fingerprint))
 }
 
 fn run_staged_library<'a>(
@@ -611,7 +597,11 @@ fn require_staged_library_digest(library: &StagedLibrary, expected: &str) -> Out
 }
 
 fn staged_library_digest(library: &StagedLibrary) -> Outcome<String> {
-    let mut artifact = fs::File::open(&library.artifact.binary).map_err(output_failure)?;
+    file_digest(&library.artifact.binary)
+}
+
+fn file_digest(path: &Path) -> Outcome<String> {
+    let mut artifact = fs::File::open(path).map_err(output_failure)?;
     let mut digest = Sha256::new();
     io::copy(&mut artifact, &mut digest).map_err(output_failure)?;
     Ok(format!("{:x}", digest.finalize()))

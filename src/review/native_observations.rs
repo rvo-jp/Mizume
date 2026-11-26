@@ -44,6 +44,8 @@ struct Proposal {
     revision: u32,
     graph_sha256: String,
     library_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runtime_bundle_sha256: Option<String>,
     export: Id,
     cases: Vec<Example>,
 }
@@ -58,7 +60,7 @@ struct Example {
 
 pub(crate) fn observe(
     contract: &Path,
-    image: &Path,
+    image: native::ExternalLibrary<'_>,
     header: &Path,
     probes: &Path,
 ) -> Outcome<Value> {
@@ -103,7 +105,7 @@ pub(crate) fn observe(
         })
         .collect();
 
-    let (checks, library_sha256) = native::capture_external_library(&graph, image, &examples)?;
+    let (checks, source) = native::capture_external_library(&graph, image, &examples)?;
     let cases: Vec<_> = cases
         .into_iter()
         .zip(checks)
@@ -126,7 +128,8 @@ pub(crate) fn observe(
         format: FORMAT,
         revision: graph.revision,
         graph_sha256,
-        library_sha256,
+        library_sha256: source.sha256,
+        runtime_bundle_sha256: source.runtime_bundle_sha256,
         export,
         cases,
     }))
@@ -142,7 +145,13 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
         ));
     }
     let proposal: Proposal = read_manifest(&directory.join(name))?;
-    if proposal.format != FORMAT || !valid_digest(&proposal.library_sha256) {
+    if proposal.format != FORMAT
+        || !valid_digest(&proposal.library_sha256)
+        || proposal
+            .runtime_bundle_sha256
+            .as_deref()
+            .is_some_and(|bundle| !valid_digest(bundle))
+    {
         return Err(invalid(
             "the observation file needs a supported format and a library SHA-256",
         ));
@@ -200,9 +209,11 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
         .collect::<Outcome<_>>()?;
     validate(&trial)?;
     *graph = trial;
-    Ok(
-        json!({"export":proposal.export,"library_sha256":proposal.library_sha256,"requirements":ids}),
-    )
+    let mut receipt = json!({"export":proposal.export,"library_sha256":proposal.library_sha256,"requirements":ids});
+    if let Some(bundle) = proposal.runtime_bundle_sha256 {
+        receipt["runtime_bundle_sha256"] = json!(bundle);
+    }
+    Ok(receipt)
 }
 
 fn signature(graph: &Graph, export: Id) -> Outcome<CSignatureRef<'_>> {

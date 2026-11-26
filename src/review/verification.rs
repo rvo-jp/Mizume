@@ -14,7 +14,7 @@ use std::{collections::BTreeSet, path::Path};
 
 pub(crate) fn check_library(
     contract: &Path,
-    image: &Path,
+    image: native::ExternalLibrary<'_>,
     header: Option<&Path>,
 ) -> Outcome<Value> {
     let graph =
@@ -170,8 +170,11 @@ pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
         }
     }
     if export {
-        let evidence =
-            evidence::Evidence::observe(graph, report.function_checks().iter(), library_sha256)?;
+        let evidence = evidence::Evidence::observe(
+            graph,
+            report.function_checks().iter(),
+            library_sha256.map(native::LibraryFingerprint::standalone),
+        )?;
         response["baseline_evidence"] = json!(evidence);
     }
     if let Some(name) = args.reference.as_deref() {

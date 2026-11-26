@@ -117,6 +117,19 @@ CLI の `observe-library <contract.spg.json> <shared-library> <public.h> <inputs
 
 候補を確認した後、`apply` に `{"op":"retain_c_observations","observations":"observed.json"}` を指定する。ファイルはプロジェクト直下に置く。Kernel が作業版のリビジョンと内容を照合し、入力・結果の型を検査して、対象入口にすべての例を保持条件として追加する。応答の `retained_c_observations` は対象公開 ID、記録元ライブラリのハッシュ、追加した要求 ID を含む。二度の一致は具体例の観測を示す。正当な振る舞いとして承認する範囲は要求と独立試験で確認する。 [操作の例](AGENT_INTEGRATION.md#旧ライブラリから保持例の候補を作る)
 
+### 配布物のファイル配置も引き継ぐ
+
+共有ライブラリのパスの代わりに `--bundle dist/runtime.json` を `check-library` または `observe-library` に渡せる。指定ファイルは `format:1`、起点の `library`、相対パスと SHA-256 の対応表 `files` を持つ。`files` には起点も含める。相対パスはマニフェストを置いたディレクトリ内の通常ファイルを参照し、同じ配置で一時ディレクトリにコピーする。ファイル上限は256件、マニフェストの上限は256 KiB。マニフェストの順序は配置の同一性に影響しない。
+
+macOS の `@loader_path` のようにライブラリの配置を使う場合、そのままの共有ライブラリと依存の組で検査できる。Kernel は起点と列挙した全ファイルのハッシュを実行前後に照合する。承認記録の形式4では、ライブラリ本体の `sha256` に加えて、配置とハッシュの対応を識別する `runtime_bundle_sha256` を保持する。既存の単体ファイルでは形式3を使う。外部の絶対パスやシステム依存を使う環境では、その解決条件も再現性に関わる。 [Apple の依存検索規則](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/DynamicLibraryDesignGuidelines.html)・[GNU リンカーの検索パス](https://sourceware.org/binutils/docs/ld/Options.html)
+
+```sh
+mizume check-library approved.spg.json --bundle dist/runtime.json public.h
+mizume observe-library contract.spg.json --bundle dist/runtime.json public.h inputs.json
+```
+
+統合試験では、元のライブラリが別ディレクトリの依存を読み込む配置で3件の結果を保持した。依存だけを入れ替えると、旧ハッシュで実行前に拒否され、依存の新しいハッシュを指定しても旧結果の回帰を検出した。旧配布物が利用できない状態で、同じ公開入口の新しい実装を承認済み記録から発行した。 [配置と発行の試験](../benchmarks/native/test_native_library.py)
+
 ### C ヘッダーからバイト処理の公開入口を作る
 
 `export_c_byte_pipelines` は、既存の `(状態型, byte_view) -> 状態型` の公開関数を使って、複数のバッファーを順に処理する公開入口を作る。`accumulator` はその関数の ID または公開関数の中で一意な名前。C の宣言はスカラーの初期値と、読み取り用ポインタ・直後の `size_t` の組を受け取り、同じ状態型に対応するスカラーを返す。

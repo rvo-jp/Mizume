@@ -5,7 +5,7 @@ use crate::{
     history,
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node},
-    native::FunctionCheck,
+    native::{FunctionCheck, LibraryFingerprint},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,6 +21,7 @@ use std::{
 
 const PURE_FORMAT: u32 = 2;
 const LIBRARY_FORMAT: u32 = 3;
+const BUNDLE_FORMAT: u32 = 4;
 const MAX_EXAMPLES: usize = 65_536;
 const MAX_BYTES: usize = 1_048_576;
 
@@ -41,6 +42,8 @@ pub(crate) struct Evidence {
 #[serde(deny_unknown_fields)]
 struct LibraryObservations {
     sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    runtime_bundle_sha256: Option<String>,
     passed: BTreeSet<Id>,
 }
 
@@ -57,7 +60,7 @@ impl Evidence {
     pub(crate) fn observe<'a>(
         graph: &Graph,
         checks: impl Iterator<Item = &'a FunctionCheck> + Clone,
-        library_sha256: Option<String>,
+        source: Option<LibraryFingerprint>,
     ) -> Outcome<Self> {
         let eligibility = EffectIndex::build(graph, false);
         let passed: BTreeSet<_> = checks
@@ -70,13 +73,14 @@ impl Evidence {
             .map(|check| check.requirement)
             .take(MAX_EXAMPLES + 1)
             .collect();
-        if library_sha256.is_none() && !(1..=MAX_EXAMPLES).contains(&passed.len()) {
+        if source.is_none() && !(1..=MAX_EXAMPLES).contains(&passed.len()) {
             return Err(invalid(
                 "evidence needs 1 to 65,536 passing retained pure function examples",
             ));
         }
-        let library = library_sha256.map(|sha256| LibraryObservations {
-            sha256,
+        let library = source.map(|source| LibraryObservations {
+            sha256: source.sha256,
+            runtime_bundle_sha256: source.runtime_bundle_sha256,
             passed: checks
                 .filter(|check| {
                     check.passed
@@ -97,10 +101,10 @@ impl Evidence {
                 "library evidence needs passing retained C examples with an expected result and explicit output assertions",
             ));
         }
-        let format = if library.is_some() {
-            LIBRARY_FORMAT
-        } else {
-            PURE_FORMAT
+        let format = match &library {
+            Some(source) if source.runtime_bundle_sha256.is_some() => BUNDLE_FORMAT,
+            Some(_) => LIBRARY_FORMAT,
+            None => PURE_FORMAT,
         };
         let evidence = Self {
             format,
@@ -117,8 +121,13 @@ impl Evidence {
     fn validate_shape(&self) -> Outcome<()> {
         let valid = match (self.format, &self.library) {
             (PURE_FORMAT, None) => !self.passed.is_empty() && self.passed.len() <= MAX_EXAMPLES,
-            (LIBRARY_FORMAT, Some(library)) => {
-                !library.passed.is_empty()
+            (LIBRARY_FORMAT | BUNDLE_FORMAT, Some(library)) => {
+                let bundle = match &library.runtime_bundle_sha256 {
+                    Some(digest) => self.format == BUNDLE_FORMAT && is_sha256(digest),
+                    None => self.format == LIBRARY_FORMAT,
+                };
+                bundle
+                    && !library.passed.is_empty()
                     && self.passed.len() + library.passed.len() <= MAX_EXAMPLES
                     && is_sha256(&library.sha256)
                     && self.passed.is_disjoint(&library.passed)
@@ -188,6 +197,9 @@ impl Evidence {
         let mut result = json!({"file":filename,"used":used});
         if let Some(library) = &self.library {
             result["library_sha256"] = json!(library.sha256);
+            if let Some(digest) = &library.runtime_bundle_sha256 {
+                result["runtime_bundle_sha256"] = json!(digest);
+            }
         }
         if self.toolchain_changed {
             result["toolchain_changed"] = json!(true);

@@ -22,14 +22,20 @@ mod store;
 use agent::Catalog;
 use kernel::{Kernel, Outcome, failure};
 use serde_json::{Value, json};
-use std::{env, ffi::OsStr, io, path::Path, process::ExitCode};
+use std::{
+    env,
+    ffi::{OsStr, OsString},
+    io,
+    path::Path,
+    process::ExitCode,
+};
 
 const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume mcp [--compact|--full] <project.spg.json>
        mizume tools [--compact|--full]
        mizume call <project.spg.json> <tool> <json-arguments|->
-       mizume check-library <approved.spg.json> <shared-library> [public.h]
-       mizume observe-library <contract.spg.json> <shared-library> <public.h> <inputs.json>
+       mizume check-library <approved.spg.json> <shared-library | --bundle manifest.json> [public.h]
+       mizume observe-library <contract.spg.json> <shared-library | --bundle manifest.json> <public.h> <inputs.json>
        mizume track-ids <project.spg.json>
        mizume merge-driver <base> <current> <incoming> [project.spg.json]";
 
@@ -108,6 +114,18 @@ fn usage_error() -> ExitCode {
     ExitCode::from(2)
 }
 
+fn external_arg(arguments: &[OsString]) -> Option<(native::ExternalLibrary<'_>, &[OsString])> {
+    match arguments {
+        [flag, manifest, rest @ ..] if flag == "--bundle" => {
+            Some((native::ExternalLibrary::Bundle(Path::new(manifest)), rest))
+        }
+        [path, rest @ ..] if path != "--bundle" => {
+            Some((native::ExternalLibrary::File(Path::new(path)), rest))
+        }
+        _ => None,
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
@@ -145,25 +163,32 @@ fn main() -> ExitCode {
             }),
             usize::MAX,
         ),
-        [command, contract, image, header, inputs] if command == "observe-library" => {
+        [command, contract, arguments @ ..] if command == "observe-library" => {
+            let Some((image, [header, inputs])) = external_arg(arguments) else {
+                return usage_error();
+            };
             write_outcome(
                 review::native_observations::observe(
                     Path::new(contract),
-                    Path::new(image),
+                    image,
                     Path::new(header),
                     Path::new(inputs),
                 ),
                 8,
             )
         }
-        [command, contract, image, header @ ..]
-            if command == "check-library" && header.len() <= 1 =>
-        {
+        [command, contract, arguments @ ..] if command == "check-library" => {
+            let Some((image, headers)) = external_arg(arguments) else {
+                return usage_error();
+            };
+            if headers.len() > 1 {
+                return usage_error();
+            }
             write_outcome(
                 review::verification::check_library(
                     Path::new(contract),
-                    Path::new(image),
-                    header.first().map(Path::new),
+                    image,
+                    headers.first().map(Path::new),
                 ),
                 8,
             )
