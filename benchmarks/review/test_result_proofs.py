@@ -242,3 +242,92 @@ class RetainedEquivalenceTests(unittest.TestCase):
             self.assertEqual(issue["result_equivalence"]["reason"],"required_module_export_unavailable")
             self.assertEqual(issue["result_equivalence"]["function"],second)
             self.assertEqual(graph.read_bytes(),before)
+
+    def test_recovery_covers_callers_with_separately_approved_results(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "project.spg.json"
+            edit = GraphEdits()
+            value, = edit.parameters(["value"])
+            expression = edit.binary("multiply", edit.read(value), edit.integer(3))
+            helper = edit.function("calculate", [value], expression)
+            argument, = edit.parameters(["value"])
+            public_call = edit.node("call", function=helper, args=[edit.read(argument)])
+            original = edit.function("original", [argument], public_call)
+            primary = edit.node("module", name="primary", functions=[helper, original], exports=[original])
+            edit.commit(self.binary, graph)
+            run([self.binary, "track-ids", graph], check=True, capture_output=True, timeout=10)
+            git(root, "init", "--quiet")
+
+            def checkpoint(message):
+                git(root, "add", graph.name)
+                git(root, "commit", "--quiet", "-m", message)
+                return git(root, "rev-parse", "HEAD").decode().strip()
+
+            def edit_current(edits, verify=False):
+                revision = json.loads(graph.read_bytes())["revision"]
+                reply, result = call(self.binary, graph, "apply", dict(revision=revision, edits=edits, verify=verify))
+                self.assertFalse(reply["isError"], result)
+                return result
+
+            initial_approval = checkpoint("Approve the original public computation")
+            state = json.loads(graph.read_bytes())
+            later = GraphEdits(state["revision"], state["next_id"])
+            argument, = later.parameters(["value"])
+            invoke = later.node("call", function=original, args=[later.read(argument)])
+            adjustment = later.integer(5)
+            consumer = later.function("consumer", [argument], later.binary("add", invoke, adjustment))
+            secondary = later.node("module", name="secondary", functions=[consumer], exports=[consumer])
+            edit_current(later.requests[1:])
+            later_approval = checkpoint("Approve a new module that uses the first")
+            rules = [
+                dict(op="insert", node=dict(kind="requirement", statement="Preserve the approved module",
+                     targets=[module], retained=True, preserve_result_from=approval))
+                for module, approval in ((primary, initial_approval), (secondary, later_approval))
+            ]
+            accepted = edit_current(rules, verify=True)
+            accepted_nodes = json.loads(graph.read_bytes())["nodes"]
+            checkpoint("Keep both independent approved contracts")
+
+            broken = dict(op="replace", id=expression, node=dict(accepted_nodes[str(expression)], op="add"))
+            fault = edit_current([broken])
+            checkpoint("Save the shared regression")
+            reply, recovered = call(self.binary, graph, "recover", dict(revision=fault["revision"]))
+            self.assertFalse(reply["isError"], recovered)
+            self.assertEqual(recovered["reference_commit"], initial_approval)
+            self.assertEqual(recovered["restored_expression"]["function"], helper)
+            self.assertEqual(recovered["verified_result_equivalence"], accepted["verified_result_equivalence"])
+            self.assertEqual(json.loads(graph.read_bytes())["nodes"], accepted_nodes)
+            checkpoint("Approve the restored computation")
+
+            independent_fault = dict(op="replace", id=adjustment, node=dict(kind="i32", value=6))
+            fault = edit_current([broken, independent_fault])
+            checkpoint("Save a second regression in the consuming module")
+            saved = graph.read_bytes()
+            reply, refused = call(self.binary, graph, "recover", dict(revision=fault["revision"]))
+            self.assertTrue(reply["isError"], refused)
+            [issue] = refused["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_failed")
+            self.assertEqual(issue["result_equivalence"]["function"], consumer)
+            self.assertEqual(graph.read_bytes(), saved)
+
+            state = json.loads(graph.read_bytes())
+            later = GraphEdits(state["revision"], state["next_id"])
+            parameter, = later.parameters(["value"])
+            invoke = later.node("call", function=original, args=[later.read(parameter)])
+            unprotected = later.function("unprotected", [parameter], invoke)
+            secondary_scope = dict(accepted_nodes[str(secondary)],
+                                   functions=[consumer, unprotected], exports=[consumer, unprotected])
+            fault = edit_current([
+                *later.requests[1:],
+                dict(op="replace", id=adjustment, node=accepted_nodes[str(adjustment)]),
+                dict(op="replace", id=secondary, node=secondary_scope),
+            ])
+            checkpoint("Add a public function absent from the consuming module's approval")
+            saved = graph.read_bytes()
+            reply, refused = call(self.binary, graph, "recover", dict(revision=fault["revision"]))
+            self.assertTrue(reply["isError"], refused)
+            [issue] = refused["diagnostics"]
+            self.assertEqual(issue["code"], "uncovered_recovery_boundary")
+            self.assertEqual(issue["node"], unprotected)
+            self.assertEqual(graph.read_bytes(), saved)

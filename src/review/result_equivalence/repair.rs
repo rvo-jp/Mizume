@@ -1,5 +1,5 @@
 //! Restore approved result conditions with bounded edits to current expressions and field associations.
-use super::{ModuleRegression, Selection, baseline, check};
+use super::{AlignedBase, ModuleRegression, Selection, baseline, check};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
@@ -73,9 +73,9 @@ pub(crate) fn restore_module_expression(
 ) -> Outcome<Option<ExpressionRepair>> {
     let ModuleRegression {
         requirement,
-        module,
         function,
         commit,
+        ..
     } = *regression;
     let reference = baseline(path, commit, graph).map_err(|reason| {
         failure(
@@ -107,7 +107,7 @@ pub(crate) fn restore_module_expression(
     else {
         return Ok(None);
     };
-    authorize_module_restoration(graph, &reference.graph, module, restored.function)?;
+    authorize_module_restoration(path, graph, regression, &reference, restored.function)?;
     restored.public_function = Some(function);
     Ok(Some(restored))
 }
@@ -222,31 +222,66 @@ fn called_nodes(graph: &Graph, root: Id) -> BTreeMap<Id, Id> {
 }
 
 fn authorize_module_restoration(
+    path: &Path,
     graph: &Graph,
-    approved: &Graph,
-    module: Id,
+    regression: &ModuleRegression<'_>,
+    reference: &AlignedBase,
     repaired_function: Id,
 ) -> Outcome<()> {
-    let Node::Module { exports, .. } = &approved.nodes[&module] else {
-        unreachable!("confirmed regression has an approved module");
-    };
-    let covered: BTreeSet<_> = exports.iter().copied().collect();
     let effects = EffectIndex::build(graph, false);
     let affected = effects.caller_closure([repaired_function]);
     // C exports already require membership in a public module.
-    let public = graph
+    let mut uncovered: BTreeSet<_> = graph
         .function_memberships()
         .into_iter()
         .filter_map(|(function, member)| member.exported.then_some(function))
-        .chain(graph.entry);
-    if let Some(function) = public
-        .into_iter()
-        .find(|id| affected.contains(id) && !covered.contains(id))
-    {
+        .chain(graph.entry)
+        .filter(|function| affected.contains(function))
+        .collect();
+    remove_covered_exports(graph, &reference.graph, regression.module, &mut uncovered);
+
+    let mut references = BTreeMap::new();
+    for node in graph.nodes.values() {
+        if uncovered.is_empty() {
+            break;
+        }
+        let Node::Requirement {
+            retained: true,
+            preserve_result_from: Some(commit),
+            targets,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let [module] = targets.as_slice() else {
+            continue;
+        };
+        if !matches!(&graph.nodes[module], Node::Module { exports, .. }
+            if exports.iter().any(|id| uncovered.contains(id)))
+        {
+            continue;
+        }
+        let commit = commit.to_ascii_lowercase();
+        let approved = if commit == regression.commit {
+            Some(reference)
+        } else {
+            references
+                .entry(commit.clone())
+                .or_insert_with(|| baseline(path, &commit, graph).ok())
+                .as_ref()
+        };
+        if let Some(approved) = approved
+            && approved.historical().tracked_ids.is_some()
+        {
+            remove_covered_exports(graph, &approved.graph, *module, &mut uncovered);
+        }
+    }
+    if let Some(function) = uncovered.first() {
         return Err(failure(
             "uncovered_recovery_boundary",
-            function,
-            "the retained module result condition must cover every affected public function",
+            *function,
+            "retained module result conditions must cover every affected public function",
         ));
     }
     if let Some(function) = affected
@@ -260,6 +295,30 @@ fn authorize_module_restoration(
         ));
     }
     Ok(())
+}
+
+fn remove_covered_exports(
+    graph: &Graph,
+    approved: &Graph,
+    module: Id,
+    uncovered: &mut BTreeSet<Id>,
+) {
+    let (
+        Some(Node::Module { exports, .. }),
+        Some(Node::Module {
+            exports: historical,
+            ..
+        }),
+    ) = (graph.nodes.get(&module), approved.nodes.get(&module))
+    else {
+        return;
+    };
+    let current: BTreeSet<_> = exports.iter().collect();
+    for function in historical {
+        if current.contains(function) {
+            uncovered.remove(function);
+        }
+    }
 }
 
 fn expression_repair_diagnostic(
