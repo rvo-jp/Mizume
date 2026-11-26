@@ -113,6 +113,8 @@ CI や発行担当が管理するプロセスに `MIZUME_RELEASE_POLICY` を設�
 
 既存の性能測定や利用側の検査プログラムは `native_probe` に固定できる。候補が複数ある場合は、同じ確定版・同じ承認で `deliver` の `dry_run:true` を使う。`artifact.status:"verified"` の候補を確認し、選んだ編集を通常発行する。どちらも発行担当の設定を使って成果物を検査する。 [発行前の比較](PROTOCOL.md#確定前に発行候補を比較する)・[ネイティブ試験の承認](PROTOCOL.md#既存のネイティブ試験を発行条件にする)
 
+発行担当が検査の計測値を設定している場合は、合格時の `native_probe.metrics` または不合格時の `diagnostics[].release_probe_metrics` を使って、実測値と閾値を確認できる。 [計測値を受け取る条件](PROTOCOL.md#既存のネイティブ試験を発行条件にする)
+
 ### 既存の共有ライブラリを承認済み契約で検査する
 
 ```sh

@@ -1,7 +1,13 @@
 {
   "accepted_receipt": {
     "artifact_sha256": "d3ae4d195283523f94e9ae94886b92739332761c1044532d1bf2e33ab76cde5d",
-    "probe_sha256": "ba85fccf2757e37d92e374c580d31f3aafe73432cfac3b9b89673ad85c47b094"
+    "metrics": {
+      "candidate_ns": 486000.0,
+      "maximum_ratio": 3.0,
+      "reference_ns": 847000.0,
+      "runtime_ratio": 0.5737898465171193
+    },
+    "probe_sha256": "2ef1d6853e0c8ac00fd683d157622fbf34c35845f59b1364683850d060595481"
   },
   "bytes_per_call": 131072,
   "choice": {
@@ -9,12 +15,30 @@
     "candidate_revision": 2,
     "chosen": "forwarded",
     "declined": "release_probe_failed",
+    "declined_metrics": {
+      "candidate_ns": 21330000.0,
+      "maximum_ratio": 3.0,
+      "reference_ns": 343000.0,
+      "runtime_ratio": 62.1865889212828
+    },
     "independent_observations": 852,
     "native_probe": {
       "artifact_sha256": "793be7f1eb206397508a8c27ed97dde0657dfc0f125565c0360d54e68faca2b6",
-      "probe_sha256": "ba85fccf2757e37d92e374c580d31f3aafe73432cfac3b9b89673ad85c47b094"
+      "metrics": {
+        "candidate_ns": 345000.0,
+        "maximum_ratio": 3.0,
+        "reference_ns": 342000.0,
+        "runtime_ratio": 1.0087719298245614
+      },
+      "probe_sha256": "2ef1d6853e0c8ac00fd683d157622fbf34c35845f59b1364683850d060595481"
     },
-    "published_revision": 2
+    "published_revision": 2,
+    "selected_metrics": {
+      "candidate_ns": 847000.0,
+      "maximum_ratio": 3.0,
+      "reference_ns": 820000.0,
+      "runtime_ratio": 1.0329268292682927
+    }
   },
   "gated_rejection": {
     "code": "release_probe_failed",
@@ -22,6 +46,12 @@
     "release_probe_execution": {
       "code": 23,
       "status": "exited"
+    },
+    "release_probe_metrics": {
+      "candidate_ns": 21060000.0,
+      "maximum_ratio": 3.0,
+      "reference_ns": 338000.0,
+      "runtime_ratio": 62.30769230769231
     }
   },
   "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
@@ -33,31 +63,31 @@
   "standalone_probe_results": {
     "cpp_table": {
       "accepted": false,
-      "actual_ns": 21095000,
-      "compared_ratio": 61.6812865497076,
+      "actual_ns": 21385000,
+      "compared_ratio": 62.712609970674485,
       "crc": 1547210911,
-      "reference_ns": 342000
+      "reference_ns": 341000
     },
     "forwarded_upstream": {
       "accepted": true,
-      "actual_ns": 360000,
-      "compared_ratio": 1.0,
+      "actual_ns": 335000,
+      "compared_ratio": 0.9970238095238095,
       "crc": 1547210911,
-      "reference_ns": 360000
+      "reference_ns": 336000
     },
     "proved_mizume_table": {
       "accepted": false,
-      "actual_ns": 21013000,
-      "compared_ratio": 62.353115727002965,
+      "actual_ns": 21062000,
+      "compared_ratio": 61.58479532163743,
       "crc": 1547210911,
-      "reference_ns": 337000
+      "reference_ns": 342000
     },
     "rust_table": {
       "accepted": false,
-      "actual_ns": 21269000,
-      "compared_ratio": 63.30059523809524,
+      "actual_ns": 21214000,
+      "compared_ratio": 62.76331360946745,
       "crc": 1547210911,
-      "reference_ns": 336000
+      "reference_ns": 338000
     }
   }
 }

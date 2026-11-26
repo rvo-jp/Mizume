@@ -599,6 +599,8 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 承認ファイルと実行ファイルを発行担当が管理する。検査の開始前に承認したハッシュを照合し、終了コードまたは期限で不合格となった場合は、確定版と発行先を保持する。候補のコピーを検査が変更した場合も確定を拒否する。試験の期限は `MIZUME_NATIVE_TIMEOUT_MS` を使い、既定は2秒。macOS と Linux では期限を超えた検査のプロセスグループを停止する。発行に成功すると、`native_probe` に検査用実行ファイルと実際に発行した成果物の SHA-256 を返す。 [結果とファイルの検査](../benchmarks/migration/test_release_probe.py)
 
+`native_probe` に `metrics:true` を指定すると、第2引数に計測値の出力ファイルのパスを渡す。`{"runtime_ratio":1.2,"maximum_ratio":3}` のように、名前と有限の数値の組を1〜16件、4 KiB以内の JSON で書く。名前は1〜48文字の ASCII 英数字とアンダースコア。成功時は `native_probe.metrics`、有効な計測値を伴う不合格時は `release_probe_metrics` で返す。合否は終了状態で決まり、合格時に有効な計測値がない場合は `invalid_release_probe_metrics` で止まる。 [計測値と実行ログの試験](../benchmarks/migration/test_release_probe_metrics.py)
+
 ### 確定前に発行候補を比較する
 
 `deliver` に `dry_run:true` を指定すると、一時領域で候補をビルドし、通常の発行と同じ承認・互換条件・ネイティブ試験を実行する。合格の `artifact.status` は `verified`。応答の `revision` は確定版、`candidate_revision` は候補に割り当てた版を示す。候補の比較は同じ基準版から行え、発行時は選んだ編集を通常の `deliver` に送る。 [同じ発行条件で候補を比較する試験](../benchmarks/migration/test_release_preflight.py)

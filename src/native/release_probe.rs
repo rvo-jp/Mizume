@@ -3,10 +3,13 @@ use super::{file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
     kernel::{Outcome, failure},
+    model::deserialize_unique_keys,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs, io,
+    collections::BTreeMap,
+    fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     process::Stdio,
 };
@@ -16,12 +19,22 @@ use std::{
 pub(crate) struct Approval {
     executable: PathBuf,
     sha256: String,
+    #[serde(default)]
+    metrics: bool,
 }
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(transparent)]
+pub(crate) struct Metrics(
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, f64>,
+);
 
 #[derive(Serialize)]
 pub(crate) struct Receipt {
     probe_sha256: String,
     pub(crate) artifact_sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metrics: Option<Metrics>,
 }
 
 impl Approval {
@@ -61,17 +74,15 @@ impl Approval {
         let artifact = candidate_dir.join(name);
         fs::copy(candidate, &artifact).map_err(probe_io)?;
         require_exact(&artifact, &artifact_sha256)?;
-        let argument = artifact.to_str().ok_or_else(|| {
-            failure(
-                "release_probe_unavailable",
-                None,
-                "the staged artifact path needs to be UTF-8",
-            )
-        })?;
-        let execution =
-            process::execute_native(&probe, [argument.to_owned()], work.path(), Stdio::null())
-                .map_err(probe_io)?;
+        let report_path = work.path().join("metrics.json");
+        let mut arguments = vec![probe_argument(&artifact)?];
+        if self.metrics {
+            arguments.push(probe_argument(&report_path)?);
+        }
+        let execution = process::execute_native(&probe, arguments, work.path(), Stdio::null())
+            .map_err(probe_io)?;
         require_exact(&artifact, &artifact_sha256)?;
+        let report = self.metrics.then(|| read_metrics(&report_path)).transpose();
         if !matches!(execution, Execution::Exited { code: 0 }) {
             let mut diagnostic = Diagnostic::new(
                 "release_probe_failed",
@@ -79,14 +90,59 @@ impl Approval {
                 "the approved acceptance executable rejected the staged artifact",
             );
             diagnostic.release_probe_execution = Some(execution);
+            diagnostic.release_probe_metrics = report.ok().flatten();
             return Err(vec![diagnostic]);
         }
         require_exact(candidate, &artifact_sha256)?;
         Ok(Receipt {
             probe_sha256: self.sha256.clone(),
             artifact_sha256,
+            metrics: report?,
         })
     }
+}
+
+fn probe_argument(path: &Path) -> Outcome<String> {
+    path.to_str().map(str::to_owned).ok_or_else(|| {
+        failure(
+            "release_probe_unavailable",
+            None,
+            "the staged probe argument needs to be a UTF-8 path",
+        )
+    })
+}
+
+fn read_metrics(path: &Path) -> Outcome<Metrics> {
+    const LIMIT: u64 = 4096;
+    let invalid = || {
+        failure(
+            "invalid_release_probe_metrics",
+            None,
+            "the approved probe needs 1 to 16 named finite numbers in a JSON file of at most 4 KiB",
+        )
+    };
+    if !fs::symlink_metadata(path).is_ok_and(|item| item.is_file()) {
+        return Err(invalid());
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
+        .map_err(|_| invalid())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(invalid());
+    }
+    let report: Metrics = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    if !(1..=16).contains(&report.0.len())
+        || !report.0.iter().all(|(name, value)| {
+            !name.is_empty()
+                && name.len() <= 48
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && value.is_finite()
+        })
+    {
+        return Err(invalid());
+    }
+    Ok(report)
 }
 
 pub(super) fn require_exact(artifact: &Path, expected: &str) -> Outcome<()> {

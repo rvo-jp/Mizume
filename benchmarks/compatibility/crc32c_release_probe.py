@@ -53,7 +53,7 @@ static int ascending(const void *left, const void *right) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 10;
+    if (argc != 2 && argc != 3) return 10;
     void *library = dlopen(argv[1], RTLD_LOCAL | RTLD_NOW);
     if (!library) return 11;
     extend candidate = (extend) dlsym(library, "crc32c_extend");
@@ -78,6 +78,14 @@ int main(int argc, char **argv) {
     qsort(tested, samples, sizeof(tested[0]), ascending);
     if (!reference[samples / 2] || !tested[samples / 2]) return 13;
     printf("%" PRIu64 " %" PRIu64 " %" PRIu32 "\n", reference[samples / 2], tested[samples / 2], observed);
+    if (argc == 3) {
+        FILE *metrics = fopen(argv[2], "wb");
+        if (!metrics) return 16;
+        double ratio = (double) tested[samples / 2] / (double) reference[samples / 2];
+        if (fprintf(metrics, "{\"runtime_ratio\":%.17g,\"maximum_ratio\":3,"
+                    "\"reference_ns\":%" PRIu64 ",\"candidate_ns\":%" PRIu64 "}\n",
+                    ratio, reference[samples / 2], tested[samples / 2]) < 0 || fclose(metrics)) return 16;
+    }
     dlclose(library);
     return tested[samples / 2] <= 3 * reference[samples / 2] ? 0 : 23;
 }
@@ -115,7 +123,8 @@ def deliver(binary, graph, output_name, approval, *, policy=None, succeeds=True,
 def policy_file(graph, approval, probe):
     path = graph.parent / "approved-release.json"
     path.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=approval,
-                                   native_probe=dict(executable=str(probe), sha256=sha256(probe.read_bytes()).hexdigest()))))
+                                   native_probe=dict(executable=str(probe), sha256=sha256(probe.read_bytes()).hexdigest(),
+                                                     metrics=True))))
     return path
 
 
@@ -169,7 +178,9 @@ def alternatives(binary, root, archive, assets, probe):
         release = deliver(binary, graph, crc.LIB, approved, policy=policy, edits=options[chosen])
 
     declined, = previews["table"]["diagnostics"]
-    if declined["code"] != "release_probe_failed" or release["revision"] != 2:
+    if (declined["code"] != "release_probe_failed" or release["revision"] != 2
+            or declined["release_probe_metrics"]["runtime_ratio"] <= 3
+            or previews[chosen]["native_probe"]["metrics"]["runtime_ratio"] > 3):
         raise ValueError(previews, release)
     path = root / crc.LIB
     extend = crc32c_call(path)
@@ -185,7 +196,9 @@ def alternatives(binary, root, archive, assets, probe):
             raise ValueError("the chosen binary failed the independent checksum")
         observed += 3
     accepted = previews[chosen]
-    return dict(chosen=chosen, declined=declined["code"], base_revision=accepted["revision"],
+    return dict(chosen=chosen, declined=declined["code"],
+                declined_metrics=declined["release_probe_metrics"],
+                selected_metrics=accepted["native_probe"]["metrics"], base_revision=accepted["revision"],
                 candidate_revision=accepted["candidate_revision"], published_revision=release["revision"],
                 independent_observations=observed, native_probe=release["native_probe"])
 
@@ -219,7 +232,8 @@ def experiment(binary, checkout, root):
     policy = policy_file(graph, approved, probe)
     rejected = deliver(binary, graph, blocked, approved, policy=policy, succeeds=False, edits=edits)
     [issue] = rejected["diagnostics"]
-    if issue["code"] != "release_probe_failed" or issue["release_probe_execution"]["code"] != 23:
+    if (issue["code"] != "release_probe_failed" or issue["release_probe_execution"]["code"] != 23
+            or issue["release_probe_metrics"]["runtime_ratio"] <= 3):
         raise ValueError(rejected)
     if graph.read_bytes() != saved or (graph.parent / blocked).exists():
         raise ValueError("the failed performance gate changed the release")
@@ -241,7 +255,8 @@ def experiment(binary, checkout, root):
         accepted = deliver(binary, fast, crc.LIB, approval, policy=policy_file(fast, approval, probe))
     artifact = fast_dir / crc.LIB
     receipt = accepted["native_probe"]
-    if accepted["artifact"]["status"] != "published" or receipt["artifact_sha256"] != sha256(artifact.read_bytes()).hexdigest():
+    if (accepted["artifact"]["status"] != "published" or receipt["artifact_sha256"] != sha256(artifact.read_bytes()).hexdigest()
+            or receipt["metrics"]["runtime_ratio"] > 3):
         raise ValueError(accepted)
 
     comparators = source_libraries(checkout, root, False)
