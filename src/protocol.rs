@@ -52,6 +52,8 @@ pub(crate) enum Request {
     CompleteCall {
         function: Id,
         library: Id,
+        #[serde(default)]
+        byte_fold: bool,
     },
     CompleteDispatch {
         function: Id,
@@ -236,8 +238,12 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 kernel.implement_delegation(requirement, inherit_examples)?
             ));
         }
-        Request::CompleteCall { function, library } => {
-            let (completion, verified) = kernel.complete_call(function, library)?;
+        Request::CompleteCall {
+            function,
+            library,
+            byte_fold,
+        } => {
+            let (completion, verified) = kernel.complete_call(function, library, byte_fold)?;
             return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
         }
         Request::CompleteDispatch {

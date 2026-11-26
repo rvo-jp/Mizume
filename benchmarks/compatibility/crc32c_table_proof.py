@@ -181,15 +181,41 @@ def buffer_observations(checkout, candidate, original, witness):
     return observed
 
 
-def trial(binary, checkout, original, graph, whole_buffer, select_update=False):
+def subtree(binary, graph, root):
+    found = ok(binary,graph,"nodes",{"subtree":root})["subtree"]
+    if found["next_after"] is not None:
+        raise ValueError("the fixture has more nodes than one subtree page")
+    return found["nodes"]
+
+
+def blank_traversal(binary, graph, target):
+    row, = ok(binary,graph,"nodes",{"ids":[target]})["nodes"]
+    function = row["node"]
+    body, hole = function["body"], function["result"]
+    edits = [
+        dict(op="replace",id=body,node=dict(kind="block",statements=[])),
+        dict(op="replace",id=hole,node=dict(kind="hole",ty=function["returns"])),
+    ]
+    edits += [dict(op="remove",id=row["id"])
+              for row in subtree(binary,graph,body) if row["id"] != body]
+    return hole, edits
+
+
+def trial(binary, checkout, original, graph, whole_buffer, select_update=False, construct_fold=False):
     (approved, public, call_id, invocation, table, definition,
      increment, library, alternatives) = setup(binary, graph, whole_buffer, select_update)
     artifact = upstream.LIB if whole_buffer else "approved.dylib"
     condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every CRC32C extension",
         retained=True, targets=[public], preserve_result_from=approved))
     if select_update:
-        revision = ok(binary, graph, "apply", dict(revision=1, edits=[condition]))["revision"]
+        preparation = [condition]
+        if construct_fold:
+            hole, discard = blank_traversal(binary,graph,public)
+            preparation.extend(discard)
+        revision = ok(binary, graph, "apply", dict(revision=1, edits=preparation))["revision"]
         edits = [dict(op="complete_call", function=public, library=library)]
+        if construct_fold:
+            edits[0]["byte_fold"] = True
     else:
         revision = 1
         edits = [dict(op="replace",id=call_id,node=invocation), condition]
@@ -205,8 +231,21 @@ def trial(binary, checkout, original, graph, whole_buffer, select_update=False):
         completion = accepted["completed_call"]
         expected = dict(function=public, call=call_id, callee=invocation["function"], native_trials=1,
                         equivalence_trials=3, eliminated_by_equivalence=2)
+        if construct_fold:
+            new_call = completion["call"]
+            if new_call == call_id or accepted["change_counts"] != dict(
+                added=20,updated=2,removed=0,entry_changed=False
+            ):
+                raise ValueError(("unexpected nodes in the constructed traversal", accepted))
+            call_id = new_call
+            expected.update(hole=hole,call=new_call)
+            increment, = [row["id"] for row in subtree(binary,graph,public)
+                          if row["node"]["kind"] == "size" and int(row["node"]["value"]) == 1]
         if completion != expected:
             raise ValueError(("the Kernel should find the sole whole-buffer-compatible update", completion))
+        if construct_fold:
+            row, = ok(binary,graph,"nodes",{"ids":[call_id]})["nodes"]
+            invocation = row["node"]
     broken = dict(definition, values=definition["values"].copy())
     broken["values"][BROKEN_INDEX] ^= 1
     change = dict(op="replace",id=table,node=broken)
@@ -265,7 +304,8 @@ def trial(binary, checkout, original, graph, whole_buffer, select_update=False):
                 raise ValueError(("the alternative must pass the sparse native examples", alternative, checks))
             passed[alternative] = len(checks)
         result["selection"] = dict(completion=completion, wrong_candidates_native_passed=passed,
-                                   edit_bytes=len(json.dumps(edits[0],separators=(",",":")).encode()))
+                                   edit_bytes=len(json.dumps(edits[0],separators=(",",":")).encode()),
+                                   change_counts=accepted["change_counts"])
     return result
 
 
@@ -277,14 +317,18 @@ def main():
                         help="also prove the read-only sequential loop around the byte update")
     parser.add_argument("--select-update", action="store_true",
                         help="select the unique valid update from three implementations")
+    parser.add_argument("--construct-fold", action="store_true",
+                        help="construct the whole traversal from the approved update choices")
     args = parser.parse_args()
+    select_update = args.select_update or args.construct_fold
     checkout = args.checkout.resolve()
     with TemporaryDirectory(prefix="mizume-crc32c-table-proof-") as temporary:
         root = Path(temporary).resolve()
         build = root / "upstream"
         upstream.build_upstream(checkout,build)
         result = trial(args.binary.resolve(), checkout, build / upstream.LIB,
-                       root / "crc32c.spg.json", args.whole_buffer or args.select_update, args.select_update)
+                       root / "crc32c.spg.json", args.whole_buffer or select_update,
+                       select_update, args.construct_fold)
         print(json.dumps(dict(upstream=upstream.UPSTREAM, **result),indent=2,sort_keys=True))
 
 

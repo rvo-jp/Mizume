@@ -1,14 +1,14 @@
-//! Complete a pure forwarding call from a bounded set of library implementations.
+//! Select a pure library implementation for a forwarding function or byte traversal.
 use super::delegation::forwarding_reads;
 use crate::{
-    check::{signature_matches, validate},
+    check::{byte_fold_state, signature_matches, validate},
     diagnostic::{
         CallSynthesisEvidence, ComputedSynthesisExample, Diagnostic, SeparatingExample,
         SynthesisReturn,
     },
     effects::EffectIndex,
-    kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Node, ReturnValue, Type},
+    kernel::{Outcome, failure, insert_node},
+    model::{Graph, Id, Input, Node, Operator, ReturnValue, Type},
     native::{
         self, FunctionEvidence,
         equivalence::{self, Equivalence, Postcondition},
@@ -60,6 +60,7 @@ pub(crate) fn complete(
     graph: &mut Graph,
     target: Id,
     library: Id,
+    byte_fold: bool,
     snapshot: &Path,
 ) -> Outcome<(Completion, Vec<Id>)> {
     validate(graph)?;
@@ -80,7 +81,15 @@ pub(crate) fn complete(
     if !stub && update.is_none() {
         return Err(expected_stub(target));
     }
-    let call = update.as_ref().map_or(*result, |update| update.call);
+    let fold = byte_fold || update.is_some();
+    let construct_fold = byte_fold && update.is_none();
+    if construct_fold && byte_fold_state(graph, target).is_none() {
+        return Err(failure(
+            "invalid_byte_fold_signature",
+            target,
+            "give the traversal a state and a byte_view, and return the same state type",
+        ));
+    }
     let Some(Node::Module { exports, .. }) = graph.nodes.get(&library) else {
         return Err(failure(
             "expected_library",
@@ -97,11 +106,11 @@ pub(crate) fn complete(
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(_), .. }
             if targets.as_slice() == [target])
     });
-    if update.is_some() && !equivalence {
+    if fold && !equivalence {
         return Err(failure(
             "missing_synthesis_equivalence",
             target,
-            "retain the approved result of the public byte traversal before replacing its update",
+            "retain the approved result of the public byte traversal before selecting its update",
         ));
     }
     let postconditions = graph.nodes.values().any(|node| {
@@ -128,7 +137,7 @@ pub(crate) fn complete(
                 }
             )
         });
-    let types: Vec<_> = if update.is_some() {
+    let types: Vec<_> = if fold {
         vec![*returns, Type::I32]
     } else {
         params
@@ -167,9 +176,16 @@ pub(crate) fn complete(
     }
 
     let mut trial = graph.clone();
-    let args = match update {
-        Some(update) => update.args.to_vec(),
-        None => forwarding_reads(&mut trial, params)?,
+    let (call, args) = match update {
+        Some(update) => (update.call, update.args.to_vec()),
+        None if construct_fold => {
+            let parameters = params
+                .as_slice()
+                .try_into()
+                .expect("the traversal signature has two parameters");
+            prepare_byte_fold(&mut trial, *body, *result, parameters, *returns)?
+        }
+        None => (*result, forwarding_reads(&mut trial, params)?),
     };
     let mut previous = None;
     let mut inconclusive = Vec::new();
@@ -304,8 +320,10 @@ pub(crate) fn complete(
                 "multiple exports passed all saved checks",
             )
         };
-        let witness = stub.then(|| separating_example(graph, &passing)).flatten();
-        let computed = if stub && witness.is_none() && !equivalence {
+        let witness = (!fold)
+            .then(|| separating_example(graph, &passing))
+            .flatten();
+        let computed = if !fold && witness.is_none() && !equivalence {
             computed_example(&mut trial, target, call, &args, &passing)
         } else {
             None
@@ -338,12 +356,13 @@ pub(crate) fn complete(
             args,
         },
     );
+    let hole = stub.then_some(*result);
     *graph = trial;
     Ok((
         Completion {
             function: target,
-            hole: stub.then_some(call),
-            call: (!stub).then_some(call),
+            hole,
+            call: fold.then_some(call),
             callee,
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
@@ -353,6 +372,101 @@ pub(crate) fn complete(
         },
         verified,
     ))
+}
+
+fn prepare_byte_fold(
+    graph: &mut Graph,
+    body: Id,
+    result: Id,
+    [seed, input]: [Id; 2],
+    ty: Type,
+) -> Outcome<(Id, Vec<Id>)> {
+    let seed = insert_node(graph, Node::Read { binding: seed })?;
+    let state = insert_node(
+        graph,
+        Node::Let {
+            name: "accumulator".into(),
+            ty,
+            value: seed,
+        },
+    )?;
+    let zero = insert_node(graph, Node::Size { value: 0 })?;
+    let index = insert_node(
+        graph,
+        Node::Let {
+            name: "offset".into(),
+            ty: Type::Size,
+            value: zero,
+        },
+    )?;
+    let view = insert_node(graph, Node::Read { binding: input })?;
+    let length = insert_node(graph, Node::ViewLen { view })?;
+    let offset = insert_node(graph, Node::Read { binding: index })?;
+    let condition = insert_node(
+        graph,
+        Node::Binary {
+            op: Operator::SizeLessThan,
+            left: offset,
+            right: length,
+        },
+    )?;
+
+    let view = insert_node(graph, Node::Read { binding: input })?;
+    let offset = insert_node(graph, Node::Read { binding: index })?;
+    let byte = insert_node(
+        graph,
+        Node::ViewByte {
+            view,
+            index: offset,
+        },
+    )?;
+    let previous = insert_node(graph, Node::Read { binding: state })?;
+    let call = insert_node(graph, Node::Hole { ty })?;
+    let update = insert_node(
+        graph,
+        Node::Set {
+            binding: state,
+            value: call,
+        },
+    )?;
+    let offset = insert_node(graph, Node::Read { binding: index })?;
+    let one = insert_node(graph, Node::Size { value: 1 })?;
+    let advanced = insert_node(
+        graph,
+        Node::Binary {
+            op: Operator::SizeAdd,
+            left: offset,
+            right: one,
+        },
+    )?;
+    let increment = insert_node(
+        graph,
+        Node::Set {
+            binding: index,
+            value: advanced,
+        },
+    )?;
+    let loop_body = insert_node(
+        graph,
+        Node::Block {
+            statements: vec![update, increment],
+        },
+    )?;
+    let walk = insert_node(
+        graph,
+        Node::While {
+            condition,
+            body: loop_body,
+        },
+    )?;
+    graph.nodes.insert(
+        body,
+        Node::Block {
+            statements: vec![state, index, walk],
+        },
+    );
+    graph.nodes.insert(result, Node::Read { binding: state });
+    Ok((call, vec![previous, byte]))
 }
 
 fn separating_example(graph: &Graph, passing: &[Id]) -> Option<SeparatingExample> {

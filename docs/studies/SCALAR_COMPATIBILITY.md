@@ -185,6 +185,16 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --c
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --select-update
 ```
 
+### 空の関数に走査を組み立てる
+
+同じ CRC32C の署名、旧 C 利用側、三つの候補、承認済みの全長条件を用意し、走査の本体を空にした。 `complete_call` に公開関数、候補モジュール、`byte_fold:true` を渡すと、Kernel が20ノードを追加し、既存の空ブロックと Hole を更新した。発行した動的ライブラリは走査の更新だけを置き換えた試験とバイト単位で一致し、既存利用側の852件に合格した。走査がなくても全長の条件を満たす一つの候補を選べた。
+
+操作の JSON は68バイト。完成済みの参照実装、検証条件、更新候補の準備費用は含まない。検証の成立範囲は、対応する読み取り専用の走査と、純粋な1バイト更新。 [生成したノード数・候補選択・成果物](../measurements/crc32c-constructed-fold.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --construct-fold
+```
+
 ### レコード状態の Adler-32 で照合する
 
 Adler-32 の状態を下位和と上位和のレコードで表現した。剰余の計算を、15倍から16倍して元の値を引く式へ変え、同時にレコードのフィールド宣言順を逆にした。Kernel が安定したフィールド ID で状態を照合し、全長の互換性を証明して発行した。C 利用側では、両和が0から65,520までのシードについて100件を zlib 1.2.12 と照合した。入力には空、65,536バイト、zlib の5,552バイト処理単位の前後を含む。 [zlib の剰余計算と処理単位](https://github.com/madler/zlib/blob/v1.2.12/adler32.c#L12-L39)

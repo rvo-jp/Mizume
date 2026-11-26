@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from benchmarks.compatibility.crc32c_table_proof import blank_traversal
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.draft_recovery import exchange
@@ -120,6 +121,14 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(diagnostic["code"],"ambiguous_synthesis")
         self.assertEqual(diagnostic["call_synthesis"]["passing"],[first,second])
         self.assertNotIn("separating_example",diagnostic["call_synthesis"])
+        self.assertEqual(self.graph.read_bytes(),before)
+        _, discard = blank_traversal(self.binary,self.graph,target)
+        reply, accepted = self.apply(2,*discard)
+        self.assertFalse(reply["isError"],accepted)
+        before = self.graph.read_bytes()
+        reply, refused = self.apply(3,dict(select,byte_fold=True))
+        self.assertTrue(reply["isError"],refused)
+        self.assertEqual(refused["diagnostics"][0]["code"],"ambiguous_synthesis")
         self.assertEqual(self.graph.read_bytes(),before)
 
     def test_refuses_to_choose_when_a_candidate_does_not_return(self):

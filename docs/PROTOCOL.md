@@ -280,6 +280,8 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 既に実装済みのバイト走査に直接の `preserve_result_from` がある場合は、`complete_call {function,library}` で1バイト更新だけを置き換えられる。 `function` は走査全体の公開関数。 `library` は同じ更新署名の純粋な候補を公開するモジュールで、最大8関数が対象になる。Kernel が現在の走査から呼び出し位置と引数を取得する。全入力に対する承認済みの結果と、そのほかの検証を満たす候補が一つの場合に確定する。結果の `completed_call.call` は同じ ID で更新したノード。複数候補や確認できない候補があると確定を保留する。 [CRC32C の候補選択](studies/SCALAR_COMPATIBILITY.md#複数の更新候補から互換なものだけを選ぶ)
 
+同じ署名と直接の保持条件を持つ空関数では、戻り値を Hole にして `complete_call {function,library,byte_fold:true}` を送る。Kernel が初期状態、添字、ループ、バイトの読み取り、選択した更新への呼び出しを組み立てる。呼び出し ID に加え、埋めた戻り値の ID を `completed_call.hole` に返す。候補が一意に決まらない場合は空関数を維持する。 [CRC32C の生成](studies/SCALAR_COMPATIBILITY.md#空の関数に走査を組み立てる)
+
 ### 保存例から条件分岐を組み立てる
 
 `{"op":"complete_dispatch","function":52,"library":14,"flag":51}` は、空の公開関数 52 の `bool` 仮引数 51 の値に応じて、ライブラリの純粋な公開関数へ委譲する。残りの仮引数を同じ順で受け取り、同じスカラー型を返す関数が最大 8 件まで候補になる。両方の `bool` 値について、対象関数を直接呼ぶ保持例を合計 2〜64 件指定する。
