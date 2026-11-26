@@ -52,6 +52,12 @@ class McpTrafficTests(unittest.TestCase):
                 self.assertNotIn("requested_revision", mizume_call(name, "failed", {"revision":invalid}))
         self.assertNotIn("requested_revision", mizume_call("nodes", "completed", {"revision":3}))
 
+    def test_history_recovery_records_the_committed_binding(self):
+        step = mizume_call("recover", "completed", {})
+        record_mizume_result(step, {}, {"revision": 5, "snapshot_repair": {"node": 87}}, set(), {})
+        self.assertEqual(step["committed_revision"], 5)
+        self.assertEqual(step["recovered_nodes"], [87])
+
     def test_equivalent_calls_and_unobserved_replies(self):
         arguments = {"revision": 2, "edits": [{"op": "insert", "node": {"kind": "requirement", "statement": "仕様"}}]}
         body = json.dumps({"diagnostics": [{"code": "unused", "message": "失敗"}]}, ensure_ascii=False)

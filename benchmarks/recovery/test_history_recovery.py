@@ -92,6 +92,49 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(faulty, self.state())
         self.refusal("no_failing_function_example")
 
+    def test_restores_a_c_binding_without_reverting_the_abi_or_other_changes(self):
+        edits = GraphEdits()
+        [parameter] = edits.parameters(["input"])
+        approved = edits.function("identity", [parameter], edits.read(parameter))
+        value = edits.integer(2)
+        other = edits.function("independent", [], value)
+        module = edits.node("module", name="api", functions=[approved, other], exports=[approved, other])
+        c_signature = dict(params=["i32"], returns="i32")
+        boundary = edits.node("c_export", symbol="identity", function=approved, signature=c_signature)
+        requirement = edits.node("requirement", retained=True, statement="Preserve the C entry",
+                                 targets=[boundary], inputs=[7], expected_result=7)
+        edits.commit(self.binary, self.graph)
+        ancestor = self.checkpoint()
+
+        changes = GraphEdits(revision=1, next_id=self.state()["next_id"])
+        [parameter] = changes.parameters(["input"])
+        replacement = changes.function("new_wrapper", [parameter], changes.integer(0))
+        independent_case = changes.node("requirement", retained=True, statement="Keep a later change",
+                                        targets=[other], inputs=[], expected_result=3)
+        self.apply(
+            *changes.requests[1:],
+            self.replace(module, "module", name="api", functions=[approved, other, replacement],
+                         exports=[approved, other, replacement]),
+            self.replace(boundary, "c_export", symbol="identity", function=replacement, signature=c_signature),
+            self.replace(value, "i32", value=3),
+        )
+        self.checkpoint()
+        broken = self.state()
+        envelope, result = self.recover()
+        self.assertFalse(envelope["isError"], result)
+        self.assertEqual(result["reference_commit"], ancestor)
+        self.assertEqual(result["snapshot_repair"]["node"], boundary)
+        self.assertCountEqual(result["verified_requirements"], [requirement, independent_case])
+        broken["revision"] += 1
+        broken["nodes"][str(boundary)]["function"] = approved
+        self.assertEqual(self.state(), broken)
+
+        self.checkpoint()
+        self.apply(self.replace(boundary, "c_export", symbol="identity", function=replacement,
+                                signature=dict(params=["u32"], returns="u32")))
+        self.checkpoint()
+        self.refusal("no_snapshot_repair")
+
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_refuses_runtime_repair_that_violates_a_retained_result(self):
         e = GraphEdits()

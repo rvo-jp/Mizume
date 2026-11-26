@@ -1,6 +1,6 @@
 use super::{
-    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, coverage, reachable,
-    returns, scalar_restoration, verify,
+    AffectedRoots, MAX_TRIALS, Repair, Selection, Verification, ambiguous, coverage, example_root,
+    reachable, returns, scalar_restoration, verify,
 };
 use crate::{
     check::validate,
@@ -54,7 +54,7 @@ pub(super) fn select(
 
     let mut scopes = Scopes::new();
     for check in &current.function_checks {
-        let root = (check.result.function, check.result.substitute);
+        let root = (example_root(check), check.result.substitute);
         if let Entry::Vacant(scope) = scopes.entry(root) {
             let reachable = reachable(graph, root.0, root.1);
             scope.insert(
@@ -89,8 +89,7 @@ pub(super) fn select(
                 .function_checks
                 .iter()
                 .filter(|check| {
-                    !component
-                        .is_disjoint(&scopes[&(check.result.function, check.result.substitute)])
+                    !component.is_disjoint(&scopes[&(example_root(check), check.result.substitute)])
                 })
                 .cloned()
                 .collect();

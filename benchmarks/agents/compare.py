@@ -331,6 +331,15 @@ def record_mizume_result(step, arguments, payload, seen, last_commit):
         suggestions = payload.get("literal_repairs")
         if isinstance(suggestions, list):
             step["literal_repair_suggestions"] = len(suggestions)
+    if tool == "recover" and step["status"] == "completed" and type(payload.get("revision")) is int:
+        step["committed_revision"] = payload["revision"]
+        repair = payload.get("snapshot_repair")
+        if isinstance(repair, dict):
+            nodes = repair.get("nodes", [repair.get("node")])
+            if isinstance(nodes, list) and all(type(node) is int for node in nodes):
+                step["recovered_nodes"] = nodes
+        last_commit.clear()
+        return
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:
         step["committed_revision"] = payload["revision"]
         repair = payload.get("literal_repair")

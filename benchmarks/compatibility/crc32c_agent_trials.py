@@ -78,6 +78,31 @@ def symbols(phase):
     return original if phase == "adoption" else (*original, mizume.WIRE, mizume.ARCHIVE)
 
 
+def reproducible_archive(checkout, build, timestamps=None):
+    """Normalize the BSD archive dates, or reproduce the dates of a recorded run."""
+    contents = bytearray(mizume.renamed_archive(checkout, build))
+    if not contents.startswith(b"!<arch>\n"):
+        raise ValueError("expected a BSD archive")
+    starts = []
+    member = 8
+    while member < len(contents):
+        if contents[member + 58:member + 60] != b"`\n":
+            raise ValueError("invalid BSD archive member")
+        starts.append(member + 16)
+        size = int(contents[member + 48:member + 58])
+        if size < 0:
+            raise ValueError("invalid BSD archive member size")
+        member += 60 + size + (size % 2)
+    if member != len(contents):
+        raise ValueError("truncated BSD archive member")
+    dates = [0] * len(starts) if timestamps is None else timestamps
+    for position, date in zip(starts, dates, strict=True):
+        if type(date) is not int or not 0 <= date < 10**12:
+            raise ValueError("an archive date must be a nonnegative 12-column timestamp")
+        contents[position:position + 12] = f"{date:<12}".encode("ascii")
+    return bytes(contents)
+
+
 def build_command(arm, phase):
     library = "@rpath/" + crc.LIB
     wanted = [f"-Wl,-exported_symbol,_{symbol}" for symbol in symbols(phase)]
@@ -363,8 +388,8 @@ def prompt_for(arm, phase, digest):
     return common + delivery
 
 
-def trial(args, client, arm, repetition, accepted, logs, sessions):
-    for phase in PHASES:
+def trial(args, client, arm, repetition, accepted, logs, sessions, *, phases=PHASES, expected_input=None):
+    for phase in phases:
         with tempfile.TemporaryDirectory(prefix="mizume-crc32c-agent-") as temporary:
             start = time.monotonic()
             root = Path(temporary).resolve() / "project"
@@ -384,6 +409,8 @@ def trial(args, client, arm, repetition, accepted, logs, sessions):
                     commit_snapshot(root, source.name, "Candidate from the intervening maintenance")
                 before = source.read_bytes()
                 row.update(input_sha256=archive(logs, {source.name: before}), setup_seconds=time.monotonic() - start)
+                if expected_input is not None and row["input_sha256"] != expected_input:
+                    raise ValueError("the regenerated regression differs from the archived trial")
                 print(f"CRC32C {repetition} {arm} {phase}", flush=True)
                 metrics = codex_metrics(agent_run(args, arm, root, prompt_for(arm, phase, args.archive_sha256),
                                                   file_cli=True, allow_recover=True,
@@ -421,7 +448,7 @@ def run_pilot(args, root, stream):
     assets = root / "assets"
     assets.mkdir()
     args.dependency = assets / "upstream.a"
-    args.dependency.write_bytes(mizume.renamed_archive(args.checkout, assets / "build"))
+    args.dependency.write_bytes(reproducible_archive(args.checkout, assets / "build"))
     args.archive_sha256 = crc.sha(args.dependency.read_bytes())
     client = Client(args.checkout, root / "client")
     initial = {}

@@ -1,4 +1,4 @@
-//! Trial historical expressions against current contracts. The reference is read once.
+//! Trial historical expressions and C entry bindings against current contracts.
 mod coverage;
 mod independent;
 mod pairs;
@@ -85,14 +85,22 @@ fn reachable(graph: &Graph, root: Id, substitute: Option<Substitution>) -> BTree
         slot.insert(owner);
         let node = &graph.nodes[&id];
         node.children(|child, _| pending.push((child, owner)));
-        if let Node::Call { function, .. } = node {
-            let target = substitute
-                .filter(|s| s.function == *function)
-                .map_or(*function, |s| s.replacement);
-            pending.push((target, target));
+        match node {
+            Node::Call { function, .. } => {
+                let target = substitute
+                    .filter(|s| s.function == *function)
+                    .map_or(*function, |s| s.replacement);
+                pending.push((target, target));
+            }
+            Node::CExport { function, .. } => pending.push((*function, *function)),
+            _ => {}
         }
     }
     owners
+}
+
+fn example_root(check: &returns::Check) -> Id {
+    check.result.c_export.unwrap_or(check.result.function)
 }
 
 fn children(node: &Node) -> Vec<Id> {
@@ -122,7 +130,7 @@ fn distinguish(
                     .all(|p| matches!(trial.nodes[p], Node::Parameter { ty: Type::Bool, .. })))
             .then_some((check, params.len()))
         })?;
-    let function = [check.result.function];
+    let function = [example_root(check)];
     let substitute = check.result.substitute;
     let tuples: Vec<Vec<_>> = (0..1 << arity)
         .map(|mask| {
@@ -213,7 +221,7 @@ fn distinguish_prior(
     candidates: [Id; 2],
 ) -> Option<[DistinguishingExample; 2]> {
     for check in checks.iter().filter(|check| !check.passed) {
-        let function = [check.result.function];
+        let function = [example_root(check)];
         let substitute = check.result.substitute;
         let examples: Vec<_> = reference
             .nodes
@@ -236,7 +244,7 @@ fn distinguish_prior(
                     && input_values_compatible(trial, inputs)
                     && signature_matches(
                         trial,
-                        function[0],
+                        check.result.function,
                         expected.ty(),
                         inputs.iter().map(Input::ty),
                     ))
@@ -322,7 +330,7 @@ fn distinguish_derived(
                 .collect();
             (!variants.is_empty()).then_some((check, variants))
         })?;
-    let function = [check.result.function];
+    let function = [example_root(check)];
     let substitute = check.result.substitute;
     let examples: Vec<_> = variants
         .iter()
@@ -610,7 +618,7 @@ fn affected_roots(
         let id = check.requirement;
         let historical = reference.nodes.get(&id) == graph.nodes.get(&id);
         *roots
-            .entry((check.result.function, check.result.substitute))
+            .entry((example_root(check), check.result.substitute))
             .or_default() |= historical;
     }
     if roots.is_empty() {
@@ -641,12 +649,7 @@ fn select_restoration(
         .iter()
         .filter_map(|(&id, node)| {
             let old = reference.nodes.get(&id)?;
-            (node.role() == Role::Expression
-                && !matches!(node, Node::Hole { .. })
-                && old != node
-                && std::mem::discriminant(old) == std::mem::discriminant(node)
-                && children(old) == children(node))
-            .then_some(id)
+            (old != node && eligible_restoration(old, node)).then_some(id)
         })
         .collect();
     let mut candidates = eligible.clone();
@@ -678,7 +681,7 @@ fn select_restoration(
             "repair_search_limit",
             None,
             format!(
-                "{} eligible expressions exceed the limit of {MAX_TRIALS}",
+                "{} eligible restorations exceed the limit of {MAX_TRIALS}",
                 candidates.len()
             ),
         ));
@@ -707,7 +710,7 @@ fn select_restoration(
             reference,
             &current.function_checks,
             &ids,
-            "restoring this expression passes the saved checks",
+            "restoring this node passes the saved checks",
         ));
     }
     let Some((id, passed)) = solutions.pop() else {
@@ -721,7 +724,7 @@ fn select_restoration(
             "no_snapshot_repair",
             None,
             format!(
-                "no supported restoration among {} eligible expressions passed",
+                "no supported restoration among {} eligible edits passed",
                 candidates.len()
             ),
         ));
@@ -739,6 +742,25 @@ fn select_restoration(
         },
         passed,
     ))
+}
+
+fn eligible_restoration(old: &Node, current: &Node) -> bool {
+    if let Node::CExport { function, .. } = current {
+        let mut expected = old.clone();
+        let Node::CExport {
+            function: prior, ..
+        } = &mut expected
+        else {
+            return false;
+        };
+        *prior = *function;
+        // Restore the implementation edge only, preserving the current foreign ABI.
+        return expected == *current;
+    }
+    current.role() == Role::Expression
+        && !matches!(current, Node::Hole { .. })
+        && std::mem::discriminant(old) == std::mem::discriminant(current)
+        && children(old) == children(current)
 }
 
 fn scalar_restoration(node: &Node) -> bool {
