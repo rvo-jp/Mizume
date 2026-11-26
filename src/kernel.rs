@@ -327,6 +327,46 @@ impl Kernel {
             self.directory(),
             header,
             &trial,
+            true,
+            declared.iter().map(|&(_, id)| id),
+        )?;
+        *self.draft_mut()? = trial;
+        Ok(declared)
+    }
+
+    pub(crate) fn export_c_header(
+        &mut self,
+        header: &str,
+        exports: Vec<crate::native::c_interface::ExportSpec>,
+    ) -> Outcome<Vec<(String, Id)>> {
+        let mut trial = self.draft()?.clone();
+        let symbols: Vec<_> = exports.iter().map(|spec| spec.symbol.clone()).collect();
+        let prototypes = crate::native::c_interface::inspect(self.directory(), header, &symbols)?;
+        let mut declared = Vec::new();
+        for (prototype, spec) in prototypes.iter().zip(exports) {
+            let node = crate::native::c_interface::bind_export(&trial, prototype, spec.function)?;
+            let id = if let Some(id) = spec.id {
+                if !matches!(trial.nodes.get(&id), Some(Node::CExport { symbol, result: None, .. }) if symbol == &spec.symbol)
+                {
+                    return Err(failure(
+                        "invalid_c_binding_target",
+                        id,
+                        "select the existing scalar C export with this symbol",
+                    ));
+                }
+                trial.nodes.insert(id, node);
+                id
+            } else {
+                insert_node(&mut trial, node)?
+            };
+            declared.push((spec.symbol, id));
+        }
+        validate(&trial)?;
+        crate::native::c_interface::confirm(
+            self.directory(),
+            header,
+            &trial,
+            false,
             declared.iter().map(|&(_, id)| id),
         )?;
         *self.draft_mut()? = trial;

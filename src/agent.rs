@@ -112,6 +112,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},
         {"if":{"properties":{"op":{"const":"inherit_c_examples"}}},"then":{"required":["id"]}},
         {"if":{"properties":{"op":{"const":"import_c_header"}}},"then":{"required":["header","imports"]}},
+        {"if":{"properties":{"op":{"const":"export_c_header"}}},"then":{"required":["header","exports"]}},
         {"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},
         {"if":{"properties":{"op":{"const":"restore_result_fields"}}},"then":{"required":["requirement","reference_commit"]}},
         {"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
@@ -126,7 +127,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     let mut edits = json!({"type":"array","minItems":1,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -148,6 +149,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     edits["items"]["properties"]["flag"] = id.clone();
     edits["items"]["properties"]["header"] = json!({"type":"string"});
     edits["items"]["properties"]["imports"] = c_imports;
+    edits["items"]["properties"]["exports"] = json!({"type":"array","minItems":1,
+    "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
+        "type":"object","required":["symbol","function"],"additionalProperties":false,
+        "properties":{"symbol":node["properties"]["symbol"],"function":id,"id":id}
+    }});
     let mut apply_edits = edits.clone();
     apply_edits["minItems"] = json!(0);
     let mut review = tool(
@@ -245,7 +251,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         review,
         tool(
             "inspect_c_header",
-            "Read selected C prototypes in a project header. The import_c_header edit uses physical argument positions to generate Mizume declarations.",
+            "Read selected C prototypes in a project header. Use import_c_header for explicitly mapped imports, or export_c_header {header,exports:[{symbol,function}]} to bind a supported C prototype to an SPG function.",
             json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
                 "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}}}),
             &["header", "symbols"],
@@ -1427,12 +1433,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::BindCArgument(_)
                     | Request::InheritCExamples { .. }
                     | Request::ImportCHeader { .. }
+                    | Request::ExportCHeader { .. }
             )
         {
             let mut diagnostics = failure(
                 "invalid_edit",
                 None,
-                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, inherit_reference_examples, enforce_file_policy, enforce_call_scope, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot, restore_result_fields or merge_literals edit",
+                "expected insert, replace, remove, set_entry, set_requirement_retained, derive_example, inherit_reference_examples, enforce_file_policy, enforce_call_scope, implement_delegation, extract_parameter, introduce_variant, pack_parameters, expose_return_details, bind_c_argument, inherit_c_examples, import_c_header, export_c_header, change_call_argument, or a sole complete_call, complete_dispatch, repair_literal, repair_from_snapshot, restore_result_fields or merge_literals edit",
             );
             diagnostics[0].edit = Some(index);
             return Err(diagnostics);
@@ -1483,6 +1490,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         || result.get("inherited_examples").is_some()
                         || result.get("delegation_requirement").is_some()
                         || result.get("declared_imports").is_some()
+                        || result.get("declared_exports").is_some()
                     {
                         let mut summary = result.clone();
                         summary["edit"] = json!(index);

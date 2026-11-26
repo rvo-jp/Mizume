@@ -1,5 +1,6 @@
 """Exercise pinned static C archives through native verification and review."""
 
+import ctypes
 from hashlib import sha256
 import json
 import os
@@ -26,6 +27,63 @@ class NativeArchiveTests(unittest.TestCase):
         digest = sha256(archive.read_bytes()).hexdigest()
         archive.rename(assets / f"{digest}.a")
         return digest
+
+    def test_header_exports_preserve_exact_types_and_reject_wrong_pointer_roles(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            header = root / "provider.h"
+            header.write_text("""
+                #include <stddef.h>
+                typedef unsigned char Octet;
+                typedef unsigned int Word;
+                Word fingerprint(Word seed, const Octet *input, size_t bytes);
+                Word unordered(Word seed, size_t bytes, const Octet *input);
+                Word mutable_input(Word seed, Octet *input, size_t bytes);
+                Word renamed(Word seed, const Octet *input, size_t bytes) __asm__("_other");
+                static Word internal(Word seed, const Octet *input, size_t bytes);
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            seed, = e.parameters(["seed"])
+            data = e.node("parameter", name="input", ty="byte_view")
+            count = e.node("view_len", view=e.read(data))
+            low = e.node("size_low_i32", value=count)
+            function = e.function("fingerprint", [seed, data], e.binary("bit_xor", e.read(seed), low))
+            e.node("module", name="api", functions=[function], exports=[function])
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            declaration = {"symbol":"fingerprint", "function":function}
+            for wrong, code in (("unordered", "invalid_c_export_binding"),
+                                ("mutable_input", "invalid_c_export_binding"),
+                                ("renamed", "c_header_binding_mismatch"),
+                                ("internal", "c_header_binding_mismatch")):
+                edit = dict(op="export_c_header", header=header.name,
+                            exports=[declaration, dict(symbol=wrong, function=function)])
+                reply, refusal = call(self.binary, graph, "apply", dict(revision=1, edits=[edit]))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["code"], code, refusal)
+                self.assertEqual(graph.read_bytes(), before)
+            edit = dict(op="export_c_header", header=header.name, exports=[declaration])
+            reply, receipt = call(self.binary, graph, "apply", dict(revision=1, edits=[edit]))
+            self.assertFalse(reply["isError"], receipt)
+            boundary = e.next_id
+            self.assertEqual(receipt["refactorings"][0]["declared_exports"],
+                             [{"symbol":"fingerprint","id":boundary}])
+            state = json.loads(graph.read_bytes())
+            self.assertEqual(state["nodes"][str(boundary)]["signature"],
+                             {"params":["u32","const_u8_bytes"],"returns":"u32"})
+            example = dict(op="insert", node=dict(kind="requirement", statement="Keep both input bits and length",
+                           targets=[boundary], inputs=[-1,[32,17]], expected_result=-3, retained=True))
+            refresh = dict(edit, exports=[dict(declaration,id=boundary)])
+            reply, published = call(self.binary, graph, "deliver", dict(revision=2, edits=[refresh,example],
+                                    artifact="dylib", output="provider.dylib"))
+            self.assertFalse(reply["isError"], published)
+            self.assertEqual(published["refactorings"][0]["declared_exports"],[{"symbol":"fingerprint","id":boundary}])
+            self.assertEqual(published["artifact"]["status"],"published")
+            native = ctypes.CDLL(str(root / "provider.dylib")).fingerprint
+            native.argtypes = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_size_t)
+            native.restype = ctypes.c_uint32
+            self.assertEqual(native(0xffffffff,b"AB",2), 0xfffffffd)
 
     def test_c_header_binding_resolves_typedefs_and_rolls_back_invalid_groups(self):
         with TemporaryDirectory() as tmp:

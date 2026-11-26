@@ -193,16 +193,37 @@ pub(crate) fn confirm(
     directory: &Path,
     header: &str,
     graph: &Graph,
+    imports: bool,
     ids: impl IntoIterator<Item = Id>,
 ) -> Outcome<()> {
     let source = project_header(directory, header)?;
-    let declaration = crate::library::selected_import_header(graph, ids)?;
+    let ids: Vec<_> = ids.into_iter().collect();
+    let declaration = crate::library::selected_c_header(graph, imports, ids.iter().copied())?;
     let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
     generated
         .write_all(declaration.as_bytes())
         .map_err(probe_io)?;
+    if !imports {
+        // A compatible type can still name a different object-file symbol.
+        // Check the Darwin label and make any declaration with internal linkage
+        // require a definition.
+        for (index, id) in ids.into_iter().enumerate() {
+            let Node::CExport { symbol, .. } = &graph.nodes[&id] else {
+                unreachable!("only confirmed C exports are selected");
+            };
+            writeln!(
+                generated,
+                "extern __typeof__({symbol}) {symbol} __asm__(\"_{symbol}\");\nstatic __typeof__({symbol}) *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
+            )
+            .map_err(probe_io)?;
+        }
+    }
     generated.flush().map_err(probe_io)?;
-    let result = Command::new("clang")
+    let mut clang = Command::new("clang");
+    if !imports {
+        clang.args(["-Werror=undefined-internal", "-Werror=ignored-attributes"]);
+    }
+    let result = clang
         .current_dir(directory)
         .args([
             "-std=c17",
@@ -305,6 +326,69 @@ enum ParameterBinding {
     Value { parameter: usize },
     Bytes { address: usize, length: usize },
     Resource { parameter: usize, resource: Id },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ExportSpec {
+    pub(crate) symbol: String,
+    pub(crate) function: Id,
+    pub(crate) id: Option<Id>,
+}
+
+pub(crate) fn bind_export(graph: &Graph, prototype: &Prototype, function: Id) -> Outcome<Node> {
+    let invalid = |message: &str| {
+        failure(
+            "invalid_c_export_binding",
+            function,
+            format!("{}: {message}", prototype.symbol),
+        )
+    };
+    let Some(Node::Function {
+        params, returns, ..
+    }) = graph.nodes.get(&function)
+    else {
+        return Err(invalid("select an SPG function for this public symbol"));
+    };
+    let result = prototype
+        .result
+        .scalar()
+        .filter(|result| result.graph_type() == *returns)
+        .ok_or_else(|| invalid("the C result must match the function's scalar result type"))?;
+    let mut physical = prototype.parameters.iter();
+    let mut logical = Vec::with_capacity(params.len());
+    for parameter in params {
+        let Some(Node::Parameter { ty, .. }) = graph.nodes.get(parameter) else {
+            return Err(invalid("the function needs valid SPG parameters"));
+        };
+        let c_type = physical
+            .next()
+            .and_then(|ty| ty.scalar().or_else(|| ty.bytes()))
+            .filter(|c_type| c_type.graph_type() == *ty)
+            .ok_or_else(|| invalid("the C argument order and types must match the SPG function"))?;
+        if ty.is_borrowed_bytes() && physical.next().and_then(CType::scalar) != Some(CAbiType::Size)
+        {
+            return Err(invalid(
+                "a byte pointer for an export needs an immediately following size_t",
+            ));
+        }
+        logical.push(c_type);
+    }
+    if physical.next().is_some() {
+        return Err(invalid(
+            "extra C arguments remain after matching the SPG parameters",
+        ));
+    }
+    Ok(Node::CExport {
+        symbol: prototype.symbol.clone(),
+        function,
+        arity: None,
+        signature: Some(CSignature {
+            params: logical,
+            returns: result,
+        }),
+        result: None,
+    })
 }
 
 pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Outcome<Node> {

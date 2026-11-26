@@ -1,4 +1,4 @@
-# 上流 C ヘッダーからインポート宣言を作る
+# C ヘッダーから境界の宣言を作る
 
 エージェントは、C の引数を Mizume のどの値、バイトビュー、資源として扱うかを指定する。Kernel は Clang が解釈したプロトタイプから、スカラーの幅、ポインタの型、長さを値と参照のどちらで渡すか、実際の引数順を取り出す。生成した宣言を上流ヘッダーと合わせて再度 Clang に通し、呼び出し側の SPG も検証する。既存の宣言を更新する場合はインポートの ID が残る。 [操作形式](../PROTOCOL.md#外部の-c-ヘッダーから宣言を作る)・[Clang の構文木](https://clang.llvm.org/docs/IntroductionToTheClangAST.html)
 
@@ -17,6 +17,17 @@ LZ4 は `char *`、入力長・出力容量の `int`、スカラーの順序を�
 
 型・幅・物理順の転記は処理系に移せた。LZ4 では指定も短くなった。Zstandard や zlib の場合、資源、二つの長さとバッファー、戻り値の意味は引き続き設計上の指定に含まれ、送るテキストは増えた。同じ型の位置を入れ替えても、生成したプロトタイプの型は一致し得る。利用側の保持例や独立試験はこの種類の誤りを調べる。C/C++ コンパイラはヘッダーを直接読み込めるため、成熟した既存バインディングと比較する際は、型転記だけの有無に加え、意味上の対応、回帰検出までに手で行う仕事と費用を測る。
 
+## CRC32C の公開宣言を生成する
+
+Google CRC32C の公開 C 関数2件と下流レコード関数2件について、Kernel がヘッダーから公開宣言を生成した。エージェント向けの操作では、ヘッダーと C シンボルごとの実装関数 ID を指定する。Kernel が C の符号・幅とバイトビューのポインタ型・長さ位置を取り出し、生成宣言と物理シンボルを Clang で照合する。実行試験では、引数順、書き込み可能性、アセンブラー名、内部リンケージの想定を外れた指定を拒否して確定版を保持した。 [公開操作](../PROTOCOL.md#c-ヘッダーに合う公開宣言を作る)
+
+| 宣言を作る段階 | 型を含む手書き編集 | ヘッダーから生成 |
+| --- | ---: | ---: |
+| 元の2件 | 285 B | 147 B |
+| 下流追加の2件 | 340 B | 161 B |
+
+同じ上流アーカイブを使い、両手順の最終 SPG がバイト単位で一致した。C・C++ の利用側と公開シンボルを照合し、既存 API の852観測と下流 API 追加後の568観測で結果が一致した。アーカイブ側に挿入した故障の発行拒否も一致した。計測は公開宣言を作る編集部分の JSON に限る。ヘッダーの準備、関数 ID の決定、SPG の実装、意味上の役割の確認はこの計測に含めない。 [同一アーカイブでの対比較](../measurements/crc32c-header-exports.json)・[利用側の採点](../benchmarks/CRC32C_BENCHMARK.md#mizume-での導入と改訂の事前検証)
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。
@@ -26,4 +37,5 @@ cargo build --release --locked
 python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --from-header
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
+python3 -m benchmarks.compatibility.crc32c_mizume --checkout /path/to/crc32c --compare-exports
 ```

@@ -85,6 +85,10 @@ pub(crate) enum Request {
         header: String,
         imports: Vec<native::c_interface::ImportSpec>,
     },
+    ExportCHeader {
+        header: String,
+        exports: Vec<native::c_interface::ExportSpec>,
+    },
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -215,6 +219,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
                 .collect();
             return Ok(json!({"declared_imports":imports}));
+        }
+        Request::ExportCHeader { header, exports } => {
+            let exports: Vec<_> = kernel
+                .export_c_header(&header, exports)?
+                .into_iter()
+                .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
+                .collect();
+            return Ok(json!({"declared_exports":exports}));
         }
         Request::ImplementDelegation {
             requirement,

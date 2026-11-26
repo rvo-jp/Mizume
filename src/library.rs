@@ -60,23 +60,26 @@ pub(crate) fn c_header(graph: &Graph, imports: bool) -> Outcome<String> {
     render_c_header(graph, imports, None)
 }
 
-pub(crate) fn selected_import_header(
+pub(crate) fn selected_c_header(
     graph: &Graph,
+    imports: bool,
     ids: impl IntoIterator<Item = Id>,
 ) -> Outcome<String> {
     let mut selected: BTreeSet<_> = ids.into_iter().collect();
-    let resources: Vec<_> = selected
-        .iter()
-        .filter_map(|id| match graph.nodes[id] {
-            Node::CImport {
-                borrow: Some(borrow),
-                ..
-            } => Some(borrow.resource),
-            _ => None,
-        })
-        .collect();
-    selected.extend(resources);
-    render_c_header(graph, true, Some(&selected))
+    if imports {
+        let resources: Vec<_> = selected
+            .iter()
+            .filter_map(|id| match graph.nodes[id] {
+                Node::CImport {
+                    borrow: Some(borrow),
+                    ..
+                } => Some(borrow.resource),
+                _ => None,
+            })
+            .collect();
+        selected.extend(resources);
+    }
+    render_c_header(graph, imports, Some(&selected))
 }
 
 fn render_c_header(
@@ -134,7 +137,9 @@ fn render_c_header(
             }
         }
     } else {
-        declarations.extend(exports(graph).map(|(_, symbol, _, signature)| {
+        let public =
+            exports(graph).filter(|(id, ..)| selected.is_none_or(|selected| selected.contains(id)));
+        declarations.extend(public.map(|(_, symbol, _, signature)| {
             (
                 symbol,
                 CDeclaration::Function {

@@ -1,0 +1,235 @@
+{
+  "archive_sha256": "42275850076d814d9e59ee3620a5ccedcb2cd91844e576f1cc4fbb43b7241e23",
+  "graph_sha256": "e294bec2a69ef96f79d274846d1843fb5f28354d05719bb9737d816f151f66f1",
+  "mizume_sha256": "a5b16a296ae2685a63feee2a3f3979356c503c5ce9ab6c0a5f96e61848e854f4",
+  "stages": [
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "d3ae4d195283523f94e9ae94886b92739332761c1044532d1bf2e33ab76cde5d",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "stage": "adoption",
+        "upstream_test": {
+          "client_sha256": "8fee8ac089b1128666630833954090750a57346c70ec61592a3fea76577c9fca",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "export_edit_bytes": {
+        "from_header": 147,
+        "manual": 285
+      },
+      "stage": "adoption",
+      "verified": 24
+    },
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "af4233c4c209df591220b172835a99c064e58e5046bcb537ebe83c5398a8c7fe",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "2547821f11aca430c593ac181ac251eb4476be522e829787883be543605da7d4",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "af4233c4c209df591220b172835a99c064e58e5046bcb537ebe83c5398a8c7fe",
+          "mismatches": {
+            "archive": 0,
+            "wire": 0
+          },
+          "output_sha256": "3acb4af6299be25fe26aae7ff8a7660dfa85ac7bed87144914db8295861ac1ce",
+          "records": 284
+        },
+        "stage": "addition",
+        "upstream_test": {
+          "client_sha256": "8fee8ac089b1128666630833954090750a57346c70ec61592a3fea76577c9fca",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "export_edit_bytes": {
+        "from_header": 161,
+        "manual": 340
+      },
+      "stage": "addition",
+      "verified": 48
+    },
+    {
+      "approval": {
+        "count": 8,
+        "sample_ids": [
+          92,
+          93,
+          94,
+          95
+        ],
+        "target": 79
+      },
+      "consumer": {
+        "existing": {
+          "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "4015d155dc20fb31d4d79a3da0621e40166be518526cd662a2d998213850c332",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "2547821f11aca430c593ac181ac251eb4476be522e829787883be543605da7d4",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "4015d155dc20fb31d4d79a3da0621e40166be518526cd662a2d998213850c332",
+          "mismatches": {
+            "archive": 0,
+            "wire": 0
+          },
+          "output_sha256": "e12125f9bde0aad57081b89710a4a858d79278a2e12f5f7d11f13c8391182e3b",
+          "records": 284
+        },
+        "stage": "exception",
+        "upstream_test": {
+          "client_sha256": "8fee8ac089b1128666630833954090750a57346c70ec61592a3fea76577c9fca",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "stage": "exception",
+      "verified": 48
+    },
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "9671d03dba25a678700f46897bed387abc46ca6db8333ee3d8287285baa40c5a",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "2547821f11aca430c593ac181ac251eb4476be522e829787883be543605da7d4",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "9671d03dba25a678700f46897bed387abc46ca6db8333ee3d8287285baa40c5a",
+          "mismatches": {
+            "archive": 210,
+            "wire": 0
+          },
+          "output_sha256": "eb7f8218d2777f53a078a87f7773e6c97aa69e09002eaf3999a774129b79d88e",
+          "records": 284
+        },
+        "stage": "exception",
+        "upstream_test": {
+          "client_sha256": "8fee8ac089b1128666630833954090750a57346c70ec61592a3fea76577c9fca",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 0,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": 1,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "native_failure_summary": {
+            "groups": [
+              {
+                "c_export": 79,
+                "count": 6,
+                "execution": {
+                  "code": 0,
+                  "status": "exited"
+                },
+                "first_requirement": 98,
+                "function": 77,
+                "kind": "function"
+              }
+            ],
+            "omitted_groups": 0,
+            "shown_examples": 4,
+            "total_examples": 6
+          },
+          "node": 98
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 1663477191,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -1468998046,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 99
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 0,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -2147483648,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 100
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 1663477191,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -1773622477,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 101
+        }
+      ],
+      "rejected": true,
+      "stage": "regression"
+    }
+  ],
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126"
+}

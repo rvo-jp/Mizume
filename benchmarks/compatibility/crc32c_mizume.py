@@ -6,6 +6,7 @@ from itertools import islice
 import json
 import os
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -59,25 +60,40 @@ def parameters(edits, roles):
     return ids, dict(params=[abi for _, _, abi in roles], returns="u32")
 
 
-def export(edits, symbol, function, signature):
-    return edits.node("c_export", symbol=symbol, function=function, signature=signature)
+def export_functions(edits, declarations, header, from_header):
+    start = len(edits.requests)
+    ids = {}
+    if from_header:
+        edits.requests.append(dict(op="export_c_header", header=header, exports=[
+            dict(symbol=symbol, function=function)
+            for symbol, (function, _) in declarations.items()
+        ]))
+        for symbol in declarations:
+            ids[symbol] = edits.next_id
+            edits.next_id += 1
+    else:
+        for symbol, (function, signature) in declarations.items():
+            ids[symbol] = edits.node("c_export", symbol=symbol, function=function, signature=signature)
+    size = len(json.dumps(edits.requests[start:], separators=(",",":")).encode())
+    return ids, size
 
 
-def adopt(edits, digest):
-    observed = {}
+def adopt(edits, digest, from_header):
+    declarations = {}
     for symbol, roles in ((EXTEND, (SEED, DATA)), (VALUE, (DATA,))):
         args, signature = parameters(edits, roles)
         imported = edits.node("c_import", symbol=f"mizume_upstream_{symbol}", signature=signature, archive=digest)
         result = edits.node("unsafe_c_call", **{"import":imported, "args":[edits.read(arg) for arg in args]})
         function = edits.function(symbol, args, result)
-        observed[symbol] = (function, export(edits, symbol, function, signature))
-    module = edits.node("module", name="crc32c", functions=[f for f, _ in observed.values()],
-                        exports=[f for f, _ in observed.values()])
+        declarations[symbol] = function, signature
+    public = [function for function, _ in declarations.values()]
+    module = edits.node("module", name="crc32c", functions=public, exports=public)
+    boundaries, size = export_functions(edits, declarations, "upstream-source.h", from_header)
     for number, (seed, data) in enumerate(observation_inputs()):
         for symbol, initial, inputs in ((EXTEND, seed, [signed_word(seed), list(data)]),
                                         (VALUE, 0, [list(data)])):
-            example(edits, symbol, number, observed[symbol][1], inputs, crc.checksum(initial, data))
-    return observed, module
+            example(edits, symbol, number, boundaries[symbol], inputs, crc.checksum(initial, data))
+    return public, module, size
 
 
 def observation_inputs():
@@ -91,8 +107,10 @@ def example(edits, symbol, number, boundary, inputs, expected):
                       inputs=inputs, expected_result=signed_word(expected), retained=True)
 
 
-def record_functions(edits, extend):
-    known = {}
+def add_records(edits, module, public, from_header):
+    extend, _ = public
+    declarations = {}
+    details = {}
     for symbol in (WIRE, ARCHIVE):
         args, signature = parameters(edits, (SEED, HEADER, PAYLOAD))
         seed, header, payload = args
@@ -107,14 +125,19 @@ def record_functions(edits, extend):
         result = edits.node("call", function=extend, args=[outgoing_seed, edits.read(payload)])
         function = edits.node("function", name=symbol, params=args, returns="i32",
                               body=edits.node("block", statements=[state, choose]), result=result)
-        boundary = export(edits, symbol, function, signature)
-        known[symbol] = (function, boundary, include_header, outgoing_seed)
+        declarations[symbol] = function, signature
+        details[symbol] = include_header, outgoing_seed
+    functions = [*public, *(function for function, _ in declarations.values())]
+    edits.requests.append(dict(op="replace", id=module,
+        node=dict(kind="module", name="crc32c", functions=functions, exports=functions)))
+    boundaries, size = export_functions(edits, declarations, "records-source.h", from_header)
+    for symbol, boundary in boundaries.items():
         for number, (initial, data) in enumerate(observation_inputs()):
             middle = len(data) // 2
             example(edits, symbol, number, boundary,
                     [signed_word(initial), list(data[:middle]), list(data[middle:])],
                     crc.checksum(initial, data))
-    return known
+    return (boundaries[ARCHIVE], *details[ARCHIVE]), size
 
 
 def approval_for_archive(graph, binary, boundary):
@@ -156,39 +179,43 @@ def verify_declarations(checkout, binary, graph, records=False):
                *original, "-include", graph.parent / header, os.devnull)
 
 
-def preflight(checkout, binary, root):
-    build = root / "static"
+def renamed_archive(checkout, build):
     flags = [f"-D{symbol}=mizume_upstream_{symbol}" for symbol in (EXTEND, VALUE)]
     crc.build_upstream(checkout, build, shared=False, cxx_flags=flags)
-    archive = (build / "libcrc32c.a").read_bytes()
+    return (build / "libcrc32c.a").read_bytes()
+
+
+def preflight(checkout, binary, root, archive, from_header=False):
+    root.mkdir()
     digest = sha256(archive).hexdigest()
     assets = root / "archives"
     assets.mkdir()
     (assets / f"{digest}.a").write_bytes(archive)
     graph = root / "crc.spg.json"
+    if from_header:
+        shutil.copyfile(checkout / "include/crc32c/crc32c.h", root / "upstream-source.h")
+        shutil.copyfile(crc.CLIENT.with_name("crc32c_records.h"), root / "records-source.h")
     git(root, "init", "--quiet")
     rows = []
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
         edits = GraphEdits()
-        functions, module = adopt(edits, digest)
+        public, module, size = adopt(edits, digest, from_header)
         library, receipt = publish(binary, graph, "adoption", 0, edits.requests[1:])
         verify_declarations(checkout, binary, graph)
-        rows.append(dict(stage="adoption", verified=receipt["verified_requirements_count"],
+        rows.append(dict(stage="adoption", export_edit_bytes=size,
+                         verified=receipt["verified_requirements_count"],
                          consumer=grade(checkout, library, "adoption")))
         baseline = checkpoint(graph, "Approve the original ABI")
         state = json.loads(graph.read_bytes())
         edits = GraphEdits(state["revision"], state["next_id"])
-        records = record_functions(edits, functions[EXTEND][0])
-        all_functions = [item[0] for item in [*functions.values(), *records.values()]]
-        edits.requests.append(dict(op="replace", id=module,
-            node=dict(kind="module", name="crc32c", functions=all_functions, exports=all_functions)))
+        (boundary, include_header, seed), size = add_records(edits, module, public, from_header)
         library, receipt = publish(binary, graph, "addition", state["revision"], edits.requests[1:],
                                    preserve_from=baseline)
         verify_declarations(checkout, binary, graph, records=True)
-        rows.append(dict(stage="addition", verified=receipt["verified_requirements_count"],
+        rows.append(dict(stage="addition", export_edit_bytes=size,
+                         verified=receipt["verified_requirements_count"],
                          consumer=grade(checkout, library, "addition")))
         baseline = checkpoint(graph, "Approve both record interfaces")
-        _, boundary, include_header, seed = records[ARCHIVE]
         plan, revision, approved = approval_for_archive(graph, binary, boundary)
         change = dict(op="replace", id=include_header, node=dict(kind="bool", value=False))
         library, receipt = publish(binary, graph, "exception", revision, [change],
@@ -220,17 +247,45 @@ def preflight(checkout, binary, root):
                 or fault["records"]["mismatches"] != {"wire":0, "archive":210}):
             raise ValueError(("independent consumers did not isolate the seeded archive fault", fault))
         rows.append(dict(stage="regression", rejected=True, diagnostics=diagnostics, consumer=fault))
-    return dict(upstream=crc.UPSTREAM, archive_sha256=digest,
+    return dict(upstream=crc.UPSTREAM, archive_sha256=digest, from_header=from_header,
+                graph_sha256=sha256(graph.read_bytes()).hexdigest(),
                 mizume_sha256=sha256(binary.read_bytes()).hexdigest(), rows=rows)
+
+
+def compare_exports(checkout, binary, root, archive):
+    manual = preflight(checkout, binary, root / "manual", archive)
+    generated = preflight(checkout, binary, root / "generated", archive, from_header=True)
+    summary = {key:manual[key] for key in ("upstream","archive_sha256","graph_sha256","mizume_sha256")}
+    if any(value != generated[key] for key, value in summary.items()):
+        raise ValueError("the arms must use the same binaries and produce the same graph")
+    stages = []
+    for first, second in zip(manual["rows"], generated["rows"], strict=True):
+        manual_size = first.pop("export_edit_bytes", None)
+        generated_size = second.pop("export_edit_bytes", None)
+        if first != second:
+            raise ValueError(("observations differ across export methods", first, second))
+        if manual_size is not None:
+            first["export_edit_bytes"] = {"manual":manual_size, "from_header":generated_size}
+        stages.append(first)
+    return dict(summary, stages=stages)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--from-header", action="store_true")
+    mode.add_argument("--compare-exports", action="store_true")
     args = parser.parse_args()
+    checkout, binary = args.checkout.resolve(), args.binary.resolve()
     with TemporaryDirectory(prefix="mizume-crc32c-preflight-") as work:
-        result = preflight(args.checkout.resolve(), args.binary.resolve(), Path(work).resolve())
+        root = Path(work).resolve()
+        archive = renamed_archive(checkout, root / "static")
+        if args.compare_exports:
+            result = compare_exports(checkout, binary, root, archive)
+        else:
+            result = preflight(checkout, binary, root / "single", archive, args.from_header)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 
