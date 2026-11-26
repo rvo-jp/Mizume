@@ -68,10 +68,14 @@ fn execute_with_limit(
         .stdin(Stdio::null())
         .stdout(stdout)
         .stderr(Stdio::null());
+    let mut child = spawn_native(&mut command)?;
+    collect(&mut child, limit)
+}
+
+fn spawn_native(command: &mut Command) -> io::Result<Child> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     command.process_group(0);
-    let mut child = command.spawn()?;
-    collect(&mut child, limit)
+    command.spawn()
 }
 
 fn collect(child: &mut Child, limit: Duration) -> io::Result<Execution> {
@@ -198,10 +202,7 @@ mod tests {
 
     #[test]
     fn observes_an_exit_status() {
-        let mut child = Command::new("/bin/sh")
-            .args(["-c", "exit 73"])
-            .spawn()
-            .unwrap();
+        let mut child = spawn_native(Command::new("/bin/sh").args(["-c", "exit 73"])).unwrap();
         assert_eq!(
             collect(&mut child, DEADLINE).unwrap(),
             Execution::Exited { code: 73 }
@@ -210,7 +211,7 @@ mod tests {
 
     #[test]
     fn stops_and_reaps_a_child_at_the_deadline() {
-        let mut child = Command::new("/bin/sleep").arg("30").spawn().unwrap();
+        let mut child = spawn_native(Command::new("/bin/sleep").arg("30")).unwrap();
         assert_eq!(
             collect(&mut child, Duration::from_millis(40)).unwrap(),
             Execution::TimedOut
