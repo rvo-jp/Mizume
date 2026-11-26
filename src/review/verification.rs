@@ -1,12 +1,74 @@
 //! Check a saved revision and report the same evidence across all transports.
 use super::{evidence, proofs, result_equivalence};
 use crate::{
+    check::validate,
     diagnostic::summarize_native_failures,
     kernel::{Kernel, Outcome, failure},
+    model::Node,
     native,
+    store::{load_snapshot, parent},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::{collections::BTreeSet, path::Path};
+
+pub(crate) fn check_library(
+    contract: &Path,
+    image: &Path,
+    header: Option<&Path>,
+) -> Outcome<Value> {
+    let graph =
+        load_snapshot(contract).map_err(|error| failure("load_failed", None, error.to_string()))?;
+    validate(&graph)?;
+    let mut examples = Vec::new();
+    for (&id, node) in &graph.nodes {
+        let Node::Requirement {
+            retained: true,
+            targets,
+            inputs,
+            expected_result: Some(expected),
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if !matches!(targets.as_slice(), [target] if matches!(graph.nodes.get(target), Some(Node::CExport { .. })))
+        {
+            continue;
+        }
+        if !evidence::eligible_c(&graph, id) {
+            return Err(failure(
+                "unsupported_external_library_example",
+                id,
+                "use a retained C example with explicit output assertions and without substitution",
+            ));
+        }
+        examples.push((id, targets.as_slice(), inputs.as_slice(), expected));
+    }
+    if examples.is_empty() {
+        return Err(failure(
+            "no_c_boundary_requirements",
+            None,
+            "the approved contract must contain a retained C export example",
+        ));
+    }
+    if let Some(header) = header {
+        let directory = parent(header)
+            .canonicalize()
+            .map_err(|error| failure("invalid_c_header_path", None, error.to_string()))?;
+        let name = header
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| failure("invalid_c_header_path", None, "select a public .h file"))?;
+        let exports: BTreeSet<_> = examples.iter().map(|(_, targets, ..)| targets[0]).collect();
+        native::c_interface::confirm(&directory, name, &graph, false, exports)?;
+    }
+    let (checks, digest) = native::verify_external_library(&graph, image, &examples)?;
+    let evidence = evidence::Evidence::observe(&graph, checks.iter(), Some(digest))?;
+    Ok(
+        json!({"revision":graph.revision, "checked_examples":checks.len(), "baseline_evidence":evidence}),
+    )
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

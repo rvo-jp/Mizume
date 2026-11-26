@@ -1,0 +1,155 @@
+[
+  {
+    "approved_commit": "e50c50b274e0a374863a476ecac3f5d46772e06a",
+    "approved_library_sha256": "fd2b3c2e4652f07a56d38fcde1ea91311a17bfb8a90a004fb5fe22f9795b874e",
+    "baseline_arm": "mizume",
+    "examples": 117,
+    "external_contract_audit": {
+      "cpp": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "c00e4c3a454d3c5d6b5d6005c77f94e5dcb69b820ad0c08736862d6a9aef95ff",
+        "swapped_rejected": 117,
+        "verified": 117
+      },
+      "rust": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "3b4d4effbda716c9aeafe7841e6572941e5d1d27d9fdf32d943ef742b3e18fba",
+        "swapped_rejected": 117,
+        "verified": 117
+      }
+    },
+    "independent_native_client": {
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "native_target": "Darwin arm64",
+    "old_observations_used": 117,
+    "partial_evidence": {
+      "comparison": {
+        "baseline_unchecked": 1,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 116,
+        "regression": 0,
+        "resolved": 0
+      },
+      "rejected": "release_preservation_needs_review"
+    },
+    "processor_sha256": "21303064698958161bfef4e7e51e2220b2a363ed3b861ab3bfbabb47ee483c5f",
+    "wrong_release_rejected": "release_preservation_failed"
+  },
+  {
+    "approved_commit": "1ddb3a6ebb96dc9ea5ff73416c22faf353c36c07",
+    "approved_library_sha256": "86a225905190b4dba9f6fb8cae25c6375a076e7361658bb37e88389d023ac73f",
+    "baseline_arm": "rust",
+    "examples": 117,
+    "external_contract_audit": {
+      "cpp": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "dd692f64de03ef0a7576aa5d62484bb047e820b9b450f122178021c6913d6282",
+        "swapped_rejected": 117,
+        "verified": 117
+      },
+      "rust": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "1865cbb31f67b1987131c7b9f2f0c820867cb6e34a1745e4e9a18994fabfaa34",
+        "swapped_rejected": 117,
+        "verified": 117
+      }
+    },
+    "independent_native_client": {
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "native_target": "Darwin arm64",
+    "old_observations_used": 117,
+    "partial_evidence": {
+      "comparison": {
+        "baseline_unchecked": 1,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 116,
+        "regression": 0,
+        "resolved": 0
+      },
+      "rejected": "release_preservation_needs_review"
+    },
+    "processor_sha256": "21303064698958161bfef4e7e51e2220b2a363ed3b861ab3bfbabb47ee483c5f",
+    "wrong_release_rejected": "release_preservation_failed"
+  },
+  {
+    "approved_commit": "08539748fcf9addf05d71c0fa157db798c8372a4",
+    "approved_library_sha256": "eade9915bcb473b5670a9c50f9fd497a38c492bd49fb5eecbc93159f42c403eb",
+    "baseline_arm": "cpp",
+    "examples": 117,
+    "external_contract_audit": {
+      "cpp": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "595ac0c2901025a1d9c0065aca85f951ad88053152961b94ded4486031ba9a0e",
+        "swapped_rejected": 117,
+        "verified": 117
+      },
+      "rust": {
+        "independent_client": {
+          "decode_counts": {
+            "failed": 126,
+            "passed": 0
+          }
+        },
+        "sha256": "8725228ffadc542b992b664898e579fd6ba0f4b0815dc8f06665988f04f8e003",
+        "swapped_rejected": 117,
+        "verified": 117
+      }
+    },
+    "independent_native_client": {
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "native_target": "Darwin arm64",
+    "old_observations_used": 117,
+    "partial_evidence": {
+      "comparison": {
+        "baseline_unchecked": 1,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 116,
+        "regression": 0,
+        "resolved": 0
+      },
+      "rejected": "release_preservation_needs_review"
+    },
+    "processor_sha256": "21303064698958161bfef4e7e51e2220b2a363ed3b861ab3bfbabb47ee483c5f",
+    "wrong_release_rejected": "release_preservation_failed"
+  }
+]

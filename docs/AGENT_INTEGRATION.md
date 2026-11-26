@@ -107,6 +107,18 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `apply` と `deliver` に `"receipt":"summary"` を指定すると、確定後の応答には `verified_requirements_count` で合格した実行条件の件数を返す。`deliver` の構造差分は `change_counts` に追加・削除・更新の件数と入口の変更の有無を返す。発行結果、リビジョン、挿入 ID、操作の結果、旧契約と計画条件の判定は合わせて確認できる。条件や差分の ID が必要な操作では `"receipt":"full"` を使うか、この指定を省略する。失敗例の要約は `"diagnostics":"summary"` で指定する。 [診断の内容](PROTOCOL.md#確定直前に現在の合格版から回帰を修復する)
 
+### 既存の共有ライブラリを承認済み契約で検査する
+
+```sh
+mizume check-library approved.spg.json build/libdecoder.dylib include/decoder.h
+```
+
+CI では、契約ファイルを発行担当が承認した版から読み出し、検査する共有ライブラリを通常の Rust・C++ などのビルドで作る。第3引数の公開ヘッダーを指定すると、対象シンボルの C 宣言を Clang で照合してから実行する。契約ファイルの関数本体は型付き Hole でもよい。対象は C 公開宣言に直接結び付いた保持例で、出力バッファには期待バイトを記録する。
+
+指定ファイルの写しを作成して各例を実行し、全件合格で終了コード 0 を返す。レスポンスの `baseline_evidence` は、契約のハッシュ、照合したライブラリの SHA-256、合格した保持例の ID を含む。失敗例は同じ診断コードと要約で確認できる。配置場所からの相対パスで私有の動的依存を解決する製品は、配置と依存を含む外部の利用側試験も行う。
+
+Mizume で同じ公開境界を実装する場合、応答の `baseline_evidence` の値を承認対象の SPG と同じ Git コミットに保存し、`deliver` の `preserve_from` と `baseline_evidence` に指定できる。発行時に候補ライブラリを実行する。 [zlib の Rust・C++ からの引き継ぎ](studies/ZLIB_COUNTS.md#既存言語でビルドした旧版を引き継ぐ)
+
 ### 変更範囲と検証状況を確認する
 
 たとえば `mizume call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。

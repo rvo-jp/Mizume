@@ -28,6 +28,7 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume mcp [--compact|--full] <project.spg.json>
        mizume tools [--compact|--full]
        mizume call <project.spg.json> <tool> <json-arguments|->
+       mizume check-library <approved.spg.json> <shared-library> [public.h]
        mizume track-ids <project.spg.json>
        mizume merge-driver <base> <current> <incoming> [project.spg.json]";
 
@@ -143,6 +144,18 @@ fn main() -> ExitCode {
             }),
             usize::MAX,
         ),
+        [command, contract, image, header @ ..]
+            if command == "check-library" && header.len() <= 1 =>
+        {
+            write_outcome(
+                review::verification::check_library(
+                    Path::new(contract),
+                    Path::new(image),
+                    header.first().map(Path::new),
+                ),
+                8,
+            )
+        }
         [command, base, current, incoming, project @ ..]
             if command == "merge-driver" && project.len() <= 1 =>
         {

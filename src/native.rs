@@ -529,6 +529,43 @@ pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verificatio
     Ok((report, digest.expect("evidence was requested")))
 }
 
+pub(crate) fn verify_external_library(
+    graph: &Graph,
+    image: &Path,
+    examples: &[FunctionExample<'_>],
+) -> Outcome<(Vec<FunctionCheck>, String)> {
+    let source = image.canonicalize().map_err(output_failure)?;
+    if !fs::metadata(&source).map_err(output_failure)?.is_file() {
+        return Err(failure(
+            "invalid_external_library",
+            None,
+            "select a regular native shared-library file",
+        ));
+    }
+    let directory = tempfile::tempdir().map_err(output_failure)?;
+    let binary = directory
+        .path()
+        .join(format!("external{}", Host::required()?.library_suffix()));
+    fs::copy(source, &binary).map_err(output_failure)?;
+    let library = StagedLibrary {
+        artifact: StagedBinary { binary, directory },
+        has_external: true,
+    };
+    let digest = staged_library_digest(&library)?;
+    let checks = returns::run_group(graph, None, examples, Some(&library))?;
+    require_staged_library_digest(&library, &digest)?;
+    let mut diagnostics: Vec<_> = checks
+        .iter()
+        .filter_map(FunctionCheck::diagnostic)
+        .collect();
+    if diagnostics.is_empty() {
+        Ok((checks, digest))
+    } else {
+        crate::diagnostic::summarize_native_failures(&mut diagnostics);
+        Err(diagnostics)
+    }
+}
+
 fn run_staged_library<'a>(
     graph: &'a Graph,
     library: &StagedLibrary,
@@ -952,17 +989,11 @@ impl Verification<'_> {
                 diagnostic
             })
             .collect();
-        for check in &self.function_checks {
-            if !check.passed {
-                let mut diagnostic = Diagnostic::new(
-                    "function_example_failed",
-                    check.requirement,
-                    "the native call did not return the required value",
-                );
-                diagnostic.function_result = Some(check.result.clone());
-                diagnostics.push(diagnostic);
-            }
-        }
+        diagnostics.extend(
+            self.function_checks
+                .iter()
+                .filter_map(FunctionCheck::diagnostic),
+        );
         if diagnostics.is_empty() {
             let mut ids: Vec<_> = self
                 .checks

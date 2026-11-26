@@ -412,6 +412,63 @@ class NativeLibraryTests(unittest.TestCase):
                                 if node.get("targets") == [alias]}
             self.assertEqual(inherited_inputs, {(0,), (1,)})
 
+    def test_external_library_uses_the_approved_c_contract_without_compiling_the_graph(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph = root / "approved.spg.json"
+            e = GraphEdits()
+            value, = e.parameters(("value",))
+            function = e.function("project_function", [value], e.node("hole", ty="i32"))
+            e.node("module", name="exports", functions=[function], exports=[function])
+            export = e.node("c_export", symbol="fee", function=function, arity=1)
+            requirement = e.node("requirement", statement="fee adds three", targets=[export],
+                                 inputs=[5], expected_result=8, retained=True)
+            e.node("requirement", statement="A pure implementation check is outside this audit", targets=[function],
+                   inputs=[0], expected_result=3, retained=True)
+            e.node("requirement", statement="An unapproved case is outside this audit", targets=[export],
+                   inputs=[1], expected_result=-1, retained=False)
+            e.commit(self.binary, graph)
+            saved = graph.read_bytes()
+
+            def check_library(symbol, default):
+                source = root / "external.c"
+                source.write_text(f"#include <stdint.h>\nint32_t {symbol}(int32_t n) {{ return n + {default}; }}\n")
+                artifact = root / library_name("external")
+                linker_flag = "-dynamiclib" if artifact.suffix == ".dylib" else "-shared"
+                code, _, error, _ = run(["clang", linker_flag, "-fPIC", source, "-o", artifact], root, 30)
+                self.assertEqual(code, 0, error)
+                initial = artifact.read_bytes()
+                status, output, report, _ = run([self.binary, "check-library", graph, artifact], root, 30)
+                self.assertEqual(graph.read_bytes(), saved)
+                self.assertEqual(artifact.read_bytes(), initial)
+                return status, json.loads(output), hashlib.sha256(initial).hexdigest()
+
+            success, checked, digest = check_library("fee", 3)
+            self.assertEqual(success, 0, checked)
+            self.assertEqual(checked["checked_examples"], 1)
+            evidence = checked["baseline_evidence"]
+            self.assertEqual(evidence["passed"], [])
+            self.assertEqual(evidence["library"], {"sha256": digest, "passed": [requirement]})
+            header = root / "public.h"
+            header.write_text("int fee(int input);\n")
+            artifact = root / library_name("external")
+            status, output, _, _ = run([self.binary, "check-library", graph, artifact, header], root, 30)
+            self.assertEqual(status, 0, output)
+            self.assertEqual(json.loads(output), checked)
+            header.write_text("unsigned int fee(int input);\n")
+            status, output, _, _ = run([self.binary, "check-library", graph, root / "missing.dylib", header], root, 30)
+            self.assertEqual(status, 1, output)
+            self.assertEqual(json.loads(output)["diagnostics"][0]["code"], "c_header_binding_mismatch")
+
+            wrong, rejected, _ = check_library("fee", 2)
+            self.assertEqual(wrong, 1, rejected)
+            self.assertNotIn("baseline_evidence", rejected)
+            failure, = [item for item in rejected["diagnostics"] if item["code"] == "function_example_failed"]
+            self.assertEqual((failure["node"], failure["function_result"]["actual"]), (requirement, 7))
+            missing, rejected, _ = check_library("another_symbol", 3)
+            self.assertEqual(missing, 1, rejected)
+            self.assertNotIn("baseline_evidence", rejected)
+
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:

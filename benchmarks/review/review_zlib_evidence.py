@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from platform import machine, system
+import subprocess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -73,13 +74,14 @@ def inherit_alias(binary, graph, publish, boundary, export, cases, observed):
     return dict(measurements=measured, incompatible_alias=issue["code"])
 
 
-def source_alias(arm, root, release, cases):
-    """Reuse the existing counted ABI and the independent client fixtures."""
+def source_image(arm, root, release, swapped=False):
+    """Build the same C boundary using the source-language build."""
     version = root / release["version"]
-    output = root / library_name(f"{arm}-alias")
+    output = root / library_name(f"{arm}-{'swapped' if swapped else 'alias'}")
+    lengths = ("consumed", "written") if swapped else ("written", "consumed")
     if arm == "cpp":
         source = output.with_suffix(".cpp")
-        body = zlib.cpp_control(release["symbol"], True, "consumed", ("written", "consumed"))
+        body = zlib.cpp_control(release["symbol"], True, "consumed", lengths)
         source.write_text(body + f'''
 extern "C" int32_t {ALIAS}(uint8_t *out, std::size_t *capacity, const uint8_t *in, std::size_t *total) {{
     return {zlib.COUNTS}(out, capacity, in, total);
@@ -89,7 +91,7 @@ extern "C" int32_t {ALIAS}(uint8_t *out, std::size_t *capacity, const uint8_t *i
                  source, release["archive"], "-o", output], root)
     else:
         source = output.with_suffix(".rs")
-        body = zlib.rust_control(release["symbol"], True, "consumed", ("written", "consumed"))
+        body = zlib.rust_control(release["symbol"], True, "consumed", lengths)
         source.write_text(body + f'''
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn {ALIAS}(out: *mut u8, capacity: *mut usize, input: *const u8, total: *mut usize) -> i32 {{
@@ -98,20 +100,51 @@ pub unsafe extern "C" fn {ALIAS}(out: *mut u8, capacity: *mut usize, input: *con
 ''')
         command(["rustc", "--edition=2024", "--crate-type", "cdylib", "-O", source,
                  "-C", f"link-arg={release['archive']}", "-o", output], root)
-    return zlib.grade_counts(output, cases, release["observations"], symbol=ALIAS)
+    return output
 
 
-def source_alias_checks(root, release, cases, correct):
+def source_alias_checks(root, release, cases, correct, images):
     controls = {}
-    for arm in ("rust", "cpp"):
-        observed = source_alias(arm, root, release, cases)
+    for arm, path in images.items():
+        observed = zlib.grade_counts(path, cases, release["observations"], symbol=ALIAS)
         if observed != correct:
             raise ValueError("the source alias should preserve every existing client case", observed)
         controls[arm] = observed
     return controls
 
 
-def collect(binary, repository, root):
+def check_external(binary, graph, header, root, release, cases, images):
+    approved = graph.read_bytes()
+
+    def check(image):
+        return subprocess.run([binary, "check-library", graph, image, header], cwd=root,
+                              capture_output=True, timeout=90)
+
+    results = {}
+    for arm, path in images.items():
+        verification = check(path)
+        report = json.loads(verification.stdout)
+        library = report.get("baseline_evidence", {}).get("library", {})
+        if (verification.returncode != 0 or report["checked_examples"] != len(cases)
+                or library.get("sha256") != sha256(path.read_bytes()).hexdigest()
+                or len(library.get("passed", [])) != len(cases)):
+            raise ValueError("the same approved C contract should verify the external library", arm, report)
+        mutated = source_image(arm, root, release, swapped=True)
+        rejected = check(mutated)
+        diagnostic = json.loads(rejected.stdout)
+        summary = next((issue["native_failure_summary"] for issue in diagnostic.get("diagnostics", [])
+                        if "native_failure_summary" in issue), {})
+        independent = zlib.grade_counts(mutated, cases, release["observations"], swapped=True)
+        if (rejected.returncode != 1 or summary.get("total_examples") != len(cases)
+                or "baseline_evidence" in diagnostic or independent[zlib.COUNTS]["passed"] != 0
+                or graph.read_bytes() != approved):
+            raise ValueError("the external check should reject the same-typed output swap", arm, diagnostic)
+        results[arm] = dict(verified=len(library["passed"]), sha256=library["sha256"],
+                            swapped_rejected=summary["total_examples"], independent_client=independent)
+    return results
+
+
+def collect(binary, repository, root, baseline_arm):
     assets = root / "archives"
     assets.mkdir()
     cases = list(oracle.fixtures())
@@ -151,6 +184,9 @@ def collect(binary, repository, root):
 
     graph = root / "decoder.spg.json"
     manifest = root / "verified-library.json"
+    header = root / "decode.h"
+    header.write_text("#include <stddef.h>\n#include <stdint.h>\n"
+                      f"int32_t {zlib.COUNTS}(uint8_t *, size_t *, const uint8_t *, size_t *);\n")
     edit.commit(binary, graph)
     git(root, "init", "--quiet")
 
@@ -161,14 +197,18 @@ def collect(binary, repository, root):
         return result
 
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
-        filename = library_name("accepted")
-        publication = call("deliver", revision=1, artifact="dylib", output=filename, edits=[],
-                           export_library_evidence=True)
+        if baseline_arm == "mizume":
+            approved_library = root / library_name("accepted")
+            publication = call("deliver", revision=1, artifact="dylib", output=approved_library.name, edits=[],
+                               export_library_evidence=True)
+        else:
+            approved_library = source_image(baseline_arm, root, old)
+            publication = json.loads(command([binary, "check-library", graph, approved_library, header], root))
         evidence = publication["baseline_evidence"]
         if (len(evidence["library"]["passed"]) != len(cases) or
-                evidence["library"]["sha256"] != sha256((root / filename).read_bytes()).hexdigest()):
+                evidence["library"]["sha256"] != sha256(approved_library.read_bytes()).hexdigest()):
             raise ValueError("the record must bind the exact library and all the approved cases")
-        original = zlib.grade_counts(root / filename, cases, old["observations"])
+        original = zlib.grade_counts(approved_library, cases, old["observations"])
         manifest.write_text(json.dumps(evidence, separators=(",", ":")) + "\n")
         git(root, "add", graph.name, manifest.name)
         git(root, "commit", "--quiet", "-m", "Approve both returned physical length slots")
@@ -201,8 +241,12 @@ def collect(binary, repository, root):
             raise ValueError("the upgraded artifact should preserve the independently measured length slots", upgraded)
 
         aliases = inherit_alias(binary, graph, publish, boundary, export, cases, new["observations"])
+        images = {arm: source_image(arm, root, new) for arm in ("rust", "cpp")}
         aliases["source_controls"] = source_alias_checks(
-            root, new, cases, aliases["measurements"]["kernel"]["client"])
+            root, new, cases, aliases["measurements"]["kernel"]["client"], images)
+        approved_graph = root / "approved-contract.spg.json"
+        approved_graph.write_bytes(command(["git", "show", f"{approved}:{graph.name}"], root))
+        external = check_external(binary, approved_graph, header, root, new, cases, images)
 
         swapped = dict(boundary, result=dict(boundary["result"], lengths=[
             dict(parameter=0, field=consumed), dict(parameter=1, field=written),
@@ -231,7 +275,7 @@ def collect(binary, repository, root):
             raise ValueError("the independent client must also detect the physical mismatch", external_swap)
 
     return dict(
-        approved_commit=approved, native_target=f"{system()} {machine()}",
+        approved_commit=approved, native_target=f"{system()} {machine()}", baseline_arm=baseline_arm,
         processor_sha256=sha256(binary.read_bytes()).hexdigest(),
         archives={version: value["digest"] for version, value in references.items()},
         approved_library_sha256=evidence["library"]["sha256"], examples=len(cases),
@@ -241,6 +285,7 @@ def collect(binary, repository, root):
         physical_slot_comparison=comparison, wrong_release_rejected=diagnostic["code"],
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
+        external_contract_audit=external,
     )
 
 
@@ -248,9 +293,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path, help="zlib Git repository with the approved release tags")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--baseline", choices=("mizume", "rust", "cpp"), default="mizume")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-zlib-evidence-") as temporary:
-        result = collect(args.binary.resolve(), args.repository.resolve(), Path(temporary).resolve())
+        result = collect(args.binary.resolve(), args.repository.resolve(), Path(temporary).resolve(), args.baseline)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

@@ -48,6 +48,12 @@ C が書き込む二つの長さの位置を入れ替えると、新版内の117
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib
 ```
 
+### 既存言語でビルドした旧版を引き継ぐ
+
+旧版の `decode_counts` を Rust または C++ の通常のビルドで作り、同じ承認済み SPG と公開ヘッダーを `check-library` に渡した。どちらも117件を検証し、確認したライブラリの SHA-256 を記録した。その記録を承認し、旧アーカイブを取り除いたあとに Mizume の新版を発行すると、117件を新版で再照合し、独立した C 利用側の126件にも合格した。承認記録を116件にした別の試験は1件未確認で発行を保留した。
+
+新版の Rust・C++ にも同型の二つの長さを入れ替えた候補を用意した。両方とも公開ヘッダーは同じで、旧版の契約から実行すると全117件の不一致を検出した。独立した C 利用側も全126件で誤りを確認した。準備済みの旧条件を持つ製品に、実装は既存方式のまま同じ互換検証を導入できる。初回に旧要求を選んで検査可能な形にする費用、依存を含む配布環境、複数回の正当な仕様改訂への適用は今後の測定対象。 [操作](../AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)・[三種類の旧実装の記録](../measurements/review-zlib-external-contract.json)
+
 ## 再現
 
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。
@@ -62,6 +68,8 @@ Mizume の発行と Rust・C++ の対照には `cargo build --release --locked` 
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit
+python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust
+python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline cpp
 ```
 
 長さを公開する例を個別登録する場合は `--public-counts derive` を使う。

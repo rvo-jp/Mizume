@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
-    diagnostic::{Execution, FunctionResult},
+    diagnostic::{Diagnostic, Execution, FunctionResult},
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
@@ -35,6 +35,18 @@ pub(crate) struct Check {
 impl Check {
     pub(crate) fn reusable_observation(&self) -> bool {
         self.reusable && matches!(self.result.execution, Execution::Exited { code: 0 })
+    }
+
+    pub(super) fn diagnostic(&self) -> Option<Diagnostic> {
+        (!self.passed).then(|| {
+            let mut diagnostic = Diagnostic::new(
+                "function_example_failed",
+                self.requirement,
+                "the native call did not return the required value",
+            );
+            diagnostic.function_result = Some(self.result.clone());
+            diagnostic
+        })
     }
 }
 
