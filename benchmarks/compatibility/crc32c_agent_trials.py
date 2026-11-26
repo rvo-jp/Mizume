@@ -293,9 +293,12 @@ extern "C" uint32_t {name}(uint32_t seed, const uint8_t *header, size_t header_s
     source.write_text(edited + added)
 
 
+def native_environment(args, workspace):
+    return {"MIZUME_NATIVE_ARCHIVES": str(workspace / "archives"), "MIZUME_Z3": str(args.z3)}
+
+
 def environment(args, workspace):
-    return patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(workspace / "archives"),
-                                   "MIZUME_Z3": str(args.z3)})
+    return patch.dict(os.environ, native_environment(args, workspace))
 
 
 def limited_grade(args, client, arm, source, phase):
@@ -383,7 +386,8 @@ def trial(args, client, arm, repetition, accepted, logs, sessions):
                 row.update(input_sha256=archive(logs, {source.name: before}), setup_seconds=time.monotonic() - start)
                 print(f"CRC32C {repetition} {arm} {phase}", flush=True)
                 metrics = codex_metrics(agent_run(args, arm, root, prompt_for(arm, phase, args.archive_sha256),
-                                                  file_cli=True, allow_recover=True),
+                                                  file_cli=True, allow_recover=True,
+                                                  mcp_env=native_environment(args, root)),
                                         args.token_budget, observe_commands=True)
                 for step in metrics["mizume_trace"]:
                     step.pop("tool_error", None)

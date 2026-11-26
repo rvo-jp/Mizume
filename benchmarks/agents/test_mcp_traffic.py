@@ -1,13 +1,27 @@
 """Verify per-tool traffic across both benchmark transports without agent credentials."""
 import json
+from pathlib import Path
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from benchmarks.agents import claude
 from benchmarks.files import file_report
-from benchmarks.agents.compare import codex_metrics, mizume_call, record_mizume_result
+from benchmarks.agents.compare import agent_run, codex_metrics, mizume_call, record_mizume_result
 
 
 class McpTrafficTests(unittest.TestCase):
+    def test_explicit_archive_root_reaches_only_the_mizume_server(self):
+        workspace = Path("/scratch/project")
+        args = SimpleNamespace(codex="codex", model="model", binary="mizume", seconds=30)
+        settings = {"MIZUME_NATIVE_ARCHIVES": "/scratch/project/archives"}
+        option = 'mcp_servers.mizume.env.MIZUME_NATIVE_ARCHIVES="/scratch/project/archives"'
+        with patch("benchmarks.agents.compare.run") as run:
+            agent_run(args, "mizume", workspace, "task", mcp_env=settings)
+            self.assertIn(option, run.call_args.args[0])
+            agent_run(args, "rust", workspace, "task", mcp_env=settings)
+            self.assertNotIn(option, run.call_args.args[0])
+
     def test_caller_policy_receipt_stays_separate_from_other_refactorings(self):
         args = {"edits":[{"op":"extract_parameter"},{"op":"change_call_argument","caller":"private"}]}
         step = mizume_call("apply", "completed", args)
