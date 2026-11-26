@@ -575,7 +575,9 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 
 履歴からの復元では、成功応答に確定済みの `revision`、`anchor_commit`、`reference_commit`、`inspected_snapshots`、上記と同じ `snapshot_repair` と `verified_requirements` が含まれる。保持した証明を検証した場合は `verified_result_equivalence` または `verified_postconditions` に要求 ID が入る。C 宣言の参照先だけを元に戻した場合は、ABI を保った `restored_c_binding` に `declaration`、`symbol`、`previous_function`、`restored_function` を返す。これらの検証結果は返された確定リビジョンに対応する。参照の選択根拠はローカル Git の履歴、安定 ID、保存条件。配布元や任意のコミットの出自を別途認証する仕組みはこの操作の範囲外。同じ作業ディレクトリのチェックアウトと編集はほかの Kernel 操作と同様に同期して行う。未記録の SPG や異なるパスの明示的な参照には従来の修復操作を使える。
 
-既定の `recover` では、実行条件が合格していても、単一の保持済みの直接的な `preserve_result_from` に反例がある場合、その参照コミットからアフィン式を再構築できる。同じ関数 ID に対応する承認版を使い、合成した本体と承認版の全入力の同値性、および作業版の残る全条件を確認してから確定する。複数の証明が失敗する場合、反例を確定できない場合、または承認版をこの式の範囲で再構築できない場合は確定を保留する。成功応答は `revision`、`anchor_commit`、`reference_commit`、`restored_affine_body`、`verified_requirements` と、確認した証明の要求 ID を返す。 [SQLite での回帰と復旧](studies/AFFINE_SYNTHESIS.md#保存例を通る回帰から復旧する)
+既定の `recover` では、実行条件が合格していても、単一の保持済みの直接的な `preserve_result_from` に反例がある場合、その参照コミットから修復できる。同じ関数 ID の内部を比較し、以前の演算子またはスカラーリテラルに一箇所だけ戻す候補を最大8件調べる。二項演算のオペランドとそれ以外の変更を維持する。全入力で承認版と同値になる局所候補が一つだけなら、`restored_expression` に要求・関数・式の ID と候補数を返す。局所候補がすべて除外された場合はアフィン式の再構築を試み、成功時は `restored_affine_body` を返す。複数の証明が失敗する場合、区別できない局所候補がある場合、または対応範囲での復旧が成立しない場合は確定を保留する。
+
+確定前に残るすべての実行条件と証明を確認する。成功応答は `revision`、`anchor_commit`、`reference_commit`、選んだ修復、`verified_requirements` と確認した証明の要求 ID を含む。 [PNG の局所復旧](studies/RESULT_POSTCONDITIONS.md#保存例を通る故障を同じ関数内で復旧する)・[SQLite の式の再構築](studies/AFFINE_SYNTHESIS.md#保存例を通る回帰から復旧する)
 
 独立した複数の故障を個別に調べられる場合は、解が複数残った組の診断をまとめて返す。同じ `repair_group` を持つ候補は、同じ組で選ぶ選択肢。過去または現在の保存入力を参照できる場合は `retain_example` に `reference_commit` と `examples`（2〜4 件）を指定し、すべての回答を一度に渡せる。入力の参照先は承認前の確定版または選んだ過去版。候補と新しい例をまとめて検証し、全条件を通る一意の復元と確定した例の ID を `snapshot_repair.retained_examples` に返す。一部の組しか決まらなければ確定せず、残った組を返す。単数の場合は `example` と `retained_example` を使う。 [二つの公開関数での検証](benchmarks/HISTORY_RECOVERY.md#独立した複数の質問を一度に解く)
 

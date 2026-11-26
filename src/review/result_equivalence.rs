@@ -1,7 +1,7 @@
 //! Check retained output equivalence against the exact approved revisions.
 mod repair;
 
-pub(crate) use repair::{Repair, restore_fields};
+pub(crate) use repair::{ExpressionRepair, Repair, restore_expression, restore_fields};
 
 use super::{alignment::AlignedBase, proofs::Evidence};
 use crate::{

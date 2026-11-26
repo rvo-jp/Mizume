@@ -58,3 +58,17 @@ python3 -m benchmarks.compatibility.png_paeth_selection --z3 /path/to/z3
 python3 -m benchmarks.compatibility.png_paeth_decision --z3 /path/to/z3
 python3 -m benchmarks.compatibility.png_paeth_controls --cbmc /path/to/cbmc --kani /path/to/kani-driver
 ```
+
+## 保存例を通る故障を同じ関数内で復旧する
+
+承認した Paeth の実装について、上と左上の優先順位を決める比較を変更し、同時に勾配の加算順序を入れ替えた。従来の四つの libpng 例はすべて通った。別に用意した4,096個のグレースケール画像では誤った版の16件に差があり、正規化した全16,777,216組でも21,590件に差があった。
+
+保持した戻り値の同値条件は実行例を通る故障を検出した。Mizume の `recover` は比較演算のノード一つを戻し、同じ関数内の加算順序と C 宣言を保った。八つの実行条件と全入力の証明を再確認し、再発行した C 入口は libpng の4,096件と全列挙に一致した。アフィン式だけを復旧する比較処理系は、この分岐を含む関数で復旧を保留した。二つの修復が同値になる対照と、一つの修復が別の保持例に矛盾する対照では、どちらも作業版を確定しなかった。 [Mizume の復旧結果](../measurements/png-paeth-recovery.json)
+
+Rust と C++ には同じ承認済み実装と、正規化した全入力で判定する C ハーネスを用意した。Git の二つの差分を一つずつ戻してコンパイルすると、両方式で誤った比較だけを戻す変更が選ばれ、加算順序は維持された。各方式とも libpng の4,096件に合格した。この関数では正規化した全入力を列挙でき、差分の選択・ビルド・列挙に約1.0～1.1秒かかった。Mizume の復旧操作は、旧版の取得・証明・実行条件・SPG の確定まで約2.3秒だった。測定は一回ずつで、検証手順を準備してからの所要時間を記録した。採用判断には、手順の準備と維持を含む複数回の保守と、列挙できない入力範囲が必要になる。 [Rust と C++ の対照結果](../measurements/png-paeth-recovery-controls.json)
+
+```sh
+cargo build --release --locked
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery
+python3 -m benchmarks.compatibility.png_paeth_recovery_controls
+```

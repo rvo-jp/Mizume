@@ -1,0 +1,47 @@
+{
+  "approved_commit": "2094a6feb46733fa330ce0c24264f43298088eea",
+  "exhaustive_faulty_mismatches": 21590,
+  "exhaustive_inputs": 16777216,
+  "external_observations": 4096,
+  "faulty_mismatches": 16,
+  "libpng": "1.6.49",
+  "native_requirements": 8,
+  "preserved_expression": 126,
+  "prior_processor": "inconsistent_affine_examples",
+  "prior_processor_sha256": "f72e35444eeaff7d8c53fdd5258c4a6201a3f1b44dcb24ec4c2519b4c96c4192",
+  "processor_sha256": "2f23344889309389d720ea72c14cda0462d9fbbdcf08a36ec329bac6ea37a399",
+  "recovery_seconds": 2.2818,
+  "rejected_ambiguity": {
+    "code": "no_unique_expression_recovery",
+    "message": "the retained proof did not establish a single local restoration",
+    "node": 8,
+    "result_equivalence": {
+      "passing": [
+        2,
+        3
+      ],
+      "unresolved": []
+    }
+  },
+  "rejected_other_contract": {
+    "code": "function_example_failed",
+    "function_result": {
+      "actual": 0,
+      "execution": {
+        "code": 0,
+        "status": "exited"
+      },
+      "expected": 1,
+      "function": 8
+    },
+    "message": "the native call did not return the required value",
+    "node": 12
+  },
+  "restored_expression": {
+    "candidates": 1,
+    "function": 181,
+    "node": 152,
+    "requirement": 192
+  },
+  "saved_inputs": 4
+}

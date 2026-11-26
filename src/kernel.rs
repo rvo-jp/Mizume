@@ -716,9 +716,7 @@ impl Kernel {
                 Ok(plan) => plan,
                 Err(errors)
                     if default
-                        && errors
-                            .iter()
-                            .all(|item| item.code == "no_failing_function_example")
+                        && matches!(errors.as_slice(), [item] if item.code == "no_failing_function_example")
                         && self.committed.nodes.values().any(|node| {
                             matches!(
                                 node,
@@ -731,7 +729,7 @@ impl Kernel {
                         })
                         && current.passed_requirements_with_proofs(true).is_ok() =>
                 {
-                    return self.recover_affine(errors);
+                    return self.recover_from_proof(errors);
                 }
                 Err(errors) => return Err(errors),
             };
@@ -757,7 +755,7 @@ impl Kernel {
         result
     }
 
-    fn recover_affine(&mut self, no_failed_examples: Failure) -> Outcome<RecoveryReceipt> {
+    fn recover_from_proof(&mut self, no_failed_examples: Failure) -> Outcome<RecoveryReceipt> {
         let checks = self.result_equivalence(false, false);
         let Err(failed) = result_equivalence::require(&checks) else {
             return Err(no_failed_examples);
@@ -781,15 +779,34 @@ impl Kernel {
         let anchor_commit = crate::history::History::open(self.store.path(), &self.committed)?
             .anchor()
             .to_owned();
-        let (restored_affine_body, verified_requirements) =
-            self.complete_affine(function, Some(reference))?;
+        let path = self.store.path();
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let expression =
+            result_equivalence::restore_expression(path, draft, requirement, function, reference)?;
+        let (restoration, verified_requirements) = if let Some(restored) = expression {
+            let passed = native::verify(self.draft()?)?.passed_requirements_with_proofs(true)?;
+            (
+                ProofRestoration::Expression {
+                    restored_expression: restored,
+                },
+                passed,
+            )
+        } else {
+            let (restored_affine_body, passed) = self.complete_affine(function, Some(reference))?;
+            (
+                ProofRestoration::Affine {
+                    restored_affine_body,
+                },
+                passed,
+            )
+        };
         let proofs = self.verify_draft_proofs(false)?;
         self.require_recovery_anchor(&anchor_commit)?;
         Ok(RecoveryReceipt {
-            recovery: RecoveryDetails::Affine(AffineRecovery {
+            recovery: RecoveryDetails::Proof(ProofRecovery {
                 anchor_commit,
                 reference_commit: reference.to_owned(),
-                restored_affine_body,
+                restoration,
                 verified_requirements,
             }),
             revision: self.commit(None, None)?.revision,
@@ -1071,15 +1088,27 @@ pub struct RecoveryReceipt {
 #[serde(untagged)]
 enum RecoveryDetails {
     Snapshot(native::history_repair::Recovery),
-    Affine(AffineRecovery),
+    Proof(ProofRecovery),
 }
 
 #[derive(Serialize)]
-struct AffineRecovery {
+struct ProofRecovery {
     anchor_commit: String,
     reference_commit: String,
-    restored_affine_body: crate::refactor::affine::Completion,
+    #[serde(flatten)]
+    restoration: ProofRestoration,
     verified_requirements: Vec<Id>,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ProofRestoration {
+    Expression {
+        restored_expression: result_equivalence::ExpressionRepair,
+    },
+    Affine {
+        restored_affine_body: crate::refactor::affine::Completion,
+    },
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

@@ -1,4 +1,4 @@
-//! Recover a previously approved field association, preserving the current value expressions.
+//! Restore approved result conditions with bounded edits to current expressions and field associations.
 use super::{Selection, baseline, check};
 use crate::{
     check::validate,
@@ -20,6 +20,136 @@ pub(crate) struct Repair {
     reference_commit: String,
     repaired_functions: usize,
     repaired_records: usize,
+}
+
+const MAX_EXPRESSION_RESTORATIONS: usize = 8;
+
+#[derive(Serialize)]
+pub(crate) struct ExpressionRepair {
+    requirement: Id,
+    function: Id,
+    node: Id,
+    candidates: usize,
+}
+
+pub(crate) fn restore_expression(
+    path: &Path,
+    graph: &mut Graph,
+    requirement: Id,
+    function: Id,
+    commit: &str,
+) -> Outcome<Option<ExpressionRepair>> {
+    let reference = baseline(path, commit, graph).map_err(|reason| {
+        failure(
+            "invalid_result_repair_reference",
+            requirement,
+            format!("could not load the retained result reference: {reason}"),
+        )
+    })?;
+    let approved = local_nodes(&reference.graph, function);
+    let alternatives: Vec<_> = local_nodes(graph, function)
+        .intersection(&approved)
+        .filter_map(|&id| {
+            let current = &graph.nodes[&id];
+            let previous = &reference.graph.nodes[&id];
+            let restored = match (current, previous) {
+                (Node::Binary { op, left, right }, Node::Binary { op: old, .. }) if op != old => {
+                    Node::Binary {
+                        op: *old,
+                        left: *left,
+                        right: *right,
+                    }
+                }
+                (Node::I32 { .. }, Node::I32 { .. })
+                | (Node::Bool { .. }, Node::Bool { .. })
+                | (Node::Size { .. }, Node::Size { .. })
+                    if current != previous =>
+                {
+                    previous.clone()
+                }
+                _ => return None,
+            };
+            Some((id, restored))
+        })
+        .take(MAX_EXPRESSION_RESTORATIONS + 1)
+        .collect();
+    if alternatives.is_empty() {
+        return Ok(None);
+    }
+    if alternatives.len() > MAX_EXPRESSION_RESTORATIONS {
+        return Err(failure(
+            "expression_recovery_limit",
+            function,
+            format!("proof recovery can compare at most {MAX_EXPRESSION_RESTORATIONS} local edits"),
+        ));
+    }
+    let mut trial = graph.clone();
+    let mut passing = Vec::new();
+    let mut unresolved = Vec::new();
+    for (id, replacement) in &alternatives {
+        let current = trial
+            .nodes
+            .insert(*id, replacement.clone())
+            .expect("candidate is present");
+        if validate(&trial).is_ok() {
+            match reference
+                .equivalence(&trial, function)
+                .map(|(_, result)| result)
+            {
+                Ok(Equivalence::Equivalent) => passing.push(*id),
+                Ok(Equivalence::Different { .. }) => {}
+                _ => unresolved.push(*id),
+            }
+        }
+        trial.nodes.insert(*id, current);
+    }
+    let [selected] = passing.as_slice() else {
+        if passing.is_empty() && unresolved.is_empty() {
+            return Ok(None);
+        }
+        return Err(expression_repair_diagnostic(function, passing, unresolved));
+    };
+    if !unresolved.is_empty() {
+        return Err(expression_repair_diagnostic(function, passing, unresolved));
+    }
+    let receipt = ExpressionRepair {
+        requirement,
+        function,
+        node: *selected,
+        candidates: alternatives.len(),
+    };
+    let (id, replacement) = alternatives
+        .into_iter()
+        .find(|(id, _)| id == selected)
+        .expect("selected expression belongs to the trial set");
+    graph.nodes.insert(id, replacement);
+    Ok(Some(receipt))
+}
+
+fn expression_repair_diagnostic(
+    function: Id,
+    passing: Vec<Id>,
+    unresolved: Vec<Id>,
+) -> crate::kernel::Failure {
+    let mut diagnostic = Diagnostic::new(
+        "no_unique_expression_recovery",
+        function,
+        "the retained proof did not establish a single local restoration",
+    );
+    diagnostic.result_equivalence =
+        Some(Box::new(json!({"passing":passing,"unresolved":unresolved})));
+    vec![diagnostic]
+}
+
+fn local_nodes(graph: &Graph, function: Id) -> BTreeSet<Id> {
+    let mut nodes = BTreeSet::new();
+    let mut pending = vec![function];
+    while let Some(id) = pending.pop() {
+        if nodes.insert(id) {
+            graph.nodes[&id].children(|child, _| pending.push(child));
+        }
+    }
+    nodes
 }
 
 pub(crate) fn restore_fields(
@@ -134,7 +264,7 @@ fn unresolved(failure: &super::Check, candidates: &[Id]) -> crate::kernel::Failu
 /// Follow stable call positions in both snapshots. Ordinary calls can restore a
 /// direct record argument, and byte updates can restore their direct result.
 fn candidates(graph: &Graph, reference: &Graph, function: Id) -> BTreeMap<Id, Node> {
-    let previous: BTreeSet<_> = local_calls(reference, function).into_iter().collect();
+    let previous: BTreeSet<_> = local_calls(reference, function).collect();
     let mut repairs = BTreeMap::new();
     for call in local_calls(graph, function) {
         if !previous.contains(&call) {
@@ -189,19 +319,10 @@ fn byte_update_result(graph: &Graph, reference: &Graph, function: Id) -> Option<
         .map(|repaired| (*result, repaired))
 }
 
-fn local_calls(graph: &Graph, function: Id) -> Vec<Id> {
-    let mut calls = Vec::new();
-    let mut pending = vec![function];
-    while let Some(id) = pending.pop() {
-        let Some(node) = graph.nodes.get(&id) else {
-            continue;
-        };
-        if matches!(node, Node::Call { .. }) {
-            calls.push(id);
-        }
-        node.children(|child, _| pending.push(child));
-    }
-    calls
+fn local_calls(graph: &Graph, function: Id) -> impl Iterator<Item = Id> + '_ {
+    local_nodes(graph, function)
+        .into_iter()
+        .filter(|id| matches!(&graph.nodes[id], Node::Call { .. }))
 }
 
 fn association(current: &Node, previous: &Node) -> Option<Node> {

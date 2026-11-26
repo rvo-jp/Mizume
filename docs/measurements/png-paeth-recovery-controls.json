@@ -1,0 +1,50 @@
+{
+  "exhaustive_inputs": 16777216,
+  "git": "git version 2.50.1 (Apple Git-155)",
+  "libpng": "1.6.49",
+  "platform": "Darwin arm64",
+  "rows": {
+    "cpp": {
+      "approved_commit": "fe44c359ac67ada80ee3ab8439036569c90f5713",
+      "candidates": [
+        {
+          "exhaustive_mismatches": 21590,
+          "hunk": 0,
+          "patch_bytes": 301
+        },
+        {
+          "exhaustive_mismatches": 0,
+          "hunk": 1,
+          "patch_bytes": 284
+        }
+      ],
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "external_observations": 4096,
+      "faulty_mismatches": 21590,
+      "restored_sha256": "7b321799954595400fa35e67431f6aeea8b99a787867dae02ca4a4f8a44c65a1",
+      "retained_inputs": 4,
+      "search_build_and_check_seconds": 1.092018
+    },
+    "rust": {
+      "approved_commit": "4c0c7256f8d5428f46adb9aaec54d27d9878ef2c",
+      "candidates": [
+        {
+          "exhaustive_mismatches": 21590,
+          "hunk": 0,
+          "patch_bytes": 282
+        },
+        {
+          "exhaustive_mismatches": 0,
+          "hunk": 1,
+          "patch_bytes": 279
+        }
+      ],
+      "compiler": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "external_observations": 4096,
+      "faulty_mismatches": 21590,
+      "restored_sha256": "b6e1c4151f53c2b8fdccd9e3de81954995d3976476671fcd5f174368e858ce10",
+      "retained_inputs": 4,
+      "search_build_and_check_seconds": 1.113825
+    }
+  }
+}
