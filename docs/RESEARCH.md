@@ -10,12 +10,16 @@
 | Serrano ほか [SPINFER](https://www.usenix.org/conference/atc20/presentation/serrano) | C の変更前後の例から Coccinelle の意味パッチを推論する。次の費用比較では従来方式にも例からの規則生成を許し、Mizume 固有の利得は未見の例外判定・要求の対応づけ・後続の修正で残る費用から検証する。 |
 | Yang ほか [SWE-agent](https://arxiv.org/abs/2405.15793) と Kim ほか [CODESTRUCT](https://arxiv.org/abs/2604.05407) | エージェント向けの編集単位、検証前後の失敗、トークンコストを比較する動機になる。後者の報告は既存ソースの AST を使う実験であり、SPG の効果は独立に測定する。 |
 | [Salsa](https://github.com/salsa-rs/salsa/blob/master/book/src/overview.md) | 入力変更と派生計算を分ける。依存が動的に増える場合の再計算基盤の候補。 |
+| [Halide のスケジューリング](https://halide-lang.org/papers/autoscheduler2019.html) と [MLIR Transform dialect](https://mlir.llvm.org/docs/Dialects/Transform/#transformalternatives-transformalternativesop) | 計算と実行方法を分け、許容する方法を探索できる。実装生成の比較では既存の自動スケジューラや条件付き変換も使う。 |
+| Willsey ほか [egg](https://arxiv.org/abs/2004.03082) | 正当な書き換えで得た同値候補をまとめ、費用モデルで実装を選ぶ。同じ方法を使う対照を用意し、保持する製品条件と対象負荷を変更した後に必要な作業を比較する。 |
 | [LLVM Language Reference](https://llvm.org/docs/LangRef.html) と [Cranelift IR](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/ir.md)、[Object backend](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/index.md) | 型付き SSA とネイティブ生成を再利用できる。双方向の編集プロトコルと要求追跡は SPG 側に置く。 |
 | [Cyclone の領域と資源管理](https://homes.cs.washington.edu/~djg/papers/CS-TR-4514.pdf)、[Oxide](https://www.ccs.neu.edu/home/amal/submitted/oxide.pdf)、[Go の GC ガイド](https://go.dev/doc/gc-guide) | 領域、別名制御、GC の違いを比較する。MVP における選択と将来の評価軸は [具体設計](DESIGN.md#メモリと効果) に記す。 |
 
 包含木を持つ方式には順序、スコープ、一意な所有元を扱いやすい利点がある。構文モデルと意味モデルを別々の正本にすると変更の同期が必要になる。全ての辺を同等に扱うグラフでは共有と差し替えの自由度が高い一方、文の順序や再帰を許す辺の区別を別途定義することになる。Mizume の初期 SPG は、構文解析を前提にしない単一の意味モデルに、型で区別した包含辺と参照辺を持たせる。
 
 バックエンドは macOS の arm64・x86_64 で利用できる LLVM と [Clang ドライバ](https://clang.llvm.org/docs/CommandGuide/clang.html) を使う。LLVM の C API や Rust バインディングには導入・ABI 互換性のコストがあり、Cranelift のオブジェクト生成には別の依存とリンク工程が必要になる。LLVM IR の直列化を採用すると依存が少なく、最適化とリンクをその環境で検証できる。IR の文字列は一時的な派生物で、ユーザーやエージェントが編集するソースを必要としない。複数ターゲットやコンパイル時間が課題になれば、同じ SPG 入力で Cranelift を比較する。
+
+成果物を一度構築し、そのハッシュを承認に結び付けて配布する仕組みは既存の CI でも使える。SLSA の検証要約は、成果物のハッシュとの対応と署名の検証を求める。Mizume の比較では同じバイナリを再利用できる対照を認め、候補の構築、変更した製品条件に基づく再検証、承認を取り直す作業を測る。 [SLSA の検証要約](https://slsa.dev/spec/v1.2/verification_summary)・[再現可能ビルドの定義](https://reproducible-builds.org/docs/definition/)
 
 ## 統合時に構造変更を再適用する
 
