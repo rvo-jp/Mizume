@@ -120,7 +120,7 @@ Debian 13 aarch64 と macOS arm64 で、同じ上流版と参照表を使い、R
 | GNU/Linux aarch64 | 5.530 ms | 5.490 ms | 300.318 ms | 300.520 ms | 300.106 ms |
 | macOS arm64 | 5.484 ms | 5.547 ms | 338.228 ms | 297.958 ms | 299.014 ms |
 
-GNU/Linux では補数を取る位置だけをそろえても差が残った。上位ビットを分けると、三方式すべてで `bfxil` を使って計算し、計時差は全入力長で0.8%以内になった。macOS では Mizume の出力で参照表の索引に `and` と二つの `eor` を使い、両対照は `eon` と `and` を使った。非空入力の中央値は Mizume が約13〜16%長かった。これらはホストの Clang・Rust と同じ参照表を使った比較。1 MiB では上流が Mizume の参照表より両環境で約54〜62倍速く、外部から同じ上流実装を呼ぶ経路はほぼ同じ時間だった。GNU/Linux の計時は aarch64 仮想機で行った。 [GNU/Linux の採点・全計時](../measurements/crc32c-runtime-linux.json)・[macOS の採点・全計時](../measurements/crc32c-runtime-mac-matched.json)
+GNU/Linux では補数を取る位置だけをそろえても差が残った。上位ビットを分けると、三方式すべてで `bfxil` を使って計算し、計時差は全入力長で0.8%以内になった。macOS では Mizume の出力で参照表の索引に `and` と二つの `eor` を使い、両対照は `eon` と `and` を使った。非空入力の中央値は Mizume が約13〜16%長かった。これらはホストの Clang・Rust と同じ参照表を使った比較。1 MiB では上流が Mizume の参照表より両環境で約54〜62倍速く、外部から同じ上流実装を呼ぶ経路はほぼ同じ時間だった。macOS の空入力は今回も上流の110.6%で、先に設定した110%をわずかに上回った。GNU/Linux の計時は aarch64 仮想機で行った。 [GNU/Linux の採点・全計時](../measurements/crc32c-runtime-linux.json)・[macOS の採点・全計時](../measurements/crc32c-runtime-mac-matched.json)
 
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT --match-state
