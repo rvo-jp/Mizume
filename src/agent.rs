@@ -690,6 +690,7 @@ impl Deliver {
 struct Publication<'a> {
     path: &'a Path,
     policy_sha256: Option<&'a str>,
+    native_probe: Option<&'a native::release_probe::Approval>,
     preserve_from: Option<&'a str>,
     baseline_evidence: Option<&'a str>,
     allow_toolchain_change: bool,
@@ -901,6 +902,9 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Some(Publication {
                     path: &path,
                     policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
+                    native_probe: release_policy
+                        .as_ref()
+                        .and_then(|policy| policy.fields.native_probe.as_ref()),
                     preserve_from: args.preserve_from.as_deref(),
                     baseline_evidence: args.baseline_evidence.as_deref(),
                     allow_toolchain_change,
@@ -1807,8 +1811,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ResponseDetail::Full => response["changes"] = json!(diff),
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
-            let commit = kernel.commit_release(prepared, &binary, &verified)?;
-            (commit, Some((publication, binary, library_evidence)))
+            let (commit, probe) =
+                kernel.commit_release(prepared, &binary, &verified, publication.native_probe)?;
+            (commit, Some((publication, binary, library_evidence, probe)))
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
                 Some(verify_edits(kernel, &checks, &mut response)?)
@@ -1854,16 +1859,19 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 commit.proofs.reused_postconditions,
             );
         }
-        if let Some((publication, binary, library_evidence)) = binary {
+        if let Some((publication, binary, library_evidence, probe)) = binary {
             let path = publication.path;
             if let Some(digest) = publication.policy_sha256 {
                 response["release_policy_sha256"] = json!(digest);
             }
             // After the commit a publication race must leave the graph and existing file intact.
-            response["artifact"] = match binary.publish(path) {
+            response["artifact"] = match binary.publish(path, probe.as_ref()) {
                 Ok(()) => {
                     if let Some(evidence) = library_evidence {
                         response["baseline_evidence"] = json!(evidence);
+                    }
+                    if let Some(probe) = probe {
+                        response["native_probe"] = json!(probe);
                     }
                     json!({"status":"published","output":path})
                 }

@@ -1192,7 +1192,8 @@ impl Kernel {
         mut prepared: PreparedRelease,
         artifact: &native::VerifiedArtifact,
         verified: &native::VerifiedRequirements,
-    ) -> Outcome<Commit> {
+        probe: Option<&native::release_probe::Approval>,
+    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         if let Some(plan) = prepared.plan {
             prepared.commit.receipt.planned_requirements =
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
@@ -1211,11 +1212,14 @@ impl Kernel {
                 )?,
             );
         }
+        let probe = probe
+            .map(|approval| artifact.check_release_probe(approval))
+            .transpose()?;
         if prepared.commit.receipt.revision == self.committed.revision {
             self.rollback()?;
-            return Ok(prepared.commit.receipt);
+            return Ok((prepared.commit.receipt, probe));
         }
-        self.save_commit(prepared.commit)
+        Ok((self.save_commit(prepared.commit)?, probe))
     }
 
     fn prepare_commit(

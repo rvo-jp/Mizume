@@ -1,0 +1,51 @@
+{
+  "accepted_receipt": {
+    "artifact_sha256": "d3ae4d195283523f94e9ae94886b92739332761c1044532d1bf2e33ab76cde5d",
+    "probe_sha256": "ba85fccf2757e37d92e374c580d31f3aafe73432cfac3b9b89673ad85c47b094"
+  },
+  "bytes_per_call": 131072,
+  "gated_rejection": {
+    "code": "release_probe_failed",
+    "message": "the approved acceptance executable rejected the staged artifact",
+    "release_probe_execution": {
+      "code": 23,
+      "status": "exited"
+    }
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "proof_only_passed": 1,
+  "relative_limit": 3,
+  "repeats_per_sample": 64,
+  "samples": 7,
+  "source_commit": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "standalone_probe_results": {
+    "cpp_table": {
+      "accepted": false,
+      "actual_ns": 21346000,
+      "compared_ratio": 61.51585014409222,
+      "crc": 1547210911,
+      "reference_ns": 347000
+    },
+    "forwarded_upstream": {
+      "accepted": true,
+      "actual_ns": 388000,
+      "compared_ratio": 1.0,
+      "crc": 1547210911,
+      "reference_ns": 388000
+    },
+    "proved_mizume_table": {
+      "accepted": false,
+      "actual_ns": 21042000,
+      "compared_ratio": 62.25443786982248,
+      "crc": 1547210911,
+      "reference_ns": 338000
+    },
+    "rust_table": {
+      "accepted": false,
+      "actual_ns": 21092000,
+      "compared_ratio": 61.49271137026239,
+      "crc": 1547210911,
+      "reference_ns": 343000
+    }
+  }
+}

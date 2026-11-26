@@ -3,7 +3,7 @@ use crate::{
     history::valid_oid,
     kernel::{Outcome, failure},
     model::Id,
-    native::DeliveryArtifact,
+    native::{DeliveryArtifact, release_probe},
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -34,6 +34,7 @@ pub(crate) struct Policy {
     #[serde(default)]
     pub(crate) revise_requirements: Vec<Id>,
     pub(crate) revise_requirements_for: Option<Id>,
+    pub(crate) native_probe: Option<release_probe::Approval>,
 }
 
 pub(crate) fn load() -> Outcome<Option<Loaded>> {
@@ -64,8 +65,14 @@ pub(crate) fn load() -> Outcome<Option<Loaded>> {
 
 impl Policy {
     fn validate(&self) -> Outcome<()> {
-        if self.format != 1 || (self.preserve_from.is_none() && self.plan_from.is_none()) {
-            return Err(invalid("use format 1 with an approved baseline or plan"));
+        if self.format != 1
+            || (self.preserve_from.is_none()
+                && self.plan_from.is_none()
+                && self.native_probe.is_none())
+        {
+            return Err(invalid(
+                "use format 1 with an approved baseline, plan or native probe",
+            ));
         }
         if [&self.preserve_from, &self.plan_from]
             .iter()
@@ -79,6 +86,15 @@ impl Policy {
         {
             return Err(invalid(
                 "a pinned observation file needs a baseline approval, and a toolchain change needs that file",
+            ));
+        }
+        if self
+            .native_probe
+            .as_ref()
+            .is_some_and(|probe| !probe.valid())
+        {
+            return Err(invalid(
+                "choose an absolute path and lowercase SHA-256 for the native probe",
             ));
         }
         let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();

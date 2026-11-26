@@ -8,6 +8,7 @@ mod host;
 mod literal_repair;
 pub(crate) mod pipeline_reference;
 mod process;
+pub(crate) mod release_probe;
 mod returns;
 pub(crate) mod snapshot_repair;
 pub(crate) use executable::Criterion as ExecutableExample;
@@ -481,6 +482,20 @@ pub(crate) struct VerifiedRequirements {
 }
 
 impl VerifiedArtifact {
+    fn staged_path(&self) -> &Path {
+        match self {
+            Self::Executable(executable) => &executable.binary.binary,
+            Self::Dylib(verified) => &verified.library.artifact.binary,
+        }
+    }
+
+    pub(crate) fn check_release_probe(
+        &self,
+        approval: &release_probe::Approval,
+    ) -> Outcome<release_probe::Receipt> {
+        approval.check(self.staged_path())
+    }
+
     pub(crate) fn library_observations(
         &self,
     ) -> Option<(&str, impl Iterator<Item = &FunctionCheck> + Clone)> {
@@ -493,7 +508,14 @@ impl VerifiedArtifact {
         ))
     }
 
-    pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
+    pub(crate) fn publish(
+        &self,
+        path: &Path,
+        probed: Option<&release_probe::Receipt>,
+    ) -> Outcome<()> {
+        if let Some(proof) = probed {
+            release_probe::require_exact(self.staged_path(), &proof.artifact_sha256)?;
+        }
         match self {
             Self::Executable(executable) => executable.binary.publish(path),
             Self::Dylib(verified) => {
