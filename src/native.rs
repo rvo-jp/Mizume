@@ -62,6 +62,22 @@ enum BackendArtifact<'a> {
     Object,
 }
 
+fn macos_architecture() -> Option<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => Some("arm64"),
+        ("macos", "x86_64") => Some("x86_64"),
+        _ => None,
+    }
+}
+
+pub(crate) fn clang_command() -> Command {
+    let mut command = Command::new("clang");
+    if let Some(arch) = macos_architecture() {
+        command.args(["-arch", arch]);
+    }
+    command
+}
+
 pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> {
     let directory = parent(output).canonicalize().map_err(output_failure)?;
     let name = output
@@ -149,7 +165,7 @@ fn publish_c_header(
     let header = stage.path().join("interface.h");
     fs::write(&header, text).map_err(output_failure)?;
     for (standard, language) in [("c17", "c-header"), ("c++17", "c++-header")] {
-        let validation = Command::new("clang")
+        let validation = clang_command()
             .arg(format!("-std={standard}"))
             .args([
                 "-x",
@@ -647,17 +663,17 @@ fn generate(
     directory: &Path,
     archives: &[PathBuf],
 ) -> Outcome<PathBuf> {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    if macos_architecture().is_none() {
         return Err(failure(
             "unsupported_host",
             None,
-            "native generation supports macOS arm64",
+            "native generation supports macOS arm64 and x86_64",
         ));
     }
     let ir = directory.join("program.ll");
     let binary = directory.join("program");
     fs::write(&ir, module).map_err(output_failure)?;
-    let mut command = Command::new("clang");
+    let mut command = clang_command();
     command
         .args(["-x", "ir", "-O2", "-Wno-override-module"])
         .arg(&ir)

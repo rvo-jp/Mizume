@@ -511,7 +511,7 @@ load_{id}:
         )
         .unwrap();
         if word_fallback.is_some() {
-            // The only native target is little-endian; the foreign address may be unaligned.
+            // The native targets are little-endian; the foreign address may be unaligned.
             writeln!(
                 self.body,
                 "  %loaded_{id} = load i32, ptr %addr_{id}, align 1"
@@ -951,5 +951,9 @@ c_done_{id}:
     }
 }
 
-#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    test,
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 mod tests;

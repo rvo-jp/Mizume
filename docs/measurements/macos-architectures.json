@@ -1,0 +1,61 @@
+{
+  "spg_sha256": "ae24c6a479e9d966af52c3b51ef8ed2555f99ee0d4e2b0d87342992b6c4571ae",
+  "targets": {
+    "arm64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "probe.dylib": "b53765aa9ac67163558df80c78812555fe19a89b764603cf0821c2795063442f",
+        "probe.o": "21bf87b0a78ac983c92859c8ee9794e1e515c1b06b21810f79f88de9cd5e5fa4",
+        "program": "20cb9b98038057014223b79d73f23224e685e342380a09a1324bd1515b5fc271"
+      },
+      "binary_sha256": "cb8657a532cb557f3b9d2a3ba981b0ce981cb23e4d5ec6788f02dc4c40b7f2a2",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    },
+    "x86_64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "probe.dylib": "2cb3ebe8f678873fa43e724eda819702babeb784e75dfa342024013abb96347e",
+        "probe.o": "d1a41fcdaa49b95ff09757a20c65365c09539799030c60c4f0a23c78bca005ee",
+        "program": "1a064548cc63ef2f60912ec44424e4cc172971847e2d98b90eb400b7c8113381"
+      },
+      "binary_sha256": "d54b42dde38f6637336b11b2c193e575c9c494a24311987691d94f9340cea337",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    }
+  }
+}

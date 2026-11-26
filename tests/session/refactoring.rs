@@ -131,7 +131,10 @@ fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
 }
 
 #[test]
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 fn extract_parameter_updates_two_hundred_calls_in_one_verified_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("many.spg.json");
@@ -701,7 +704,10 @@ fn published_variant_preserves_public_bindings_and_migrates_only_selected_module
     }
     assert_eq!(node(&rates)["exports"], json!([fee, variant]));
     assert_eq!(node(&requirement), &draft["nodes"][requirement.to_string()]);
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[cfg(all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ))]
     assert_eq!(
         after.ok(json!({"op":"verify"}))["checks"][0]["passed"],
         true

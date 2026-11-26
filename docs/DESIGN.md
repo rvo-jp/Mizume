@@ -16,7 +16,7 @@
 
 ### C から呼べる動的ライブラリ
 
-macOS arm64 では、独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`size` は `size_t` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
+macOS の arm64 と x86_64 では、独立した根 `c_export` でモジュール公開関数の ID、リンカ上の名前と C の署名を宣言する。`arity` は全引数・戻り値が `int32_t` の署名を引数個数で表し、引数 0 個にも対応する。型を個別に指定する `signature` の `i32`・`u32` はともに SPG の `i32` と全ビットを交換し、C 側での型はそれぞれ `int32_t`・`uint32_t` になる。`size` は `size_t` と対応する。関数名からシンボル名を導くと SPG の表示名変更が既存バイナリに波及し、ビルド時だけ対応表を渡すと後続編集で型の変更を見逃す。SPG に宣言を保存すると、確定時に重複、対象の可視性、引数と戻り値を検査できる。宣言自体の削除・改訂は明示的な編集として可能。過去のバイナリや外部コードが使う宣言との互換性は利用側の試験で確かめる。
 
 `artifact: "dylib"` は実行入口を必要とせず、各公開宣言から到達する関数だけを生成する。内部関数には LLVM の internal linkage を使う。スカラー演算・局所変数・制御フロー・再帰を扱う。到達する Hole、配列・バッファ・ファイル操作は生成前に診断する。後者のプロセス終了を呼び出し側へ伝える規約は未定。外部コードには宣言通りの C プロトタイプが必要で、再帰の深さと停止性は呼び出し側も考慮する。インストール名は `@rpath/<出力ファイル名>`。利用側で探索先を設定し、同名のライブラリを差し替える。 [Apple の動的ロード仕様](https://developer.apple.com/library/archive/documentation/DeveloperTools/Conceptual/DynamicLibraries/100-Articles/RunpathDependentLibraries.html)・[LLVM linkage](https://llvm.org/docs/LangRef.html#linkage-types)
 
@@ -63,7 +63,7 @@ C 公開引数 `mutable_bytes` は `void *, size_t` を書き込み用の `byte_
 
 引数を持つ入口では、ホストのコマンドラインと同じ個数・順序の値を要求する。`i32` は ASCII の十進数字一桁以上で、先頭に `+` または `-` を付けられる。`bool` は小文字の `true` または `false`。整数は符号付き 32 ビットの範囲で検査する。個数・形式・範囲の誤りでは、入口関数に進む前に終了コード 64 を返す。引数のない入口では従来どおりホストの引数を読み取らない。
 
-コンパイラが生成する入口コードは、macOS arm64 の `argc` と NUL 終端の `argv` を信頼境界として扱う。`path` は入口から受け取る不透明な値で、argv のバイト列をファイル操作に渡す。値の受け渡しは型付きで行い、ポインタやパスを組み立てる操作は提供しない。ホストの引数が提供するパスの有効期間はプロセス全体。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)
+コンパイラが生成する入口コードは、macOS の `argc` と NUL 終端の `argv` を信頼境界として扱う。`path` は入口から受け取る不透明な値で、argv のバイト列をファイル操作に渡す。値の受け渡しは型付きで行い、ポインタやパスを組み立てる操作は提供しない。ホストの引数が提供するパスの有効期間はプロセス全体。 [Apple の ARM64 ABI](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms)
 
 ## 編集と永続化
 
@@ -129,7 +129,7 @@ Git からの修復も単一ファイルから読み込み、検査するスナ�
 
 記憶領域は各関数呼び出しが所有する。宣言に初めて到達したときに確保し、同じ呼び出し内で宣言を繰り返すときは領域を再利用して全要素を初期化し直す。関数から通常の経路で戻るときに解放する。割り当てに失敗した場合は終了コード 66 で停止する。異常終了時のプロセスメモリの回収はホスト OS に委ねる。
 
-この保証は型・スコープ・初期化の検査、添字の実行時検査、macOS arm64 の ABI と標準ライブラリの契約に基づく。バックエンドは `malloc`・`free`・`_Exit` を固定 ABI で挿入し、そのポインタを SPG の値に公開しない。配列の所有権を外部へ渡す操作は今後の設計範囲。検証ではネイティブ実行に加え、テスト用アロケータを通じて確保サイズ・回数・解放回数・割り当て失敗を確認する。 [Apple のメモリ割り当て仕様](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/free.3.html)・[プロセス終了](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/exit.3.html)
+この保証は型・スコープ・初期化の検査、添字の実行時検査、対応する macOS の ABI と標準ライブラリの契約に基づく。バックエンドは `malloc`・`free`・`_Exit` を固定 ABI で挿入し、そのポインタを SPG の値に公開しない。配列の所有権を外部へ渡す操作は今後の設計範囲。検証ではネイティブ実行に加え、テスト用アロケータを通じて確保サイズ・回数・解放回数・割り当て失敗を確認する。 [Apple のメモリ割り当て仕様](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/free.3.html)・[プロセス終了](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/exit.3.html)
 
 外部 C が返す不透明なポインタは、取得成功側のスコープ ID と宣言された資源の ID を組にして追跡する。ハンドルは通常の SPG 値として格納・返却する代わりに、許可した C 呼び出しの引数にだけ変換する。これにより、値の移動・汎用ポインタの別名解析を導入する前に、同じ資源の再利用、解放順、スコープ外参照の診断が可能になる。資源のアーカイブは取得・解放・借用操作で共有する。一つの宣言を更新すると、旧版と候補版の実行、成果物の版指定、変更範囲の照会が同じ依存差分を参照する。 [取得・失敗・借用の形式](PROTOCOL.md#c-の資源を範囲内で使う)
 

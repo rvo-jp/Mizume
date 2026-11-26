@@ -13,7 +13,7 @@ use std::{
     collections::BTreeSet,
     io::Write,
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
 
 const PROBE_PREFIX: &str = "mizume_abi_probe_";
@@ -71,11 +71,11 @@ pub(crate) fn inspect(
     header: &str,
     symbols: &[String],
 ) -> Outcome<Vec<Prototype>> {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    if super::macos_architecture().is_none() {
         return Err(failure(
             "unsupported_target",
             None,
-            "C prototypes are inspected for macOS arm64",
+            "C prototypes are inspected for macOS arm64 and x86_64",
         ));
     }
     let source = project_header(directory, header)?;
@@ -135,7 +135,7 @@ fn inspect_prototypes(
         ).map_err(probe_io)?;
     }
     probe.flush().map_err(probe_io)?;
-    let result = Command::new("clang")
+    let result = super::clang_command()
         .current_dir(directory)
         .args([
             "-std=c17",
@@ -219,7 +219,7 @@ pub(crate) fn confirm(
         }
     }
     generated.flush().map_err(probe_io)?;
-    let mut clang = Command::new("clang");
+    let mut clang = super::clang_command();
     if !imports {
         clang.args(["-Werror=undefined-internal", "-Werror=ignored-attributes"]);
     }

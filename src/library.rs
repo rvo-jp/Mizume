@@ -1,4 +1,4 @@
-//! Explicit C entry points on the macOS arm64 target.
+//! Explicit C entry points for the supported macOS targets.
 use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},

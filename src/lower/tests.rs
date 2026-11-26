@@ -1,5 +1,5 @@
 use super::llvm;
-use crate::{check::Buildable, model::Graph};
+use crate::{check::Buildable, model::Graph, native::clang_command};
 use std::{fs, process::Command};
 
 #[test]
@@ -78,7 +78,7 @@ __attribute__((destructor)) static void check_allocations(void) {
 "#,
     )
     .unwrap();
-    let output = Command::new("clang")
+    let output = clang_command()
         .args(["-O2", "-Wno-override-module"])
         .arg(&ir)
         .arg(&ffi)
@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
         ),
     )
     .unwrap();
-    let compilation = Command::new("clang")
+    let compilation = clang_command()
         .args(["-std=c17", "-Wall", "-Wextra", "-Werror"])
         .arg(format!("-DMIZUME_BYTE_LIMIT={}", crate::model::BYTE_LIMIT))
         .arg(&source)

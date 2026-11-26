@@ -1,4 +1,7 @@
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 use super::native_process_guard;
 use super::{Session, diagnostic, empty_block, initialize, insert, tool};
 use serde_json::{Value, json};
@@ -501,7 +504,10 @@ fn preservation_distinguishes_declared_regressions_from_intent_review() {
     assert_eq!(removed["next_after"], Value::Null);
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 #[test]
 fn review_replays_superseded_examples_and_reports_which_cannot_run() {
     let _native = native_process_guard();
@@ -844,7 +850,10 @@ fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
     assert_eq!(baseline_bytes, fs::read(&baseline).unwrap());
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 #[test]
 fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes() {
     let _native = native_process_guard();
@@ -949,7 +958,10 @@ fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes(
     );
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 #[test]
 fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples() {
     let _native = native_process_guard();
@@ -1013,7 +1025,10 @@ fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples(
     assert_eq!(rows[3]["baseline"]["reason"], "unfilled_hole");
 }
 
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(
+    target_os = "macos",
+    any(target_arch = "aarch64", target_arch = "x86_64")
+))]
 #[test]
 fn review_selects_unchanged_examples_when_a_branch_gains_code() {
     let _native = native_process_guard();
