@@ -1233,13 +1233,19 @@ impl Kernel {
         approval_sha256: &str,
         artifact_sha256: String,
     ) -> Outcome<Preflight> {
+        let changed = || {
+            failure(
+                "release_preflight_changed",
+                None,
+                "the saved base no longer matches this session; reopen the project and preflight again",
+            )
+        };
+        let saved = self.store.load().map_err(|_| changed())?;
+        if saved != *self.committed {
+            return Err(changed());
+        }
         let candidate = self.prepared_graph(&release.commit, self.draft()?);
-        Preflight::new(
-            &self.committed,
-            &candidate,
-            approval_sha256,
-            artifact_sha256,
-        )
+        Preflight::new(&saved, &candidate, approval_sha256, artifact_sha256)
     }
 
     pub(crate) fn finish_release(

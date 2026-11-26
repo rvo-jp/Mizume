@@ -4,13 +4,15 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-from subprocess import run
+from select import select
+from subprocess import PIPE, Popen, run
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.migration_transport import rpc_requests
 from benchmarks.migration.test_release_probe import initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -140,3 +142,50 @@ int main(int argc, char **argv) {
             self.assertEqual(release["artifact"]["sha256"], sha256(output.read_bytes()).hexdigest())
             self.assertEqual(preview["artifact"]["sha256"], release["artifact"]["sha256"])
             self.assertEqual(graph.read_bytes(), original)
+
+    def test_preflight_does_not_overwrite_a_git_checkout_in_an_open_session(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the executable")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            entry = json.loads(graph.read_bytes())["entry"]
+
+            def append_intent(text):
+                return [dict(op="insert", node=dict(kind="requirement", statement=text, targets=[entry]))]
+
+            response, change = call(self.binary, graph, "apply", dict(revision=1, edits=append_intent("Other branch")))
+            self.assertFalse(response["isError"], change)
+            other = graph.read_bytes()
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Save the other branch")
+            alternate = git(root, "rev-parse", "HEAD").stdout.strip()
+            git(root, "checkout", "--quiet", "--detach", baseline)
+            approval = root / "approved.json"
+            approval.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline)))
+            env = dict(os.environ, MIZUME_RELEASE_POLICY=str(approval))
+            args = dict(revision=1, edits=append_intent("Candidate"), output="verified")
+            with Popen([self.binary, "mcp", graph], stdin=PIPE, stdout=PIPE, cwd=root, env=env, bufsize=0) as session:
+                def receive():
+                    self.assertTrue(select([session.stdout], [], [], 20)[0], "MCP response timed out")
+                    return json.loads(session.stdout.readline())
+
+                session.stdin.write(rpc_requests([("deliver", dict(args, dry_run=True))]))
+                self.assertEqual(receive()["id"], 1)
+                preview = receive()["result"]
+                self.assertFalse(preview["isError"], preview)
+                sha = json.loads(preview["content"][0]["text"])["preflight_sha256"]
+                git(root, "checkout", "--quiet", "--detach", alternate)
+                self.assertEqual(graph.read_bytes(), other)
+                invoke = dict(jsonrpc="2.0", id=3, method="tools/call", params=dict(
+                    name="deliver", arguments=dict(args, expected_preflight_sha256=sha)))
+                session.stdin.write(json.dumps(invoke).encode() + b"\n")
+                refused = receive()["result"]
+                session.stdin.close()
+            self.assertTrue(refused["isError"], refused)
+            report = json.loads(refused["content"][0]["text"])
+            self.assertEqual(report["diagnostics"][0]["code"], "release_preflight_changed")
+            self.assertEqual(graph.read_bytes(), other)
+            self.assertFalse((root / args["output"]).exists())
