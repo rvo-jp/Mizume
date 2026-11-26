@@ -68,15 +68,17 @@ def bitwise_step(edits):
                       result=edits.binary("bit_xor", edits.read(state), edits.integer(-1)))
 
 
-def lookup_step(edits):
+def lookup_step(edits, name="lookup_step", corrupt_at=None):
     params, state = initialize(edits)
     terms = [signed(bitwise_remainder(index)) for index in range(256)]
+    if corrupt_at is not None:
+        terms[corrupt_at] ^= 1
     lookup = dict(kind="i32_table", index=low_byte(edits, edits.read(state)), values=terms, default=0)
     table = edits.node(**lookup)
     high = edits.binary("logical_shift_right", edits.read(state), edits.integer(8))
     combined = edits.binary("bit_xor", high, table)
     result = edits.binary("bit_xor", combined, edits.integer(-1))
-    function = edits.node("function", name="lookup_step", params=list(params), returns="i32",
+    function = edits.node("function", name=name, params=list(params), returns="i32",
                           body=edits.node("block", statements=[state]), result=result)
     return function, table, lookup
 
@@ -105,7 +107,7 @@ def c_entry(edits, function, symbol, params):
                       signature=dict(params=params, returns="u32"))
 
 
-def setup(binary, graph, whole_buffer):
+def setup(binary, graph, whole_buffer, select_update):
     edits = GraphEdits()
     baseline = bitwise_step(edits)
     candidate, table, definition = lookup_step(edits)
@@ -125,7 +127,15 @@ def setup(binary, graph, whole_buffer):
         export = c_entry(edits, public, "extend_byte", ["u32","u32"])
         increment = None
         api = [public]
-    edits.node("module", name="crc32c", functions=[baseline,candidate,*api], exports=api)
+    alternatives = []
+    library = None
+    crc32c_functions = [baseline,candidate,*api]
+    if select_update:
+        alternatives = [lookup_step(edits, f"altered_{index}", corrupt_at=index)[0] for index in (113, 211)]
+        choices = [candidate,*alternatives]
+        library = edits.node("module", name="updates", functions=choices, exports=choices)
+        crc32c_functions = [baseline,*api]
+    edits.node("module", name="crc32c", functions=crc32c_functions, exports=api)
     for seed, octet in ((0,0), (1,0xab), (0xffffffff,0xff), (0x80000000,0x51)):
         fixture = [octet] if whole_buffer else octet
         edits.node("requirement", statement="The C entry preserves the Castagnoli checksum", retained=True,
@@ -136,7 +146,7 @@ def setup(binary, graph, whole_buffer):
     git(graph.parent,"add",graph.name)
     git(graph.parent,"commit","--quiet","-m","Approve the bitwise CRC32C step")
     approved = git(graph.parent,"rev-parse","HEAD").stdout.strip()
-    return approved, public, call_id, dict(invocation,function=candidate), table, definition, increment
+    return approved, public, call_id, dict(invocation,function=candidate), table, definition, increment, library, alternatives
 
 
 def crc32c_call(library):
@@ -190,23 +200,36 @@ def buffer_observations(checkout, candidate, original, witness):
     return observed
 
 
-def trial(binary, checkout, original, graph, whole_buffer):
-    approved, public, call_id, invocation, table, definition, increment = setup(binary, graph, whole_buffer)
+def trial(binary, checkout, original, graph, whole_buffer, select_update=False):
+    (approved, public, call_id, invocation, table, definition,
+     increment, library, alternatives) = setup(binary, graph, whole_buffer, select_update)
     artifact = upstream.LIB if whole_buffer else "approved.dylib"
     condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every CRC32C extension",
         retained=True, targets=[public], preserve_result_from=approved))
-    edits = [dict(op="replace",id=call_id,node=invocation), condition]
+    if select_update:
+        revision = ok(binary, graph, "apply", dict(revision=1, edits=[condition]))["revision"]
+        edits = [dict(op="complete_call", function=public, library=library)]
+    else:
+        revision = 1
+        edits = [dict(op="replace",id=call_id,node=invocation), condition]
     started = monotonic()
-    accepted = ok(binary, graph, "deliver", dict(revision=1, edits=edits, artifact="dylib",
+    accepted = ok(binary, graph, "deliver", dict(revision=revision, edits=edits, artifact="dylib",
                   output=artifact, preserve_from=approved, receipt="summary"))
     seconds = monotonic() - started
     if accepted["verified_result_equivalence_count"] != 1 or accepted["artifact"]["status"] != "published":
         raise ValueError(("table replacement was not proved and published", accepted))
     before = graph.read_bytes()
+    revision = accepted["revision"]
+    if select_update:
+        completion = accepted["completed_call"]
+        expected = dict(function=public, call=call_id, callee=invocation["function"], native_trials=1,
+                        equivalence_trials=3, eliminated_by_equivalence=2)
+        if completion != expected:
+            raise ValueError(("the Kernel should find the sole whole-buffer-compatible update", completion))
     broken = dict(definition, values=definition["values"].copy())
     broken["values"][BROKEN_INDEX] ^= 1
     change = dict(op="replace",id=table,node=broken)
-    reply, refusal = call(binary, graph, "deliver", dict(revision=2, edits=[change], artifact="dylib",
+    reply, refusal = call(binary, graph, "deliver", dict(revision=revision, edits=[change], artifact="dylib",
                           output="fault.dylib", diagnostics="summary"))
     item, = refusal["diagnostics"]
     witness = item["result_equivalence"]
@@ -223,7 +246,7 @@ def trial(binary, checkout, original, graph, whole_buffer):
     shadow.mkdir()
     candidate = shadow / graph.name
     candidate.write_bytes(before)
-    ok(binary, candidate, "apply", dict(revision=2, edits=[change]))
+    ok(binary, candidate, "apply", dict(revision=revision, edits=[change]))
     saved_examples = ok(binary, candidate, "verify", {})["function_checks"]
     if len(saved_examples) != 4 or not all(case["passed"] for case in saved_examples):
         raise ValueError("the retained examples should miss this deliberately uncovered cell")
@@ -239,7 +262,7 @@ def trial(binary, checkout, original, graph, whole_buffer):
         result["independent_observations"] = observed["records"] * len(upstream.FIELDS)
         result["consumer"] = observed
         skip = dict(op="replace", id=increment, node=dict(kind="size", value=2))
-        reply, refusal = call(binary, graph, "deliver", dict(revision=2, edits=[skip], artifact="dylib",
+        reply, refusal = call(binary, graph, "deliver", dict(revision=revision, edits=[skip], artifact="dylib",
                               output="skipping.dylib", diagnostics="summary"))
         issue, = refusal["diagnostics"]
         if (not reply["isError"] or issue["code"] != "result_equivalence_unresolved"
@@ -250,6 +273,18 @@ def trial(binary, checkout, original, graph, whole_buffer):
         result["changed_traversal"] = issue["result_equivalence"]
     else:
         result["independent_observations"] = independent_observations(library, original, witness)
+    if select_update:
+        passed = {}
+        for alternative in alternatives:
+            candidate.write_bytes(before)
+            edit = dict(op="replace",id=call_id,node=dict(invocation,function=alternative))
+            ok(binary, candidate, "apply", dict(revision=revision, edits=[edit]))
+            checks = ok(binary, candidate, "verify", {})["function_checks"]
+            if len(checks) != len(saved_examples) or not all(row["passed"] for row in checks):
+                raise ValueError(("the alternative must pass the sparse native examples", alternative, checks))
+            passed[alternative] = len(checks)
+        result["selection"] = dict(completion=completion, wrong_candidates_native_passed=passed,
+                                   edit_bytes=len(json.dumps(edits[0],separators=(",",":")).encode()))
     return result
 
 
@@ -259,6 +294,8 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--whole-buffer", action="store_true",
                         help="also prove the read-only sequential loop around the byte update")
+    parser.add_argument("--select-update", action="store_true",
+                        help="select the unique valid update from three implementations")
     args = parser.parse_args()
     checkout = args.checkout.resolve()
     with TemporaryDirectory(prefix="mizume-crc32c-table-proof-") as temporary:
@@ -266,7 +303,7 @@ def main():
         build = root / "upstream"
         upstream.build_upstream(checkout,build)
         result = trial(args.binary.resolve(), checkout, build / upstream.LIB,
-                       root / "crc32c.spg.json", args.whole_buffer)
+                       root / "crc32c.spg.json", args.whole_buffer or args.select_update, args.select_update)
         print(json.dumps(dict(upstream=upstream.UPSTREAM, **result),indent=2,sort_keys=True))
 
 

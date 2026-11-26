@@ -175,6 +175,16 @@ CRC32C の `crc32c_extend` と `crc32c_value` を、外部ライブラリに依�
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --whole-buffer
 ```
 
+### 複数の更新候補から互換なものだけを選ぶ
+
+同じ公開 CRC32C の走査に、正しい参照表と、一箇所ずつ異なる二つの表を用意した。三候補とも保存例4件に合格した。承認済みの全長条件を保持し、`complete_call` に公開関数と候補モジュールを渡すと、Kernel が同値性を確認して二候補を除外し、もとの呼び出し ID と引数を維持して正しい関数へ切り替えた。保存例を検証した候補は1件。除外した候補についても反例をネイティブで確認する。生成したライブラリの852件は旧利用側で上流と一致した。
+
+編集を指定する JSON は51バイトで、候補の構築、承認条件の作成、会話の入出力は含まない。同値な候補が複数残る場合は確定版を保ち、候補だけを返す。速度や保守性でどれを使うかの選択は残る。 [選択結果と独立採点](../measurements/crc32c-selected-update.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --select-update
+```
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。

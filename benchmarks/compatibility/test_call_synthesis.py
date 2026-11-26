@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from benchmarks.compatibility.crc32c_table_proof import byte_fold
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.draft_recovery import exchange
@@ -85,6 +86,42 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(expression["function"],negative)
         operand, = expression["args"]
         self.assertEqual(state[str(operand)],dict(kind="read",binding=param))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_replacing_a_byte_update_requires_approval_and_a_unique_match(self):
+        e = self.edits
+        functions = []
+        for name in ("original", "first", "second"):
+            state, octet = e.parameters(("state","octet"))
+            result = e.binary("add",e.read(state),e.read(octet))
+            functions.append(e.function(name,[state,octet],result))
+        original, first, second = functions
+        target, _, _, _ = byte_fold(e,"accumulate",original)
+        library = e.node("module",name="updates",functions=[first,second],exports=[first,second])
+        e.node("module",name="api",functions=[original,target],exports=[target])
+        e.commit(self.binary,self.graph)
+        before = self.graph.read_bytes()
+        select = dict(op="complete_call",function=target,library=library)
+        reply, refused = self.apply(1,select)
+        self.assertTrue(reply["isError"],refused)
+        self.assertEqual(refused["diagnostics"][0]["code"],"missing_synthesis_equivalence")
+        self.assertEqual(self.graph.read_bytes(),before)
+        git(self.graph.parent,"init","--quiet")
+        git(self.graph.parent,"add",self.graph.name)
+        git(self.graph.parent,"commit","--quiet","-m","Approve the original byte traversal")
+        base = git(self.graph.parent,"rev-parse","HEAD").stdout.strip()
+        rule = dict(op="insert",node=dict(kind="requirement",statement="Preserve the accumulation",
+                    retained=True,targets=[target],preserve_result_from=base))
+        reply, accepted = self.apply(1,rule)
+        self.assertFalse(reply["isError"],accepted)
+        before = self.graph.read_bytes()
+        reply, refused = self.apply(2,select)
+        self.assertTrue(reply["isError"],refused)
+        diagnostic, = refused["diagnostics"]
+        self.assertEqual(diagnostic["code"],"ambiguous_synthesis")
+        self.assertEqual(diagnostic["call_synthesis"]["passing"],[first,second])
+        self.assertNotIn("separating_example",diagnostic["call_synthesis"])
+        self.assertEqual(self.graph.read_bytes(),before)
 
     def test_refuses_to_choose_when_a_candidate_does_not_return(self):
         target,library,identity,waiting,*_ = self.prepare(candidate="loop",cases=(0,1,2))

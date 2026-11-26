@@ -1,5 +1,6 @@
 //! Compare exact return values of an explicitly selected pure public function.
 mod byte_fold;
+pub(crate) use byte_fold::byte_update;
 mod postcondition;
 mod shape;
 
@@ -82,8 +83,8 @@ fn comparison(
     candidate: &Graph,
     target: Id,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
-    let before_step = byte_fold::step(prior, target);
-    let after_step = byte_fold::step(candidate, target);
+    let before_step = byte_update(prior, target).map(|update| update.step);
+    let after_step = byte_update(candidate, target).map(|update| update.step);
     if let (Some(before), Some(after)) = (before_step, after_step) {
         // A single common seed and an identical traversal make equality of the
         // accumulator step an induction over the complete byte sequence.

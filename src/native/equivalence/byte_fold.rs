@@ -4,7 +4,13 @@ use crate::{
     model::{Graph, Id, Node, Operator, Type},
 };
 
-pub(super) fn step(graph: &Graph, function: Id) -> Option<Id> {
+pub(crate) struct ByteUpdate<'a> {
+    pub(crate) call: Id,
+    pub(crate) step: Id,
+    pub(crate) args: &'a [Id],
+}
+
+pub(crate) fn byte_update(graph: &Graph, function: Id) -> Option<ByteUpdate<'_>> {
     if !signature_matches(
         graph,
         function,
@@ -111,5 +117,9 @@ pub(super) fn step(graph: &Graph, function: Id) -> Option<Id> {
         return None;
     };
     (*binding == state && reads(previous, state) && reads(*view, bytes) && reads(*at, index))
-        .then_some(*step)
+        .then_some(ByteUpdate {
+            call: *value,
+            step: *step,
+            args,
+        })
 }

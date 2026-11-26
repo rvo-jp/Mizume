@@ -40,7 +40,10 @@ pub(super) fn pure_exports(
 #[derive(Serialize)]
 pub(crate) struct Completion {
     function: Id,
-    hole: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hole: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    call: Option<Id>,
     callee: Id,
     native_trials: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -70,13 +73,14 @@ pub(crate) fn complete(
     else {
         return Err(expected_stub(target));
     };
-    if !(returns.is_native_scalar() || matches!(returns, Type::Record(_)))
-        || !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
-        || !matches!(&graph.nodes[result], Node::Hole { .. })
-    {
+    let stub = (returns.is_native_scalar() || matches!(returns, Type::Record(_)))
+        && matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
+        && matches!(&graph.nodes[result], Node::Hole { .. });
+    let update = equivalence::byte_update(graph, target);
+    if !stub && update.is_none() {
         return Err(expected_stub(target));
     }
-    let hole = *result;
+    let call = update.as_ref().map_or(*result, |update| update.call);
     let Some(Node::Module { exports, .. }) = graph.nodes.get(&library) else {
         return Err(failure(
             "expected_library",
@@ -93,6 +97,13 @@ pub(crate) fn complete(
         matches!(node, Node::Requirement { targets, preserve_result_from: Some(_), .. }
             if targets.as_slice() == [target])
     });
+    if update.is_some() && !equivalence {
+        return Err(failure(
+            "missing_synthesis_equivalence",
+            target,
+            "retain the approved result of the public byte traversal before replacing its update",
+        ));
+    }
     let postconditions = graph.nodes.values().any(|node| {
         matches!(node, Node::Requirement { targets, postcondition: Some(_), .. }
             if targets.as_slice() == [target])
@@ -117,15 +128,19 @@ pub(crate) fn complete(
                 }
             )
         });
-    let types: Vec<_> = params
-        .iter()
-        .map(|id| {
-            let Node::Parameter { ty, .. } = graph.nodes[id] else {
-                unreachable!("parameter containment was validated");
-            };
-            ty
-        })
-        .collect();
+    let types: Vec<_> = if update.is_some() {
+        vec![Type::I32, Type::I32]
+    } else {
+        params
+            .iter()
+            .map(|id| {
+                let Node::Parameter { ty, .. } = graph.nodes[id] else {
+                    unreachable!("parameter containment was validated");
+                };
+                ty
+            })
+            .collect()
+    };
     let candidates = pure_exports(graph, exports, *returns, &types);
     let candidate_count = candidates.len();
     if candidate_count == 0 || candidate_count > MAX_TRIALS {
@@ -152,7 +167,10 @@ pub(crate) fn complete(
     }
 
     let mut trial = graph.clone();
-    let args = forwarding_reads(&mut trial, params)?;
+    let args = match update {
+        Some(update) => update.args.to_vec(),
+        None => forwarding_reads(&mut trial, params)?,
+    };
     let mut previous = None;
     let mut inconclusive = Vec::new();
     let mut native_trials = 0;
@@ -168,7 +186,7 @@ pub(crate) fn complete(
     let mut verified = Vec::new();
     for callee in candidates {
         trial.nodes.insert(
-            hole,
+            call,
             Node::Call {
                 function: callee,
                 args: args.clone(),
@@ -286,9 +304,9 @@ pub(crate) fn complete(
                 "multiple exports passed all saved checks",
             )
         };
-        let witness = separating_example(graph, &passing);
-        let computed = if witness.is_none() && !equivalence {
-            computed_example(&mut trial, target, hole, &args, &passing)
+        let witness = stub.then(|| separating_example(graph, &passing)).flatten();
+        let computed = if stub && witness.is_none() && !equivalence {
+            computed_example(&mut trial, target, call, &args, &passing)
         } else {
             None
         };
@@ -314,7 +332,7 @@ pub(crate) fn complete(
     }
     let callee = passing[0];
     trial.nodes.insert(
-        hole,
+        call,
         Node::Call {
             function: callee,
             args,
@@ -324,7 +342,8 @@ pub(crate) fn complete(
     Ok((
         Completion {
             function: target,
-            hole,
+            hole: stub.then_some(call),
+            call: (!stub).then_some(call),
             callee,
             native_trials,
             equivalence_trials: equivalence.then_some(equivalence_trials),
@@ -448,6 +467,6 @@ fn expected_stub(id: Id) -> crate::kernel::Failure {
     failure(
         "expected_synthesis_stub",
         id,
-        "select an empty function with a scalar or record result Hole",
+        "select an empty function with a scalar or record result Hole, or a supported public byte traversal",
     )
 }
