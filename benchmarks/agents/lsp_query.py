@@ -28,7 +28,7 @@ def receive(stream, inbox):
 
 
 def query(root, filename, server, method, line, character, new_name=None, timeout=60, minimum=0,
-          open_files=()):
+          open_files=(), reference_profile=None):
     uri = filename.as_uri()
     rust = filename.suffix == ".rs"
     commands = [server] if rust else [server, "--background-index", f"--compile-commands-dir={root}"]
@@ -123,6 +123,17 @@ def query(root, filename, server, method, line, character, new_name=None, timeou
                 result = callers(ready_query, params)
             else:
                 result = ready_query(method, params, minimum if method == "references" else 0)
+            if method == "references" and reference_profile is not None:
+                reference_profile["start_and_index_seconds"] = time.monotonic() - started
+                warm = []
+                for _ in range(3):
+                    from_ready = time.monotonic()
+                    checked = ready_query(method, params, minimum)
+                    warm.append(time.monotonic() - from_ready)
+                    if sorted(checked, key=lambda value: json.dumps(value, sort_keys=True)) != sorted(
+                            result, key=lambda value: json.dumps(value, sort_keys=True)):
+                        raise ValueError("a warm query disagreed with the indexed references")
+                reference_profile["warm_query_seconds"] = warm
             request("shutdown", None)
             send({"method": "exit"})
             return result

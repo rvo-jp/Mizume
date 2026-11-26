@@ -1,7 +1,8 @@
 //! Merge validated Git snapshots while preserving the current branch's node IDs.
+use super::scope::{self, MergeScopeRepair};
 use crate::{
-    check::{validate, validate_transition},
-    identity::{Identity, TrackedIds},
+    check::{delegation_wrapper, forwarding, validate, validate_transition},
+    identity::{self, Identity, TrackedIds},
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native,
@@ -28,6 +29,8 @@ pub(crate) struct Receipt {
     verified_result_equivalence: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     verified_postconditions: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    call_scope_replay: Option<MergeScopeRepair>,
 }
 
 #[derive(Serialize)]
@@ -138,14 +141,30 @@ fn merge(
         }
     }
 
-    let (candidate, mut receipt) = materialize(
+    let (mut candidate, mut receipt) = materialize(
         &current_view,
         &incoming_view,
         &base_view,
         revision,
         resolved,
     )?;
-    validate_transition(current, &candidate)?;
+    if let Err(diagnostics) = validate_transition(current, &candidate) {
+        let merged = Indexed::new(
+            &candidate,
+            candidate.tracked_ids.as_ref().expect("merged lineage"),
+            &keys,
+        );
+        let plan = scope::plan_merge(&candidate, diagnostics, |restriction, policy, wrapper| {
+            [&current_view, &incoming_view]
+                .iter()
+                .any(|parent| parent.approved_forwarding(&merged, restriction, policy, wrapper))
+        })?;
+        let first_generated = Id(candidate.next_id);
+        receipt.call_scope_replay = Some(plan.apply(&mut candidate)?);
+        candidate.tracked_ids = identity::after_edits(&candidate, first_generated)?;
+        validate_transition(current, &candidate)?;
+        receipt.record_changes(current, &candidate);
+    }
     if proofs::has_checks(&candidate) {
         let (project, name) = project
             .and_then(|path| snapshot_name(path).map(|name| (path, name)))
@@ -231,6 +250,34 @@ impl<'a> Indexed<'a> {
         let mut node = self.graph.nodes[&self.handle(key)?].clone();
         node.map_ids(|id| self.unified[&id]);
         Some(node)
+    }
+
+    fn approved_forwarding(&self, merged: &Self, restriction: Id, policy: Id, wrapper: Id) -> bool {
+        let restriction_key = merged.unified[&restriction];
+        let policy_key = merged.unified[&policy];
+        if self.node(restriction_key) != merged.node(restriction_key)
+            || self.node(policy_key) != merged.node(policy_key)
+        {
+            return false;
+        }
+        let (Some(policy), Some(wrapper)) = (
+            self.handle(policy_key),
+            self.handle(merged.unified[&wrapper]),
+        ) else {
+            return false;
+        };
+        let Node::Requirement {
+            targets,
+            delegation: Some(spec),
+            ..
+        } = &self.graph.nodes[&policy]
+        else {
+            return false;
+        };
+        targets
+            .iter()
+            .any(|&target| delegation_wrapper(self.graph, target) == wrapper)
+            && forwarding::satisfies(self.graph, wrapper, spec)
     }
 }
 
@@ -322,6 +369,7 @@ fn materialize(
         verified_requirements: 0,
         verified_result_equivalence: None,
         verified_postconditions: None,
+        call_scope_replay: None,
     };
     for &key in resolved.keys() {
         let from = remote.handle(key);
@@ -390,6 +438,20 @@ fn materialize(
     }
     receipt.removed_nodes = current.nodes.len() + receipt.imported_nodes - candidate.nodes.len();
     Ok((candidate, receipt))
+}
+
+impl Receipt {
+    fn record_changes(&mut self, current: &Graph, candidate: &Graph) {
+        self.imported_nodes = 0;
+        self.updated_nodes = 0;
+        for (id, node) in &candidate.nodes {
+            match current.nodes.get(id) {
+                Some(prior) if prior != node => self.updated_nodes += 1,
+                None => self.imported_nodes += 1,
+                _ => {}
+            }
+        }
+    }
 }
 
 fn merge_members(base: &[Id], local: &[Id], incoming: &[Id]) -> Option<Vec<Id>> {

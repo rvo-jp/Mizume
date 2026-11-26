@@ -1,9 +1,9 @@
-//! Repair stale calls using a retained forwarding contract and its current implementation.
+//! Repair stale calls using retained forwarding contracts.
 use super::delegation;
 use crate::{
     call_policy::ScopeIndex,
     check::{delegation_wrapper, forwarding, validate},
-    kernel::{Outcome, failure},
+    kernel::{Failure, Outcome, failure},
     model::{Delegation, Graph, Id, Node},
 };
 use serde::Serialize;
@@ -12,8 +12,21 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Serialize)]
 pub(crate) struct ScopeRepair {
     requirement: Id,
+    #[serde(flatten)]
+    changes: ScopeChanges,
+}
+
+#[derive(Serialize)]
+struct ScopeChanges {
     updated_calls: usize,
     forwarding_requirements: BTreeSet<Id>,
+}
+
+#[derive(Serialize)]
+pub(super) struct MergeScopeRepair {
+    requirements: BTreeSet<Id>,
+    #[serde(flatten)]
+    changes: ScopeChanges,
 }
 
 pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outcome<ScopeRepair> {
@@ -21,7 +34,6 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     let Some(Node::Requirement {
         retained: true,
         forbid_calls,
-        targets,
         ..
     }) = candidate.nodes.get_mut(&requirement)
     else {
@@ -30,54 +42,33 @@ pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outco
     let Some(scope) = forbid_calls.take() else {
         return Err(scope_required(requirement));
     };
-    let targets = targets.clone();
-    // A private copy permits the stale calls while checking every other constraint and type.
+    // Temporarily permit the stale calls while checking every other constraint.
     validate(&candidate)?;
     let Node::Requirement { forbid_calls, .. } = candidate.nodes.get_mut(&requirement).unwrap()
     else {
         unreachable!()
     };
-    *forbid_calls = Some(scope.clone());
-    let memberships = candidate.function_memberships();
-    let index =
-        ScopeIndex::for_requirements(&candidate, std::iter::once(&candidate.nodes[&requirement]))
-            .expect("a validated requirement has targets");
-    let repairs: Vec<_> = index
-        .scoped_sites(&memberships, &targets, &scope)
-        .filter(|site| !site.excepted)
-        .collect();
-    let needed: BTreeSet<_> = repairs.iter().map(|site| site.target).collect();
-    let contracts = forwarding_contracts(base, &candidate, &needed);
-    let mut forwarding_requirements = BTreeSet::new();
-    for site in &repairs {
-        let Some(&(policy, spec)) = contracts.get(&site.target) else {
-            return Err(failure(
-                "no_equivalent_scope_repair",
-                site.call,
-                format!(
-                    "function {} needs a retained, implemented forwarding contract from the committed revision",
-                    site.target
-                ),
-            ));
-        };
-        let Node::Call { args, .. } = &candidate.nodes[&site.call] else {
-            unreachable!()
-        };
-        let args = args.clone();
-        let replacement = delegation::forward_arguments(&mut candidate, args, spec)?;
-        candidate.nodes.insert(site.call, replacement);
-        forwarding_requirements.insert(policy);
-    }
+    *forbid_calls = Some(scope);
+
+    let plan = plan(
+        &candidate,
+        BTreeSet::from([requirement]),
+        |_, policy, target| {
+            matches!(base.nodes.get(&policy), Some(node @ Node::Requirement { targets, .. })
+            if Some(node) == candidate.nodes.get(&policy)
+                && targets.iter().any(|&wrapper| delegation_wrapper(base, wrapper) == target))
+        },
+    )?;
+    let changes = plan.apply(&mut candidate)?.changes;
     validate(&candidate)?;
     *graph = candidate;
     Ok(ScopeRepair {
         requirement,
-        updated_calls: repairs.len(),
-        forwarding_requirements,
+        changes,
     })
 }
 
-fn scope_required(requirement: Id) -> crate::kernel::Failure {
+fn scope_required(requirement: Id) -> Failure {
     failure(
         "expected_retained_call_scope",
         requirement,
@@ -85,13 +76,133 @@ fn scope_required(requirement: Id) -> crate::kernel::Failure {
     )
 }
 
-fn forwarding_contracts<'a>(
-    base: &'a Graph,
-    current: &Graph,
-    targets: &BTreeSet<Id>,
-) -> BTreeMap<Id, (Id, &'a Delegation)> {
-    let mut rules = BTreeMap::new();
-    for (&id, node) in &base.nodes {
+pub(super) fn plan_merge(
+    graph: &Graph,
+    mut diagnostics: Failure,
+    approved: impl Fn(Id, Id, Id) -> bool,
+) -> Outcome<ScopePlan> {
+    let mut requirements = BTreeSet::new();
+    for issue in &diagnostics {
+        match (issue.code, issue.node) {
+            ("forbidden_call", Some(id))
+                if matches!(
+                    graph.nodes.get(&id),
+                    Some(Node::Requirement { retained: true, .. })
+                ) =>
+            {
+                requirements.insert(id);
+            }
+            ("forbidden_call_site", _) => {}
+            _ => return Err(diagnostics),
+        }
+    }
+    if requirements.is_empty() {
+        return Err(diagnostics);
+    }
+    plan(graph, requirements, approved).map_err(|blocking| {
+        diagnostics.splice(1..1, blocking);
+        diagnostics
+    })
+}
+
+pub(super) struct ScopePlan {
+    requirements: BTreeSet<Id>,
+    rewrites: BTreeMap<Id, Id>,
+}
+
+impl ScopePlan {
+    pub(super) fn apply(self, graph: &mut Graph) -> Outcome<MergeScopeRepair> {
+        let mut forwarding_requirements = BTreeSet::new();
+        let updated_calls = self.rewrites.len();
+        for (call, policy) in self.rewrites {
+            let Node::Requirement {
+                delegation: Some(spec),
+                ..
+            } = &graph.nodes[&policy]
+            else {
+                unreachable!("plan names a retained forwarding contract");
+            };
+            let spec = spec.clone();
+            let Node::Call { args, .. } = &graph.nodes[&call] else {
+                unreachable!("plan names an existing call");
+            };
+            let replacement = delegation::forward_arguments(graph, args.clone(), &spec)?;
+            graph.nodes.insert(call, replacement);
+            forwarding_requirements.insert(policy);
+        }
+        Ok(MergeScopeRepair {
+            requirements: self.requirements,
+            changes: ScopeChanges {
+                updated_calls,
+                forwarding_requirements,
+            },
+        })
+    }
+}
+
+fn plan(
+    graph: &Graph,
+    requirements: BTreeSet<Id>,
+    approved: impl Fn(Id, Id, Id) -> bool,
+) -> Outcome<ScopePlan> {
+    let required_nodes = requirements.iter().map(|id| &graph.nodes[id]);
+    let Some(index) = ScopeIndex::for_requirements(graph, required_nodes) else {
+        return Ok(ScopePlan {
+            requirements,
+            rewrites: BTreeMap::new(),
+        });
+    };
+    let memberships = graph.function_memberships();
+    let mut violations = BTreeMap::<Id, (Id, Vec<Id>)>::new();
+    for &requirement in &requirements {
+        let Node::Requirement {
+            forbid_calls: Some(scope),
+            targets,
+            ..
+        } = &graph.nodes[&requirement]
+        else {
+            unreachable!("the selected requirements restrict calls");
+        };
+        for site in index.scoped_sites(&memberships, targets, scope) {
+            if !site.excepted {
+                violations
+                    .entry(site.call)
+                    .or_insert_with(|| (site.target, Vec::new()))
+                    .1
+                    .push(requirement);
+            }
+        }
+    }
+    let needed = violations.values().map(|(target, _)| *target).collect();
+    let contracts = forwarding_contracts(graph, &needed);
+    let mut checked = BTreeMap::new();
+    let mut rewrites = BTreeMap::new();
+    for (call, (target, scopes)) in violations {
+        let policy = contracts.get(&target).into_iter().flatten().find(|&&id| {
+            scopes.iter().any(|&scope| {
+                *checked
+                    .entry((scope, id, target))
+                    .or_insert_with(|| approved(scope, id, target))
+            })
+        });
+        let Some(&policy) = policy else {
+            return Err(failure(
+                "no_equivalent_scope_repair",
+                call,
+                format!("function {target} needs an approved, implemented forwarding contract"),
+            ));
+        };
+        rewrites.insert(call, policy);
+    }
+    Ok(ScopePlan {
+        requirements,
+        rewrites,
+    })
+}
+
+fn forwarding_contracts(graph: &Graph, targets: &BTreeSet<Id>) -> BTreeMap<Id, Vec<Id>> {
+    let mut rules = BTreeMap::<_, Vec<_>>::new();
+    for (&id, node) in &graph.nodes {
         let Node::Requirement {
             retained: true,
             delegation: Some(spec),
@@ -101,19 +212,17 @@ fn forwarding_contracts<'a>(
         else {
             continue;
         };
-        // Branches and byte pipelines can omit or reorder arguments. Rewriting
-        // a call would first need to evaluate all its original arguments in order.
+        // These contracts can omit or reorder evaluation of original arguments.
         if matches!(
             spec,
             Delegation::Dispatch { .. } | Delegation::BytePipeline { .. }
-        ) || current.nodes.get(&id) != Some(node)
-        {
+        ) {
             continue;
         }
         for &wrapper in wrappers {
-            let wrapper = delegation_wrapper(base, wrapper);
-            if targets.contains(&wrapper) && forwarding::satisfies(current, wrapper, spec) {
-                rules.entry(wrapper).or_insert((id, spec));
+            let wrapper = delegation_wrapper(graph, wrapper);
+            if targets.contains(&wrapper) && forwarding::satisfies(graph, wrapper, spec) {
+                rules.entry(wrapper).or_default().push(id);
             }
         }
     }

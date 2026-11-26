@@ -70,6 +70,118 @@ class BranchMergeTests(unittest.TestCase):
     def merge(self):
         return git(self.project, "merge", "--no-ff", "--no-edit", "right").decode()
 
+    def scoped_forwarders(self):
+        state = self.state()
+        e = GraphEdits(state["revision"], state["next_id"])
+        apis = []
+        for label, default in (("primary", 3), ("secondary", 5)):
+            argument, delta = e.parameters(("input", "delta"))
+            replacement = e.function(f"new_{label}", [argument, delta],
+                                     e.binary("add", e.read(argument), e.read(delta)))
+            argument, = e.parameters(("input",))
+            forwarded = e.node("call", function=replacement, args=[e.read(argument), e.integer(default)])
+            legacy = e.function(f"old_{label}", [argument], forwarded)
+            apis.append((legacy, replacement, default))
+        public = [function for legacy, replacement, _ in apis for function in (legacy, replacement)]
+        e.node("module", name="services", functions=public, exports=public)
+        fallback_call = e.node("call", function=apis[0][0], args=[e.integer(7)])
+        fallback = e.function("fallback", [], fallback_call)
+        consumers = e.node("module", name="consumers", functions=[fallback], exports=[fallback])
+        self.apply(*e.requests[1:])
+        self.commit("Publish compatible old and new service entry points")
+        git(self.project, "branch", "-f", "right", "main")
+        return apis, consumers, fallback, fallback_call
+
+    def restrict_uses(self, apis, consumers, fallback, approved=True):
+        state = self.state()
+        e = GraphEdits(state["revision"], state["next_id"])
+        policies, scopes = [], []
+        for index, (legacy, replacement, default) in enumerate(apis):
+            if approved:
+                policies.append(e.node("requirement", statement="Old service keeps its default",
+                                       targets=[legacy], retained=True,
+                                       delegation=dict(function=replacement, default=default)))
+            exceptions = [fallback] if index == 0 else []
+            scopes.append(e.node("requirement", statement="Use the new service from consumers",
+                                 targets=[legacy], retained=True,
+                                 forbid_calls=dict(modules=[consumers], except_callers=exceptions)))
+        self.apply(*e.requests[1:])
+        self.commit("Restrict new consumers while keeping the existing exception")
+        return policies, scopes
+
+    def add_stale_consumers(self, apis, consumers, start, count):
+        state = self.state()
+        e = GraphEdits(state["revision"], state["next_id"])
+        callers = []
+        for index in range(start, start + count):
+            legacy, _, default = apis[index % len(apis)]
+            argument = e.integer(index)
+            site = e.node("call", function=legacy, args=[argument])
+            function = e.function(f"consumer_{index}", [], site)
+            e.node("requirement", statement="Preserve an independently developed consumer",
+                   targets=[function], expected_result=index + default, retained=True)
+            callers.append((function, site, argument))
+        old = state["nodes"][str(consumers)]
+        added = [function for function, _, _ in callers]
+        self.apply(*e.requests[1:], dict(op="replace", id=consumers,
+                                       node=dict(old, functions=[*old["functions"], *added],
+                                                 exports=[*old["exports"], *added])))
+        self.commit("Add new consumers using the old entry points")
+        return callers
+
+    def test_merge_replays_approved_migrations_for_all_stale_calls(self):
+        apis, consumers, fallback, fallback_call = self.scoped_forwarders()
+        policies, scopes = self.restrict_uses(apis, consumers, fallback)
+        git(self.project, "checkout", "--quiet", "right")
+        callers = self.add_stale_consumers(apis, consumers, 0, 19)
+        before_merge = self.state()
+        git(self.project, "checkout", "--quiet", "main")
+        receipt, = (json.loads(line) for line in self.merge().splitlines() if line.startswith("{"))
+        self.assertEqual(receipt["call_scope_replay"], dict(
+            requirements=scopes, updated_calls=19, forwarding_requirements=policies))
+        self.assertEqual(receipt["verified_requirements"], 20)
+        merged = self.state()
+        nodes = merged["nodes"]
+        self.assertEqual(nodes[str(fallback_call)], before_merge["nodes"][str(fallback_call)])
+
+        def origin_key(value):
+            return value["transaction"], value["allocated_as"]
+
+        by_origin = {origin_key(value): int(key) for key, value in merged["tracked_ids"]["origins"].items()}
+        for index, (_, site, arg) in enumerate(callers):
+            _, replacement, default = apis[index % len(apis)]
+            call_origin = before_merge["tracked_ids"]["origins"][str(site)]
+            arg_origin = before_merge["tracked_ids"]["origins"][str(arg)]
+            repaired = nodes[str(by_origin[origin_key(call_origin)])]
+            prior, new = repaired["args"]
+            self.assertEqual((repaired["function"], prior), (replacement, by_origin[origin_key(arg_origin)]))
+            self.assertEqual(nodes[str(new)], dict(kind="i32", value=default))
+
+        git(self.project, "checkout", "--quiet", "right")
+        self.add_stale_consumers(apis, consumers, 19, 1)
+        git(self.project, "checkout", "--quiet", "main")
+        receipt, = (json.loads(line) for line in self.merge().splitlines() if line.startswith("{"))
+        self.assertEqual(receipt["call_scope_replay"], dict(
+            requirements=[scopes[1]], updated_calls=1, forwarding_requirements=[policies[1]]))
+        self.assertEqual(receipt["verified_requirements"], 21)
+
+    def test_merge_refuses_a_stale_call_without_a_parent_forwarding_contract(self):
+        apis, consumers, fallback, _ = self.scoped_forwarders()
+        self.restrict_uses(apis, consumers, fallback, approved=False)
+        saved = self.graph.read_bytes()
+        git(self.project, "checkout", "--quiet", "right")
+        self.add_stale_consumers(apis, consumers, 0, 1)
+        legacy, replacement, default = apis[0]
+        self.apply(dict(op="insert", node=dict(
+            kind="requirement", statement="Old service keeps its default",
+            targets=[legacy], retained=True, delegation=dict(function=replacement, default=default))))
+        self.commit("Keep the old forwarding independently of the migration decision")
+        git(self.project, "checkout", "--quiet", "main")
+        with self.assertRaises(subprocess.CalledProcessError) as refused:
+            self.merge()
+        self.assertIn(b"no_equivalent_scope_repair", refused.exception.output)
+        self.assertEqual(self.graph.read_bytes(), saved)
+
     def retain_product(self, save_example=True, postcondition=False):
         state = self.state()
         e = GraphEdits(state["revision"],state["next_id"])

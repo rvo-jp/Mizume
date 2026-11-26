@@ -17,6 +17,10 @@
 
 バックエンドは macOS の arm64・x86_64 で利用できる LLVM と [Clang ドライバ](https://clang.llvm.org/docs/CommandGuide/clang.html) を使う。LLVM の C API や Rust バインディングには導入・ABI 互換性のコストがあり、Cranelift のオブジェクト生成には別の依存とリンク工程が必要になる。LLVM IR の直列化を採用すると依存が少なく、最適化とリンクをその環境で検証できる。IR の文字列は一時的な派生物で、ユーザーやエージェントが編集するソースを必要としない。複数ターゲットやコンパイル時間が課題になれば、同じ SPG 入力で Cranelift を比較する。
 
+## 統合時に構造変更を再適用する
+
+RefMerge は Java のリファクタリングを履歴から同定し、Git の統合後に再適用する。リファクタリングが競合に関与する2,001件のうち497件で競合を解消または縮小し、214件では競合行が増えた。この母数は競合のある選定済みのシナリオで、一般の統合での成功率を表さない。Mizume は、承認済みの移行範囲と検査できる委譲を入力にし、統合後も同じ根拠を確認できる呼び出しを変換する。ソース側にも意味で参照を解決する言語サーバーや Clang の AST 変換、一括適用と統合ゲートを認め、既存の自動化で解ける統合を除いた費用も測る。 [RefMerge の実証](https://arxiv.org/abs/2112.10370)・[rust-analyzer の構造検索](https://rust-analyzer.github.io/book/features.html#structural-search-and-replace)・[Clang Transformer](https://clang.llvm.org/docs/ClangTransformerTutorial.html)
+
 ## 変更例から候補空間を得るための対照
 
 Chromium の規則更新では、研究側が編集可能な定義と規則ファイルの対応を指定した。次の仮説は、変更された値がどの要求に由来するかを Kernel が追跡し、同じ判断に参加する処理全体で、古い値の読み直しと正当な別用途とを区別すること。候補空間を案件ごとに人が与える費用と、従来のコンパイラで同じ追跡を行う費用を含める。

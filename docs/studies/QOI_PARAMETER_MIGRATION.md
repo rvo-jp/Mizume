@@ -38,6 +38,12 @@ Rust は旧関数の `deprecated` とモジュールの `deny`、C++ は `deprec
 
 別の試験では、二つの古い呼び出しが入った作業版を保持し、一回の再開操作で修復した。旧入口の委譲契約を解除した場合は修復を拒否した。承認された意味を明確に復元できる範囲に処理を限定できる。Rust・C++ の参照照会と一括編集でも対応できる類型であり、対照と同条件のエージェントによる復旧費用は未計測。 [再開と修復の前提](../../benchmarks/migration/test_call_scope.py)
 
+### 並行開発で追加された呼び出しを統合する
+
+片側で画像情報をまとめる `ImageSpec` への移行方針を確定し、もう一方で旧入口を使う利用側を独立に2件または200件追加した。Mizume は Git の統合中に保存済みの委譲を適用し、保持例42件を検証した。Rust・C++ は通常の Git で統合できた。未移行のままではコンパイラの非推奨エラーで止まり、言語サーバーが特定した同一関数の参照だけに既存の一括変換を行うと両方式とも通った。例外にした旧利用側、対象外モジュール、同名の別関数は三方式とも保持した。
+
+200件の条件では、各方式の移行後の利用側、旧 C 入口、新しい型付き入口のそれぞれで、公式 QOI から得た2,898個のヘッダーバイトと一致した。Mizume の検証込みの統合は0.93秒。索引を新規に作るところからの照会は Rust が11.24秒、C++ が0.05秒だった。同じ索引を使った三回の照会の中央値はそれぞれ約7ミリ秒、1ミリ秒で、変換は各1ミリ秒未満。時間は一つのローカル校正で、Rust・C++ は統合・照会・変換・ネイティブ検証を別々に実行した。ソース側でも自動化したため、200件の手修正を省いた数を Mizume 固有の利益には数えない。事前作成した変換が対応しない実プロジェクトの呼び出しや、方針の再設定なしに検証まで一貫して適用できる範囲が次の比較対象になる。 [実行記録](../measurements/qoi-branch-migration.json)・[Git 統合の条件](../BRANCH_MERGE.md#後から加わった呼び出しに移行方針を適用する)
+
 ## 再現
 
 macOS arm64 で固定コミットを含む QOI のローカルリポジトリを使う。対照を実行するには rust-analyzer と clangd のパスを指定する。Mizume だけの試験では二つのオプションを省略できる。
@@ -50,4 +56,6 @@ python3 -m benchmarks.qoi.qoi_parameter_migration /path/to/qoi --sizes 200 --sco
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 python3 -m benchmarks.qoi.qoi_parameter_migration /path/to/qoi --sizes 200 --scope --match-fields-by-name
 python3 -m benchmarks.qoi.qoi_scope_repair /path/to/qoi
+python3 -m benchmarks.qoi.qoi_branch_migration /path/to/qoi \
+  --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 ```
