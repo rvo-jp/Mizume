@@ -179,9 +179,9 @@ def verify_declarations(checkout, binary, graph, records=False):
                *original, "-include", graph.parent / header, os.devnull)
 
 
-def renamed_archive(checkout, build):
+def renamed_archive(checkout, build, *, architecture=None):
     flags = [f"-D{symbol}=mizume_upstream_{symbol}" for symbol in (EXTEND, VALUE)]
-    crc.build_upstream(checkout, build, shared=False, cxx_flags=flags)
+    crc.build_upstream(checkout, build, shared=False, cxx_flags=flags, architecture=architecture)
     return (build / "libcrc32c.a").read_bytes()
 
 

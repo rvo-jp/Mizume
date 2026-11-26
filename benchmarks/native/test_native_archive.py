@@ -28,6 +28,38 @@ class NativeArchiveTests(unittest.TestCase):
         archive.rename(assets / f"{digest}.a")
         return digest
 
+    def test_universal_file_must_contain_a_static_archive_for_the_current_target(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "supplier.c"
+            source.write_text("int supplier(void) { return 7; }\n")
+            objects = []
+            for arch in ("arm64", "x86_64"):
+                compiled = root / f"{arch}.o"
+                code, _, error, _ = run(["clang","-arch",arch,"-c",source,"-o",compiled],root,30)
+                self.assertEqual(code,0,error)
+                objects.append(compiled)
+            provider = root / "supplier.a"
+            code, _, error, _ = run(["lipo","-create",*objects,"-output",provider],root,30)
+            self.assertEqual(code,0,error)
+            digest = sha256(provider.read_bytes()).hexdigest()
+            provider.rename(root / f"{digest}.a")
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            imported = e.node("c_import", symbol="supplier", signature={"params":[],"returns":"i32"},
+                              archive=digest)
+            function = e.function("read", [], e.node("unsafe_c_call", **{"import":imported,"args":[]}))
+            e.node("module", name="api", functions=[function], exports=[function])
+            e.node("c_export", symbol="read_value", function=function, arity=0)
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(root)}):
+                reply, result = call(self.binary, graph, "build", dict(artifact="dylib", output="out.dylib"))
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "invalid_native_archive")
+            self.assertEqual(graph.read_bytes(), before)
+            self.assertFalse((root / "out.dylib").exists())
+
     def test_header_exports_preserve_exact_types_and_reject_wrong_pointer_roles(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

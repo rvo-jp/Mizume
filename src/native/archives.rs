@@ -15,6 +15,8 @@ use std::{
 
 const ARCHIVE_ROOT: &str = "MIZUME_NATIVE_ARCHIVES";
 const ARCHIVE_HEADER: &[u8; 8] = b"!<arch>\n";
+// Both Mach-O universal headers encode their magic in big-endian order.
+const UNIVERSAL_MAGICS: [[u8; 4]; 2] = [[0xca, 0xfe, 0xba, 0xbe], [0xca, 0xfe, 0xba, 0xbf]];
 
 pub(super) fn stage(
     graph: &Graph,
@@ -48,12 +50,19 @@ pub(super) fn stage(
         let name = format!("{digest}.a");
         let source = root.join(&name);
         let out = destination.join(name);
-        copy_checked(&source, &out, digest, id)?;
-        let symbols = Command::new("nm")
-            .args(["-gjU"])
-            .arg(&out)
-            .output()
-            .map_err(|error| failure("native_archive_inspection_failed", id, error.to_string()))?;
+        let out = if copy_checked(&source, &out, digest, id)? {
+            archive_slice(&out, id)?
+        } else {
+            out
+        };
+        let mut nm = Command::new("nm");
+        if let Some(arch) = super::macos_architecture() {
+            nm.args(["-arch", arch]);
+        }
+        let symbols =
+            nm.args(["-gjU"]).arg(&out).output().map_err(|error| {
+                failure("native_archive_inspection_failed", id, error.to_string())
+            })?;
         if !symbols.status.success() {
             return Err(failure(
                 "native_archive_inspection_failed",
@@ -104,7 +113,8 @@ pub(super) fn stage(
     Ok(staged)
 }
 
-fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outcome<()> {
+// Return whether the pinned file has a Mach-O universal container.
+fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outcome<bool> {
     if !fs::symlink_metadata(source).is_ok_and(|info| info.is_file()) {
         return Err(failure(
             "native_archive_unavailable",
@@ -116,12 +126,21 @@ fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outc
         |error: std::io::Error| failure("native_archive_read_failed", id, error.to_string());
     let mut archive = File::open(source).map_err(inspect)?;
     let mut header = [0; ARCHIVE_HEADER.len()];
-    if archive.read_exact(&mut header).is_err() || &header != ARCHIVE_HEADER {
-        return Err(failure(
+    let invalid_archive = || {
+        failure(
             "invalid_native_archive",
             id,
             "provide a self-contained static archive",
-        ));
+        )
+    };
+    archive
+        .read_exact(&mut header)
+        .map_err(|_| invalid_archive())?;
+    let universal = UNIVERSAL_MAGICS
+        .iter()
+        .any(|magic| header.starts_with(magic));
+    if &header != ARCHIVE_HEADER && !universal {
+        return Err(invalid_archive());
     }
     let write_error =
         |error: std::io::Error| failure("native_archive_staging_failed", id, error.to_string());
@@ -145,5 +164,45 @@ fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outc
             "the staged archive differs from its SHA-256 declaration",
         ));
     }
-    Ok(())
+    Ok(universal)
+}
+
+fn archive_slice(universal: &Path, id: Id) -> Outcome<PathBuf> {
+    let Some(arch) = super::macos_architecture() else {
+        return Err(failure(
+            "unsupported_host",
+            id,
+            "select a supported macOS architecture",
+        ));
+    };
+    let output = universal.with_extension("slice.a");
+    let selected = Command::new("lipo")
+        .args(["-thin", arch])
+        .arg(universal)
+        .arg("-output")
+        .arg(&output)
+        .output()
+        .map_err(|error| failure("native_archive_inspection_failed", id, error.to_string()))?;
+    if !selected.status.success() {
+        return Err(failure(
+            "native_archive_target_unavailable",
+            id,
+            format!(
+                "could not extract the {arch} archive: {}",
+                String::from_utf8_lossy(&selected.stderr).trim()
+            ),
+        ));
+    }
+    let mut header = [0; ARCHIVE_HEADER.len()];
+    if !File::open(&output)
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_ok_and(|()| &header == ARCHIVE_HEADER)
+    {
+        return Err(failure(
+            "invalid_native_archive",
+            id,
+            "the universal file must contain a self-contained static archive for this target",
+        ));
+    }
+    Ok(output)
 }

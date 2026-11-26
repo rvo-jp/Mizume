@@ -54,3 +54,14 @@ python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT --librar
 cargo build --release --locked
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT
 ```
+
+## macOS の両アーキテクチャで依存を共有する
+
+上流 1.1.2 の静的アーカイブを arm64・x86_64 向けに別々にビルドし、`lipo` で一つにまとめた。両方の処理系が同じ SHA-256 を指定した。Kernel が適切な方を選んで生成した C 動的ライブラリは、各アーキテクチャで元のライブラリにリンク済みの C 利用側の852件に合格した。二つの SPG はバイト単位で一致した。アーカイブ全体の1バイトを変更した対照は両方でハッシュ不一致となり、確定版と出力先を保持した。x86_64 の実行には Rosetta を使った。 [依存と観測のハッシュ](../measurements/crc32c-universal.json)
+
+```sh
+cargo build --release --locked
+cargo build --release --locked --target x86_64-apple-darwin
+python3 -m benchmarks.compatibility.crc32c_universal --checkout CHECKOUT \
+  --x86-64 target/x86_64-apple-darwin/release/mizume
+```

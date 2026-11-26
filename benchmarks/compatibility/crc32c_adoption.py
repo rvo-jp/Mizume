@@ -51,12 +51,14 @@ def corpus():
                 yield seed,data,(0,n//2,n,max(0,n-1))[j],offset
 
 
-def build_upstream(checkout, build, *, shared=True, cxx_flags=()):
+def build_upstream(checkout, build, *, shared=True, cxx_flags=(), architecture=None):
     if output("git","rev-parse","HEAD",cwd=checkout)!=UPSTREAM or output("git","status","--porcelain",cwd=checkout):
         raise ValueError("expected an unmodified CRC32C 1.1.2 checkout")
     cmake_major = int(output("cmake","--version").split()[2].split(".")[0])
     compatibility = ["-DCMAKE_POLICY_VERSION_MINIMUM=3.5"] if cmake_major>=4 else []
     flags = ["-DCMAKE_CXX_FLAGS=" + " ".join(cxx_flags)] if cxx_flags else []
+    if architecture:
+        flags.append(f"-DCMAKE_OSX_ARCHITECTURES={architecture}")
     output("cmake","-S",checkout,"-B",build,"-DCMAKE_BUILD_TYPE=Release",
            "-DBUILD_SHARED_LIBS=" + ("ON" if shared else "OFF"),
            *compatibility,*flags,"-DCRC32C_BUILD_TESTS=OFF","-DCRC32C_BUILD_BENCHMARKS=OFF",
@@ -72,8 +74,10 @@ def upstream(checkout, root):
     return probe,library
 
 
-def compile_client(checkout, library, probe, *, record_api=False):
+def compile_client(checkout, library, probe, *, record_api=False, architecture=None):
     flags = ["-DRECORD_API"] if record_api else []
+    if architecture:
+        flags.extend(["-arch", architecture])
     output("clang","-std=c17","-Wall","-Wextra","-Werror","-O2","-I",checkout/"include",*flags,CLIENT,library,
            "-Wl,-rpath,@loader_path","-o",probe)
     if "@rpath/"+LIB+" " not in output("otool","-L",probe):
