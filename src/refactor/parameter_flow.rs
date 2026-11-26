@@ -8,6 +8,7 @@ use crate::{
     model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -36,7 +37,6 @@ pub(crate) struct Propagated {
 impl Propagation {
     pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<Propagated> {
         validate(graph)?;
-        let ty = self.previous.ty();
         let name = self.name.trim();
         if name.is_empty() {
             return Err(failure(
@@ -102,39 +102,12 @@ impl Propagation {
         }
 
         let mut candidate = graph.clone();
-        for &function in &intermediate {
-            let parameter = insert_node(
-                &mut candidate,
-                Node::Parameter {
-                    name: name.into(),
-                    ty,
-                },
-            )?;
-            let Node::Function { params, .. } = candidate.nodes.get_mut(&function).unwrap() else {
-                unreachable!("intermediate functions were validated");
-            };
-            params.push(parameter);
-            context.insert(function, parameter);
-        }
-
-        let mut forwarded = 0;
-        let mut fallbacks = 0;
-        for &function in &intermediate {
-            for (call, caller) in index.incoming(function) {
-                let value = if let Some(&binding) = context.get(&caller) {
-                    forwarded += 1;
-                    Node::Read { binding }
-                } else {
-                    fallbacks += 1;
-                    self.previous.node()
-                };
-                let argument = insert_node(&mut candidate, value)?;
-                let Node::Call { args, .. } = candidate.nodes.get_mut(&call).unwrap() else {
-                    unreachable!("indexed calls are direct calls");
-                };
-                args.push(argument);
-            }
-        }
+        let relays: Vec<_> = intermediate
+            .iter()
+            .map(|&id| (id, name.to_owned()))
+            .collect();
+        let (forwarded, fallbacks) =
+            add_relay_parameters(&mut candidate, &index, &mut context, &relays, self.previous)?;
         for &(argument, caller) in &target_arguments {
             candidate.nodes.insert(
                 argument,
@@ -183,4 +156,181 @@ impl Propagation {
             requirement,
         })
     }
+}
+
+#[derive(Serialize)]
+pub(crate) struct Repair {
+    requirement: Id,
+    added_parameters: usize,
+    forwarded_calls: usize,
+    fallback_calls: usize,
+    target_calls: usize,
+}
+
+pub(crate) fn enforce(graph: &mut Graph, base: &Graph, requirement: Id) -> Outcome<Repair> {
+    let Some(
+        approved @ Node::Requirement {
+            retained: true,
+            targets,
+            parameter_flow: Some(flow),
+            ..
+        },
+    ) = base.nodes.get(&requirement)
+    else {
+        return Err(expected_policy(requirement));
+    };
+    if graph.nodes.get(&requirement) != Some(approved) {
+        return Err(expected_policy(requirement));
+    }
+    validate(base)?;
+    let [target] = targets.as_slice() else {
+        unreachable!("validated parameter flow target");
+    };
+    let old_index = CallIndex::new(base);
+    let old_scope = old_index.scope(base, *target, flow)?;
+
+    let mut candidate = graph.clone();
+    let Node::Requirement { parameter_flow, .. } = candidate.nodes.get_mut(&requirement).unwrap()
+    else {
+        unreachable!("selected an approved parameter flow");
+    };
+    *parameter_flow = None;
+    validate(&candidate)?;
+    let index = CallIndex::new(&candidate);
+    let current = index.scope(&candidate, *target, flow)?;
+    let carriers = index.infer(&candidate, &current, flow.previous);
+    let Node::Parameter { name, .. } = &candidate.nodes[&flow.target_parameter] else {
+        unreachable!("validated target parameter");
+    };
+    let mut context = BTreeMap::new();
+    let mut relays = Vec::new();
+    for (&function, slots) in &carriers {
+        if index.is_public(function) && !current.sources.contains_key(&function) {
+            return Err(failure(
+                "parameter_crosses_public_boundary",
+                function,
+                "choose a source at this public boundary before repairing the flow",
+            ));
+        }
+        if let Some(&(_, parameter)) = slots.first() {
+            context.insert(function, parameter);
+        } else if !old_scope.affected.contains(&function) {
+            relays.push((function, relay_name(&candidate, function, name)));
+        } else {
+            return Err(failure(
+                "parameter_flow_no_carrier",
+                function,
+                "the existing relay needs an explicit decision about which parameter to forward",
+            ));
+        }
+    }
+
+    let mut edits = Vec::new();
+    for (call, caller) in index.incoming(*target) {
+        let Some(slots) = carriers.get(&caller) else {
+            continue;
+        };
+        let Node::Call { args, .. } = &candidate.nodes[&call] else {
+            unreachable!("indexed calls are direct calls");
+        };
+        let argument = args[current.target_slot];
+        let value = &candidate.nodes[&argument];
+        if matches!(value, Node::Read {binding} if slots.iter().any(|&(_, parameter)| parameter == *binding))
+        {
+            continue;
+        }
+        if Literal::from_node(value) != Some(flow.previous) {
+            return Err(failure(
+                "parameter_previous_value_mismatch",
+                argument,
+                format!("call {call} needs an explicit decision about the target argument"),
+            ));
+        }
+        edits.push((argument, caller));
+    }
+
+    let (forwarded, fallbacks) =
+        add_relay_parameters(&mut candidate, &index, &mut context, &relays, flow.previous)?;
+    for &(argument, caller) in &edits {
+        candidate.nodes.insert(
+            argument,
+            Node::Read {
+                binding: context[&caller],
+            },
+        );
+    }
+    candidate.nodes.insert(requirement, approved.clone());
+    validate(&candidate)?;
+    *graph = candidate;
+    Ok(Repair {
+        requirement,
+        added_parameters: relays.len(),
+        forwarded_calls: forwarded,
+        fallback_calls: fallbacks,
+        target_calls: edits.len(),
+    })
+}
+
+fn expected_policy(requirement: Id) -> crate::kernel::Failure {
+    failure(
+        "expected_retained_parameter_flow",
+        requirement,
+        "select an unchanged parameter flow requirement from the committed graph",
+    )
+}
+
+fn relay_name(graph: &Graph, function: Id, base: &str) -> String {
+    let params = parameters(graph, function).expect("validated relay");
+    let mut result = base.to_owned();
+    let mut suffix = 2;
+    while params.iter().any(|id| {
+        matches!(
+            &graph.nodes[id], Node::Parameter {name, ..} if *name == result
+        )
+    }) {
+        result = format!("{base}_{suffix}");
+        suffix += 1;
+    }
+    result
+}
+
+fn add_relay_parameters(
+    graph: &mut Graph,
+    index: &CallIndex,
+    context: &mut BTreeMap<Id, Id>,
+    relays: &[(Id, String)],
+    previous: Literal,
+) -> Outcome<(usize, usize)> {
+    for (function, name) in relays {
+        let parameter = insert_node(
+            graph,
+            Node::Parameter {
+                name: name.clone(),
+                ty: previous.ty(),
+            },
+        )?;
+        let Node::Function { params, .. } = graph.nodes.get_mut(function).unwrap() else {
+            unreachable!("relay functions were validated");
+        };
+        params.push(parameter);
+        context.insert(*function, parameter);
+    }
+    let (mut forwarded, mut fallbacks) = (0, 0);
+    for (function, _) in relays {
+        for (call, caller) in index.incoming(*function) {
+            let value = if let Some(&binding) = context.get(&caller) {
+                forwarded += 1;
+                Node::Read { binding }
+            } else {
+                fallbacks += 1;
+                previous.node()
+            };
+            let argument = insert_node(graph, value)?;
+            let Node::Call { args, .. } = graph.nodes.get_mut(&call).unwrap() else {
+                unreachable!("indexed calls are direct calls");
+            };
+            args.push(argument);
+        }
+    }
+    Ok((forwarded, fallbacks))
 }

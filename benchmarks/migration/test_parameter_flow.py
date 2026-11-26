@@ -1,5 +1,6 @@
 """Verify parameter propagation is scoped, works through recursion, and edits atomically."""
 
+import ctypes
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -91,6 +92,68 @@ class ParameterFlowTests(unittest.TestCase):
             step(self.binary, project, "apply", dict(revision=2, edits=reordering))
             self.assertEqual(json.loads(project.read_bytes())["nodes"][str(requirement)], policy)
             self.assertEqual(grade(self.binary, project, "reordered", 3, True), 48)
+
+    def test_repair_threads_to_a_new_private_relay_and_preserves_an_outside_caller(self):
+        with TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            project = root / "repair.spg.json"
+            edit, _, _ = graph(self.binary, project, 3)
+            request = dict(edit, retain_parameter_flow="Keep the selected budget through additional relays")
+            saved, _ = step(self.binary, project, "apply", dict(revision=1, edits=[request]))
+            requirement = saved["refactorings"][0]["propagated_parameter"]["requirement"]
+            before = project.read_bytes()
+            state = json.loads(before)
+            nodes = state["nodes"]
+            module, = [(int(id), node) for id, node in nodes.items() if node["kind"] == "module"]
+
+            def edits(previous):
+                e = GraphEdits(state["revision"], state["next_id"])
+                # This preexisting name belongs to payload and must keep its meaning.
+                parameter, = e.parameters(["budget"])
+                former = e.integer(previous)
+                target = e.node("call", function=edit["target"], args=[e.read(parameter), former])
+                relay = e.function("extra_encoding", [parameter], target)
+                for name in ("configured", "legacy"):
+                    caller = next(fn for fn in nodes.values()
+                                  if fn["kind"] == "function" and fn["name"] == name)
+                    original = e.node(**nodes[str(caller["result"])])
+                    extra = e.node("call", function=relay, args=[e.integer(3)])
+                    e.requests.append(dict(op="replace", id=caller["result"],
+                                           node=dict(kind="binary", op="add", left=original, right=extra)))
+                module_id, original = module
+                e.requests.append(dict(op="replace", id=module_id,
+                                       node=dict(original, functions=[*original["functions"], relay])))
+                return e.requests[1:], former, relay
+
+            repair = dict(op="enforce_parameter_flow", requirement=requirement)
+            for previous, diagnosis in ((DEFAULT, "parameter_flow_violation"),
+                                         (DEFAULT + 1, "parameter_previous_value_mismatch")):
+                trial, argument, relay = edits(previous)
+                offered = trial if previous == DEFAULT else [*trial, repair]
+                failed, _ = step(self.binary, project, "apply", dict(revision=2, edits=offered), ok=False)
+                item = failed["diagnostics"][0]
+                self.assertEqual(item["code"], diagnosis)
+                self.assertEqual(item["node"], relay if previous == DEFAULT else argument)
+                self.assertEqual(project.read_bytes(), before)
+
+            trial, _, relay = edits(DEFAULT)
+            result, _ = step(self.binary, project, "apply", dict(revision=2, edits=[*trial, repair]))
+            receipt, = result["refactorings"]
+            self.assertEqual(receipt["parameter_flow_repair"], dict(
+                requirement=requirement, added_parameters=1, forwarded_calls=1,
+                fallback_calls=1, target_calls=1,
+            ))
+            current = json.loads(project.read_bytes())["nodes"]
+            params = current[str(relay)]["params"]
+            self.assertEqual([current[str(id)]["name"] for id in params], ["budget", "budget_2"])
+            self.assertEqual(current[str(requirement)], nodes[str(requirement)])
+            output = library_name("repaired")
+            step(self.binary, project, "build", dict(artifact="dylib", output=output))
+            library = ctypes.CDLL(str(root / output))
+            self.assertEqual(library.configured(23, 0, 0, 50), 46053)
+            self.assertEqual(library.legacy(0, 0, 50), 14053)
+            self.assertEqual(library.second(23, 0, 0, 50), 23050)
+
 
     def test_old_flow_remains_a_publication_requirement_after_deletion(self):
         with TemporaryDirectory() as work:

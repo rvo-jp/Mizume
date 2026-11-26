@@ -73,6 +73,9 @@ pub(crate) enum Request {
     EnforceCallScope {
         requirement: Id,
     },
+    EnforceParameterFlow {
+        requirement: Id,
+    },
     SetRequirementRetained {
         id: Id,
         retained: bool,
@@ -229,6 +232,11 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         }
         Request::EnforceCallScope { requirement } => {
             return Ok(json!(kernel.enforce_call_scope(requirement)?));
+        }
+        Request::EnforceParameterFlow { requirement } => {
+            return Ok(
+                json!({"parameter_flow_repair":kernel.enforce_parameter_flow(requirement)?}),
+            );
         }
         Request::RestoreResultFields {
             requirement,

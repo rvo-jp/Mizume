@@ -162,7 +162,7 @@ impl CallIndex {
         Ok(())
     }
 
-    fn infer(
+    pub(crate) fn infer(
         &self,
         graph: &Graph,
         scope: &Scope,
