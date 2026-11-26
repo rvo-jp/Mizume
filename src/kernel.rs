@@ -131,6 +131,19 @@ impl Kernel {
         &self.committed
     }
 
+    pub(crate) fn record_proofs(&self) -> Outcome<native::equivalence::proof_receipt::Receipt> {
+        if !proofs::has_checks(&self.committed) {
+            return Err(failure(
+                "no_proof_requirements",
+                None,
+                "retain a result equivalence or postcondition before recording proofs",
+            ));
+        }
+        native::equivalence::proof_receipt::record(|| {
+            proofs::verify(self.store.path(), &self.committed, None).map(|_| ())
+        })
+    }
+
     pub(crate) fn track_ids(&mut self) -> Outcome<u32> {
         let revision = self.committed.revision;
         if self.committed.tracked_ids.is_some() {

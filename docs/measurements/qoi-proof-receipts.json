@@ -1,0 +1,322 @@
+{
+  "cases": [
+    {
+      "consumers": 1,
+      "independent_fault": {
+        "base_commit": "a62ccd4d643879fd5628805336dc22d43074b7d6",
+        "base_function": 56,
+        "baseline_result": 3,
+        "candidate_result": 4,
+        "function": 56,
+        "inputs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "module": 57,
+        "requirement": 58,
+        "status": "different"
+      },
+      "local_change_reused": 0,
+      "local_change_seconds": 0.8131623340304941,
+      "publication": {
+        "fresh": [
+          {
+            "native_cases": 256,
+            "seconds": 0.8437305419938639
+          },
+          {
+            "native_cases": 256,
+            "seconds": 0.836488917004317
+          },
+          {
+            "native_cases": 256,
+            "seconds": 0.8306838750140741
+          }
+        ],
+        "reused": [
+          {
+            "native_cases": 256,
+            "seconds": 0.9233038329984993
+          },
+          {
+            "native_cases": 256,
+            "seconds": 0.9214890829753131
+          },
+          {
+            "native_cases": 256,
+            "seconds": 0.9274367078905925
+          }
+        ]
+      },
+      "publication_medians": {
+        "fresh": 0.836488917004317,
+        "reused": 0.9233038329984993
+      },
+      "receipt_bytes": 264,
+      "receipt_obligations": 1,
+      "recording_seconds": 0.15729866595938802,
+      "verification_medians": {
+        "fresh": 0.7043895830865949,
+        "reused": 0.8161152499960735
+      },
+      "verification_reused": {
+        "fresh": 0,
+        "reused": 1
+      },
+      "verification_seconds": {
+        "fresh": [
+          0.8554131659911945,
+          0.6823257909854874,
+          0.7043895830865949
+        ],
+        "reused": [
+          0.8447734999936074,
+          0.775940291932784,
+          0.8161152499960735
+        ]
+      }
+    },
+    {
+      "consumers": 20,
+      "independent_fault": {
+        "base_commit": "074c5c184c8695221302f2372f8263daba7c4a54",
+        "base_function": 186,
+        "baseline_result": 13,
+        "candidate_result": 14,
+        "function": 186,
+        "inputs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "module": 304,
+        "requirement": 305,
+        "status": "different"
+      },
+      "local_change_reused": 19,
+      "local_change_seconds": 0.8026824169792235,
+      "publication": {
+        "fresh": [
+          {
+            "native_cases": 768,
+            "seconds": 1.0300222500227392
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9484098750399426
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9286835419479758
+          }
+        ],
+        "reused": [
+          {
+            "native_cases": 768,
+            "seconds": 0.9837312910240144
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9386288340901956
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9192118330392987
+          }
+        ]
+      },
+      "publication_medians": {
+        "fresh": 0.9484098750399426,
+        "reused": 0.9386288340901956
+      },
+      "receipt_bytes": 1537,
+      "receipt_obligations": 20,
+      "recording_seconds": 0.43523879209533334,
+      "verification_medians": {
+        "fresh": 0.8057966249762103,
+        "reused": 0.7719807079993188
+      },
+      "verification_reused": {
+        "fresh": 0,
+        "reused": 20
+      },
+      "verification_seconds": {
+        "fresh": [
+          1.1406392500502989,
+          0.8057966249762103,
+          0.7808106249431148
+        ],
+        "reused": [
+          0.7719807079993188,
+          0.797306334017776,
+          0.7637475419323891
+        ]
+      }
+    },
+    {
+      "consumers": 200,
+      "independent_fault": {
+        "base_commit": "9cda6e527fbc835f6df0dd32fb06f6d37e6f9d8a",
+        "base_function": 1356,
+        "baseline_result": 103,
+        "candidate_result": 104,
+        "function": 1356,
+        "inputs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "module": 2644,
+        "requirement": 2645,
+        "status": "different"
+      },
+      "local_change_reused": 199,
+      "local_change_seconds": 0.8063597080763429,
+      "publication": {
+        "fresh": [
+          {
+            "native_cases": 768,
+            "seconds": 1.9907872499898076
+          },
+          {
+            "native_cases": 768,
+            "seconds": 1.9815991659415886
+          },
+          {
+            "native_cases": 768,
+            "seconds": 1.991516500012949
+          }
+        ],
+        "reused": [
+          {
+            "native_cases": 768,
+            "seconds": 0.9460275409510359
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9522098749876022
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9506833750056103
+          }
+        ]
+      },
+      "publication_medians": {
+        "fresh": 1.9907872499898076,
+        "reused": 0.9506833750056103
+      },
+      "receipt_bytes": 13597,
+      "receipt_obligations": 200,
+      "recording_seconds": 1.2946174170356244,
+      "verification_medians": {
+        "fresh": 1.8627962080063298,
+        "reused": 0.7952305000508204
+      },
+      "verification_reused": {
+        "fresh": 0,
+        "reused": 200
+      },
+      "verification_seconds": {
+        "fresh": [
+          2.006381749990396,
+          1.8627962080063298,
+          1.8584205000661314
+        ],
+        "reused": [
+          0.7608101669466123,
+          0.7979228749172762,
+          0.7952305000508204
+        ]
+      }
+    },
+    {
+      "consumers": 1000,
+      "independent_fault": {
+        "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+        "base_function": 6556,
+        "baseline_result": 503,
+        "candidate_result": 504,
+        "function": 6556,
+        "inputs": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "module": 13044,
+        "requirement": 13045,
+        "status": "different"
+      },
+      "local_change_reused": 999,
+      "local_change_seconds": 0.8896003339905292,
+      "publication": {
+        "fresh": [
+          {
+            "native_cases": 768,
+            "seconds": 7.128780624945648
+          },
+          {
+            "native_cases": 768,
+            "seconds": 6.9612168750027195
+          },
+          {
+            "native_cases": 768,
+            "seconds": 6.86529679200612
+          }
+        ],
+        "reused": [
+          {
+            "native_cases": 768,
+            "seconds": 0.999526874977164
+          },
+          {
+            "native_cases": 768,
+            "seconds": 0.9925567079335451
+          },
+          {
+            "native_cases": 768,
+            "seconds": 1.103680583066307
+          }
+        ]
+      },
+      "publication_medians": {
+        "fresh": 6.9612168750027195,
+        "reused": 0.999526874977164
+      },
+      "receipt_bytes": 67197,
+      "receipt_obligations": 1000,
+      "recording_seconds": 6.179066041950136,
+      "verification_medians": {
+        "fresh": 6.780343665974215,
+        "reused": 0.8450680420501158
+      },
+      "verification_reused": {
+        "fresh": 0,
+        "reused": 1000
+      },
+      "verification_seconds": {
+        "fresh": [
+          6.794667582958937,
+          6.780343665974215,
+          6.689640208031051
+        ],
+        "reused": [
+          0.92371566593647,
+          0.8450680420501158,
+          0.836337500018999
+        ]
+      }
+    }
+  ],
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "mizume_sha256": "49164a5daa7c598015f608f594bf0591caf72c21c31d8c1c58f8f92ac0fce858",
+  "qoi_commit": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "qoi_header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "solver": "Z3 version 4.15.3 - 64 bit",
+  "solver_sha256": "b93a874ccdeb27feb29e7c0a92b999f6531014a7a12976c96fc422b8202ac766"
+}

@@ -21,6 +21,7 @@ mod store;
 
 use agent::Catalog;
 use kernel::{Kernel, Outcome, failure};
+use native::equivalence::proof_receipt;
 use serde_json::{Value, json};
 use std::{
     env,
@@ -36,6 +37,7 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume call <project.spg.json> <tool> <json-arguments|->
        mizume check-library <approved.spg.json> <shared-library | --bundle manifest.json> [public.h]
        mizume observe-library <contract.spg.json> <shared-library | --bundle manifest.json> <public.h> <inputs.json>
+       mizume record-proofs <project.spg.json>
        mizume track-ids <project.spg.json>
        mizume merge-driver <base> <current> <incoming> [project.spg.json]";
 
@@ -128,6 +130,27 @@ fn external_arg(arguments: &[OsString]) -> Option<(native::ExternalLibrary<'_>, 
 
 fn main() -> ExitCode {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    if let [command, path] = args.as_slice()
+        && command == "record-proofs"
+    {
+        let path = Path::new(path);
+        return write_outcome(
+            Kernel::open(path)
+                .and_then(|kernel| kernel.record_proofs())
+                .map(|receipt| json!(receipt)),
+            8,
+        );
+    }
+    if let Some(command) = args.first().and_then(|arg| arg.to_str())
+        && matches!(command, "mcp" | "session" | "call" | "merge-driver")
+        && let Err(error) = proof_receipt::load()
+    {
+        if matches!(command, "mcp" | "session") {
+            eprintln!("{}", json!({"diagnostics":error}));
+            return ExitCode::FAILURE;
+        }
+        return write_outcome(Err(error), 8);
+    }
     match args.as_slice() {
         [command, path] if command == "session" || command == "mcp" => session(
             Path::new(path),

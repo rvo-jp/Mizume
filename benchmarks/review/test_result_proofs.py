@@ -1,6 +1,7 @@
 """Check that retained return-equivalence conditions survive later publication."""
 
 import ctypes
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,96 @@ from benchmarks.recovery.literal_repair_replay import call
 @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class RetainedEquivalenceTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
+
+    def test_reuses_only_approved_identical_solver_obligations_in_a_new_process(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "project.spg.json"
+            edits = GraphEdits()
+            value, = edits.parameters(["value"])
+            operation = edits.binary("add", edits.read(value), edits.read(value))
+            function = edits.function("compute", [value], operation)
+            edits.node("module", name="api", functions=[function], exports=[function])
+            boundary = edits.node("c_export", symbol="compute", function=function, arity=1)
+            edits.node("requirement", statement="Keep zero as zero", targets=[boundary], retained=True,
+                       inputs=[0], expected_result=0)
+            edits.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve twice the value")
+            reference = git(root, "rev-parse", "HEAD").decode().strip()
+            candidate = GraphEdits(revision=1, next_id=edits.next_id)
+            factor = candidate.integer(2)
+            binding = candidate.read(value)
+            previous = json.loads(graph.read_bytes())["nodes"][str(operation)]
+            candidate.requests.extend([
+                dict(op="replace", id=operation, node=dict(
+                    kind="binary", op="multiply", left=binding, right=factor)),
+                *(dict(op="remove", id=previous[side]) for side in ("left", "right")),
+            ])
+            proof = candidate.node("requirement", statement="Preserve twice the value", targets=[function],
+                                   retained=True, preserve_result_from=reference)
+            candidate.commit(self.binary, graph)
+
+            solver = os.environ.get("MIZUME_Z3") or which("z3")
+            fresh_env = dict(os.environ, MIZUME_Z3=str(Path(solver).resolve()))
+            fresh_env.pop("MIZUME_APPROVED_PROOF_RECEIPT", None)
+            fresh_env.pop("MIZUME_APPROVED_PROOF_RECEIPT_SHA256", None)
+
+            def invoke(args, env=fresh_env):
+                result = run([self.binary, *args], cwd=root, env=env, capture_output=True, timeout=20)
+                self.assertTrue(result.stdout, result.stderr)
+                return result.returncode, json.loads(result.stdout), result.stdout
+
+            def command(tool, args, env=fresh_env):
+                return invoke(["call", graph.name, tool, json.dumps(args)], env)[:2]
+
+            code, receipt, raw = invoke(["record-proofs", graph.name])
+            self.assertEqual(code, 0, receipt)
+            self.assertEqual(len(receipt["discharged"]), 1)
+            archive = root / "approved-proof.json"
+            archive.write_bytes(raw)
+            digest = sha256(raw).hexdigest()
+            approved_env = dict(fresh_env, MIZUME_APPROVED_PROOF_RECEIPT=str(archive),
+                                MIZUME_APPROVED_PROOF_RECEIPT_SHA256=digest)
+            checks = dict(strict=True, summary=False)
+            code, fresh = command("verify", checks)
+            self.assertEqual(code, 0, fresh)
+            self.assertEqual(fresh["verified_result_equivalence"], [proof])
+            code, reused = command("verify", checks, approved_env)
+            self.assertEqual(code, 0, reused)
+            self.assertEqual(reused.pop("reused_solver_checks"), 1)
+            self.assertEqual(reused.pop("approved_proof_receipt_sha256"), digest)
+            self.assertEqual(reused, fresh)
+            before = graph.read_bytes()
+
+            publication = dict(revision=2, edits=[], artifact="dylib", output="approved.dylib")
+            code, accepted = command("deliver", publication, approved_env)
+            self.assertEqual(code, 0, accepted)
+            self.assertEqual(accepted["reused_solver_checks"], 1)
+            self.assertEqual(accepted["approved_proof_receipt_sha256"], digest)
+            self.assertEqual(graph.read_bytes(), before)
+            library = ctypes.CDLL(str(root / publication["output"]))
+            self.assertEqual([library.compute(n) for n in (-15, 0, 17)], [-30, 0, 34])
+
+            change = dict(op="replace", id=factor, node=dict(kind="i32", value=3))
+            code, refused = command(
+                "deliver", dict(publication, edits=[change], output="rejected.dylib"), approved_env)
+            self.assertEqual(code, 1, refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "result_equivalence_failed")
+            self.assertEqual(graph.read_bytes(), before)
+            self.assertFalse((root / "rejected.dylib").exists())
+            self.assertEqual(library.compute(17), 34)
+
+            archive.write_bytes(raw + b" ")
+            code, refused = command("verify", checks, approved_env)
+            self.assertEqual(code, 1, refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_proof_receipt")
+            archive.write_bytes(raw)
+            other_solver = dict(approved_env, MIZUME_Z3="/usr/bin/true")
+            code, refused = command("verify", checks, other_solver)
+            self.assertEqual(code, 1, refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_proof_receipt")
 
     def test_publication_preserves_equivalence_until_approved_revision(self):
         with TemporaryDirectory() as directory:

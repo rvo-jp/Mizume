@@ -815,7 +815,9 @@ fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
 }
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
-    Some(match name {
+    use crate::native::equivalence::proof_receipt;
+    let previous_hits = proof_receipt::hits();
+    let mut result = match name {
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
@@ -961,7 +963,16 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             Ok(json!(receipt))
         }),
         _ => return None,
-    })
+    };
+    let hits = proof_receipt::hits() - previous_hits;
+    if hits != 0
+        && let Ok(Value::Object(response)) = &mut result
+        && let Some(approval) = proof_receipt::approval()
+    {
+        response.insert("reused_solver_checks".into(), json!(hits));
+        response.insert("approved_proof_receipt_sha256".into(), json!(approval));
+    }
+    Some(result)
 }
 
 fn describe(args: Describe) -> Outcome<Value> {

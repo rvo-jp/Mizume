@@ -1,4 +1,5 @@
 use super::{
+    proof_receipt,
     shape::{Boundary, ValueShape, field_symbol},
     smt::arguments,
 };
@@ -35,7 +36,6 @@ pub(super) fn solve(
     strategy: Strategy,
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
-    let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
     // Equivalent expressions benefit from arithmetic normalization.
     query.push_str(match strategy {
         Strategy::Equality => {
@@ -54,8 +54,18 @@ pub(super) fn solve(
             "(or-else (try-for smt 200) qfbv)))\n",
         ),
     });
+    let (reused, record) = proof_receipt::lookup(&query);
+    if reused {
+        return Ok(None);
+    }
+    let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
     match run(&executable, directory.path(), &query)?.trim() {
-        "unsat" => return Ok(None),
+        "unsat" => {
+            if let Some(key) = record {
+                proof_receipt::discharged(key);
+            }
+            return Ok(None);
+        }
         "unknown" | "timeout" => return Err("solver_unknown"),
         "sat" => {}
         _ => return Err("unexpected_solver_answer"),

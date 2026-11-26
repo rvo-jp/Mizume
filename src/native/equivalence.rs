@@ -2,6 +2,7 @@
 mod byte_fold;
 pub(crate) use byte_fold::byte_update;
 mod postcondition;
+pub(crate) mod proof_receipt;
 mod shape;
 
 pub(crate) use postcondition::{Postcondition, verify_postcondition};
