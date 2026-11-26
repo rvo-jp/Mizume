@@ -295,33 +295,87 @@ fn inherit_bound_examples(
 pub(crate) struct InheritedCExamples {
     c_export: Id,
     inherited_examples: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_export: Option<Id>,
 }
 
-pub(crate) fn inherit_c_examples(graph: &mut Graph, export: Id) -> Outcome<InheritedCExamples> {
+pub(crate) fn inherit_c_examples(
+    graph: &mut Graph,
+    export: Id,
+    from_export: Option<(&Graph, Id)>,
+) -> Outcome<InheritedCExamples> {
     validate(graph)?;
-    let Some((_, function, _)) = graph.nodes.get(&export).and_then(library::c_export) else {
+    let Some((_, function, signature)) = graph.nodes.get(&export).and_then(library::c_export)
+    else {
         return Err(failure(
             "expected_c_export",
             export,
             "select an existing C export",
         ));
     };
+    let (source_graph, source_target) = if let Some((base, source)) = from_export {
+        let Some((_, source_function, source_signature)) =
+            base.nodes.get(&source).and_then(library::c_export)
+        else {
+            return Err(failure(
+                "expected_c_export",
+                source,
+                "select a committed C export",
+            ));
+        };
+        if source == export
+            || source_function != function
+            || source_signature.returns() != signature.returns()
+            || source_signature.params().ne(signature.params())
+            || !same_c_result_mapping(source_signature, signature)
+        {
+            return Err(failure(
+                "incompatible_c_example_source",
+                source,
+                "select another C export of the same function with matching C argument and result slots",
+            ));
+        }
+        (base, source)
+    } else {
+        (&*graph, function)
+    };
     let mut trial = graph.clone();
-    let inherited_examples = copy_retained_examples(graph, &mut trial, &[export], |example| {
-        (example.target == function).then(|| {
-            (
-                format!("Check C entry point using retained example {}", example.id),
-                example.inputs.to_vec(),
-                example.expected.clone(),
-            )
-        })
-    })?;
+    let inherited_examples =
+        copy_retained_examples(source_graph, &mut trial, &[export], |example| {
+            (example.target == source_target).then(|| {
+                (
+                    format!("Check C entry point using retained example {}", example.id),
+                    example.inputs.to_vec(),
+                    example.expected.clone(),
+                )
+            })
+        })?;
     validate(&trial)?;
     *graph = trial;
     Ok(InheritedCExamples {
         c_export: export,
         inherited_examples,
+        source_export: from_export.map(|(_, id)| id),
     })
+}
+
+fn same_c_result_mapping(
+    source: crate::model::CSignatureRef<'_>,
+    target: crate::model::CSignatureRef<'_>,
+) -> bool {
+    match (source.result(), target.result()) {
+        (None, None) => true,
+        (Some(source), Some(target)) => {
+            source.record == target.record
+                && source.returned == target.returned
+                && source.lengths.len() == target.lengths.len()
+                && source
+                    .lengths
+                    .iter()
+                    .all(|length| target.length_field(length.parameter) == Some(length.field))
+        }
+        _ => false,
+    }
 }
 
 struct SavedExample<'a> {

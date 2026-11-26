@@ -199,9 +199,9 @@ def grade(image, cases, observed, details, wrong_field=False):
     return results
 
 
-def grade_counts(image, cases, observed, swapped=False):
+def grade_counts(image, cases, observed, swapped=False, *, symbol=COUNTS):
     library = ctypes.CDLL(str(image))
-    function = getattr(library, COUNTS)
+    function = getattr(library, symbol)
     count = ctypes.c_size_t
     pointer = ctypes.POINTER(count)
     function.argtypes = (ctypes.c_void_p, pointer, ctypes.c_void_p, pointer)
@@ -233,7 +233,7 @@ def grade_counts(image, cases, observed, swapped=False):
                 raise ValueError("a counted decode changed the input or a guard byte")
             passed += actual == expected
             failed += actual != expected
-    return {COUNTS: {"passed": passed, "failed": failed}}
+    return {symbol: {"passed": passed, "failed": failed}}
 
 
 def cpp_control(symbol, details, field, counted):

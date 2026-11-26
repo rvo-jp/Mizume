@@ -302,8 +302,11 @@ impl Kernel {
     pub(crate) fn inherit_c_examples(
         &mut self,
         id: Id,
+        from_export: Option<Id>,
     ) -> Outcome<crate::refactor::InheritedCExamples> {
-        crate::refactor::inherit_c_examples(self.draft_mut()?, id)
+        let base = Arc::clone(&self.committed);
+        let from = from_export.map(|source| (base.as_ref(), source));
+        crate::refactor::inherit_c_examples(self.draft_mut()?, id, from)
     }
 
     pub(crate) fn import_c_header(

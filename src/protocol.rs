@@ -88,6 +88,7 @@ pub(crate) enum Request {
     BindCArgument(BindCArgument),
     InheritCExamples {
         id: Id,
+        from_export: Option<Id>,
     },
     ImportCHeader {
         header: String,
@@ -214,7 +215,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         Request::InheritReferenceExamples(spec) => {
             return Ok(json!(kernel.inherit_reference_examples(spec)?));
         }
-        Request::InheritCExamples { id } => return Ok(json!(kernel.inherit_c_examples(id)?)),
+        Request::InheritCExamples { id, from_export } => {
+            return Ok(json!(kernel.inherit_c_examples(id, from_export)?));
+        }
         Request::EnforceCallScope { requirement } => {
             return Ok(json!(kernel.enforce_call_scope(requirement)?));
         }

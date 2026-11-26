@@ -1,0 +1,48 @@
+{
+  "alias_inheritance": {
+    "incompatible_alias": "incompatible_c_example_source",
+    "measurements": {
+      "kernel": {
+        "client": {
+          "decode_counts_compatible": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        "edits": 2,
+        "request_bytes": 807
+      },
+      "manual": {
+        "client": {
+          "decode_counts_compatible": {
+            "failed": 0,
+            "passed": 126
+          }
+        },
+        "edits": 118,
+        "request_bytes": 31175
+      }
+    },
+    "source_controls": {
+      "cpp": {
+        "decode_counts_compatible": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "rust": {
+        "decode_counts_compatible": {
+          "failed": 0,
+          "passed": 126
+        }
+      }
+    }
+  },
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "examples": 117,
+  "native_target": "Darwin arm64",
+  "processor_sha256": "c36c28b68fa0a5e5f5c3b9c5bf4d7bb045c3515922cf00f1ea6b384920fc8ce5"
+}

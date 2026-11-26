@@ -395,6 +395,23 @@ class NativeLibraryTests(unittest.TestCase):
             replay = self.call(graph,"apply",revision=2,edits=[edit])
             self.assertEqual(replay["refactorings"][0]["inherited_examples"],0)
 
+            state = json.loads(graph.read_bytes())
+            alias = state["next_id"]
+            result = self.call(graph, "apply", revision=state["revision"], verify=True, edits=[
+                dict(op="insert", node=dict(kind="c_export", symbol="alias", function=function,
+                                            signature=dict(params=["i32"], returns="i32"))),
+                dict(op="insert", node=dict(kind="requirement", statement="New observation",
+                                            targets=[boundary], inputs=[2], expected_result=3, retained=True)),
+                dict(edit, id=alias, from_export=boundary),
+            ])
+            self.assertEqual(result.get("refactorings"), [
+                dict(edit=2, c_export=alias, source_export=boundary, inherited_examples=2),
+            ], result)
+            inherited_inputs = {tuple(node["inputs"])
+                                for node in json.loads(graph.read_bytes())["nodes"].values()
+                                if node.get("targets") == [alias]}
+            self.assertEqual(inherited_inputs, {(0,), (1,)})
+
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:

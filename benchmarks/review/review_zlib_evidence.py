@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from benchmarks.compatibility import zlib_count_contract as oracle
 from benchmarks.compatibility import zlib_count_workflow as zlib
+from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.native.native_format import library_name
@@ -18,6 +19,96 @@ from benchmarks.recovery.literal_repair_replay import call as raw_call
 
 
 RELEASES = {"v1.2.9": "uncompress2", "v1.3.2": "uncompress2_z"}
+ALIAS = "decode_counts_compatible"
+
+
+def inherit_alias(binary, graph, publish, boundary, export, cases, observed):
+    saved = graph.read_bytes()
+    state = json.loads(saved)
+    alias = state["next_id"]
+    lengths = list(reversed(boundary["result"]["lengths"]))
+    declaration = dict(boundary, symbol=ALIAS, result=dict(boundary["result"], lengths=lengths))
+    explicit = [
+        dict(op="derive_example", from_requirement=int(identifier), function=alias,
+             inputs=[dict(from_input=0), dict(from_input=1)], expected_result=node["expected_result"],
+             statement="Keep the approved output in the new C name", retained=True)
+        for identifier, node in state["nodes"].items()
+        if node["kind"] == "requirement" and node["targets"] == [export]
+    ]
+    inheritance = dict(op="inherit_c_examples", id=alias, from_export=export)
+    bad_slots = [dict(length, field=replacement["field"])
+                 for length, replacement in zip(lengths, reversed(lengths), strict=True)]
+    incompatible = dict(declaration, result=dict(declaration["result"], lengths=bad_slots))
+    rejected_name = library_name("incompatible-alias")
+    reply, refused = raw_call(binary, graph, "deliver", dict(
+        publish, revision=state["revision"], output=rejected_name,
+        edits=[dict(op="insert", node=incompatible), inheritance]))
+    [issue] = refused["diagnostics"]
+    if (not reply["isError"] or issue["code"] != "incompatible_c_example_source"
+            or graph.read_bytes() != saved or graph.with_name(rejected_name).exists()):
+        raise ValueError("copying the examples must reject a change to the physical length slots", refused)
+
+    measured = {}
+    examples = {}
+    for mode, actions in (("manual", explicit), ("kernel", [inheritance])):
+        edits = [dict(op="insert", node=declaration), *actions]
+        output = library_name(f"alias-{mode}")
+        request = dict(publish, revision=state["revision"], output=output, edits=edits)
+        reply, delivered, wire = zlib.request(binary, graph, "deliver", request)
+        if (reply["isError"] or delivered["artifact"]["status"] != "published"
+                or len(delivered["verified_requirements"]) != 2 * len(cases)):
+            raise ValueError("both workflows should publish with all C examples", delivered)
+        if mode == "kernel":
+            inherited, = [row for row in delivered["refactorings"] if "inherited_examples" in row]
+            if inherited != dict(edit=1, c_export=alias, source_export=export, inherited_examples=len(cases)):
+                raise ValueError("the receipt must identify every inherited case and its committed source", inherited)
+        client = zlib.grade_counts(graph.with_name(output), cases, observed, symbol=ALIAS)
+        examples[mode] = [(node["inputs"], node["expected_result"])
+                          for node in json.loads(graph.read_bytes())["nodes"].values()
+                          if node["kind"] == "requirement" and node["targets"] == [alias]]
+        measured[mode] = dict(edits=len(edits), request_bytes=wire, client=client)
+        graph.write_bytes(saved)
+    if examples["manual"] != examples["kernel"] or measured["manual"]["client"] != measured["kernel"]["client"]:
+        raise ValueError("the manual and automatic alias should keep the same native conditions", measured)
+    return dict(measurements=measured, incompatible_alias=issue["code"])
+
+
+def source_alias(arm, root, release, cases):
+    """Reuse the existing counted ABI and the independent client fixtures."""
+    version = root / release["version"]
+    output = root / library_name(f"{arm}-alias")
+    if arm == "cpp":
+        source = output.with_suffix(".cpp")
+        body = zlib.cpp_control(release["symbol"], True, "consumed", ("written", "consumed"))
+        source.write_text(body + f'''
+extern "C" int32_t {ALIAS}(uint8_t *out, std::size_t *capacity, const uint8_t *in, std::size_t *total) {{
+    return {zlib.COUNTS}(out, capacity, in, total);
+}}
+''')
+        command(["clang++", "-std=c++17", "-O2", "-dynamiclib", "-I", version,
+                 source, release["archive"], "-o", output], root)
+    else:
+        source = output.with_suffix(".rs")
+        body = zlib.rust_control(release["symbol"], True, "consumed", ("written", "consumed"))
+        source.write_text(body + f'''
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {ALIAS}(out: *mut u8, capacity: *mut usize, input: *const u8, total: *mut usize) -> i32 {{
+    unsafe {{ {zlib.COUNTS}(out, capacity, input, total) }}
+}}
+''')
+        command(["rustc", "--edition=2024", "--crate-type", "cdylib", "-O", source,
+                 "-C", f"link-arg={release['archive']}", "-o", output], root)
+    return zlib.grade_counts(output, cases, release["observations"], symbol=ALIAS)
+
+
+def source_alias_checks(root, release, cases, correct):
+    controls = {}
+    for arm in ("rust", "cpp"):
+        observed = source_alias(arm, root, release, cases)
+        if observed != correct:
+            raise ValueError("the source alias should preserve every existing client case", observed)
+        controls[arm] = observed
+    return controls
 
 
 def collect(binary, repository, root):
@@ -28,9 +119,10 @@ def collect(binary, repository, root):
     for version, symbol in RELEASES.items():
         commit = oracle.RELEASES[version][0]
         library = oracle.build(repository, version, commit, root / version, "clang")
-        digest, _ = zlib.archive(root / version, version, assets)
+        digest, archive = zlib.archive(root / version, version, assets)
         observe = oracle.bind(library, symbol)
-        references[version] = dict(symbol=symbol, digest=digest, observations=[observe(case) for case in cases])
+        references[version] = dict(version=version, symbol=symbol, digest=digest, archive=archive,
+                                   observations=[observe(case) for case in cases])
     old, new = references.values()
     if old["observations"] != new["observations"]:
         raise ValueError("the two upstream releases must agree on the chosen physical slots and output")
@@ -108,6 +200,10 @@ def collect(binary, repository, root):
                 or upgraded["preservation"]["baseline_evidence"]["used"] != len(cases)):
             raise ValueError("the upgraded artifact should preserve the independently measured length slots", upgraded)
 
+        aliases = inherit_alias(binary, graph, publish, boundary, export, cases, new["observations"])
+        aliases["source_controls"] = source_alias_checks(
+            root, new, cases, aliases["measurements"]["kernel"]["client"])
+
         swapped = dict(boundary, result=dict(boundary["result"], lengths=[
             dict(parameter=0, field=consumed), dict(parameter=1, field=written),
         ]))
@@ -144,6 +240,7 @@ def collect(binary, repository, root):
         local_examples_passing_on_swap=len(harmless_to_local_checks["verified_requirements"]),
         physical_slot_comparison=comparison, wrong_release_rejected=diagnostic["code"],
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
+        alias_inheritance=aliases,
     )
 
 
