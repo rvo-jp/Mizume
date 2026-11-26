@@ -1,0 +1,59 @@
+{
+  "libpng": "1.6.49",
+  "prior_processor_sha256": "2f23344889309389d720ea72c14cda0462d9fbbdcf08a36ec329bac6ea37a399",
+  "processor_sha256": "72e514172c1e4da45fc0141351658f7e2acde37b8458f6af3a6894723048fbe1",
+  "runs": [
+    {
+      "clients": 4,
+      "current": {
+        "budget_seconds": 30,
+        "seconds": 2.122,
+        "status": "repaired",
+        "z3_launches": 2
+      },
+      "faulty_snapshot_sha256": "bf3ff58fc5819bc1eaa9b931e658de87ab21c2d4317bccf8f137625d13b5e404",
+      "previous": {
+        "budget_seconds": 95,
+        "seconds": 3.508,
+        "status": "retained_proofs_failed",
+        "z3_launches": 10
+      },
+      "reference_commit": "10ff6fcc1f6c317c5a3b0dcb2fd6ca63f0c66ee1"
+    },
+    {
+      "clients": 32,
+      "current": {
+        "budget_seconds": 30,
+        "seconds": 2.702,
+        "status": "repaired",
+        "z3_launches": 2
+      },
+      "faulty_snapshot_sha256": "d74004f09c1bb2aa67f834cfd46cfcc71b24189ce5ce1745d6a5b53e5738d5de",
+      "previous": {
+        "budget_seconds": 95,
+        "seconds": 21.217,
+        "status": "retained_proofs_failed",
+        "z3_launches": 66
+      },
+      "reference_commit": "768f6e7f7aa9d6dd755864ad6c59515a5ef15701"
+    },
+    {
+      "clients": 200,
+      "current": {
+        "budget_seconds": 30,
+        "seconds": 2.873,
+        "status": "repaired",
+        "z3_launches": 2
+      },
+      "faulty_snapshot_sha256": "655ab8bb287cd06b5d6c7794112671c22cea3900e23ba84d1857a3677c1bcde3",
+      "previous": {
+        "budget_seconds": 100,
+        "seconds": 100.006,
+        "status": "budget_exhausted",
+        "z3_launches": 310
+      },
+      "reference_commit": "bc62e5edcc8cabc662a2ea7e2894e3bb542ea4f8"
+    }
+  ],
+  "z3": "Z3 version 4.15.7 - 64 bit"
+}

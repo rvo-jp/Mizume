@@ -1,10 +1,14 @@
 """Repair a Paeth tie regression missed by the original libpng examples."""
 
 from argparse import ArgumentParser
+from contextlib import suppress
 from hashlib import sha256
 from itertools import product
 import json
+import os
 from pathlib import Path
+import signal
+from subprocess import PIPE, Popen, TimeoutExpired, check_output
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -208,21 +212,88 @@ def reject_unsafe_choice(binary, directory, conflict):
     return reason
 
 
+def traced_recovery(binary, graph, revision, tracker, solver, budget):
+    log = graph.parent / "solver-launches.log"
+    log.write_text("")
+    environment = dict(os.environ, MIZUME_Z3=str(tracker), MIZUME_SOLVER_BINARY=str(solver),
+                       MIZUME_SOLVER_LOG=str(log))
+    request = json.dumps(dict(revision=revision))
+    start = monotonic()
+    with Popen([binary, "call", graph, "recover", request], cwd=graph.parent,
+               env=environment, stdout=PIPE, stderr=PIPE, start_new_session=True) as process:
+        try:
+            output, errors = process.communicate(timeout=budget)
+        except TimeoutExpired:
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+            status, reply = "budget_exhausted", {}
+        else:
+            reply = json.loads(output)
+            if process.returncode == 0:
+                status = "repaired"
+            elif process.returncode == 1 and reply["diagnostics"][0]["code"] == "result_equivalence_failed":
+                status = "retained_proofs_failed"
+            else:
+                raise ValueError((process.returncode, reply, errors.decode(errors="replace")))
+    report = dict(status=status, z3_launches=len(log.read_text().splitlines()),
+                  seconds=round(monotonic() - start, 3), budget_seconds=budget)
+    return report, reply
+
+
+def profile_recovery(binary, before, root, solver):
+    tracker = root / "count-z3"
+    tracker.write_text('#!/bin/sh\nprintf "x\\n" >> "$MIZUME_SOLVER_LOG"\nexec "$MIZUME_SOLVER_BINARY" "$@"\n')
+    tracker.chmod(0o700)
+    oracle, version = reference(root)
+    profile = []
+    for clients in (4, 32, 200):
+        project = root / str(clients)
+        project.mkdir()
+        graph = project / "paeth.spg.json"
+        function, _, obligations, revision, approval, _, _ = setup(binary, graph, oracle, clients)
+        edits = list(mutations(graph, function))
+        fault = checked(binary, graph, "apply", dict(revision=revision, edits=edits))
+        anchor = checkpoint(graph, "Keep the Paeth regression in the same public clients")
+        saved = graph.read_bytes()
+        old, _ = traced_recovery(before, graph, fault["revision"], tracker, solver,
+                                 100 if clients == 200 else 95)
+        if old["status"] == "repaired" or graph.read_bytes() != saved:
+            raise ValueError(("the earlier processor must leave the failing snapshot unchanged", old))
+        new, receipt = traced_recovery(binary, graph, fault["revision"], tracker, solver, 30)
+        if (new["status"] != "repaired" or receipt["anchor_commit"] != anchor
+                or receipt["restored_expression"]["function"] != function
+                or receipt["verified_result_equivalence"] != obligations
+                or len(receipt["verified_requirements"]) != 2 * len(SAVED)):
+            raise ValueError(("profiled recovery must verify the function and every client", new, receipt))
+        profile.append(dict(clients=clients, reference_commit=approval, faulty_snapshot_sha256=sha256(saved).hexdigest(),
+                            previous=old, current=new))
+    return dict(runs=profile, libpng=version,
+                z3=check_output([solver, "--version"], text=True, timeout=5).strip())
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--before", type=Path)
     parser.add_argument("--clients", type=int, default=0, help="also keep this many public consumers")
+    parser.add_argument("--solver-profile", action="store_true", help="count solver launches at three sizes")
     args = parser.parse_args()
+    solver = os.environ.get("MIZUME_Z3")
+    if args.solver_profile and (not args.before or args.clients or not solver or not Path(solver).is_absolute()):
+        parser.error("--solver-profile requires --before and an absolute MIZUME_Z3 path")
     if not 0 <= args.clients <= 200 or (args.before and args.clients > 4):
         parser.error("choose 0 to 200 clients, or up to 4 with the preceding processor")
     binary = args.binary.resolve()
     before = args.before.resolve() if args.before else None
     with TemporaryDirectory(prefix="mizume-png-paeth-recovery-") as temp:
         root = Path(temp)
-        report = verify_restoration(binary, before, root, args.clients)
-        report["rejected_ambiguity"] = reject_unsafe_choice(binary, root / "ambiguous", False)
-        report["rejected_other_contract"] = reject_unsafe_choice(binary, root / "conflict", True)
+        if args.solver_profile:
+            report = profile_recovery(binary, before, root, Path(solver))
+        else:
+            report = verify_restoration(binary, before, root, args.clients)
+            report["rejected_ambiguity"] = reject_unsafe_choice(binary, root / "ambiguous", False)
+            report["rejected_other_contract"] = reject_unsafe_choice(binary, root / "conflict", True)
     report["processor_sha256"] = sha256(binary.read_bytes()).hexdigest()
     if before:
         report["prior_processor_sha256"] = sha256(before.read_bytes()).hexdigest()

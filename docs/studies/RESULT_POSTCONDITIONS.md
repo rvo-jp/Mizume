@@ -87,3 +87,22 @@ macOS と GNU/Linux では、Clang、Rust、`pkg-config` から参照できる l
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery --clients 200
 python3 -m benchmarks.compatibility.png_paeth_recovery_controls --clients 200
 ```
+
+#### 反例を探す対象を共有関数に絞る
+
+同じ故障を4件、32件、200件の利用側に波及させ、共有関数の修復に対応する前後の処理系を各一回実行した。各組は同じ承認版、故障スナップショット、Z3 4.15.7 を使う。`recover` が起動した Z3 のプロセスだけを数える。修復後は共有関数に加えて依存モジュールの全条件を検証した。
+
+| 利用側の公開入口 | 以前の Z3 起動回数 | 更新後の Z3 起動回数 | 更新後の復旧時間 |
+| ---: | ---: | ---: | ---: |
+| 4件 | 10回 | 2回 | 2.12秒 |
+| 32件 | 66回 | 2回 | 2.70秒 |
+| 200件 | 310回で打ち切り | 2回 | 2.87秒 |
+
+以前の処理系は4件と32件で全体の失敗を報告し、200件では100秒の計測枠を使い切った。いずれもスナップショットを変えなかった。更新後は、直接の条件だけを使って共有関数の故障を特定した。復元後の利用側は同じ計算に帰着したので、全条件を再検証する段階でソルバーの追加起動を要しなかった。利用側に別の故障が残る対照は確定を拒否した。この測定の対象は、Kernel が共通の原因を特定して確定する間の作業。 [比較する処理系・入力・計測](../measurements/png-paeth-recovery-solver-profile.json)
+
+比較版は `29238e4` を別の作業場所でビルドして指定する。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery \
+  --solver-profile --before /path/to/previous/mizume
+```
