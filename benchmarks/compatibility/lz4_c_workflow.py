@@ -188,46 +188,81 @@ def prepare_graph(binary, project, blocks, direct=False, from_header=False):
     return graph, imported, binding, binding_sizes
 
 
-def check_planned_release(binary, project, graph, old_release, boundary, blocks):
+def planned_examples(blocks):
     compressed, plaintext = blocks[0]
-    length = PLANNED_LENGTH
+    return {
+        name: {"export": API, "source": list(compressed), "length": length,
+               "prefix": list(plaintext[:length])}
+        for name, length in (("approved", PLANNED_LENGTH), ("weakened", PREFIX // 2))
+    }
+
+
+def graph_example(fixture, boundary):
+    length = fixture["length"]
+    return dict(kind="requirement", statement="Verify the approved prefix case", targets=[boundary],
+                inputs=[fixture["source"], length, {"output":{"initial":[0] * length,
+                                                               "expected":fixture["prefix"]}}],
+                expected_result=length, retained=True)
+
+
+def plan_decision(accepted, stage, approved_behavior, approved_condition):
+    return dict(accepted=accepted, stage=stage, approved_behavior=approved_behavior,
+                approved_condition=approved_condition)
+
+
+def check_planned_release(binary, project, graph, old_release, boundary, blocks):
+    fixtures = planned_examples(blocks)
     original = json.loads(graph.read_bytes())
     proposal = GraphEdits(original["revision"], original["next_id"])
-    case = proposal.node("requirement", statement="Also verify the released 48-byte configuration", targets=[boundary],
-                         inputs=[list(compressed), length, {"output":{"initial":[0] * length,
-                                                                     "expected":list(plaintext[:length])}}],
-                         expected_result=length, retained=True)
+    case = proposal.node(**graph_example(fixtures["approved"], boundary))
     proposal.commit(binary, graph)
     git(project, "add", "--", graph.name)
     git(project, "commit", "--quiet", "-m", "Approve a new prefix test for the next release")
     approval = git(project, "rev-parse", "HEAD").stdout.strip()
     planned = graph.read_bytes()
     revision = original["revision"] + 1
-    drop = [dict(op="set_requirement_retained", id=case, retained=False), dict(op="remove", id=case)]
-    arguments = dict(revision=revision, artifact="dylib", preserve_from=old_release, edits=drop)
-    previous, _ = graph_query(binary, graph, "deliver", dict(arguments, output="without-plan.dylib"))
-    if (previous["artifact"]["status"] != "published" or case in previous["verified_requirements"]
-            or observe(project / "without-plan.dylib", blocks[:1], False, [length])[API]["passed"] != 1):
-        raise ValueError("the legacy release check should allow omission of the new example")
-    graph.write_bytes(planned)
-    reply, refused = call(binary, graph, "deliver", dict(arguments, plan_from=approval, output="missing.dylib"))
-    first, = refused["diagnostics"]
-    if (not reply["isError"] or first["code"] != "planned_requirements_unmet"
-            or first["planned_requirements"]["items"] != [{"id":case,"status":"missing"}]
-            or graph.read_bytes() != planned or (project / "missing.dylib").exists()):
-        raise ValueError("the gate should detect the omission of the planned example")
+    unprotect = dict(op="set_requirement_retained", id=case, retained=False)
+    mutations = {
+        "missing": [unprotect, dict(op="remove", id=case)],
+        "weakened": [unprotect, dict(op="replace", id=case, node=graph_example(fixtures["weakened"], boundary))],
+    }
+    arguments = dict(revision=revision, artifact="dylib", preserve_from=old_release)
+    decisions = {}
+    for name, edits in mutations.items():
+        # Produce a shadow artifact with the same candidate and the previous
+        # release gate. Independent consumers never read the proposed examples.
+        output = project / f"{name}-without-plan.dylib"
+        previous, _ = graph_query(binary, graph, "deliver", dict(arguments, edits=edits, output=output.name))
+        behavior = observe(output, blocks[:1], False, [PLANNED_LENGTH])[API]["passed"] == 1
+        if (previous["artifact"]["status"] != "published"
+                or (case in previous["verified_requirements"]) != (name == "weakened") or not behavior):
+            raise ValueError(f"the prior-only gate should accept the {name} example with correct native behavior")
+        graph.write_bytes(planned)
+        output = project / f"{name}-with-plan.dylib"
+        reply, refused = call(binary, graph, "deliver", dict(arguments, edits=edits, plan_from=approval, output=output.name))
+        first, = refused["diagnostics"]
+        report = first["planned_requirements"]
+        (item,) = report["items"]
+        want = "missing" if name == "missing" else "revised"
+        if (not reply["isError"] or first["code"] != "planned_requirements_unmet"
+                or report["stage"] != "plan" or report[want] != 1
+                or (item["id"], item["status"]) != (case, want)
+                or graph.read_bytes() != planned or output.exists()):
+            raise ValueError(f"the gate should refuse the {name} approved example before building")
+        decisions[name] = plan_decision(False, "plan", behavior, False)
     note = dict(op="insert", node=dict(kind="requirement", statement="Check the release notes", targets=[boundary]))
     accepted, _ = graph_query(binary, graph, "deliver", dict(arguments, plan_from=approval, output="with-plan.dylib",
                                                            edits=[note]))
     evidence = accepted["planned_requirements"]
     # The saved forwarding rule is one condition in addition to the native examples.
+    behavior = observe(project / "with-plan.dylib", blocks[:1], False, [PLANNED_LENGTH])[API]["passed"] == 1
     if (accepted["artifact"]["status"] != "published" or case not in accepted["verified_requirements"]
-            or evidence["satisfied"] != len(accepted["verified_requirements"]) + 1):
-        raise ValueError("the approved new example was not verified")
-    if observe(project / "with-plan.dylib", blocks[:1], False, [length])[API]["passed"] != 1:
-        raise ValueError("the released plan did not match the independent C client")
-    return {"planned_input":length,"accepted_checks":evidence["satisfied"],
-            "accepted_native_examples":len(accepted["verified_requirements"]),"omission_detected":True}
+            or evidence["satisfied"] != len(accepted["verified_requirements"]) + 1 or not behavior):
+        raise ValueError("the approved new example must be verified and match the independent C client")
+    decisions["approved"] = plan_decision(True, "release", behavior, True)
+    return {"planned_input":PLANNED_LENGTH,"accepted_checks":evidence["satisfied"],
+            "accepted_native_examples":len(accepted["verified_requirements"]),"omission_detected":True,
+            "decisions":decisions}
 
 
 def mizume(binary, project, graph, imported, binding, digest, blocks):
@@ -341,7 +376,11 @@ def check_approved_revision(binary, project, graph, legacy, fixed, constant, blo
             or native != {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}):
         raise ValueError("the approved revision should preserve both C declarations and the other behavior")
     return {"before_length":PREFIX,"after_length":new_length,"approved_conditions":len(revisions),
-            "preserved_public_symbols":2,"independent_native":native}
+            "preserved_public_symbols":2,"independent_native":native,
+            "decisions":{
+                "unapproved":dict(accepted=False, stage="preservation", old_fixed_failures=len(blocks)),
+                "approved":dict(accepted=True, stage="release", independent_native=native),
+            }}
 
 
 def control(arm, root, header, archive, blocks):
@@ -372,32 +411,68 @@ def control(arm, root, header, archive, blocks):
                          "static_argument_matches_approval":int(middle[-1]) == PREFIX}
         if name == "published":
             results[name]["release_acceptance_plan"] = check_source_plan(arm, root, artifact, blocks)
+    results["approved_revision"] = check_source_revision(
+        root / f"{arm}-fixtures", root / f"{arm}-changed.dylib", blocks)
     return results
+
+
+def check_source_revision(project, artifact, blocks):
+    path = project / "release-profile.json"
+
+    def checkpoint(length):
+        profile = {"variable_lengths": list(SIZES), "fixed_length": length}
+        path.write_text(json.dumps(profile))
+        git(project, "add", "--", path.name)
+        git(project, "commit", "--quiet", "-m", f"Approve the {length}-byte prefix profile")
+        commit = git(project, "rev-parse", "HEAD").stdout.strip()
+        return json.loads(git(project, "show", f"{commit}:{path.name}").stdout)
+
+    baseline = checkpoint(PREFIX)
+    approved = checkpoint(PREFIX // 2)
+    if approved["variable_lengths"] != baseline["variable_lengths"]:
+        raise ValueError("a fixed-prefix revision must preserve the variable API")
+    decisions = {}
+    for name, profile in (("unapproved", baseline), ("approved", approved)):
+        native = observe(artifact, blocks, fixed=True, lengths=profile["variable_lengths"],
+                         fixed_length=profile["fixed_length"])
+        failures = native[FIXED]["failed"]
+        if native[API]["failed"] or failures != (len(blocks) if name == "unapproved" else 0):
+            raise ValueError(f"the source release policy misclassified the {name} fixed-prefix change")
+        decisions[name] = (dict(accepted=False, stage="preservation", old_fixed_failures=failures)
+                           if failures else dict(accepted=True, stage="release", independent_native=native))
+    return decisions
 
 
 def check_source_plan(arm, root, artifact, blocks):
     project = root / f"{arm}-fixtures"
     project.mkdir()
     git(project, "init", "--quiet")
-    source, plaintext = blocks[0]
-    fixture = {"export":API,"source":list(source),"length":PLANNED_LENGTH,"prefix":list(plaintext[:PLANNED_LENGTH])}
+    fixtures = planned_examples(blocks)
     path = project / "fixtures.json"
-    path.write_text(json.dumps([fixture]))
+    path.write_text(json.dumps([fixtures["approved"]]))
     git(project, "add", "--", path.name)
     git(project, "commit", "--quiet", "-m", "Approve the same prefix test in the source control")
-    approved = json.loads(git(project, "show", f"HEAD:{path.name}").stdout)
+    commit = git(project, "rev-parse", "HEAD").stdout.strip()
+    approved = json.loads(git(project, "show", f"{commit}:{path.name}").stdout)
 
-    def permitted():
-        return json.loads(path.read_text()) == approved
-
-    included = permitted()
-    case, = approved
-    native = observe(artifact, [(bytes(case["source"]), bytes(case["prefix"]))], False, [case["length"]])
-    path.write_text("[]")
-    omitted = permitted()
-    if not included or omitted or native[API] != {"passed":1,"failed":0}:
-        raise ValueError("the shared source-language release check did not recognize the planned fixture")
-    return {"planned_input":case["length"],"accepted_native_examples":1,"omission_detected":not omitted}
+    decisions = {}
+    for name, candidate in (("approved", approved), ("missing", []), ("weakened", [fixtures["weakened"]])):
+        path.write_text(json.dumps(candidate))
+        saved = json.loads(path.read_text())
+        matches = saved == approved
+        if matches:
+            case, = saved
+            if observe(artifact, [(bytes(case["source"]), bytes(case["prefix"]))],
+                       False, [case["length"]])[API]["passed"] != 1:
+                raise ValueError("the source gate accepted a failing native case")
+        # Check the originally required behavior independently of this gate and
+        # the submitted fixture, including for scenarios the gate rejected.
+        behavior = observe(artifact, blocks[:1], False, [PLANNED_LENGTH])[API]["passed"] == 1
+        if not behavior or matches != (name == "approved"):
+            raise ValueError(f"the shared source-language release check misclassified {name}")
+        decisions[name] = plan_decision(matches, "release" if matches else "plan", behavior, matches)
+    return {"planned_input":PLANNED_LENGTH,"accepted_native_examples":1,"omission_detected":True,
+            "decisions":decisions}
 
 
 def compare_wait(before, after, graph):
@@ -485,6 +560,12 @@ def main():
                 or report["changed"] != {"native":negative,"static_argument_matches_approval":False}
                 for report in controls.values()):
             raise ValueError("the independent C clients gave unexpected results")
+        if any(report["published"]["release_acceptance_plan"]["decisions"]
+               != graph_result["release_acceptance_plan"]["decisions"] for report in controls.values()):
+            raise ValueError("the release gates disagree on which candidates are eligible")
+        if any(report["approved_revision"] != graph_result["approved_revision"]["decisions"]
+               for report in controls.values()):
+            raise ValueError("the release gates disagree on the scope of the approved revision")
         result = {"release":"v1.10.0","blocks":len(blocks),"prefix_lengths":SIZES,
                   "mizume_sha256":sha256(binary.read_bytes()).hexdigest(),
                   "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
