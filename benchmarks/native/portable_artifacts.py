@@ -4,7 +4,6 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
-import platform
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -44,16 +43,17 @@ def request(binary, graph, tool, args):
                               cwd=graph.parent, data=json.dumps(args).encode()))
 
 
-def artifact_architecture(path, expected):
+def artifact_architecture(path, expected=None):
     if sys.platform == "linux":
         header = execute("readelf", "-h", path.name, cwd=path.parent).decode()
         properties = dict(line.strip().split(":", 1) for line in header.splitlines() if ":" in line)
-        found = "aarch64" if (properties["Machine"].strip(), properties["Class"].strip()) == (
-            "AArch64", "ELF64") else header
+        architectures = {"AArch64":"aarch64", "Advanced Micro Devices X86-64":"x86_64"}
+        found = architectures.get(properties["Machine"].strip()) if properties["Class"].strip() == "ELF64" else None
     else:
         found = execute("lipo", "-archs", path.name, cwd=path.parent).decode().strip()
-    if found != expected:
+    if found is None or (expected is not None and found != expected):
         raise ValueError((path, found, expected))
+    return found
 
 
 def seed_graph(binary, graph):
@@ -107,7 +107,7 @@ def exercise(binary, graph, arch):
     artifact_architecture(root / "probe.o", arch)
     request(binary, graph, "build", dict(artifact="c_header", output="generated.h"))
     (root / "client.c").write_text(CLIENT)
-    target = ("--target=aarch64-unknown-linux-gnu",) if linux else ("-arch", arch)
+    target = (f"--target={arch}-unknown-linux-gnu",) if linux else ("-arch", arch)
     rpath = "-Wl,-rpath,$ORIGIN" if linux else "-Wl,-rpath,@loader_path"
     for kind, package in (("dynamic", library), ("static", "probe.o")):
         name = f"client-{kind}"
@@ -127,8 +127,9 @@ def main():
     parser.add_argument("--snapshot", type=Path, help="use the exact snapshot exported by a prior run")
     parser.add_argument("--save-snapshot", type=Path)
     args = parser.parse_args()
-    arch = platform.machine()
-    if (sys.platform, arch) not in {("darwin", "arm64"), ("darwin", "x86_64"), ("linux", "aarch64")}:
+    arch = artifact_architecture(args.binary.resolve())
+    supported = {("darwin", "arm64"), ("darwin", "x86_64"), ("linux", "aarch64"), ("linux", "x86_64")}
+    if (sys.platform, arch) not in supported:
         parser.error("need supported native target")
     selected = {arch: args.binary}
     if args.x86_64 is not None:

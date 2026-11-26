@@ -958,7 +958,11 @@ c_done_{id}:
             target_os = "macos",
             any(target_arch = "aarch64", target_arch = "x86_64")
         ),
-        all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+        all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64"),
+            target_env = "gnu"
+        )
     )
 ))]
 mod tests;

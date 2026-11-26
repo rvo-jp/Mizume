@@ -9,22 +9,29 @@ impl Host {
             ("macos", "aarch64") => Some(Self::MacArm64),
             ("macos", "x86_64") => Some(Self::MacX86_64),
             ("linux", "aarch64") if cfg!(target_env = "gnu") => Some(Self::LinuxAarch64Gnu),
+            ("linux", "x86_64") if cfg!(target_env = "gnu") => Some(Self::LinuxX86_64Gnu),
             _ => None,
         }
+    }
+
+    pub(super) fn is_linux(self) -> bool {
+        matches!(self, Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu)
     }
 
     pub(super) fn macos_architecture(self) -> Option<&'static str> {
         match self {
             Self::MacArm64 => Some("arm64"),
             Self::MacX86_64 => Some("x86_64"),
-            Self::LinuxAarch64Gnu => None,
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => None,
         }
     }
 
     pub(super) fn configure_clang(self, command: &mut Command) {
-        match self.macos_architecture() {
-            Some(arch) => command.args(["-arch", arch]),
-            None => command.arg("--target=aarch64-unknown-linux-gnu"),
+        match self {
+            Self::MacArm64 => command.args(["-arch", "arm64"]),
+            Self::MacX86_64 => command.args(["-arch", "x86_64"]),
+            Self::LinuxAarch64Gnu => command.arg("--target=aarch64-unknown-linux-gnu"),
+            Self::LinuxX86_64Gnu => command.arg("--target=x86_64-unknown-linux-gnu"),
         };
     }
 
@@ -33,7 +40,7 @@ impl Host {
             failure(
                 "unsupported_host",
                 None,
-                "native generation supports macOS arm64 and x86_64, and Linux aarch64 (GNU)",
+                "native generation supports macOS arm64 and x86_64, and GNU/Linux aarch64 and x86_64",
             )
         })
     }
@@ -42,7 +49,7 @@ impl Host {
         if name.ends_with(self.library_suffix()) {
             return true;
         }
-        matches!(self, Self::LinuxAarch64Gnu)
+        self.is_linux()
             && name.rsplit_once(".so.").is_some_and(|(stem, version)| {
                 !stem.is_empty()
                     && version.split('.').all(|part| {
@@ -54,14 +61,14 @@ impl Host {
     pub(super) fn library_suffix(self) -> &'static str {
         match self {
             Self::MacArm64 | Self::MacX86_64 => ".dylib",
-            Self::LinuxAarch64Gnu => ".so",
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => ".so",
         }
     }
 
     pub(super) fn symbol_prefix(self) -> &'static str {
         match self {
             Self::MacArm64 | Self::MacX86_64 => "_",
-            Self::LinuxAarch64Gnu => "",
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => "",
         }
     }
 
@@ -70,7 +77,7 @@ impl Host {
             Self::MacArm64 | Self::MacX86_64 => {
                 symbols.map(|symbol| format!("_{symbol}\n")).collect()
             }
-            Self::LinuxAarch64Gnu => {
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => {
                 let public: String = symbols.map(|symbol| format!("    {symbol};\n")).collect();
                 format!("{{\n  global:\n{public}  local: *;\n}};\n")
             }
@@ -86,7 +93,7 @@ impl Host {
                     .args(["-Xlinker", "-exported_symbols_list", "-Xlinker"])
                     .arg(exports);
             }
-            Self::LinuxAarch64Gnu => {
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => {
                 command
                     .args([
                         "-shared",
@@ -116,7 +123,7 @@ impl Host {
     pub(super) fn cxx_runtime(self) -> &'static str {
         match self {
             Self::MacArm64 | Self::MacX86_64 => "-lc++",
-            Self::LinuxAarch64Gnu => "-lstdc++",
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => "-lstdc++",
         }
     }
 
@@ -125,7 +132,7 @@ impl Host {
             // RTLD_NOW | RTLD_LOCAL | RTLD_FIRST
             Self::MacArm64 | Self::MacX86_64 => 262,
             // RTLD_NOW | RTLD_LOCAL
-            Self::LinuxAarch64Gnu => 2,
+            Self::LinuxAarch64Gnu | Self::LinuxX86_64Gnu => 2,
         }
     }
 }

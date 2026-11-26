@@ -3,7 +3,11 @@
         target_os = "macos",
         any(target_arch = "aarch64", target_arch = "x86_64")
     ),
-    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
 ))]
 use super::native_process_guard;
 use super::{Session, diagnostic, empty_block, initialize, insert, tool};
@@ -512,7 +516,11 @@ fn preservation_distinguishes_declared_regressions_from_intent_review() {
         target_os = "macos",
         any(target_arch = "aarch64", target_arch = "x86_64")
     ),
-    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
 ))]
 #[test]
 fn review_replays_superseded_examples_and_reports_which_cannot_run() {
@@ -861,7 +869,11 @@ fn review_rechecks_superseded_forwarding_and_file_effect_rules() {
         target_os = "macos",
         any(target_arch = "aarch64", target_arch = "x86_64")
     ),
-    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
 ))]
 #[test]
 fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes() {
@@ -972,7 +984,11 @@ fn review_replays_retained_executable_fixtures_and_detects_changed_output_bytes(
         target_os = "macos",
         any(target_arch = "aarch64", target_arch = "x86_64")
     ),
-    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
 ))]
 #[test]
 fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples() {
@@ -1042,7 +1058,11 @@ fn review_distinguishes_existing_native_failures_and_prior_unavailable_examples(
         target_os = "macos",
         any(target_arch = "aarch64", target_arch = "x86_64")
     ),
-    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
 ))]
 #[test]
 fn review_selects_unchanged_examples_when_a_branch_gains_code() {

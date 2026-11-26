@@ -14,6 +14,7 @@ from unittest.mock import patch
 from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.native.portable_artifacts import artifact_architecture
 from benchmarks.native.upstream_abi import output
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -278,10 +279,11 @@ def compare_exports(checkout, binary, root, archive, *, target_archives=None):
     return dict(summary, stages=stages)
 
 
-def read_target_archives(specifications):
+def read_target_archives(specifications, binary):
     targets = {("Darwin", "arm64"): "aarch64-apple-darwin", ("Darwin", "x86_64"): "x86_64-apple-darwin",
-               ("Linux", "aarch64"): "aarch64-unknown-linux-gnu"}
-    local = targets.get((platform.system(), platform.machine()))
+               ("Linux", "aarch64"): "aarch64-unknown-linux-gnu",
+               ("Linux", "x86_64"): "x86_64-unknown-linux-gnu"}
+    local = targets.get((platform.system(), artifact_architecture(binary)))
     selected = None
     pins = {}
     for entry in specifications:
@@ -315,7 +317,7 @@ def main():
         root = Path(work).resolve()
         pins = None
         if args.target_archive:
-            archive, pins = read_target_archives(args.target_archive)
+            archive, pins = read_target_archives(args.target_archive, binary)
         else:
             architecture = platform.machine() if platform.system() == "Darwin" else None
             with patch.dict(os.environ, {"ZERO_AR_DATE": "1"}):

@@ -80,7 +80,7 @@ pub(crate) fn shared_library_name(name: &OsStr) -> Outcome<&str> {
         .ok_or_else(|| {
             let allowed = match host {
                 Host::MacArm64 | Host::MacX86_64 => ".dylib",
-                Host::LinuxAarch64Gnu => ".so or versioned .so",
+                Host::LinuxAarch64Gnu | Host::LinuxX86_64Gnu => ".so or versioned .so",
             };
             failure(
                 "invalid_output",
@@ -690,7 +690,7 @@ fn generate(
                     .args(["-Xlinker", "-u", "-Xlinker"])
                     .arg(format!("{}{symbol}", host.symbol_prefix()));
             }
-            if matches!(host, Host::LinuxAarch64Gnu) {
+            if host.is_linux() {
                 command.arg("-ldl");
             }
         }

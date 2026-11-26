@@ -1076,11 +1076,12 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
     let mut session = Session::start(process, "mcp", &graph);
     initialize(&mut session, "2025-11-25");
     let (filename, target, other) = if cfg!(target_os = "linux") {
-        (
-            "libanswer.so.1",
-            "aarch64-unknown-linux-gnu",
-            "aarch64-apple-darwin",
-        )
+        let target = if cfg!(target_arch = "x86_64") {
+            "x86_64-unknown-linux-gnu"
+        } else {
+            "aarch64-unknown-linux-gnu"
+        };
+        ("libanswer.so.1", target, "aarch64-apple-darwin")
     } else {
         let target = if cfg!(target_arch = "x86_64") {
             "x86_64-apple-darwin"

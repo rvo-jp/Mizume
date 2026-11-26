@@ -207,10 +207,17 @@ pub enum NativeTarget {
     MacX86_64,
     #[serde(rename = "aarch64-unknown-linux-gnu")]
     LinuxAarch64Gnu,
+    #[serde(rename = "x86_64-unknown-linux-gnu")]
+    LinuxX86_64Gnu,
 }
 
 impl NativeTarget {
-    pub const ALL: [Self; 3] = [Self::MacArm64, Self::MacX86_64, Self::LinuxAarch64Gnu];
+    pub const ALL: [Self; 4] = [
+        Self::MacArm64,
+        Self::MacX86_64,
+        Self::LinuxAarch64Gnu,
+        Self::LinuxX86_64Gnu,
+    ];
 }
 
 type ArchiveTargets = BTreeMap<NativeTarget, String>;

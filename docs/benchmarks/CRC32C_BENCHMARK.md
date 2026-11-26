@@ -27,7 +27,7 @@ macOS arm64 で上流の Release ビルドに最適化を許す。上流ヘッ�
 
 公開 API 追加後の採点では、ヘッダーとペイロードを別々に割り当てた読み取り専用メモリに置く。追加版にリンクした第二の C 利用側から両関数を呼ぶ。旧利用側の 852 結果も各実装で再検査する。保存形式の改訂を取りこぼす対照では保存用だけ 189/284 件が失敗した。例外を両方へ広げると通信用だけ 189 件、保存用のシードを 0 に固定すると保存用だけ 210 件が失敗した。正しい追加版と改訂版はそれぞれ 568 件の新しい戻り値に合格した。これらは採点器の校正で、エージェントの提出数に含めない。 [新旧利用側の全結果](../measurements/crc32c-record-calibration.jsonl)
 
-`--records` を付けると変更系列の校正を再生する。提出済みライブラリの機能検査は次で実行する。パッケージディレクトリには macOS では `libcrc32c.1.dylib`、Linux aarch64（GNU）では `libcrc32c.so.1` と必要な依存を置く。各プロセスで実際のロード先を照合する。上流配布の C API 試験も変更せず同じ提出に対して実行する。入出力の幅は外部実行で観測できた範囲に限られ、宣言・生成物からの ABI 検査と計時は別に扱う。
+`--records` を付けると変更系列の校正を再生する。提出済みライブラリの機能検査は次で実行する。パッケージディレクトリには macOS では `libcrc32c.1.dylib`、GNU/Linux では `libcrc32c.so.1` と必要な依存を置く。各プロセスで実際のロード先を照合する。上流配布の C API 試験も変更せず同じ提出に対して実行する。入出力の幅は外部実行で観測できた範囲に限られ、宣言・生成物からの ABI 検査と計時は別に扱う。
 
 ```sh
 python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT --library PACKAGE/libcrc32c.1.dylib --stage exception
@@ -76,6 +76,10 @@ Debian 13 aarch64 の仮想機で、新しい ELF バックエンドから `libc
 cargo build --release --locked
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT --compare-exports
 ```
+
+### Linux x86_64 でも同じ C ABI を照合する
+
+Debian 13 の仮想機で Clang に `x86_64-unknown-linux-gnu` を指定し、QEMU 10.0.13 のユーザーモードで ELF を実行した。Rust テスト56件が合格した。CRC32C の各段階で、aarch64 と同じ入力と出力を確認し、保存用の無断変更も同じように拒否した。旧 C 入口を使った保持例の生成と発行も照合した。実機 x86_64 の速度は計測していない。 [x86_64 の観測と成果物](../measurements/crc32c-linux-x86-preflight.json)
 
 ### 一つの SPG で Linux と macOS の依存を指定する
 

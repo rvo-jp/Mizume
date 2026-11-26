@@ -109,7 +109,7 @@ int main(int argc, char **argv) {{
         .arg(&driver)
         .arg("-o")
         .arg(&binary);
-    if matches!(host, Host::LinuxAarch64Gnu) {
+    if host.is_linux() {
         clang.arg("-ldl");
     }
     let compiled = clang

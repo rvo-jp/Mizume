@@ -97,7 +97,7 @@ pub(crate) fn inspect(
         return Err(failure(
             "unsupported_target",
             None,
-            "C prototypes are inspected for macOS arm64 and x86_64, and Linux aarch64",
+            "C prototypes are inspected for macOS arm64 and x86_64, and GNU/Linux aarch64 and x86_64",
         ));
     }
     let source = project_header(directory, header)?;

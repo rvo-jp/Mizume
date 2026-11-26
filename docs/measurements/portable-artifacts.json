@@ -34,6 +34,40 @@
       "native_cases_per_c_client": 4,
       "revision": 1
     },
+    "linux-x86_64-gnu": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.so.1": "f3763a499fe69c3fd927fa25f8cee65251f4194d0cd746f93e665d8cc05e3ed9",
+        "probe.o": "fd7b7f04d75a124dd949ca3753d005d1acae5412a0d42e152f32e790ca52f3e7",
+        "program": "97bc00cce887a47710fcca99166c7e9d3cbbbedc981219711dfeed38b154274a"
+      },
+      "binary_sha256": "87776a389e9a3159f995212962e5e12673ee358e3f271524ccae8813f9531c6d",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "environment": {
+        "binutils": "GNU Binutils for Debian 2.44",
+        "compiler": "Debian clang version 19.1.7 (3+b1)",
+        "execution": "x86_64 ELF on aarch64",
+        "os": "Debian 13 under QEMU user-mode 10.0.13"
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    },
     "macos-arm64": {
       "artifacts": {
         "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
