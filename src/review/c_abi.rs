@@ -77,6 +77,8 @@ enum Difference {
         old_parameter_count: usize,
         current_parameter_count: usize,
         changed_parameter_types: usize,
+        #[serde(skip_serializing_if = "is_false")]
+        changed_layout: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         parameters: Vec<ParameterDifference>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -118,6 +120,10 @@ struct TypeDifference {
     after: CAbiType,
 }
 
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTreeMap<Id, Row<'a>>) {
     let mut current: BTreeMap<_, _> = exports(candidate)
         .map(|(id, symbol, _, sig)| (symbol, (id, sig)))
@@ -153,7 +159,9 @@ pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTree
             let old_parameter_count = before.params().len();
             let current_parameter_count = after.params().len();
             let (old_result, result) = (before.returns(), after.returns());
-            if old_parameter_count == current_parameter_count
+            let changed_layout = !before.same_public_layout(after);
+            if !changed_layout
+                && old_parameter_count == current_parameter_count
                 && changed_parameter_types == 0
                 && old_result == result
             {
@@ -166,6 +174,7 @@ pub(super) fn compare<'a>(base: &'a Graph, candidate: &Graph) -> (Summary, BTree
                 old_parameter_count,
                 current_parameter_count,
                 changed_parameter_types,
+                changed_layout,
                 parameters,
                 returns: (old_result != result).then_some(TypeDifference {
                     before: old_result,

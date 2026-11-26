@@ -412,6 +412,7 @@ pub(crate) fn bind_export(graph: &Graph, prototype: &Prototype, function: Id) ->
             returns: result,
         }),
         result: None,
+        layout: None,
     })
 }
 

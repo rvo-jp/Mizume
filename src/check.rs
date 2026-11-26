@@ -8,10 +8,9 @@ use crate::effects::{
     self, EffectIndex, PendingFileEffects, check_requirements as check_file_effect_requirements,
 };
 use crate::model::{
-    ArchivePin, BYTE_LIMIT, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
-    CResourceBorrow, CSignature, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit,
-    Graph, Id, Input, Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type,
-    USAGE_EXIT,
+    ArchivePin, BYTE_LIMIT, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow, CSignature,
+    CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input, Literal,
+    Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,7 +51,8 @@ fn c_buffer_result_matches(graph: &Graph, signature: &CSignature, result: &CBuff
 fn c_argument_layout_matches(
     signature: CSignatureRef<'_>,
     borrow: Option<CResourceBorrow>,
-    layout: &CArgumentLayout,
+    arguments: &[CArgument],
+    range_error: Option<Literal>,
 ) -> bool {
     let mut needed: BTreeSet<_> = signature
         .c_arguments(borrow, None)
@@ -60,7 +60,7 @@ fn c_argument_layout_matches(
         .copied()
         .collect();
     let mut narrows_length = false;
-    for &argument in &layout.arguments {
+    for &argument in arguments {
         let role = match argument {
             CArgument::Length {
                 parameter,
@@ -82,7 +82,7 @@ fn c_argument_layout_matches(
         }
     }
     needed.is_empty()
-        && match layout.on_overflow {
+        && match range_error {
             Some(value) => narrows_length && value.ty() == signature.returns().graph_type(),
             None => !narrows_length,
         }
@@ -985,22 +985,27 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 arity,
                 signature,
                 result,
+                layout,
             } => {
                 seen.insert(id);
                 if !crate::library::valid_symbol(symbol) || !symbols.insert(symbol) {
                     analysis.error("invalid_c_symbol", id, "use a distinct ASCII C symbol");
                 }
-                let compatible =
-                    CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref())
-                        .is_some_and(|sig| {
-                            sig.returns().graph_type().is_native_scalar()
-                                && signature_matches(
-                                    graph,
-                                    *function,
-                                    sig.graph_returns(),
-                                    sig.params().map(|p| p.graph_type()),
-                                )
-                        });
+                let compatible = CSignatureRef::declared(
+                    *arity,
+                    signature.as_ref(),
+                    result.as_ref(),
+                    layout.as_ref(),
+                )
+                .is_some_and(|sig| {
+                    sig.returns().graph_type().is_native_scalar()
+                        && signature_matches(
+                            graph,
+                            *function,
+                            sig.graph_returns(),
+                            sig.params().map(|p| p.graph_type()),
+                        )
+                });
                 if !memberships.get(function).is_some_and(|m| m.exported) || !compatible {
                     analysis.error(
                         "invalid_c_export",
@@ -1015,6 +1020,20 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_export_result",
                         id,
                         "map the C return value and distinct byte-parameter lengths to all fields of a compatible record",
+                    );
+                }
+                if let (Some(signature), Some(layout)) = (signature, layout)
+                    && !c_argument_layout_matches(
+                        CSignatureRef::typed(signature, result.as_ref()),
+                        None,
+                        &layout.arguments,
+                        layout.on_negative_length,
+                    )
+                {
+                    analysis.error(
+                        "invalid_c_argument_layout",
+                        id,
+                        "place each C argument component once and set a typed result for negative signed lengths",
                     );
                 }
             }
@@ -1076,9 +1095,10 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 }
                 if let Some(layout) = layout
                     && !c_argument_layout_matches(
-                        CSignatureRef::Typed(signature, result.as_ref()),
+                        CSignatureRef::typed(signature, result.as_ref()),
                         *borrow,
-                        layout,
+                        &layout.arguments,
+                        layout.on_overflow,
                     )
                 {
                     analysis.error(

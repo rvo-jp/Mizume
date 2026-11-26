@@ -347,6 +347,7 @@ pub(super) fn run(
                 };
                 if signature.returns() != previous.returns()
                     || !signature.abi_parameters().eq(previous.abi_parameters())
+                    || !signature.same_public_layout(previous)
                 {
                     rows.push(unavailable(
                         id,

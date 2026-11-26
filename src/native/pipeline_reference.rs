@@ -40,7 +40,7 @@ pub(crate) fn observe(graph: &Graph, entry: Id, cases: &[Case<'_>]) -> Outcome<V
         failure(
             "invalid_pipeline_reference",
             entry,
-            "select a C export with one state and one read-only byte view",
+            "select a C export with one state and one read-only byte view in standard C order",
         )
     };
     let (symbol, _, signature) = graph
@@ -56,6 +56,7 @@ pub(crate) fn observe(graph: &Graph, entry: Id, cases: &[Case<'_>]) -> Outcome<V
     let returns = signature.returns();
     let state = seed.graph_type();
     if signature.result().is_some()
+        || signature.public_arguments() != signature.c_arguments(None, None)
         || !matches!(state, Type::I32 | Type::Size)
         || returns.graph_type() != state
         || bytes.graph_type() != Type::ByteView

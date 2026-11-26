@@ -3,12 +3,10 @@ use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
-    model::{
-        CAbiType, CArgument, CArgumentLayout, CLengthEncoding, CResourceBorrow, CSignatureRef,
-        Graph, Id, Node, Substitution,
-    },
+    model::{CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node, Substitution},
 };
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
 };
@@ -35,6 +33,7 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
         arity,
         signature,
         result,
+        layout,
     } = node
     else {
         return None;
@@ -42,15 +41,15 @@ pub(crate) fn c_export(node: &Node) -> Option<(&str, Id, CSignatureRef<'_>)> {
     Some((
         symbol,
         *function,
-        CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref())?,
+        CSignatureRef::declared(*arity, signature.as_ref(), result.as_ref(), layout.as_ref())?,
     ))
 }
 
 enum CDeclaration<'a> {
     Function {
         signature: CSignatureRef<'a>,
-        borrow: Option<(CResourceBorrow, &'a str)>,
-        layout: Option<&'a CArgumentLayout>,
+        resource_tag: Option<&'a str>,
+        arguments: Cow<'a, [CArgument]>,
     },
     Acquire(&'a str),
     Release(&'a str, Option<CAbiType>),
@@ -104,18 +103,22 @@ fn render_c_header(
                     layout,
                     ..
                 } => {
-                    let borrow = borrow.map(|borrow| {
+                    let resource_tag = borrow.map(|borrow| {
                         let Node::CResource { c_tag, .. } = &graph.nodes[&borrow.resource] else {
                             unreachable!("native borrow was validated");
                         };
-                        (borrow, c_tag.as_str())
+                        c_tag.as_str()
                     });
+                    let signature = CSignatureRef::typed(signature, result.as_ref());
                     declarations.insert(
                         symbol.as_str(),
                         CDeclaration::Function {
-                            signature: CSignatureRef::Typed(signature, result.as_ref()),
-                            borrow,
-                            layout: layout.as_ref(),
+                            signature,
+                            resource_tag,
+                            arguments: signature.c_arguments(
+                                *borrow,
+                                layout.as_ref().map(|layout| layout.arguments.as_slice()),
+                            ),
                         },
                     );
                 }
@@ -144,8 +147,8 @@ fn render_c_header(
                 symbol,
                 CDeclaration::Function {
                     signature,
-                    borrow: None,
-                    layout: None,
+                    resource_tag: None,
+                    arguments: signature.public_arguments(),
                 },
             )
         }));
@@ -171,11 +174,11 @@ fn render_c_header(
         let (returns, params) = match declaration {
             CDeclaration::Function {
                 signature,
-                borrow,
-                layout,
+                resource_tag,
+                arguments,
             } => (
                 signature.returns().c_spelling().to_owned(),
-                c_parameters(signature, borrow, layout),
+                c_parameters(signature, resource_tag, &arguments),
             ),
             CDeclaration::Acquire(tag) => (format!("struct {tag} *"), "void".into()),
             CDeclaration::Release(tag, output) => (
@@ -189,12 +192,11 @@ fn render_c_header(
     Ok(header)
 }
 
-fn c_parameters<'a>(
-    signature: CSignatureRef<'a>,
-    borrow: Option<(CResourceBorrow, &str)>,
-    layout: Option<&'a CArgumentLayout>,
+fn c_parameters(
+    signature: CSignatureRef<'_>,
+    resource_tag: Option<&str>,
+    arguments: &[CArgument],
 ) -> String {
-    let arguments = signature.c_arguments(borrow.map(|(borrow, _)| borrow), layout);
     let params: Vec<_> = arguments
         .iter()
         .map(|argument| match *argument {
@@ -219,7 +221,7 @@ fn c_parameters<'a>(
             }
             CArgument::Resource => format!(
                 "struct {} *",
-                borrow.expect("validated resource argument").1
+                resource_tag.expect("validated resource argument")
             ),
         })
         .collect();
@@ -263,32 +265,82 @@ fn emit_c_export(
     function: Id,
     signature: CSignatureRef<'_>,
 ) {
-    let mut params = Vec::new();
-    let mut args = Vec::new();
-    let mut setup = String::new();
-    for (i, (param, counted)) in signature.abi_parameters().enumerate() {
-        if param.graph_type().is_borrowed_bytes() {
-            params.push(format!("ptr %p{i}"));
-            if counted {
-                params.push(format!("ptr %count{i}"));
-                writeln!(setup, "  %len{i} = load i64, ptr %count{i}").unwrap();
-            } else {
-                params.push(format!("i64 %len{i}"));
-            }
-            writeln!(setup, "  %ptr{i} = insertvalue {{ ptr, i64 }} poison, ptr %p{i}, 0\n  %view{i} = insertvalue {{ ptr, i64 }} %ptr{i}, i64 %len{i}, 1").unwrap();
-            args.push(format!("{{ ptr, i64 }} %view{i}"));
-        } else {
-            let operand = format!("{} %p{i}", lower::llvm_type(param.graph_type()));
-            params.push(operand.clone());
-            args.push(operand);
-        }
-    }
     let ty = lower::llvm_type(signature.returns().graph_type());
     let graph_ty = lower::llvm_type(signature.graph_returns());
-    writeln!(module,
-        "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {graph_ty} @mizume.fn.{function}({})",
-        params.join(", "), args.join(", ")
-    ).unwrap();
+    let mut signed_lengths = Vec::new();
+    let params: Vec<_> = signature
+        .public_arguments()
+        .iter()
+        .map(|&argument| match argument {
+            CArgument::Value { parameter } => {
+                let param = signature
+                    .params()
+                    .nth(parameter)
+                    .expect("validated C parameter");
+                format!("{} %p{parameter}", lower::llvm_type(param.graph_type()))
+            }
+            CArgument::Address { parameter } => format!("ptr %p{parameter}"),
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::I32,
+            } => {
+                signed_lengths.push(parameter);
+                format!("i32 %narrow{parameter}")
+            }
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::Size,
+            } => {
+                if signature.passes_length_by_reference(parameter) {
+                    format!("ptr %count{parameter}")
+                } else {
+                    format!("i64 %len{parameter}")
+                }
+            }
+            CArgument::Resource => unreachable!("C exports do not accept opaque resources"),
+        })
+        .collect();
+    writeln!(
+        module,
+        "define {ty} @{symbol}({}) {{\nentry:",
+        params.join(", ")
+    )
+    .unwrap();
+    if let Some(fallback) = signature.on_negative_length() {
+        let mut negative = None;
+        for &i in &signed_lengths {
+            writeln!(module, "  %negative{i} = icmp slt i32 %narrow{i}, 0").unwrap();
+            negative = Some(if let Some(previous) = negative {
+                writeln!(module, "  %invalid{i} = or i1 {previous}, %negative{i}").unwrap();
+                format!("%invalid{i}")
+            } else {
+                format!("%negative{i}")
+            });
+        }
+        let negative = negative.expect("validated signed lengths for the error result");
+        let fallback = lower::scalar_literal(fallback);
+        writeln!(module, "  br i1 {negative}, label %invalid_length, label %invoke\ninvalid_length:\n  ret {ty} {fallback}\ninvoke:").unwrap();
+    }
+    let mut args = Vec::new();
+    for (i, (param, counted)) in signature.abi_parameters().enumerate() {
+        if param.graph_type().is_borrowed_bytes() {
+            if counted {
+                writeln!(module, "  %len{i} = load i64, ptr %count{i}").unwrap();
+            } else if signed_lengths.contains(&i) {
+                writeln!(module, "  %len{i} = zext i32 %narrow{i} to i64").unwrap();
+            }
+            writeln!(module, "  %ptr{i} = insertvalue {{ ptr, i64 }} poison, ptr %p{i}, 0\n  %view{i} = insertvalue {{ ptr, i64 }} %ptr{i}, i64 %len{i}, 1").unwrap();
+            args.push(format!("{{ ptr, i64 }} %view{i}"));
+        } else {
+            args.push(format!("{} %p{i}", lower::llvm_type(param.graph_type())));
+        }
+    }
+    writeln!(
+        module,
+        "  %r = call {graph_ty} @mizume.fn.{function}({})",
+        args.join(", ")
+    )
+    .unwrap();
     if let Some(result) = signature.result() {
         let fields = graph
             .record_fields(result.record)

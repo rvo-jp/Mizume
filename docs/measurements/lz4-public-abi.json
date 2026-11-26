@@ -1,0 +1,67 @@
+{
+  "approval": {
+    "apply_request_bytes": 259,
+    "checks": 37,
+    "old_audit_seconds": 0.729146
+  },
+  "direct_audit_new_upstream": 37,
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "migrated": {
+    "edits": 4,
+    "old_observations_used": 37,
+    "rejected": [
+      "function_example_failed"
+    ],
+    "request_bytes": 660
+  },
+  "migrated_independent": {
+    "cpp": {
+      "exact_output": 40,
+      "insufficient_capacity": 36,
+      "negative_length_policy": 3
+    },
+    "mizume": {
+      "exact_output": 40,
+      "insufficient_capacity": 36,
+      "negative_length_policy": 3
+    },
+    "rust": {
+      "exact_output": 40,
+      "insufficient_capacity": 36,
+      "negative_length_policy": 3
+    }
+  },
+  "migration_dependency_sha256": "c8d610bbe7a3cf9135bd789f979564f06631be4605dc3ae94c978749a2b8fc69",
+  "processor_sha256": "01d87578bef2f45fc74a2ace90b4dd366180706925c2a1a39a880ae9d85d36b5",
+  "source_control_rejections": {
+    "cpp": 37,
+    "rust": 37
+  },
+  "stored_cases": 37,
+  "upstream": {
+    "v1.10.0": {
+      "commit": "ebb370ca83af193212df4dcbadcc5d87bc0de2f0",
+      "header_sha256": "26b82efc53d1570f3b54eef02e9c4764c1ad374ff03cac04e2ced5ea4d4c552f",
+      "library_sha256": "02e66a370e4937b2415405598beaa3d6e1cfb695e197d16f50325afd0fa5d54e",
+      "source_sha256": "9396f7de527bc8435de9c7569fb7998e56545a84b4f3c2d808c0235c01774539"
+    },
+    "v1.9.4": {
+      "commit": "5ff839680134437dbf4678f3d0c7b371d84f4964",
+      "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6",
+      "library_sha256": "c017f777e7c6121bf73d3103bdb2cf751afcd0c843d8293adccfd9929bbe77d8",
+      "source_sha256": "b6a85fd8f9be0fedb568abd1338719b23b999583ccda6f3404d5ae11e4ce7b8e"
+    }
+  },
+  "upstream_independent": {
+    "v1.10.0": {
+      "exact_output": 40,
+      "insufficient_capacity": 36,
+      "negative_length_policy": 0
+    },
+    "v1.9.4": {
+      "exact_output": 40,
+      "insufficient_capacity": 36,
+      "negative_length_policy": 0
+    }
+  }
+}

@@ -2,7 +2,9 @@
 use super::{ImportSpec, ParameterBinding, Prototype, bind};
 use crate::{
     kernel::{Outcome, failure, insert_node},
-    model::{CBufferResult, CLengthResult, CSignatureRef, Graph, Id, Node, Type},
+    model::{
+        CBufferResult, CExportLayout, CLengthResult, CSignatureRef, Graph, Id, Literal, Node, Type,
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +15,7 @@ pub(crate) struct ContractSpec {
     arguments: Vec<ParameterBinding>,
     #[serde(default)]
     returned_lengths: Vec<LengthField>,
+    on_negative_length: Option<Literal>,
 }
 
 #[derive(Deserialize)]
@@ -106,18 +109,20 @@ pub(crate) fn declare(
     else {
         unreachable!("header binding yields an explicit C layout");
     };
-    let public = CSignatureRef::Typed(&signature, result.as_ref());
-    if borrow.is_some() || public.c_arguments(None, None).as_ref() != layout.arguments.as_slice() {
+    let public = CSignatureRef::typed(&signature, result.as_ref());
+    if borrow.is_some() {
         return Err(failure(
             "invalid_c_contract_layout",
             None,
-            format!(
-                "{} needs the standard export order and matching size_t buffer lengths",
-                spec.symbol
-            ),
+            "public C contracts do not accept opaque resource pointers",
         ));
     }
-
+    let layout = (spec.on_negative_length.is_some()
+        || public.c_arguments(None, None).as_ref() != layout.arguments.as_slice())
+    .then_some(CExportLayout {
+        arguments: layout.arguments,
+        on_negative_length: spec.on_negative_length,
+    });
     let returns = public.graph_returns();
     let parameters = signature
         .params
@@ -158,6 +163,7 @@ pub(crate) fn declare(
             arity: None,
             signature: Some(signature),
             result: result.clone(),
+            layout,
         },
     )?;
     Ok(DeclaredContract {

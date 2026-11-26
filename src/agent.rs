@@ -180,6 +180,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "properties":{
             "symbol":node["properties"]["symbol"],
             "arguments":{"type":"array","items":{"oneOf":[import_bindings["items"]["oneOf"][0],import_bindings["items"]["oneOf"][1]]}},
+            "on_negative_length":literal,
             "returned_lengths":{"type":"array","items":{"type":"object","required":["parameter","name"],
                 "properties":{"parameter":position,"name":{"type":"string"}},"additionalProperties":false}}
         }
@@ -401,7 +402,7 @@ fn node_schema(id: &Value) -> Value {
         "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
     let position = json!({"type":"integer","minimum":0});
     fields["layout"] = json!({"type":"object","required":["arguments"],"additionalProperties":false,
-    "properties":{"on_overflow":literal_schema(),"arguments":{"type":"array","items":{"oneOf":[
+    "properties":{"on_overflow":literal_schema(),"on_negative_length":literal_schema(),"arguments":{"type":"array","items":{"oneOf":[
         {"type":"object","required":["part","parameter"],"additionalProperties":false,
             "properties":{"part":{"enum":["address","value"]},"parameter":position}},
         {"type":"object","required":["part","parameter"],"additionalProperties":false,

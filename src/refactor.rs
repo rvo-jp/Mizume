@@ -19,7 +19,8 @@ use crate::{
     kernel::{Outcome, failure, insert_node},
     library,
     model::{
-        CAbiType, CSignature, Delegation, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
+        CAbiType, CArgument, CExportLayout, CSignature, Delegation, Graph, Id, Input, Literal,
+        Membership, Node, ReturnValue,
     },
 };
 pub(crate) use audit::MigrationReceipt;
@@ -167,6 +168,38 @@ impl BindCArgument {
                 }
             }
         }
+        let layout = original.public_layout().map(|layout| {
+            let shifted = |parameter| parameter - usize::from(parameter > argument);
+            let arguments = layout
+                .arguments
+                .iter()
+                .filter_map(|&component| {
+                    Some(match component {
+                        CArgument::Value { parameter } if parameter == argument => return None,
+                        CArgument::Value { parameter } => CArgument::Value {
+                            parameter: shifted(parameter),
+                        },
+                        CArgument::Address { parameter } => CArgument::Address {
+                            parameter: shifted(parameter),
+                        },
+                        CArgument::Length {
+                            parameter,
+                            encoding,
+                        } => CArgument::Length {
+                            parameter: shifted(parameter),
+                            encoding,
+                        },
+                        CArgument::Resource => {
+                            unreachable!("C exports do not accept opaque resources")
+                        }
+                    })
+                })
+                .collect();
+            CExportLayout {
+                arguments,
+                on_negative_length: layout.on_negative_length,
+            }
+        });
         let module = graph.function_memberships()[&function].module;
         let Node::Module { functions, .. } = &graph.nodes[&module] else {
             unreachable!()
@@ -221,6 +254,7 @@ impl BindCArgument {
                 arity: None,
                 signature: Some(signature),
                 result: c_result,
+                layout,
             },
         )?;
         let Some(Node::Module {
@@ -327,6 +361,7 @@ pub(crate) fn inherit_c_examples(
             || source_function != function
             || source_signature.returns() != signature.returns()
             || source_signature.params().ne(signature.params())
+            || !source_signature.same_public_layout(signature)
             || !same_c_result_mapping(source_signature, signature)
         {
             return Err(failure(

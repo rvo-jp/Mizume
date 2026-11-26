@@ -487,19 +487,7 @@ entry:
                 }
                 Input::Path(_) => unreachable!("validated library example"),
             };
-            if let Some(signature) = signature
-                && input.ty().is_borrowed_bytes()
-            {
-                let counted = signature
-                    .result()
-                    .and_then(|result| result.length_field(argument))
-                    .is_some();
-                args.extend(c_abi::expand_view(
-                    &mut ir, index, argument, &operand, counted,
-                ));
-            } else {
-                args.push(operand);
-            }
+            args.push(operand);
         }
         if let Some(signature) = signature {
             c_abi::invoke(graph, &mut ir, index, &call_target, signature, &args);

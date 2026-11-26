@@ -145,6 +145,14 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
     module
 }
 
+pub(crate) fn scalar_literal(literal: Literal) -> String {
+    match literal {
+        Literal::Integer(value) => value.to_string(),
+        Literal::Size { size } => size.to_string(),
+        Literal::Boolean(value) => value.to_string(),
+    }
+}
+
 pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
     Cow::Borrowed(match ty {
         Type::I32 => "i32",
@@ -189,8 +197,11 @@ pub(crate) fn declare_imports(
         else {
             unreachable!("C imports were validated")
         };
-        let signature = CSignatureRef::Typed(signature, result.as_ref());
-        let arguments = signature.c_arguments(*borrow, layout.as_ref());
+        let signature = CSignatureRef::typed(signature, result.as_ref());
+        let arguments = signature.c_arguments(
+            *borrow,
+            layout.as_ref().map(|layout| layout.arguments.as_slice()),
+        );
         let params: Vec<_> = arguments
             .iter()
             .map(|arg| match *arg {
@@ -761,7 +772,7 @@ resource_unavailable_{scope}:"#
         else {
             unreachable!("C calls were validated")
         };
-        let signature = CSignatureRef::Typed(signature, result.as_ref());
+        let signature = CSignatureRef::typed(signature, result.as_ref());
         let mut values = Vec::new();
         for (index, (&arg, (param, counted))) in
             args.iter().zip(signature.abi_parameters()).enumerate()
@@ -794,7 +805,10 @@ resource_unavailable_{scope}:"#
                 values.push(format!("{} {value}", llvm_type(ty)));
             }
         }
-        let arguments = signature.c_arguments(*borrow, layout.as_ref());
+        let arguments = signature.c_arguments(
+            *borrow,
+            layout.as_ref().map(|layout| layout.arguments.as_slice()),
+        );
         let mut operands = Vec::new();
         let mut overflow = None;
         for argument in arguments.iter() {
@@ -848,11 +862,12 @@ resource_unavailable_{scope}:"#
         let return_type = llvm_type(signature.returns().graph_type());
         let operands = operands.join(", ");
         if let Some(overflow) = overflow {
-            let fallback = match layout.as_ref().and_then(|layout| layout.on_overflow) {
-                Some(Literal::Integer(value)) => value.to_string(),
-                Some(Literal::Size { size }) => size.to_string(),
-                _ => unreachable!("validated C overflow result"),
-            };
+            let fallback = scalar_literal(
+                layout
+                    .as_ref()
+                    .and_then(|layout| layout.on_overflow)
+                    .expect("validated C overflow result"),
+            );
             writeln!(
                 self.body,
                 r#"  br i1 {overflow}, label %c_skip_{id}, label %c_invoke_{id}

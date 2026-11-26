@@ -1,7 +1,7 @@
 //! Load each tested C symbol from the separately generated native library.
 use crate::{
     lower::llvm_type,
-    model::{CSignatureRef, Graph, Id, Type},
+    model::{BYTE_LIMIT, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Type},
 };
 use std::{fmt::Write, path::Path};
 
@@ -81,30 +81,20 @@ c_boundary{case}:"#
     format!("%cfn{case}")
 }
 
-pub(super) fn expand_view(
-    ir: &mut String,
-    case: usize,
-    argument: usize,
-    operand: &str,
-    counted: bool,
-) -> [String; 2] {
+fn expand_view(ir: &mut String, case: usize, argument: usize, operand: &str, counted: bool) {
     let name = format!("%c_view{case}_{argument}");
     writeln!(
         ir,
         "  {name}.address = extractvalue {operand}, 0\n  {name}.length = extractvalue {operand}, 1"
     )
     .unwrap();
-    let length = if counted {
+    if counted {
         writeln!(
             ir,
             "  {name}.count = alloca i64\n  store i64 {name}.length, ptr {name}.count"
         )
         .unwrap();
-        format!("ptr {name}.count")
-    } else {
-        format!("i64 {name}.length")
-    };
-    [format!("ptr {name}.address"), length]
+    }
 }
 
 pub(super) fn invoke(
@@ -115,20 +105,50 @@ pub(super) fn invoke(
     signature: CSignatureRef<'_>,
     args: &[String],
 ) {
+    // Byte fixtures use actual allocation lengths capped by the snapshot validator.
+    // Narrowing a generated fixture to a signed C length cannot overflow.
+    const { assert!(BYTE_LIMIT <= i32::MAX as usize) };
+    for (argument, (ty, counted)) in signature.abi_parameters().enumerate() {
+        if ty.graph_type().is_borrowed_bytes() {
+            expand_view(ir, case, argument, &args[argument], counted);
+        }
+    }
+    let args: Vec<_> = signature
+        .public_arguments()
+        .iter()
+        .map(|&component| match component {
+            CArgument::Value { parameter } => args[parameter].clone(),
+            CArgument::Address { parameter } => format!("ptr %c_view{case}_{parameter}.address"),
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::I32,
+            } => {
+                let name = format!("%c_view{case}_{parameter}");
+                writeln!(ir, "  {name}.i32 = trunc i64 {name}.length to i32").unwrap();
+                format!("i32 {name}.i32")
+            }
+            CArgument::Length {
+                parameter,
+                encoding: CLengthEncoding::Size,
+            } => {
+                if signature.passes_length_by_reference(parameter) {
+                    format!("ptr %c_view{case}_{parameter}.count")
+                } else {
+                    format!("i64 %c_view{case}_{parameter}.length")
+                }
+            }
+            CArgument::Resource => unreachable!("C exports do not accept opaque resources"),
+        })
+        .collect();
+    let args = args.join(", ");
     let scalar_type = llvm_type(signature.returns().graph_type());
     let Some(result) = signature.result() else {
-        writeln!(
-            ir,
-            "  %r{case} = call {scalar_type} {target}({})",
-            args.join(", ")
-        )
-        .unwrap();
+        writeln!(ir, "  %r{case} = call {scalar_type} {target}({args})").unwrap();
         return;
     };
     writeln!(
         ir,
-        "  %c_scalar{case} = call {scalar_type} {target}({})",
-        args.join(", ")
+        "  %c_scalar{case} = call {scalar_type} {target}({args})"
     )
     .unwrap();
     let record_type = llvm_type(Type::Record(result.record));

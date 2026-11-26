@@ -199,6 +199,14 @@ pub struct CArgumentLayout {
     pub on_overflow: Option<Literal>,
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CExportLayout {
+    pub arguments: Vec<CArgument>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_negative_length: Option<Literal>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 pub enum NativeTarget {
     #[serde(rename = "aarch64-apple-darwin")]
@@ -252,18 +260,27 @@ pub enum ArchivePin {
 #[derive(Clone, Copy)]
 pub(crate) enum CSignatureRef<'a> {
     Legacy(u32),
-    Typed(&'a CSignature, Option<&'a CBufferResult>),
+    Typed(
+        &'a CSignature,
+        Option<&'a CBufferResult>,
+        Option<&'a CExportLayout>,
+    ),
 }
 
 impl<'a> CSignatureRef<'a> {
+    pub fn typed(signature: &'a CSignature, result: Option<&'a CBufferResult>) -> Self {
+        Self::Typed(signature, result, None)
+    }
+
     pub fn declared(
         arity: Option<u32>,
         signature: Option<&'a CSignature>,
         result: Option<&'a CBufferResult>,
+        layout: Option<&'a CExportLayout>,
     ) -> Option<Self> {
-        match (arity, signature, result) {
-            (Some(count), None, None) => Some(Self::Legacy(count)),
-            (None, Some(signature), result) => Some(Self::Typed(signature, result)),
+        match (arity, signature, result, layout) {
+            (Some(count), None, None, None) => Some(Self::Legacy(count)),
+            (None, Some(signature), result, layout) => Some(Self::Typed(signature, result, layout)),
             _ => None,
         }
     }
@@ -271,25 +288,25 @@ impl<'a> CSignatureRef<'a> {
     pub fn params(self) -> impl ExactSizeIterator<Item = CAbiType> + 'a {
         let count = match self {
             Self::Legacy(count) => count as usize,
-            Self::Typed(signature, _) => signature.params.len(),
+            Self::Typed(signature, ..) => signature.params.len(),
         };
         (0..count).map(move |index| match self {
             Self::Legacy(_) => CAbiType::I32,
-            Self::Typed(signature, _) => signature.params[index],
+            Self::Typed(signature, ..) => signature.params[index],
         })
     }
 
     pub fn returns(self) -> CAbiType {
         match self {
             Self::Legacy(_) => CAbiType::I32,
-            Self::Typed(signature, _) => signature.returns,
+            Self::Typed(signature, ..) => signature.returns,
         }
     }
 
     pub fn result(self) -> Option<&'a CBufferResult> {
         match self {
             Self::Legacy(_) => None,
-            Self::Typed(_, result) => result,
+            Self::Typed(_, result, _) => result,
         }
     }
 
@@ -305,6 +322,37 @@ impl<'a> CSignatureRef<'a> {
             .map(move |(index, ty)| (ty, self.passes_length_by_reference(index)))
     }
 
+    pub fn public_layout(self) -> Option<&'a CExportLayout> {
+        match self {
+            Self::Typed(_, _, layout) => layout,
+            Self::Legacy(_) => None,
+        }
+    }
+
+    pub fn public_arguments(self) -> Cow<'a, [CArgument]> {
+        self.c_arguments(
+            None,
+            self.public_layout()
+                .map(|layout| layout.arguments.as_slice()),
+        )
+    }
+
+    pub fn on_negative_length(self) -> Option<Literal> {
+        self.public_layout()
+            .and_then(|layout| layout.on_negative_length)
+    }
+
+    pub(crate) fn same_public_layout(self, other: CSignatureRef<'_>) -> bool {
+        match (self.public_layout(), other.public_layout()) {
+            (None, None) => true,
+            (Some(before), Some(after)) => before == after,
+            _ => {
+                self.public_arguments() == other.public_arguments()
+                    && self.on_negative_length() == other.on_negative_length()
+            }
+        }
+    }
+
     pub fn passes_length_by_reference(self, parameter: usize) -> bool {
         self.result()
             .and_then(|result| result.length_field(parameter))
@@ -314,10 +362,10 @@ impl<'a> CSignatureRef<'a> {
     pub fn c_arguments(
         self,
         borrow: Option<CResourceBorrow>,
-        layout: Option<&'a CArgumentLayout>,
+        explicit: Option<&'a [CArgument]>,
     ) -> Cow<'a, [CArgument]> {
-        if let Some(layout) = layout {
-            return Cow::Borrowed(&layout.arguments);
+        if let Some(arguments) = explicit {
+            return Cow::Borrowed(arguments);
         }
         let resource_position = borrow.map(|borrow| borrow.argument.unwrap_or(self.params().len()));
         let mut result = Vec::new();
@@ -816,6 +864,8 @@ pub enum Node {
         signature: Option<CSignature>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<CBufferResult>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layout: Option<CExportLayout>,
     },
     Module {
         name: String,

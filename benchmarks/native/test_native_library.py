@@ -487,9 +487,9 @@ class NativeLibraryTests(unittest.TestCase):
             scalar = dict(symbol="live_count", arguments=[])
             edit = dict(op="declare_c_contracts", header=header.name, module="public_contract",
                         contracts=[scalar, counted])
-            reversed_layout = dict(edit, contracts=[scalar, dict(counted, arguments=arguments[::-1])])
-            failed = self.call(graph, "apply", revision=0, edits=[reversed_layout])
-            self.assertEqual(failed["diagnostics"][0]["code"], "invalid_c_contract_layout")
+            repeated_argument = dict(edit, contracts=[scalar, dict(counted, arguments=[arguments[0]] * 2)])
+            failed = self.call(graph, "apply", revision=0, edits=[repeated_argument])
+            self.assertEqual(failed["diagnostics"][0]["code"], "invalid_c_binding")
             self.assertFalse(graph.exists())
             response = self.call(graph, "apply", revision=0, edits=[edit])
             receipt, = response["refactorings"]
@@ -506,6 +506,126 @@ class NativeLibraryTests(unittest.TestCase):
                               for field in result["lengths"]], [(0, "written"), (1, "consumed")])
             self.assertEqual(state[str(receipt["module"])]["exports"], [uncounted["function"], boundary["function"]])
             self.assertEqual(state[str(boundary["export"])]["result"], result)
+
+    def test_public_c_slots_and_signed_error_policy_use_one_layout(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            graph = root / "layout.spg.json"
+            header = root / "public.h"
+            header.write_text("#include <stdint.h>\n"
+                              "int routed(int room, uint8_t *out, int adjust, int used, const uint8_t *in);\n")
+            arguments = [
+                dict(kind="bytes", address=4, length=3),
+                dict(kind="value", parameter=2),
+                dict(kind="bytes", address=1, length=0),
+            ]
+            spec = dict(symbol="routed", arguments=arguments)
+            edit = dict(op="declare_c_contracts", header=header.name, module="public",
+                        contracts=[spec])
+            for invalid in (spec, dict(spec, on_negative_length={"size":0})):
+                result = self.call(graph, "apply", revision=0,
+                                   edits=[dict(edit, contracts=[invalid])])
+                self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_argument_layout")
+                self.assertFalse(graph.exists())
+
+            receipt = self.call(graph, "apply", revision=0,
+                                edits=[dict(edit, contracts=[dict(spec, on_negative_length=-77)])])
+            declared, = receipt["refactorings"][0]["declared_contracts"]
+            function, boundary = declared["function"], declared["export"]
+            fixture = dict(output=dict(initial=[99, 99], expected=[7, 99]))
+            expected = [7, 9, 23]
+            edits = self.working_edits(graph)
+            requirement = edits.node("requirement", statement="Observe independent input and output lengths",
+                                     targets=[boundary], retained=True, inputs=[expected, 100, fixture],
+                                     expected_result=123)
+            edits.commit(self.binary, graph)
+            library = library_name("libbilling")
+            archive_source = root / "legacy.c"
+            archive_source.write_text("""
+                #include "public.h"
+                int routed(int room, uint8_t *out, int adjust, int used, const uint8_t *in) {
+                    if (room < 0 || used < 0) return -77;
+                    if (room && used) out[0] = in[0];
+                    return adjust + (used > 2 ? in[2] : 0);
+                }
+            """)
+            legacy = root / library_name("liblegacy")
+            code, _, error, _ = run(["clang", "-shared", archive_source, "-o", legacy], root, 30)
+            self.assertEqual(code, 0, error)
+            code, output, error, _ = run([self.binary, "check-library", graph, legacy, header], root, 30)
+            self.assertEqual(code, 0, error or output)
+            result = json.loads(output)
+            self.assertEqual(result["baseline_evidence"]["library"]["passed"], [requirement])
+
+            before = json.loads(graph.read_bytes())
+            body = before["nodes"][str(function)]["body"]
+            source, scalar, destination = declared["parameters"]
+            edits = self.working_edits(graph)
+            byte = edits.node("view_byte", view=edits.read(source), index=edits.node("size", value=0))
+            store = edits.node("view_write_byte", view=edits.read(destination),
+                               index=edits.node("size", value=0), value=byte)
+            statement = edits.node("let", name="written", ty="bool", value=store)
+            last = edits.node("view_byte", view=edits.read(source), index=edits.node("size", value=2))
+            edits.requests.extend([
+                dict(op="replace", id=body, node=dict(kind="block", statements=[statement])),
+                dict(op="replace", id=declared["result_hole"],
+                     node=dict(kind="binary", op="add", left=edits.read(scalar), right=last)),
+            ])
+            edits.commit(self.binary, graph)
+            self.assertTrue(self.call(graph, "verify")["function_checks"][0]["passed"])
+            state, _ = inspect_solution(self.binary, graph)
+            bound = self.call(graph, "apply", revision=state["revision"], edits=[
+                dict(op="bind_c_argument", symbol="routed", argument=1, value=100,
+                     variant="routed_fixed", inherit_examples=True)
+            ])
+            self.assertNotIn("diagnostics", bound)
+            self.assertTrue(all(row["passed"] for row in self.call(graph, "verify")["function_checks"]))
+
+            self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output=library))
+            self.assertNotIn("diagnostics", self.call(graph, "build", artifact="c_header", output="generated.h"))
+            client = self.link(root, "client", """
+                #include <limits.h>
+                #include "public.h"
+                #include "generated.h"
+                int main(void) {
+                    uint8_t out[] = {99, 99, 99};
+                    const uint8_t bytes[] = {7, 9, 23, 88};
+                    if (routed(2, out, 100, 3, bytes) != 123 || out[0] != 7 || out[1] != 99) return 1;
+                    uint8_t wide_out[65536] = {0};
+                    if (routed(sizeof wide_out, wide_out, 100, 3, bytes) != 123 || wide_out[0] != 7) return 2;
+                    if (routed(0, out, 100, 0, bytes) != 99 || out[0] != 7) return 3;
+                    if (routed(INT32_MIN, 0, 100, 3, 0) != -77) return 4;
+                    if (routed(2, 0, 100, -1, 0) != -77) return 5;
+                    if (routed_fixed(2, out, 3, bytes) != 123) return 6;
+                    return 0;
+                }""")
+            self.assertEqual(run([client], root, 3)[0], 0)
+
+            original = root / "approved.spg.json"
+            before = graph.read_bytes()
+            original.write_bytes(before)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the C argument and length associations")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            state = json.loads(before)
+            declaration = state["nodes"][str(boundary)]
+            layout = declaration["layout"]
+            self.assertEqual(layout["on_negative_length"], -77)
+            layout["arguments"][0], layout["arguments"][3] = layout["arguments"][3], layout["arguments"][0]
+            edits = [dict(op="replace", id=boundary, node=declaration)]
+            refused = self.call(graph, "deliver", revision=state["revision"], edits=edits,
+                                output=library_name("unapproved"), artifact="dylib", preserve_from=approval)
+            self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed")
+            self.assertFalse((root / library_name("unapproved")).exists())
+            self.assertEqual(graph.read_bytes(), before)
+            self.assertNotIn("diagnostics", self.call(graph, "apply", revision=state["revision"], edits=edits))
+            review = self.call(graph, "review", base=original.name, section="prior_c_abi")
+            self.assertEqual(review["prior_c_abi"]["changed_signatures"], 1)
+            change, = review["items"]
+            self.assertTrue(change["changed_layout"])
+            self.assertEqual(change["changed_parameter_types"], 0)
+
 
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
