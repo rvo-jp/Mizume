@@ -36,6 +36,7 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume tools [--compact|--full]
        mizume call <project.spg.json> <tool> <json-arguments|->
        mizume check-library <approved.spg.json> <shared-library | --bundle manifest.json> [public.h]
+       mizume check-header-link <public.h> <shared-library | --bundle manifest.json> <symbol>...
        mizume observe-library <contract.spg.json> <shared-library | --bundle manifest.json> <public.h> <inputs.json>
        mizume record-proofs <project.spg.json>
        mizume track-ids <project.spg.json>
@@ -213,6 +214,22 @@ fn main() -> ExitCode {
                     image,
                     headers.first().map(Path::new),
                 ),
+                8,
+            )
+        }
+        [command, header, args @ ..] if command == "check-header-link" => {
+            let Some((image, symbols)) = external_arg(args) else {
+                return usage_error();
+            };
+            let Some(symbols) = symbols
+                .iter()
+                .map(|symbol| symbol.to_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+            else {
+                return usage_error();
+            };
+            write_outcome(
+                native::c_interface::link::check(Path::new(header), image, &symbols),
                 8,
             )
         }

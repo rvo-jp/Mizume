@@ -117,6 +117,16 @@ CLI の `observe-library <contract.spg.json> <shared-library> <public.h> <inputs
 
 候補を確認した後、`apply` に `{"op":"retain_c_observations","observations":"observed.json"}` を指定する。ファイルはプロジェクト直下に置く。Kernel が作業版のリビジョンと内容を照合し、入力・結果の型を検査して、対象入口にすべての例を保持条件として追加する。応答の `retained_c_observations` は対象公開 ID、記録元ライブラリのハッシュ、追加した要求 ID を含む。二度の一致は具体例の観測を示す。正当な振る舞いとして承認する範囲は要求と独立試験で確認する。 [操作の例](AGENT_INTEGRATION.md#旧ライブラリから保持例の候補を作る)
 
+### 公開ヘッダーで配布ライブラリのリンクを確認する
+
+```sh
+mizume check-header-link public.h libexample.dylib set_option get_version
+```
+
+ヘッダーにある1〜32個の C 関数名を指定すると、Clang が直接のプロトタイプを調べ、指定した名前を参照する検査用ライブラリを実物の配布物にリンクする。 `void` を返す関数も指定できる。検査中に配布物のコードは実行しない。実装が異なる名前を公開している場合は `c_header_link_failed` を返す。 `--bundle manifest.json` で配置やファイルのハッシュも固定できる。
+
+成功時は `linked_symbols`、最上位のヘッダーの `header_sha256`、ライブラリの `library_sha256` を返す。対象とする構成で必須のシンボルを選ぶ。リンクで判定するのは現行ターゲットでの公開名の解決。実際の引数処理や戻り値を照合する場合は `check-library` と保持例を使う。
+
 ### 配布物のファイル配置も引き継ぐ
 
 共有ライブラリのパスの代わりに `--bundle dist/runtime.json` を `check-library` または `observe-library` に渡せる。指定ファイルは `format:1`、起点の `library`、相対パスと SHA-256 の対応表 `files` を持つ。`files` には起点も含める。相対パスはマニフェストを置いたディレクトリ内の通常ファイルを参照し、同じ配置で一時ディレクトリにコピーする。ファイル上限は256件、マニフェストの上限は256 KiB。マニフェストの順序は配置の同一性に影響しない。

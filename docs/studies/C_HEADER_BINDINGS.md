@@ -34,6 +34,26 @@ CRC32C の既存公開関数と下流ヘッダーを指定し、通信用と保�
 
 保存用だけヘッダーを対象外にする構築も、`views:[1]` を指定して同じ1編集で生成した。既存・下流の C 利用側の結果は、保存用だけを改訂する要求に一致した。ここで計測したのは構築操作の JSON 配列のバイト数。エージェントが操作を見つけ、適用し、確定を確認する費用は別の比較で調べる。 [エージェント比較](../benchmarks/CRC32C_BENCHMARK.md#公開入口の構築を引き受ける)
 
+## 保存例のない公開関数も実物とリンクする
+
+stb_image は2020年に画像の上下反転をスレッドごとに指定する入口を追加した。2021年に同じ方針を二つの PNG 設定に適用したとき、うち一つはヘッダーの宣言と実装の公開名が食い違った。ライブラリ単体はビルドできた。2022年に Clang のプロトタイプ警告とともに報告され、2023年に公開名が修正された。 [最初の追加](https://github.com/nothings/stb/commit/eb48fbdcede98f93dab3a5e42ce5b0072b739cf1)・[PNG 設定の追加](https://github.com/nothings/stb/commit/2c8cd33e2eb331f94c27c0cbe79694216f434339)・[報告](https://github.com/nothings/stb/issues/1276)・[修正](https://github.com/nothings/stb/commit/4d160de463003e8e35660eeb1ed4891419dddbdb)
+
+各版の変更していないヘッダーを使い、PNG を有効にした共有ライブラリをビルドした。Mizume の `check-header-link` は、指定したプロトタイプから配布物にリンクできるかを照合した。ライブラリのコンストラクターや対象関数は実行しない。公開宣言を呼ぶ C、C++、Rust の利用側も同じライブラリとリンクした。
+
+| 版 | 対象名 | Mizume・C・C++・Rust のリンク判定 |
+| --- | ---: | --- |
+| 最初の追加前 | 3 | 合格 |
+| 最初の追加 | 4 | 合格 |
+| PNG 設定を追加 | 6 | `stbi_set_unpremultiply_on_load_thread` の解決に失敗 |
+| 公開名の修正後 | 6 | 合格 |
+| 修正後、スレッド固有の設定を無効にする構成 | 3 | プロセス全体の設定に合格。スレッド固有名を要求した対照は拒否 |
+
+Clang の `-Werror=missing-prototypes` も、問題の版で異なる実装名を検出し、ほかの版では合格した。配布物だけでもリンクを検査でき、必要な名前ごとに利用側を手書きする工程を省ける。同じ検査は既存 CI でも用意できる。Linux のバイナリ同士の ABI 比較には Libabigail などを利用できる。この試験の保証範囲は、指定したビルド構成におけるシンボルの解決。スレッド内の値の挙動やメモリ安全性は別の検証となる。 [実測全件](../measurements/stb-header-link.json)・[リンク操作](../PROTOCOL.md#公開ヘッダーで配布ライブラリのリンクを確認する)・[Clang の診断](https://clang.llvm.org/docs/DiagnosticsReference.html#wmissing-prototypes)・[Libabigail](https://sourceware.org/libabigail/manual/abidiff.html)
+
+```sh
+python3 -m benchmarks.compatibility.stb_header_link /path/to/stb
+```
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。

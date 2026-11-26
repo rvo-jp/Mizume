@@ -1,0 +1,128 @@
+{
+  "cases": [
+    {
+      "header_sha256": "92c871db901c94defd5bd38b432688d8befb0df0843af7cc1deb14d435986802",
+      "library_sha256": "943a0cee6f4895497e91295807ebe95daff374d20f8f17189ff00ce125f68d79",
+      "mizume": {
+        "linked_symbols": [
+          "stbi_set_flip_vertically_on_load",
+          "stbi_set_unpremultiply_on_load",
+          "stbi_convert_iphone_png_to_rgb"
+        ],
+        "status": "accepted"
+      },
+      "ordinary_build": "accepted",
+      "revision": "7cce4c3ad9a147c67258c5966f676d8436140939",
+      "source_consumers": {
+        "c": "accepted",
+        "cpp": "accepted",
+        "rust": "accepted"
+      },
+      "stage": "before_thread_options",
+      "syntax_lint": {
+        "errors": [],
+        "status": 0
+      }
+    },
+    {
+      "header_sha256": "d4298d040da0cac3816136214bbd87fb5c2da26330004efd4facd1d877009fa1",
+      "library_sha256": "06cc2957ba80648e488d250e8369c6c2918eaf828df5ed5a9f9dd1295359ff3f",
+      "mizume": {
+        "linked_symbols": [
+          "stbi_set_flip_vertically_on_load",
+          "stbi_set_unpremultiply_on_load",
+          "stbi_convert_iphone_png_to_rgb",
+          "stbi_set_flip_vertically_on_load_thread"
+        ],
+        "status": "accepted"
+      },
+      "ordinary_build": "accepted",
+      "revision": "eb48fbdcede98f93dab3a5e42ce5b0072b739cf1",
+      "source_consumers": {
+        "c": "accepted",
+        "cpp": "accepted",
+        "rust": "accepted"
+      },
+      "stage": "first_thread_option",
+      "syntax_lint": {
+        "errors": [],
+        "status": 0
+      }
+    },
+    {
+      "header_sha256": "545cd4854d9022a50a8101849fd7a25d5bfdb6b8ea75bbebd8160824cf5200a6",
+      "library_sha256": "2b9b56aff4394ebdea484b084f78fbb93337e6c47b4502b22dac83174f4b7694",
+      "mizume": {
+        "failed_symbol": "stbi_set_unpremultiply_on_load_thread",
+        "status": "rejected"
+      },
+      "ordinary_build": "accepted",
+      "revision": "2c8cd33e2eb331f94c27c0cbe79694216f434339",
+      "source_consumers": {
+        "c": "rejected",
+        "cpp": "rejected",
+        "rust": "rejected"
+      },
+      "stage": "two_more_thread_options",
+      "syntax_lint": {
+        "errors": [
+          "no previous prototype for function 'stbi__unpremultiply_on_load_thread' [-Werror,-Wmissing-prototypes]"
+        ],
+        "status": 1
+      }
+    },
+    {
+      "header_sha256": "f3db0da85df38c16314471b36c0dc2c94a5e57aaa0d34a08dc3989f3aac2f644",
+      "library_sha256": "0240e94e58c5e096586d782e4f0c6246b8e80ce8538cab9eb6e551ee0c0283af",
+      "mizume": {
+        "linked_symbols": [
+          "stbi_set_flip_vertically_on_load",
+          "stbi_set_unpremultiply_on_load",
+          "stbi_convert_iphone_png_to_rgb",
+          "stbi_set_flip_vertically_on_load_thread",
+          "stbi_set_unpremultiply_on_load_thread",
+          "stbi_convert_iphone_png_to_rgb_thread"
+        ],
+        "status": "accepted"
+      },
+      "ordinary_build": "accepted",
+      "revision": "4d160de463003e8e35660eeb1ed4891419dddbdb",
+      "source_consumers": {
+        "c": "accepted",
+        "cpp": "accepted",
+        "rust": "accepted"
+      },
+      "stage": "fixed",
+      "syntax_lint": {
+        "errors": [],
+        "status": 0
+      }
+    },
+    {
+      "requiring_tls": {
+        "failed_symbol": "stbi_set_flip_vertically_on_load_thread",
+        "status": "rejected"
+      },
+      "revision": "4d160de463003e8e35660eeb1ed4891419dddbdb",
+      "selected": {
+        "linked_symbols": [
+          "stbi_set_flip_vertically_on_load",
+          "stbi_set_unpremultiply_on_load",
+          "stbi_convert_iphone_png_to_rgb"
+        ],
+        "status": "accepted"
+      },
+      "source_consumers": {
+        "c": "accepted",
+        "cpp": "accepted",
+        "rust": "accepted"
+      },
+      "stage": "fixed_no_tls",
+      "syntax_lint": {
+        "errors": [],
+        "status": 0
+      }
+    }
+  ],
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O"
+}
