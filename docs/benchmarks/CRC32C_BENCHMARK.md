@@ -48,7 +48,7 @@ python3 -m benchmarks.compatibility.crc32c_adoption --checkout CHECKOUT --librar
 
 改訂では、今回の計画を別の Git コミットで承認し、保存用の公開宣言だけを `revise_requirements_for` に指定した。Kernel が変わった8条件を選び、通信用と元の公開境界を維持した。故障の発行操作では、確定済み SPG と発行先を保護した。
 
-この事前検証では機械が構造操作を送った。上流依存を使って既存の採点を満たせる範囲を確認した。エージェントの導入費用、継続保守の費用、実行性能の比較は今後の対象。 [各段階の採点と成果物のハッシュ](../measurements/crc32c-mizume-preflight.json)
+この事前検証では機械が構造操作を送った。上流依存を使って既存の採点を満たせる範囲を確認した。エージェントの導入費用と継続保守の費用は今後の対象。 [各段階の採点と成果物のハッシュ](../measurements/crc32c-mizume-preflight.json)
 
 ```sh
 cargo build --release --locked
@@ -64,4 +64,21 @@ cargo build --release --locked
 cargo build --release --locked --target x86_64-apple-darwin
 python3 -m benchmarks.compatibility.crc32c_universal --checkout CHECKOUT \
   --x86-64 target/x86_64-apple-darwin/release/mizume
+```
+
+## アルゴリズムと処理系の実行時間を区別する
+
+macOS arm64 で、上流 1.1.2、同じ上流実装を呼ぶ Mizume の公開層、SPG だけの参照表実装、同じ参照表を使う Rust・C++ を比較した。既存の C 利用側から、全方式の852件の結果を独立に照合した。計時では、一つの C 利用側を各ライブラリに差し替え、処理時間を呼び出しループ内で測った。基準結果を取得した後に各方式を一度暖機し、サイズごとに方式順を変えて9回実行した。各回で同じ最終 CRC を確認した。
+
+| 入力長 | 上流 | Mizume から上流を呼ぶ | Mizume の参照表 | Rust の参照表 | C++ の参照表 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 B | 2.554 ms | 2.872 ms | 1.591 ms | 1.592 ms | 1.591 ms |
+| 32 B | 2.357 ms | 2.210 ms | 40.126 ms | 40.441 ms | 40.568 ms |
+| 4 KiB | 7.708 ms | 7.704 ms | 335.791 ms | 336.042 ms | 335.931 ms |
+| 1 MiB | 5.375 ms | 5.376 ms | 335.462 ms | 335.799 ms | 335.474 ms |
+
+表の値は、同じ長さで同じ回数だけ CRC を連続更新した時間の中央値。Mizume の参照表は同じアルゴリズムの両対照と約1.1%以内だった。上流との差は1 MiB で約62倍で、参照表を使う全方式に現れた。外部の上流実装を再利用する経路は、非空入力で上流とほぼ同じ時間だった。空入力では上流の112.4%となり、事前に設定した110%の基準を上回った。各方式の最大常駐量の中央値も保存した。純粋な SPG の全長証明は、同じ速度の実装を探す作業とは別の成果で、上流の最適化を置き換える性能は確認できていない。 [全計時・常駐量・独立採点](../measurements/crc32c-runtime.json)・[SPG からの全長の証明](../studies/SCALAR_COMPATIBILITY.md#crc32c-のバイト走査を全長で比較する)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT
 ```

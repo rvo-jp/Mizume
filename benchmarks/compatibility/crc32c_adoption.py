@@ -85,8 +85,8 @@ def compile_client(checkout, library, probe, *, record_api=False, architecture=N
     return probe
 
 
-def invoke(probe, library, data):
-    proc = subprocess.run([probe],input=data,capture_output=True,timeout=30,
+def invoke(probe, library, data, *, args=()):
+    proc = subprocess.run([probe, *args],input=data,capture_output=True,timeout=30,
                           env={**{k:v for k,v in os.environ.items() if not k.startswith("DYLD_")},
                                "DYLD_LIBRARY_PATH":str(library.parent),"DYLD_PRINT_LIBRARIES":"1"})
     loaded = [Path(line.split("> ",1)[-1]) for line in proc.stderr.decode().splitlines()]
