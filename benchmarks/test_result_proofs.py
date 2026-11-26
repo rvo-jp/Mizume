@@ -15,9 +15,9 @@ from history_recovery_trials import git
 from literal_repair_replay import call
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class RetainedEquivalenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_publication_preserves_equivalence_until_approved_revision(self):
         with TemporaryDirectory() as directory:
@@ -127,7 +127,7 @@ class RetainedEquivalenceTests(unittest.TestCase):
             candidate.restype = ctypes.c_int32
             self.assertEqual([candidate(n) for n in (0,3,-1)],[255,3,-1])
 
-            with patch.dict(os.environ,{"COCTRA_Z3":str(root / "unavailable")}):
+            with patch.dict(os.environ,{"MIZUME_Z3":str(root / "unavailable")}):
                 result, refused = call(self.binary,graph,"deliver",dict(revision=3,edits=[
                     dict(op="insert",node=dict(kind="requirement",statement="Publish an annotated revision",targets=[function])),
                 ],artifact="dylib",output="missing-verifier.dylib"))
@@ -166,7 +166,7 @@ class RetainedEquivalenceTests(unittest.TestCase):
             command = [self.binary,"call",graph,"verify",'{"strict":true,"summary":true}']
             valid = run(command,capture_output=True,text=True,check=True)
             self.assertEqual(json.loads(valid.stdout)["verified_result_equivalence_count"],1)
-            with patch.dict(os.environ,{"COCTRA_Z3":str(root / "unavailable")}):
+            with patch.dict(os.environ,{"MIZUME_Z3":str(root / "unavailable")}):
                 blocked = run(command,capture_output=True,text=True,check=False)
             self.assertNotEqual(blocked.returncode,0)
             [diagnostic] = json.loads(blocked.stdout)["diagnostics"]

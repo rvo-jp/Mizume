@@ -1,6 +1,8 @@
-# Coctra の文書
+# Mizume の文書
 
 初めて試す場合は [ビルドとデモ](../README.md#再現) を参照してください。追加の [構造操作の再生例](../examples/README.md) と [未完了の作業](../TODO.md) もあります。
+
+処理系の実装は [`src/`](../src/)、Rust の統合テストは [`tests/`](../tests/) にあります。 [`examples/`](../examples/) は構造操作の再生例、 [`benchmarks/`](../benchmarks/) は比較・採点・回帰テスト用のコードです。設計文書と再現手順、保存済みの測定結果はこのディレクトリから辿れます。
 
 ## 現行の設計と利用手順
 
@@ -13,6 +15,7 @@
 | [構造操作プロトコル](PROTOCOL.md) | JSON Lines の操作、応答、診断 |
 | [SPG ノード](NODES.md) | ノードの種類とフィールド |
 | [Git の枝の統合](BRANCH_MERGE.md) | 構造差分の自動統合、競合、保護契約 |
+| [Coctra からの移行](MIGRATION.md) | 実行ファイル、既存プロジェクト、接続設定、Git |
 
 ## 評価方針と比較ベンチマーク
 
@@ -26,7 +29,7 @@
 
 ## 先行技術と個別の研究事例
 
-[先行技術と設計判断](RESEARCH.md) は、論文や既存ツールと Coctra の設計との対応を扱います。以下の事例では、実際の変更から自動化できる範囲を調べ、既存ツールでも削減できる工程と残る判断を整理しています。
+[先行技術と設計判断](RESEARCH.md) は、論文や既存ツールと Mizume の設計との対応を扱います。以下の事例では、実際の変更から自動化できる範囲を調べ、既存ツールでも削減できる工程と残る判断を整理しています。
 
 - **Unicode とライブラリ互換性** [Unicode の規則更新](studies/UNICODE_MAINTENANCE.md)、[LZ4 の部分展開](studies/LZ4_COMPATIBILITY.md)、[simdutf の詳細 API](studies/SIMDUTF_OBSERVATIONS.md)、[zlib の入出力長](studies/ZLIB_COUNTS.md)、[Zstandard の資源管理](studies/ZSTD_RESOURCES.md)、[C ヘッダーからの宣言生成](studies/C_HEADER_BINDINGS.md)
 - **設定や引数が変更に与える影響** [引数の位置](studies/ARGUMENT_ORIGIN.md)、[設定の有効範囲](studies/CONFIGURATION_SCOPE.md)、[設定値の由来](studies/VALUE_PROVENANCE.md)、[出力幅の定義](studies/DERIVED_OUTPUT_WIDTH.md)、[200か所の引数をレコードにまとめる](studies/QOI_PARAMETER_MIGRATION.md)

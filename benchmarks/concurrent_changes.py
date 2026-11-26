@@ -151,7 +151,7 @@ def run(binary, root, merge):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--merge", action="store_true", help="use one verified three-way merge per pair")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:

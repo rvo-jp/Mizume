@@ -221,7 +221,7 @@ def main():
     selector.add_argument("--repair-only",action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with tempfile.TemporaryDirectory(prefix="coctra-histogram-file-policy-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-histogram-file-policy-") as temp:
         work = Path(temp).resolve()
         out = dict(archive_sha256=sha256(ARCHIVE.read_bytes()).hexdigest(), probe_bytes=len(PROBE))
         if args.repair_only:

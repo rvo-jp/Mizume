@@ -1,4 +1,4 @@
-"""Use a separately linked old C consumer across two Coctra library revisions."""
+"""Use a separately linked old C consumer across two Mizume library revisions."""
 
 import hashlib
 import json
@@ -13,7 +13,7 @@ from public_migration import make_public
 
 
 class NativeLibraryTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def call(self, graph, tool, **args):
         code, output, error, _ = run(
@@ -398,7 +398,7 @@ class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
-            binary = ROOT / "target/release/coctra"
+            binary = ROOT / "target/release/mizume"
             graph = project / ARTIFACTS["coctra"]
             edits = GraphEdits()
             values = [-2147483648, -1, 0, 0x13579bdf]

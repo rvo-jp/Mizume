@@ -334,7 +334,7 @@ def review_dispatch(binary, before_binary, root, completion, saved):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")

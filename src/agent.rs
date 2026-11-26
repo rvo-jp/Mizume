@@ -244,7 +244,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         review,
         tool(
             "inspect_c_header",
-            "Read selected C prototypes in a project header. The import_c_header edit uses physical argument positions to generate Coctra declarations.",
+            "Read selected C prototypes in a project header. The import_c_header edit uses physical argument positions to generate Mizume declarations.",
             json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
                 "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}}}),
             &["header", "symbols"],

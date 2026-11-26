@@ -95,14 +95,14 @@ def paired(directory, binary, number, hash32, repetitions):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/mizume")
     parser.add_argument("--sizes",type=int,nargs="+",default=[200,1000,3000])
     parser.add_argument("--repetitions",type=int,default=3)
     args = parser.parse_args()
     if min(args.sizes) < 1 or args.repetitions < 1:
         parser.error("every cohort needs examples and observations")
     binary = args.binary.resolve()
-    with tempfile.TemporaryDirectory(prefix="coctra-baseline-scaling-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="mizume-baseline-scaling-") as tmp:
         root = Path(tmp).resolve()
         hash32 = oracle(root,binary)
         for number in args.sizes:

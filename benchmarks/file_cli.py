@@ -346,7 +346,7 @@ def grader_main(filenames, workload, description):
     executable = args.executable.resolve()
     if not executable.is_file():
         parser.error("executable does not exist")
-    with tempfile.TemporaryDirectory(prefix="coctra-file-grade-") as workspace:
+    with tempfile.TemporaryDirectory(prefix="mizume-file-grade-") as workspace:
         result = grade(executable, Path(workspace), workload(args.stage), filenames, 7,
                        audit_output_writes=args.audit_output_writes)
     print(json.dumps(result, indent=2))

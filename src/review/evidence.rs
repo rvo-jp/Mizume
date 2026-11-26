@@ -32,7 +32,8 @@ pub(crate) struct Evidence {
 #[serde(deny_unknown_fields)]
 struct Compiler {
     target: String,
-    coctra_sha256: String,
+    #[serde(rename = "coctra_sha256")]
+    executable_sha256: String,
     clang_version_sha256: String,
 }
 
@@ -127,10 +128,10 @@ fn graph_digest(graph: &Graph) -> Outcome<String> {
 fn compiler() -> Outcome<Compiler> {
     let mut executable = env::current_exe()
         .and_then(File::open)
-        .map_err(|_| invalid("could not identify this Coctra executable"))?;
+        .map_err(|_| invalid("could not identify this Mizume executable"))?;
     let mut digest = Sha256::new();
     io::copy(&mut executable, &mut digest)
-        .map_err(|_| invalid("could not fingerprint this Coctra executable"))?;
+        .map_err(|_| invalid("could not fingerprint this Mizume executable"))?;
     let clang = Command::new("clang")
         .arg("--version")
         .stdin(Stdio::null())
@@ -141,7 +142,7 @@ fn compiler() -> Outcome<Compiler> {
     }
     Ok(Compiler {
         target: format!("{}-{}", env::consts::OS, env::consts::ARCH),
-        coctra_sha256: format!("{:x}", digest.finalize()),
+        executable_sha256: format!("{:x}", digest.finalize()),
         clang_version_sha256: format!("{:x}", Sha256::digest(clang.stdout)),
     })
 }

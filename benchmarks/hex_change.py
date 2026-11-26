@@ -83,7 +83,7 @@ def main():
         parser.error("--capture-initial needs an unused filename in an existing directory")
     args.task, args.agent = hex_decode.TASK, "codex"
     versions = {arm: getattr(args, arm) for arm in ("baseline", "candidate")}
-    with tempfile.TemporaryDirectory(prefix="coctra-hex-change-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="mizume-hex-change-") as scratch:
         folder = Path(scratch)
         snapshot = args.initial_spg
         if args.capture_initial is not None:

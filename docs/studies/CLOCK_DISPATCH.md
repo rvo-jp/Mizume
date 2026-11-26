@@ -20,7 +20,7 @@
 
 ## 再現
 
-Linux 上流の Git リポジトリを `linux_repo` に、空の出力先を `work_dir` に指定する。Coctra のルートから Python 3.10 以降、tree-sitter 0.24.0、tree-sitter-c 0.23.4 と Clang を使用する。
+Linux 上流の Git リポジトリを `linux_repo` に、空の出力先を `work_dir` に指定する。Mizume のルートから Python 3.10 以降、tree-sitter 0.24.0、tree-sitter-c 0.23.4 と Clang を使用する。
 
 ```sh
 old_rev=5c2b6d0fdb637ee840f03127fabcff00a69845dc

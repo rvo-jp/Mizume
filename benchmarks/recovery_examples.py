@@ -171,7 +171,7 @@ def handoffs(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     binary = args.binary.resolve()
     cases = examples(200, 200)

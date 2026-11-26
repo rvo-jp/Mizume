@@ -335,7 +335,7 @@ def transaction_control(arm, work, binary, data, expected, oracle, profile, symb
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--baseline",type=Path,required=True,help="Binary at c8d76c6")
     parser.add_argument("--multiple",action="store_true",help="Exercise two independent guarded profiles against 17d62bf.")
     parser.add_argument("--in-transaction",action="store_true",help="Repair while verifying the edits against the committed SPG.")

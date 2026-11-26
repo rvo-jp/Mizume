@@ -1,4 +1,4 @@
-"""Measure matched short Codex sessions with and without a Coctra tool connection."""
+"""Measure matched short Codex sessions with and without a Mizume tool connection."""
 
 import argparse
 import json
@@ -9,7 +9,7 @@ import statistics
 import tempfile
 
 from api_migration import COMPARISON_MODEL, ROOT, write_project
-from compare import agent_run, codex_metrics, provenance
+from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
 
 CONDITIONS = [(profile, reads) for profile in ("standard", "coctra") for reads in (0, 1)]
 
@@ -29,7 +29,7 @@ def observation(profile, reads, events, workspace):
             correct = (item.get("type") == "command_execution" and item.get("exit_code") == 0 and exact
                        and bool(output) and Path(output).is_absolute() and Path(output).resolve() == workspace)
         else:
-            correct = (item.get("type") == "mcp_tool_call" and item.get("server") == "coctra"
+            correct = (item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES
                        and item.get("tool") == "overview" and item.get("status") == "completed"
                        and item.get("arguments") == {"names":["fee"]})
             if correct:
@@ -45,7 +45,7 @@ def observation(profile, reads, events, workspace):
 
 def measure(args, profile, reads, workspace):
     instruction = "Make no tool calls." if reads == 0 else (
-        'Make exactly one Coctra overview call with arguments {"names":["fee"]}.'
+        'Make exactly one Mizume overview call with arguments {"names":["fee"]}.'
         if profile == "coctra" else "Make exactly one shell tool call running pwd in the current working directory.")
     prompt = f"{instruction} Finish with the single word OK. Work inside this trial workspace."
     arm = "coctra" if profile == "coctra" else "rust"
@@ -96,7 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("--summarize", action="store_true")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--codex", default="codex")
     args = parser.parse_args()
     if args.summarize:

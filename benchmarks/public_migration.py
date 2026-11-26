@@ -170,7 +170,7 @@ def graph_client(root, binary, selected, variant, bindings):
     graph, names = inspect_solution(binary, source)
     for (module, name), identifier in bindings.items():
         if function(names, module, name) != identifier:
-            raise ValueError(f"existing Coctra client lost the binding for {module}::{name}")
+            raise ValueError(f"existing Mizume client lost the binding for {module}::{name}")
     legacy_id = bindings["rates", LEGACY]
     edits = GraphEdits(graph["revision"], graph["next_id"])
     # The legacy consumer carries the original callee ID across the migration.
@@ -380,7 +380,7 @@ def main():
     parser.add_argument("--unrelated", type=int, choices=(0, 200), required=True)
     parser.add_argument("--migrated", action="store_true", help="create or grade the migrated public API")
     parser.add_argument("--output", type=Path, help="new directory for the independently checked faulty copy")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     root = args.project.resolve()
     binary = args.binary.resolve()

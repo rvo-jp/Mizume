@@ -15,9 +15,9 @@ from qoi_module_proofs import checkpoint
 from qoi_record_proof import checked
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
 class PostconditionSynthesisTests(unittest.TestCase):
-    binary = ROOT/"target/release/coctra"
+    binary = ROOT/"target/release/mizume"
 
     def test_selects_without_examples_and_preserves_ambiguous_or_unresolved_choices(self):
         with TemporaryDirectory() as directory:
@@ -54,7 +54,7 @@ class PostconditionSynthesisTests(unittest.TestCase):
             edit.commit(self.binary,graph)
             saved = graph.read_bytes()
             request = dict(revision=2,edits=[dict(op="complete_call",function=target,library=library)])
-            with patch.dict(os.environ,{"COCTRA_Z3":str(root/"unavailable")}):
+            with patch.dict(os.environ,{"MIZUME_Z3":str(root/"unavailable")}):
                 reply, refused = call(self.binary,graph,"apply",request)
             self.assertTrue(reply["isError"],refused)
             [diagnostic] = refused["diagnostics"]

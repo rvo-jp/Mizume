@@ -14,7 +14,7 @@ from literal_repair_replay import call
 
 
 class CallSynthesisTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -105,7 +105,7 @@ class CallSynthesisTests(unittest.TestCase):
         self.assertEqual(result["diagnostics"][0]["code"],"missing_synthesis_examples")
         self.assertEqual(self.graph.read_bytes(),before)
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_approved_equivalence_can_complete_a_call_without_native_examples(self):
         e = self.edits
         arg, = e.parameters(("number",))
@@ -130,7 +130,7 @@ class CallSynthesisTests(unittest.TestCase):
         requirement = staged["inserted"][0]["id"]
         solve = dict(op="complete_call",function=target,library=library)
         before = self.graph.read_bytes()
-        with patch.dict(os.environ,{"COCTRA_Z3":str(self.graph.with_name("missing-z3"))}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(self.graph.with_name("missing-z3"))}):
             reply, blocked = self.apply(2,solve)
         self.assertTrue(reply["isError"],blocked)
         diagnostic, = blocked["diagnostics"]

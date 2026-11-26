@@ -572,7 +572,7 @@ def scope_source_calls(arm, project, codec, inputs, cases, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/mizume")
     parser.add_argument("--sizes",type=int,nargs="+",default=[8,64,200])
     parser.add_argument("--rust-analyzer")
     parser.add_argument("--clangd")
@@ -582,7 +582,7 @@ def main():
     if min(opts.sizes) < (2 if opts.scope else 1):
         parser.error("each cohort needs two migrated callers with --scope, or one otherwise")
     data = {"qoi_commit":QOI_COMMIT,"machine":platform.machine(),"cohorts":[]}
-    with tempfile.TemporaryDirectory(prefix="coctra-qoi-migration-") as directory:
+    with tempfile.TemporaryDirectory(prefix="mizume-qoi-migration-") as directory:
         root = Path(directory).resolve()
         for count in opts.sizes:
             cohort = root / str(count)

@@ -16,7 +16,7 @@ from recovery_trials import (AUDIT_SHA256, COMPARISON_MODEL, EXPECTED, ORIGIN_SH
 
 class RecoveryTrialTests(unittest.TestCase):
     def test_native_grader_and_measurement_for_both_conditions(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         audit_binary, inputs = audited_inputs()
         origin = handoffs(ORIGIN)
         args = SimpleNamespace(binary=binary, rust_analyzer="rust-analyzer", clangd="clangd")

@@ -40,7 +40,7 @@ Clang、Git、共通の抽出器だけで、8 個の固定リビジョンと統�
 
 ## 再現
 
-`linux` に上記のメインライン履歴、`next_history` に日次タグのコミットを含む linux-next-history リポジトリのパスを指定する。Git、Clang、Python 3.10 以降を使う。以下を Coctra のルートで実行する。
+`linux` に上記のメインライン履歴、`next_history` に日次タグのコミットを含む linux-next-history リポジトリのパスを指定する。Git、Clang、Python 3.10 以降を使う。以下を Mizume のルートで実行する。
 
 ```sh
 work=$(mktemp -d)

@@ -154,10 +154,10 @@ fn render_c_header(
     }
 
     let mut header = String::from(concat!(
-        "/* Generated from Coctra C declarations. */\n",
+        "/* Generated from Mizume C declarations. */\n",
         "#pragma once\n#include <stddef.h>\n#include <stdint.h>\n\n",
-        "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n",
-        "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Coctra requires 64-bit size_t\");\n#endif\n\n",
+        "#ifdef __cplusplus\nstatic_assert(sizeof(size_t) == 8, \"Mizume requires 64-bit size_t\");\n",
+        "extern \"C\" {\n#else\n_Static_assert(sizeof(size_t) == 8, \"Mizume requires 64-bit size_t\");\n#endif\n\n",
     ));
     for tag in tags {
         writeln!(header, "struct {tag};").unwrap();
@@ -178,7 +178,7 @@ fn render_c_header(
                 format!("struct {tag} *"),
             ),
         };
-        writeln!(header, "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\n{returns} {symbol}({params});").unwrap();
+        writeln!(header, "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\n{returns} {symbol}({params});").unwrap();
     }
     header.push_str("\n#ifdef __cplusplus\n}\n#endif\n");
     Ok(header)

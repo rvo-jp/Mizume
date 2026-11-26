@@ -110,15 +110,15 @@ def run_case(binary, graph, oracle, variant):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("qoi",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-qoi-synthesis-") as directory:
+    with TemporaryDirectory(prefix="mizume-qoi-synthesis-") as directory:
         work = Path(directory).resolve()
         oracle, header_digest = prepare_upstream_index(args.qoi.resolve(), work)
         results = {}
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             for variant in ("unique","multiple"):
                 project = work/variant
                 project.mkdir()

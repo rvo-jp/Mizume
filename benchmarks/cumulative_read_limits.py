@@ -153,7 +153,7 @@ def controls(work):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with TemporaryDirectory() as temp:
@@ -161,7 +161,7 @@ def main():
         rows = native(binary,work)
         reference = controls(work)
         if any(arm!=rows for arm in reference.values()):
-            raise ValueError("control cases differ from Coctra")
+            raise ValueError("control cases differ from Mizume")
         print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),
                               existing_calls=READS,total_budget=LIMIT,coctra=rows,controls=reference),indent=2))
 

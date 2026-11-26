@@ -86,12 +86,12 @@ def measure(binary, upstream, directory, callers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/mizume")
     parser.add_argument("--callers",type=int,default=200)
     args = parser.parse_args()
     if args.callers < 2:
         parser.error("need one repair and one retained exception")
-    with tempfile.TemporaryDirectory(prefix="coctra-qoi-scope-repair-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="mizume-qoi-scope-repair-") as tmp:
         result = measure(args.binary.resolve(),args.repository.resolve(),Path(tmp).resolve(),args.callers)
     print(json.dumps(result,indent=2,sort_keys=True))
 

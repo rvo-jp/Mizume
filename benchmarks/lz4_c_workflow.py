@@ -427,7 +427,7 @@ def compare_wait(before, after, graph):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("prefix", type=Path, help="an installed LZ4 1.10.0 prefix with include/ and lib/")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--compare-native-wait", type=Path, metavar="BEFORE",
                         help="compare two wait implementations on the same pinned verification")
     parser.add_argument("--direct-import",action="store_true",
@@ -440,7 +440,7 @@ def main():
     include = args.prefix.resolve() / "include"
     library = args.prefix.resolve() / "lib"
     blocks = inputs(library / "liblz4.dylib")
-    with TemporaryDirectory(prefix="coctra-lz4-c-") as folder:
+    with TemporaryDirectory(prefix="mizume-lz4-c-") as folder:
         root = Path(folder).resolve()
         project = root / "coctra"
         assets = root / "archives"
@@ -471,7 +471,7 @@ def main():
         if direct:
             graph_digest = sha256(static_library.read_bytes()).hexdigest()
             shutil.copyfile(static_library,assets / f"{graph_digest}.a")
-        with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "COCTRA_NATIVE_ARCHIVES": str(assets)}):
             graph_result = coctra(binary, project, graph, imported, binding, graph_digest, blocks)
             if args.compare_native_wait:
                 measured = compare_wait(args.compare_native_wait.resolve(), binary, graph)

@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from compare import ARTIFACTS, DELIVERY, coctra_call, record_coctra_result, run
+from compare import ARTIFACTS, DELIVERY, MCP_SERVER, MCP_SERVER_NAMES, coctra_call, record_coctra_result, run
 
 
 def metrics(execution, token_budget):
@@ -29,11 +29,12 @@ def metrics(execution, token_budget):
     last_commit = {}
     for identifier, call in calls.items():
         name = call.get("name", "")
-        if not name.startswith("mcp__coctra__"):
+        parts = name.split("__", 2)
+        if len(parts) != 3 or parts[0] != "mcp" or parts[1] not in MCP_SERVER_NAMES:
             continue
         reply = replies.get(identifier, {})
         status_name = "completed" if reply and not reply.get("is_error") else "failed"
-        step = coctra_call(name.removeprefix("mcp__coctra__"), status_name, call.get("input"))
+        step = coctra_call(parts[2], status_name, call.get("input"))
         content = reply.get("content") or []
         texts = ([content] if isinstance(content, str) else
                  [item.get("text", "") for item in content if item.get("type") == "text"])
@@ -79,10 +80,10 @@ def launch(args, arm, workspace, prompt):
         "--setting-sources", "", "--strict-mcp-config", "--model", args.model,
     ]
     if arm == "coctra":
-        config = {"mcpServers": {"coctra": {"command": str(args.binary),
+        config = {"mcpServers": {MCP_SERVER: {"command": str(args.binary),
                     "args": ["mcp", str(workspace / ARTIFACTS[arm])]}}}
         command += ["--mcp-config", json.dumps(config), "--tools", "",
-                    "--allowedTools", "mcp__coctra__*"]
+                    "--allowedTools", f"mcp__{MCP_SERVER}__*"]
     else:
         command += ["--permission-mode", "acceptEdits", "--tools", "Read,Write,Edit,Glob,Grep,Bash",
                     "--allowedTools", "Bash(rustc *)" if arm == "rust" else "Bash(clang++ *)"]

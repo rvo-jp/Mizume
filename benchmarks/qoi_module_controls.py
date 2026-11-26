@@ -142,7 +142,7 @@ def main():
     args = parser.parse_args()
     if args.callers < 1 or args.shard < 1:
         parser.error("callers and shard must be positive")
-    with TemporaryDirectory(prefix="coctra-reference-module-proofs-") as tmp:
+    with TemporaryDirectory(prefix="mizume-reference-module-proofs-") as tmp:
         root = Path(tmp).resolve()
         upstream, header = prepare_upstream_index(args.qoi.resolve(),root)
         approved_names = [f"client_{i}" for i in range(args.callers)]

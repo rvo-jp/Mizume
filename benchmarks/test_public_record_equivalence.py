@@ -13,9 +13,9 @@ from qoi_module_proofs import checkpoint
 from qoi_record_proof import checked
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class PublicRecordEquivalenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_field_order_is_independent_of_public_values_and_counterexamples(self):
         with TemporaryDirectory() as work:

@@ -136,7 +136,7 @@ def main():
     parser.add_argument("repository", type=Path, help="local zlib repository containing the pinned release tags")
     parser.add_argument("--cc", default="clang")
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="coctra-zlib-") as root:
+    with TemporaryDirectory(prefix="mizume-zlib-") as root:
         results = study(args.repository.resolve(), Path(root), args.cc)
     print(json.dumps(results, indent=2, sort_keys=True))
 

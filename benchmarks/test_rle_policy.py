@@ -12,7 +12,7 @@ from tsv_compare import build, policy_return, repair_policy_probe, write_policy
 
 
 class RepairPolicyTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_text_policy_compares_all_32_bits(self):
         for arm in ("rust", "cpp"):

@@ -1,4 +1,4 @@
-"""Run stored scalar examples on each accepted Coctra migration, faulty handoff and repair."""
+"""Run stored scalar examples on each accepted Mizume migration, faulty handoff and repair."""
 
 import argparse
 import hashlib
@@ -63,7 +63,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("sources", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     data = args.report.read_bytes()
     header, *rows = map(json.loads, data.splitlines())
@@ -71,7 +71,7 @@ def main():
     summary = summarize(config, rows)
     if (config.get("scenario") != "public" or config["callers"] != 200 or config["unrelated"] != 200
             or summary["summary"]["coctra"]["completed"] != 5):
-        raise ValueError("expected the registered full-scale comparison with five complete Coctra handoffs")
+        raise ValueError("expected the registered full-scale comparison with five complete Mizume handoffs")
     binary = args.binary.resolve()
     print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                       "report_sha256": hashlib.sha256(data).hexdigest()}))

@@ -9,7 +9,7 @@ from literal_repair_replay import call
 
 
 class ByteViewTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
         with tempfile.TemporaryDirectory() as directory:

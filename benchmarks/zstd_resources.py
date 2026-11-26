@@ -294,7 +294,7 @@ def run(binary, repository, root, shared_archive, from_header):
         shutil.copyfile(builds[0][0]/"lib/zstd.h",project/"upstream.h")
     graph = project / "decoder.spg.json"
     receipts = []
-    with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+    with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
         owner, resource, error, oracle, boundary, dependency, binding = setup_graph(
             binary,graph,builds[0][1],cases,observed[0],shared_archive,from_header,
         )
@@ -335,11 +335,11 @@ def run(binary, repository, root, shared_archive, from_header):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--shared-archive",action="store_true")
     parser.add_argument("--from-header",action="store_true")
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="coctra-zstd-resources-") as work:
+    with TemporaryDirectory(prefix="mizume-zstd-resources-") as work:
         result = run(args.binary.resolve(),args.repository.resolve(),Path(work).resolve(),
                      args.shared_archive,args.from_header)
     print(json.dumps(result,indent=2,sort_keys=True))

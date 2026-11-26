@@ -73,7 +73,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="coctra-derived-example-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-derived-example-") as temp:
         print(json.dumps(experiment(args.binary.resolve(), Path(temp).resolve()), indent=2))
 
 

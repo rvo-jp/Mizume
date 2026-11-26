@@ -199,9 +199,9 @@ def replay_repairs(binary):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     sub = parser.add_subparsers(dest="action")
-    sub.add_parser("repair", help="replay one requested edit on all Coctra states with dependency examples")
+    sub.add_parser("repair", help="replay one requested edit on all Mizume states with dependency examples")
     prepare = sub.add_parser("prepare", help="restore one registered project and install its public checks")
     prepare.add_argument("project", type=Path, help="new project directory")
     prepare.add_argument("--arm", required=True, choices=ARTIFACTS)

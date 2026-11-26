@@ -16,9 +16,9 @@ from qoi_module_proofs import checkpoint
 from qoi_record_proof import checked
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
 class RetainedPostconditionTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         work = TemporaryDirectory()
@@ -93,7 +93,7 @@ class RetainedPostconditionTests(unittest.TestCase):
         self.assertEqual(report["failed"],0)
         self.assertEqual(report["postconditions_summary"]["violated"],1)
         self.rejected("verify","postcondition_failed",summary=True,strict=True)
-        with patch.dict(os.environ,{"COCTRA_Z3":str(self.root/"unavailable")}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(self.root/"unavailable")}):
             self.rejected("verify","postcondition_unresolved",summary=True,strict=True)
 
     def test_requires_an_approved_revision_to_replace_the_condition(self):

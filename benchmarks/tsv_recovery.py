@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two Coctra versions on local repairs to the same TSV program."""
+"""Compare two Mizume versions on local repairs to the same TSV program."""
 
 import argparse
 import hashlib
@@ -113,7 +113,7 @@ def main():
             for arm in arms:
                 print(f"{name} pair {pair + 1} {arm}", file=sys.stderr, flush=True)
                 args.binary = versions[arm]
-                with tempfile.TemporaryDirectory(prefix="coctra-tsv-recovery-") as folder:
+                with tempfile.TemporaryDirectory(prefix="mizume-tsv-recovery-") as folder:
                     workspace, evaluation = Path(folder) / "workspace", Path(folder) / "evaluation"
                     workspace.mkdir()
                     evaluation.mkdir()

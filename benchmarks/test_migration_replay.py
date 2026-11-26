@@ -58,7 +58,7 @@ class SourceArchiveTests(unittest.TestCase):
                 sources(project, "rust")
 
     def test_regrades_archived_submissions_of_all_three_arms(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             report = root / "report.jsonl"
@@ -84,7 +84,7 @@ class SourceArchiveTests(unittest.TestCase):
         from migration_trials import trial
         from public_migration import make_public
 
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             report = root / "public.jsonl"
@@ -131,7 +131,7 @@ class SourceArchiveTests(unittest.TestCase):
         from public_migration import make_public
         from recovery_examples import replay_example_start, starting_examples
 
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         cases = starting_examples(2, 200)
         wanted = [item[-1] for item in cases]
 

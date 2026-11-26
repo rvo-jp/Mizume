@@ -145,7 +145,7 @@ def main():
     args = parser.parse_args()
     versions = []
     previous = None
-    with TemporaryDirectory(prefix="coctra-simdutf-observation-") as work:
+    with TemporaryDirectory(prefix="mizume-simdutf-observation-") as work:
         for version in VERSIONS:
             rows, hashes = observe(args.repository.resolve(), Path(work) / version, args.cxx, version)
             versions.append(summarize(version, rows, previous, hashes))

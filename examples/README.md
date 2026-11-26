@@ -1,6 +1,6 @@
 # 構造操作の再生例
 
-JSON Lines の操作列を `coctra session` に渡して、SPG の作成、編集、検証、ネイティブ実行を再現できます。
+JSON Lines の操作列を `mizume session` に渡して、SPG の作成、編集、検証、ネイティブ実行を再現できます。
 
 ## 準備
 
@@ -22,10 +22,10 @@ demo_dir="$(mktemp -d)"
 review_dir="$(mktemp -d)"
 (
   cd "$review_dir" || exit 1
-  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/create.jsonl" > /dev/null &&
+  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/create.jsonl" > /dev/null &&
   cp demo.spg.json before.spg.json &&
-  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/update.jsonl" > /dev/null &&
-  "$repo/target/debug/coctra" call demo.spg.json review '{"base":"before.spg.json","section":"boundaries"}'
+  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/update.jsonl" > /dev/null &&
+  "$repo/target/debug/mizume" call demo.spg.json review '{"base":"before.spg.json","section":"boundaries"}'
 )
 ```
 
@@ -38,7 +38,7 @@ review_dir="$(mktemp -d)"
 ```sh
 (
   cd "$demo_dir" || exit 1
-  "$repo/target/debug/coctra" session tally.spg.json < "$repo/examples/tally.jsonl"
+  "$repo/target/debug/mizume" session tally.spg.json < "$repo/examples/tally.jsonl"
   ./tally 1 7 true
   printf 'tally exit: %s\n' "$?"
 )
@@ -53,7 +53,7 @@ review_dir="$(mktemp -d)"
 ```sh
 (
   cd "$demo_dir" || exit 1
-  "$repo/target/debug/coctra" session aggregate.spg.json < "$repo/examples/tsv.jsonl"
+  "$repo/target/debug/mizume" session aggregate.spg.json < "$repo/examples/tsv.jsonl"
   printf 'A\t4\nB\t5\nA\t3\n' > input.tsv
   ./aggregate input.tsv output.tsv
   cat output.tsv

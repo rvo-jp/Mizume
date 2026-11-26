@@ -1,6 +1,6 @@
 # ネイティブ試験の期限とホストの遅延
 
-Coctra のネイティブ試験は実時間の上限を 2 秒にしている。別の検証やビルドとの同時実行で LZ4 の一部が期限に達し、単独の再試行は発行まで合格した。期限に達したときの旧例はレビューで未確認となる。 [LZ4 の発行試験](LZ4_COMPATIBILITY.md#再現)・[検証プロトコル](../PROTOCOL.md#公開関数の戻り値を保存する)
+Mizume のネイティブ試験は実時間の上限を 2 秒にしている。別の検証やビルドとの同時実行で LZ4 の一部が期限に達し、単独の再試行は発行まで合格した。期限に達したときの旧例はレビューで未確認となる。 [LZ4 の発行試験](LZ4_COMPATIBILITY.md#再現)・[検証プロトコル](../PROTOCOL.md#公開関数の戻り値を保存する)
 
 macOS arm64 で、小さな C プログラムを子プロセスとして実行した。約 0.12 CPU 秒で終了する子、その子を OS の停止シグナルで 2.75 秒止めた場合、継続的に CPU を使う子、シグナルを待ち続ける子をそれぞれ 3 回試した。専用の子の実行時間と CPU 時間は `wait4` で取得した。強制停止は同じ処理に対する実時間の遅れを制御するために使った。実際のビルド負荷の頻度を測る試験ではない。 [試行ごとの記録](../measurements/native-deadline-trials.json)・[Apple の wait4](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/waitpid.2.html)
 
@@ -23,19 +23,19 @@ Apple arm64 の論理 CPU 8 個の環境で、固定した Zstandard 1.5.7 の�
 | 実時間 4 秒 | 4/4 | 4/4 | 3.313 秒で完了 |
 | 実時間 4 秒と CPU 2 秒 | 4/4 | 0/4 | 2.623 秒で CPU の上限 |
 
-125 回の処理は全条件で通った。同じライブラリ関数を呼ぶ SPG を用意し、既定の Coctra の `verify` も実行した。800 回は単独で 4/4、並行ビルド中に 0/4 で、後者はすべて `timed_out` だった。125 回は双方で4/4だった。Coctra の呼び出し時間には検証用バイナリの生成も含まれる。
+125 回の処理は全条件で通った。同じライブラリ関数を呼ぶ SPG を用意し、既定の Mizume の `verify` も実行した。800 回は単独で 4/4、並行ビルド中に 0/4 で、後者はすべて `timed_out` だった。125 回は双方で4/4だった。Mizume の呼び出し時間には検証用バイナリの生成も含まれる。
 
 800 回を完了した子の CPU 時間は、実時間 4 秒の条件で単独時に中央値 1.291 秒、並行時に 2.655 秒だった。CPU 時間の上限も、この環境では有限で正しい処理を止めた。
 
-### Coctra の検証で実時間の上限を指定する
+### Mizume の検証で実時間の上限を指定する
 
-運用側が `COCTRA_NATIVE_TIMEOUT_MS` を指定して、同じ SPG のネイティブ検証を再実行できる。標準の実時間上限は2秒。設定値は検証プロセスが使い、Z3 はソルバー用の期限に従う。 [実行例の検証](../PROTOCOL.md)
+運用側が `MIZUME_NATIVE_TIMEOUT_MS` を指定して、同じ SPG のネイティブ検証を再実行できる。標準の実時間上限は2秒。設定値は検証プロセスが使い、Z3 はソルバー用の期限に従う。 [実行例の検証](../PROTOCOL.md)
 
-負荷下で800回を検査する同じ `verify` を使い、2秒では二つのブロックで合わせて0/7、4秒では最初のブロックで0/4、次のブロックで3/3、8秒では3/3が合格した。単独実行は各設定ですべて合格した。4秒の成否はブロック間で変わった。8秒の結果はこの負荷とホストでの観測であり、用途に応じた既定値の判断には複数の環境での比較が残る。 [Coctra の検証記録](../measurements/native-timeout-override.json)
+負荷下で800回を検査する同じ `verify` を使い、2秒では二つのブロックで合わせて0/7、4秒では最初のブロックで0/4、次のブロックで3/3、8秒では3/3が合格した。単独実行は各設定ですべて合格した。4秒の成否はブロック間で変わった。8秒の結果はこの負荷とホストでの観測であり、用途に応じた既定値の判断には複数の環境での比較が残る。 [Mizume の検証記録](../measurements/native-timeout-override.json)
 
 ```sh
 python3 benchmarks/native_deadline_trials.py --repetitions 3
 python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 4
 python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 3 \
-  --coctra-timeout-ms 4000 8000
+  --mizume-timeout-ms 4000 8000
 ```

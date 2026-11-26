@@ -10,7 +10,7 @@ from draft_recovery import exchange
 
 
 class DraftRecoveryTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

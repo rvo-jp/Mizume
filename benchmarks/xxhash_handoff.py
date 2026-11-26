@@ -57,7 +57,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arm",choices=("coctra","rust","cpp"))
     parser.add_argument("project",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--xxhash",type=Path,required=True)
     parser.add_argument("--crate",type=Path,required=True)
     args = parser.parse_args()

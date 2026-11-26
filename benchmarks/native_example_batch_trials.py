@@ -147,7 +147,7 @@ def experiment(args):
                clang=subprocess.check_output(["clang", "--version"], text=True).splitlines()[0],
                binaries={name:sha256(path.read_bytes()).hexdigest() for name,path in builds.items()})
     for size in SIZES:
-        with tempfile.TemporaryDirectory(prefix="coctra-example-batch-") as temp:
+        with tempfile.TemporaryDirectory(prefix="mizume-example-batch-") as temp:
             graph, wanted = workload(Path(temp), args.baseline, size)
             graph_digest = sha256(graph.read_bytes()).hexdigest()
             expected = None
@@ -164,9 +164,9 @@ def experiment(args):
                     yield dict(kind="trial", size=size, repetition=repetition+1, version=name,
                                requirements=checks, seconds=round(duration, 6), report_sha256=digest,
                                graph_bytes=graph.stat().st_size)
-    with tempfile.TemporaryDirectory(prefix="coctra-example-recovery-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-example-recovery-") as temp:
         yield from recovery_trials(builds, Path(temp), RECOVERY_REPETITIONS)
-    with tempfile.TemporaryDirectory(prefix="coctra-example-limit-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-example-limit-") as temp:
         yield oversized_recovery_refusal(Path(temp), args.baseline)
 
 
@@ -207,11 +207,11 @@ def storage_estimate(graph):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=lambda p: Path(p).resolve())
-    parser.add_argument("--binary", default=ROOT/"target/release/coctra", type=lambda p: Path(p).resolve())
+    parser.add_argument("--binary", default=ROOT/"target/release/mizume", type=lambda p: Path(p).resolve())
     parser.add_argument("--storage-only", action="store_true")
     args = parser.parse_args()
     if args.storage_only:
-        with tempfile.TemporaryDirectory(prefix="coctra-fixture-pilot-") as temp:
+        with tempfile.TemporaryDirectory(prefix="mizume-fixture-pilot-") as temp:
             graph, _ = workload(Path(temp), args.baseline, SIZES[-1])
             print(json.dumps(storage_estimate(graph)))
         return

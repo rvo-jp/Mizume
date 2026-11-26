@@ -9,7 +9,7 @@ from literal_repair_replay import call
 
 
 class FileEffectTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()

@@ -152,7 +152,7 @@ def measure(args):
     digest, trial, accepted = trial_submissions(args.report)
     environment = provenance(args)
     if trial["environment"]["coctra_sha256"] != environment["coctra_sha256"]:
-        raise ValueError("use the Coctra binary from the agent comparison")
+        raise ValueError("use the Mizume binary from the agent comparison")
     callers = trial["callers"]
     rounds = rounds_for(callers)
     want = expected(SEED, rounds, callers)
@@ -241,7 +241,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--summarize", action="store_true", help="validate an existing runtime log against its trial report")
     parser.add_argument("--sources", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     args.codex = "codex"

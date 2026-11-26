@@ -83,7 +83,7 @@ def run_case(binary, root, oracle):
     manual.mkdir()
     other_graph = manual/graph.name
     other_graph.write_bytes(initial)
-    with patch.dict(os.environ,{"COCTRA_Z3":str(manual/"unavailable")}):
+    with patch.dict(os.environ,{"MIZUME_Z3":str(manual/"unavailable")}):
         reply, unresolved = call(binary,other_graph,"apply",query)
     [unresolved_diagnostic] = unresolved["diagnostics"]
     if (not reply["isError"] or unresolved_diagnostic["code"] != "ambiguous_synthesis"
@@ -104,18 +104,18 @@ def run_case(binary, root, oracle):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     parser.add_argument("--repetitions",type=int,default=3)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-png-decision-") as directory:
+    with TemporaryDirectory(prefix="mizume-png-decision-") as directory:
         root = Path(directory).resolve()
         oracle,version = reference(root)
         trials = []
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             for i in range(args.repetitions):
                 run = root/str(i)
                 run.mkdir()

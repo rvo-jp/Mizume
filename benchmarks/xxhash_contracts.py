@@ -181,7 +181,7 @@ def replay(binary, checkout, word_read=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--xxhash", type=Path, required=True)
     parser.add_argument("--word-read", action="store_true", help="also migrate the accepted implementation with its retained examples")
     args = parser.parse_args()

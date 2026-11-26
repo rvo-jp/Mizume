@@ -10,7 +10,7 @@ from public_migration import (ARTIFACTS, ROOT, GraphEdits, InjectionUnavailable,
 
 
 class PublicContractTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_one_kernel_edit_preserves_the_public_contract_at_scale(self):
         with tempfile.TemporaryDirectory() as temp:

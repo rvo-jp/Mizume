@@ -13,9 +13,9 @@ from literal_repair_replay import call
 from qoi_record_proof import checked
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class CallDecisionTests(unittest.TestCase):
-    binary = ROOT/"target/release/coctra"
+    binary = ROOT/"target/release/mizume"
 
     def test_finds_the_single_distinguishing_input_and_applies_the_answer_atomically(self):
         with TemporaryDirectory() as directory:
@@ -51,7 +51,7 @@ class CallDecisionTests(unittest.TestCase):
             self.assertEqual(diagnostic["call_synthesis"]["computed_example"],dict(
                 inputs=[rare],returns=[dict(function=first,actual=rare),dict(function=second,actual=0)]))
             self.assertEqual(graph.read_bytes(),saved)
-            with patch.dict(os.environ,{"COCTRA_Z3":str(root/"unavailable")}):
+            with patch.dict(os.environ,{"MIZUME_Z3":str(root/"unavailable")}):
                 _, unresolved = call(self.binary,graph,"apply",dict(revision=1,edits=[select]))
             self.assertNotIn("computed_example",unresolved["diagnostics"][0]["call_synthesis"])
 

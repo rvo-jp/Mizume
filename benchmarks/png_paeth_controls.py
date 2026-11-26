@@ -97,7 +97,7 @@ def main():
     parser.add_argument("--cbmc",type=Path,required=True)
     parser.add_argument("--kani",type=Path,required=True)
     args=parser.parse_args()
-    with TemporaryDirectory(prefix="coctra-png-paeth-controls-") as temporary:
+    with TemporaryDirectory(prefix="mizume-png-paeth-controls-") as temporary:
         root=Path(temporary).resolve()
         decoder,version=reference(root)
         expected={inputs:decode_predictor(decoder,*inputs) for inputs in product(VALUES,repeat=3)}

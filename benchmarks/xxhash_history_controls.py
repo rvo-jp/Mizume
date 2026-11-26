@@ -174,7 +174,7 @@ def control_states(checkout, crate):
                 observed = check_consumers(directory,client,oracle,data,stage=="fault",stage!="reference")
                 target = {"original":expected["approved"]["original"]} if stage == "reference" else expected[stage]
                 if observed != target:
-                    raise ValueError(f"external results diverge from the Coctra case at {arm}/{stage}")
+                    raise ValueError(f"external results diverge from the Mizume case at {arm}/{stage}")
                 stages[stage] = observed
                 if stage == "fault":
                     try:

@@ -24,12 +24,12 @@ use kernel::{Kernel, Outcome, failure};
 use serde_json::{Value, json};
 use std::{env, ffi::OsStr, io, path::Path, process::ExitCode};
 
-const USAGE: &str = "Usage: coctra session <project.spg.json>
-       coctra mcp [--compact|--full] <project.spg.json>
-       coctra tools [--compact|--full]
-       coctra call <project.spg.json> <tool> <json-arguments|->
-       coctra track-ids <project.spg.json>
-       coctra merge-driver <base> <current> <incoming> [project.spg.json]";
+const USAGE: &str = "Usage: mizume session <project.spg.json>
+       mizume mcp [--compact|--full] <project.spg.json>
+       mizume tools [--compact|--full]
+       mizume call <project.spg.json> <tool> <json-arguments|->
+       mizume track-ids <project.spg.json>
+       mizume merge-driver <base> <current> <incoming> [project.spg.json]";
 
 fn write_outcome(result: Outcome<Value>, diagnostic_limit: usize) -> ExitCode {
     match result {
@@ -95,7 +95,7 @@ fn session(path: &Path, catalog: Option<Catalog>) -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            eprintln!("Coctra session I/O failed: {error}");
+            eprintln!("Mizume session I/O failed: {error}");
             ExitCode::FAILURE
         }
     }

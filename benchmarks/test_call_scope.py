@@ -12,7 +12,7 @@ from literal_repair_replay import call
 
 
 class CallScopeTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_repair_uses_committed_forwarding_and_keeps_approved_exceptions(self):
         with TemporaryDirectory() as directory:

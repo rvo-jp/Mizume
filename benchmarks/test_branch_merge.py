@@ -14,7 +14,7 @@ from literal_repair_replay import call
 
 
 class BranchMergeTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -31,9 +31,9 @@ class BranchMergeTests(unittest.TestCase):
         graph.commit(self.binary, self.graph)
         self.cli("track-ids", self.graph)
         git(self.project, "init", "-b", "main", "--quiet")
-        git(self.project, "config", "merge.coctra.driver", f"{shlex.quote(str(self.binary))} merge-driver %O %A %B %P")
-        git(self.project, "config", "merge.coctra.recursive", "binary")
-        (self.project / ".gitattributes").write_text("*.spg.json merge=coctra\n")
+        git(self.project, "config", "merge.mizume.driver", f"{shlex.quote(str(self.binary))} merge-driver %O %A %B %P")
+        git(self.project, "config", "merge.mizume.recursive", "binary")
+        (self.project / ".gitattributes").write_text("*.spg.json merge=mizume\n")
         git(self.project, "add", ".gitattributes")
         self.commit("base")
         git(self.project, "branch", "right")
@@ -106,7 +106,7 @@ class BranchMergeTests(unittest.TestCase):
         self.assertFalse(reply["isError"],result)
         self.assertEqual(len(result[receipt]),1)
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_merge_refuses_combined_regression_and_requires_the_project_path(self):
         parent = self.project/"project files"
         parent.mkdir()
@@ -124,14 +124,14 @@ class BranchMergeTests(unittest.TestCase):
         saved = self.graph.read_bytes()
 
         driver = f"{shlex.quote(str(self.binary))} merge-driver %O %A %B"
-        git(self.project,"config","merge.coctra.driver",driver)
+        git(self.project,"config","merge.mizume.driver",driver)
         with self.assertRaises(subprocess.CalledProcessError) as missing:
             self.merge()
         self.assertIn(b"merge_missing_project_path",missing.exception.output)
         self.assertEqual(self.graph.read_bytes(),saved)
         git(self.project,"merge","--abort")
 
-        git(self.project,"config","merge.coctra.driver",driver+" %P")
+        git(self.project,"config","merge.mizume.driver",driver+" %P")
         with self.assertRaises(subprocess.CalledProcessError) as refused:
             self.merge()
         [report] = [json.loads(line) for line in refused.exception.output.splitlines() if line.startswith(b"{")]
@@ -145,7 +145,7 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(self.graph.read_bytes(),saved)
         self.assertEqual(git(self.project,"rev-parse","HEAD").strip(),local)
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_merge_keeps_independent_changes_and_checks_the_approved_scope(self):
         self.apply(dict(op="set_requirement_retained",id=self.requirement,retained=False),
                    dict(op="remove",id=self.requirement))
@@ -163,7 +163,7 @@ class BranchMergeTests(unittest.TestCase):
         self.assertEqual(self.state()["nodes"][str(left)]["value"],1)
         self.assertEqual(self.state()["nodes"][str(self.value)]["value"],11)
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_merge_rejects_a_violation_of_the_approved_postcondition(self):
         left,right,function = self.retain_product(postcondition=True)
         self.checked_scale(left,1,receipt="verified_postconditions")
@@ -526,7 +526,7 @@ class BranchMergeTests(unittest.TestCase):
         self.assertFalse(reply["isError"], review)
         added, = review["items"]
         self.assertEqual(added["change"], "added")
-        if os.environ.get("COCTRA_Z3") or which("z3"):
+        if os.environ.get("MIZUME_Z3") or which("z3"):
             args = dict(base_commit=right_head,section="equivalence",target=detail_id)
             reply, proof = call(self.binary,self.graph,"review",args)
             self.assertFalse(reply["isError"],proof)

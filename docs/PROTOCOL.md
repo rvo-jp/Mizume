@@ -1,6 +1,6 @@
 # 構造操作プロトコル
 
-`coctra session <project.spg.json>` を起動し、標準入力から 1 行につき 1 個の JSON 要求を送る。標準出力に 1 行の JSON 応答を返し、セッションが続く間は次の要求を受け付ける。入出力は UTF-8。パスはプロセスの作業ディレクトリから解決する。ローカルで信頼できるクライアント向けのインターフェースである。
+`mizume session <project.spg.json>` を起動し、標準入力から 1 行につき 1 個の JSON 要求を送る。標準出力に 1 行の JSON 応答を返し、セッションが続く間は次の要求を受け付ける。入出力は UTF-8。パスはプロセスの作業ディレクトリから解決する。ローカルで信頼できるクライアント向けのインターフェースである。
 
 新しいプロジェクトのリビジョンは 0。最初の `commit` でファイルを保存する。状態を調べる最初の要求は `{"op":"inspect"}` とする。起動に失敗すると診断を 1 行返して終了する。EOF でセッションを閉じると作業版が破棄される。確定の応答を受け取れなかった場合は、開き直してリビジョンとノードを確認する。
 
@@ -30,7 +30,7 @@
 
 編集には作業版が必要。挿入や置換を組み合わせて親子関係と参照を接続する。`remove` と `replace` は単一ノードを操作し、不要になる子や参照も編集側で更新する。`diff` は既定で確定版から作業版への差分を返す。`base` に同じプロジェクトの過去のスナップショットのパスを指定すると、その版から現在の確定版への差分を返す。
 
-`verify` は終了コードの条件があれば確定版を一度生成し、`inputs` と `files.setup` の組ごとに独立した一時ディレクトリで実行する。ネイティブ試験の実時間の上限は、プロセスごとに標準で 2 秒。環境変数 `COCTRA_NATIVE_TIMEOUT_MS` に 1 以上のミリ秒（32 ビット符号なし整数）を指定すると、`verify`、検証付きの `apply`、`deliver` などに同じ上限が適用される。Z3 を使う照合にはソルバー用の期限がある。要求ごとに `requirement`、`expected`、`passed` を返す。入力またはファイル条件があれば、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。引数とファイル条件が空の場合はトップレベルの `execution` に結果が入る。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。`function_checks` は公開関数の戻り値を検査した結果。ネイティブ試験の件数は両配列の合計（省略時は 0）。保存した委譲条件の成立は `structural` の要求 ID に示す。
+`verify` は終了コードの条件があれば確定版を一度生成し、`inputs` と `files.setup` の組ごとに独立した一時ディレクトリで実行する。ネイティブ試験の実時間の上限は、プロセスごとに標準で 2 秒。環境変数 `MIZUME_NATIVE_TIMEOUT_MS` に 1 以上のミリ秒（32 ビット符号なし整数）を指定すると、`verify`、検証付きの `apply`、`deliver` などに同じ上限が適用される。Z3 を使う照合にはソルバー用の期限がある。要求ごとに `requirement`、`expected`、`passed` を返す。入力またはファイル条件があれば、`runs` に `inputs` と `execution` が並び、各チェックの `run` は対応する 0 始まりの位置を示す。引数とファイル条件が空の場合はトップレベルの `execution` に結果が入る。`execution.status` は `exited`、`terminated`、`timed_out` のいずれか。`function_checks` は公開関数の戻り値を検査した結果。ネイティブ試験の件数は両配列の合計（省略時は 0）。保存した委譲条件の成立は `structural` の要求 ID に示す。
 
 要求の `inputs` は終了コード条件または関数の戻り値条件と一緒に指定する。終了コード条件で入口が選択済みなら、確定時に入力の個数と型が入口に一致するか検証する。引数を取る入口で個数違いによる終了コード `64` を期待する場合は、個数の異なる `inputs` を保存できる。その実行は `runs` に記録される。コマンドライン表現は [具体設計](DESIGN.md#ネイティブ入口) を参照。
 
@@ -88,7 +88,7 @@ C の保持例ではレコードの期待値でスカラーと長さを同時に
 
 ## 外部アーカイブの版を固定する
 
-macOS arm64 で統合先を固定するには、`c_import.archive` に自己完結した `.a` の SHA-256 を小文字で指定する。MCP サーバーや CLI を起動する側の環境変数 `COCTRA_NATIVE_ARCHIVES` に、実行を許可するアーカイブを置いた絶対ディレクトリを設定する。ファイル名は `<SHA-256>.a` とする。パスやリンカーフラグを SPG の操作から渡す必要はない。
+macOS arm64 で統合先を固定するには、`c_import.archive` に自己完結した `.a` の SHA-256 を小文字で指定する。MCP サーバーや CLI を起動する側の環境変数 `MIZUME_NATIVE_ARCHIVES` に、実行を許可するアーカイブを置いた絶対ディレクトリを設定する。ファイル名は `<SHA-256>.a` とする。パスやリンカーフラグを SPG の操作から渡す必要はない。
 
 複数の宣言で版を共有する場合、`{"kind":"native_archive","name":"Zstandard","sha256":"…"}` にハッシュを置き、`c_import.archive` または `c_resource.archive` に `{"dependency":57}` のような参照を記録する。依存 57 の `sha256` を更新すると、参照する全宣言を候補の版に解決する。旧版のレビューでは旧宣言が指すハッシュを読み、影響の経路にアーカイブの ID を返せる。個別指定には従来どおり SHA-256 の文字列を使える。
 
@@ -106,7 +106,7 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。明示した引数順を使う場合は `borrow.argument` を省略し、その引数順で `resource` を一回指定する。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
 
-C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Coctra は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/test_native_archive.py)
+C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/test_native_archive.py)
 
 ## 定数からの引数抽出
 
@@ -239,7 +239,7 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 {"op":"expose_return_details","function":{"module":"decoder","name":"convert"},"variant":"convert_details","record":48,"legacy_field":49,"bindings":[{"field":50,"binding":21}],"retain_delegation":"旧 API は同じ変換結果の件数を返す"}
 ```
 
-Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を一度評価してから、追加の値を読む。旧関数は詳細関数を一度呼び、`legacy_field` を返す。旧関数とその仮引数の ID、呼び出し側、C 公開宣言を維持する。`retain_delegation` を指定するとフィールドを固定する保持要求も作る。`apply` の `refactorings` は `legacy`、`detailed`、`legacy_field` と、保持条件を作った場合は `requirement` を返す。`verify:true` を指定すると旧来の保存例も確定前に実行する。変換方式や新たに計算する値の判断は別途必要になる。 [ネイティブでの再現](studies/SIMDUTF_OBSERVATIONS.md#coctra-での再現と対照)
+Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を一度評価してから、追加の値を読む。旧関数は詳細関数を一度呼び、`legacy_field` を返す。旧関数とその仮引数の ID、呼び出し側、C 公開宣言を維持する。`retain_delegation` を指定するとフィールドを固定する保持要求も作る。`apply` の `refactorings` は `legacy`、`detailed`、`legacy_field` と、保持条件を作った場合は `requirement` を返す。`verify:true` を指定すると旧来の保存例も確定前に実行する。変換方式や新たに計算する値の判断は別途必要になる。 [ネイティブでの再現](studies/SIMDUTF_OBSERVATIONS.md#mizume-での再現と対照)
 
 `observe_retained_examples:true` を加えると、確定版で旧関数を直接呼んだ保持例の入力を使い、指定したフィールドの各値を Kernel が観測する。旧関数と到達する依存は確定版と内容が一致している必要がある。ファイル操作、外部 C 呼び出し、Hole、依存の差し替えを含む例は利用できない。旧結果と既存の出力条件に合った例から詳細レコード全体と既存の出力条件を保持する。同じ入力と結果は一件にまとめ、`examples` に `source_revision`、`observed_examples`、`retained_examples` を返す。観測が旧例に合わないときは `observation_source_mismatch` になる。旧版が規定していなかった出力バイトや、どの束縛をどのフィールドに割り当てるべきかは、新 API の要求に基づいて別に検証する。
 
@@ -411,7 +411,7 @@ MCP・シェルではバッチの唯一の編集として指定する。JSON Lin
 
 `verify` に `{"reference":"passing.spg.json"}` を渡すと、現在の検証結果と、参照版から復元した候補の試験結果を一度に取得できる。参照版は呼び出し側が選ぶ。現在の版を一度実行し、同じ失敗例を使って上記の候補を調べる。一意に通る場合、`snapshot_repair` に候補数・試験数・ID、`verified_candidate_requirements` に候補で合格した実行条件、`suggested_call` に基準リビジョンと `verify:true` を持つ `apply` を返す。この応答中の `function_checks` は現在の版の観測値。提示した置換は具体的なノード値を保持し、適用時点に再び全条件を検査する。基準リビジョンが進んだ場合は拒否する。照会後に参照ファイルが変更されても置換の意味は変わらない。候補が一意に決まらない場合や参照が無効な場合は、通常の検証結果に `snapshot_diagnostics` を添える。照会でプロジェクトを更新することはない。
 
-MCP の `verify`、シェルの `coctra call <project> verify`、JSON Lines の `{"op":"verify"}` は、同じ保存条件と承認済みの証明を検査する。JSON Lines でも `summary:true`、`strict:true`、`reuse:true` を指定できる。厳密検証の失敗は、シェルでは終了コード、JSON Lines では該当行の `ok:false`、MCP ではツールエラーで示す。証明だけがある場合の `native_checks` は0で、証明の結果は別のフィールドで返す。
+MCP の `verify`、シェルの `mizume call <project> verify`、JSON Lines の `{"op":"verify"}` は、同じ保存条件と承認済みの証明を検査する。JSON Lines でも `summary:true`、`strict:true`、`reuse:true` を指定できる。厳密検証の失敗は、シェルでは終了コード、JSON Lines では該当行の `ok:false`、MCP ではツールエラーで示す。証明だけがある場合の `native_checks` は0で、証明の結果は別のフィールドで返す。
 
 `summary:true` を加えると、現在版の全結果の代わりに実行・失敗・構造・手動の各条件数と最大 4 件の診断を返す。失敗した関数例の診断には要求 ID と期待値・実測値が付く。参照版を併用したときも修復候補と `suggested_call` を返す。
 
@@ -471,7 +471,7 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
 
 実行環境を管理する側は、新規の `verify` に `export_baseline_evidence:true` を指定して、`baseline_evidence` の内容を SPG と同じディレクトリの JSON ファイルに保存できる。対象は合格した保持例のうち、純粋な公開関数を直接呼び、出力バッファと依存の差し替えを使わない例。1件から65,536件までを記録する。外部挙動や現行版の発行結果は別に検証する。
 
-記録と SPG を同じ Git コミットに入れ、管理者が承認した**完全なコミット ID**、JSON ファイル名、`compare_baseline:true` を `prior_examples` または `prior_summary` の `review` に渡す。読み取るのは指定コミット内の通常ファイル。記録を使う側でも SPG、Coctra 実行ファイル、Clang の版表示、実行ターゲットを照合する。観測を作った環境と承認者への信頼は、コミットを選ぶ側が担う。 `reuse:true` はそれぞれ別の実行方法で指定する。
+記録と SPG を同じ Git コミットに入れ、管理者が承認した**完全なコミット ID**、JSON ファイル名、`compare_baseline:true` を `prior_examples` または `prior_summary` の `review` に渡す。読み取るのは指定コミット内の通常ファイル。記録を使う側でも SPG、Mizume 実行ファイル、Clang の版表示、実行ターゲットを照合する。観測を作った環境と承認者への信頼は、コミットを選ぶ側が担う。 `reuse:true` はそれぞれ別の実行方法で指定する。
 
 ```json
 {"base_commit":"0123456789abcdef0123456789abcdef01234567","section":"prior_summary",

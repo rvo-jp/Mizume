@@ -14,7 +14,7 @@ class SnapshotRepairTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.graph = Path(temp.name) / "current.spg.json"
         self.reference = self.graph.with_name("passing.spg.json")
-        self.binary = ROOT / "target/release/coctra"
+        self.binary = ROOT / "target/release/mizume"
         self.e = GraphEdits()
 
     def save(self, functions, target, expected, substitute=None, inputs=()):

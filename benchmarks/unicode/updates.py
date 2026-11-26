@@ -1,4 +1,4 @@
-"""Replay three real UCD upgrades on existing Coctra, Rust and C++ projects."""
+"""Replay three real UCD upgrades on existing Mizume, Rust and C++ projects."""
 import argparse
 import ctypes
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from coctra_machine import GraphEdits, check_machine, class_pages, declarations, encoded_actions, submit
+from mizume_machine import GraphEdits, check_machine, class_pages, declarations, encoded_actions, submit
 from machine import compile_rules
 from releases import RELEASES
 from specification import Specification

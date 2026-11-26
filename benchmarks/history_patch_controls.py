@@ -104,9 +104,9 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report", type=Path)
     cli.add_argument("--checkout", required=True, type=Path)
-    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = cli.parse_args()
-    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-git-controls-") as temp:
+    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="mizume-git-controls-") as temp:
         root = Path(temp).resolve()
         upstream = root / "upstream"
         upstream.mkdir()

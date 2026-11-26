@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from coctra_machine import build
+from mizume_machine import build
 from machine import compile_rules
 from releases import RELEASES, build_client, corpus, run_client
 from specification import Specification, assignment_mask

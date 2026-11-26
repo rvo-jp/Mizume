@@ -123,7 +123,7 @@ fn dispatch(
                 .unwrap_or(VERSIONS[0]);
             Ok(json!({
                 "protocolVersion":version,
-                "serverInfo":{"name":"coctra","version":env!("CARGO_PKG_VERSION")},
+                "serverInfo":{"name":env!("CARGO_PKG_NAME"),"version":env!("CARGO_PKG_VERSION")},
                 "capabilities":{"tools":{}},
                 "instructions":format!(
                     "The graph opened at revision {} with next_id {}. For a regression against retained examples in a tracked Git snapshot, use recover to find and verify a repair using local history. Use the current revision for other edits. After a commit use the returned revision. Use overview to locate unfamiliar definitions and verify to run saved examples. For targeted reads select names or subtrees.",

@@ -179,14 +179,14 @@ def run_case(binary, graph, upstream):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("qoi",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-qoi-public-record-") as work:
+    with TemporaryDirectory(prefix="mizume-qoi-public-record-") as work:
         root = Path(work).resolve()
         oracle,header = decoder(args.qoi.resolve(),root)
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             result = run_case(binary,root/"qoi.spg.json",oracle)
         print(json.dumps(dict(qoi=QOI_COMMIT,header_sha256=header,coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
                               **result),indent=2,sort_keys=True))

@@ -24,7 +24,7 @@ class ProvidedIntentTests(unittest.TestCase):
                 file_report.check_provided_starter(histogram.TASK, "coctra", {**row, **changed}, hashes)
 
     def test_three_arms_receive_the_same_cases_without_a_working_implementation(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         for contract in (histogram, rle_decode):
             expected = list(map(file_cli.manifest_case, contract.required_checks("initial")))
             for arm in ARTIFACTS:

@@ -10,7 +10,7 @@ from literal_repair_replay import call
 
 
 class FileReadLimitTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

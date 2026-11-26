@@ -289,7 +289,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="coctra-bat-merge-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-bat-merge-") as temp:
         work = Path(temp)
         repository = args.repository.resolve()
         project = prepare(repository, work, PARENT, False)

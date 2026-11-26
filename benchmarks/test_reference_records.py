@@ -11,7 +11,7 @@ from literal_repair_replay import call
 
 
 class ReferenceRecordTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_observation_preserves_old_output_and_checks_candidate_independently(self):
         with TemporaryDirectory() as directory:

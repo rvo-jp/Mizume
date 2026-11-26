@@ -104,7 +104,7 @@ def experiment(binary, baseline, directory):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     with TemporaryDirectory() as work:
         print(json.dumps(experiment(args.binary.resolve(), args.baseline.resolve(), Path(work)), indent=2))

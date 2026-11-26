@@ -160,9 +160,10 @@ def measure(binary, graph, executable, source, jobs, counts, repetitions, deadli
             for maximum in budgets:
                 before = monotonic()
                 with patch.dict(os.environ):
+                    os.environ.pop("MIZUME_NATIVE_TIMEOUT_MS", None)
                     os.environ.pop("COCTRA_NATIVE_TIMEOUT_MS", None)
                     if maximum is not None:
-                        os.environ["COCTRA_NATIVE_TIMEOUT_MS"] = str(maximum)
+                        os.environ["MIZUME_NATIVE_TIMEOUT_MS"] = str(maximum)
                     report = checked(binary,graph,"verify",{})
                 checks = [dict(iterations=count,passed=result["passed"],execution=result["execution"])
                           for count,result in zip(counts,report["function_checks"],strict=True)]
@@ -181,23 +182,23 @@ def measure(binary, graph, executable, source, jobs, counts, repetitions, deadli
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("zstd",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--jobs",type=int,default=os.cpu_count())
     parser.add_argument("--repetitions",type=int,default=3)
     parser.add_argument("--iterations",nargs="+",type=int,default=[125,800])
-    parser.add_argument("--coctra-timeout-ms",nargs="+",type=int,default=[])
+    parser.add_argument("--mizume-timeout-ms","--coctra-timeout-ms",nargs="+",type=int,default=[])
     args = parser.parse_args()
     counts = sorted(set(args.iterations))
     if min(counts) < 1 or args.jobs < 1 or args.repetitions < 1:
         parser.error("iteration counts, jobs, and repetitions must be positive")
-    if any(not 0 < limit <= 0xffffffff for limit in args.coctra_timeout_ms):
-        parser.error("Coctra timeout values must be positive 32-bit millisecond counts")
-    deadlines = [None,*sorted(set(args.coctra_timeout_ms))]
+    if any(not 0 < limit <= 0xffffffff for limit in args.mizume_timeout_ms):
+        parser.error("Mizume timeout values must be positive 32-bit millisecond counts")
+    deadlines = [None,*sorted(set(args.mizume_timeout_ms))]
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-native-ci-pressure-") as work:
+    with TemporaryDirectory(prefix="mizume-native-ci-pressure-") as work:
         root = Path(work).resolve()
         source,executable,graph,assets = prepare(root,args.zstd.resolve(),binary,counts)
-        with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+        with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":str(assets)}):
             observations = measure(binary,graph,executable,source,args.jobs,counts,args.repetitions,deadlines)
         data = dict(platform=sys.platform,machine=platform.machine(),logical_cpus=os.cpu_count(),
                     zstandard=RELEASES["v1.5.7"],coctra_sha256=sha256(binary.read_bytes()).hexdigest(),

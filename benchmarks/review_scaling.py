@@ -163,7 +163,7 @@ def measure_rules(binaries, retained, unrelated):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--session", action="store_true", help="measure repeat queries in one MCP connection")
     mode.add_argument("--large", action="store_true", help="use a Git baseline larger than 16 MiB")

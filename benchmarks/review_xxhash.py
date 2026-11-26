@@ -699,7 +699,7 @@ def measure_paired_replay(binary, previous, root, oracle):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--selection", action="store_true", help="review an unchanged contract after a wrapper-only edit")
     mode.add_argument("--c-boundary", action="store_true", help="redirect one C symbol without changing its declared ABI")

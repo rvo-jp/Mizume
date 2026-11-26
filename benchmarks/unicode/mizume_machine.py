@@ -1,4 +1,4 @@
-"""Generate and check Coctra native streaming transitions from a pinned Unicode specification."""
+"""Generate and check Mizume native streaming transitions from a pinned Unicode specification."""
 import argparse
 import ctypes
 import json

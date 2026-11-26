@@ -10,12 +10,12 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from api_migration import COMPARISON_MODEL, GraphEdits, ROOT
-from compare import agent_run, codex_metrics, run
+from compare import MCP_SERVER, agent_run, codex_metrics, run
 from migration_transport import rpc_requests, tool_body
 
 PROFILES = ("full","standard","compact")
 ANSWER_ONLY = "Reply with exactly OK. Do not use tools or inspect files."
-READ_ONLY = "Call Coctra overview once. Reply with exactly REVISION=1 if the result reports revision 1."
+READ_ONLY = "Call Mizume overview once. Reply with exactly REVISION=1 if the result reports revision 1."
 REPETITIONS = 3
 
 
@@ -134,7 +134,7 @@ def agent_experiment(args, work):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--codex",help="Run the paired live Codex calibration using this executable.")
     parser.add_argument("--agent-phase",choices=("startup","use","all"),default="all")
     args = parser.parse_args()
@@ -143,7 +143,7 @@ def main():
     with TemporaryDirectory() as temp:
         root = Path(temp)
         if args.codex:
-            pinned = root/"coctra"
+            pinned = root / MCP_SERVER
             shutil.copy2(args.binary,pinned)
             args.binary = pinned
         record = dict(binary_sha256=sha256(args.binary.read_bytes()).hexdigest(),protocol=protocol(args.binary,root))

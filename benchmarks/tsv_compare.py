@@ -457,7 +457,7 @@ def assess(summary):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--agent", choices=("codex", "claude"), default="codex")
@@ -469,7 +469,7 @@ def main():
     parser.add_argument("--audit-output-writes", action="store_true",
                         help="observe each graded program under a file size limit in addition to the registered score")
     parser.add_argument("--capture-repaired-spg", type=Path,
-                        help="save the first repaired Coctra graph only if trial one succeeds")
+                        help="save the first repaired Mizume graph only if trial one succeeds")
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--token-budget", type=int, default=350_000)
@@ -479,19 +479,19 @@ def main():
         parser.error("--provided-intent supports the RLE and histogram protocols")
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
-        parser.error("build Coctra or pass --binary")
+        parser.error("build Mizume or pass --binary")
     if min(args.repetitions, args.seconds, args.token_budget) < 1:
         parser.error("repetitions, seconds, and token budget must be positive")
     arms = list(dict.fromkeys(args.arm or ARTIFACTS))
     capture = args.capture_repaired_spg
     if capture and ("coctra" not in arms or capture.exists() or not capture.parent.is_dir()):
-        parser.error("--capture-repaired-spg needs the Coctra arm and a new path in an existing directory")
+        parser.error("--capture-repaired-spg needs the Mizume arm and a new path in an existing directory")
     randomizer = random.Random(args.seed)
     trials = []
     environment = provenance(args)
     if args.agent == "claude":
         environment["claude"] = version([args.claude, "--version"])
-    with tempfile.TemporaryDirectory(prefix="coctra-file-trials-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="mizume-file-trials-") as scratch:
         for repeat in range(args.repetitions):
             order = arms[:]
             randomizer.shuffle(order)

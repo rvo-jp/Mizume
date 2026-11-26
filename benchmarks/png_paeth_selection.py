@@ -254,14 +254,14 @@ def run_case(binary, graph, oracle):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     args = parser.parse_args()
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-png-paeth-") as temporary:
+    with TemporaryDirectory(prefix="mizume-png-paeth-") as temporary:
         root = Path(temporary).resolve()
         oracle,version = reference(root)
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             data = run_case(binary,root/"paeth.spg.json",oracle)
         data.update(libpng=version,coctra_sha256=sha256(binary.read_bytes()).hexdigest())
         print(json.dumps(data,indent=2,sort_keys=True))

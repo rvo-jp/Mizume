@@ -1,4 +1,4 @@
-"""Build a scalar UTF-16LE converter through Coctra and compare released simdutf behavior."""
+"""Build a scalar UTF-16LE converter through Mizume and compare released simdutf behavior."""
 
 import argparse
 from collections import Counter
@@ -361,14 +361,14 @@ def source_controls(probe, root, fixtures, details, rustc):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path, help="local simdutf repository with the required release commits")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--cxx", default="clang++")
     parser.add_argument("--rustc", default="rustc")
     parser.add_argument("--compare-observed-migration", action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
-    with tempfile.TemporaryDirectory(prefix="coctra-simdutf-compatibility-") as directory:
+    with tempfile.TemporaryDirectory(prefix="mizume-simdutf-compatibility-") as directory:
         root = Path(directory).resolve()
         old_probe = build_probe(repository, root / LEGACY_VERSION, args.cxx, LEGACY_VERSION)
         probe = build_probe(repository, root / DETAILS_VERSION, args.cxx, DETAILS_VERSION)

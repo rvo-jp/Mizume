@@ -112,7 +112,7 @@ def case(binary, graph, n, exact_only):
 
 
 def crosscheck_faults(qoi, results):
-    with TemporaryDirectory(prefix="coctra-proof-oracle-") as scratch:
+    with TemporaryDirectory(prefix="mizume-proof-oracle-") as scratch:
         oracle, header = prepare_upstream_index(qoi.resolve(), Path(scratch))
         count = 0
         for scale in results:
@@ -128,7 +128,7 @@ def crosscheck_faults(qoi, results):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT/"target/release/mizume")
     parser.add_argument("--consumers", type=int, nargs="+", default=[20, 200])
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--qoi", type=Path, help="cross-check fault witnesses with the fixed upstream C implementation")
@@ -140,7 +140,7 @@ def main():
     binary = args.binary.resolve()
     data = []
     for n in args.consumers:
-        with TemporaryDirectory(prefix="coctra-proof-reuse-") as scratch:
+        with TemporaryDirectory(prefix="mizume-proof-reuse-") as scratch:
             root = Path(scratch)
             trials = []
             for repeat in range(args.repetitions):

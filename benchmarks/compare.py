@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Matched Codex trials of the same native-program requirements in Coctra, Rust and C++."""
+"""Matched Codex trials of the same native-program requirements in Mizume, Rust and C++."""
 
 import argparse
 from collections import Counter
@@ -27,8 +27,10 @@ from workloads import (
 ROOT = Path(__file__).resolve().parent.parent
 MATCH_EXIT = 42
 MISMATCH_EXIT = 13
+MCP_SERVER = "mizume"
+MCP_SERVER_NAMES = (MCP_SERVER, "coctra")
 DELIVERY = {
-    "coctra": "Work only through the configured Coctra MCP tools. Commit your solution to the project graph.",
+    "coctra": "Work only through the configured Mizume MCP tools. Commit your solution to the project graph.",
     "rust": "Use the local file and command tools. Put the solution in solution.rs using the Rust standard library.",
     "cpp": (
         "Use the local file and command tools. Put the solution in solution.cpp using the C++20 standard library. "
@@ -66,14 +68,14 @@ def submit(binary, graph, requests):
     data = "".join(json.dumps(request) + "\n" for request in requests)
     code, output, _, _ = run([binary, "session", graph], graph.parent, 30, data)
     if code != 0:
-        raise ValueError("Coctra session did not complete the evaluator operations")
+        raise ValueError("Mizume session did not complete the evaluator operations")
     replies = [json.loads(line) for line in output.splitlines()]
     if len(replies) != len(requests):
-        raise ValueError("Coctra session did not complete the evaluator operations")
+        raise ValueError("Mizume session did not complete the evaluator operations")
     rejected = [reply for reply in replies if not reply.get("ok")]
     if rejected:
         raise BuildError(
-            "Coctra rejected the evaluator operation",
+            "Mizume rejected the evaluator operation",
             (diagnostic["code"] for reply in rejected for diagnostic in reply["diagnostics"]),
         )
     return [reply["result"] for reply in replies]
@@ -457,7 +459,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
                     command_mentions[name] += 1
         if item.get("type") in {"command_execution", "file_change", "mcp_tool_call", "web_search"}:
             calls.add(item.get("id"))
-        if item.get("type") == "mcp_tool_call" and item.get("server") == "coctra":
+        if item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES:
             coctra_calls.add(item.get("id"))
             response = item.get("result")
             arguments = item.get("arguments")
@@ -504,7 +506,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
 
 
 def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False,
-              persist_session=False, allow_recover=False, catalog=None):
+              persist_session=False, allow_recover=False, catalog=None, server_name=MCP_SERVER):
     command = [
         args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -517,18 +519,19 @@ def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False
         if catalog is not None:
             mcp_args.append(f"--{catalog}")
         mcp_args.append(str(project))
+        server = f"mcp_servers.{server_name}"
         command += [
-            "-c", "mcp_servers.coctra.command=" + json.dumps(str(args.binary)),
-            "-c", "mcp_servers.coctra.args=" + json.dumps(mcp_args),
-            "-c", "mcp_servers.coctra.required=true",
-            "-c", 'mcp_servers.coctra.tools.apply.approval_mode="approve"',
+            "-c", f"{server}.command=" + json.dumps(str(args.binary)),
+            "-c", f"{server}.args=" + json.dumps(mcp_args),
+            "-c", f"{server}.required=true",
+            "-c", f'{server}.tools.apply.approval_mode="approve"',
         ]
         if file_cli or allow_build:
-            command += ["-c", 'mcp_servers.coctra.tools.build.approval_mode="approve"']
+            command += ["-c", f'{server}.tools.build.approval_mode="approve"']
         if allow_recover:
-            command += ["-c", 'mcp_servers.coctra.tools.recover.approval_mode="approve"']
+            command += ["-c", f'{server}.tools.recover.approval_mode="approve"']
         if file_cli:
-            command += ["-c", 'mcp_servers.coctra.tools.deliver.approval_mode="approve"']
+            command += ["-c", f'{server}.tools.deliver.approval_mode="approve"']
     return run(command + [prompt], workspace, args.seconds)
 
 
@@ -985,7 +988,7 @@ def smoke_timeout_capture(directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model")
     parser.add_argument("--task", choices=(*TASKS, arrays.TASK, arrays.HANDOFF_TASK), default="arithmetic")
@@ -1003,7 +1006,7 @@ def main():
     args = parser.parse_args()
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
-        parser.error("build Coctra or pass --binary")
+        parser.error("build Mizume or pass --binary")
     if not args.smoke and not args.reference_array and not args.model:
         parser.error("pass one pinned model for both arms with --model")
     if min(args.repetitions, args.seconds, args.token_budget) < 1:
@@ -1017,7 +1020,7 @@ def main():
             parser.error("--baseline none cannot be combined with a text baseline")
         baselines = []
 
-    with tempfile.TemporaryDirectory(prefix="coctra-bench-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="mizume-bench-") as scratch:
         directory = Path(scratch).resolve()
         if args.smoke:
             ok = smoke(args.binary, directory)

@@ -298,7 +298,7 @@ def measure_control(arm, proof_tool, work, oracle, variant):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("qoi",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT / "target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     parser.add_argument("--kani",type=Path,required=True)
     parser.add_argument("--cbmc",type=Path,required=True)
@@ -307,13 +307,13 @@ def main():
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-scalar-compatibility-") as tmp:
+    with TemporaryDirectory(prefix="mizume-scalar-compatibility-") as tmp:
         work = Path(tmp).resolve()
         upstream, header_digest = prepare_upstream_index(args.qoi.resolve(), work)
         rng = Random(0)
         results = []
         source_controls = {"cpp":args.cbmc.resolve(),"rust":args.kani.resolve()}
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             for repetition in range(1,args.repetitions+1):
                 cases = [(arm,variant) for arm in ("coctra","cpp","rust") for variant in VARIANTS]
                 rng.shuffle(cases)

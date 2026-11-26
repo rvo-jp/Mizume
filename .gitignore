@@ -1,4 +1,5 @@
 /target/
 .coctra.lock
+.DS_Store
 
 /benchmarks/**/__pycache__/

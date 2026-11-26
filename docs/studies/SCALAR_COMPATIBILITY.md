@@ -14,17 +14,17 @@ C++ の CBMC と Rust の Kani でも、同じ判定をする全入力のハー�
 
 QOI が過去の色を保持する配列の添字は、RGBA 四値の重み付き和の下位 6 ビットで決まる。この計算を公開 SPG 関数として構成し、上流の C マクロを呼ぶ別のライブラリで期待値を取得した。変更は、和の二つの項を入れ替える同値な変更と、それに加えて透明度 0 を 255 と扱う故障を注入した変更。透明度が 0 でない 4 例はどちらも通る。比較対象の `i32` は 32 ビット表現を取り、C++ と Rust も同じ幅で折り返す演算を使う。上流の画素に写す際は各値の下位 8 ビットを使う。 [QOI の添字計算](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h#L322)
 
-三方式で三条件を各 3 回、順序を入れ替えて検証した。すべての通常試験に合格し、同値な変更と全入力では振る舞いが変わる変更を三方式が区別した。どの方式も透明度 0 の反例を見つけ、ネイティブ実行で旧版と新版の結果が異なった。Coctra が返した反例は、上流の画素に写すと `(6, 0, 110, 0)` で、旧版は 20、候補は 9 だった。ループを含む変種を Coctra は `unsupported` とし、CBMC と Kani は実行されないループを含めて同値と判定した。 [27 件の各判定と反例](../measurements/qoi-scalar-compatibility.json)
+三方式で三条件を各 3 回、順序を入れ替えて検証した。すべての通常試験に合格し、同値な変更と全入力では振る舞いが変わる変更を三方式が区別した。どの方式も透明度 0 の反例を見つけ、ネイティブ実行で旧版と新版の結果が異なった。Mizume が返した反例は、上流の画素に写すと `(6, 0, 110, 0)` で、旧版は 20、候補は 9 だった。ループを含む変種を Mizume は `unsupported` とし、CBMC と Kani は実行されないループを含めて同値と判定した。 [27 件の各判定と反例](../measurements/qoi-scalar-compatibility.json)
 
 | 判定の中央値 | 同値な変更 | 故障を注入した変更 |
 | --- | ---: | ---: |
-| Coctra + Z3 | 0.092 秒 | 0.537 秒 |
+| Mizume + Z3 | 0.092 秒 | 0.537 秒 |
 | C++ + CBMC | 0.465 秒 | 0.064 秒 |
 | Rust + Kani | 0.384 秒 | 0.324 秒 |
 
-Coctra の故障判定は旧版と候補のネイティブ再実行を含む。C++ と Rust の式の検証は表の値で、ネイティブ利用側の別の実行はそれぞれ中央値 0.400 秒と 0.451 秒だった。Coctra で一つの関数を照合した要求引数は 107 バイトで、旧版の取得、両版の検証式の生成、反例の確認を一つの操作で行った。C++ と Rust では既存の検証器と同値性の短いハーネスを使った。エージェントの作業時間や導入費用は今後の比較対象。
+Mizume の故障判定は旧版と候補のネイティブ再実行を含む。C++ と Rust の式の検証は表の値で、ネイティブ利用側の別の実行はそれぞれ中央値 0.400 秒と 0.451 秒だった。Mizume で一つの関数を照合した要求引数は 107 バイトで、旧版の取得、両版の検証式の生成、反例の確認を一つの操作で行った。C++ と Rust では既存の検証器と同値性の短いハーネスを使った。エージェントの作業時間や導入費用は今後の比較対象。
 
-試作時の Z3 の既定設定では、項の順序変更だけでも 1 秒で判断できなかった。固定長の可換・結合演算をまず正規化し、SMT の探索で両版の値を比較すると、同値と反例をそれぞれ判定できた。時間切れは `inconclusive` とする。全入力についての結論は、この対応範囲の演算と正しい基準版の選定に依存する。 [Coctra の操作](../AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[LLVM の回転演算](https://llvm.org/docs/LangRef.html#llvm-fshl-intrinsic)
+試作時の Z3 の既定設定では、項の順序変更だけでも 1 秒で判断できなかった。固定長の可換・結合演算をまず正規化し、SMT の探索で両版の値を比較すると、同値と反例をそれぞれ判定できた。時間切れは `inconclusive` とする。全入力についての結論は、この対応範囲の演算と正しい基準版の選定に依存する。 [Mizume の操作](../AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[LLVM の回転演算](https://llvm.org/docs/LangRef.html#llvm-fshl-intrinsic)
 
 ## 発行条件を次のセッションに引き継ぐ
 
@@ -59,7 +59,7 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 
 承認した同じ公開シンボルを使い、C++ の CBMC と Rust の Kani でも200関数すべてを照合した。対照では10関数ずつ再利用可能なハーネスを生成し、各検査が他の成否で入力を狭めないよう、独立に選べる分岐に置いた。両方式は正しい候補を受理し、故障を注入した一つのシンボルだけを拒否した。各方式で独立の C 利用側は正常版の3,200件が一致し、故障版は該当する8件だけが変わった。 [C++ と Rust の実行記録](../measurements/qoi-module-source-controls.json)
 
-200件の正常版を検証した一回の計測では、CBMC が25.264秒、Kani が37.857秒だった。どちらも検証器の起動とハーネスの処理を含み、独立利用側の実行は別に記録した。一つの大きな C++ ハーネスは90秒以内に判定できず、この計測では分割している。検証器の構成、分割、並列化で費用は変わる。Coctra は承認済みの公開範囲の取得、比較式の生成、発行時の再確認を一つの保存条件にまとめる。対照でこの管理を自動化した場合の差は引き続き調べる。
+200件の正常版を検証した一回の計測では、CBMC が25.264秒、Kani が37.857秒だった。どちらも検証器の起動とハーネスの処理を含み、独立利用側の実行は別に記録した。一つの大きな C++ ハーネスは90秒以内に判定できず、この計測では分割している。検証器の構成、分割、並列化で費用は変わる。Mizume は承認済みの公開範囲の取得、比較式の生成、発行時の再確認を一つの保存条件にまとめる。対照でこの管理を自動化した場合の差は引き続き調べる。
 
 ## 承認した回帰条件を使ってフィールドの対応を復旧する
 
@@ -111,7 +111,7 @@ QOI の色インデックス関数を共有する公開の利用側を20・200�
 
 ## 再現
 
-macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Coctra の通常ビルドには、検証を別途行う Z3 の導入は不要。
+macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。
 
 ```sh
 cargo build --release --locked
@@ -124,10 +124,10 @@ python3 benchmarks/qoi_module_controls.py /path/to/qoi --callers 200 \
   --cbmc /path/to/cbmc --kani /path/to/kani-driver
 python3 benchmarks/qoi_field_repair.py /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
 python3 benchmarks/qoi_public_record_proof.py /path/to/qoi --z3 /path/to/z3
-COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi
 COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi \
   --exact-slice-only --binary /path/to/coctra-at-1dbf16a
 COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py \
   --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/coctra-at-9b4a21a
-COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 10000 --repetitions 1 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 10000 --repetitions 1 --qoi /path/to/qoi
 ```

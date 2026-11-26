@@ -168,7 +168,7 @@ def audit(project, arm, phase, binary, client, before):
 def deliver(arm, phase, args):
     if arm == "coctra":
         history = " The passing reference is passing.spg.json, available to the verification tool." if phase == "recovery" else ""
-        return ("Commit using the configured Coctra MCP tools. Preserve supplied requirements and validate "
+        return ("Commit using the configured Mizume MCP tools. Preserve supplied requirements and validate "
                 "your change against them." + history)
     server = args.rust_analyzer if arm == "rust" else args.clangd
     command = ("cargo build --offline --locked --release && python3 check.py target/release/libxxhash_api.dylib"
@@ -422,7 +422,7 @@ def main():
     random.Random(0).shuffle(order)
     if args.condition:
         order = [args.condition]
-    with args.output.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-maintenance-") as temp:
+    with args.output.open("x") as report, tempfile.TemporaryDirectory(prefix="mizume-maintenance-") as temp:
         root = Path(temp)
         upstream = root / "upstream"
         upstream.mkdir()

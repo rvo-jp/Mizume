@@ -35,9 +35,9 @@ def run(binary, root):
     retired = {result,helper,state["nodes"][str(helper)]["body"]}
     subprocess.check_output([binary,"track-ids",graph],cwd=project,timeout=20)
     git(project,"init","-b","local","--quiet")
-    git(project,"config","merge.coctra.driver",f"{shlex.quote(str(binary))} merge-driver %O %A %B")
-    git(project,"config","merge.coctra.recursive","binary")
-    (project/".gitattributes").write_text("*.spg.json merge=coctra\n")
+    git(project,"config","merge.mizume.driver",f"{shlex.quote(str(binary))} merge-driver %O %A %B")
+    git(project,"config","merge.mizume.recursive","binary")
+    (project/".gitattributes").write_text("*.spg.json merge=mizume\n")
     commit(project,"XXH32 baseline with existing internal helper",PROJECT,".gitattributes")
     git(project,"branch","incoming")
 
@@ -103,7 +103,7 @@ def source_control(binary, driver, arm, root):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--mergiraf",type=Path)
     args = parser.parse_args()
     with TemporaryDirectory() as work:

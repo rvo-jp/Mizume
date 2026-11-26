@@ -101,7 +101,7 @@ def run_case(binary, graph, oracle, callers, failures):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("qoi",type=Path)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--z3",type=Path,required=True)
     parser.add_argument("--callers",type=int,default=200)
     parser.add_argument("--faults",type=int,default=8)
@@ -109,10 +109,10 @@ def main():
     if not 0 < args.faults < args.callers:
         parser.error("faults must be positive and smaller than callers")
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-qoi-field-repair-") as work:
+    with TemporaryDirectory(prefix="mizume-qoi-field-repair-") as work:
         root = Path(work).resolve()
         oracle, header = prepare_upstream_index(args.qoi.resolve(),root)
-        with patch.dict(os.environ,{"COCTRA_Z3":str(args.z3.resolve())}):
+        with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             result = run_case(binary,root/"qoi.spg.json",oracle,args.callers,args.faults)
         evidence = dict(qoi=QOI_COMMIT,header_sha256=header,coctra_sha256=sha256(binary.read_bytes()).hexdigest(),**result)
         print(json.dumps(evidence,indent=2,sort_keys=True))

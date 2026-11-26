@@ -215,7 +215,7 @@ def calibrate(binary, callers, unrelated):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--callers", type=int, default=200)
     parser.add_argument("--unrelated", type=int, default=200)
     args = parser.parse_args()

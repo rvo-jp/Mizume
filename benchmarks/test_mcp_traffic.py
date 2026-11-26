@@ -30,13 +30,13 @@ class McpTrafficTests(unittest.TestCase):
         body = json.dumps({"diagnostics": [{"code": "unused", "message": "失敗"}]}, ensure_ascii=False)
         contents = [{"type": "text", "text": body}]
         codex_events, claude_events = [], []
-        for identifier in ("one", "two"):
+        for identifier, server in (("one", "mizume"), ("two", "coctra")):
             answered = identifier == "one"
             codex_events.append({"type": "item.completed", "item": {
-                "type": "mcp_tool_call", "id": identifier, "server": "coctra", "tool": "apply",
+                "type": "mcp_tool_call", "id": identifier, "server": server, "tool": "apply",
                 "status": "failed", "arguments": arguments, "result": {"content": contents} if answered else None}})
             claude_events.append({"type": "assistant", "message": {"content": [{
-                "type": "tool_use", "id": identifier, "name": "mcp__coctra__apply", "input": arguments}]}})
+                "type": "tool_use", "id": identifier, "name": f"mcp__{server}__apply", "input": arguments}]}})
             if answered:
                 claude_events.append({"type": "user", "message": {"content": [{
                     "type": "tool_result", "tool_use_id": identifier, "is_error": True, "content": contents}]}})

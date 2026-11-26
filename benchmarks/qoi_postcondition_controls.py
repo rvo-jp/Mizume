@@ -81,7 +81,7 @@ def main():
     parser.add_argument("--cbmc",type=Path,required=True)
     parser.add_argument("--kani",type=Path,required=True)
     args=parser.parse_args()
-    with TemporaryDirectory(prefix="coctra-qoi-postcondition-controls-") as temporary:
+    with TemporaryDirectory(prefix="mizume-qoi-postcondition-controls-") as temporary:
         root = Path(temporary).resolve()
         rows = [verify(arm,binary.resolve(),root,fault) for arm,binary in
                 (("cpp",args.cbmc),("rust",args.kani)) for fault in (False,True)]

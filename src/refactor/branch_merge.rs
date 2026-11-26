@@ -153,7 +153,7 @@ fn merge(
                 failure(
                     "merge_missing_project_path",
                     None,
-                    "configure the Coctra merge driver to pass %P for retained result checks",
+                    "configure the Mizume merge driver to pass %P for retained result checks",
                 )
             })?;
         let destination = parent(project)

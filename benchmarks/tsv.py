@@ -93,7 +93,7 @@ def main():
     executable = args.executable.resolve()
     if not executable.is_file():
         parser.error("executable does not exist")
-    with tempfile.TemporaryDirectory(prefix="coctra-tsv-grade-") as workspace:
+    with tempfile.TemporaryDirectory(prefix="mizume-tsv-grade-") as workspace:
         result = grade(executable, Path(workspace), task=args.task, stage=args.stage,
                        audit_output_writes=args.audit_output_writes)
     print(json.dumps(result, indent=2))

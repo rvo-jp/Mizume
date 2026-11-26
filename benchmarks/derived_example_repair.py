@@ -294,7 +294,7 @@ def investigate(binary, baseline, work, symbols, compare_text, preserve_referenc
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--baseline",type=Path,required=True,help="Prior recovery binary, d2b4a02, 17b0abd for --batch or 78b6cd6 for --preserve-reference")
     parser.add_argument("--batch",action="store_true",help="Exercise two independent XXH32 profiles.")
     parser.add_argument("--controls",action="store_true",help="Run Rust/C++ Git hunk controls on the same fixture.")

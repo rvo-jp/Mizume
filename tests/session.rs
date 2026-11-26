@@ -19,7 +19,7 @@ impl Session {
 
     fn open_as(command: &str, path: &Path) -> Self {
         Self::start(
-            &mut Command::new(env!("CARGO_BIN_EXE_coctra")),
+            &mut Command::new(env!("CARGO_BIN_EXE_mizume")),
             command,
             path,
         )
@@ -464,7 +464,7 @@ fn initialize(session: &mut Session, version: &str) -> Value {
         session,
         "initialize",
         json!({
-            "protocolVersion":version, "capabilities":{}, "clientInfo":{"name":"coctra-test","version":"1"}
+            "protocolVersion":version, "capabilities":{}, "clientInfo":{"name":"mizume-test","version":"1"}
         }),
     );
     session.send(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
@@ -482,6 +482,7 @@ fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
     for (revision, next_id) in [(0, 1), (2, 2)] {
         let mut session = Session::open_as("mcp", &path);
         let init = initialize(&mut session, "2025-11-25");
+        assert_eq!(init["result"]["serverInfo"]["name"], "mizume");
         let instructions = init["result"]["instructions"].as_str().unwrap();
         assert!(instructions.contains(&format!("revision {revision} with next_id {next_id}.")));
         let edit = json!({"revision":revision, "edits":[insert(json!({
@@ -2314,7 +2315,7 @@ exec /usr/bin/clang "$@"
     fs::set_permissions(&compiler, fs::Permissions::from_mode(0o755)).unwrap();
     let mut paths = vec![root.to_owned()];
     paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
-    let mut process = Command::new(env!("CARGO_BIN_EXE_coctra"));
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"));
     process
         .env("PATH", std::env::join_paths(paths).unwrap())
         .env("DELIVERY_TEST_DIR", root);
@@ -2439,7 +2440,7 @@ fn delivery_checks_the_approved_git_baseline_before_commit() {
     assert_eq!(seed.insert(requirement("Return the approved code", 42)), 4);
     seed.ok(json!({"op":"commit"}));
     seed.close();
-    let tracking = Command::new(env!("CARGO_BIN_EXE_coctra"))
+    let tracking = Command::new(env!("CARGO_BIN_EXE_mizume"))
         .args(["track-ids", snapshot.to_str().unwrap()])
         .output()
         .unwrap();
@@ -2452,7 +2453,7 @@ fn delivery_checks_the_approved_git_baseline_before_commit() {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .args([
                 "-c",
-                "user.name=Coctra Test",
+                "user.name=Mizume Test",
                 "-c",
                 "user.email=test@example.invalid",
             ])
@@ -3227,7 +3228,7 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
     let left = temp.path().join("rpc.spg.json");
     let right = temp.path().join("shell.spg.json");
     let shell = |name: &str, args: &str| {
-        let output = Command::new(env!("CARGO_BIN_EXE_coctra"))
+        let output = Command::new(env!("CARGO_BIN_EXE_mizume"))
             .arg("call")
             .arg(&right)
             .args([name, args])
@@ -3244,7 +3245,7 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
     let mut rpc_project = Session::open_as("mcp", &left);
     initialize(&mut rpc_project, "2025-06-18");
     let catalog = rpc(&mut rpc_project, "tools/list", json!({}))["result"]["tools"].clone();
-    let cli_catalog = Command::new(env!("CARGO_BIN_EXE_coctra"))
+    let cli_catalog = Command::new(env!("CARGO_BIN_EXE_mizume"))
         .arg("tools")
         .output()
         .unwrap();
@@ -3273,7 +3274,7 @@ fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
     }
     let (ok, body) = shell("undefined_tool", "{}");
     assert!(!ok && diagnostic(&body, "unknown_tool"));
-    let mut process = Command::new(env!("CARGO_BIN_EXE_coctra"))
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"))
         .arg("call")
         .arg(&right)
         .args(["overview", "-"])
@@ -3599,7 +3600,7 @@ fn review_projects_changed_contracts_and_transitive_public_impact() {
     assert_eq!(baseline_bytes, fs::read(&base).unwrap());
     mcp.close();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_coctra"))
+    let output = Command::new(env!("CARGO_BIN_EXE_mizume"))
         .arg("call")
         .arg(&path)
         .args(["review", &args.to_string()])
@@ -4069,7 +4070,7 @@ fn review_reads_and_pins_the_git_baseline_for_a_nested_snapshot() {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .args([
                 "-c",
-                "user.name=Coctra Test",
+                "user.name=Mizume Test",
                 "-c",
                 "user.email=test@example.invalid",
             ])

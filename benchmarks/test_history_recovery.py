@@ -21,12 +21,12 @@ class HistoryRecoveryTests(unittest.TestCase):
         directory.mkdir()
         self.graph = directory / "current.spg.json"
         self.relative = self.graph.relative_to(self.repo).as_posix()
-        self.binary = ROOT / "target/release/coctra"
+        self.binary = ROOT / "target/release/mizume"
         self.git("init", "--quiet")
 
     def git(self, *args):
         return subprocess.check_output([
-            "git", "-c", "user.name=Coctra test", "-c", "user.email=test@example.invalid",
+            "git", "-c", "user.name=Mizume test", "-c", "user.email=test@example.invalid",
             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
         ], cwd=self.repo, text=True).strip()
 
@@ -92,7 +92,7 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertEqual(faulty, self.state())
         self.refusal("no_failing_function_example")
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_refuses_runtime_repair_that_violates_a_retained_result(self):
         e = GraphEdits()
         value = e.integer(5)

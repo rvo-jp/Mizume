@@ -62,7 +62,7 @@ class FileRequirementTests(unittest.TestCase):
         self.assertNotIn("private contents", json.dumps(result))
 
     def test_byte_array_oracle_matches_persisted_utf8(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         handoff = ROOT / "benchmarks/fixtures/hex-handoff-504aeb6d.spg.json"
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

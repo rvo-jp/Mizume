@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from api_migration import COMPARISON_MODEL, ROOT
-from compare import agent_run, codex_metrics, provenance, version
+from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance, version
 from literal_repair_replay import call
 from migration_transport import host_call
 from migration_replay import archive, digest, restore, source_directory, write_sources
@@ -50,7 +50,7 @@ SOURCE_TYPES = {".rs",".c",".h",".hpp",".cc",".cxx",".cpp",".inc",".inl",".toml"
 
 def delivery(arm, args):
     if arm=="coctra":
-        return ("The earlier snapshot is passing.spg.json. Commit edits only through the project's Coctra MCP "
+        return ("The earlier snapshot is passing.spg.json. Commit edits only through the project's Mizume MCP "
                 "tools. You can also read the structural diff with python3 history.py or look up node IDs with "
                 "python3 history.py reference ID... or python3 history.py current ID....")
     build = ("cargo build --offline --locked --release && python3 check.py target/release/libxxhash_api.dylib"
@@ -99,7 +99,7 @@ def observations(events, preview=False):
                 if name in item.get("command",""):
                     mentions[name] += 1
         if (item.get("type")!="mcp_tool_call"
-                or item.get("server")!="coctra" or item.get("tool") not in ("apply","verify")):
+                or item.get("server") not in MCP_SERVER_NAMES or item.get("tool") not in ("apply","verify")):
             continue
         tool = item["tool"]
         if tool=="verify" and isinstance(item.get("arguments"),dict) and isinstance(item["arguments"].get("reference"),str):

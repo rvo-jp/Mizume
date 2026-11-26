@@ -9,7 +9,7 @@ from literal_repair_replay import call
 
 
 class RecordTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_pack_parameters_preserves_left_to_right_argument_evaluation(self):
         with TemporaryDirectory() as tmp:

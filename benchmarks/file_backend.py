@@ -79,7 +79,7 @@ def main():
         ("hex.jsonl", hex_decode.FILENAMES, hex_decode.workload("repair")),
         ("tsv.jsonl", tsv.FILENAMES, tsv.workload("tsv-sum", "change")),
     ):
-        with tempfile.TemporaryDirectory(prefix="coctra-backend-") as folder:
+        with tempfile.TemporaryDirectory(prefix="mizume-backend-") as folder:
             result = compare(Path(folder), binaries, example, filenames, workload)
         report["tasks"][example] = result
     print(json.dumps(report, indent=2))

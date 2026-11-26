@@ -7,7 +7,7 @@ from api_migration import ARTIFACTS, ROOT, grade, inspect_solution, submit, writ
 
 class MigrationOracleTests(unittest.TestCase):
     def test_bypassing_fee_passes_results_and_fails_substitution(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         for arm in ARTIFACTS:
             with self.subTest(arm=arm), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
@@ -35,7 +35,7 @@ class MigrationOracleTests(unittest.TestCase):
                 self.assertEqual(source.read_bytes(), before)
 
     def test_hidden_route_is_rejected_at_the_client_boundary(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         for arm in ARTIFACTS:
             with self.subTest(arm=arm), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)

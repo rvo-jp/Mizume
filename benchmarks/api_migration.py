@@ -273,7 +273,7 @@ def main():
     parser.add_argument("--callers", type=int, choices=(2, 32, 200), required=True)
     parser.add_argument("--unrelated", type=int, choices=(0, 200), required=True)
     parser.add_argument("--phase", choices=PHASES, default="seed")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     root = args.directory.resolve()
     if args.action == "create":

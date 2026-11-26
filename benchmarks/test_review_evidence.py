@@ -12,7 +12,7 @@ from literal_repair_replay import call
 
 
 class ReviewEvidenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_attested_baseline_reuses_only_eligible_approved_rows(self):
         with TemporaryDirectory() as directory:
@@ -52,7 +52,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             stale = commit("data for another approved graph")
             compiler = dict(manifest["compiler"],coctra_sha256="0" * 64)
             evidence.write_text(json.dumps(dict(manifest,compiler=compiler)))
-            mismatched_compiler = commit("data for another Coctra executable")
+            mismatched_compiler = commit("data for another Mizume executable")
             evidence.write_text("Working file is not an approved observation")
 
             before = json.loads(source)["nodes"][str(pure)]

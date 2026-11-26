@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from api_migration import COMPARISON_MODEL, ROOT
-from compare import agent_run, codex_metrics, provenance
+from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
 from integrated_maintenance import audit, upstream_client
 from literal_repair_replay import call
 from migration_replay import archive, digest, restore
@@ -25,7 +25,7 @@ PROMPT = (
     "Restore the previously working behavior while preserving the existing C ABI, both newer C entry points "
     "and their different defaults, optimized four-byte reads, and all saved requirements. "
     "This project uses Git and its current snapshot is tracked. Commit changes to the program only using "
-    "Coctra MCP. Use the available history and evidence as needed. Work inside this workspace "
+    "Mizume MCP. Use the available history and evidence as needed. Work inside this workspace "
     "and reply OK once the repair is verified."
 )
 PROJECT = "solution.spg.json"
@@ -74,7 +74,7 @@ def archives():
 def successful_mutations(items):
     paths = []
     for item in items:
-        if (item.get("type") not in ("mcp_tool_call", "McpToolCall") or item.get("server") != "coctra"
+        if (item.get("type") not in ("mcp_tool_call", "McpToolCall") or item.get("server") not in MCP_SERVER_NAMES
                 or item.get("tool") not in ("apply", "recover") or item.get("status") != "completed"):
             continue
         envelope = item.get("result") or {}
@@ -110,7 +110,7 @@ def rollout_mutations(session_hash):
 
 def replay(binary, repo, graph, head, edits):
     if not edits:
-        raise ValueError("no accepted Coctra mutation")
+        raise ValueError("no accepted Mizume mutation")
     for edit in edits:
         args = edit["arguments"]
         # A baseline may materialize an ancestor as a normal explicit-reference file.
@@ -266,7 +266,7 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--checkout", required=True, type=Path)
     parser.add_argument("--baseline", required=True, type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--study", choices=("selection", "guidance"), default="selection")
     mode = parser.add_mutually_exclusive_group()
@@ -280,7 +280,7 @@ def main():
     order = ["existing", "automatic"]
     random.Random(0).shuffle(order)
     blocks = [order[::(-1 if i % 2 else 1)] for i in range(4)]
-    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-history-") as temp:
+    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="mizume-history-") as temp:
         root = Path(temp).resolve()
         upstream = root / "upstream"
         upstream.mkdir()

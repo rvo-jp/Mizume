@@ -97,7 +97,7 @@ def experiment(binary, directory):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     args = parser.parse_args()
     with TemporaryDirectory() as directory:
         record = experiment(args.binary.resolve(),Path(directory))

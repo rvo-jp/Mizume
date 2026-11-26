@@ -151,7 +151,7 @@ def main():
     baseline = args.baseline.resolve()
     oracle,_ = reference_data()
     examples = oracle_examples(oracle,fixture_bytes,WRAPPERS)
-    with tempfile.TemporaryDirectory(prefix="coctra-independent-repair-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-independent-repair-") as temp:
         root=Path(temp)
         print(json.dumps(dict(kind="configuration",
                               baseline_sha256=sha256(baseline.read_bytes()).hexdigest(),

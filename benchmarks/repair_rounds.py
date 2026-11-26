@@ -8,7 +8,7 @@ import random
 import tempfile
 
 from api_migration import COMPARISON_MODEL, ROOT
-from compare import agent_run, codex_metrics, provenance
+from compare import MCP_SERVER, agent_run, codex_metrics, provenance
 from integrated_maintenance import audit, upstream_client
 from literal_repair_replay import call
 from migration_replay import archive, digest, restore
@@ -18,26 +18,26 @@ from xxhash_trials import files, observations, prove_mcp, safe_error
 
 FIXTURE = ROOT / "docs/measurements/integrated-maintenance-codex.jsonl"
 WORKFLOWS = {
-    "open": "Choose any of the provided Coctra repair and verification tools.",
-    "preview": ("Call Coctra verify with summary:true and reference:passing.spg.json. If it offers a unique "
+    "open": "Choose any of the provided Mizume repair and verification tools.",
+    "preview": ("Call Mizume verify with summary:true and reference:passing.spg.json. If it offers a unique "
                 "verified suggested_call, use its arguments in apply. The successful apply receipt with all "
                 "saved checks passing is sufficient. Follow up only if anything fails."),
-    "atomic": ("Call Coctra apply with the current revision and the sole edit "
+    "atomic": ("Call Mizume apply with the current revision and the sole edit "
                '{"op":"repair_from_snapshot","reference":"passing.spg.json"}. '
                "The successful apply receipt with all saved checks passing is sufficient. "
                "Follow up only if anything fails."),
 }
 DISCOVERY = {
-    "catalog": ("First look up the Coctra apply tool in the available tool catalog. Then invoke it once "
+    "catalog": ("First look up the Mizume apply tool in the available tool catalog. Then invoke it once "
                 "using the supplied recipe. The apply receipt with all saved checks passing is sufficient."),
-    "direct": ("Invoke the named Coctra apply tool directly using the supplied recipe. Consult the tool "
+    "direct": ("Invoke the named Mizume apply tool directly using the supplied recipe. Consult the tool "
                "catalog only if direct invocation fails. The apply receipt with all saved checks passing is sufficient."),
 }
 METRICS = ("input_tokens", "cached_input_tokens", "output_tokens")
 SCOPE = ("Repair the XXH32 regression. Preserve the existing C ABI, both newer C entry points and their "
          "different defaults, the optimized four-byte reads, and every saved requirement. "
          "The earlier passing graph, passing.spg.json, predates the record API. Commit any change through "
-         "Coctra MCP. Work only in this workspace and reply OK when the repair has been verified.")
+         "Mizume MCP. Work only in this workspace and reply OK when the repair has been verified.")
 
 
 def specimen():
@@ -158,7 +158,7 @@ def trial(args, root, client, arm, repetition, start, expected):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("report", type=Path)
-    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    cli.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     cli.add_argument("--checkout", required=True, type=Path)
     cli.add_argument("--codex", default="codex")
     cli.add_argument("--preflight", action="store_true")
@@ -172,7 +172,7 @@ def main():
     rng = random.Random(0)
     args.routes = WORKFLOWS if args.study == "workflow" else DISCOVERY
     args.common_prompt = SCOPE
-    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="coctra-rounds-") as temp:
+    with args.report.open("x") as report, tempfile.TemporaryDirectory(prefix="mizume-rounds-") as temp:
         root = Path(temp).resolve()
         directory = root / "upstream"
         directory.mkdir()
@@ -186,7 +186,7 @@ def main():
             restore(FIXTURE.with_suffix(".sources"), start, source)
             revision = json.loads((source / "solution.spg.json").read_bytes())["revision"]
             recipe = {"revision": revision, "edits": [{"op":"repair_from_snapshot","reference":"passing.spg.json"}]}
-            args.common_prompt += ("\n\nKnown tool name: mcp__coctra__apply. Use these exact arguments: "
+            args.common_prompt += (f"\n\nKnown tool name: mcp__{MCP_SERVER}__apply. Use these exact arguments: "
                                    + json.dumps(recipe, separators=(",", ":")))
             order = [["catalog", "direct"], ["direct", "catalog"]]
         data = {"config": {"model": args.model, "seconds_limit": args.seconds,

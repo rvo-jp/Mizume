@@ -1,8 +1,10 @@
-# Coctra
+# Mizume
 
-**Beyond Programming Languages.**
+**Agent-native Programming Language**
 
-人が自然言語で伝えた要求をもとに、AI エージェントと Construction Kernel がネイティブソフトウェアを構築・保守する開発基盤です。プログラムと受け入れ条件を意味グラフ（SPG）に保存し、構造操作と確定時の検証で、エージェントの作業と後続変更での誤りを減らすことを目指します。
+Mizume は、AI エージェントによるプログラムの理解・構築・変更に特化した、構造ベースのプログラミング言語です。プログラムの正本は意味グラフ（Semantic Program Graph、SPG）で、型、関数、参照、受け入れ条件を構造化データとして保持します。エージェントは専用の Construction Kernel を介してプログラムを操作します。
+
+SPG の保存形式とエージェント向けの操作インターフェースは、それぞれの用途に合わせて最適化できます。エージェントは Kernel に名前、型、参照など、次の判断に必要な情報を問い合わせます。対象を指定した構造的な変更命令を送ると、Kernel が影響する箇所を更新し、確定前に検証します。 [設計と操作の流れ](docs/ARCHITECTURE.md)
 
 ## 現在できること
 
@@ -26,8 +28,8 @@ repo="$PWD"
 demo_dir="$(mktemp -d)"
 (
   cd "$demo_dir" || exit 1
-  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/create.jsonl"
-  "$repo/target/debug/coctra" session demo.spg.json < "$repo/examples/update.jsonl"
+  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/create.jsonl"
+  "$repo/target/debug/mizume" session demo.spg.json < "$repo/examples/update.jsonl"
   ./demo-v1; printf 'demo-v1 exit: %s\n' "$?"
   ./demo-v2; printf 'demo-v2 exit: %s\n' "$?"
 )
@@ -41,5 +43,6 @@ demo_dir="$(mktemp -d)"
 
 - [文書一覧](docs/README.md)
 - [既存エージェントとの接続](docs/AGENT_INTEGRATION.md)
+- [Coctra からの移行](docs/MIGRATION.md)
 - [評価方針と採用基準](docs/EVALUATION.md)
 - [未完了の作業](TODO.md)

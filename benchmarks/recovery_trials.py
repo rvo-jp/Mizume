@@ -347,7 +347,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     runner = sub.add_parser("run")
     runner.add_argument("report", type=Path)
-    runner.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    runner.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     runner.add_argument("--codex", default="codex")
     runner.add_argument("--rust-analyzer", required=True)
     runner.add_argument("--clangd", default="clangd")
@@ -358,7 +358,7 @@ def main():
     replay.add_argument("report", type=Path)
     replay.add_argument("--sources", type=Path)
     replay.add_argument("--compare-grader", action="store_true", help="retain differences from the recorded grader")
-    replay.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    replay.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     for command in (runner, replay):
         command.add_argument("--repair-baseline", type=Path,
                              help="study the pre-repair release against --binary with saved examples in every arm")

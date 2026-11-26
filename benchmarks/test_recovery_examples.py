@@ -10,7 +10,7 @@ from recovery_examples import install, observe
 
 class RecoveryExamplesTests(unittest.TestCase):
     def test_real_clients_identify_only_the_legacy_regression(self):
-        binary = ROOT / "target/release/coctra"
+        binary = ROOT / "target/release/mizume"
         cases = examples(2, 1)
         for arm in ARTIFACTS:
             with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:

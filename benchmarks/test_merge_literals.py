@@ -14,7 +14,7 @@ class MergeLiteralTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.binary = ROOT / "target/release/coctra"
+        self.binary = ROOT / "target/release/mizume"
         self.base, self.local, self.remote = [self.root / (n + ".spg.json") for n in ("base", "local", "remote")]
         graph = GraphEdits()
         self.flag = graph.node("bool", value=False)

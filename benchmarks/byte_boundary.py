@@ -156,7 +156,7 @@ def summary(log):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--direct-binary", type=Path, help="compare this Coctra build with the upstream library")
+    parser.add_argument("--direct-binary", type=Path, help="compare this Mizume build with the upstream library")
     parser.add_argument("--word-read", action="store_true", help="also measure the explicit four-byte read on the same binary")
     options = parser.add_mutually_exclusive_group(required=True)
     options.add_argument("--xxhash", type=Path, help="pinned upstream checkout")

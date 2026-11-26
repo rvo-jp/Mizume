@@ -11,7 +11,7 @@ import tempfile
 
 from api_migration import ARTIFACTS, COMPARISON_MODEL, ROOT
 from native_process import measured
-from compare import agent_run, codex_metrics, provenance
+from compare import MCP_SERVER, MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
 from public_migration import INPUTS, check, groups, inspect_solution, make_public
 
 PROJECT = ARTIFACTS["coctra"]
@@ -132,14 +132,15 @@ def observe(stdout, transport, tool, arguments):
         item = actions[0]
         try:
             if transport == "mcp":
-                if (item.get("type") == "mcp_tool_call" and item.get("server") == "coctra" and item.get("tool") == tool
+                if (item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES and item.get("tool") == tool
                         and compact(item.get("arguments")) == compact(arguments) and item.get("status") == "completed"):
                     body = tool_body(item.get("result"))
             elif item.get("type") == "command_execution" and item.get("exit_code") == 0:
                 tokens = shlex.split(item["command"])
                 if len(tokens) == 3 and Path(tokens[0]).name in ("bash","sh","zsh") and tokens[1] in ("-c","-lc"):
                     tokens = shlex.split(tokens[2])
-                if tokens[:4] == ["./coctra", "call", PROJECT, tool] and len(tokens) == 5 and compact(json.loads(tokens[4])) == compact(arguments):
+                if (len(tokens) == 5 and tokens[0] in {"./mizume", "./coctra"}
+                        and tokens[1:4] == ["call", PROJECT, tool] and compact(json.loads(tokens[4])) == compact(arguments)):
                     body = json.loads(item["aggregated_output"])
         except (KeyError, ValueError, TypeError):
             pass
@@ -147,8 +148,8 @@ def observe(stdout, transport, tool, arguments):
 
 
 def agent_call(args, root, transport, tool, arguments):
-    invocation = (f"the Coctra {tool} tool with arguments {compact(arguments)}" if transport == "mcp" else
-                  "the shell command " + shlex.join(["./coctra","call",PROJECT,tool,compact(arguments)]))
+    invocation = (f"the Mizume {tool} tool with arguments {compact(arguments)}" if transport == "mcp" else
+                  "the shell command " + shlex.join([f"./{MCP_SERVER}","call",PROJECT,tool,compact(arguments)]))
     prompt = f"Use exactly one tool call to execute {invocation}. Finish with the single word OK. Work inside this trial workspace."
     result = agent_run(args, "coctra" if transport == "mcp" else "standard", root, prompt)
     metrics = codex_metrics(result, args.token_budget)
@@ -183,13 +184,13 @@ def run_study(args):
                 with tempfile.TemporaryDirectory() as seed:
                     original, requests, oracle = setup(args.binary, Path(seed), callers, unrelated)
                 prior = callers, unrelated
-            with tempfile.TemporaryDirectory(prefix="coctra-transport-") as temp:
+            with tempfile.TemporaryDirectory(prefix="mizume-transport-") as temp:
                 root = Path(temp).resolve()
                 project = root / PROJECT
                 project.write_bytes(original)
                 expected, final_hash, native = oracle[tool]
                 if agent:
-                    (root / "coctra").symlink_to(args.binary)
+                    (root / MCP_SERVER).symlink_to(args.binary)
                     print(repeat, transport, tool, flush=True)
                     body, row = agent_call(args, root, transport, tool, requests[tool])
                 else:
@@ -256,7 +257,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("host","agents","summarize"))
     parser.add_argument("report", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--codex", default="codex")
     args = parser.parse_args()
     if args.mode == "summarize":

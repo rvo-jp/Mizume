@@ -31,6 +31,7 @@ impl Store {
             ));
         };
         let directory = parent(path).canonicalize()?;
+        // Share the directory lock with binaries from before the rename.
         let lock_path = directory.join(".coctra.lock");
         require_regular_file_if_present(&lock_path)?;
         let lock = OpenOptions::new()
@@ -41,7 +42,7 @@ impl Store {
         lock.try_lock().map_err(|error| match error {
             TryLockError::WouldBlock => io::Error::new(
                 io::ErrorKind::WouldBlock,
-                "another Coctra session holds this directory",
+                "another Mizume session holds this directory",
             ),
             TryLockError::Error(error) => error,
         })?;

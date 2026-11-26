@@ -139,6 +139,6 @@ def run_history(binary, checkout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--xxhash",type=Path,required=True)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     args = parser.parse_args()
     print(json.dumps(run_history(args.binary.resolve(),args.xxhash.resolve()),indent=2))

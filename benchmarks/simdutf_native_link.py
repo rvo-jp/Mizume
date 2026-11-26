@@ -1,4 +1,4 @@
-"""Link Coctra objects against the public simdutf releases and check their C clients."""
+"""Link Mizume objects against the public simdutf releases and check their C clients."""
 
 import argparse
 import ctypes
@@ -215,7 +215,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces, comp
     original = json.loads(graph.read_bytes())
     prior_import, = [int(key) for key,node in original["nodes"].items() if node["kind"] == "c_import"]
     repin = dict(op="replace",id=prior_import,node={**original["nodes"][str(prior_import)],"archive":next_})
-    with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(authorized)}):
+    with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":str(authorized)}):
         initial = request(binary,graph,"verify",summary=True)
         if initial["native_checks"] != len(legacy) or initial["failed"]:
             raise ValueError("the pinned baseline did not reproduce the released legacy checks")
@@ -264,7 +264,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces, comp
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path, help="local simdutf repository with v9.1.0 and v9.2.0")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--compare-c-replay", type=Path, metavar="BEFORE",
                         help="time alternate deliveries with a binary that reruns every old C example")
     parser.add_argument("--cxx", default="clang++")
@@ -275,7 +275,7 @@ def main():
     if args.prepare_archives is not None:
         authorized = args.prepare_archives.resolve()
         authorized.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(prefix="coctra-simdutf-build-") as directory:
+        with TemporaryDirectory(prefix="mizume-simdutf-build-") as directory:
             records = {}
             for version in versions:
                 source = Path(directory).resolve() / version
@@ -288,7 +288,7 @@ def main():
                           "libtool":run("libtool","-V").decode().strip()}, indent=2, sort_keys=True))
         return
     binary = args.binary.resolve()
-    with TemporaryDirectory(prefix="coctra-simdutf-link-") as directory:
+    with TemporaryDirectory(prefix="mizume-simdutf-link-") as directory:
         root = Path(directory).resolve()
         probes = {version:build_probe(args.repository.resolve(), root / version, args.cxx, version) for version in versions}
         older, _ = read_observations(probes[LEGACY_VERSION])

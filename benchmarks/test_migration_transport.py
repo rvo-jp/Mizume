@@ -21,7 +21,9 @@ class TransportEvidenceTests(unittest.TestCase):
         shell = {"type": "command_execution", "command": shlex.join(["/bin/zsh", "-lc", raw]),
                  "exit_code": 0, "aggregated_output": json.dumps(body)}
         answer = {"type": "agent_message", "text": "OK"}
-        for transport, action in (("mcp", mcp), ("shell", shell)):
+        renamed_shell = dict(shell, command=shell["command"].replace("./coctra", "./mizume"))
+        for transport, action in (("mcp", mcp), ("mcp", dict(mcp, server="mizume")),
+                                  ("shell", shell), ("shell", renamed_shell)):
             self.assertEqual(observe(transcript(action, answer), transport, "apply", arguments), (body, True, 1))
             self.assertEqual(observe(transcript(action, action, answer), transport, "apply", arguments), (None, True, 2))
             self.assertIsNone(observe(transcript(action), transport, "apply", {"revision": True})[0])

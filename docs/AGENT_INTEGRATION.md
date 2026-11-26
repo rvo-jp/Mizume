@@ -1,25 +1,25 @@
 # 既存エージェントとの接続
 
-Codex CLI と Claude Code は、Coctra をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
+Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 
 Codex CLI 0.171.0-alpha.13 では構造編集からコンパイル・採点まで実測した。Claude Code 2.1.330 は一時設定で `mcp list` の接続を確認した。エージェントの編集比較は Codex CLI の試行に基づく。[比較評価](EVALUATION.md)。
 
 リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。
 
 ```sh
-codex mcp add coctra -- "$PWD/target/debug/coctra" mcp "$PWD/demo.spg.json"
-claude mcp add --transport stdio coctra -- "$PWD/target/debug/coctra" mcp "$PWD/demo.spg.json"
+codex mcp add mizume -- "$PWD/target/debug/mizume" mcp "$PWD/demo.spg.json"
+claude mcp add --transport stdio mizume -- "$PWD/target/debug/mizume" mcp "$PWD/demo.spg.json"
 ```
 
 同じ親ディレクトリのプロジェクトを別のクライアントで操作するときは、先に使用中のセッションを終了する。[Codex の接続手順](https://developers.openai.com/codex/mcp/)、[Claude Code の接続手順](https://code.claude.com/docs/en/mcp)。
 
 ## シェルから同じ構造操作を呼ぶ
 
-標準シェルを持つエージェントは 1 コマンドにつき 1 操作を実行できる。道具名、引数、成功時の JSON 本体は MCP と共通。道具の一覧は `coctra tools`、すべての入力スキーマは `coctra tools --full` で取得する。
+標準シェルを持つエージェントは 1 コマンドにつき 1 操作を実行できる。道具名、引数、成功時の JSON 本体は MCP と共通。道具の一覧は `mizume tools`、すべての入力スキーマは `mizume tools --full` で取得する。
 
 ```sh
-coctra call demo.spg.json overview '{"names":["fee"]}'
-coctra call demo.spg.json apply - < edits.json
+mizume call demo.spg.json overview '{"names":["fee"]}'
+mizume call demo.spg.json apply - < edits.json
 ```
 
 最後の引数は JSON オブジェクト、または標準入力から 1 オブジェクトを読む `-`。`edits.json` には MCP の `apply` と同じ `revision` と `edits` を指定する。1 回ごとに Kernel がプロジェクトを開き、終了するとロックを解放する。成功時は終了 0、操作失敗時は標準出力に `diagnostics` を返して終了 1。確定後に発行先で衝突する `deliver` の結果は MCP と同様に `artifact.status` で確認する。
@@ -103,7 +103,7 @@ SPG の保存後に成果物を発行する。確定直後に他のプロセス�
 
 ### 変更範囲と検証状況を確認する
 
-たとえば `coctra call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。
+たとえば `mizume call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。
 
 応答には両版のリビジョン、ノードの追加・削除・更新件数、影響を受ける要求・公開境界・関数の件数が入る。包含と参照を両版で追い、呼び出し元とその要求まで辿る。既定の `section:"requirements"` では、要求を `added`、`removed`、`revised`、`affected` のいずれかで示す。`affected` は要求の定義が同じで、参照する部分に変更があったことを表す。`section:"requirement_changes"` で定義が変わった要求に絞れる。従来の版で保持されていた要求の改訂・削除件数は `impact.revised_or_removed_retained` に入る。要求や C 公開宣言を改訂した行の `changed_fields` は、期待値・入力・宣言上のシンボルなどが変わった箇所を示す。
 
@@ -111,7 +111,7 @@ SPG の保存後に成果物を発行する。確定直後に他のプロセス�
 
 `section:"boundaries"` は実行入口、モジュールの公開関数、C 公開宣言を示す。`direct_requirements` は対応する関数を直接指定する要求・実行例の件数。たとえば C 公開宣言の行に実行例があっても、C ABI を通した外部利用側の試験結果は別に確認する。`section:"functions"` は影響を受けた関数の ID を返す。各ページは ID 順に最大 20 件で、続きがある場合は `next_after` を同じ `section` の `after` に渡す。比較中は基準版を固定し、最初の応答のリビジョンを指定する。
 
-公開 SPG 関数の戻り値を全入力で比較するには、`review` に `section:"equivalence"`、候補版の関数 ID `target`、承認した完全な `base_commit` を指定する。`base_target` は基準版の同じ関数の ID。対象は同じ署名の純粋な関数。入出力と内部値には `i32`、`bool`、`size` と、それらをフィールドに持つレコードを使える。レコードはフィールドの ID と型で照合する。宣言順を変更しても比較でき、フィールドを追加・削除した場合は署名が異なる。ループ・再帰・外部 C 呼び出しに到達する場合は `unsupported` と該当ノードを返す。実行環境の `PATH` に `z3` を用意するか、`COCTRA_Z3` に実行ファイルの絶対パスを指定する。ソルバーが未導入または十分な時間内に判定できない場合は `inconclusive`。`equivalent` は対応する SPG の演算モデルで、両版の戻り値が異なる入力がないことを表す。`different` には両版でネイティブ実行を確認した `inputs`、`baseline_result`、`candidate_result` が入る。統合で番号が移ったレコードの値は、双方を候補のフィールド ID で表示する。 [比較の設計と限界](studies/SCALAR_COMPATIBILITY.md)
+公開 SPG 関数の戻り値を全入力で比較するには、`review` に `section:"equivalence"`、候補版の関数 ID `target`、承認した完全な `base_commit` を指定する。`base_target` は基準版の同じ関数の ID。対象は同じ署名の純粋な関数。入出力と内部値には `i32`、`bool`、`size` と、それらをフィールドに持つレコードを使える。レコードはフィールドの ID と型で照合する。宣言順を変更しても比較でき、フィールドを追加・削除した場合は署名が異なる。ループ・再帰・外部 C 呼び出しに到達する場合は `unsupported` と該当ノードを返す。実行環境の `PATH` に `z3` を用意するか、`MIZUME_Z3` に実行ファイルの絶対パスを指定する。ソルバーが未導入または十分な時間内に判定できない場合は `inconclusive`。`equivalent` は対応する SPG の演算モデルで、両版の戻り値が異なる入力がないことを表す。`different` には両版でネイティブ実行を確認した `inputs`、`baseline_result`、`candidate_result` が入る。統合で番号が移ったレコードの値は、双方を候補のフィールド ID で表示する。 [比較の設計と限界](studies/SCALAR_COMPATIBILITY.md)
 
 `review` の `section:"postcondition"` は、`target` の入力と戻り値に対し、完全な `base_commit` の公開関数 `base_predicate` がすべての入力で真になるかを調べる。条件関数には対象と同じ引数に続けて結果を渡す。純粋な関数と値の対応範囲は同値性と共通。`postcondition.status` が `violated` の場合は、対象と条件をネイティブで再実行した反例 `inputs` と `result` を返す。同じ条件を発行や統合で検査するには、保持要求に `postcondition` を保存する。 [永続化と確定時の検証](PROTOCOL.md#承認した出力条件を確定に使う)・[出力条件の実証](studies/RESULT_POSTCONDITIONS.md)
 
@@ -151,13 +151,13 @@ SPG の保存後に成果物を発行する。確定直後に他のプロセス�
 
 通常の `apply` は失敗すると作業版を破棄する。大きな編集には `"draft":"keep"` を指定できる。編集処理の失敗なら失敗の直前までに適用した部分、型検査や実行検証の失敗なら検査直前の作業版を、その MCP 接続内だけに保持する。最初の診断に `draft.revision`、`draft.next_id`、今回の `draft.applied_edits` が入る。必要な場合は `nodes` に `draft:true` と個別の `ids` を渡して読む。既定の照会やビルドは確定版に対して行う。
 
-同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `coctra call` は通常の確定方式を使う。 [頻度表での再実行](benchmarks/HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
+同じリビジョンで `"draft":"resume"` を指定し、修正や残りの編集だけを送る。初回の `verify`、再利用、呼び出しや公開移行の条件をそのまま適用する。編集なしで再検証する場合は `edits:[]`。破棄する場合は同じリビジョンに `"draft":"discard","edits":[]` を送る。接続を閉じた場合も保留版は消える。検証付き履歴修復・統合、成果物を発行する `deliver`、一往復で終了する `mizume call` は通常の確定方式を使う。 [頻度表での再実行](benchmarks/HISTOGRAM_BENCHMARK.md#失敗した構築を差分だけで再開する)
 
 stdio の初期化を行う MCP 2025-11-25 と、その形を共有する旧版を対象とする。[MCP ライフサイクル](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)、[MCP ツール仕様](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)。
 
 ## 接続時に渡すツール定義
 
-通常の `coctra mcp PROJECT` は `apply` に編集引数の完全なスキーマを掲載する。`deliver` では、同じ編集の型情報を必要なときに `describe` で取得する。維持管理で大きな構造編集が不要な場合は `coctra mcp --compact PROJECT` を使うと、両方の編集名を残し、詳細を必要時に照会できる。接続時に全スキーマが必要なクライアントには `coctra mcp --full PROJECT` がある。どの起動形式でも Kernel が引数と実行条件を検証し、`apply` と `deliver` は別のツールとして許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+通常の `mizume mcp PROJECT` は `apply` に編集引数の完全なスキーマを掲載する。`deliver` では、同じ編集の型情報を必要なときに `describe` で取得する。維持管理で大きな構造編集が不要な場合は `mizume mcp --compact PROJECT` を使うと、両方の編集名を残し、詳細を必要時に照会できる。接続時に全スキーマが必要なクライアントには `mizume mcp --full PROJECT` がある。どの起動形式でも Kernel が引数と実行条件を検証し、`apply` と `deliver` は別のツールとして許可できる。 [MCP のツール定義](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 `8cb908f` で MCP の `tools/list` 応答を比較すると、全スキーマ 34,224 バイト、既定 24,145 バイト、簡潔な方式 11,026 バイトだった。修復と互換方針の引数を加えた `e64bd14` では、順に 36,459、26,048、12,471 バイトだった。どの方式でも必要時に受け取る完全なスキーマは同じで、不合格の編集は発行せず、合格した編集は同じ SPG と実行ファイルの挙動に到達した。この比較は MCP の通信量。 [初回の検証記録](measurements/mcp-catalog-protocol.json)・[再現](../benchmarks/mcp_catalog.py)
 

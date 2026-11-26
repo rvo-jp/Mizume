@@ -11,7 +11,8 @@ use std::{
 };
 
 const DEADLINE: Duration = Duration::from_secs(2);
-const NATIVE_TIMEOUT_ENV: &str = "COCTRA_NATIVE_TIMEOUT_MS";
+const NATIVE_TIMEOUT_ENV: &str = "MIZUME_NATIVE_TIMEOUT_MS";
+const LEGACY_NATIVE_TIMEOUT_ENV: &str = "COCTRA_NATIVE_TIMEOUT_MS";
 
 pub(super) fn execute(
     binary: &Path,
@@ -28,7 +29,8 @@ pub(super) fn execute_native(
     directory: &Path,
     stdout: Stdio,
 ) -> io::Result<Execution> {
-    let limit = native_limit(env::var_os(NATIVE_TIMEOUT_ENV).as_deref())?;
+    let value = env::var_os(NATIVE_TIMEOUT_ENV).or_else(|| env::var_os(LEGACY_NATIVE_TIMEOUT_ENV));
+    let limit = native_limit(value.as_deref())?;
     execute_with_limit(binary, args, directory, stdout, limit)
 }
 
@@ -44,7 +46,7 @@ fn native_limit(value: Option<&OsStr>) -> io::Result<Duration> {
         .ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "COCTRA_NATIVE_TIMEOUT_MS must be a positive integer in milliseconds",
+                "MIZUME_NATIVE_TIMEOUT_MS must be a positive integer in milliseconds",
             )
         })
 }
@@ -59,6 +61,7 @@ fn execute_with_limit(
     let mut child = Command::new(binary)
         .current_dir(directory)
         .env_remove(NATIVE_TIMEOUT_ENV)
+        .env_remove(LEGACY_NATIVE_TIMEOUT_ENV)
         .args(args)
         .stdin(Stdio::null())
         .stdout(stdout)

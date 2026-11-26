@@ -52,6 +52,6 @@ def replay(binary):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     for record in replay(parser.parse_args().binary.resolve()):
         print(json.dumps(record), flush=True)

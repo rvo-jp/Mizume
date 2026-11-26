@@ -13,7 +13,7 @@ from literal_repair_replay import call
 
 
 class ScalarEquivalenceTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def commit(self, graph, e):
         e.commit(self.binary, graph)
@@ -34,7 +34,13 @@ class ScalarEquivalenceTests(unittest.TestCase):
             e.node("module", name="external", functions=[function], exports=[function])
             base = self.commit(graph, e)
             arguments = dict(section="equivalence", target=function, revision=1)
-            with patch.dict(os.environ, {"COCTRA_Z3":str(root / "uninstalled-z3")}):
+            with patch.dict(os.environ, {"COCTRA_Z3": "relative"}):
+                os.environ.pop("MIZUME_Z3", None)
+                reply, result = call(self.binary, graph, "review", dict(arguments, base_commit=base))
+                self.assertFalse(reply["isError"], result)
+                self.assertEqual(result["equivalence"], dict(status="inconclusive", reason="solver_path_not_absolute"))
+
+            with patch.dict(os.environ, {"MIZUME_Z3":str(root / "uninstalled-z3"), "COCTRA_Z3": "relative"}):
                 reply, refused = call(self.binary,graph,"review",dict(arguments,base_commit="HEAD"))
                 self.assertTrue(reply["isError"],refused)
                 self.assertEqual(refused["diagnostics"][0]["code"],"invalid_arguments")
@@ -59,7 +65,7 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertEqual(result["equivalence"],dict(status="unsupported",side="candidate",node=loop,
                                                         reason="unsupported_statement"))
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_counterexample_matches_shift_width_sign_and_native_branches(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "program.spg.json"
@@ -104,7 +110,7 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertEqual(witness["baseline_result"] & 0xffffffff,rotated)
             self.assertEqual(witness["candidate_result"] & 0xffffffff,bits >> shift_mod)
 
-    @unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"),"requires Z3")
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_internal_records_project_values_by_field_identity(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "program.spg.json"

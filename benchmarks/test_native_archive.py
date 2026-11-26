@@ -15,7 +15,7 @@ from literal_repair_replay import call
 
 
 class NativeArchiveTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def make_archive(self, root, assets, name, contents):
         source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
@@ -103,14 +103,14 @@ class NativeArchiveTests(unittest.TestCase):
             e.node("module",name="api",functions=[function],exports=[function])
             case = e.node("requirement",statement="Invoke the declared order",targets=[function],
                           inputs=[-1,[9,21]],expected_result=21,retained=True)
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 reply, checked = call(self.binary,graph,"apply",dict(revision=snapshot["revision"],
                                                                     edits=e.requests[1:],verify=True))
             self.assertFalse(reply["isError"],checked)
             self.assertEqual(checked["verified_requirements"],[case])
             ready = graph.read_bytes()
             replace = dict(spec,id=binding,symbol="replacement")
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 reply, refused = call(self.binary,graph,"apply",dict(
                     revision=checked["revision"],edits=[dict(edit,imports=[dict(replace,id=dependency)])],
                 ))
@@ -157,7 +157,7 @@ class NativeArchiveTests(unittest.TestCase):
             baseline = graph.with_name("base.spg.json")
             baseline.write_bytes(before)
             update = dict(op="replace",id=dependency,node=dict(version,sha256=second))
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 reply, verified = call(self.binary,graph,"verify",{})
                 self.assertFalse(reply["isError"],verified)
                 self.assertTrue(all(row["passed"] for row in verified["function_checks"]))
@@ -242,7 +242,7 @@ class NativeArchiveTests(unittest.TestCase):
                                                                 str(written):{"size":size}}}, retained=True,
                 ))
             e.commit(self.binary, graph)
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 reply, checked = call(self.binary, graph, "verify", {})
                 self.assertFalse(reply["isError"], checked)
                 self.assertEqual([row["requirement"] for row in checked["function_checks"] if row["passed"]],
@@ -356,7 +356,7 @@ class NativeArchiveTests(unittest.TestCase):
             e.node("module",name="api",functions=functions,exports=functions)
             e.commit(self.binary,graph)
             baseline = graph.read_bytes()
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 reply, verified = call(self.binary,graph,"verify",{})
                 self.assertFalse(reply["isError"],verified)
                 self.assertEqual([row["requirement"] for row in verified["function_checks"] if row["passed"]],
@@ -441,7 +441,7 @@ class NativeArchiveTests(unittest.TestCase):
             git(root, "commit", "--quiet", "-m", "Approve the pinned archive")
             approval = git(root, "rev-parse", "HEAD").stdout.strip()
 
-            env = {"COCTRA_NATIVE_ARCHIVES":str(assets)}
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets)}
             with patch.dict(os.environ,env):
                 _, events, reports = exchange(self.binary,graph,[("verify",dict(reuse=True))]*2)
                 self.assertTrue(all(not e["result"]["isError"] for e in events),reports)
@@ -495,7 +495,7 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(reports[1]["reused_native_examples"], {"baseline": 0, "candidate": 0})
                 self.assertEqual(reports[1]["baseline_comparison"]["regression"], 2)
 
-            with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":"relative"}):
+            with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":"relative"}):
                 reply, unavailable = call(self.binary,graph,"verify",{})
                 self.assertTrue(reply["isError"],unavailable)
                 self.assertEqual(unavailable["diagnostics"][0]["code"],"native_archives_unavailable")
@@ -518,7 +518,7 @@ class NativeArchiveTests(unittest.TestCase):
             e.requests.append(dict(op="set_entry",entry=entry))
             e.commit(self.binary,graph)
 
-            with patch.dict(os.environ,{"COCTRA_NATIVE_ARCHIVES":str(assets)}):
+            with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":str(assets)}):
                 example = dict(kind="requirement",statement="Run the first version",targets=[entry],
                                inputs=[41],exit_code=42,retained=True)
                 reply, ready = call(self.binary,graph,"deliver",dict(revision=1,output="run",
@@ -602,7 +602,7 @@ class NativeArchiveTests(unittest.TestCase):
             uses_other = edits.node("requirement", statement="Keep the second archive's result", targets=[healthy],
                                     retained=True, inputs=[11], expected_result=12)
 
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
                 verify = ("verify", dict(reuse=True))
                 apply = ("apply", dict(revision=snapshot["revision"], edits=edits.requests[1:]))
                 _, events, reports = exchange(self.binary, graph, [verify, apply, verify, verify, ("verify", {})])
@@ -669,7 +669,7 @@ class NativeArchiveTests(unittest.TestCase):
             argument = edits.read(b)
             edits.requests.append(dict(op="replace", id=original,
                                        node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
                 reply, changed = call(self.binary, graph, "apply", dict(revision=1, edits=edits.requests[1:]))
                 self.assertFalse(reply["isError"], changed)
                 query = dict(base_commit=approval, section="prior_examples", example_scope="affected",
@@ -735,7 +735,7 @@ class NativeArchiveTests(unittest.TestCase):
             for identifier, requirement in criteria.items():
                 edits += [dict(op="set_requirement_retained",id=identifier,retained=False),
                           dict(op="replace",id=identifier,node=dict(requirement,statement="Updated notes"))]
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
                 reply, applied = call(self.binary, graph, "apply", dict(revision=1,edits=edits))
                 self.assertFalse(reply["isError"], applied)
                 request = dict(base=baseline.name,section="prior_examples",compare_baseline=True)
@@ -836,7 +836,7 @@ class NativeArchiveTests(unittest.TestCase):
                 e.node("requirement",statement="Keep the result and release resources",
                        targets=[function],inputs=[[5],n],expected_result=expected,retained=True)
             e.commit(self.binary, graph)
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
                 reply, verified = call(self.binary, graph, "verify", {})
                 self.assertFalse(reply["isError"], verified)
                 self.assertTrue(all(row["passed"] for row in verified["function_checks"]), verified)
@@ -928,7 +928,7 @@ class NativeArchiveTests(unittest.TestCase):
             compiler.write_text('#!/bin/sh\necho build >> "$COCTRA_TEST_COMPILES"\nexec /usr/bin/clang "$@"\n')
             compiler.chmod(0o755)
 
-            env = {"COCTRA_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_TRACE":str(trace),
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_TRACE":str(trace),
                    "COCTRA_TEST_COMPILES":str(compiles),"PATH":str(root)+os.pathsep+os.environ["PATH"]}
             with patch.dict(os.environ,env):
                 def deliver(archive, extra=()):
@@ -1002,7 +1002,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
                               inputs=[42, {"output": {"initial": [0, 0], "expected": [42, 0]}}],
                               expected_result=2, retained=True)
 
-            env = {"COCTRA_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_LIBRARY_INODE":str(trace)}
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_LIBRARY_INODE":str(trace)}
             with patch.dict(os.environ,env):
                 change = dict(op="insert",node=dict(acceptance,targets=[function]))
                 reply, missing = call(self.binary,graph,"deliver",dict(args,edits=[change]))
@@ -1091,7 +1091,7 @@ int32_t write_result(uint8_t *output, size_t capacity) {
                 e.node("requirement", statement=f"Observation {index}", targets=[boundary],
                        inputs=[{"output": output}], expected_result=2, retained=True)
             e.commit(self.binary, graph)
-            with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets), "COCTRA_TEST_CALLS": str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "COCTRA_TEST_CALLS": str(trace)}):
                 reply, report = call(self.binary, graph, "verify", {})
                 self.assertFalse(reply["isError"], report)
                 checks = report["function_checks"]

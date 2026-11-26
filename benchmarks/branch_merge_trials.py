@@ -105,9 +105,9 @@ def spg(binary, directory):
     subprocess.check_output([binary, "track-ids", path], cwd=project, timeout=20)
     old = json.loads(path.read_bytes())
     git(project, "init", "-b", "local", "--quiet")
-    git(project, "config", "merge.coctra.driver", f"{shlex.quote(str(binary))} merge-driver %O %A %B")
-    git(project, "config", "merge.coctra.recursive", "binary")
-    (project / ".gitattributes").write_text("*.spg.json merge=coctra\n")
+    git(project, "config", "merge.mizume.driver", f"{shlex.quote(str(binary))} merge-driver %O %A %B")
+    git(project, "config", "merge.mizume.recursive", "binary")
+    (project / ".gitattributes").write_text("*.spg.json merge=mizume\n")
     base = commit(project, "Shared buildable baseline", PROJECT, ".gitattributes")
     git(project, "branch", "incoming")
     built = {}
@@ -212,7 +212,7 @@ def source_control(arm, binary, driver, tool, directory):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--mergiraf", type=Path, help="also run Git, Mergiraf, and source layout controls")
     args = parser.parse_args()
     binary = args.binary.resolve()

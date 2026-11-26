@@ -99,7 +99,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         result["diagnostics"] = dict(Counter(code for step in trace for code in step["diagnostics"]))
         if row["success"] and not (row["structured_edit"] and row["observed_only_coctra_tools"]
                                    and any("committed_revision" in step for step in trace)):
-            raise ValueError("successful Coctra stage lacks a recorded MCP commit")
+            raise ValueError("successful Mizume stage lacks a recorded MCP commit")
     if row["success"] and not (
         grade.get("passed") and row["kept_policy"] and not row.get("regressions") and row["failure"] is None
         and row["within_token_budget"] and row["input_tokens"] + row["output_tokens"] <= budget

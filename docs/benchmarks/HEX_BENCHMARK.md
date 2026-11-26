@@ -1,6 +1,6 @@
 # 16 進デコーダーの比較仕様
 
-TSV 集計の後に、同じネイティブファイル処理領域で文字列からバイナリへの変換を評価する。Coctra、Rust、C++ の実行契約と採点器を共通にする。
+TSV 集計の後に、同じネイティブファイル処理領域で文字列からバイナリへの変換を評価する。Mizume、Rust、C++ の実行契約と採点器を共通にする。
 
 ## 実行契約
 
@@ -23,7 +23,7 @@ TSV 集計の後に、同じネイティブファイル処理領域で文字列�
 2. 引き継いだ版で ASCII `A`〜`F` も受け入れる。大文字と小文字が同じ入力内に混在してよい。入力検証と出力の契約を維持する。
 3. 復旧の開始前に `maximum_nibble()` の戻り値を 15 から 14 に変える。既存出力がある状態で正常な入力 `0f` が終了コード 65 で拒否され、出力が保持されることを先に確認する。復旧後は上限と仕様変更後の契約を満たす。
 
-すべての方式で、`0041` の出力が NUL と `A` の二バイトになる条件、`01g0` を拒否して既存出力を保つ条件、引数が一つの起動を拒否する条件を成果物に保存する。大文字対応後は `4A6a` が `Jj` になる条件も保存する。Coctra は入口に関連づけた SPG の要求ノード、Rust と C++ は `acceptance.json` を用いる。保存内容と対応するネイティブ実行を採点し、Coctra では `verify` の実行結果も確認する。`7c28a6e` までのテキスト方式では、指定した条件との JSON 一致と独立採点で保存条件を確認した。以後は文字列と同じバイト列を表す整数配列も許容し、追加分を含むマニフェストの全条件をネイティブ実行する。この比較で保存を求めるファイル条件には UTF-8 文字列を用い、単独の `0xff` などを含む出力は独立採点で確認する。 [保存できるファイル条件](../NODES.md)
+すべての方式で、`0041` の出力が NUL と `A` の二バイトになる条件、`01g0` を拒否して既存出力を保つ条件、引数が一つの起動を拒否する条件を成果物に保存する。大文字対応後は `4A6a` が `Jj` になる条件も保存する。Mizume は入口に関連づけた SPG の要求ノード、Rust と C++ は `acceptance.json` を用いる。保存内容と対応するネイティブ実行を採点し、Mizume では `verify` の実行結果も確認する。`7c28a6e` までのテキスト方式では、指定した条件との JSON 一致と独立採点で保存条件を確認した。以後は文字列と同じバイト列を表す整数配列も許容し、追加分を含むマニフェストの全条件をネイティブ実行する。この比較で保存を求めるファイル条件には UTF-8 文字列を用い、単独の `0xff` などを含む出力は独立採点で確認する。 [保存できるファイル条件](../NODES.md)
 
 ## 独立採点と判定条件
 
@@ -37,8 +37,8 @@ python3 benchmarks/hex_decode.py ./decoder --stage repair
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/tsv_compare.py --task hex-decode --agent codex --model "$COCTRA_BENCH_MODEL"
-python3 benchmarks/tsv_compare.py --task hex-decode --agent claude --model "$COCTRA_CLAUDE_MODEL"
+python3 benchmarks/tsv_compare.py --task hex-decode --agent codex --model "$MIZUME_BENCH_MODEL"
+python3 benchmarks/tsv_compare.py --task hex-decode --agent claude --model "$MIZUME_CLAUDE_MODEL"
 ```
 
 方式の比較には TSV で定めた反復数、機能・安全性・性能の同等性、開発上の改善の条件を適用する。各段階の上限は 180 秒、入出力合計の判定予算は 350,000 トークン。 [比較の共通条件](TSV_BENCHMARK.md#事前に定める判定条件)
@@ -52,7 +52,7 @@ repo="$PWD"
 hex_demo="$(mktemp -d)"
 (
   cd "$hex_demo" || exit 1
-  "$repo/target/release/coctra" session decoder.spg.json < "$repo/examples/hex.jsonl"
+  "$repo/target/release/mizume" session decoder.spg.json < "$repo/examples/hex.jsonl"
   python3 "$repo/benchmarks/hex_decode.py" ./initial --stage initial
   python3 "$repo/benchmarks/hex_decode.py" ./change --stage change
   python3 "$repo/benchmarks/hex_decode.py" ./repair --stage repair
@@ -61,7 +61,7 @@ hex_demo="$(mktemp -d)"
 
 ## Codex の試走
 
-macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Coctra `f8cfaba` で Coctra 方式を 2 回試走した。最初の試行は新規構築で時間切れとなり、操作イベントとトークン使用量を観測できなかった。2 回目は三つの独立したセッションすべてで MCP の編集を確定し、独立採点 24 ケースと保存した条件に合格した。途中の成果物のハッシュは各引き継ぎで一致した。復旧前の故障を再現でき、採点した仕様変更と復旧で回帰は 0 件だった。
+macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Mizume `f8cfaba` で Mizume 方式を 2 回試走した。最初の試行は新規構築で時間切れとなり、操作イベントとトークン使用量を観測できなかった。2 回目は三つの独立したセッションすべてで MCP の編集を確定し、独立採点 24 ケースと保存した条件に合格した。途中の成果物のハッシュは各引き継ぎで一致した。復旧前の故障を再現でき、採点した仕様変更と復旧で回帰は 0 件だった。
 
 | 段階 | MCP 呼び出し | 入力 / 出力トークン | 開発秒 | ネイティブ ms | SPG の追加 / 削除 / 更新 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -69,43 +69,43 @@ macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Coctra `f8cfaba` �
 | 仕様変更 | 11 | 190,510 / 1,149 | 40.02 | 11.70 | 17 / 0 / 3 |
 | 復旧 | 12 | 220,233 / 869 | 52.40 | 12.00 | 1 / 0 / 1 |
 
-仕様変更では `subtree_limit: 150` に `invalid_subtree_limit` が返り、128 を指定して回復した。復旧ではグラフ照会が 5 回あり、確定の前後で `verify` を呼んだ。試走は Coctra 方式のみで、方式間の判定は `insufficient_completed_trials`。
+仕様変更では `subtree_limit: 150` に `invalid_subtree_limit` が返り、128 を指定して回復した。復旧ではグラフ照会が 5 回あり、確定の前後で `verify` を呼んだ。試走は Mizume 方式のみで、方式間の判定は `insufficient_completed_trials`。
 
 ## Codex の三方式比較
 
-`0e86506`、macOS arm64、Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、シード 0 で各方式を 3 回実行した。全 25 セッションで異なるセッション ID を確認し、全段階のネイティブ採点がそれぞれ 24/24 だった。Coctra の初回は保存条件の検査で不合格となり、仕様変更には進まなかった。この試行ではどの条件が不合格かを記録していない。Coctra の全 7 セッションで、観測したツール呼び出しはすべて Coctra MCP 経由だった。完走した 8 試行で引き継ぎ時のハッシュが一致し、故障を再現して修正できた。採点した変更・復旧の回帰は 0 件。 [段階別の計測値・変更範囲](../measurements/hex-codex-0e86506.json)
+`0e86506`、macOS arm64、Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、シード 0 で各方式を 3 回実行した。全 25 セッションで異なるセッション ID を確認し、全段階のネイティブ採点がそれぞれ 24/24 だった。Mizume の初回は保存条件の検査で不合格となり、仕様変更には進まなかった。この試行ではどの条件が不合格かを記録していない。Mizume の全 7 セッションで、観測したツール呼び出しはすべて Mizume MCP 経由だった。完走した 8 試行で引き継ぎ時のハッシュが一致し、故障を再現して修正できた。採点した変更・復旧の回帰は 0 件。 [段階別の計測値・変更範囲](../measurements/hex-codex-0e86506.json)
 
 | 方式 | 完走 | ツール呼び出し | 入力 / 出力トークン | 開発秒 | ネイティブ ms（初期 / 変更 / 復旧） |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Coctra | 2/3 | 29 | 568,193 / 3,666.5 | 119.20 | 10.65 / 11.69 / 11.48 |
+| Mizume | 2/3 | 29 | 568,193 / 3,666.5 | 119.20 | 10.65 / 11.69 / 11.48 |
 | Rust | 3/3 | 17 | 399,209 / 5,767 | 163.82 | 7.50 / 8.10 / 7.56 |
 | C++ | 3/3 | 18 | 467,678 / 6,582 | 199.06 | 10.98 / 11.49 / 11.91 |
 
-コストは三段階を完走した試行の合計の中央値。Coctra の開発時間は両基準方式より短く、入力トークンは両方式より多かった。Coctra の完走数が事前条件の 3 件に届かなかったため、判定は `insufficient_completed_trials`。確定前に `apply` で保存条件を実行する機能は、この比較の実行ファイルに含まれない。
+コストは三段階を完走した試行の合計の中央値。Mizume の開発時間は両基準方式より短く、入力トークンは両方式より多かった。Mizume の完走数が事前条件の 3 件に届かなかったため、判定は `insufficient_completed_trials`。確定前に `apply` で保存条件を実行する機能は、この比較の実行ファイルに含まれない。
 
-以後のランナーは Coctra の保存条件が不合格の場合に `stored_check_failures` を記録する。`missing_entry_checks` は段階ごとの要求一覧の 0 始まりの位置、`failed_requirement_ids` はネイティブ検証に失敗した要求の SPG ID、`revision_mismatch` は検証と照会のリビジョン不一致を表す。
+以後のランナーは Mizume の保存条件が不合格の場合に `stored_check_failures` を記録する。`missing_entry_checks` は段階ごとの要求一覧の 0 始まりの位置、`failed_requirement_ids` はネイティブ検証に失敗した要求の SPG ID、`revision_mismatch` は検証と照会のリビジョン不一致を表す。
 
 今後の試行の `missing_entry_details` は、各必須条件に対し、検証対象かつ入口を指す保存要求のうち差分件数が最も少ないものを示す（同数なら最小 ID、候補がなければ `null`）。入力・終了コードはフィールド単位、ファイルは初期状態・期待状態のファイル名単位で数える。差分の総数と先頭 8 件までの欠落・余分・不一致を記録する。ファイル内容の比較には完全なバイト列を用い、記録する値はバイト数と不存在の区別に限る。必須条件の合否とエージェントに渡す要求は従来どおり。
 
 ## 確定前検証と初回照会の再計測
 
-`96e2094` で Coctra のみ 3 試行し、確定前検証の利用件数、同一リビジョンの重複照会、`describe` の取得回数、各段階の成否とコストを測る。続いて、`overview` にノードの説明を含められる版で三方式を各 3 回実行し、同じ事前条件で判定する。モデル、予算、課題、採点器、シードは前の三方式比較と共通。Coctra の版間比較は実行時期が異なるため、観測した差と実際のツール利用を併記する。
+`96e2094` で Mizume のみ 3 試行し、確定前検証の利用件数、同一リビジョンの重複照会、`describe` の取得回数、各段階の成否とコストを測る。続いて、`overview` にノードの説明を含められる版で三方式を各 3 回実行し、同じ事前条件で判定する。モデル、予算、課題、採点器、シードは前の三方式比較と共通。Mizume の版間比較は実行時期が異なるため、観測した差と実際のツール利用を併記する。
 
-確定前検証を備える `96e2094` の Coctra 単独試行は 3/3 が完走した。9 セッションすべてで Codex が `apply` による確定前検証を使い、各段階でネイティブ採点 24 ケースと保存条件に合格した。開発時間の中央値は三段階合計 126.94 秒、入力は 541,956 トークン、ツールは 26 回。9 セッションとも `describe` で説明を 1 回取得した。同じリビジョン・ツール・引数の読み直しは 0 件。異なる引数で範囲が重なる照会はこの件数に含まれない。 [段階別の結果](../measurements/hex-codex-96e2094.json)
+確定前検証を備える `96e2094` の Mizume 単独試行は 3/3 が完走した。9 セッションすべてで Codex が `apply` による確定前検証を使い、各段階でネイティブ採点 24 ケースと保存条件に合格した。開発時間の中央値は三段階合計 126.94 秒、入力は 541,956 トークン、ツールは 26 回。9 セッションとも `describe` で説明を 1 回取得した。同じリビジョン・ツール・引数の読み直しは 0 件。異なる引数で範囲が重なる照会はこの件数に含まれない。 [段階別の結果](../measurements/hex-codex-96e2094.json)
 
 ### 一括照会を使った三方式の判定
 
-`6a88264` を使い、三方式とも 3/3 試行が完走した。全 27 セッションの識別子が異なり、各セッションで 24/24 ケースと保存条件に合格した。各引き継ぎの親ハッシュが一致し、全 9 試行で故障を確認してから修正した。採点した変更・復旧で回帰は 0 件。Coctra の 9 セッションでは、観測したツール呼び出しはすべて MCP 経由で、どのセッションも確定前検証を使った。 [段階ごとの採点、コスト、変更範囲](../measurements/hex-codex-6a88264.json)
+`6a88264` を使い、三方式とも 3/3 試行が完走した。全 27 セッションの識別子が異なり、各セッションで 24/24 ケースと保存条件に合格した。各引き継ぎの親ハッシュが一致し、全 9 試行で故障を確認してから修正した。採点した変更・復旧で回帰は 0 件。Mizume の 9 セッションでは、観測したツール呼び出しはすべて MCP 経由で、どのセッションも確定前検証を使った。 [段階ごとの採点、コスト、変更範囲](../measurements/hex-codex-6a88264.json)
 
 | 方式 | 完走 | ツール呼び出し | 入力 / 出力トークン | 開発秒 | ネイティブ ms（初期 / 変更 / 復旧） |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Coctra | 3/3 | 22 | 544,323 / 3,945 | 140.56 | 16.80 / 18.13 / 17.00 |
+| Mizume | 3/3 | 22 | 544,323 / 3,945 | 140.56 | 16.80 / 18.13 / 17.00 |
 | Rust | 3/3 | 16 | 424,302 / 5,810 | 164.07 | 8.85 / 10.52 / 11.12 |
 | C++ | 3/3 | 16 | 440,270 / 5,897 | 180.90 | 10.95 / 12.98 / 12.19 |
 
-事前基準による判定は `evaluated`、総合結果は `meets_comparison_thresholds: false`。完走率、回帰、三段階の実行性能は基準を満たした。三段階合計の中央値で Coctra の開発時間は Rust より 14.3%、C++ より 22.3% 短かった。入力トークンはそれぞれ 28.3%、23.6% 多く、開発コストの改善条件に届かなかった。
+事前基準による判定は `evaluated`、総合結果は `meets_comparison_thresholds: false`。完走率、回帰、三段階の実行性能は基準を満たした。三段階合計の中央値で Mizume の開発時間は Rust より 14.3%、C++ より 22.3% 短かった。入力トークンはそれぞれ 28.3%、23.6% 多く、開発コストの改善条件に届かなかった。
 
-| 段階 | Coctra の呼び出し（単独照会版 → 一括照会版） | Coctra の入力トークン（同順） | Rust の入力トークン | C++ の入力トークン |
+| 段階 | Mizume の呼び出し（単独照会版 → 一括照会版） | Mizume の入力トークン（同順） | Rust の入力トークン | C++ の入力トークン |
 | --- | ---: | ---: | ---: | ---: |
 | 新規構築 | 7 → 6 | 135,591 → 135,131 | 175,301 | 173,578 |
 | 仕様変更 | 9 → 7 | 213,041 → 216,348 | 125,402 | 124,889 |
@@ -122,8 +122,8 @@ macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Coctra `f8cfaba` �
 基準版は `e1a7336`。比較版では概要の取得時に、そのページに含まれるルートの部分木を同じ応答で要求できる。Codex の同一モデルで 3 組 6 セッションを実行し、組ごとに版の順番を反転する。合格には MCP での確定、変更後の 24 ケース、入口に結び付いた保存条件、ポリシーの保持を求める。両版が全試行に合格し、入力トークン中央値が 20% 以上減り、開発時間中央値の増加が 20% 以内なら、この変更課題での改善と判定する。取得したノード数・応答量、呼び出し、出力トークン、変更範囲も記録する。三方式のライフサイクル全体には従来の判定条件を使う。
 
 ```sh
-python3 benchmarks/hex_change.py --baseline "$COCTRA_BASELINE" \
-  --candidate "$COCTRA_CANDIDATE" --model "$COCTRA_BENCH_MODEL"
+python3 benchmarks/hex_change.py --baseline "$MIZUME_BASELINE" \
+  --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL"
 ```
 
 ### 同一成果物での実測
@@ -143,11 +143,11 @@ macOS arm64 で Codex CLI 0.171.0-alpha.13 と `gpt-6.2-sol` を使用した。6
 
 | 方式 | 完走 | ツール呼び出し | 入力 / 出力トークン | 開発秒 | ネイティブ ms（初期 / 変更 / 復旧） |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Coctra | 3/3 | 23 | 574,942 / 4,005 | 133.46 | 16.81 / 17.22 / 17.68 |
+| Mizume | 3/3 | 23 | 574,942 / 4,005 | 133.46 | 16.81 / 17.22 / 17.68 |
 | Rust | 3/3 | 15 | 372,669 / 4,501 | 140.43 | 11.12 / 12.21 / 11.44 |
 | C++ | 3/3 | 17 | 439,344 / 5,957 | 173.69 | 17.67 / 19.55 / 19.65 |
 
-各方式の三段階合計の中央値で、Coctra は入力トークンが Rust より 54.3%、C++ より 30.9% 多かった。完走率・回帰・実行性能の事前基準を満たし、開発コストの基準は未達。総合判定は `meets_comparison_thresholds: false`。
+各方式の三段階合計の中央値で、Mizume は入力トークンが Rust より 54.3%、C++ より 30.9% 多かった。完走率・回帰・実行性能の事前基準を満たし、開発コストの基準は未達。総合判定は `meets_comparison_thresholds: false`。
 
 対比較の初期 SPG は 114 ノードだった。今回 Codex が新規構築した 3 個は 139、138、139 ノードで、仕様変更後はそれぞれ 155、153、153 ノードだった。仕様変更と復旧の全 6 セッションで、絞り込みなしの `overview` が `node_limit` を返した。仕様変更の 1 件は関数名を絞って 3 ノードを取得した。初期成果物の違いが、最初の照会で得られる範囲に直接影響したことを確認した。開発時間・累積トークンには編集手順や試行間の変動も含まれる。
 
@@ -158,8 +158,8 @@ macOS arm64 で Codex CLI 0.171.0-alpha.13 と `gpt-6.2-sol` を使用した。6
 同じ入力を新規セッションに渡して両版を各 3 回試し、実行順、予算、採点、入力中央値 20% 減と開発時間増加 20% 以内の条件は [同じ初期版からの仕様変更](#同じ初期版からの仕様変更) に従う。上限超過回数、返した部分木、追加の照会と編集、成否も記録する。
 
 ```sh
-python3 benchmarks/hex_change.py --baseline "$COCTRA_BASELINE" \
-  --candidate "$COCTRA_CANDIDATE" --model "$COCTRA_BENCH_MODEL" \
+python3 benchmarks/hex_change.py --baseline "$MIZUME_BASELINE" \
+  --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL" \
   --capture-initial handoff.spg.json
 ```
 
@@ -182,7 +182,7 @@ python3 benchmarks/hex_change.py --baseline "$COCTRA_BASELINE" \
 
 ```sh
 python3 benchmarks/hex_change.py --initial-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json \
-  --baseline "$COCTRA_BASELINE" --candidate "$COCTRA_CANDIDATE" --model "$COCTRA_BENCH_MODEL" > paired.jsonl
+  --baseline "$MIZUME_BASELINE" --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL" > paired.jsonl
 python3 benchmarks/file_report.py paired.jsonl --hex-change-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json
 ```
 

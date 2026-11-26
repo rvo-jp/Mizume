@@ -61,7 +61,7 @@ def replay(binary, checkout):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/coctra")
+    parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--xxhash",required=True,type=Path)
     args = parser.parse_args()
     print(json.dumps(replay(args.binary.resolve(),args.xxhash.resolve()),indent=2))

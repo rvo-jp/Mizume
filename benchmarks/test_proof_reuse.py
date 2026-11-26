@@ -17,9 +17,9 @@ def replacement(identifier, kind, **fields):
     return dict(op="replace", id=identifier, node=dict(kind=kind, **fields))
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class ProofReuseTests(unittest.TestCase):
-    binary = ROOT/"target/release/coctra"
+    binary = ROOT/"target/release/mizume"
 
     def test_reuses_independent_proofs_and_rechecks_transitive_edits_and_approved_rule(self):
         with TemporaryDirectory() as directory:

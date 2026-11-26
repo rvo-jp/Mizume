@@ -51,7 +51,7 @@ def measure(args, rep, mode, counters):
         if (code or [state["revision"], state["next_id"]] != counters
                 or any((str(n) in instructions) != (mode == "after") for n in counters)):
             raise ValueError("server data differs from registered condition")
-        result = agent_run(args, "coctra", root, PROMPT)
+        result = agent_run(args, "coctra", root, PROMPT, server_name="coctra")
         metrics = codex_metrics(result, args.token_budget)
         events = []
         for line in result[1].splitlines():

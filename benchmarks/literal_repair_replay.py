@@ -88,7 +88,7 @@ def replay(row, binary, cases, reference, follow_suggestion=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--follow-suggestion", action="store_true", help="use only the action supplied by read-only verify")
     args = parser.parse_args()
     binary = args.binary.resolve()

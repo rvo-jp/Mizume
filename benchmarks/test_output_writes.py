@@ -19,7 +19,7 @@ class OutputWriteTests(unittest.TestCase):
             graph = root / "solution.spg.json"
             executable = root / "program"
             ops = map(json.loads, (ROOT / "examples/rle.jsonl").read_text().splitlines())
-            submit(ROOT / "target/release/coctra", graph, [
+            submit(ROOT / "target/release/mizume", graph, [
                 *(op for op in ops if op["op"] not in {"verify", "compile"}),
                 {"op": "compile", "output": str(executable)},
             ])

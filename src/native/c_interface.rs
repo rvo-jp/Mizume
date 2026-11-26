@@ -131,7 +131,7 @@ fn inspect_prototypes(
     let mut probe = tempfile::NamedTempFile::new().map_err(probe_io)?;
     for (index, symbol) in symbols.iter().enumerate() {
         writeln!(probe,
-            "#ifdef {symbol}\n#error \"Coctra C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};"
+            "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};"
         ).map_err(probe_io)?;
     }
     probe.flush().map_err(probe_io)?;

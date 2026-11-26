@@ -42,7 +42,7 @@ def public_prompt(arm, phase):
 
 
 def migration_delivery(args, arm, tool, public):
-    return "Use only the configured Coctra MCP tools and commit the graph." if arm == "coctra" else (
+    return "Use only the configured Mizume MCP tools and commit the graph." if arm == "coctra" else (
         f"Use any local editor, compiler, batch script or refactoring tool. A language server is available "
         f"at {args.rust_analyzer if arm == 'rust' else args.clangd}. The optional Python tool {tool} "
         "supports references, rename and codeAction. Use --help for its arguments. Preserve the public "
@@ -166,7 +166,7 @@ def main():
     parser.add_argument("--scenario", choices=("internal", "public"), default="internal")
     parser.add_argument("--callers", type=int, choices=(2, 32, 200), required=True)
     parser.add_argument("--unrelated", type=int, choices=(0, 200), required=True)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--handshake-baseline", type=Path, help="run the registered four-condition public maintenance comparison")
     parser.add_argument("--rust-analyzer", required=True)
     parser.add_argument("--clangd", default="clangd")

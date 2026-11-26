@@ -8,7 +8,7 @@ from api_migration import ARTIFACTS, GraphEdits, ROOT, run, submit
 
 
 class LiteralRepairTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

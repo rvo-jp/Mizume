@@ -111,5 +111,5 @@ if __name__ == "__main__":
     parser.add_argument("repository", type=Path)
     parser.add_argument("--fetch", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="coctra-bat-paging-env-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-bat-paging-env-") as temp:
         print(json.dumps(experiment(args.repository.resolve(), Path(temp).resolve(), args.fetch), indent=2))

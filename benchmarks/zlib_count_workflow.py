@@ -1,4 +1,4 @@
-"""Publish and evolve a Coctra API backed by three released zlib versions."""
+"""Publish and evolve a Mizume API backed by three released zlib versions."""
 
 from argparse import ArgumentParser
 import ctypes
@@ -121,8 +121,8 @@ def checkpoint(graph, message):
 
 def approve_detail_reference(binary, directory, release):
     started = monotonic()
-    assets = Path(os.environ["COCTRA_NATIVE_ARCHIVES"])
-    with TemporaryDirectory(prefix="coctra-zlib-reference-") as tmp:
+    assets = Path(os.environ["MIZUME_NATIVE_ARCHIVES"])
+    with TemporaryDirectory(prefix="mizume-zlib-reference-") as tmp:
         work = Path(tmp).resolve()
         c_source = work / "reference.c"
         c_source.write_text(REFERENCE_ADAPTER)
@@ -531,7 +531,7 @@ def publish_counts(binary, graph, cases, release, decode, record, status, writte
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--automatic-inheritance", action="store_true")
     parser.add_argument("--public-counts", choices=("derive", "inherit"))
     parser.add_argument("--from-header",action="store_true")
@@ -540,7 +540,7 @@ def main():
     binary = args.binary.resolve()
     repository = args.repository.resolve()
     cases = list(fixtures())
-    with TemporaryDirectory(prefix="coctra-zlib-workflow-") as work:
+    with TemporaryDirectory(prefix="mizume-zlib-workflow-") as work:
         root = Path(work).resolve()
         project_dir = root / "project"
         project_dir.mkdir()
@@ -561,7 +561,7 @@ def main():
                     shutil.copyfile(source/name,headers/name)
                 materials["header"] = (headers/"zlib.h").relative_to(project_dir).as_posix()
             versions.append(materials)
-        with patch.dict(os.environ, {"COCTRA_NATIVE_ARCHIVES": str(assets)}):
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
             releases, refusal, counted = coctra_versions(
                 binary,project_dir,versions,cases,args.automatic_inheritance or args.approved_oracle,
                 args.public_counts,args.from_header,args.approved_oracle,

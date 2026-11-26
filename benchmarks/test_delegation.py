@@ -10,7 +10,7 @@ from compare import BuildError
 
 
 class DelegationTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_forwarding_and_explicit_contract_revision(self):
         with tempfile.TemporaryDirectory() as temp:

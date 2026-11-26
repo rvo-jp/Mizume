@@ -123,7 +123,7 @@ def main():
                           clang=subprocess.check_output(["clang","--version"],text=True).splitlines()[0],
                           binaries={name:sha256(binary.read_bytes()).hexdigest() for name,binary in builds.items()})),
           flush=True)
-    with tempfile.TemporaryDirectory(prefix="coctra-shared-fixtures-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mizume-shared-fixtures-") as temp:
         graphs = {}
         expected = None
         for name,binary in builds.items():

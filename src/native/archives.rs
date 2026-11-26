@@ -13,7 +13,7 @@ use std::{
     process::Command,
 };
 
-const ARCHIVE_ROOT: &str = "COCTRA_NATIVE_ARCHIVES";
+const ARCHIVE_ROOT: &str = "MIZUME_NATIVE_ARCHIVES";
 const ARCHIVE_HEADER: &[u8; 8] = b"!<arch>\n";
 
 pub(super) fn stage(
@@ -26,7 +26,8 @@ pub(super) fn stage(
         return Ok(Vec::new());
     }
     let first = imports.first().copied();
-    let root = env::var_os(ARCHIVE_ROOT).map(PathBuf::from).filter(|path| path.is_absolute())
+    let root = env::var_os(ARCHIVE_ROOT).or_else(|| env::var_os("COCTRA_NATIVE_ARCHIVES"))
+        .map(PathBuf::from).filter(|path| path.is_absolute())
         .ok_or_else(|| failure("native_archives_unavailable", first,
             format!("set {ARCHIVE_ROOT} to the absolute directory containing the authorized static archives")))?;
     let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();

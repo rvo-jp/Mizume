@@ -14,9 +14,9 @@ from qoi_module_proofs import checkpoint
 from qoi_record_proof import checked
 
 
-@unittest.skipUnless(os.environ.get("COCTRA_Z3") or which("z3"), "requires Z3")
+@unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
 class PostconditionTests(unittest.TestCase):
-    binary = ROOT / "target/release/coctra"
+    binary = ROOT / "target/release/mizume"
 
     def test_approved_predicate_allows_distinct_implementations_and_new_api(self):
         with TemporaryDirectory() as directory:
@@ -79,6 +79,6 @@ class PostconditionTests(unittest.TestCase):
             review = dict(section="postcondition",base_commit=reference,target=target,base_predicate=predicate)
             found = checked(self.binary,graph,"review",review)["postcondition"]
             self.assertEqual(found,dict(status="violated",inputs=[],result=dict(record=record,fields={})))
-            with patch.dict(os.environ,{"COCTRA_Z3":str(root/"unavailable")}):
+            with patch.dict(os.environ,{"MIZUME_Z3":str(root/"unavailable")}):
                 unresolved = checked(self.binary,graph,"review",review)["postcondition"]
             self.assertEqual(unresolved,dict(status="inconclusive",reason="solver_unavailable"))

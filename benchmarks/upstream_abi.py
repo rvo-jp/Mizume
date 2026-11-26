@@ -1,4 +1,4 @@
-"""Check pinned upstream clients and compare their declarations with Coctra's scalar C export."""
+"""Check pinned upstream clients and compare their declarations with Mizume's scalar C export."""
 
 import argparse
 import hashlib
@@ -110,7 +110,7 @@ def inspect_release(project, checkout, directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkouts", type=Path, help="parent of clean cJSON, xxHash, utf8proc Git checkouts")
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory() as temp:

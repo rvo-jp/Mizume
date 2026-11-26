@@ -71,7 +71,7 @@ def measure(binary, folder, sources):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--initial-spg", type=Path)
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--updated-spg", type=Path, help="replay a saved edit")
@@ -86,7 +86,7 @@ def main():
         parser.error("capture requires a model and an unused path in an existing directory")
     args.seconds, args.token_budget = 180, 350_000
     report = {"environment": provenance(args)}
-    with tempfile.TemporaryDirectory(prefix="coctra-rle-bulk-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="mizume-rle-bulk-") as tmp:
         folder = Path(tmp)
         workspace = folder / "workspace"
         workspace.mkdir()

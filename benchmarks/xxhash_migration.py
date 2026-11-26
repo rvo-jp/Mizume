@@ -1,4 +1,4 @@
-"""Run an unchanged upstream XXH32 consumer with a partial or direct Coctra implementation."""
+"""Run an unchanged upstream XXH32 consumer with a partial or direct Mizume implementation."""
 import argparse
 import hashlib
 import itertools
@@ -169,7 +169,7 @@ def core(directory, binary, mode, direct=False, word_read=False):
     submit(binary, graph, [{"op":"compile", "artifact":"dylib", "output":str(lib)}])
     symbols = set(output("nm", "-gjU", lib).splitlines())
     if symbols != ({"_XXH32"} if direct else {"_" + s for s in SYMBOLS}):
-        raise ValueError("unexpected native Coctra exports")
+        raise ValueError("unexpected native Mizume exports")
     return {"graph_sha256": sha(graph), "nodes": len(json.loads(graph.read_bytes())["nodes"]), "library_sha256": sha(lib)}
 
 
@@ -298,7 +298,7 @@ def exercise(checkout, binary, direct=False, word_read=False):
                 if not direct:
                     imports = set(output("nm", "-uj", lib).splitlines())
                     if not {"_" + s for s in SYMBOLS} <= imports or "@rpath/" + CORE not in output("otool", "-L", lib):
-                        raise ValueError("upstream adapter did not link both Coctra entry points")
+                        raise ValueError("upstream adapter did not link both Mizume entry points")
             if sha(client) != sha(root / "upstream/client"):
                 raise ValueError("old consumer differs between runs")
             records[mode] = list(read_client(client).values())
@@ -323,7 +323,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--direct", action="store_true", help="compile the entire one-shot XXH32 entry from its SPG")
     parser.add_argument("--xxhash", type=Path, required=True)
-    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/coctra")
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--word-read", action="store_true", help="use a checked contiguous read in the direct implementation")
     args = parser.parse_args()
     for row in exercise(args.xxhash.resolve(), args.binary.resolve(), args.direct or args.word_read, args.word_read):

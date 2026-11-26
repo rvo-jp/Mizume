@@ -118,7 +118,7 @@ def main():
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
-    with TemporaryDirectory(prefix="coctra-native-deadline-") as work:
+    with TemporaryDirectory(prefix="mizume-native-deadline-") as work:
         path = Path(work)
         source = path / "deadline.c"
         child = path / "deadline"
