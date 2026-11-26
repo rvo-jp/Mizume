@@ -51,16 +51,22 @@ def corpus():
                 yield seed,data,(0,n//2,n,max(0,n-1))[j],offset
 
 
-def upstream(checkout, root):
+def build_upstream(checkout, build, *, shared=True, cxx_flags=()):
     if output("git","rev-parse","HEAD",cwd=checkout)!=UPSTREAM or output("git","status","--porcelain",cwd=checkout):
         raise ValueError("expected an unmodified CRC32C 1.1.2 checkout")
-    build = root/"build"
     cmake_major = int(output("cmake","--version").split()[2].split(".")[0])
     compatibility = ["-DCMAKE_POLICY_VERSION_MINIMUM=3.5"] if cmake_major>=4 else []
-    output("cmake","-S",checkout,"-B",build,"-DCMAKE_BUILD_TYPE=Release","-DBUILD_SHARED_LIBS=ON",
-           *compatibility,"-DCRC32C_BUILD_TESTS=OFF","-DCRC32C_BUILD_BENCHMARKS=OFF",
+    flags = ["-DCMAKE_CXX_FLAGS=" + " ".join(cxx_flags)] if cxx_flags else []
+    output("cmake","-S",checkout,"-B",build,"-DCMAKE_BUILD_TYPE=Release",
+           "-DBUILD_SHARED_LIBS=" + ("ON" if shared else "OFF"),
+           *compatibility,*flags,"-DCRC32C_BUILD_TESTS=OFF","-DCRC32C_BUILD_BENCHMARKS=OFF",
            "-DCRC32C_USE_GLOG=OFF","-DCRC32C_INSTALL=OFF")
     output("cmake","--build",build,"--target","crc32c","--config","Release")
+
+
+def upstream(checkout, root):
+    build = root/"build"
+    build_upstream(checkout, build)
     library = build/LIB
     probe = compile_client(checkout, library, build/"consumer")
     return probe,library
