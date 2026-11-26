@@ -664,7 +664,7 @@ impl Kernel {
         revision: Option<u32>,
         approval: Option<&crate::native::history_repair::Approval>,
         preserve_reference: Option<&str>,
-    ) -> Outcome<(crate::native::history_repair::Recovery, u32)> {
+    ) -> Outcome<RecoveryReceipt> {
         let instruction = crate::native::history_repair::Instruction::validate(
             revision,
             approval,
@@ -685,7 +685,7 @@ impl Kernel {
                 let id = self.insert(example)?;
                 debug_assert_eq!(id, expected);
             }
-            self.verify_draft_proofs(false)?;
+            let proofs = self.verify_draft_proofs(false)?;
             let unchanged = self.store.load().map_err(|_| {
                 failure(
                     "history_anchor_changed",
@@ -700,7 +700,11 @@ impl Kernel {
                     "the snapshot or Git HEAD changed during recovery",
                 ));
             }
-            Ok((receipt, self.commit(None, None)?.revision))
+            Ok(RecoveryReceipt {
+                recovery: receipt,
+                revision: self.commit(None, None)?.revision,
+                proofs,
+            })
         })();
         if result.is_err() {
             self.rollback().expect("failed recovery retains its draft");
@@ -949,6 +953,15 @@ pub struct Commit {
     pub(crate) planned_requirements: Option<serde_json::Value>,
     #[serde(flatten)]
     pub(crate) proofs: proofs::Verified,
+}
+
+#[derive(Serialize)]
+pub struct RecoveryReceipt {
+    #[serde(flatten)]
+    recovery: crate::native::history_repair::Recovery,
+    revision: u32,
+    #[serde(flatten)]
+    proofs: proofs::Verified,
 }
 
 pub(crate) fn insert_node(draft: &mut Graph, node: Node) -> Outcome<Id> {

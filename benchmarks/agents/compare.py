@@ -342,6 +342,11 @@ def record_mizume_result(step, arguments, payload, seen, last_commit):
             nodes = repair.get("nodes", [repair.get("node")])
             if isinstance(nodes, list) and all(type(node) is int for node in nodes):
                 step["recovered_nodes"] = nodes
+        binding = payload.get("restored_c_binding")
+        if isinstance(binding, dict) and all(
+            type(binding.get(field)) is int for field in ("declaration", "previous_function", "restored_function")
+        ):
+            step["c_binding_receipt"] = True
         last_commit.clear()
         return
     if tool in {"apply", "deliver"} and step["status"] == "completed" and type(payload.get("revision")) is int:

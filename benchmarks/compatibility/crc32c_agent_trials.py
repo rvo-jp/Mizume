@@ -504,8 +504,10 @@ def recorded_stage(report, directory, phase):
     return config, values
 
 
-def measure_agent_stage(args, client, starts, stream, phase, treatment):
-    combinations = (("baseline", "mizume"), (treatment, "mizume"), ("rust", "rust"), ("cpp", "cpp"))
+def measure_agent_stage(args, client, starts, stream, phase, treatment, *, source_controls=True):
+    combinations = [("baseline", "mizume"), (treatment, "mizume")]
+    if source_controls:
+        combinations.extend([("rust", "rust"), ("cpp", "cpp")])
     logs = source_directory(args.report)
     logs.mkdir()
     rng = random.Random(0)

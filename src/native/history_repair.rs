@@ -22,9 +22,19 @@ pub(crate) struct Recovery {
     pub snapshot_repair: snapshot_repair::Repair,
     verified_requirements: Vec<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    restored_c_binding: Option<RestoredCBinding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     example_expectation_source: Option<&'static str>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     reference_policies: BTreeSet<Id>,
+}
+
+#[derive(Serialize)]
+struct RestoredCBinding {
+    declaration: Id,
+    symbol: String,
+    previous_function: Id,
+    restored_function: Id,
 }
 
 #[derive(Deserialize)]
@@ -170,6 +180,27 @@ pub(crate) fn propose(
                 let checked = against_reference(graph, &reference, &current, &commit, instruction)
                     .map_err(|diagnostics| note_reference(diagnostics, graph, &commit))?;
                 let repair = checked.repair;
+                let restored_c_binding = match repair.nodes() {
+                    [id] => match (&graph.nodes[id], &reference.nodes[id]) {
+                        (
+                            Node::CExport {
+                                function: previous, ..
+                            },
+                            Node::CExport {
+                                symbol,
+                                function: restored,
+                                ..
+                            },
+                        ) => Some(RestoredCBinding {
+                            declaration: *id,
+                            symbol: symbol.clone(),
+                            previous_function: *previous,
+                            restored_function: *restored,
+                        }),
+                        _ => None,
+                    },
+                    _ => None,
+                };
                 let replacements = repair
                     .nodes()
                     .iter()
@@ -182,6 +213,7 @@ pub(crate) fn propose(
                         inspected_snapshots: inspected,
                         snapshot_repair: repair,
                         verified_requirements: checked.passed,
+                        restored_c_binding,
                         example_expectation_source: checked.example_expectation_source,
                         reference_policies: checked.reference_policies,
                     },

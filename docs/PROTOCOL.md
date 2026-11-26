@@ -541,7 +541,7 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 
 HEAD の第一親を最大 32 コミット、異なる SPG を最大 8 版調べる。対象パスが消えた地点、逆行したリビジョン、廃止した ID の再利用、失敗例が改訂された境界、実行が異常終了した版で探索を中止する。各 Git スナップショットは 16 MiB 以内。失敗例のうち少なくとも一つを引き継ぎ、その版の保存済み実行条件がすべて通った最も近い祖先を参照版にする。新しく加わった条件も含めて、現行版の全保存条件を通る一意の復元を求める。独立した複数故障についても、上記の候補探索と全体検証を通った場合だけ確定する。確定前に保持した同値性も再検査する。候補が複数、探索上限超過、または適用不能なら理由を返し、作業版を破棄する。
 
-成功応答には `revision`、`anchor_commit`、`reference_commit`、`inspected_snapshots`、上記と同じ `snapshot_repair` と `verified_requirements` が含まれる。参照の選択根拠はローカル Git の履歴、安定 ID、保存条件。配布元や任意のコミットの出自を別途認証する仕組みはこの操作の範囲外。同じ作業ディレクトリのチェックアウトと編集はほかの Kernel 操作と同様に同期して行う。未記録の SPG や異なるパスの明示的な参照には従来の修復操作を使える。
+成功応答には確定済みの `revision`、`anchor_commit`、`reference_commit`、`inspected_snapshots`、上記と同じ `snapshot_repair` と `verified_requirements` が含まれる。保持した証明を検証した場合は `verified_result_equivalence` または `verified_postconditions` に要求 ID が入る。C 宣言の参照先だけを元に戻した場合は、ABI を保った `restored_c_binding` に `declaration`、`symbol`、`previous_function`、`restored_function` を返す。これらの検証結果は返された確定リビジョンに対応する。参照の選択根拠はローカル Git の履歴、安定 ID、保存条件。配布元や任意のコミットの出自を別途認証する仕組みはこの操作の範囲外。同じ作業ディレクトリのチェックアウトと編集はほかの Kernel 操作と同様に同期して行う。未記録の SPG や異なるパスの明示的な参照には従来の修復操作を使える。
 
 独立した複数の故障を個別に調べられる場合は、解が複数残った組の診断をまとめて返す。同じ `repair_group` を持つ候補は、同じ組で選ぶ選択肢。過去または現在の保存入力を参照できる場合は `retain_example` に `reference_commit` と `examples`（2〜4 件）を指定し、すべての回答を一度に渡せる。入力の参照先は承認前の確定版または選んだ過去版。候補と新しい例をまとめて検証し、全条件を通る一意の復元と確定した例の ID を `snapshot_repair.retained_examples` に返す。一部の組しか決まらなければ確定せず、残った組を返す。単数の場合は `example` と `retained_example` を使う。 [二つの公開関数での検証](benchmarks/HISTORY_RECOVERY.md#独立した複数の質問を一度に解く)
 

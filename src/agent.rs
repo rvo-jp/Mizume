@@ -248,7 +248,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "recover",
-            "Recover a reported regression from the nearest passing Git ancestor. Checks retained function examples and commits a unique verified restoration. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For generated inputs, pass with_argument or with_arguments from the diagnostic, plus the exact revision, intended result and statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions. The receipt lists changed nodes, retained examples and any stored policies used.",
+            "For a regression in an existing saved behavior, start with recover. It finds the nearest passing Git ancestor, checks the current native examples and retained proofs, and commits the unique verified repair. A successful receipt gives the committed revision and checked requirements. restored_c_binding names an updated C entry and both implementation IDs with its C ABI preserved. Use the receipt for those checks. If candidates disagree, retain_example pins the reference commit and reuses saved inputs. For separate repair_group values, send up to four examples together. For generated inputs, pass with_argument or with_arguments from the diagnostic, plus the exact revision, intended result and statement. When the request explicitly calls for keeping historical results, give its statement as preserve_reference so the Kernel can observe the ancestor on distinguishing inputs. Retained preserve_reference policies can resolve covered functions in later sessions.",
             json!({"revision":revision,"preserve_reference":{"type":"string","minLength":1},
                 "retain_example":{"type":"object","additionalProperties":false,
                 "required":["reference_commit"],"oneOf":[{"required":["example"]},{"required":["examples"]}],
@@ -747,14 +747,12 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             )
         }),
         "recover" => with_args(args, |args: Recover| {
-            let (receipt, revision) = kernel.recover(
+            let receipt = kernel.recover(
                 args.revision,
                 args.retain_example.as_ref(),
                 args.preserve_reference.as_deref(),
             )?;
-            let mut body = json!(receipt);
-            body["revision"] = json!(revision);
-            Ok(body)
+            Ok(json!(receipt))
         }),
         _ => return None,
     })

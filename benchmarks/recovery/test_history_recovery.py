@@ -124,6 +124,9 @@ class HistoryRecoveryTests(unittest.TestCase):
         self.assertFalse(envelope["isError"], result)
         self.assertEqual(result["reference_commit"], ancestor)
         self.assertEqual(result["snapshot_repair"]["node"], boundary)
+        self.assertEqual(result["restored_c_binding"], dict(
+            declaration=boundary, symbol="identity",
+            previous_function=replacement, restored_function=approved))
         self.assertCountEqual(result["verified_requirements"], [requirement, independent_case])
         broken["revision"] += 1
         broken["nodes"][str(boundary)]["function"] = approved
@@ -134,6 +137,25 @@ class HistoryRecoveryTests(unittest.TestCase):
                                 signature=dict(params=["u32"], returns="u32")))
         self.checkpoint()
         self.refusal("no_snapshot_repair")
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_recovery_receipt_reports_retained_proofs_checked_before_commit(self):
+        e = GraphEdits()
+        literal = e.integer(5)
+        function = e.function("observed", [], literal)
+        reference = self.seed(e, function, 5)
+        proof = self.state()["next_id"]
+        self.apply(dict(op="insert", node=dict(kind="requirement", retained=True,
+                        statement="Preserve the result for all inputs", targets=[function],
+                        preserve_result_from=reference)))
+        self.checkpoint()
+        self.apply(self.replace(literal, "i32", value=7))
+        self.checkpoint()
+        response, result = self.recover()
+        self.assertFalse(response["isError"], result)
+        self.assertEqual(result["verified_requirements"], [self.requirement])
+        self.assertEqual(result["verified_result_equivalence"], [proof])
+        self.assertEqual(result["revision"], self.state()["revision"])
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"),"requires Z3")
     def test_refuses_runtime_repair_that_violates_a_retained_result(self):
