@@ -29,8 +29,8 @@
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/tsv_compare.py --task rle-decode --agent codex --model "$MIZUME_BENCH_MODEL"
-python3 benchmarks/tsv_compare.py --task rle-decode --agent claude --model "$MIZUME_CLAUDE_MODEL"
+python3 -m benchmarks.files.tsv_compare --task rle-decode --agent codex --model "$MIZUME_BENCH_MODEL"
+python3 -m benchmarks.files.tsv_compare --task rle-decode --agent claude --model "$MIZUME_CLAUDE_MODEL"
 ```
 
 ### 今後の復旧試行で検証するポリシー契約
@@ -52,7 +52,7 @@ work=$(mktemp -d)
   cd "$work" || exit 1
   "$repo/target/release/mizume" session example.spg.json < "$repo/examples/rle.jsonl"
   for stage in initial change repair; do
-    python3 "$repo/benchmarks/rle_decode.py" "./$stage" --stage "$stage" || exit 1
+    python3 "$repo/benchmarks/files/rle_decode.py" "./$stage" --stage "$stage" || exit 1
   done
 )
 ```
@@ -90,7 +90,7 @@ Mizume のすべての仕様変更・復旧セッションで、Codex が件数�
 同一ホストのリリースビルドを使い、ランレングス展開・16 進デコーダー・TSV 合計の各 SPG を両版に渡す。すべての独立ケースと保存条件への合格を求める。通常のコンパイル要求の実時間を各版 4 回、性能入力のネイティブ実行を各版 16 回測り、組ごとに実行順を反転する。展開の実行中央値が 20% 以上減り、残る二課題の実行中央値の増加が各 10% 以内、三課題のビルド中央値の増加が各 100 ms 以内ならファイル処理用に採用する。この比較は同じプログラムへのバックエンド変更の効果を測る。
 
 ```sh
-python3 benchmarks/file_backend.py --baseline "$MIZUME_BASELINE" --candidate "$MIZUME_CANDIDATE"
+python3 -m benchmarks.files.file_backend --baseline "$MIZUME_BASELINE" --candidate "$MIZUME_CANDIDATE"
 ```
 
 ### リンク時最適化の実測
@@ -112,9 +112,9 @@ macOS arm64、Apple Clang 21.0.0 で、ファイル用ランタイムを使う�
 両版に対して独立採点 22 ケース、保存した要求、復旧後のポリシー試験を実行する。変更後も元の要求ノードと入口を維持する。性能入力は既定の 4,000,000 バイト展開を使い、変更前後の起動を 16 組、組ごとに順序を反転して測る。課題ごとにすべての動作条件と実行時間中央値の 20% 以上の短縮を求める。これは同一処理系上の二つの構造の対比較で、三方式の開発コスト比較とは別に扱う。
 
 ```sh
-python3 benchmarks/rle_bulk.py
-python3 benchmarks/rle_bulk.py --initial-spg handoff.spg.json --capture-edit optimized.spg.json --model "$MIZUME_BENCH_MODEL"
-python3 benchmarks/rle_bulk.py --initial-spg handoff.spg.json --updated-spg optimized.spg.json
+python3 -m benchmarks.files.rle_bulk
+python3 -m benchmarks.files.rle_bulk --initial-spg handoff.spg.json --capture-edit optimized.spg.json --model "$MIZUME_BENCH_MODEL"
+python3 -m benchmarks.files.rle_bulk --initial-spg handoff.spg.json --updated-spg optimized.spg.json
 ```
 
 ### 同じプログラムの展開方法を変えた結果

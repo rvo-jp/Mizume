@@ -27,18 +27,18 @@ TSV 集計の後に、同じネイティブファイル処理領域で文字列�
 
 ## 独立採点と判定条件
 
-`benchmarks/hex_decode.py` は 24 ケースで終了コード、出力のバイト列、入力と既存出力の保全、一時ファイルの残存、標準出力を確認する。8 MiB の境界を含む。性能は、初期版と変更後の両方で有効な 4,000,000 バイトの入力を使い、独立した 7 回の起動の中央値を記録する。ファイルの準備と採点は計測区間の外に置く。
+`benchmarks/files/hex_decode.py` は 24 ケースで終了コード、出力のバイト列、入力と既存出力の保全、一時ファイルの残存、標準出力を確認する。8 MiB の境界を含む。性能は、初期版と変更後の両方で有効な 4,000,000 バイトの入力を使い、独立した 7 回の起動の中央値を記録する。ファイルの準備と採点は計測区間の外に置く。
 
 ```sh
-python3 benchmarks/hex_decode.py ./decoder --stage initial
-python3 benchmarks/hex_decode.py ./decoder --stage change
-python3 benchmarks/hex_decode.py ./decoder --stage repair
+python3 -m benchmarks.files.hex_decode ./decoder --stage initial
+python3 -m benchmarks.files.hex_decode ./decoder --stage change
+python3 -m benchmarks.files.hex_decode ./decoder --stage repair
 ```
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/tsv_compare.py --task hex-decode --agent codex --model "$MIZUME_BENCH_MODEL"
-python3 benchmarks/tsv_compare.py --task hex-decode --agent claude --model "$MIZUME_CLAUDE_MODEL"
+python3 -m benchmarks.files.tsv_compare --task hex-decode --agent codex --model "$MIZUME_BENCH_MODEL"
+python3 -m benchmarks.files.tsv_compare --task hex-decode --agent claude --model "$MIZUME_CLAUDE_MODEL"
 ```
 
 方式の比較には TSV で定めた反復数、機能・安全性・性能の同等性、開発上の改善の条件を適用する。各段階の上限は 180 秒、入出力合計の判定予算は 350,000 トークン。 [比較の共通条件](TSV_BENCHMARK.md#事前に定める判定条件)
@@ -53,9 +53,9 @@ hex_demo="$(mktemp -d)"
 (
   cd "$hex_demo" || exit 1
   "$repo/target/release/mizume" session decoder.spg.json < "$repo/examples/hex.jsonl"
-  python3 "$repo/benchmarks/hex_decode.py" ./initial --stage initial
-  python3 "$repo/benchmarks/hex_decode.py" ./change --stage change
-  python3 "$repo/benchmarks/hex_decode.py" ./repair --stage repair
+  python3 "$repo/benchmarks/files/hex_decode.py" ./initial --stage initial
+  python3 "$repo/benchmarks/files/hex_decode.py" ./change --stage change
+  python3 "$repo/benchmarks/files/hex_decode.py" ./repair --stage repair
 )
 ```
 
@@ -122,7 +122,7 @@ macOS arm64 の Codex CLI 0.171.0-alpha.13、`gpt-6.2-sol`、Mizume `f8cfaba` �
 基準版は `e1a7336`。比較版では概要の取得時に、そのページに含まれるルートの部分木を同じ応答で要求できる。Codex の同一モデルで 3 組 6 セッションを実行し、組ごとに版の順番を反転する。合格には MCP での確定、変更後の 24 ケース、入口に結び付いた保存条件、ポリシーの保持を求める。両版が全試行に合格し、入力トークン中央値が 20% 以上減り、開発時間中央値の増加が 20% 以内なら、この変更課題での改善と判定する。取得したノード数・応答量、呼び出し、出力トークン、変更範囲も記録する。三方式のライフサイクル全体には従来の判定条件を使う。
 
 ```sh
-python3 benchmarks/hex_change.py --baseline "$MIZUME_BASELINE" \
+python3 -m benchmarks.files.hex_change --baseline "$MIZUME_BASELINE" \
   --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL"
 ```
 
@@ -158,7 +158,7 @@ macOS arm64 で Codex CLI 0.171.0-alpha.13 と `gpt-6.2-sol` を使用した。6
 同じ入力を新規セッションに渡して両版を各 3 回試し、実行順、予算、採点、入力中央値 20% 減と開発時間増加 20% 以内の条件は [同じ初期版からの仕様変更](#同じ初期版からの仕様変更) に従う。上限超過回数、返した部分木、追加の照会と編集、成否も記録する。
 
 ```sh
-python3 benchmarks/hex_change.py --baseline "$MIZUME_BASELINE" \
+python3 -m benchmarks.files.hex_change --baseline "$MIZUME_BASELINE" \
   --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL" \
   --capture-initial handoff.spg.json
 ```
@@ -181,9 +181,9 @@ python3 benchmarks/hex_change.py --baseline "$MIZUME_BASELINE" \
 この固定成果物で、上限 128 ノード・12 KiB の版と、件数にかかわらず同じ 12 KiB に収まる完全な部分木を返す版を比較する。前の対比較と同じモデル、予算、順序、入力 20% 減と時間増加 20% 以内の基準で各 3 回実行する。変更前後の照会と、確定後の直接指定で返ったノードの種別・変更範囲を記録する。この試験は、すでに省略が観測された固定成果物での仮説検証とする。
 
 ```sh
-python3 benchmarks/hex_change.py --initial-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json \
+python3 -m benchmarks.files.hex_change --initial-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json \
   --baseline "$MIZUME_BASELINE" --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL" > paired.jsonl
-python3 benchmarks/file_report.py paired.jsonl --hex-change-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json
+python3 -m benchmarks.files.file_report paired.jsonl --hex-change-spg benchmarks/fixtures/hex-handoff-504aeb6d.spg.json
 ```
 
 ### バイト上限だけを用いた版の結果

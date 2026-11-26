@@ -57,7 +57,7 @@ review_dir="$(mktemp -d)"
   printf 'A\t4\nB\t5\nA\t3\n' > input.tsv
   ./aggregate input.tsv output.tsv
   cat output.tsv
-  python3 "$repo/benchmarks/tsv.py" ./aggregate --task tsv-sum --stage change
+  python3 "$repo/benchmarks/files/tsv.py" ./aggregate --task tsv-sum --stage change
 )
 ```
 

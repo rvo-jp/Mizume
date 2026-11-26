@@ -2,7 +2,7 @@
 
 実装の旧版との互換性に加え、製品が要求する戻り値の範囲や入出力の関係も検査する。Mizume では、独立して承認した条件を SPG 上の真偽値関数で表す。条件関数は対象関数の引数を順に取り、最後の引数として実際の戻り値を受け取る。Kernel は対象と承認済みの条件を合成し、条件が偽になる入力の有無を全入力について調べる。 [Dafny の事後条件](https://dafny.org/dafny/OnlineTutorial/guide.html#pre--and-postconditions)・[Kani の関数契約](https://model-checking.github.io/kani/reference/experimental/contracts.html)
 
-条件は選択した Git コミットの SPG にある公開関数から取得する。作業版の同名の関数が変わっても、選択した承認内容を使う。元の実装が存在しない新規 API にも適用できる。小さな統合試験では、結果が 0〜9 である条件に対して 3 を返す版と 7 を返す版が合格し、10 を返す版は具体的な反例を返した。 [操作と対象範囲](../AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[統合試験](../../benchmarks/test_postcondition.py)
+条件は選択した Git コミットの SPG にある公開関数から取得する。作業版の同名の関数が変わっても、選択した承認内容を使う。元の実装が存在しない新規 API にも適用できる。小さな統合試験では、結果が 0〜9 である条件に対して 3 を返す版と 7 を返す版が合格し、10 を返す版は具体的な反例を返した。 [操作と対象範囲](../AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)・[統合試験](../../benchmarks/compatibility/test_postcondition.py)
 
 ## QOI の出力条件
 
@@ -18,7 +18,7 @@ Paeth 予測は、左・上・左上の値に対して距離を求め、同点�
 
 保存例だけを使う `complete_call` は二つの候補を返した。承認した条件を加えると、Kernel は二つを照合し、違反した方を除いた。残る候補で保存例を実行し、一つの発行要求で動的ライブラリを生成した。4,096個のグレースケール PNG を libpng 1.6.49 で実際にデコードし、選ばれた実装の結果がすべて一致した。除外した候補を単独でビルドすると16件が違った。たとえば左・上・左上が `(0, 3, 1)` のとき、libpng は3、除外した方は1を返した。 [3回の実測](../measurements/png-paeth-selection.json)
 
-発行要求の引数は141バイト、発行までの中央値は2.820秒だった。承認版には距離計算の補助関数などを含む111ノードがあり、条件の構築はこの発行時間に含まれない。条件だけで選べる場合、複数の候補が条件を満たす場合、ソルバーが使えない場合は統合試験で確認した。 [呼び出し構築の試験](../../benchmarks/test_postcondition_synthesis.py)
+発行要求の引数は141バイト、発行までの中央値は2.820秒だった。承認版には距離計算の補助関数などを含む111ノードがあり、条件の構築はこの発行時間に含まれない。条件だけで選べる場合、複数の候補が条件を満たす場合、ソルバーが使えない場合は統合試験で確認した。 [呼び出し構築の試験](../../benchmarks/compatibility/test_postcondition_synthesis.py)
 
 同じ二つの候補と条件を C++ と Rust でも用意した。CBMC と Kani は正しい方をそれぞれ受理し、同点で誤る方を拒否した。両方式とも、ビルドした正しい候補は libpng の4,096件と一致し、故障版は同じ16件で違った。対照では条件ハーネスと候補の実行をスクリプトで組み合わせた。Mizume では、保存した承認条件を新しい API の確定と発行にそのまま使った。比較には今後、条件と連携手段の準備費用も含める。 [C++ と Rust の対照結果](../measurements/png-paeth-controls.json)
 
@@ -34,9 +34,9 @@ Paeth 予測は、左・上・左上の値に対して距離を求め、同点�
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/qoi_postcondition.py /path/to/qoi --z3 /path/to/z3
-python3 benchmarks/qoi_postcondition_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
-python3 benchmarks/png_paeth_selection.py --z3 /path/to/z3
-python3 benchmarks/png_paeth_decision.py --z3 /path/to/z3
-python3 benchmarks/png_paeth_controls.py --cbmc /path/to/cbmc --kani /path/to/kani-driver
+python3 -m benchmarks.qoi.qoi_postcondition /path/to/qoi --z3 /path/to/z3
+python3 -m benchmarks.qoi.qoi_postcondition_controls --cbmc /path/to/cbmc --kani /path/to/kani-driver
+python3 -m benchmarks.compatibility.png_paeth_selection --z3 /path/to/z3
+python3 -m benchmarks.compatibility.png_paeth_decision --z3 /path/to/z3
+python3 -m benchmarks.compatibility.png_paeth_controls --cbmc /path/to/cbmc --kani /path/to/kani-driver
 ```

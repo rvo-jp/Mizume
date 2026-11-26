@@ -35,10 +35,10 @@ git config merge.mizume.recursive binary
 
 二度目の統合結果を共有の基準版と比較すると、新しい 3 個の公開関数と 3 個の C 公開宣言を示す。取り込み側の親を `review` の基準に指定すると、割り当ての由来で番号が変わった 16 ノードを対応付け、作業側から加わった公開関数・C 宣言・保持例を各 1 件と判定した。別の統合試験では、移された関数と保持例を改訂すると、旧例を両版の元の関数 ID で実行して回帰を示した。番号が同じでも由来が異なる追加は別のノードとして扱う。 [親からのレビューの測定](measurements/branch-merge-review.json)・[レビューの比較条件](AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
 
-同じファイルの末尾に二つの転送関数を加える Rust・C++ 対照では、通常の Git は両方で競合した。Mergiraf 0.20.0 が統合した Rust は ABI 検査 960 件に合格し、同じ書き方の C++ は競合した。Git の `union` は両方でマージを完了したがコンパイル時に失敗した。C++ も独立する関数を別翻訳単位に置くと標準の Git で統合し、同じ 960 件に合格した。今回の差は、同じプログラムに属する新規の参照と保存条件を統合し、検査に通った版を Git に返せる点。成熟したソース側のツールや CI を含む開発費の比較は未計測。 [構造マージが対応する言語](https://mergiraf.org/languages.html)・[測定記録](measurements/branch-merge-trials.json)・[再現スクリプト](../benchmarks/branch_merge_trials.py)
+同じファイルの末尾に二つの転送関数を加える Rust・C++ 対照では、通常の Git は両方で競合した。Mergiraf 0.20.0 が統合した Rust は ABI 検査 960 件に合格し、同じ書き方の C++ は競合した。Git の `union` は両方でマージを完了したがコンパイル時に失敗した。C++ も独立する関数を別翻訳単位に置くと標準の Git で統合し、同じ 960 件に合格した。今回の差は、同じプログラムに属する新規の参照と保存条件を統合し、検査に通った版を Git に返せる点。成熟したソース側のツールや CI を含む開発費の比較は未計測。 [構造マージが対応する言語](https://mergiraf.org/languages.html)・[測定記録](measurements/branch-merge-trials.json)・[再現スクリプト](../benchmarks/migration/branch_merge_trials.py)
 
 ```sh
-python3 benchmarks/branch_merge_trials.py --binary CURRENT --mergiraf MERGIRAF
+python3 -m benchmarks.migration.branch_merge_trials --binary CURRENT --mergiraf MERGIRAF
 ```
 
 ### 同じモジュールでの追加と削除
@@ -47,10 +47,10 @@ python3 benchmarks/branch_merge_trials.py --binary CURRENT --mergiraf MERGIRAF
 
 ### 公開関数の互換方針を統合する
 
-取り込む枝に公開関数と保持付きの互換方針を加え、作業側で両方の番号を別のノードに割り当てた。統合で関数と方針に新しい番号を付け、方針の参照をその関数へ接続した。統合後に導入した回帰には、保存済みの方針で候補を選び、旧版から生成した新しい例と修復を確定できた。同じ関数に独立した有効方針が二件できる競合では、候補のグラフを拒否し作業側のスナップショットを保持した。 [統合と修復の試験](../benchmarks/test_branch_merge.py)
+取り込む枝に公開関数と保持付きの互換方針を加え、作業側で両方の番号を別のノードに割り当てた。統合で関数と方針に新しい番号を付け、方針の参照をその関数へ接続した。統合後に導入した回帰には、保存済みの方針で候補を選び、旧版から生成した新しい例と修復を確定できた。同じ関数に独立した有効方針が二件できる競合では、候補のグラフを拒否し作業側のスナップショットを保持した。 [統合と修復の試験](../benchmarks/migration/test_branch_merge.py)
 
-同じファイルに置いた従来方式では、Mergiraf が Rust の削除と追加を統合し、同じ 840 件に合格した。C++ はこの配置で競合した。異なる翻訳単位に分ける対照と、追加を扱う既存ツールの範囲は前節のとおり。 [検証記録](measurements/branch-retirement.json)・[再現スクリプト](../benchmarks/branch_retirement.py)
+同じファイルに置いた従来方式では、Mergiraf が Rust の削除と追加を統合し、同じ 840 件に合格した。C++ はこの配置で競合した。異なる翻訳単位に分ける対照と、追加を扱う既存ツールの範囲は前節のとおり。 [検証記録](measurements/branch-retirement.json)・[再現スクリプト](../benchmarks/migration/branch_retirement.py)
 
 ### 各枝が単独で通る回帰を統合前に検出する
 
-入力に二つの係数を掛ける関数を用意し、基準では両方を 0 とした。各枝で片方だけを 1 にすると、各枝は全入力で旧版と同じ 0 を返す。統合候補では両方が 1 となり、入力 0 の保存例は合格する一方、Kernel は 0 以外の反例を返して統合を拒否した。空白を含むサブディレクトリでも承認版を取得し、作業側のスナップショットを保持した。影響のない別関数を改訂した枝との組み合わせでは、同値性だけで正常に統合できた。 [統合試験](../benchmarks/test_branch_merge.py)
+入力に二つの係数を掛ける関数を用意し、基準では両方を 0 とした。各枝で片方だけを 1 にすると、各枝は全入力で旧版と同じ 0 を返す。統合候補では両方が 1 となり、入力 0 の保存例は合格する一方、Kernel は 0 以外の反例を返して統合を拒否した。空白を含むサブディレクトリでも承認版を取得し、作業側のスナップショットを保持した。影響のない別関数を改訂した枝との組み合わせでは、同値性だけで正常に統合できた。 [統合試験](../benchmarks/migration/test_branch_merge.py)

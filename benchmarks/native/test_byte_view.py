@@ -1,0 +1,468 @@
+"""Round-trip borrowed bytes across the real C ABI, including full-width indices."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, run, submit
+from benchmarks.recovery.literal_repair_replay import call
+
+
+class ByteViewTests(unittest.TestCase):
+    binary = ROOT / "target/release/mizume"
+
+    def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            out = e.node("parameter",name="out",ty="byte_output")
+            written = e.node("view_write_byte",view=e.read(out),index=e.node("size",value=0),value=e.integer(65))
+            writer = e.node("function",name="write_byte",params=[out],returns="bool",
+                            body=e.node("block",statements=[]),result=written)
+            path = e.node("parameter",name="file",ty="path")
+            data = e.node("byte_buffer",name="data")
+            initialize = e.node("append_repeated_byte",buffer=data,value=e.integer(90),count=e.integer(3))
+            view = e.node("buffer_view",buffer=data,writable=True)
+            invoked = e.node("call",function=writer,args=[view])
+            stage = e.node("let",name="wrote",ty="bool",value=invoked)
+            total = e.node("size",value=2)
+            shrink = e.node("truncate_bytes",buffer=data,length=total)
+            save = e.node("save_bytes",buffer=data,path=e.read(path))
+            entry = e.node("function",name="run",params=[path],returns="i32",result=e.integer(0),
+                           body=e.node("block",statements=[data,initialize,stage,shrink,save]))
+            e.requests.append(dict(op="set_entry",entry=entry))
+            e.node("requirement",statement="Keep only the written prefix",targets=[entry],inputs=["out.bin"],
+                   exit_code=0,files={"expect":{"out.bin":"AZ"}},retained=True)
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            reply, report = call(self.binary,graph,"verify",{})
+            self.assertFalse(reply["isError"],report)
+            self.assertTrue(report["checks"][0]["passed"],report)
+
+            escape = dict(op="replace",id=stage,node=dict(kind="let",name="view",ty="byte_output",value=view))
+            reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[escape,dict(op="remove",id=invoked)]))
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"escaping_buffer_view")
+            self.assertEqual(graph.read_bytes(),before)
+
+            oversize = dict(op="replace",id=total,node=dict(kind="size",value=4))
+            reply, rejected = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[oversize]))
+            self.assertTrue(reply["isError"],rejected)
+            self.assertEqual(rejected["diagnostics"][0]["acceptance"]["actual"]["code"],65)
+            self.assertEqual(graph.read_bytes(),before)
+            reply, staged = call(self.binary,graph,"apply",dict(revision=1,edits=[oversize]))
+            self.assertFalse(reply["isError"],staged)
+            reply, built = call(self.binary,graph,"build",dict(output="run"))
+            self.assertFalse(reply["isError"],built)
+            target = root / "out.bin"
+            target.write_bytes(b"prior")
+            self.assertEqual(run([root/"run", "out.bin"],root,30)[0],65)
+            self.assertEqual(target.read_bytes(),b"prior")
+
+    def test_checked_reads_and_persisted_signature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            view = e.node("parameter", name="bytes", ty="byte_view")
+            index = e.node("parameter", name="at", ty="size")
+            read = e.node("view_byte", view=e.read(view), index=e.read(index))
+            byte = e.function("byte", [view, index], read)
+            data = e.node("parameter", name="data", ty="byte_view")
+            length = e.node("function", name="length", params=[data], returns="size",
+                            body=e.node("block", statements=[]), result=e.node("view_len", view=e.read(data)))
+            arg = e.node("parameter", name="index", ty="size")
+            plus_one = e.binary("size_add", e.read(arg), e.node("size", value=1))
+            increment = e.node("function", name="next", params=[arg], returns="size",
+                               body=e.node("block", statements=[]), result=plus_one)
+            word_bytes = e.node("parameter", name="bytes", ty="byte_view")
+            word_at = e.node("parameter", name="index", ty="size")
+            word = e.function("word", [word_bytes, word_at],
+                              e.node("view_u32_le", view=e.read(word_bytes), index=e.read(word_at), on_short=-31))
+            e.node("c_export", function=word, symbol="word", signature={"params":["const_bytes","size"],"returns":"u32"})
+            funcs = [byte, length, increment, word]
+            e.node("module", name="bytes", functions=funcs, exports=funcs)
+            e.node("c_export", function=increment, symbol="next", signature={"params": ["size"], "returns": "size"})
+            signature = {"params": ["const_bytes", "size"], "returns": "i32"}
+            export = {"kind": "c_export", "function": byte, "symbol": "get_byte", "signature": signature}
+            binding = e.node(**export)
+            e.node("c_export", function=length, symbol="length", signature={"params": ["const_bytes"], "returns": "size"})
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            mcp_graph = root / "mcp.spg.json"
+            result, payload = call(self.binary, mcp_graph, "apply", {"revision": 0, "edits": e.requests[1:]})
+            self.assertFalse(result["isError"], payload)
+            self.assertEqual(mcp_graph.read_bytes(), original)
+            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            submit(self.binary, graph, [{"op":"compile","artifact":"c_header","output":str(root / "bytes.h")}])
+            client = root / "client.c"
+            client.write_text("""#include "bytes.h"
+#include <sys/mman.h>
+int main(void) {
+    unsigned char bytes[] = {0, 128, 255};
+    if (next(SIZE_MAX) != 0 || next(UINT32_MAX) != (size_t)UINT32_MAX+1 ||
+        get_byte(NULL,0,0) != -1 || length(NULL,0) != 0 ||
+        get_byte(bytes+1,2,1) != 255 || get_byte(bytes,3,1) != 128 ||
+        get_byte(bytes,3,2) != 255 || get_byte(bytes,3,3) != -1 ||
+        get_byte(bytes,3,SIZE_MAX) != -1 || get_byte(bytes,3,0) != 0) return 1;
+    unsigned char raw[] = {7,1,2,128,255};
+    if (word(raw,5,1) != UINT32_C(0xff800201) || word(raw+1,4,0) != UINT32_C(0xff800201)) return 3;
+    for (size_t n=0; n<=3; ++n)
+        if (word(raw,n,0)!=(uint32_t)-31 || word(raw,5,5-n)!=(uint32_t)-31) return 4;
+    if (word(NULL,0,SIZE_MAX)!=(uint32_t)-31 || word(raw,5,SIZE_MAX-1)!=(uint32_t)-31) return 5;
+    size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
+    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
+    if (p == MAP_FAILED) return 2;
+    p[0]=42; p[high]=231;
+    int ok = word(p,n,high-3)==UINT32_C(0xe7000000) && word(p,n,high-2)==(uint32_t)-31 &&
+             length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1;
+    return munmap(p,n) || !ok;
+}
+""")
+            for command in (["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", client,
+                              "-L.", "-lbytes", "-Wl,-rpath,@loader_path", "-o", "client"], [root / "client"]):
+                code, _, err, _ = run(command, root, 30)
+                self.assertEqual(code, 0, err)
+
+            output = {"artifact":"object","output":"exports.o"}
+            reply, artifact = call(self.binary, graph, "build", output)
+            self.assertFalse(reply["isError"], artifact)
+            self.assertEqual(artifact["revision"],1)
+            code, _, err, _ = run(["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", client,
+                                   "exports.o", "-o", "object-client"], root, 30)
+            self.assertEqual(code,0,err)
+            self.assertEqual(run([root / "object-client"], root, 30)[0],0)
+            reply, reused_name = call(self.binary, graph, "build", output)
+            self.assertTrue(reply["isError"], reused_name)
+            self.assertEqual(reused_name["diagnostics"][0]["code"],"output_exists")
+            reply, wrong_suffix = call(self.binary, graph, "build", {**output,"output":"object.bin"})
+            self.assertTrue(reply["isError"], wrong_suffix)
+            self.assertEqual(wrong_suffix["diagnostics"][0]["code"],"invalid_output")
+            self.assertEqual(graph.read_bytes(), original)
+
+            state = json.loads(original)
+            nodes = state["nodes"]
+            result_view = nodes[str(length)]["result"]
+            length_export = next(int(k) for k, v in nodes.items() if v.get("symbol") == "length")
+            new_id = state["next_id"]
+            self.assertEqual(nodes[str(binding)]["signature"], signature)
+
+            for changes, expected in [
+                ([{"op":"replace","id":binding,"node":{**export,"arity":2}}], "invalid_c_export"),
+                ([{"op":"replace","id":binding,"node":{**export,"signature":{**signature,"params":["size","const_bytes"]}}}], "invalid_c_export"),
+                ([{"op":"replace","id":read,"node":{"kind":"view_byte","view":nodes[str(read)]["index"],"index":nodes[str(read)]["view"]}}], "type_mismatch"),
+                ([{"op":"insert","node":{"kind":"read","binding":view}},
+                  {"op":"insert","node":{"kind":"array","name":"kept","ty":"byte_view","elements":[new_id]}},
+                  {"op":"replace","id":nodes[str(byte)]["body"],"node":{"kind":"block","statements":[new_id+1]}}],
+                 "invalid_array_type"),
+                ([{"op":"set_entry","entry":byte}], "invalid_entry"),
+                ([{"op":"replace","id":length,"node":{**nodes[str(length)],"returns":"byte_view"}},
+                  {"op":"replace","id":result_view,"node":{"kind":"read","binding":data}},
+                  {"op":"remove","id":nodes[str(result_view)]["view"]},
+                  {"op":"remove","id":length_export}], "escaping_byte_view"),
+            ]:
+                args = {"revision":state["revision"],"edits":changes}
+                code, out, _, _ = run([self.binary,"call",graph,"apply",json.dumps(args)],root,30)
+                self.assertIn(expected, [d["code"] for d in json.loads(out)["diagnostics"]], (code, out))
+                self.assertEqual(original, graph.read_bytes())
+
+    def test_reopened_native_examples_and_dependency_substitution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            graph = Path(tmp).resolve() / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            def reader(name, adjustment):
+                data = e.node("parameter", name="bytes", ty="byte_view")
+                offset = e.node("parameter", name="offset", ty="size")
+                result = e.node("view_byte", view=e.read(data), index=e.read(offset))
+                if adjustment:
+                    result = e.binary("add", result, e.integer(adjustment))
+                return e.function(name, [data, offset], result)
+
+            get = reader("get", 0)
+            changed = reader("substitute", 1)
+            data = e.node("parameter", name="input", ty="byte_view")
+            offset = e.node("parameter", name="offset", ty="size")
+            client = e.function("client", [data, offset], e.node("call", function=get, args=[e.read(data), e.read(offset)]))
+            e.node("module", name="library", functions=[get, changed, client], exports=[get, client])
+            # Include zero, high-bit bytes, quote and backslash in the same immutable fixture.
+            values = [0, 255, 34, 92, 128]
+            cases = (([], 0, -1), (values, 1, 255), (values, 3, 92), (values, 2**64-1, -1))
+            for fixture, index, expected in cases:
+                for substituted in (False, True):
+                    options = {"substitute": {"function": get, "replacement": changed}} if substituted else {}
+                    e.node("requirement", statement="Observe a checked binary input", targets=[client],
+                           inputs=[fixture, {"size": index}], expected_result=expected + int(substituted), **options)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            result, report = call(self.binary, graph, "verify", {})
+            self.assertFalse(result["isError"], report)
+            self.assertEqual(len(report["function_checks"]), 2 * len(cases))
+            self.assertTrue(all(c["passed"] for c in report["function_checks"]))
+
+            for inputs in ((values, 1), (values, {"size": 1, "ignored": 2}), ([256], {"size": 1})):
+                requirement = {"kind":"requirement", "statement":"Bad fixture", "targets":[client],
+                               "inputs":inputs, "expected_result":255}
+                result, _ = call(self.binary, graph, "apply", {"revision":1,"edits":[{"op":"insert","node":requirement}]})
+                self.assertTrue(result["isError"])
+                self.assertEqual(original, graph.read_bytes())
+
+            exit_only = {"kind":"requirement", "statement":"Wrong domain", "targets":[client],
+                         "inputs":[values], "exit_code":64}
+            result, payload = call(self.binary, graph, "apply", {"revision":1,"edits":[{"op":"insert","node":exit_only}]})
+            self.assertTrue(result["isError"])
+            self.assertIn("invalid_library_input", [e["code"] for e in payload["diagnostics"]])
+            self.assertEqual(original, graph.read_bytes())
+
+    def test_writable_view_respects_the_c_capacity_and_uses_full_width_indices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+
+            def write_result(name, params, destination, offset, value):
+                written = e.node("let", name="written", ty="i32", value=e.integer(0))
+                guarded = e.node("view_write_byte", view=destination, index=offset, value=value)
+                update = e.node("set", binding=written, value=e.integer(1))
+                then = e.node("block", statements=[update])
+                other = e.node("block", statements=[])
+                branch = e.node("if", condition=guarded, then_block=then, else_block=other)
+                body = e.node("block", statements=[written, branch])
+                return e.node("function", name=name, params=params, body=body, result=e.read(written), returns="i32")
+
+            dst = e.node("parameter", name="destination", ty="byte_output")
+            at = e.node("parameter", name="index", ty="size")
+            value = e.node("parameter", name="value", ty="i32")
+            target_expr = e.read(dst)
+            store = write_result("put", [dst, at, value], target_expr, e.read(at), e.read(value))
+            signature = {"params":["mutable_bytes","size","i32"], "returns":"i32"}
+            binding = e.node("c_export", function=store, symbol="put", signature=signature)
+
+            dest = e.node("parameter", name="destination", ty="byte_output")
+            view = e.read(dest)
+            length = e.node("view_len", view=view)
+            capacity = e.node("function", name="capacity", params=[dest], body=e.node("block", statements=[]),
+                              result=length, returns="size")
+            capacity_export = e.node("c_export", function=capacity, symbol="capacity",
+                                     signature={"params":["mutable_bytes"], "returns":"size"})
+
+            src = e.node("parameter", name="source", ty="byte_view")
+            dest2 = e.node("parameter", name="destination", ty="byte_output")
+            first = e.node("view_byte", view=e.read(src), index=e.node("size", value=0))
+            copy = write_result("copy_first", [src, dest2], e.read(dest2), e.node("size", value=0), first)
+            e.node("c_export", function=copy, symbol="copy_first",
+                   signature={"params":["const_bytes","mutable_bytes"], "returns":"i32"})
+            apis = [store, capacity, copy]
+            e.node("module", name="bytes", functions=apis, exports=apis)
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            (root / "client.c").write_text("""#include <stddef.h>
+#include <stdint.h>
+#include <sys/mman.h>
+extern int32_t put(void *, size_t, size_t, int32_t);
+extern size_t capacity(void *, size_t);
+extern int32_t copy_first(const void *, size_t, void *, size_t);
+int main(void) {
+    unsigned char bytes[] = {7, 8, 9, 10};
+    if (!put(bytes+1,2,0,255) || !put(bytes+1,2,1,0) ||
+        put(bytes+1,2,2,14) || put(bytes+1,2,SIZE_MAX,14) ||
+        put(bytes+1,2,0,-1) || put(bytes+1,2,1,256) ||
+        put(NULL,0,0,14) || capacity(NULL,0) != 0 ||
+        bytes[0] != 7 || bytes[1] != 255 || bytes[2] != 0 || bytes[3] != 10)
+        return 1;
+    if (!copy_first(bytes+1,2,bytes+2,2) || bytes[2] != 255 ||
+        copy_first(NULL,0,bytes+2,2) || bytes[2] != 255 || bytes[3] != 10)
+        return 2;
+    size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
+    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
+    if (p == MAP_FAILED) return 3;
+    p[0] = 42;
+    int ok = capacity(p,n) == n && put(p,n,high,231) && !put(p,n,n,1) &&
+             p[0] == 42 && p[high] == 231;
+    return munmap(p,n) || !ok;
+}
+""")
+            for command in (["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", "client.c",
+                              "-L.", "-lbytes", "-Wl,-rpath,@loader_path", "-o", "client"], [root / "client"]):
+                code, _, err, _ = run(command, root, 30)
+                self.assertEqual(code, 0, err)
+
+            nodes = json.loads(original)["nodes"]
+            for changes, expected in [
+                ([dict(op="replace", id=target_expr, node=dict(kind="i32", value=0))], "type_mismatch"),
+                ([dict(op="replace", id=binding, node=dict(nodes[str(binding)], signature={**signature,
+                      "params":["const_bytes","size","i32"]}))], "invalid_c_export"),
+                ([dict(op="replace", id=capacity, node=dict(nodes[str(capacity)], returns="byte_output")),
+                  dict(op="replace", id=length, node=dict(kind="read", binding=dest)),
+                  dict(op="remove", id=view), dict(op="remove", id=capacity_export)], "escaping_byte_view"),
+            ]:
+                reply, payload = call(self.binary, graph, "apply", {"revision":1,"edits":changes})
+                self.assertTrue(reply["isError"], payload)
+                self.assertIn(expected, [diagnostic["code"] for diagnostic in payload["diagnostics"]])
+                self.assertEqual(graph.read_bytes(), original)
+
+    def test_return_and_writable_outputs_are_verified_in_the_same_call(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            payload = e.node("parameter", name="payload", ty="byte_output")
+            metadata = e.node("parameter", name="metadata", ty="byte_output")
+            value = e.integer(65)
+            data = e.node("view_write_byte", view=e.read(payload), index=e.node("size", value=0), value=value)
+            note = e.node("view_write_byte", view=e.read(metadata), index=e.node("size", value=0), value=e.integer(2))
+            first = e.node("let", name="data_written", ty="bool", value=data)
+            second = e.node("let", name="metadata_written", ty="bool", value=note)
+            body = e.node("block", statements=[first, second])
+            api = e.node("function", name="emit", params=[payload, metadata], body=body,
+                         result=e.integer(0), returns="i32")
+            other = e.function("unrelated", [], e.integer(7))
+            e.node("module", name="output", functions=[api, other], exports=[api, other])
+
+            def output(initial, expected):
+                return {"output":{"initial":initial,"expected":expected}}
+
+            template = {"kind":"requirement", "targets":[api], "expected_result":0, "retained":True}
+            saved = {**template, "statement":"Keep both results of one call", "inputs":[
+                output([13, 14], [65, 14]), output([13, 14], [2, 14]),
+            ]}
+            case = e.node(**saved)
+            e.node(**template, statement="An empty capacity has no writes",
+                   inputs=[output([], []), output([], [])])
+            e.node("requirement", statement="Mixed pure and writable calls in one driver", targets=[other], expected_result=7)
+            unchecked = e.node(**template, statement="Only the second buffer is part of this result",
+                               inputs=[{"output":{"initial":[13, 14]}}, output([13, 14], [2, 14])])
+            e.node(**template, statement="Both buffers are scratch space",
+                   inputs=[{"output":{"initial":[]}}, {"output":{"initial":[13, 14]}}])
+            e.commit(self.binary, graph)
+            original = graph.read_bytes()
+            (root / "base.spg.json").write_bytes(original)
+
+            reply, checked = call(self.binary, graph, "verify", {})
+            self.assertFalse(reply["isError"], checked)
+            values = checked["function_checks"]
+            self.assertTrue(all(row["passed"] for row in values))
+            self.assertEqual(values[0]["outputs"], [{"argument":0,"bytes":2},{"argument":1,"bytes":2}])
+            self.assertEqual(values[1]["outputs"], [{"argument":0,"bytes":0},{"argument":1,"bytes":0}])
+            self.assertNotIn("outputs", values[2])
+            self.assertEqual(values[3]["outputs"], [{"argument":1,"bytes":2}])
+            self.assertNotIn("outputs", values[4])
+
+            reply, compact = call(self.binary, graph, "nodes", {"ids":[case,unchecked],"file_sizes_only":True})
+            self.assertFalse(reply["isError"], compact)
+            self.assertEqual(compact["nodes"][0]["node"]["inputs"], [{"output_bytes":2},{"output_bytes":2}])
+            self.assertEqual(compact["nodes"][1]["node"]["inputs"],
+                             [{"output_bytes":2,"output_checked":False},{"output_bytes":2}])
+
+            edit = dict(op="replace",id=value,node=dict(kind="i32",value=66))
+            reply, failure = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[edit]})
+            self.assertTrue(reply["isError"], failure)
+            error, = failure["diagnostics"]
+            self.assertEqual(error["code"], "function_example_failed")
+            observation = error["function_result"]
+            self.assertEqual(observation["actual"], observation["expected"])
+            difference = {"index":0,"actual":66,"expected":65}
+            self.assertEqual(observation["outputs"][0]["first_difference"], difference)
+            self.assertEqual(graph.read_bytes(), original)
+
+            changed = {**saved, "inputs":[output([13, 14], [66, 14]), saved["inputs"][1]]}
+            reply, receipt = call(self.binary, graph, "apply", {"revision":1,"verify":True,"edits":[
+                edit, dict(op="set_requirement_retained", id=case, retained=False),
+                dict(op="replace",id=case,node=changed),
+            ]})
+            self.assertFalse(reply["isError"], receipt)
+            reply, review = call(self.binary, graph, "review", {
+                "base":"base.spg.json","section":"prior_examples","compare_baseline":True,
+            })
+            self.assertFalse(reply["isError"], review)
+            compared, = review["items"]
+            self.assertEqual(compared["comparison"], "regression")
+            self.assertEqual(compared["observation"]["outputs"][0]["first_difference"], difference)
+            self.assertTrue(all("first_difference" not in row for row in compared["baseline"]["observation"]["outputs"]))
+
+            bad = {**saved, "inputs":[output([13, 14], [66]), saved["inputs"][1]]}
+            reply, rejected = call(self.binary, graph, "apply", {"revision":2,"edits":[dict(op="insert",node=bad)]})
+            self.assertTrue(reply["isError"], rejected)
+            self.assertEqual(rejected["diagnostics"][0]["code"], "invalid_output_fixture")
+
+    def test_native_object_calls_a_typed_foreign_symbol(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            signature = dict(params=["const_bytes","mutable_bytes","u32"],returns="size")
+            binding = e.node("c_import",symbol="host_transform",signature=signature)
+            params = [e.node("parameter",name=name,ty=ty) for name,ty in
+                      (("input","byte_view"),("output","byte_output"),("mask","i32"))]
+            arguments = [e.read(p) for p in params]
+            foreign = e.node("unsafe_c_call", **{"import":binding,"args":arguments})
+            convert = e.node("function",name="convert",params=params,
+                             body=e.node("block",statements=[]),returns="size",result=foreign)
+            pure = e.function("pure", [], e.integer(9))
+            e.node("module",name="ffi",functions=[convert,pure],exports=[convert,pure])
+            e.node("c_export",symbol="convert",function=convert,signature=signature)
+            policy = e.node("requirement",statement="The effect of an external call needs separate verification",
+                            targets=[convert],allowed_file_effects=[])
+            e.node("requirement",statement="An unrelated native example can run",targets=[pure],expected_result=9)
+            e.commit(self.binary,graph)
+            original = graph.read_bytes()
+            reply, overview = call(self.binary,graph,"overview",dict(names=["convert"],include_file_effects=True))
+            self.assertFalse(reply["isError"],overview)
+            self.assertEqual(overview["roots"][0]["file_effects"]["external_call"],
+                             {"function":convert,"operation":foreign})
+            reply, verified = call(self.binary,graph,"verify",{})
+            self.assertFalse(reply["isError"],verified)
+            self.assertEqual(verified["pending_file_effects"][0]["requirement"],policy)
+            example = dict(kind="requirement",statement="Test the native dependent API",targets=[convert],
+                           inputs=[[1],{"output":{"initial":[0]}},-1],expected_result={"size":1})
+            reply, refused = call(self.binary,graph,"apply",dict(revision=1,verify=True,
+                                   edits=[dict(op="insert",node=example)]))
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"external_link_required")
+            self.assertEqual(graph.read_bytes(),original)
+            reply, unlinked = call(self.binary,graph,"build",dict(artifact="dylib",output="ffi.dylib"))
+            self.assertTrue(reply["isError"],unlinked)
+            self.assertEqual(unlinked["diagnostics"][0]["code"],"external_link_required")
+            mismatch = dict(op="replace",id=arguments[0],node=dict(kind="read",binding=params[1]))
+            reply, invalid = call(self.binary,graph,"apply",dict(revision=1,edits=[mismatch]))
+            self.assertTrue(reply["isError"],invalid)
+            self.assertEqual(invalid["diagnostics"][0]["code"],"type_mismatch")
+            self.assertEqual(graph.read_bytes(),original)
+
+            reply, built = call(self.binary,graph,"build",dict(artifact="object",output="mizume.o"))
+            self.assertFalse(reply["isError"],built)
+            for artifact, name in (("c_header","api.h"),("c_import_header","shim.h")):
+                reply, header = call(self.binary,graph,"build",dict(artifact=artifact,output=name))
+                self.assertFalse(reply["isError"],header)
+                self.assertEqual(header["revision"],1)
+            self.assertNotIn("host_transform",(root / "api.h").read_text())
+            self.assertNotIn(" convert(",(root / "shim.h").read_text())
+            host = root / "host.c"
+            host.write_text("""#include "api.h"
+#include "shim.h"
+size_t host_transform(const void *input, size_t length, void *output, size_t capacity, uint32_t mask) {
+    if (length > capacity) return 0;
+    for (size_t i = 0; i < length; ++i)
+        ((uint8_t *)output)[i] = ((const uint8_t *)input)[i] ^ (uint8_t)mask;
+    return length;
+}
+int main(void) {
+    const uint8_t input[] = {1, 7, 128};
+    uint8_t output[] = {0, 0, 0, 0, 42};
+    return convert(input,3,output,4,UINT32_MAX) != 3 || output[0] != 254 || output[1] != 248 ||
+           output[2] != 127 || output[3] != 0 || output[4] != 42 || convert(NULL,0,NULL,0,0) != 0;
+}
+""")
+            for command in (["clang", "-std=c17", "-O2", "-Wall", "-Werror", "host.c", "mizume.o", "-o", "client"],
+                            ["clang++", "-std=c++17", "-O2", "-Wall", "-Werror", "-x", "c++", "host.c", "-x", "none",
+                             "mizume.o", "-o", "cpp-client"],
+                            [root / "cpp-client"],
+                            [root / "client"]):
+                code, _, error, _ = run(command,root,30)
+                self.assertEqual(code,0,error)
+            host.write_text(host.read_text().replace("uint32_t mask", "int32_t mask"))
+            code, _, error, _ = run(["clang","-std=c17","-fsyntax-only",host],root,30)
+            self.assertNotEqual(code,0)
+            self.assertIn("conflicting types for 'host_transform'",error)
+            self.assertEqual(graph.read_bytes(),original)

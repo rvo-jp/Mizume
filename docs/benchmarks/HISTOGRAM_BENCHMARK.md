@@ -43,11 +43,11 @@ work=$(mktemp -d)
   cd "$work" || exit 1
   "$repo/target/release/mizume" session histogram.spg.json < "$repo/examples/histogram.jsonl"
   for stage in initial change repair; do
-    python3 "$repo/benchmarks/histogram.py" "./$stage" --stage "$stage" || exit 1
+    python3 "$repo/benchmarks/files/histogram.py" "./$stage" --stage "$stage" || exit 1
   done
 )
-python3 benchmarks/tsv_compare.py --task byte-histogram --agent codex --model "$MIZUME_BENCH_MODEL"
-python3 benchmarks/tsv_compare.py --task byte-histogram --agent claude --model "$MIZUME_CLAUDE_MODEL"
+python3 -m benchmarks.files.tsv_compare --task byte-histogram --agent codex --model "$MIZUME_BENCH_MODEL"
+python3 -m benchmarks.files.tsv_compare --task byte-histogram --agent claude --model "$MIZUME_CLAUDE_MODEL"
 ```
 
 ## Codex の三方式比較
@@ -103,7 +103,7 @@ Codex の最初の復旧版には、上限ちょうどと 1 バイト超過の�
 通常の Rust と C++ でも、入力用と出力用の異なる型を事前に定義した小さい対照を作った。どちらも正常な代入をコンパイルして実行でき、入力用の値を出力用の変数に代入する候補をコンパイラが拒否した。対照で確認したのは同じ誤りの静的検出。既存コード全体へ型を導入する費用は測っていない。
 
 ```sh
-python3 benchmarks/histogram_file_paths.py --binary CURRENT
+python3 -m benchmarks.files.histogram_file_paths --binary CURRENT
 ```
 
 ### 方針を使った自動修復
@@ -111,35 +111,35 @@ python3 benchmarks/histogram_file_paths.py --binary CURRENT
 種類だけの契約の下で意図的に壊した版に、出力引数へ書く保存条件を追加し、同じ `apply` に `enforce_file_policy` を含めた。Kernel は既存のパス式 ID 一つを付け替え、ほかの既存ノードを保った。保存例 9 件に加え、故障を起こした 9 バイトを含む独立した CLI 検査 19 件が通った。後続のトランザクションで同じ故障を再導入すると、保存条件が拒否した。別の試験で、200 件の直接書き込みの一括付け替えと、パスを計算する呼び出しや許可先が複数ある場合の拒否を確認した。 [修復の記録](../measurements/histogram-file-routing.json)
 
 ```sh
-python3 benchmarks/histogram_file_paths.py --binary CURRENT --repair-only
+python3 -m benchmarks.files.histogram_file_paths --binary CURRENT --repair-only
 ```
 
 ### 共通の実装を使う呼び出しを方針から直す
 
 公開済みの頻度表の集計と書き込みを一つの共通関数に移し、入口と別の呼び出し元から利用するようにした。入口だけ、9 バイトのときに入力を出力として渡すようにした。この版は保存例 9 件を通り、公開した独立入力では入力を上書きした。直接操作だけを修復する旧版 `20b488b` は、入口の呼び出し経路を診断して編集を拒否した。
 
-入口の読み取り元と書き込み先を指定すると、Kernel は共通関数を意味解析し、入口の出力実引数を一つだけ付け替えた。共通関数、別の呼び出し元、その保存条件は同じだった。保存例 9 件と独立した CLI 検査 19 件に合格した。誤った引数が読み取りにも使われる場合、パスを返す場合、Hole がある場合は付け替えを拒否した。これは既存成果物を使った故障注入試験で、Rust・C++ との利用コストは計測していない。 [結果](../measurements/histogram-shared-paths.json)・[再現を行うスクリプト](../../benchmarks/histogram_shared_paths.py)
+入口の読み取り元と書き込み先を指定すると、Kernel は共通関数を意味解析し、入口の出力実引数を一つだけ付け替えた。共通関数、別の呼び出し元、その保存条件は同じだった。保存例 9 件と独立した CLI 検査 19 件に合格した。誤った引数が読み取りにも使われる場合、パスを返す場合、Hole がある場合は付け替えを拒否した。これは既存成果物を使った故障注入試験で、Rust・C++ との利用コストは計測していない。 [結果](../measurements/histogram-shared-paths.json)・[再現を行うスクリプト](../../benchmarks/files/histogram_shared_paths.py)
 
 ```sh
-python3 benchmarks/histogram_shared_paths.py BASELINE --binary CURRENT
+python3 -m benchmarks.files.histogram_shared_paths BASELINE --binary CURRENT
 ```
 
 ## 失敗した構築を差分だけで再開する
 
 実際の頻度表の初期構築手順 78 操作に、入力パスの型エラーと、出力の区切り文字が異なる実行時の不一致を別々に混入した。両方とも確定前に拒否した。MCP 接続で作業版を保持する場合、同じ保存済み実行条件を使い、1 操作の修正で再開した。全操作を再送した場合と保存版はバイト単位で同じだった。どちらの失敗からの復旧も保存例 3 件と独立した CLI 検査 18 件を通った。
 
-初期化、確定版の照会、最初の編集、再試行を含む MCP 通信は、型エラーでは 14,394 バイトから 7,323 バイト、実行結果の不一致では 14,471 バイトから 7,398 バイトになった。新しいモデル試行や従来言語との比較は行っていない。再開時に最初の実行条件や呼び出し条件を外せず、操作途中の失敗・誤ったリビジョン・切断でも旧版を保つことを別途検査した。 [通信記録](../measurements/draft-recovery.json)・[再現スクリプト](../../benchmarks/draft_recovery.py)
+初期化、確定版の照会、最初の編集、再試行を含む MCP 通信は、型エラーでは 14,394 バイトから 7,323 バイト、実行結果の不一致では 14,471 バイトから 7,398 バイトになった。新しいモデル試行や従来言語との比較は行っていない。再開時に最初の実行条件や呼び出し条件を外せず、操作途中の失敗・誤ったリビジョン・切断でも旧版を保つことを別途検査した。 [通信記録](../measurements/draft-recovery.json)・[再現スクリプト](../../benchmarks/recovery/draft_recovery.py)
 
 ## 読み取り上限を呼び出し先へ伝える
 
 公開済みの頻度表に、入口の入力引数を 1 MiB に制限する保存要求を加えた。既存の実装ノードはすべて同じで、追加前と追加後はそれぞれ独立した CLI 検査 18 件に合格した。アプリ内の上限を 8 MiB に変更すると、追加前では保存例の上限超過が終了コード 0 になり、Kernel は確定を拒否した。読み込みの契約がある版では、本体の上限を変更しても 9 件の保存例が合格し、入力側の上限を保った。
 
-macOS arm64 で各条件の実行順を交互に変え、9 回ずつ測った。拒否する 6 MiB の入力では、最大常駐メモリの中央値が 9.38 MiB から 1.27 MiB、実時間が 4.29 ms から 2.95 ms になった。ちょうど 1 MiB の入力では、両方とも 2.38 MiB、実時間は 5.53 ms と 5.62 ms だった。サイズと FD の境界について、通常の超過ではデータ読み取りが 0 回、検査時に小さく見えた場合も超過を検出して FD を閉じることを別のランタイム試験で確認した。 [実行記録](../measurements/histogram-read-limits.json)・[再現スクリプト](../../benchmarks/histogram_read_limits.py)
+macOS arm64 で各条件の実行順を交互に変え、9 回ずつ測った。拒否する 6 MiB の入力では、最大常駐メモリの中央値が 9.38 MiB から 1.27 MiB、実時間が 4.29 ms から 2.95 ms になった。ちょうど 1 MiB の入力では、両方とも 2.38 MiB、実時間は 5.53 ms と 5.62 ms だった。サイズと FD の境界について、通常の超過ではデータ読み取りが 0 回、検査時に小さく見えた場合も超過を検出して FD を閉じることを別のランタイム試験で確認した。 [実行記録](../measurements/histogram-read-limits.json)・[再現スクリプト](../../benchmarks/files/histogram_read_limits.py)
 
-呼び出し先・代入・戻り値の試験では、二つのパスの片方だけを選んで開く。Rust と C++ でも上限付きのパス型を定義し、未使用の引数、同じパスを別の引数に渡す場合を含む 6 例すべてに合格した。入口で先にファイルを検査する方式は、利用しない引数の欠損・サイズ超過などで 3 例を拒否した。Mizume は既存の型と呼び出しを保ったまま、保存要求から読み込み時の検査を生成できる。開発費の差は今回の実行時間に含めない。 [Rust・C++ の記録](../measurements/read-limit-controls.json)・[対照実装](../../benchmarks/read_limit_controls.py)
+呼び出し先・代入・戻り値の試験では、二つのパスの片方だけを選んで開く。Rust と C++ でも上限付きのパス型を定義し、未使用の引数、同じパスを別の引数に渡す場合を含む 6 例すべてに合格した。入口で先にファイルを検査する方式は、利用しない引数の欠損・サイズ超過などで 3 例を拒否した。Mizume は既存の型と呼び出しを保ったまま、保存要求から読み込み時の検査を生成できる。開発費の差は今回の実行時間に含めない。 [Rust・C++ の記録](../measurements/read-limit-controls.json)・[対照実装](../../benchmarks/files/read_limit_controls.py)
 
 ## 変更のない実行条件を再利用する
 
 バイト頻度表の 19 保存例を検証し、実装に触れず 1 例と保守注記を追加して確定し、もう一度検証した。MCP セッション全体を順序交互の 5 組で測り、通常の全実行は中央値 1.636 秒、同じセッション内の再利用は 1.083 秒だった。確定時に 19 件、直後の再検証で 20 件の実行条件を再利用し、再利用件数以外の応答と確定スナップショットは全試行で一致した。外部の CLI 検査 18 件にも合格した。
 
-変更した期待ファイルを同じ入力に追加した場合や、入口の読み取り上限を更新した場合は再実行する。失敗した確定で前回の結果を失わないことと、接続し直したときに最初から実行することを別試験で確認した。時間はこのワークロードの MCP 起動・検証・確定の合計。 [計測結果](../measurements/incremental-executable.json)・[再現](../../benchmarks/incremental_executable.py)
+変更した期待ファイルを同じ入力に追加した場合や、入口の読み取り上限を更新した場合は再実行する。失敗した確定で前回の結果を失わないことと、接続し直したときに最初から実行することを別試験で確認した。時間はこのワークロードの MCP 起動・検証・確定の合計。 [計測結果](../measurements/incremental-executable.json)・[再現](../../benchmarks/native/incremental_executable.py)

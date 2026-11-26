@@ -10,8 +10,8 @@ from machine import compile_rules, runs
 from releases import RELEASES, corpus
 from specification import Specification
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api_migration import GraphEdits, submit
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from benchmarks.migration.api_migration import GraphEdits, submit
 
 
 def lookup(edits, name, param, boundaries):

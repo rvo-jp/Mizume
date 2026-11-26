@@ -21,11 +21,11 @@
 
 ## 独立した採点と試行
 
-`benchmarks/tsv.py` は候補のネイティブ実行ファイルを一時ディレクトリで実行する。入力と出力のバイト列、終了コード、標準出力、意図しないファイルの残存を検査する。正常・異常入力と 8 MiB の境界を含む全ケースを独立に採点する。同じバイト列を受け取る大入力では、7 回の独立した起動の中央値を記録する。ファイルの準備と採点は計測区間の外にあり、ファイル読込、集計、出力の発行、プロセス起動は含まれる。
+`benchmarks/files/tsv.py` は候補のネイティブ実行ファイルを一時ディレクトリで実行する。入力と出力のバイト列、終了コード、標準出力、意図しないファイルの残存を検査する。正常・異常入力と 8 MiB の境界を含む全ケースを独立に採点する。同じバイト列を受け取る大入力では、7 回の独立した起動の中央値を記録する。ファイルの準備と採点は計測区間の外にあり、ファイル読込、集計、出力の発行、プロセス起動は含まれる。
 
 ```sh
-python3 benchmarks/tsv.py ./aggregate --task tsv-sum --stage initial
-python3 benchmarks/tsv.py ./aggregate --task tsv-sum --stage change
+python3 -m benchmarks.files.tsv ./aggregate --task tsv-sum --stage initial
+python3 -m benchmarks.files.tsv ./aggregate --task tsv-sum --stage change
 ```
 
 新規作成、CRLF 対応への変更、回帰からの復旧をそれぞれ新しいセッションで実行する。後続セッションには採点済みの直前の成果物を渡す。各方式に `policy::maximum_amount()` を足場として提供する。復旧の回帰は、その上限を `999` から `99` に変えて混入させ、入力 `D\t100\n` が失敗することを採点器で確認する。復旧時の契約は仕様変更後と同じ。失われた合格ケース、変更範囲、時間、トークンを記録する。
@@ -34,8 +34,8 @@ python3 benchmarks/tsv.py ./aggregate --task tsv-sum --stage change
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/tsv_compare.py --agent codex --model "$MIZUME_BENCH_MODEL" --task tsv-sum
-python3 benchmarks/tsv_compare.py --agent claude --model "$MIZUME_CLAUDE_MODEL" --task tsv-sum
+python3 -m benchmarks.files.tsv_compare --agent codex --model "$MIZUME_BENCH_MODEL" --task tsv-sum
+python3 -m benchmarks.files.tsv_compare --agent claude --model "$MIZUME_CLAUDE_MODEL" --task tsv-sum
 ```
 
 エージェント内で同じモデルを使用する。既定は 3 回、各段階 180 秒・入出力合計 350,000 トークン。測定には認証済みの CLI を用い、`--codex` または `--claude` で実行ファイルを指定できる。レポートは前段の成果物と引き継ぎ時の SHA-256、各段階の採点、MCP 編集の有無を記録する。Claude Code の計測には非対話モードの JSON イベントを使う。 [Claude Code CLI](https://code.claude.com/docs/en/headless)
@@ -43,7 +43,7 @@ python3 benchmarks/tsv_compare.py --agent claude --model "$MIZUME_CLAUDE_MODEL" 
 ファイル処理比較の標準出力を保存すると、各課題で次のコマンドから公開用の段階別 JSON を再生成できる。集計と事前判定を再計算し、ケースの網羅、成功段階の証拠、セッションの独立性、引き継ぎのハッシュを照合する。時間切れなどで採点できなかった段階も出力に残す。旧版で計測していなかった読み直しや説明本文のサイズは、取得記録から判定できない場合に `null` とする。
 
 ```sh
-python3 benchmarks/file_report.py trial-report.json > publication.json
+python3 -m benchmarks.files.file_report trial-report.json > publication.json
 ```
 
 ### 事前に定める判定条件
@@ -129,7 +129,7 @@ Mizume の 2 試行と Rust の 3 試行は新規構築、C++ の 1 試行は仕
 深さ指定と参照元の包含親を備える `a2220ac` を基準に、部分木内の宣言名・リテラルを完全一致で検索できる版を比較する。各課題を同じ Codex モデルで 3 組実行し、組ごとに実行順を反転する。各セッションの時間上限は 150 秒、入出力合計の判定予算は 350,000 トークン。独立採点の 21 ケース、SPG に保存した 5 条件、対象ノードだけを変更したこと、MCP の確定記録をすべて確認する。全試行が合格し、各課題で総入力トークン中央値が 10% 以上減り、MCP 呼び出し中央値も増えない場合に、この復旧手順での改善と判定する。手順全体の結果と `nodes` の応答量、開発時間を公開する。3 方式の比較には上記の事前条件を使う。
 
 ```sh
-python3 benchmarks/tsv_recovery.py --baseline "$MIZUME_BASELINE" \
+python3 -m benchmarks.files.tsv_recovery --baseline "$MIZUME_BASELINE" \
   --candidate "$MIZUME_CANDIDATE" --model "$MIZUME_BENCH_MODEL"
 ```
 

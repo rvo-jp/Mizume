@@ -35,8 +35,8 @@ Codex CLI の `turn.completed` はセッションの利用量を記録する。�
 ## 再現
 
 ```sh
-python3 benchmarks/repair_rounds.py REPORT.jsonl --preflight --checkout XXHASH
-python3 benchmarks/repair_rounds.py AGENTS.jsonl --checkout XXHASH
+python3 -m benchmarks.recovery.repair_rounds REPORT.jsonl --preflight --checkout XXHASH
+python3 -m benchmarks.recovery.repair_rounds AGENTS.jsonl --checkout XXHASH
 ```
 
 macOS arm64、release 版 Mizume、認証済み Codex、固定版 xxHash のチェックアウトを使用する。`--preflight` はモデルを呼ばない。出力名は新規のものを指定する。

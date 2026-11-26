@@ -37,15 +37,15 @@ v1.2.9 への移行で、C17 の別アダプターが `uncompress2` から状態
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。
 
 ```sh
-python3 benchmarks/zlib_count_contract.py /path/to/zlib
+python3 -m benchmarks.compatibility.zlib_count_contract /path/to/zlib
 ```
 
 Mizume の発行と Rust・C++ の対照には `cargo build --release --locked` のあと次を実行する。
 
 ```sh
-python3 benchmarks/zlib_count_workflow.py /path/to/zlib
-python3 benchmarks/zlib_count_workflow.py /path/to/zlib --automatic-inheritance
-python3 benchmarks/zlib_count_workflow.py /path/to/zlib --automatic-inheritance --public-counts inherit
+python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib
+python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance
+python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit
 ```
 
 長さを公開する例を個別登録する場合は `--public-counts derive` を使う。

@@ -14,12 +14,12 @@ CLI は入力パス・出力パスの順に 2 引数を取る。入力は 0 個�
 
 3 セッションで初期の種別 1 抽出、種別 2 の追加、ペイロード上限が 239 になった故障の復旧を行う。受け入れ条件はエージェント自身が指定されたケースから作成し、各成果物に保存する。復旧時には 240 バイトの種別 1 のレコードの拒否を再現する。復旧後、別の呼び出し元でポリシーの戻り値を検査し、上限を 17 に差し替えた CLI で長さ 17 の受理・18 の拒否を確認する。
 
-独立採点は空入力、選択なし、ゼロ長、種別の混在、バイナリペイロード、壊れたヘッダー、選択・読み飛ばし双方の長さ違反、ファイルサイズ上限前後、出力保持・I/O 失敗を含む。性能入力は種別 1（128 バイト）、7（64 バイト）、2（32 バイト）の 3 レコードを 4,096 組並べる。各段階でプロセスを 7 回起動した実行時間中央値を測る。 [採点器](../../benchmarks/frame_filter.py)
+独立採点は空入力、選択なし、ゼロ長、種別の混在、バイナリペイロード、壊れたヘッダー、選択・読み飛ばし双方の長さ違反、ファイルサイズ上限前後、出力保持・I/O 失敗を含む。性能入力は種別 1（128 バイト）、7（64 バイト）、2（32 バイト）の 3 レコードを 4,096 組並べる。各段階でプロセスを 7 回起動した実行時間中央値を測る。 [採点器](../../benchmarks/files/frame_filter.py)
 
 Codex `gpt-6.2-sol` で各方式 3 試行、シード 0、各段階 180 秒・350,000 トークンとする。頻度表の追試と同じ処理系 `eaee7f5` を用い、Mizume・Rust・C++ の全試行を公開する。機能・回帰・実行性能・開発コストには TSV と同じ事前基準を適用する。 [共通の判定条件](TSV_BENCHMARK.md#事前に定める判定条件)
 
 ```sh
-python3 benchmarks/tsv_compare.py --binary "$MIZUME_FROZEN_BINARY" --task frame-filter --model gpt-6.2-sol
+python3 -m benchmarks.files.tsv_compare --binary "$MIZUME_FROZEN_BINARY" --task frame-filter --model gpt-6.2-sol
 ```
 
 採点器の事前検証には、スライスをレコード長で分割する独立の Rust 試験プログラムを使った。三段階とも 19/19 件と保存条件 3・4・4 件に合格し、ポリシー差し替え試験も通った。上限を 239 にした故障版では `maximum_payload` だけが失敗した。この検証の時間とトークンはエージェント比較の集計外とする。
@@ -40,7 +40,7 @@ work=$(mktemp -d)
   cd "$work" || exit 1
   "$repo/target/release/mizume" session records.spg.json < "$repo/examples/frame-filter.jsonl" || exit 1
   for stage in initial change repair; do
-    python3 "$repo/benchmarks/frame_filter.py" "./$stage" --stage "$stage" --audit-output-writes || exit 1
+    python3 "$repo/benchmarks/files/frame_filter.py" "./$stage" --stage "$stage" --audit-output-writes || exit 1
   done
 )
 ```

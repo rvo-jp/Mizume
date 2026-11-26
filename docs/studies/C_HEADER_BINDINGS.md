@@ -13,7 +13,7 @@
 | zlib 1.2.9 の詳細追加を発行 | 33,323 B | 33,368 B | 保持例 351 件、旧版から引き継いだ 117 件を再検証 |
 | zlib 1.3.2 への依存更新を発行 | 784 B | 829 B | 旧版の保持例 351 件を再検証、公開中の各入口を独立の利用側から 126 件ずつ |
 
-LZ4 は `char *`、入力長・出力容量の `int`、スカラーの順序を生成した。Zstandard は `size_t` と、型別名で表された不透明な資源ポインタを解決した。zlib は旧版の `uLong` 系と新版の `z_size_t` 系を同じ SPG 上の型に変換し、従来のインポート ID を維持した。公開観測の結果は各手順で一致した。マクロや可変長引数、範囲外の位置、引数位置の重複を別の試験に入れ、誤ったグループでは作業版を更新しないことを確認した。 [LZ4 の作業](LZ4_COMPATIBILITY.md#上流-c-ライブラリを直接呼ぶ)・[Zstandard の二版](ZSTD_RESOURCES.md#二版の発行)・[zlib の三版](ZLIB_COUNTS.md)・[回帰試験](../../benchmarks/test_native_archive.py)
+LZ4 は `char *`、入力長・出力容量の `int`、スカラーの順序を生成した。Zstandard は `size_t` と、型別名で表された不透明な資源ポインタを解決した。zlib は旧版の `uLong` 系と新版の `z_size_t` 系を同じ SPG 上の型に変換し、従来のインポート ID を維持した。公開観測の結果は各手順で一致した。マクロや可変長引数、範囲外の位置、引数位置の重複を別の試験に入れ、誤ったグループでは作業版を更新しないことを確認した。 [LZ4 の作業](LZ4_COMPATIBILITY.md#上流-c-ライブラリを直接呼ぶ)・[Zstandard の二版](ZSTD_RESOURCES.md#二版の発行)・[zlib の三版](ZLIB_COUNTS.md)・[回帰試験](../../benchmarks/native/test_native_archive.py)
 
 型・幅・物理順の転記は処理系に移せた。LZ4 では指定も短くなった。Zstandard や zlib の場合、資源、二つの長さとバッファー、戻り値の意味は引き続き設計上の指定に含まれ、送るテキストは増えた。同じ型の位置を入れ替えても、生成したプロトタイプの型は一致し得る。利用側の保持例や独立試験はこの種類の誤りを調べる。C/C++ コンパイラはヘッダーを直接読み込めるため、成熟した既存バインディングと比較する際は、型転記だけの有無に加え、意味上の対応、回帰検出までに手で行う仕事と費用を測る。
 
@@ -23,7 +23,7 @@ macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 の�
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --from-header
-python3 benchmarks/zstd_resources.py /path/to/zstd --shared-archive --from-header
-python3 benchmarks/zlib_count_workflow.py /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
+python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --from-header
+python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
+python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
 ```

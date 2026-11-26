@@ -23,7 +23,7 @@ v8.2.0、v9.0.0、v9.1.0、v9.2.0 の公開コミットを macOS arm64 でビル
 
 ## Mizume での再現と対照
 
-UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で構造操作から構築した。v9.1.0 の旧 API から取得した 104 件の合格を確認し、原因・消費コード単位数・出力バイト数を詳細 API に公開した。レコード型とフィールドを宣言する 5 編集の後、1 回の `expose_return_details` で既存の値をフィールドに割り当てた。Kernel が本体の移動と旧ラッパーの生成、委譲契約の保存、旧例の再検証を行った。v9.2.0 から追加した 104 件を含む 208 件が合格した。試験用 C ABI 利用側でも、移行前後の 104 件の旧戻り値と容量境界、旧 API が報告する 87 件の書き込みを確認した。対象はこのスカラー変換と試験用 C ABI。上流の SIMD 実装、全 API、既存バイナリとの互換性は未評価。 [採点器](../../benchmarks/simdutf_compatibility.py)・[実測結果](../measurements/simdutf-compatibility.json)
+UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で構造操作から構築した。v9.1.0 の旧 API から取得した 104 件の合格を確認し、原因・消費コード単位数・出力バイト数を詳細 API に公開した。レコード型とフィールドを宣言する 5 編集の後、1 回の `expose_return_details` で既存の値をフィールドに割り当てた。Kernel が本体の移動と旧ラッパーの生成、委譲契約の保存、旧例の再検証を行った。v9.2.0 から追加した 104 件を含む 208 件が合格した。試験用 C ABI 利用側でも、移行前後の 104 件の旧戻り値と容量境界、旧 API が報告する 87 件の書き込みを確認した。対象はこのスカラー変換と試験用 C ABI。上流の SIMD 実装、全 API、既存バイナリとの互換性は未評価。 [採点器](../../benchmarks/compatibility/simdutf_compatibility.py)・[実測結果](../measurements/simdutf-compatibility.json)
 
 サロゲート異常時に消費数だけを 1 増やす変更を入れた。3 方式とも旧結果の回帰は 0 件で、同じ 17 件の詳細例が差を検出した。Mizume は `verify:true` の確定を拒否し、検査を外して確定させた作業版も `review` で同じ 17 件を基準版からの回帰と判定した。C++ は公開 simdutf の結果、Rust は標準の `decode_utf16` と `encode_utf8` を使う対照で、両方に同じ詳細観測を与えた。試験の準備・実行を通じて選んだ判断と工数は未計測で、回帰検出数に差が生まれるという仮説はこの例では支持されなかった。 [採点データ](../measurements/simdutf-compatibility.json)・[Rust の対照](../../benchmarks/provenance/simdutf_std.rs)
 
@@ -39,21 +39,21 @@ UTF-16LE → UTF-8 のスカラー版を、旧来の件数だけを返す形で�
 
 ## 外部ビルドで simdutf を差し替える
 
-同じ Mizume オブジェクトを、実際にビルドした v9.1.0 と v9.2.0 の静的ライブラリに別々にリンクした。C++ の薄いアダプターは UTF-16LE のバイト列を上流 API のコード単位へ変換する。旧 API の外部利用側は各版で 104 件のカウントと容量境界、87 件の書き込みに合格した。SPG とオブジェクトは二つのリンクで同一。 [リンクの再現](../../benchmarks/simdutf_native_link.py)・[アーカイブと試験の記録](../measurements/simdutf-native-link.json)
+同じ Mizume オブジェクトを、実際にビルドした v9.1.0 と v9.2.0 の静的ライブラリに別々にリンクした。C++ の薄いアダプターは UTF-16LE のバイト列を上流 API のコード単位へ変換する。旧 API の外部利用側は各版で 104 件のカウントと容量境界、87 件の書き込みに合格した。SPG とオブジェクトは二つのリンクで同一。 [リンクの再現](../../benchmarks/compatibility/simdutf_native_link.py)・[アーカイブと試験の記録](../measurements/simdutf-native-link.json)
 
 同じ SPG に詳細入口を追加して v9.2.0 をリンクすると、旧宣言を保ち、旧例と詳細例に各 104 件合格した。詳細例は理由、消費コード単位数、出力数、出力バイトと容量の境界を照合した。詳細値は C アダプターが別の出力バッファへ書く。 [外部 C 呼び出し](../DESIGN.md#外部-c-関数をオブジェクトから呼び出す)
 
-旧版と詳細版のアダプターは、SPG のインポート宣言から生成したヘッダーを読み込んでビルドした。同じ方式による小規模試験では、出力バイト列を扱うアダプターを C17 と C++17 で別々にリンクして実行し、マスク引数だけを符号付きに変えた定義を C コンパイラが拒否した。 [ヘッダーの仕様](../PROTOCOL.md#c-および-c-向けヘッダーを生成する)・[型の不一致を検出した試験](../../benchmarks/test_byte_view.py)
+旧版と詳細版のアダプターは、SPG のインポート宣言から生成したヘッダーを読み込んでビルドした。同じ方式による小規模試験では、出力バイト列を扱うアダプターを C17 と C++17 で別々にリンクして実行し、マスク引数だけを符号付きに変えた定義を C コンパイラが拒否した。 [ヘッダーの仕様](../PROTOCOL.md#c-および-c-向けヘッダーを生成する)・[型の不一致を検出した試験](../../benchmarks/native/test_byte_view.py)
 
 それぞれのリリースを別々のアーカイブとして SHA-256 で固定した検証も行った。旧 API が参照する `archive` の値だけを切り替え、Kernel の `review` が各版のアーカイブをリンクし直した。104 件の旧例は両方で合格した。詳細入口を追加する編集では、C 公開宣言に結び付けた 208 件を動的ライブラリに対して確定前に検査した。外部の新旧クライアントでも同じ動作を確認した。アーカイブの内容が変わった場合は検証を止める。移行や開発コストの差、実行性能は未測定。 [版を固定する設定](../PROTOCOL.md#外部-アーカイブの版を固定する)・[両版の観測](../measurements/simdutf-native-link.json)
 
-詳細版の `deliver` に承認済み Git コミットを指定し、旧 104 例を両版で確認してから発行した。208 件の新旧条件に合格した動的ライブラリをそのまま利用側に渡した。別の小規模試験では、C の実行例がロードしたファイルと、発行先のファイルで inode が一致した。 [発行の測定](../measurements/simdutf-native-link.json)・[同一ファイルの試験](../../benchmarks/test_native_archive.py)
+詳細版の `deliver` に承認済み Git コミットを指定し、旧 104 例を両版で確認してから発行した。208 件の新旧条件に合格した動的ライブラリをそのまま利用側に渡した。別の小規模試験では、C の実行例がロードしたファイルと、発行先のファイルで inode が一致した。 [発行の測定](../measurements/simdutf-native-link.json)・[同一ファイルの試験](../../benchmarks/native/test_native_archive.py)
 
-候補での旧 104 例が現在の条件と一致するため、その発行操作で既に得た合格を使い、候補で同じ入口をもう一度呼ぶ処理を省いた。同じ開始版・編集・出力名で新旧の Mizume を交互に 5 回ずつ起動すると、`deliver` の中央値は 5.469 秒から 4.102 秒になった。応答、確定した SPG、発行したライブラリのバイト列は各回で一致した。旧例の出力条件だけを書き換えた別試験では、発行予定の候補で旧条件を改めて実行し、発行を拒否した。 [発行時間の記録](../measurements/simdutf-native-link.json)・[旧条件を変えた試験](../../benchmarks/test_native_archive.py)
+候補での旧 104 例が現在の条件と一致するため、その発行操作で既に得た合格を使い、候補で同じ入口をもう一度呼ぶ処理を省いた。同じ開始版・編集・出力名で新旧の Mizume を交互に 5 回ずつ起動すると、`deliver` の中央値は 5.469 秒から 4.102 秒になった。応答、確定した SPG、発行したライブラリのバイト列は各回で一致した。旧例の出力条件だけを書き換えた別試験では、発行予定の候補で旧条件を改めて実行し、発行を拒否した。 [発行時間の記録](../measurements/simdutf-native-link.json)・[旧条件を変えた試験](../../benchmarks/native/test_native_archive.py)
 
-Kernel が発行する動的ライブラリの公開シンボルを `nm` で確認したところ、`convert_prefix` と `convert_details` の 2 件だった。別の小規模な静的依存では、公開範囲を指定する前の生成物に、SPG の公開宣言に加えて依存側の 2 シンボルも含まれていた。公開範囲を宣言から指定すると、依存を呼び出す挙動を保ったまま公開名を限定できた。 [公開範囲の決定](../DESIGN.md#c-から呼べる動的ライブラリ)・[固定アーカイブのテスト](../../benchmarks/test_native_archive.py)
+Kernel が発行する動的ライブラリの公開シンボルを `nm` で確認したところ、`convert_prefix` と `convert_details` の 2 件だった。別の小規模な静的依存では、公開範囲を指定する前の生成物に、SPG の公開宣言に加えて依存側の 2 シンボルも含まれていた。公開範囲を宣言から指定すると、依存を呼び出す挙動を保ったまま公開名を限定できた。 [公開範囲の決定](../DESIGN.md#c-から呼べる動的ライブラリ)・[固定アーカイブのテスト](../../benchmarks/native/test_native_archive.py)
 
-ファイル変換 CLI では、Mizume の構造操作から入力ファイルと出力バッファを作り、固定した simdutf に範囲を渡した。書き込んだ長さで結果を切り詰めて保存する。外部の実装が容量を超える長さを報告しても保存へ進まない。v9.1.0 と v9.2.0 でそれぞれ 104 件の出力ファイルを照合してから `deliver` で発行した。v9.2.0 の発行前には、承認済みの v9.1.0 の Git コミットを `preserve_from` に指定し、旧例を両版で実行して 104 件すべてが合格した。発行済みの二つの実行ファイルを別の入力ファイルから実行して結果を確認した。 [CLI の再現と検査](../../benchmarks/simdutf_native_link.py)・[結果](../measurements/simdutf-native-link.json)
+ファイル変換 CLI では、Mizume の構造操作から入力ファイルと出力バッファを作り、固定した simdutf に範囲を渡した。書き込んだ長さで結果を切り詰めて保存する。外部の実装が容量を超える長さを報告しても保存へ進まない。v9.1.0 と v9.2.0 でそれぞれ 104 件の出力ファイルを照合してから `deliver` で発行した。v9.2.0 の発行前には、承認済みの v9.1.0 の Git コミットを `preserve_from` に指定し、旧例を両版で実行して 104 件すべてが合格した。発行済みの二つの実行ファイルを別の入力ファイルから実行して結果を確認した。 [CLI の再現と検査](../../benchmarks/compatibility/simdutf_native_link.py)・[結果](../measurements/simdutf-native-link.json)
 
 ### 同じハッシュでアーカイブを再ビルドする
 
@@ -62,7 +62,7 @@ Kernel が発行する動的ライブラリの公開シンボルを `nm` で確�
 Mizume のプロジェクトで使用するアーカイブを再構築する場合は、版指定に使った SHA-256 を出力と照合し、発行側の環境変数を設定する。
 
 ```sh
-python3 benchmarks/simdutf_native_link.py /path/to/simdutf --prepare-archives "$PWD/authorized-archives"
+python3 -m benchmarks.compatibility.simdutf_native_link /path/to/simdutf --prepare-archives "$PWD/authorized-archives"
 export MIZUME_NATIVE_ARCHIVES="$PWD/authorized-archives"
 ```
 
@@ -71,9 +71,9 @@ export MIZUME_NATIVE_ARCHIVES="$PWD/authorized-archives"
 ```sh
 python3 benchmarks/provenance/simdutf_observations.py /path/to/simdutf
 cargo build --release --locked
-python3 benchmarks/simdutf_compatibility.py /path/to/simdutf
-python3 benchmarks/simdutf_compatibility.py /path/to/simdutf --compare-observed-migration
-python3 benchmarks/simdutf_native_link.py /path/to/simdutf
+python3 -m benchmarks.compatibility.simdutf_compatibility /path/to/simdutf
+python3 -m benchmarks.compatibility.simdutf_compatibility /path/to/simdutf --compare-observed-migration
+python3 -m benchmarks.compatibility.simdutf_native_link /path/to/simdutf
 ```
 
 観測の再現には指定する Git リポジトリに 4 リリース、3 方式の比較と外部リンクには v9.1.0 と v9.2.0 のコミットが必要。ビルドと利用側の実行は一時ディレクトリで行う。

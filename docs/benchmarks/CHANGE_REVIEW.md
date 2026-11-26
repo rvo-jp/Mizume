@@ -104,32 +104,32 @@ XXH32 のフラグ付き入口を構築し、`true` の委譲先のシードだ�
 
 基準版と候補版を比較する操作を交互に 5 回ずつ実行すると、中央値は 2.387 秒から 2.104 秒になった。別に、同じ MCP 接続で基準版の全例を実行してから変更を適用し、再検証した。両方式とも全例を実行した場合と要求 ID ごとの結果が一致し、再利用した関数例は 489 件から 610 件に増えた。試験数の差に比べると、読み込み、解析、共有する入力の処理を含む比較時間の差は小さい。 [件数と時間の記録](../measurements/review-dispatch-selection-xxhash.json)
 
-分岐契約を削除すると、通常の影響範囲に該当する例をすべて実行した。もう一つの試験では、変更した枝が呼ぶ C ライブラリの初期化処理によって、選ばれなかった枝の例まで実行開始前に停止した。旧例のスコープでは両枝とも結果を確認できなかったことを報告した。外部依存によって試験バイナリを分けたことで、全件 `verify` では純粋な別関数の例と独立した外部アーカイブを使う例が合格した。純粋な例の観測だけを再利用しても、全件を再実行した結果と一致した。 [契約を外した試験](../../benchmarks/test_call_synthesis.py)・[外部初期化の試験](../../benchmarks/test_native_archive.py)
+分岐契約を削除すると、通常の影響範囲に該当する例をすべて実行した。もう一つの試験では、変更した枝が呼ぶ C ライブラリの初期化処理によって、選ばれなかった枝の例まで実行開始前に停止した。旧例のスコープでは両枝とも結果を確認できなかったことを報告した。外部依存によって試験バイナリを分けたことで、全件 `verify` では純粋な別関数の例と独立した外部アーカイブを使う例が合格した。純粋な例の観測だけを再利用しても、全件を再実行した結果と一致した。 [契約を外した試験](../../benchmarks/compatibility/test_call_synthesis.py)・[外部初期化の試験](../../benchmarks/native/test_native_archive.py)
 
 再現には、分岐の選択を導入する前のコミット `8a0d105` と現在版を、同じ Rust・Clang と macOS arm64 環境でビルドする。処理系と基準コミットを固定して、次を実行する。スクリプトは全例と各方式の再検証を要求 ID・結果単位で照合し、旧例のページから回帰の集合も確認する。
 
 ```sh
-python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/8a0d105/mizume
+python3 -m benchmarks.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/8a0d105/mizume
 ```
 
 ### 同じ動的ライブラリを読む公開入口
 
-二つの C 公開入口を持つ合格版で、片方の実装だけに外部アーカイブを追加した。アーカイブの初期化が対象関数の実行前に終了すると、どちらのシンボルを呼ぶ試験でも結果を取得できない。参照による範囲では旧例を 1 件しか選べなかった。成果物を共有する旧例も含めると、基準版に合格した 2 件を両方とも `candidate_unchecked` と報告した。同じ SPG に保存した、外部 C を呼ばない直接の関数例は、この成果物の初期化の影響を受けない。 [再現条件](../../benchmarks/test_native_archive.py)
+二つの C 公開入口を持つ合格版で、片方の実装だけに外部アーカイブを追加した。アーカイブの初期化が対象関数の実行前に終了すると、どちらのシンボルを呼ぶ試験でも結果を取得できない。参照による範囲では旧例を 1 件しか選べなかった。成果物を共有する旧例も含めると、基準版に合格した 2 件を両方とも `candidate_unchecked` と報告した。同じ SPG に保存した、外部 C を呼ばない直接の関数例は、この成果物の初期化の影響を受けない。 [再現条件](../../benchmarks/native/test_native_archive.py)
 
 ### 同じ純粋関数の観測を両版で共有する
 
 公開した XXH32 の固定シード API に、独立した上流の値から、各入口で異なる入力 118 件ずつの直接例を用意した。片方の例の要求文を変更し、両版で同じ旧条件が成立するかを確認した。別プロセスから交互に 5 回ずつ呼び出すと、同じ関数と依存先を持つ 118 件の観測を一回にまとめ、比較の中央値は 0.895 秒から 0.482 秒になった。
 
-もう片方のシードも変えた場合は、同じ 118 件を共有し、変更した側の回帰 118 件は両版を再実行して検出した。中央値は 0.982 秒から 0.899 秒だった。両方式で判定と観測内容が一致し、独立した C の利用側でも変更した入口の回帰を検出した。外部呼び出しを含む別の試験では、両版がそれぞれ呼び出したことを記録した。比較時間の差は変更の種類に依存する。 [各試行の記録](../measurements/review-paired-xxhash.jsonl)・[実際の外部呼び出しを数える試験](../../benchmarks/test_native_archive.py)
+もう片方のシードも変えた場合は、同じ 118 件を共有し、変更した側の回帰 118 件は両版を再実行して検出した。中央値は 0.982 秒から 0.899 秒だった。両方式で判定と観測内容が一致し、独立した C の利用側でも変更した入口の回帰を検出した。外部呼び出しを含む別の試験では、両版がそれぞれ呼び出したことを記録した。比較時間の差は変更の種類に依存する。 [各試行の記録](../measurements/review-paired-xxhash.jsonl)・[実際の外部呼び出しを数える試験](../../benchmarks/native/test_native_archive.py)
 
 ```sh
 # 151bc1f から別にビルドした Mizume を対照にする。
-python3 benchmarks/review_xxhash.py --compare-paired-replay /path/to/151bc1f/mizume
+python3 -m benchmarks.review.review_xxhash --compare-paired-replay /path/to/151bc1f/mizume
 ```
 
 ### 承認した旧観測を別の接続で使う
 
-検証環境が出力した合格結果を、対応する SPG と同じ Git コミットに保存した。レビューでは承認済みコミットを完全な ID で指定し、SPG と処理系の照合に通った純粋な関数の例に使う。既存の保持例と同じ入力・型・依存を候補で確認できる場合は両版で観測を共有する。コードが変わる場合は候補を実行する。明示したコミットの内容を読んだこと、作業ツリーの同名ファイルに依存しないこと、別の SPG や Mizume 実行ファイルの記録を拒否することを確認した。 [使用条件](../PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)・[履歴と失敗の試験](../../benchmarks/test_review_evidence.py)
+検証環境が出力した合格結果を、対応する SPG と同じ Git コミットに保存した。レビューでは承認済みコミットを完全な ID で指定し、SPG と処理系の照合に通った純粋な関数の例に使う。既存の保持例と同じ入力・型・依存を候補で確認できる場合は両版で観測を共有する。コードが変わる場合は候補を実行する。明示したコミットの内容を読んだこと、作業ツリーの同名ファイルに依存しないこと、別の SPG や Mizume 実行ファイルの記録を拒否することを確認した。 [使用条件](../PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)・[履歴と失敗の試験](../../benchmarks/review/test_review_evidence.py)
 
 前節と同じ XXH32 の比較では、旧結果だけを118件引き継いだ要求文の変更が中央値0.479秒から0.463秒、コード変更もある236件の比較が0.886秒から0.816秒だった。両方式で118件の回帰判定が一致し、独立した C の利用側でも120件の結果変更を検出した。記録の準備は723件で0.893秒、3,208バイト。小さい比較では記録の照合と Git の読み込みが再実行の削減に近い費用になる。 [別プロセスでの交互5回の測定](../measurements/review-approved-baseline-xxhash.jsonl)
 
@@ -145,8 +145,8 @@ python3 benchmarks/review_xxhash.py --compare-paired-replay /path/to/151bc1f/miz
 10,000件では同じ判定を11.5倍速く返した。この倍率は、関数と依存が変わらず、承認済みの観測を再利用できる別セッションのレビューに対応する。初回の記録作成、記録の管理、外部挙動、変更部分の検証、発行時の実行も含む総費用は別に計測する。
 
 ```sh
-python3 benchmarks/review_xxhash.py --approved-baseline-evidence
-python3 benchmarks/review_evidence_scaling.py --sizes 200 1000 3000 10000
+python3 -m benchmarks.review.review_xxhash --approved-baseline-evidence
+python3 -m benchmarks.review.review_evidence_scaling --sizes 200 1000 3000 10000
 ```
 
 ## 無関係な部分を増やしたときの情報量
@@ -186,16 +186,16 @@ python3 benchmarks/review_evidence_scaling.py --sizes 200 1000 3000 10000
 macOS arm64 で `cargo build --release --locked --offline` を実行した後、リポジトリのルートから実行する。
 
 ```sh
-python3 benchmarks/review_calibration.py
-python3 benchmarks/review_xxhash.py
-python3 benchmarks/review_xxhash.py --selection
-python3 benchmarks/review_xxhash.py --c-boundary
-python3 benchmarks/review_xxhash.py --inherit-c
-python3 benchmarks/review_xxhash.py --reuse-native
-python3 benchmarks/review_scaling.py
-python3 benchmarks/review_scaling.py --session
-python3 benchmarks/review_scaling.py --large
-python3 benchmarks/review_scaling.py --rules
+python3 -m benchmarks.review.review_calibration
+python3 -m benchmarks.review.review_xxhash
+python3 -m benchmarks.review.review_xxhash --selection
+python3 -m benchmarks.review.review_xxhash --c-boundary
+python3 -m benchmarks.review.review_xxhash --inherit-c
+python3 -m benchmarks.review.review_xxhash --reuse-native
+python3 -m benchmarks.review.review_scaling
+python3 -m benchmarks.review.review_scaling --session
+python3 -m benchmarks.review.review_scaling --large
+python3 -m benchmarks.review.review_scaling --rules
 ```
 
 `--callers 2 --unrelated 0` で小さい同等ケースを確認できる。候補、ビルドした利用側、Git 対照は一時ディレクトリに作られる。
@@ -205,7 +205,7 @@ python3 benchmarks/review_scaling.py --rules
 言語サーバーの対照は、利用できる rust-analyzer と clangd の実行ファイルを指定する。
 
 ```sh
-python3 benchmarks/review_lsp.py --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
+python3 -m benchmarks.review.review_lsp --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 ```
 
-分岐を考慮する前後を比較するには、`python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/previous/mizume` で `8a0d105` の実行ファイルを指定する。
+分岐を考慮する前後を比較するには、`python3 -m benchmarks.xxhash.xxhash_call_synthesis --compare-dispatch-review /path/to/previous/mizume` で `8a0d105` の実行ファイルを指定する。

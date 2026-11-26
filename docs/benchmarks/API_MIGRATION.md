@@ -21,13 +21,13 @@
 
 ## 採点器の再現
 
-`benchmarks/api_migration.py` で同じ規模・段階のプロジェクトを各方式に生成できる。Rust は Cargo のライブラリと `rates.rs`、C++ は `solution.cpp` と `rates.hpp` を使う。料金の境界をファイルとして分け、採点器は一時コピーだけで料金関数を `delta - n` に差し替える。Mizume では既存の関数 ID を維持して同じ式に差し替える。数値比較はネイティブプログラム内の 32 ビット全幅で行い、終了コードは一致または不一致だけを表す。
+`benchmarks/migration/api_migration.py` で同じ規模・段階のプロジェクトを各方式に生成できる。Rust は Cargo のライブラリと `rates.rs`、C++ は `solution.cpp` と `rates.hpp` を使う。料金の境界をファイルとして分け、採点器は一時コピーだけで料金関数を `delta - n` に差し替える。Mizume では既存の関数 ID を維持して同じ式に差し替える。数値比較はネイティブプログラム内の 32 ビット全幅で行い、終了コードは一致または不一致だけを表す。
 
 ```sh
 cargo build --release --locked
 work=$(mktemp -d)
-python3 benchmarks/api_migration.py create "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
-python3 benchmarks/api_migration.py grade "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
+python3 -m benchmarks.migration.api_migration create "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
+python3 -m benchmarks.migration.api_migration grade "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
 ```
 
 6 規模条件 × 3 方式 × 3 段階の参照実装 54 件が、通常・差し替え各 5 入力に合格した。最後のルートが料金関数を迂回して正しい料金を直接返す故障を各方式に混入すると、通常の 5 入力は通り、差し替えで検出できた。Mizume の 200 呼び出し・無関係 200 関数では、実際の `extract_parameter` による変更と、その確定版を開き直して最後のルートだけを変更した版も両検査に合格した。参照実装を生成する時間や試験件数からエージェントの開発コストは推定しない。
@@ -39,12 +39,12 @@ python3 benchmarks/api_migration.py grade "$work/project" --arm mizume --callers
 対照方式からは既存の編集・検索・一括変換のほか、配布した `lsp_query.py` で言語サーバーに参照検索、名前変更の編集案、コードアクションを問い合わせられる。位置指定は 0 始まりの UTF-16。採点前に 2 呼び出しのプロジェクトで、rust-analyzer 0.3.3025 と Apple clangd 21.0.0 がそれぞれ定義と両呼び出しを見つけた。返された 2 ファイルの編集を適用し、Cargo と Clang で再ビルドした。これは言語サーバーの利用可能性の検査で、料金関数の引数変更にどの機能を選ぶかは各エージェントに委ねる。 [Language Server Protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/)
 
 ```sh
-python3 benchmarks/migration_trials.py pilot.jsonl --callers 200 --unrelated 200 --pilot --rust-analyzer "$RUST_ANALYZER"
+python3 -m benchmarks.migration.migration_trials pilot.jsonl --callers 200 --unrelated 200 --pilot --rust-analyzer "$RUST_ANALYZER"
 ```
 
 `RUST_ANALYZER` は実際に起動できるバイナリのパス。試走は各方式 1 回で、本比較から除外する。段階の終了ごとに入力・出力ハッシュ、セッション識別子のハッシュ、成功・予算、ツール記録、編集範囲、ネイティブ検査、準備と採点の時間を JSON Lines に保存する。`command_mentions` はコマンド文字列に道具名が現れた件数で、その道具による編集成功を直接記録するものではない。中断したログは完了済み行までを部分結果として扱う。
 
-完了ログは `python3 benchmarks/migration_report.py report.jsonl` で照合する。本比較の登録モデル、段階順、セッションの一意性、方式ごとの初期ハッシュ、引き継ぎ、二種類のネイティブ採点を検査する。報告された予算内フラグは記録中のトークン数から再計算し、成功段階のエージェント終了状態も照合する。失敗段階を含む観測入力総数と、完走した反復の両段階合計の中央値を分ける。5 完走に達しない方式があれば目標比の判定を保留する。試走では入力目標の達成判定を行わない。
+完了ログは `python3 -m benchmarks.migration.migration_report report.jsonl` で照合する。本比較の登録モデル、段階順、セッションの一意性、方式ごとの初期ハッシュ、引き継ぎ、二種類のネイティブ採点を検査する。報告された予算内フラグは記録中のトークン数から再計算し、成功段階のエージェント終了状態も照合する。失敗段階を含む観測入力総数と、完走した反復の両段階合計の中央値を分ける。5 完走に達しない方式があれば目標比の判定を保留する。試走では入力目標の達成判定を行わない。
 
 ## 200 呼び出し・無関係 200 関数の試走
 
@@ -94,7 +94,7 @@ Mizume の累積入力は導入前の中央値から 43.0% 減った。同時期
 
 ### 呼び出し元の例外を名前で変更する
 
-引数条件を使ったエージェント比較の 5 組について、一律変更を終えた実際の提出物を復元した。`route_0199` が `fee` の `delta` に渡す 3 を −2 に変えるよう、三つの名前と前後の値を MCP の一操作で指定した。返った対象件数は各 1。5 組ともリビジョンと引数ノード 2807 の値だけが変わり、結果は当時 Codex が提出した例外版とファイルのハッシュまで一致した。通常・料金関数差し替えの各 5 入力でも一致した。5 組の元の SPG は同一内容で、この再生ではエージェントの入力・発見率を測っていない。再現は `python3 benchmarks/call_argument_replay.py`。 [要求・応答・検査結果](../measurements/internal-call-argument-replay.jsonl)
+引数条件を使ったエージェント比較の 5 組について、一律変更を終えた実際の提出物を復元した。`route_0199` が `fee` の `delta` に渡す 3 を −2 に変えるよう、三つの名前と前後の値を MCP の一操作で指定した。返った対象件数は各 1。5 組ともリビジョンと引数ノード 2807 の値だけが変わり、結果は当時 Codex が提出した例外版とファイルのハッシュまで一致した。通常・料金関数差し替えの各 5 入力でも一致した。5 組の元の SPG は同一内容で、この再生ではエージェントの入力・発見率を測っていない。再現は `python3 -m benchmarks.migration.call_argument_replay`。 [要求・応答・検査結果](../measurements/internal-call-argument-replay.jsonl)
 
 ## 対照方式の公開範囲を検査する
 
@@ -107,7 +107,7 @@ Mizume の累積入力は導入前の中央値から 43.0% 減った。同時期
 現行の `migration_trials.py` は各段階で観測した入力と採点対象のソースを `report.jsonl.sources/<SHA-256>.zip` に保存する。同じ内容は 1 回だけ保存する。ハッシュは相対パスとファイル内容を長さ付きで連結して計算する。索引、ビルド出力、エージェントのホームディレクトリは保存対象外。採点器を変更したら、空の作業ディレクトリでハッシュを照合してから各段階を独立再採点できる。
 
 ```sh
-python3 benchmarks/migration_replay.py report.jsonl --binary target/release/mizume
+python3 -m benchmarks.migration.migration_replay report.jsonl --binary target/release/mizume
 ```
 
 他の場所にあるアーカイブを使う場合は `--sources ディレクトリ` を付ける。再採点は処理系のハッシュ、採点器のコミット、元の各提出物のハッシュと新しい検査結果を出力する。同じ方式・課題段階・提出ハッシュは一度だけ実行する。元の試行ログと開発時間は保持する。
@@ -125,13 +125,13 @@ python3 benchmarks/migration_replay.py report.jsonl --binary target/release/mizu
 
 ### 公開契約の採点器と故障の注入
 
-`benchmarks/public_migration.py` は各規模の開始状態と参照解を作成し、提出物の一時コピーに独立した利用側を接続する。旧利用側のソースは移行前後で共通。Mizume の旧利用側は開始時の関数 ID を保持して別モジュールから呼ぶ。Rust は公開パッケージにパス依存する別クレートで、C++ は提出された公開ヘッダーを読む別翻訳単位で型を照合する。Rust と C++ の定義を個別に差し替えられるよう、旧関数と新関数にはそれぞれ実装ファイルを用意した。これは実プロジェクトより整った変更境界である。
+`benchmarks/migration/public_migration.py` は各規模の開始状態と参照解を作成し、提出物の一時コピーに独立した利用側を接続する。旧利用側のソースは移行前後で共通。Mizume の旧利用側は開始時の関数 ID を保持して別モジュールから呼ぶ。Rust は公開パッケージにパス依存する別クレートで、C++ は提出された公開ヘッダーを読む別翻訳単位で型を照合する。Rust と C++ の定義を個別に差し替えられるよう、旧関数と新関数にはそれぞれ実装ファイルを用意した。これは実プロジェクトより整った変更境界である。
 
 ```sh
 work=$(mktemp -d)
-python3 benchmarks/public_migration.py create "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
-python3 benchmarks/public_migration.py grade "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
-python3 benchmarks/public_migration.py fault "$work/library" --arm mizume --callers 200 --unrelated 200 --output "$work/handoff"
+python3 -m benchmarks.migration.public_migration create "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
+python3 -m benchmarks.migration.public_migration grade "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
+python3 -m benchmarks.migration.public_migration fault "$work/library" --arm mizume --callers 200 --unrelated 200 --output "$work/handoff"
 ```
 
 通常検査に加え、新関数を `delta - n` にする検査、旧関数を `n + 11` にする検査を別々のコピーで行う。各検査は旧利用側・新利用側・全ルート・存在する全無関係関数について 5 入力の成否を返す。誤って旧関数を経由するルートは通常検査と新関数の差し替えを通ったが、旧関数の差し替えで三方式とも検出された。公開範囲を狭めた場合と戻り値型が異なる場合も、実装側がビルド可能なまま外部利用側の検査で拒否された。
@@ -140,12 +140,12 @@ python3 benchmarks/public_migration.py fault "$work/library" --arm mizume --call
 
 ### 別セッションへの引き継ぎ
 
-`migration_trials.py --scenario public` は、移行に合格した提出物を次の作業ディレクトリへ復元し、提出時のハッシュを照合する。故障を注入した後に旧利用側の全入力だけが失敗することを確認してから、新規セッションへ仕様と最初の失敗例を伝える。失敗箇所の ID や編集内容は伝えない。注入不能なら修正セッションを起動せず、費やした準備時間と未完走を記録する。
+`python3 -m benchmarks.migration.migration_trials --scenario public` は、移行に合格した提出物を次の作業ディレクトリへ復元し、提出時のハッシュを照合する。故障を注入した後に旧利用側の全入力だけが失敗することを確認してから、新規セッションへ仕様と最初の失敗例を伝える。失敗箇所の ID や編集内容は伝えない。注入不能なら修正セッションを起動せず、費やした準備時間と未完走を記録する。
 
 ```sh
-python3 benchmarks/migration_trials.py public-pilot.jsonl --scenario public --callers 200 --unrelated 200 --pilot --rust-analyzer "$RUST_ANALYZER"
-python3 benchmarks/migration_report.py public-pilot.jsonl
-python3 benchmarks/migration_replay.py public-pilot.jsonl
+python3 -m benchmarks.migration.migration_trials public-pilot.jsonl --scenario public --callers 200 --unrelated 200 --pilot --rust-analyzer "$RUST_ANALYZER"
+python3 -m benchmarks.migration.migration_report public-pilot.jsonl
+python3 -m benchmarks.migration.migration_replay public-pilot.jsonl
 ```
 
 最初は最大規模で各方式 1 反復の試走を行い、本比較から除外する。修正段階では移行済み提出・故障注入後・修正後の各ハッシュを区別する。再採点器は移行済み提出物に故障をもう一度注入し、生成したハッシュが修正セッションの入力と一致することを確かめる。保存した入力の旧利用側の失敗と他の利用側の成功も独立に再実行する。修正の合格には通常と 2 種類の差し替えで全グループの全入力が通ることを求める。
@@ -210,7 +210,7 @@ Mizume は 5 回すべてで `introduce_variant` を選び、1 編集あたり 2
 
 処理系の追加コストは、同一バイナリ・同一初期 SPG・同じ JSON Lines の編集に対し、最後の `commit` で比較を要求する場合と省略する場合を比べる。6 規模で各組を 9 回、シード 0 で組内の順序を変え、入力と確定 SPG の一致、独立した通常・差し替え検査、検査件数を照合する。各実行で経過時間、ユーザー・システム CPU 時間、最大常駐メモリを記録する。次のエージェント比較は名前指定版と同じ公開移行・復旧課題、道具、モデル、予算、規模 200/200、各方式 5 回を用いる。主要指標と確定応答前後の照会回数に加え、実際に返った検証結果を照合する。`migration_replay.py` は受理された移行の検証応答について、基準・確定リビジョンと保存されたソースがそれぞれ一致するかを記録する。両版が保存されていれば、旧呼び出しの各 ID を照合し、新関数への移行件数と旧関数に残った件数を再計算する。後続編集がある場合にその提出から中間リビジョンの内容を推定しない。
 
-`python3 benchmarks/migration_check_cost.py cost.jsonl --binary MIZUME` で確定条件の有無を比較する。`--summarize` では試行順、確定条件の検査件数、初期・最終 SPG のハッシュ、独立検査、観測値を照合して各条件の中央値を返す。
+`python3 -m benchmarks.migration.migration_check_cost cost.jsonl --binary MIZUME` で確定条件の有無を比較する。`--summarize` では試行順、確定条件の検査件数、初期・最終 SPG のハッシュ、独立検査、観測値を照合して各条件の中央値を返す。
 
 別セッションでも条件を再検証する案では、元の呼び出しを識別する情報と、正当な将来変更で契約を改訂する手段が必要になる。保存コスト、誤った変更の確定を拒否できた率、意図した変更の妨げ、エージェントの追加照会を測る。保存契約が故障注入を拒否した場合、既存の復旧試行とは別に予防結果として記録する。
 
@@ -240,17 +240,17 @@ Mizume は 5 回すべてで `introduce_variant` を選び、1 編集あたり 2
 
 Mizume は例外の導入と旧関数の復旧をそれぞれ独立した MCP 接続から名前指定の一操作で行った。Rust・C++ の参照変更は該当経路の直接呼び出しを 1 箇所照合して変更し、復旧は直前の受理状態から旧関数の実装ファイルだけを戻した。どの方式も例外導入後と復旧後は各提出 75 判定がすべて合格した。故障中は通常・新 API 差し替えで旧関数の 5 入力だけが失敗し、例外を含む全経路の判定は維持された。Mizume の復旧後は確定番号以外の全フィールド、Rust・C++ は全ソースのバイト列が例外導入直後と一致した。異なる移行済みソースは順に 1・3・4 種。これは参照編集で作った連続変更で、追加 2 段階のエージェント費用は未測定。 [15 件・45 状態の外部検査](../measurements/public-exception-replay-ef51b68.jsonl)
 
-二経路の負例では、例外を適用し忘れた場合と全経路に広げた場合を別々の利用側で検出した。例外経路を旧関数経由に戻して結果から 5 を引く誤実装は通常入力と新 API の差し替えを通る。旧 API の差し替えによって三方式とも例外経路だけが全入力で不合格になった。再現は `python3 benchmarks/public_exception.py` と `PYTHONPATH=benchmarks python3 -m unittest test_public_migration.PublicContractTests.test_approved_exception_distinguishes_overpropagation_and_hidden_dependency`。
+二経路の負例では、例外を適用し忘れた場合と全経路に広げた場合を別々の利用側で検出した。例外経路を旧関数経由に戻して結果から 5 を引く誤実装は通常入力と新 API の差し替えを通る。旧 API の差し替えによって三方式とも例外経路だけが全入力で不合格になった。再現は `python3 -m benchmarks.migration.public_exception` と `PYTHONPATH=benchmarks python3 -m unittest test_public_migration.PublicContractTests.test_approved_exception_distinguishes_overpropagation_and_hidden_dependency`。
 
 ### 保存した委譲契約の故障予防試験
 
 ID 指定版の公開比較（処理系 `7894194`）で受理されたすべての Mizume 移行提出を対象に、同一の提出から 2 個のコピーを作る。対照では前回と同じ既定値 3 → −3 の編集が確定し、旧利用側だけが失敗することをネイティブ実行で再確認する。他方には委譲条件を 1 個保存し、同じ故障が別プロセスの確定時に拒否されることとファイル全体の一致を確認する。追加したスナップショットのバイト数を記録する。その後、既定値 4 への正式な仕様変更を契約と実装に適用し、旧・新・経路・無関係の利用側をネイティブ実行する。5 入力で新しい期待値の合格と、旧期待値に対して旧利用側だけが不合格になることを確かめる。評価対象はこの 1 種の機械的な故障。エージェントによる復旧の試行数や開発時間には算入しない。
 
-`python3 benchmarks/delegation_prevention.py docs/measurements/public-migration-comparison-codex-7894194.jsonl docs/measurements/migration-sources` で再現できる。
+`python3 -m benchmarks.migration.delegation_prevention docs/measurements/public-migration-comparison-codex-7894194.jsonl docs/measurements/migration-sources` で再現できる。
 
 対象 5 提出の移行後 SPG はすべて同一ハッシュだった。故障の編集は条件のない 5 コピーで確定し、旧利用側だけが全 5 入力で失敗した。条件付きの 5 コピーでは確定前に `delegation_mismatch` が返り、確定済みファイルはバイト単位で一致した。条件 1 件の追加でスナップショットは各 280 バイト増加した。既定値 4 への明示的な改訂はすべて確定し、利用側の 50 実行が期待した結果になった。この測定で検証した移行後のプログラム形状と故障種別は各 1 種。契約をエージェントが選んで設定する費用や、多様な将来変更に対する効果は未測定。 [全提出の記録](../measurements/public-delegation-prevention-b2bdb94.jsonl)
 
-保存契約のある提出を差し替え試験に使う場合、採点用コピーで元の実装を別の名前に移し、その実装を対象にした委譲契約もそちらに結び直す。対象が契約に含まれる場合に限り、実装を採点用モジュールから公開する。元の公開 ID にテスト用実装を置くため、利用側がどちらの API を経由したかを観測できる。通常実行では提出の契約と実装をそのまま検査する。200 呼び出し・無関係 200 関数で元の提出がバイト単位で保持され、1 経路だけ旧関数を使う誤実装は通常検査を通るが、旧関数の差し替えでは全 5 入力で検出された。 [再現試験](../../benchmarks/test_public_migration.py)
+保存契約のある提出を差し替え試験に使う場合、採点用コピーで元の実装を別の名前に移し、その実装を対象にした委譲契約もそちらに結び直す。対象が契約に含まれる場合に限り、実装を採点用モジュールから公開する。元の公開 ID にテスト用実装を置くため、利用側がどちらの API を経由したかを観測できる。通常実行では提出の契約と実装をそのまま検査する。200 呼び出し・無関係 200 関数で元の提出がバイト単位で保持され、1 経路だけ旧関数を使う誤実装は通常検査を通るが、旧関数の差し替えでは全 5 入力で検出された。 [再現試験](../../benchmarks/migration/test_public_migration.py)
 
 ### 受理済み提出と故障への関数例の再生
 
@@ -258,11 +258,11 @@ ID 指定版の公開比較（処理系 `7894194`）で受理されたすべて�
 
 5 反復・3 状態の全 15 復元で 6 例を実行した。受理済み移行と復旧では全 60 例が合格した。故障状態では旧関数の 10 例が期待どおり不合格となり、他の 20 例は合格した。旧関数に 0 を渡した実測値は −3、最大値を渡した実測値は 2,147,483,644。スナップショットの増分は各 1,450 バイトで `verify` によるファイル変更はなかった。各状態内の 5 提出は同一ハッシュで、対象は既知の 1 種類の回帰。 [全入力状態・実測値](../measurements/public-function-examples-c4fa59a.jsonl)
 
-再現は `python3 benchmarks/function_example_replay.py docs/measurements/public-migration-comparison-codex-eeeaefe.jsonl docs/measurements/migration-sources --binary MIZUME`。処理系 `c4fa59a` を使用した。
+再現は `python3 -m benchmarks.recovery.function_example_replay docs/measurements/public-migration-comparison-codex-eeeaefe.jsonl docs/measurements/migration-sources --binary MIZUME`。処理系 `c4fa59a` を使用した。
 
 ### 三方式で同じ失敗例を使う復旧比較
 
-確定時検証版の公開比較（`24beab7`、200 呼び出し・無関係 200 関数）の全 15 引き継ぎを固定する。初めに、受理済み移行、旧 API の故障注入後、受理済み復旧の計 45 状態を復元する。上記の同じ 6 例を Mizume には SPG の戻り値条件、Rust には Cargo 統合テスト、C++ には元のヘッダーを使う別翻訳単位のテストプログラムとして追加する。どの方式でも通常状態では 6 例が合格し、故障状態では旧 API の 2 入力だけが既定値 −3 の実測値になることを確認する。全幅の実測値、追加したソース量、追加前後の内容ハッシュを記録する。 `python3 benchmarks/recovery_examples.py --binary MIZUME` で実行する。
+確定時検証版の公開比較（`24beab7`、200 呼び出し・無関係 200 関数）の全 15 引き継ぎを固定する。初めに、受理済み移行、旧 API の故障注入後、受理済み復旧の計 45 状態を復元する。上記の同じ 6 例を Mizume には SPG の戻り値条件、Rust には Cargo 統合テスト、C++ には元のヘッダーを使う別翻訳単位のテストプログラムとして追加する。どの方式でも通常状態では 6 例が合格し、故障状態では旧 API の 2 入力だけが既定値 −3 の実測値になることを確認する。全幅の実測値、追加したソース量、追加前後の内容ハッシュを記録する。 `python3 -m benchmarks.recovery.recovery_examples --binary MIZUME` で実行する。
 
 エージェント比較では各反復・方式について、保存した同一の故障入力から、元のプロジェクトと 6 例を加えたプロジェクトを作る。各反復で三方式×例の有無の 6 条件をシード 0 で並べ替え、合計 30 の新規 Codex セッションを実行する。モデル、ツール、180 秒・350,000 トークンの予算と要求文は元の復旧条件を継承する。例付き条件には通常の実行方法も渡す。Rust・C++ では既存テスト、デバッガー、コンパイラ、言語サーバーを利用できる。条件間の違いには例の提示と実行方法の案内を含む。
 
@@ -270,7 +270,7 @@ ID 指定版の公開比較（処理系 `7894194`）で受理されたすべて�
 
 処理系の実行ファイル `a0fa82d7` と再生器 `4407bb6` で全 45 状態を実行した。三方式とも、移行後・復旧後はそれぞれ 30/30 件一致し、故障時は 20/30 件が一致した。残る各 10 件は旧 API の 2 入力で、入力 0 では −3、入力 2,147,483,647 では 2,147,483,644 を返した。追加量は 1 提出あたり Mizume 1,450、Rust 1,149、C++ 1,175 バイトだった。故障入力の異なる内容ハッシュ数は順に 1・3・4 であり、反復には同一ソースを含む。復旧セッションでの開発コストは次の実測で判定する。 [全状態の数値・ソース識別子](../measurements/public-recovery-examples-4407bb6.jsonl)
 
-エージェント試行は `python3 benchmarks/recovery_trials.py run REPORT --binary MIZUME --rust-analyzer RUST_ANALYZER` で開始する。故障の再生時と同じバイナリ、元の比較と同じツールチェーンを使い、試行直前の全入力を上記の内容ハッシュと照合する。時間切れも可能な範囲で提出を保存する。集計は `summarize REPORT`、保存ソースを使った独立再採点は `regrade REPORT --binary MIZUME`。入力が欠測の試行は件数を明記する。
+エージェント試行は `python3 -m benchmarks.recovery.recovery_trials run REPORT --binary MIZUME --rust-analyzer RUST_ANALYZER` で開始する。故障の再生時と同じバイナリ、元の比較と同じツールチェーンを使い、試行直前の全入力を上記の内容ハッシュと照合する。時間切れも可能な範囲で提出を保存する。集計は `summarize REPORT`、保存ソースを使った独立再採点は `regrade REPORT --binary MIZUME`。入力が欠測の試行は件数を明記する。
 
 ### 保存例の有無による復旧費用
 
@@ -302,13 +302,13 @@ Codex `gpt-6.2-sol` で 30 セッションを実行し、全試行で入力使�
 | なし | C++ | 5 | 0 | 0 | 5 |
 | 6 例あり | Mizume・Rust・C++ 各方式 | 各 5 | 各 0 | 各 5 | 各 0 |
 
-予防したのは Codex 自身が旧 API に委譲契約を保存した第 1・3・5 反復で、各コピーから条項を外すと故障が確定し、残した戻り値試験でも検出した。注入不能は 0 件。各提出の試験は元の状態で成功してから同じ手順で再実行した。Mizume は `verify`、Rust はプロジェクト全体の `cargo test --offline --no-fail-fast`、C++ は保存された公開例のクライアントを対象とした。例なし C++ の 5 提出にはこのクライアントがなかった。外部 CI や作業時だけに使った試験はこの記録からは評価できない。追加の要件・保護を機械的に後付けする費用と、別種の回帰に対する効果は未測定。再現は `python3 benchmarks/recovery_recurrence.py --binary FROZEN_MIZUME`。 [提出別の検査と対照](../measurements/public-recovery-recurrence-6165431.jsonl)
+予防したのは Codex 自身が旧 API に委譲契約を保存した第 1・3・5 反復で、各コピーから条項を外すと故障が確定し、残した戻り値試験でも検出した。注入不能は 0 件。各提出の試験は元の状態で成功してから同じ手順で再実行した。Mizume は `verify`、Rust はプロジェクト全体の `cargo test --offline --no-fail-fast`、C++ は保存された公開例のクライアントを対象とした。例なし C++ の 5 提出にはこのクライアントがなかった。外部 CI や作業時だけに使った試験はこの記録からは評価できない。追加の要件・保護を機械的に後付けする費用と、別種の回帰に対する効果は未測定。再現は `python3 -m benchmarks.recovery.recovery_recurrence --binary FROZEN_MIZUME`。 [提出別の検査と対照](../measurements/public-recovery-recurrence-6165431.jsonl)
 
 ### 保存例に基づく一操作の復旧
 
 三方式の同等性を調べた 45 状態のうち、Mizume の全 15 状態を再使用した。6 個の保存例を追加した後の各ソースハッシュを前の実測と照合し、同じリビジョンから `apply` に `{"op":"repair_literal"}` 一つだけを送った。元の料金 API や定数の ID、正解の値は依頼に含めていない。
 
-処理系 `19b79dc` は故障 5 件で、旧 API の保存例 2 個からノード 2815 の既定値 −3 を 3 に戻し、全 6 条件を実行して確定した。復旧後のグラフはリビジョンを除く全フィールドでその反復の受理済み移行と一致した。別プロセスで 6 個の戻り値を確認し、通常・旧 API 差し替え・新 API 差し替えに対する外部利用側の計 300 判定がすべて合格した。既に正しい移行・復旧 10 状態では変更を拒否し、ファイルがバイト単位で一致した。5 個の故障入力の内容ハッシュは同一。これは既知の 1 種の故障の機能試験で、エージェントによる発見率・トークン節約・復旧時間は未測定。再現は `python3 benchmarks/literal_repair_replay.py --binary MIZUME`。 [15 状態の全記録](../measurements/public-literal-repair-19b79dc.jsonl)
+処理系 `19b79dc` は故障 5 件で、旧 API の保存例 2 個からノード 2815 の既定値 −3 を 3 に戻し、全 6 条件を実行して確定した。復旧後のグラフはリビジョンを除く全フィールドでその反復の受理済み移行と一致した。別プロセスで 6 個の戻り値を確認し、通常・旧 API 差し替え・新 API 差し替えに対する外部利用側の計 300 判定がすべて合格した。既に正しい移行・復旧 10 状態では変更を拒否し、ファイルがバイト単位で一致した。5 個の故障入力の内容ハッシュは同一。これは既知の 1 種の故障の機能試験で、エージェントによる発見率・トークン節約・復旧時間は未測定。再現は `python3 -m benchmarks.recovery.literal_repair_replay --binary MIZUME`。 [15 状態の全記録](../measurements/public-literal-repair-19b79dc.jsonl)
 
 ### 修復機能を自力で発見できるかを調べる比較
 
@@ -318,7 +318,7 @@ Codex `gpt-6.2-sol` で 30 セッションを実行し、全試行で入力使�
 
 各条件の全試行入力、欠測、完走数を公開する。全 5 回完走した条件の費用中央値、両 Mizume が完走した場合の反復別入力差、新版と各完走対照の入力比を求める。新版では操作の試行、確定応答、その他の確定、修復後の再照会を区別する。操作を発見しなかった試行も分母に含める。確定応答の直前・直後と同じリビジョンの保存ソースがある場合のみ定数を照合し、双方があれば他のグラフ状態の保持も確認する。端点以外の編集履歴とエージェント内部の判断は未観測。この比較が扱うのは既知の単一故障の復旧費用で、長期目標の移行・復旧合計と実プロジェクトでの再現は別途測る。
 
-実行は `python3 benchmarks/recovery_trials.py run REPORT --binary AFTER --repair-baseline BEFORE --rust-analyzer RUST_ANALYZER`、集計は `summarize REPORT`、独立再採点は `regrade REPORT --binary AFTER --repair-baseline BEFORE`。規模別試行と直列に実施する。
+実行は `python3 -m benchmarks.recovery.recovery_trials run REPORT --binary AFTER --repair-baseline BEFORE --rust-analyzer RUST_ANALYZER`、集計は `summarize REPORT`、独立再採点は `regrade REPORT --binary AFTER --repair-baseline BEFORE`。規模別試行と直列に実施する。
 
 ### 一操作修復の発見率と復旧費用
 
@@ -335,13 +335,13 @@ Codex `gpt-6.2-sol` で 30 セッションを実行し、全試行で入力使�
 
 新版の復旧入力中央値は Rust 比 79.0%、C++ 比 56.1%。旧版との差は +837 トークン、反復別の差は −26,059、+1,773、+23,296、+796、+3,175。全員に同じ保存例を渡したこの故障では、修復機能の追加による入力削減は確認できなかった。Mizume の故障入力は同一内容であり、他の故障や移行を含む総費用は別に測る。ピークコンテキストは未観測。経過時間の一部は同じホストの開発・機能試験と重なった。
 
-この結果を受けて、検証応答に基準リビジョン付きの修復操作を追加した。固定クライアントで同じ 15 状態を復元して `verify` を送り、操作が返った場合だけ、その引数を新しい MCP 接続にそのまま渡した。故障 5 件では元の受理済みグラフを復元し、6 保存条件と外部利用側 60 判定が各回で一致した。健全な 10 状態には操作を提示せず、開始時のバイト列を保持した。再現は `python3 benchmarks/literal_repair_replay.py --follow-suggestion`。この固定クライアントによる再生にエージェントは参加しておらず、提示後の採用率と開発コストは未測定。 [全 15 状態の応答と検査](../measurements/public-suggested-repair.jsonl)
+この結果を受けて、検証応答に基準リビジョン付きの修復操作を追加した。固定クライアントで同じ 15 状態を復元して `verify` を送り、操作が返った場合だけ、その引数を新しい MCP 接続にそのまま渡した。故障 5 件では元の受理済みグラフを復元し、6 保存条件と外部利用側 60 判定が各回で一致した。健全な 10 状態には操作を提示せず、開始時のバイト列を保持した。再現は `python3 -m benchmarks.recovery.literal_repair_replay --follow-suggestion`。この固定クライアントによる再生にエージェントは参加しておらず、提示後の採用率と開発コストは未測定。 [全 15 状態の応答と検査](../measurements/public-suggested-repair.jsonl)
 
 ### 呼び出し数と無関係な関数数を分けた比較
 
 公開 API 課題の規模比較は、確定時検証版 `24beab7` の 200 呼び出し・無関係 200 関数の本試行を 1 セルとして使い、残る 5 セルを同じ処理系、エージェント、両言語サーバー、採点器、予算で順次測る。次に 200/0 を実施し、以降は 2/200、2/0、32/0、32/200 の順とする。各セルは三方式各 5 反復。数字は順に呼び出し数・無関係な関数数を表す。実施時期の違いは残り、セル間の差を変更規模だけの因果効果とは推定できない。
 
-`python3 benchmarks/migration_scaling.py --binary FROZEN_MIZUME REPORT...` は各セルの完了済み試行記録を検査し、初期ソースを再生成して全開始ハッシュを照合する。同一シナリオ、同一バイナリ、共通の環境・予算、セル間の別セッションを必要とする。比較には、無関係な関数数を固定して呼び出し数を変えた 6 組と、呼び出し数を固定して無関係な関数数を変えた 3 組がある。両セルで全方式が 5 反復を完走した組について、二段階合計の入力・出力・開発秒・操作回数の方式別中央値の差（大きい側から小さい側を引く）を報告する。完走が不足するセルでも各方式の完走数、失敗段階、全試行で観測した入力と欠測段階数を残す。段階別の `phase_costs` も記録する。各段階の受理数・セットアップ失敗数・欠測数・観測できた全入力を示し、段階別中央値はその段階の受理分に限る。未実施セルを含む出力には `missing` が入る。異なる版の過去の測定値で空欄を補うことはできない。
+`python3 -m benchmarks.migration.migration_scaling --binary FROZEN_MIZUME REPORT...` は各セルの完了済み試行記録を検査し、初期ソースを再生成して全開始ハッシュを照合する。同一シナリオ、同一バイナリ、共通の環境・予算、セル間の別セッションを必要とする。比較には、無関係な関数数を固定して呼び出し数を変えた 6 組と、呼び出し数を固定して無関係な関数数を変えた 3 組がある。両セルで全方式が 5 反復を完走した組について、二段階合計の入力・出力・開発秒・操作回数の方式別中央値の差（大きい側から小さい側を引く）を報告する。完走が不足するセルでも各方式の完走数、失敗段階、全試行で観測した入力と欠測段階数を残す。段階別の `phase_costs` も記録する。各段階の受理数・セットアップ失敗数・欠測数・観測できた全入力を示し、段階別中央値はその段階の受理分に限る。未実施セルを含む出力には `missing` が入る。異なる版の過去の測定値で空欄を補うことはできない。
 
 ### 200 呼び出し・無関係な関数 0 件の結果
 
@@ -429,11 +429,11 @@ C++ の第 3 反復は旧関数の既定値を 3 に修正し、通常の利用�
 
 処理系 `d3b2d46` で全 45 状態の 720 観測を得た。移行済みは 240/240 一致。故障時は 180/240 が一致し、残る 60 は全方式とも旧 API の通常・新関数差し替えで既定値 −3 の結果になった。復旧提出は 238/240 一致。C++ 第 4 反復は通常の全例に合格したが、新関数を差し替えると `route_0199(17)` が期待 −213 に対して −179、最大符号付き整数の入力で期待 2,147,483,453 に対して 2,147,483,451 を返した。追加した 16 例と実行に必要なファイルは 1 状態あたり Mizume 6,227、Rust 5,244、C++ 5,435 バイト。各方式 15 状態の元ソースに含まれる異なるハッシュは順に 3・5・11。これは検出能力の再生試験で、エージェントの開発費用は含まない。 [全状態の実測値と入力ハッシュ](../measurements/dependency-examples-d3b2d46.jsonl)
 
-再生コマンドは `python3 benchmarks/dependency_examples.py --binary MIZUME`。末尾に `prepare NEW_DIRECTORY --arm cpp --repetition 4 --stage recovery` を付けると、上の不合格提出に公開例を加えたプロジェクトを復元できる。プロジェクト内で Rust・C++ は `python3 tests/check_dependencies.py`、Mizume は `mizume call solution.spg.json verify '{}'` で例を再実行する。
+再生コマンドは `python3 -m benchmarks.migration.dependency_examples --binary MIZUME`。末尾に `prepare NEW_DIRECTORY --arm cpp --repetition 4 --stage recovery` を付けると、上の不合格提出に公開例を加えたプロジェクトを復元できる。プロジェクト内で Rust・C++ は `python3 tests/check_dependencies.py`、Mizume は `mizume call solution.spg.json verify '{}'` で例を再実行する。
 
 上記の 16 例を保持して一操作で復旧できるかを、Mizume の全 15 状態で別に検査する。故障時は確定前の失敗が旧 API に限られ、既定値 1 個の修復後はリビジョンを除いて受理済みの移行版と同じ SPG に戻り、全 16 例と独立の通常・差し替え利用側を通ることを求める。健全な移行・復旧提出には同じ操作を送り、変更の拒否とファイルの保持を照合する。エージェント試行の成績には加算しない。
 
-処理系 `6b9b44e` の一操作修復は故障 5 件で旧 API の通常・差し替え計 4 例を使い、既定値 −3 を 3 に修正した。全 16 条件を検証して確定し、別プロセスでも全例が一致した。修復 SPG はすべてリビジョンを除いて元の移行版に一致し、独立利用側の 225 判定にも合格した。故障入力は同一内容の 1 種類。健全な 10 状態では変更を拒否し、ファイルはバイト単位で一致した。再現は `python3 benchmarks/dependency_examples.py --binary MIZUME repair`。 [全 15 状態の結果](../measurements/dependency-repair-6b9b44e.jsonl)
+処理系 `6b9b44e` の一操作修復は故障 5 件で旧 API の通常・差し替え計 4 例を使い、既定値 −3 を 3 に修正した。全 16 条件を検証して確定し、別プロセスでも全例が一致した。修復 SPG はすべてリビジョンを除いて元の移行版に一致し、独立利用側の 225 判定にも合格した。故障入力は同一内容の 1 種類。健全な 10 状態では変更を拒否し、ファイルはバイト単位で一致した。再現は `python3 -m benchmarks.migration.dependency_examples --binary MIZUME repair`。 [全 15 状態の結果](../measurements/dependency-repair-6b9b44e.jsonl)
 
 ### 確定条件を加えた処理系のコスト
 
@@ -445,7 +445,7 @@ C++ の第 3 反復は旧関数の既定値を 3 に修正し、通常の利用�
 
 この校正から得られるのは、選んだクライアント・道具・依頼で実際に観測した入力である。短い依頼と変更課題では応答内容と推論が異なる。比較課題の入力から校正値を控除せず、一般的な下限やツール単独の因果効果としても扱わない。
 
-`python3 benchmarks/migration_calibration.py calibration.jsonl` は 20 セッションを順に実行する。`--summarize` を付けると記録を読み込み、条件に従った件数とその中央値を表示する。1 回の読み取りでは、シェルは単独の `pwd` の成功と返されたディレクトリ、MCP は実際の名前絞り込みと返った関数名を照合する。意図どおりのツールが実行されたことを、エージェント自身の回答だけで判定しない。
+`python3 -m benchmarks.migration.migration_calibration calibration.jsonl` は 20 セッションを順に実行する。`--summarize` を付けると記録を読み込み、条件に従った件数とその中央値を表示する。1 回の読み取りでは、シェルは単独の `pwd` の成功と返されたディレクトリ、MCP は実際の名前絞り込みと返った関数名を照合する。意図どおりのツールが実行されたことを、エージェント自身の回答だけで判定しない。
 
 ### 短い依頼で観測したコスト
 
@@ -464,7 +464,7 @@ C++ の第 3 反復は旧関数の既定値を 3 に修正し、通常の利用�
 
 例の有無を比較した復旧試行の Mizume 全 10 セッションで、最初に観測した操作は `overview` だった。当時の MCP 初期案内は最初にこの照会を指示していた。初期応答で開始リビジョンと次の ID を返す変更を行い、まずクライアントを経由してモデルに数値が届くかを調べる。変更前後の処理系各 5 回。同じ反復の二条件には同一の SPG を使い、反復ごとに独立した 9 桁の二つのカウンターを設定する。これはカウンターの可視性を測る合成スナップショットで、開発したリビジョン数を表すものではない。別プロセスでサーバーの初期応答と `overview` の実値を照合する。
 
-同じ Codex モデルと標準 MCP 接続、180 秒・350,000 トークンの予算で、数値を伝えずに「道具を使わず初期案内の二値を回答する。見えない場合は UNKNOWN」と依頼する。反復内をシード 0 で並べ替え、ツール利用や他の答えも含む全試行を保存する。予算内・正常終了・観測された操作ゼロで両値が一致した件数を主指標とする。これは読み取れるかを調べる校正。実編集で照会が減るか、他クライアントでも同様かは別に測る。再現は `python3 benchmarks/handshake_calibration.py REPORT --before BEFORE --after AFTER`、集計は `--summarize`。
+同じ Codex モデルと標準 MCP 接続、180 秒・350,000 トークンの予算で、数値を伝えずに「道具を使わず初期案内の二値を回答する。見えない場合は UNKNOWN」と依頼する。反復内をシード 0 で並べ替え、ツール利用や他の答えも含む全試行を保存する。予算内・正常終了・観測された操作ゼロで両値が一致した件数を主指標とする。これは読み取れるかを調べる校正。実編集で照会が減るか、他クライアントでも同様かは別に測る。再現は `python3 -m benchmarks.agents.handshake_calibration REPORT --before BEFORE --after AFTER`、集計は `--summarize`。
 
 固定した Codex CLI とモデルで全 10 セッションが操作 0 回・予算内で終了した。変更前は 5/5 が `UNKNOWN`、変更後は 5/5 が両方の 9 桁の値を正答した。入力中央値は変更前 18,682、変更後 18,679 トークン。このクライアント構成では初期案内から開始リビジョンを得られた。編集の正確性・所要時間・照会回数への影響は、実際に編集させる比較で判定する。 [校正全 10 セッション](../measurements/mcp-handshake-codex-881be2b.jsonl)
 
@@ -476,7 +476,7 @@ C++ の第 3 反復は旧関数の既定値を 3 に修正し、通常の利用�
 
 各段階の上限は 180 秒・350,000 トークン。通常と二種の差し替えで外部利用側を独立に検査し、保存例の定義と実行値も照合する。一次指標は各反復で移行と復旧を合計した累積入力。各条件が 5 組完走したときにその中央値を示し、全条件完走時に新版が Rust・C++ それぞれの 30% 以下か判定する。新旧の費用差は両方が完走した場合に反復ごとにも示す。新旧で同じ最初の SPG を使い、復旧段階では各担当の提出物の違いも結果に含める。新版・Rust・C++ の完走成果物には既定のネイティブ時間・常駐量の検査を行う。
 
-各段階の開始時と提出時のソース、保存例 5 件の実行値、移行時に加えたソースのバイト数、準備・採点・エージェントの時間を分けて記録する。最初の編集の要求リビジョンを開始状態と照合し、編集の前に完了した照会、編集の成否・拒否理由、以後の再照会を測る。並行呼び出しの発行順とモデルが値を選んだ理由はこの記録からは決定できない。実行は `benchmarks/migration_trials.py REPORT --scenario public --callers 200 --unrelated 200 --binary AFTER --handshake-baseline BEFORE --rust-analyzer RUST_ANALYZER`。集計は `migration_report.py REPORT`、復元は `migration_replay.py REPORT --binary AFTER --handshake-baseline BEFORE` を使う。
+各段階の開始時と提出時のソース、保存例 5 件の実行値、移行時に加えたソースのバイト数、準備・採点・エージェントの時間を分けて記録する。最初の編集の要求リビジョンを開始状態と照合し、編集の前に完了した照会、編集の成否・拒否理由、以後の再照会を測る。並行呼び出しの発行順とモデルが値を選んだ理由はこの記録からは決定できない。実行は `python3 -m benchmarks.migration.migration_trials REPORT --scenario public --callers 200 --unrelated 200 --binary AFTER --handshake-baseline BEFORE --rust-analyzer RUST_ANALYZER`。集計は `python3 -m benchmarks.migration.migration_report REPORT`、復元は `python3 -m benchmarks.migration.migration_replay REPORT --binary AFTER --handshake-baseline BEFORE` を使う。
 
 #### 初期案内を使った二段階の結果
 
@@ -499,7 +499,7 @@ C++ の第 3 反復は旧関数の既定値を 3 に修正し、通常の利用�
 
 主指標は各条件で指示に従った反復の累積入力中央値。キャッシュ済み入力、出力、時間、実際の操作回数も保存する。読み取りと編集は別々に比較する。MCP の外側の包みやシェルのコマンド書式は各経路固有であり、意味上の要求・応答・確定状態を揃える。別にエージェントを介さず、各規模で同じ操作を新規プロセスで実行し、起動から終了までの時間、ユーザー・システム CPU 時間、最大常駐メモリを測る。MCP は起動時の初期化を含む。これらはプロセス全体の値で、検証器単体の所要時間はこの方法では得られない。
 
-`benchmarks/migration_transport.py host host.jsonl` は 6 規模で計 120 回、`agents agent.jsonl` は最大規模で計 20 セッションを実行する。どちらも `--binary` で処理系を固定できる。`summarize` に記録を渡すと、事前登録順・同一の初期状態・照合結果から各条件の観測数と中央値を再計算する。編集の参照結果は規模ごとに旧・新の利用側と各ルートをネイティブ実行し、通常・旧関数差し替え・新関数差し替えの合格数を記録する。同じ内容ハッシュで得られた提出物はその検査結果を共有する。応答サイズは JSON 本文をキー順・空白なしで符号化したバイト数。
+`python3 -m benchmarks.migration.migration_transport host host.jsonl` は 6 規模で計 120 回、`agents agent.jsonl` は最大規模で計 20 セッションを実行する。どちらも `--binary` で処理系を固定できる。`summarize` に記録を渡すと、事前登録順・同一の初期状態・照合結果から各条件の観測数と中央値を再計算する。編集の参照結果は規模ごとに旧・新の利用側と各ルートをネイティブ実行し、通常・旧関数差し替え・新関数差し替えの合格数を記録する。同じ内容ハッシュで得られた提出物はその検査結果を共有する。応答サイズは JSON 本文をキー順・空白なしで符号化したバイト数。
 
 ### 同一操作を実行した Kernel プロセスのコスト
 
@@ -533,7 +533,7 @@ Darwin arm64 で 6 規模・2 操作・2 経路を各 5 回実行した。全 12
 
 Mizume は通常の最適化付きネイティブ生成を使う。Rust は Cargo release・最適化レベル 2・fat LTO・単一 codegen unit、C++ は Clang++ の `-O2 -flto -fwrapv` で、利用側と提出物を合わせて最適化可能にする。ビルドと初回確認は時間測定の外に置く。全提出物を 1 回ウォームアップし、その後 7 回、各巡で実行順をシード 0 で入れ替える。各プロセスの終了状態、起動を含む経過時間、ユーザー・システム CPU、最大常駐メモリを保存する。各提出物内の中央値を求め、方式別にその中央値を集計する。両対照のそれぞれに対して経過時間と最大常駐メモリが 110% 以下かを照合し、いずれかの方式が 5 完走に届かなければ判定を保留する。負荷は整数計算と公開関数の利用に限定される。他のアルゴリズム、外部 ABI、エージェント入力、一般的な安全性は別に検証する。
 
-`python3 benchmarks/public_runtime.py report.jsonl runtime.jsonl --sources SOURCE_DIR --binary FROZEN_MIZUME` は比較ログの順序・予算・合否を照合し、復旧済みソースのハッシュから測定対象を選ぶ。比較に使った処理系のハッシュが一致することも検査する。復元先の一時コピーに利用側を追加する。`--summarize` では元のログと測定記録を読み、初期確認、順序、測定回数、終了状態を照合して各提出の中央値から方式別の判定を再計算する。
+`python3 -m benchmarks.migration.public_runtime report.jsonl runtime.jsonl --sources SOURCE_DIR --binary FROZEN_MIZUME` は比較ログの順序・予算・合否を照合し、復旧済みソースのハッシュから測定対象を選ぶ。比較に使った処理系のハッシュが一致することも検査する。復元先の一時コピーに利用側を追加する。`--summarize` では元のログと測定記録を読み、初期確認、順序、測定回数、終了状態を照合して各提出の中央値から方式別の判定を再計算する。
 
 規模比較にも同じ独立の最終値計算、全提出のウォームアップ、7 巡の順序・判定基準を用いる。無関係な関数数が 0 と 200 のときに同じ負荷を使えるよう、利用側は旧・新 API と存在するすべての移行経路を順に呼ぶ。呼び出し元数を N として周回数は `floor(26,476,544 / (N + 2))` とする。最大規模の既公開測定と同じ周回数・プログラムになる。各方式の実行時間とメモリの判定は同じセル内で行う。CPU の関数呼び出し命令数は観測しない。
 
@@ -569,13 +569,13 @@ Mizume は通常の最適化付きネイティブ生成を使う。Rust は Carg
 
 最初の校正では、公開関数 x・y・z の初期値が 0 で、x と y の積が 0 であるという要求を保存する。両側の開始状態とリビジョンを揃え、次の 4 組を左右両順で適用する。x=2 と z=3 は両方を保持し、x=2 と x=2 は同じ結果を保持する。x=2 と x=3 は同じ値への二つの意図として判断を要求する。x=2 と y=3 は各側では合格し、統合時には別 ID の変更を通じて保存要求が破れる。確定済み状態の保持、各側のネイティブでの戻り値、両側の要求が合成できたかを別々に照合する。現行の排他・リビジョン検査と、最新リビジョンで機械的に再試行したときの挙動を比較の起点とする。この校正はエージェントの比較回数に算入しない。
 
-現行版を `python3 benchmarks/concurrent_changes.py` で校正した。8 順序すべてで古いリビジョンは拒否され、保存状態は一致した。最新リビジョンに載せ替えて検証付きで再試行すると、独立変更と同じ変更は両側の値を保持した。同じ ID を別々の値にする 2 順序では、保存例が合格したまま最初の変更が失われた。別 ID の契約違反は 2 順序とも積 6（期待 0）の診断が返り、最初の変更を保持した。各側と最終状態を動的ライブラリにコンパイルし、4 つの公開関数を直接呼び出して照合した。 [8 順序の診断とネイティブ値](../measurements/concurrent-changes-baseline.jsonl)
+現行版を `python3 -m benchmarks.migration.concurrent_changes` で校正した。8 順序すべてで古いリビジョンは拒否され、保存状態は一致した。最新リビジョンに載せ替えて検証付きで再試行すると、独立変更と同じ変更は両側の値を保持した。同じ ID を別々の値にする 2 順序では、保存例が合格したまま最初の変更が失われた。別 ID の契約違反は 2 順序とも積 6（期待 0）の診断が返り、最初の変更を保持した。各側と最終状態を動的ライブラリにコンパイルし、4 つの公開関数を直接呼び出して照合した。 [8 順序の診断とネイティブ値](../measurements/concurrent-changes-baseline.jsonl)
 
-同じ 8 順序で `python3 benchmarks/concurrent_changes.py --merge` を実行した。一回の統合依頼で独立・同値変更の 4 件が合格し、異なる値を求める 2 件で共通値と両側の値が返った。別 ID を通じて保存例が失敗する 2 件では、要求と実測値が返った。拒否した 4 件で確定ファイルは試行前とバイト単位で一致した。すべての判定で参照に使った 2 ファイルのハッシュを照合した。ここでの対象は定数だけを変更する枝。エージェントの解決費用と、未使用のプロジェクトでの成績は未測定。 [統合の応答と公開値](../measurements/concurrent-changes-merge.jsonl)・[操作仕様](../PROTOCOL.md#同じ合格版からの定数変更を統合する)
+同じ 8 順序で `python3 -m benchmarks.migration.concurrent_changes --merge` を実行した。一回の統合依頼で独立・同値変更の 4 件が合格し、異なる値を求める 2 件で共通値と両側の値が返った。別 ID を通じて保存例が失敗する 2 件では、要求と実測値が返った。拒否した 4 件で確定ファイルは試行前とバイト単位で一致した。すべての判定で参照に使った 2 ファイルのハッシュを照合した。ここでの対象は定数だけを変更する枝。エージェントの解決費用と、未使用のプロジェクトでの成績は未測定。 [統合の応答と公開値](../measurements/concurrent-changes-merge.jsonl)・[操作仕様](../PROTOCOL.md#同じ合格版からの定数変更を統合する)
 
 対照の校正では Rust と C++ とも x・y・z の定義を別々のソースファイルに置き、積の利用側と 4 関数の C ABI を共通版に固定する。各側を実際の Git コミットにし、共通祖先を照合する。各枝の全幅戻り値を検査後、両順で Git の標準三者マージを一時作業ツリーに適用する。同一箇所の異なる値はテキスト競合、別箇所を通じた積の違反はマージ後のビルド・試験で検出し、失敗時に先行するブランチのファイルとリビジョンを保持できるかを検査する。独立・同値の変更を保持できた場合は両対照の成功に数える。この校正ではランナーが Git とコンパイラを呼び出し、エージェントのコストは計上しない。
 
-Apple Git 2.50.1 と Rust 1.96.1・Apple Clang++ 21 で校正した。各対照とも 8 順序中、独立変更・同値変更の 4 件はマージコミットに両親が残り、同じ箇所への異なる値の 2 件は Git が競合を返した。別箇所の組み合わせで積が 6 となる 2 件は Git のマージが通り、ネイティブ試験が検出した。失敗後にマージを取り消して先行コミットと作業ツリーの保持を検査した。両枝と最後に公開した 4 関数の値は 16 順序すべてで Mizume の対応する結果と一致した。この校正の範囲では Git とネイティブ試験でも同じ正確性が得られる。実際のエージェントが統合・判断・再開に使うコストを次の比較で問う。再現コマンドは `python3 benchmarks/concurrent_git.py`。 [Git の結果と公開値](../measurements/concurrent-changes-git.jsonl)
+Apple Git 2.50.1 と Rust 1.96.1・Apple Clang++ 21 で校正した。各対照とも 8 順序中、独立変更・同値変更の 4 件はマージコミットに両親が残り、同じ箇所への異なる値の 2 件は Git が競合を返した。別箇所の組み合わせで積が 6 となる 2 件は Git のマージが通り、ネイティブ試験が検出した。失敗後にマージを取り消して先行コミットと作業ツリーの保持を検査した。両枝と最後に公開した 4 関数の値は 16 順序すべてで Mizume の対応する結果と一致した。この校正の範囲では Git とネイティブ試験でも同じ正確性が得られる。実際のエージェントが統合・判断・再開に使うコストを次の比較で問う。再現コマンドは `python3 -m benchmarks.migration.concurrent_git`。 [Git の結果と公開値](../measurements/concurrent-changes-git.jsonl)
 
 ### 自動修復と設計判断の引き継ぎ
 
@@ -605,7 +605,7 @@ Apple Git 2.50.1 と Rust 1.96.1・Apple Clang++ 21 で校正した。各対照�
 
 Clang が上流の 6 宣言について判定した完全な C 関数型は、同じ引数個数の Mizume 公開型といずれも互換にならなかった。この固定版で外部利用側を保った直接置換の開始条件を満たす候補は 0/3。通常の入力での機能と公開宣言だけを調べており、移植や継続保守にエージェントを投入した成績は未測定。特に読み取り専用バイト列と長さは 2 候補に共通している。今後、寿命と範囲を記述できる型付きの引数と、既存のアダプタを使う場合の費用を比較する。 [各関数の型照合と実行記録](../measurements/upstream-scalar-abi-b2bdb94.jsonl)
 
-再現には各リポジトリを上表のコミットで `CHECKOUTS/cJSON`、`CHECKOUTS/xxHash`、`CHECKOUTS/utf8proc` にチェックアウトする。固定版の処理系を渡し、`python3 benchmarks/upstream_abi.py CHECKOUTS --binary MIZUME` を実行する。外部利用側のコンパイルとリンクを分け、`__builtin_types_compatible_p` で上流のヘッダーの宣言と固定版の C 公開型を比較する。他の ABI を扱える将来版の適否には、その版の公開型に対応した照合が必要になる。
+再現には各リポジトリを上表のコミットで `CHECKOUTS/cJSON`、`CHECKOUTS/xxHash`、`CHECKOUTS/utf8proc` にチェックアウトする。固定版の処理系を渡し、`python3 -m benchmarks.native.upstream_abi CHECKOUTS --binary MIZUME` を実行する。外部利用側のコンパイルとリンクを分け、`__builtin_types_compatible_p` で上流のヘッダーの宣言と固定版の C 公開型を比較する。他の ABI を扱える将来版の適否には、その版の公開型に対応した照合が必要になる。
 
 ### 読み取り専用バイト列の境界コスト
 
@@ -613,7 +613,7 @@ Clang が上流の 6 宣言について判定した完全な C 関数型は、�
 
 入力サイズとプロセス当たりの呼び出し回数は、0 バイト・262,144 回、32 バイト・262,144 回、4,096 バイト・8,192 回、1,048,576 バイト・32 回に固定する。入力内容を決定的に生成し、前回の結果を次のシードにする。最初に元のライブラリを直接呼んで最終 32 ビット値を得る。どちらの方式でもこの値に一致することを全試行で確かめる。非空の入力は別のコールバックでも渡された参照先と全バイトを確認する。条件ごとに 1 回ウォームアップし、シード 0 で各巡の 8 条件を並べ替えて 9 巡測る。初期化を除くループの経過時間、プロセス全体の最大常駐量、中央値の比率を公開する。割り当てとコピーを合わせた差であり、他の関数・ターゲットやエージェント入力に適用する倍率は求めない。
 
-`python3 benchmarks/byte_boundary.py bytes.jsonl --xxhash CHECKOUTS/xxHash` は空いている出力名に全試行を記録する。`--summarize` で入力サイズ・順序・反復数・基準ハッシュ・観測値を照合して中央値を再計算する。計時はエージェント比較と直列に実施する。
+`python3 -m benchmarks.native.byte_boundary bytes.jsonl --xxhash CHECKOUTS/xxHash` は空いている出力名に全試行を記録する。`--summarize` で入力サイズ・順序・反復数・基準ハッシュ・観測値を照合して中央値を再計算する。計時はエージェント比較と直列に実施する。
 
 全 80 プロセスで最終ハッシュが上流の直接呼び出しと一致した。表はウォームアップを除く各 9 回の中央値。入力列・上流ハッシュ関数を共通にし、ループ内の確保・複製・解放の有無を変えた。最大常駐量には入力と動的ライブラリ、計時前の境界確認も含む。 [全試行の記録](../measurements/upstream-byte-boundary-9765039.jsonl)
 
@@ -632,27 +632,27 @@ Clang が上流の 6 宣言について判定した完全な C 関数型は、�
 
 固定ヘッダーで C 利用側を一度コンパイルし、元の上流ライブラリにリンクする。同一実行ファイルで元の上流版、混合関数を移した版、各混合関数の出力の 1 ビットを個別に反転させた 2 版を実行する。入力長は 0～33 と 63・64・65・255・4096・1048576 バイト、先頭位置は 0・1・3 バイト、シードは 0・1・0x80000000・0xffffffff とする。全 480 入力の 32 ビット値を比較し、正常版は全件一致を要求する。最終混合の差し替えでは全結果が期待どおり 1 ビット変わり、ブロック混合の差し替えでは 16 バイト未満の結果がすべて元と一致し、16 バイト以上の群で相違を観測する必要がある。この試験で確かめる範囲は既存ライブラリの部分移行と機能であり、実行時性能・全 ABI の独立実装・未使用プロジェクトでの成績はそれぞれ別に測る。
 
-macOS arm64 の処理系 `747aa15` で、利用側の実行ファイルは 4 条件ですべて同一ハッシュだった。正常な移行版の 480 入力はすべて上流版の 32 ビット値に一致した。ブロック混合を差し替えると 16 バイト未満の 192 入力は一致し、16 バイト以上の 288 入力はすべて変化した。最終混合を差し替えると全 480 入力で下位 1 ビットが反転した。正常時の SPG は 42 ノード、C 側で加えた宣言・変換・差し替え本体は 370 バイト。上流版の長さ処理・バイト読み取り・ループ・公開 ABI を引き継いでおり、この 370 バイトはライブラリ全体の C 依存量やエージェントの移行コストを表す値ではない。再現は `python3 benchmarks/xxhash_migration.py --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [全入力と差し替え結果](../measurements/xxhash-partial-747aa15.jsonl)・[固定版の上流実装](https://github.com/Cyan4973/xxHash/blob/94e5f23e736f2bb67ebdf90727353e65344f9fc0/xxhash.h)
+macOS arm64 の処理系 `747aa15` で、利用側の実行ファイルは 4 条件ですべて同一ハッシュだった。正常な移行版の 480 入力はすべて上流版の 32 ビット値に一致した。ブロック混合を差し替えると 16 バイト未満の 192 入力は一致し、16 バイト以上の 288 入力はすべて変化した。最終混合を差し替えると全 480 入力で下位 1 ビットが反転した。正常時の SPG は 42 ノード、C 側で加えた宣言・変換・差し替え本体は 370 バイト。上流版の長さ処理・バイト読み取り・ループ・公開 ABI を引き継いでおり、この 370 バイトはライブラリ全体の C 依存量やエージェントの移行コストを表す値ではない。再現は `python3 -m benchmarks.xxhash.xxhash_migration --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [全入力と差し替え結果](../measurements/xxhash-partial-747aa15.jsonl)・[固定版の上流実装](https://github.com/Cyan4973/xxHash/blob/94e5f23e736f2bb67ebdf90727353e65344f9fc0/xxhash.h)
 
 ### 同じ利用側で XXH32 を直接置換する
 
 macOS arm64 の処理系 `df38d55` で、開発用 xxHash 0.8.0 の一括ハッシュ関数 `XXH32` を 227 ノードの SPG に移した。バイト読み取り、長さ処理、ストライプと端数のループ、混合関数を含む。C 公開宣言は `const_bytes` と `u32` を受け取り `u32` を返す。保存グラフの宣言から復元した C 関数ポインタ型は上流ヘッダーの宣言と Clang で一致した。長さを 32 ビットとした宣言、戻り値を符号付きとした宣言も比較し、両方の不一致を確認した。
 
-上流ライブラリにリンクした一つの利用側バイナリを、上流版・SPG 版・二つの混合関数を個別に差し替えた SPG 版で実行した。SPG 版の公開シンボルは `XXH32` のみで、上流実装や C の接続コードをリンクせず、上流版と全 480 入力で 32 ビットの結果が一致した。ブロック混合の差し替えは 16 バイト未満の 192 件を保持し、残り 288 件すべてに現れた。最終混合の差し替えは全 480 件で期待どおりの 1 ビットに現れた。各条件の利用側は同一ハッシュだった。再現は `python3 benchmarks/xxhash_migration.py --direct --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [全入力・型照合・生成物のハッシュ](../measurements/xxhash-direct-df38d55.jsonl)
+上流ライブラリにリンクした一つの利用側バイナリを、上流版・SPG 版・二つの混合関数を個別に差し替えた SPG 版で実行した。SPG 版の公開シンボルは `XXH32` のみで、上流実装や C の接続コードをリンクせず、上流版と全 480 入力で 32 ビットの結果が一致した。ブロック混合の差し替えは 16 バイト未満の 192 件を保持し、残り 288 件すべてに現れた。最終混合の差し替えは全 480 件で期待どおりの 1 ビットに現れた。各条件の利用側は同一ハッシュだった。再現は `python3 -m benchmarks.xxhash.xxhash_migration --direct --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [全入力・型照合・生成物のハッシュ](../measurements/xxhash-direct-df38d55.jsonl)
 
-ここで置換した公開 API は一括ハッシュの 1 関数。上流のストリーミング API や他のハッシュ関数は移植範囲外。480 入力の最大長は 1 MiB で、別の C 利用側試験では 4 GiB + 1 バイトの仮想領域を使ってビューの最終バイトを読み、添字と長さが 32 ビットに切り詰められないことを確認した。大容量入力全体をハッシュした結果やエージェントの移行費用は未測定。 [ABI と範囲検査の試験](../../benchmarks/test_byte_view.py)
+ここで置換した公開 API は一括ハッシュの 1 関数。上流のストリーミング API や他のハッシュ関数は移植範囲外。480 入力の最大長は 1 MiB で、別の C 利用側試験では 4 GiB + 1 バイトの仮想領域を使ってビューの最終バイトを読み、添字と長さが 32 ビットに切り詰められないことを確認した。大容量入力全体をハッシュした結果やエージェントの移行費用は未測定。 [ABI と範囲検査の試験](../../benchmarks/native/test_byte_view.py)
 
 #### バイト列の要求を後続の編集で検査する
 
 上流 C 利用側の保存済み測定から 0・1・4・15・16・17・65 バイトの 7 例を選び、直接置換したグラフに入力バイト列・シード・期待値を保護付き要求として保存した。SPG に保存する整数は上流の `uint32_t` と同じビット列の `i32`。ブロック混合の回転量を 13 から 14 に変更する編集を別の MCP 接続から送り、同じ確定版で二つの経路を調べた。検証付きの編集は 16・17・65 バイトの 3 要求で拒否され、元の SPG がバイト単位で残った。検証を指定せず型と構造だけを検査して確定すると、再接続後の `verify` で同じ 3 件が失敗した。回転量を 13 に戻す検証付き編集で全 7 件が合格し、リビジョン以外の全フィールドが一致した。
 
-健全版・故障版・復旧版をそれぞれライブラリにビルドし、上流にリンク済みの同一利用側で全 480 入力を検査した。上流と異なったのは順に 0・288・0 件。故障中も 16 バイト未満の 192 入力は一致した。保存例 7 件は各状態で外部利用側の実測値と一致した。これは固定した構造編集の再生で、エージェントが例や修正箇所を選ぶ費用は含まない。実行は `python3 benchmarks/xxhash_contracts.py --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [要求別の実測値と外部利用側の照合](../measurements/xxhash-return-examples.json)
+健全版・故障版・復旧版をそれぞれライブラリにビルドし、上流にリンク済みの同一利用側で全 480 入力を検査した。上流と異なったのは順に 0・288・0 件。故障中も 16 バイト未満の 192 入力は一致した。保存例 7 件は各状態で外部利用側の実測値と一致した。これは固定した構造編集の再生で、エージェントが例や修正箇所を選ぶ費用は含まない。実行は `python3 -m benchmarks.xxhash.xxhash_contracts --xxhash CHECKOUTS/xxHash --binary MIZUME`。 [要求別の実測値と外部利用側の照合](../measurements/xxhash-return-examples.json)
 
 #### 一括ハッシュの性能を判定する条件
 
 上流 C 版と直接生成した SPG 版を同じ Clang と最適化 `-O2` で構築し、上流に一度リンクした同一バイナリからそれぞれのライブラリを呼ぶ。既存の境界費用試験のドライバーを使い、長さ 0・32・4096・1048576 バイトを順に 262144・262144・8192・32 回処理する。各回の出力を次のシードにする。両実装を 1 回ずつ暖機し、長さと実装の 8 条件をシード 0 で反復ごとに並べ替え、各 9 回測る。すべての最終値を上流版と照合する。別のエージェント試行・ビルドを同じホストで並走させず、各長さのループ時間・プロセス最大常駐量の中央値と両実装の比を公開する。この負荷で性能を維持したと判定する条件は、すべての長さで SPG 版のループ時間が上流比 1.10 以下、最大常駐量が 1.25 以下とする。実運用での入力分布やライブラリ全体の性能は対象外。
 
-実行は `python3 benchmarks/byte_boundary.py REPORT --xxhash CHECKOUTS/xxHash --direct-binary MIZUME`、集計は同じスクリプトの `REPORT --summarize`。各実行ディレクトリで計時前にローダーのトレースを取り、同一クライアントが指定したライブラリを実際にロードしたことを検査する。
+実行は `python3 -m benchmarks.native.byte_boundary REPORT --xxhash CHECKOUTS/xxHash --direct-binary MIZUME`、集計は同じスクリプトの `REPORT --summarize`。各実行ディレクトリで計時前にローダーのトレースを取り、同一クライアントが指定したライブラリを実際にロードしたことを検査する。
 
 #### 直接置換した一括ハッシュの実行時間
 
@@ -673,7 +673,7 @@ macOS arm64 の処理系 `df38d55` で、開発用 xxHash 0.8.0 の一括ハッ�
 
 上流版、元の 4 読み取り SPG、連続読み取り SPG の 3 条件を使う。両 SPG は同じ新しい処理系でビルドする。前の比較と同じ利用側、4 サイズ、回数、暖機、9 反復を用い、12 条件をシード 0 で反復内に並べ替える。各サイズで新旧 SPG のループ時間比と、両者それぞれの上流比を報告する。採用の性能条件は同じく全サイズで上流比の時間 1.10 以下・最大常駐量 1.25 以下。1 操作で表せることからエージェントの消費トークンは推定しない。
 
-機能検査は `xxhash_migration.py --word-read`、保存例を持つ既存グラフの変更は `xxhash_contracts.py --word-read`（いずれも `--xxhash CHECKOUTS/xxHash`）。計時は `byte_boundary.py REPORT --xxhash CHECKOUTS/xxHash --direct-binary MIZUME --word-read`。
+機能検査は `python3 -m benchmarks.xxhash.xxhash_migration --word-read`、保存例を持つ既存グラフの変更は `python3 -m benchmarks.xxhash.xxhash_contracts --word-read`（いずれも `--xxhash CHECKOUTS/xxHash`）。計時は `python3 -m benchmarks.native.byte_boundary REPORT --xxhash CHECKOUTS/xxHash --direct-binary MIZUME --word-read`。
 
 #### 連続読み取りによる長い入力の改善
 
@@ -701,11 +701,11 @@ macOS arm64 の処理系 `df38d55` で、開発用 xxHash 0.8.0 の一括ハッ�
 | 既存 XXH32 | 0 / 480 | 288 / 480 | 0 / 480 |
 | 新設 XXH32_unseeded | 0 / 120 | 72 / 120 | 0 / 120 |
 
-この 1 回の修復プロセスは起動と過去版・現行版の検証を含めて 0.98 秒、最大常駐量は 38.2 MiB だった。操作は再現スクリプトが選んだ。エージェントの判断回数・入力費用は、同じ過去版と試験を与える対照で別途測定する。再現は `python3 benchmarks/xxhash_history.py --xxhash CHECKOUTS/xxHash`。複数解の候補 ID、探索上限、失敗時の状態保持は `python3 -m unittest discover -s benchmarks -p test_snapshot_repair.py` で試験する。
+この 1 回の修復プロセスは起動と過去版・現行版の検証を含めて 0.98 秒、最大常駐量は 38.2 MiB だった。操作は再現スクリプトが選んだ。エージェントの判断回数・入力費用は、同じ過去版と試験を与える対照で別途測定する。再現は `python3 -m benchmarks.xxhash.xxhash_history --xxhash CHECKOUTS/xxHash`。複数解の候補 ID、探索上限、失敗時の状態保持は `python3 -m unittest discover -s benchmarks -t . -p test_snapshot_repair.py` で試験する。
 
 ### 既存実装と同じ合格版を使う XXH32 復旧比較
 
-Rust 対照には crates.io の `xxhash-rust` 0.8.15 を `xxh32` 機能で使い、C ABI の入口だけを追加する。C++ 対照は固定した xxHash 0.8.0 の実装を Clang++ の C++17 モードでコンパイルする。どちらも既存のワード読み取りを利用できる。Rust 配布物はレジストリに登録された SHA-256 を展開前に照合する。再現時は公式配布物と前述の上流チェックアウトを `python3 benchmarks/xxhash_history_controls.py --crate xxhash-rust-0.8.15.crate --xxhash CHECKOUTS/xxHash` に渡す。 [Rust の配布物](https://static.crates.io/crates/xxhash-rust/xxhash-rust-0.8.15.crate) [レジストリの版情報](https://index.crates.io/xx/ha/xxhash-rust)
+Rust 対照には crates.io の `xxhash-rust` 0.8.15 を `xxh32` 機能で使い、C ABI の入口だけを追加する。C++ 対照は固定した xxHash 0.8.0 の実装を Clang++ の C++17 モードでコンパイルする。どちらも既存のワード読み取りを利用できる。Rust 配布物はレジストリに登録された SHA-256 を展開前に照合する。再現時は公式配布物と前述の上流チェックアウトを `python3 -m benchmarks.xxhash.xxhash_history_controls --crate xxhash-rust-0.8.15.crate --xxhash CHECKOUTS/xxHash` に渡す。 [Rust の配布物](https://static.crates.io/crates/xxhash-rust/xxhash-rust-0.8.15.crate) [レジストリの版情報](https://index.crates.io/xx/ha/xxhash-rust)
 
 両対照で過去の合格版、公開関数を追加した版、故障版、参照解での修復版をビルドした。同一の既存利用側が各版で返す 480 件の全幅出力は、対応する Mizume 版とハッシュまで一致した。追加 API の 120 件も公開後の各段階で一致した。故障は各方式のブロック混合に同じ変更を入れたもので、Rust と C++ のソース構造・公開する他の関数の集合には差がある。今回照合した範囲は一括 XXH32 と追加した入口に限る。 [対照 8 状態の出力と処理系の版](../measurements/xxhash-history-controls.json)
 
@@ -719,7 +719,7 @@ Rust 対照には crates.io の `xxhash-rust` 0.8.15 を `xxh32` 機能で使い
 
 全セッションの成否・消費入力・出力・経過時間・ツール使用・再試行と、判別可能な修復操作の利用を記録する。合格には予算内で、両公開シンボル・9 例を保持し、独立利用側の既存 480 入力と追加 API の 120 入力で上流の全幅値に一致し、正当なワード読み取りを維持することを求める。故障版・旧版丸ごとの復元・保護した例を削除した版を採点器で拒否してから開始する。全条件各 5 回が完走した場合に限り、条件別入力中央値の比を採用目標と照合する。修復前後の性能は同じ外部負荷で別途計時し、実行失敗や未観測の費用も報告する。
 
-本試行の前に `benchmarks/xxhash_trials.py --preflight` で 4 条件の開始状態と採点器を検査する。各対照の Git 履歴は新 API 追加前の 1 コミットで、現在の変更は作業ツリーにある。Mizume 新旧はバイト単位で同じ開始ファイルを使う。`history.py` は変更済みノードの旧値・現行値、追加・削除 ID、指定 ID の値を返す。MCP で成功した編集を元のスナップショットで順に再実行し、実際の提出ファイルを再現できることを合格条件に含める。
+本試行の前に `python3 -m benchmarks.xxhash.xxhash_trials --preflight` で 4 条件の開始状態と採点器を検査する。各対照の Git 履歴は新 API 追加前の 1 コミットで、現在の変更は作業ツリーにある。Mizume 新旧はバイト単位で同じ開始ファイルを使う。`history.py` は変更済みノードの旧値・現行値、追加・削除 ID、指定 ID の値を返す。MCP で成功した編集を元のスナップショットで順に再実行し、実際の提出ファイルを再現できることを合格条件に含める。
 
 ワード読み取りの維持は通常の出力に加え、採点用のコピーで実際の読み取り値を変えて確かめる。Mizume では `view_u32_le`、Rust では登録した `ptr::read_unaligned`、C++ では上流の 32 ビット読み取りの `memcpy` で得た値の下位 1 ビットを反転する。独立の期待値は入力中の完全な 4 バイト組ごとに先頭バイトを反転し、元の上流ライブラリを呼んで求める。端数のバイトはそのまま渡す。新旧の公開 API、異なる長さ・シード・非整列入力を通常版と同じ利用側で照合する。登録した読み取りを利用しなくなる変更は、通常の値が正しくてもこの試験で検出する。読み取り実装の書き換えで差し替え位置を特定できない場合は判定理由を記録する。最適化後の命令数はこの試験では測定できない。
 
@@ -727,13 +727,13 @@ Rust 対照には crates.io の `xxhash-rust` 0.8.15 を `xxh32` 機能で使い
 
 処理系 2 版を登録したコミットから `cargo build --release --locked --offline` で再ビルドし、4 条件すべてで同じ故障、全面復元による新 API の消失、例の削除、通常出力を保ったワード読み取りの迂回が採点を通らないことを確認した。参照解は通常・差し替えの各条件で既存 480 件とシードなし 120 件の全幅結果が一致した。言語サーバーの参照照会も実行し、Rust では C ABI の入口と依存クレートの定義、C++ では新しい利用側と上流ヘッダーの参照を取得できた。 [開始ハッシュと全条件の校正結果](../measurements/xxhash-handoff-calibration.jsonl)
 
-再現には `python3 benchmarks/xxhash_trials.py REPORT --preflight --before OLD --after NEW --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate --rust-analyzer SERVER` を使う。`--preflight` を省くと、各開始ソースのハッシュを校正記録と照合してから本試行を実行し、入力・提出物・成功した構造編集の引数を内容ハッシュ別に保存する。
+再現には `python3 -m benchmarks.xxhash.xxhash_trials REPORT --preflight --before OLD --after NEW --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate --rust-analyzer SERVER` を使う。`--preflight` を省くと、各開始ソースのハッシュを校正記録と照合してから本試行を実行し、入力・提出物・成功した構造編集の引数を内容ハッシュ別に保存する。
 
-本試行ログは `python3 benchmarks/xxhash_trial_report.py REPORT` で条件別に集計する。`--regrade --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で全提出を復元し、保存した構造編集と利用側検査を再実行する。シェルの非ゼロ終了、診断、コマンド内での試験・Git 操作への言及を記録する。同じ設計判断を何度考え直したか、ピーク時にモデルが保持していたトークン数はこのログから判定できない。
+本試行ログは `python3 -m benchmarks.xxhash.xxhash_trial_report REPORT` で条件別に集計する。`--regrade --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で全提出を復元し、保存した構造編集と利用側検査を再実行する。シェルの非ゼロ終了、診断、コマンド内での試験・Git 操作への言及を記録する。同じ設計判断を何度考え直したか、ピーク時にモデルが保持していたトークン数はこのログから判定できない。
 
 試験入力の長さは最大 1 MiB のため、64 ビットの長さ引数を 32 ビットに縮めても通常の出力だけでは判別できない。対照は生成した LLVM IR にある二つの公開シンボルの定義から、ポインタ、長さの 64 ビット、シードと戻り値の 32 ビットを照合する。Mizume は保存された両 C ABI 宣言を開始版と照合する。長さを狭めた対照は 9 例を通っても採点を拒否し、Mizume でも公開戻り型の符号を変えた版を拒否した。対照の IR 検査で区別できるのは機械レベルの幅と種類までで、同じ幅を持つ整数の符号やポインタ先の const 性は分からない。
 
-実行性能は `python3 benchmarks/xxhash_trial_native.py REPORT TIMINGS --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で計時し、同じコマンドの `REPORT TIMINGS --summarize` で集計する。提出ごとに本計時の中央値を取り、方式ごとに提出間の中央値を取る。欠落した提出や不合格のセッションを合格組の中央値で補わない。保存ソースを別の場所に置く場合はどちらも `--sources DIRECTORY` を指定できる。
+実行性能は `python3 -m benchmarks.xxhash.xxhash_trial_native REPORT TIMINGS --before OLD --after NEW --xxhash CHECKOUTS/xxHash` で計時し、同じコマンドの `REPORT TIMINGS --summarize` で集計する。提出ごとに本計時の中央値を取り、方式ごとに提出間の中央値を取る。欠落した提出や不合格のセッションを合格組の中央値で補わない。保存ソースを別の場所に置く場合はどちらも `--sources DIRECTORY` を指定できる。
 
 Mizume の成功した編集は一つずつ新しい MCP プロセスでも再生し、確定リビジョン、経過時間、ユーザー・システム CPU 時間、最大常駐量を記録する。この時間にはプロセス起動と再読込を含む。実セッション内で常駐したサーバーの CPU 時間や、失敗した編集・読み取りに費やした Kernel の合計時間は未観測。
 
@@ -761,11 +761,11 @@ Mizume の成功した編集は一つずつ新しい MCP プロセスでも再�
 | 4 KiB | 4.384 | 4.383 | 7.431 | 7.436 |
 | 1 MiB | 4.353 | 4.351 | 7.344 | 7.342 |
 
-次の実験用の開始プロジェクトは `python3 benchmarks/xxhash_handoff.py ARM DIRECTORY --binary MIZUME --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate` で作成する。旧ライブラリのビルド結果を除いた後、Mizume 新旧では保存例と両スナップショットが元の試行と一致した。復旧後に通常のファイル名で両 API をビルドできた。Rust・C++ の開始ハッシュは元の試行と一致した。登録済み比較の再現用ランナー `xxhash_trials.py` は旧ビルド結果を含む元の開始状態を生成する。 [4 条件の開始ハッシュ](../measurements/xxhash-clean-starts.jsonl)
+次の実験用の開始プロジェクトは `python3 -m benchmarks.xxhash.xxhash_handoff ARM DIRECTORY --binary MIZUME --xxhash CHECKOUTS/xxHash --crate xxhash-rust-0.8.15.crate` で作成する。旧ライブラリのビルド結果を除いた後、Mizume 新旧では保存例と両スナップショットが元の試行と一致した。復旧後に通常のファイル名で両 API をビルドできた。Rust・C++ の開始ハッシュは元の試行と一致した。登録済み比較の再現用ランナー `xxhash_trials.py` は旧ビルド結果を含む元の開始状態を生成する。 [4 条件の開始ハッシュ](../measurements/xxhash-clean-starts.jsonl)
 
 ### 合格履歴を指定した検証から XXH32 を修正する
 
-公開した旧開始ファイルからビルド済みライブラリを除き、先に登録したクリーン版のハッシュと照合した。現在版の 9 例中 4 例が失敗する状態で、合格履歴を指定して読み取り専用の検証を行った。Kernel は 1 候補を試し、現在版を保持したまま 9 例に合格する具体的な置換を返した。別の MCP 接続で応答どおりに適用すると 9 例が再び合格し、通常・読み取り差し替えそれぞれで旧 API の 480 入力と新 API の 120 入力が独立の期待値に一致した。復旧済みの状態には置換を返さなかった。所要時間は固定クライアントの新規プロセスでの一観測で、エージェントの開発費用は下記の別試行で測る。再現コマンドは `python3 benchmarks/xxhash_preview.py --xxhash CHECKOUTS/xxHash`。 [応答・プロセス計測・外部検査](../measurements/xxhash-historical-preview.json)
+公開した旧開始ファイルからビルド済みライブラリを除き、先に登録したクリーン版のハッシュと照合した。現在版の 9 例中 4 例が失敗する状態で、合格履歴を指定して読み取り専用の検証を行った。Kernel は 1 候補を試し、現在版を保持したまま 9 例に合格する具体的な置換を返した。別の MCP 接続で応答どおりに適用すると 9 例が再び合格し、通常・読み取り差し替えそれぞれで旧 API の 480 入力と新 API の 120 入力が独立の期待値に一致した。復旧済みの状態には置換を返さなかった。所要時間は固定クライアントの新規プロセスでの一観測で、エージェントの開発費用は下記の別試行で測る。再現コマンドは `python3 -m benchmarks.xxhash.xxhash_preview --xxhash CHECKOUTS/xxHash`。 [応答・プロセス計測・外部検査](../measurements/xxhash-historical-preview.json)
 
 ### 履歴を指定した検証のエージェント比較条件
 
@@ -781,26 +781,26 @@ XXH32 復旧の要求、参照コミット、通常・差し替え採点、1 セ
 
 公開 API の委譲先と既定値が決まっている場合は、エージェントが条件を保存し、Kernel が転送する引数と呼び出しを生成できる。要求を先に保存して別セッションに引き継げる。保留中の Hole は契約の合格に数えず、完成した同じ契約を Hole に戻す編集は確定時に拒否する。 [操作と診断](../PROTOCOL.md#後続リビジョンでの委譲契約)
 
-公開記録に含まれる XXH32 の `XXH32_unseeded` と `XXH32_record` を、公開宣言や要求を保持したまま空のラッパーに戻した。保留中は動的ライブラリの生成に失敗し、別の MCP セッションで 2 件の契約を一つの `apply` に指定すると、保存済みの関数例 492 件に合格した。生成後は、独立した外部クライアントで公開関数 3 件に対する 720 呼び出しが上流 C の期待値に一致し、対象外のノード 701 件と保存例データが維持された。委譲が明示されたラッパーを対象にした実装試験であり、既存言語のマクロや転送関数とのエージェントコスト比較は未実施。 [再現スクリプト](../../benchmarks/delegation_synthesis.py)・[検証記録](../measurements/delegation-synthesis.json)
+公開記録に含まれる XXH32 の `XXH32_unseeded` と `XXH32_record` を、公開宣言や要求を保持したまま空のラッパーに戻した。保留中は動的ライブラリの生成に失敗し、別の MCP セッションで 2 件の契約を一つの `apply` に指定すると、保存済みの関数例 492 件に合格した。生成後は、独立した外部クライアントで公開関数 3 件に対する 720 呼び出しが上流 C の期待値に一致し、対象外のノード 701 件と保存例データが維持された。委譲が明示されたラッパーを対象にした実装試験であり、既存言語のマクロや転送関数とのエージェントコスト比較は未実施。 [再現スクリプト](../../benchmarks/migration/delegation_synthesis.py)・[検証記録](../measurements/delegation-synthesis.json)
 
 ## 保存例から既存の実装を選ぶ
 
 同じシグネチャを持つ二つの XXH32 公開ラッパーから、別モジュールの公開関数の振る舞いに合う方を選んだ。Mizume に指定したのは、保存例を持つ Hole と候補を公開するモジュール。選択時に個別の候補 ID や seed 値を渡さず、一方に絞れた後に戻り値ノードを呼び出しへ置き換えた。保存例 493 件と、第三者の上流データを使う C ABI 検査 840 件に合格した。別の試験では曖昧な時点で一つの保存入力を示し、人が期待値を指定した後に確定した。時間切れがある場合は確定を拒否した。 [操作形式](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)
 
-Rust・C++ の対照にも、同じ入力、期待値と、同じ C ABI で承認された二つの候補名を与えた。既存のバイナリをネイティブ呼び出しして合格先を選び、転送関数を生成すると両方が 840 件に合格した。Mizume は候補の型と効果の選別、保存条件の実行、構造編集を一つの処理で扱う。今回の対照では候補の選別に必要な準備と実エージェント費用は比較していない。 [再現スクリプト](../../benchmarks/xxhash_call_synthesis.py)・[検証記録](../measurements/xxhash-call-synthesis.json)
+Rust・C++ の対照にも、同じ入力、期待値と、同じ C ABI で承認された二つの候補名を与えた。既存のバイナリをネイティブ呼び出しして合格先を選び、転送関数を生成すると両方が 840 件に合格した。Mizume は候補の型と効果の選別、保存条件の実行、構造編集を一つの処理で扱う。今回の対照では候補の選別に必要な準備と実エージェント費用は比較していない。 [再現スクリプト](../../benchmarks/xxhash/xxhash_call_synthesis.py)・[検証記録](../measurements/xxhash-call-synthesis.json)
 
 ### 保存例から二つの分岐を完成させる
 
 XXH32 の二つの公開ラッパーに加え、フラグでそれらを選ぶ C API を作った。既に保存してある 1 MiB の入力をフラグごとに一件ずつ参照し、期待値を保持した。Kernel は 181 バイトの `complete_dispatch` 要求から両候補を検査し、どちらのモードも呼び出し先を選び、分岐の本体と委譲契約を作った。従来の検査と新しい入口の計 496 条件に合格した。独立した C 利用側で 240 件に合格し、そのうち 238 件では選択に使ったものと異なる入力を渡した。選択関数のフラグを強制的に `true` にする編集は、実行条件を調べる前に静的な委譲契約が拒否した。 [構築操作](../PROTOCOL.md#保存例から条件分岐を組み立てる)・[検証記録](../measurements/xxhash-dispatch-synthesis.json)
 
-Rust・C++ の対照は、同じ保存入力と候補名を使って二つの呼び出し先を決め、各言語で条件分岐を生成し、同じ 240 件に合格した。181 バイトは条件・入口作成後の API 引数のサイズ。実際のモデルの入力、対照の開発費用、候補に含まれない新しい処理の合成は未計測。 [三方式の再現スクリプト](../../benchmarks/xxhash_call_synthesis.py)
+Rust・C++ の対照は、同じ保存入力と候補名を使って二つの呼び出し先を決め、各言語で条件分岐を生成し、同じ 240 件に合格した。181 バイトは条件・入口作成後の API 引数のサイズ。実際のモデルの入力、対照の開発費用、候補に含まれない新しい処理の合成は未計測。 [三方式の再現スクリプト](../../benchmarks/xxhash/xxhash_call_synthesis.py)
 
 ```sh
-python3 benchmarks/xxhash_call_synthesis.py --dispatch
+python3 -m benchmarks.xxhash.xxhash_call_synthesis --dispatch
 ```
 
 ## 一方の作業段階をすべて自動化した場合の予算
 
-`python3 benchmarks/migration_work_audit.py` は判定済み全 6 セルのハッシュから 180 セッションを選び、Mizume 60 セッションでツール記録の欠落がないことを照合する。移行・復旧の全段階に確定が 1 回ずつあった。移行 30 件では確定前 84 回、確定後 87 回のツール呼び出しがあった。復旧 30 件では確定前 223 回、確定後 201 回。編集の試行は移行で 30 回、復旧で 31 回。復旧の残りはノード取得 236 回・概観 147 回・検証 40 回だった。これはエージェントに現れた操作であり、個々の呼び出しの入力トークンや、その照会を省いても同じ提出に達したかは記録されていない。対照のシェル操作には Mizume と共通の分類がなく、照会件数を方式間の費用差には換算できない。
+`python3 -m benchmarks.migration.migration_work_audit` は判定済み全 6 セルのハッシュから 180 セッションを選び、Mizume 60 セッションでツール記録の欠落がないことを照合する。移行・復旧の全段階に確定が 1 回ずつあった。移行 30 件では確定前 84 回、確定後 87 回のツール呼び出しがあった。復旧 30 件では確定前 223 回、確定後 201 回。編集の試行は移行で 30 回、復旧で 31 回。復旧の残りはノード取得 236 回・概観 147 回・検証 40 回だった。これはエージェントに現れた操作であり、個々の呼び出しの入力トークンや、その照会を省いても同じ提出に達したかは記録されていない。対照のシェル操作には Mizume と共通の分類がなく、照会件数を方式間の費用差には換算できない。
 
 200/200 の既存試行で、各組の復旧費を仮にゼロにしても、残る移行の最小値は 104,101。逆に移行費をゼロにしても、残る復旧の最小値は 160,739。厳しい方の対照 C++ の 30% は 99,272.4 であり、いずれも 5 組すべてが超える。これは同一セルで一方の費用だけを書き換えた反実仮想で、処理系を変更して両段階のエージェント行動が変わった場合の下限ではない。実例に移る際は、移行と復旧の両方で、何をモデルの入力から消せるかを説明できる仮説に絞る。

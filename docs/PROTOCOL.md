@@ -42,21 +42,21 @@
 
 `build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして `.dylib` や `.o` とリンクできる。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
 
-ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](../benchmarks/test_byte_view.py)
+ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](../benchmarks/native/test_byte_view.py)
 
 ### 外部 C が更新するバイト長
 
 バイト引数の長さを C 関数が更新する場合、`c_import.result` で `record`、C 戻り値の `returned` フィールド、`lengths` を指定する。`lengths` の各要素は引数位置 `parameter` と更新後の `size` フィールド `field` を指定する。少なくとも一つのバイト引数を指定し、同じ位置やフィールドを繰り返さない。対応するレコードや型が一致しない場合は `invalid_c_import_result` を返す。 [宣言形式](NODES.md)
 
-指定した長さは各ビューの長さで初期化し、独立した `size_t *` で渡す。指定しないバイト引数は長さを値で渡す。`const_u8_bytes` と `mutable_u8_bytes` のデータポインタは `const uint8_t *` と `uint8_t *` で、SPG の借用型は `byte_view` と `byte_output`。C の戻り値を含むレコードは `unsafe_c_call` 一回で取得し、同じ呼び出しの出力バイトと照合できる。C が返した長さは観測値で、元のビューの容量を変更しない。 [型・幅・出力を照合する試験](../benchmarks/test_native_archive.py)
+指定した長さは各ビューの長さで初期化し、独立した `size_t *` で渡す。指定しないバイト引数は長さを値で渡す。`const_u8_bytes` と `mutable_u8_bytes` のデータポインタは `const uint8_t *` と `uint8_t *` で、SPG の借用型は `byte_view` と `byte_output`。C の戻り値を含むレコードは `unsafe_c_call` 一回で取得し、同じ呼び出しの出力バイトと照合できる。C が返した長さは観測値で、元のビューの容量を変更しない。 [型・幅・出力を照合する試験](../benchmarks/native/test_native_archive.py)
 
-空のバイト引数でも C 実装が非ヌルのアドレスを求める場合、`c_import.non_null_empty` に 0 始まりの引数位置を列挙する。長さが 0 でアドレスがヌルの場合、Kernel はその呼び出し中だけ有効な 1 バイトの領域のアドレスを渡す。長さは 0 のまま渡し、空の範囲を読み書きする権限は増えない。既に非ヌルのアドレスはそのまま渡す。同じ位置を繰り返したり、バイト引数以外を指定したりすると `invalid_c_empty_pointer_policy` になる。 [ゼロ長での照合](../benchmarks/test_native_archive.py)
+空のバイト引数でも C 実装が非ヌルのアドレスを求める場合、`c_import.non_null_empty` に 0 始まりの引数位置を列挙する。長さが 0 でアドレスがヌルの場合、Kernel はその呼び出し中だけ有効な 1 バイトの領域のアドレスを渡す。長さは 0 のまま渡し、空の範囲を読み書きする権限は増えない。既に非ヌルのアドレスはそのまま渡す。同じ位置を繰り返したり、バイト引数以外を指定したりすると `invalid_c_empty_pointer_policy` になる。 [ゼロ長での照合](../benchmarks/native/test_native_archive.py)
 
 ### C の引数の順序と長さの幅を指定する
 
 `c_import.layout.arguments` では、`signature.params` の各論理引数から、C が受け取る引数を順に指定する。スカラーは `{"part":"value","parameter":1}`、バイト引数は同じ位置について `address` と `length` を各一回指定する。借用する資源のポインタには `{"part":"resource"}` を使う。型に合わない部品、部品の重複や欠落は `invalid_c_argument_layout` になる。`const_char_bytes` と `mutable_char_bytes` は `const char *` と `char *` を使い、SPG では従来のバイトビューを受け取る。
 
-`length` は既定の `size_t` または、C が長さを更新する場合の `size_t *` に展開する。値で受け取る長さに `"encoding":"i32"` を指定すると、Kernel は `INT32_MAX` を超える長さを確認する。超過時は SPG の引数評価後に C 呼び出しを省略し、`layout.on_overflow` で指定した型付きスカラーを返す。レコードを返す宣言では、この場合も各入出力長のフィールドに初期値を入れる。 [並べ替えと 32 ビット境界の試験](../benchmarks/test_native_archive.py)
+`length` は既定の `size_t` または、C が長さを更新する場合の `size_t *` に展開する。値で受け取る長さに `"encoding":"i32"` を指定すると、Kernel は `INT32_MAX` を超える長さを確認する。超過時は SPG の引数評価後に C 呼び出しを省略し、`layout.on_overflow` で指定した型付きスカラーを返す。レコードを返す宣言では、この場合も各入出力長のフィールドに初期値を入れる。 [並べ替えと 32 ビット境界の試験](../benchmarks/native/test_native_archive.py)
 
 ### 外部の C ヘッダーから宣言を作る
 
@@ -82,7 +82,7 @@ MCP の `inspect_c_header` に `{"header":"headers/lz4.h","symbols":["LZ4_decomp
 
 `c_export.result` も同じ対応表を指定できる。対象のモジュール公開関数は指定したレコードを返す。生成した入口は `size_t *` から初期長を読み、バイトビューを渡して関数を一度呼び、結果に含まれる長さを各ポインタへ書き戻して C のスカラー値を返す。指定しないバイト引数の長さは値で渡す。長さポインタは初期化済みで読み書きでき、互いに別領域で、データの範囲とも重ならないことを C の利用側が保証する。対応するフィールドや型が不正なら `invalid_c_export_result` を返す。
 
-C の保持例ではレコードの期待値でスカラーと長さを同時に検査できる。過去の例をレビューするときは、旧宣言の各フィールドに対応する C 戻り値と長さの位置を引き継ぐ。候補がフィールドの対応を変更しても、旧例は元の C の位置で観測する。長さを値からポインタに変える変更は C 署名の差分に現れ、該当する旧例は `not_run` になる。 [同じ型の長さを取り違える回帰試験](../benchmarks/test_native_library.py)
+C の保持例ではレコードの期待値でスカラーと長さを同時に検査できる。過去の例をレビューするときは、旧宣言の各フィールドに対応する C 戻り値と長さの位置を引き継ぐ。候補がフィールドの対応を変更しても、旧例は元の C の位置で観測する。長さを値からポインタに変える変更は C 署名の差分に現れ、該当する旧例は `not_run` になる。 [同じ型の長さを取り違える回帰試験](../benchmarks/native/test_native_library.py)
 
 `{"op":"inherit_c_examples","id":50}` は、C 公開宣言 50 の実装関数を直接対象とする保持例から、入力・期待値・出力バイトの条件を引き継ぐ。依存を差し替える例は対象外。同じ入力と結果の組は一件にまとめ、`inherited_examples` に追加件数を返す。公開宣言の追加と同じ編集列に指定できる。各例は `verify:true` または `deliver` で実際の C 入口から検証する。
 
@@ -106,7 +106,7 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。明示した引数順を使う場合は `borrow.argument` を省略し、その引数順で `resource` を一回指定する。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
 
-C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/test_native_archive.py)
+C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/native/test_native_archive.py)
 
 ## 定数からの引数抽出
 
@@ -194,7 +194,7 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 新関数が旧本体と結果式を引き継ぎ、元の仮引数の読み取りを対応するフィールドに結び付ける。旧公開関数は元の署名と ID でレコードを渡す入口になり、旧 C 公開宣言も同じ関数を指す。指定モジュールからの直接呼び出しは ID と引数式の評価順を維持しながら移行する。範囲外の呼び出しは旧入口を使う。`inherit_examples:true` を指定すると、旧関数を直接呼ぶ保持例の入力をレコード形式に変換し、元の期待値と出力条件を新関数で検証できる。
 
-`retain_delegation` を指定すると、`delegation:{"function":新関数ID,"pack":対応表}` の保持要求を作る。後続版でも、旧入口が各仮引数を指定したフィールドに渡すことを確認する。モジュールを移行した後も旧入口の利用を制限する場合は `forbid_calls` を指定する。JSON Lines の作業版と MCP の `apply`・`deliver` の編集で使え、`refactorings` に `legacy`、`variant`、`parameter`、`updated_calls`、指定した場合は `requirement` と `inherited_examples` を返す。`apply` の `verify:true` で旧・新の保存例を確定前に実行する。 [引数の評価順の試験](../benchmarks/test_records.py)
+`retain_delegation` を指定すると、`delegation:{"function":新関数ID,"pack":対応表}` の保持要求を作る。後続版でも、旧入口が各仮引数を指定したフィールドに渡すことを確認する。モジュールを移行した後も旧入口の利用を制限する場合は `forbid_calls` を指定する。JSON Lines の作業版と MCP の `apply`・`deliver` の編集で使え、`refactorings` に `legacy`、`variant`、`parameter`、`updated_calls`、指定した場合は `requirement` と `inherited_examples` を返す。`apply` の `verify:true` で旧・新の保存例を確定前に実行する。 [引数の評価順の試験](../benchmarks/migration/test_records.py)
 
 ## モジュール内の旧関数の直接呼び出しを制限する
 
@@ -207,11 +207,11 @@ MCP またはシェルの `apply`・`deliver` で唯一の編集が `introduce_v
 
 同じ名前を持つ別関数は安定 ID で区別する。照合するのは宣言したモジュールの現在の所属関数にある直接呼び出し。関数が別モジュールのヘルパーを介して到達する先は、別の条件で検査する。`check` と通常の確定時に照合し、違反は `forbidden_call` に件数と要求 ID、`forbidden_call_site` に呼び出しと所属関数の ID を返す。`verify` は成立した要求を `structural` に含める。
 
-旧版の指定を外したり緩めたりした場合も、`review` の `prior_rules` と `deliver` の `preserve_from` は旧条件を候補で照合する。承認した例外で旧条件を改訂する場合は `plan_from` と `revise_requirements` を使う。互いに独立した変更で保存条件と禁止される呼び出しが生じ、統合後に両方が存在する場合も、意味構造の検証で統合を止める。 [発行時の例外](../benchmarks/test_call_scope.py)・[統合の試験](../benchmarks/test_branch_merge.py)
+旧版の指定を外したり緩めたりした場合も、`review` の `prior_rules` と `deliver` の `preserve_from` は旧条件を候補で照合する。承認した例外で旧条件を改訂する場合は `plan_from` と `revise_requirements` を使う。互いに独立した変更で保存条件と禁止される呼び出しが生じ、統合後に両方が存在する場合も、意味構造の検証で統合を止める。 [発行時の例外](../benchmarks/migration/test_call_scope.py)・[統合の試験](../benchmarks/migration/test_branch_merge.py)
 
 `{"op":"enforce_call_scope","requirement":61}` は、保持要求61に反する直接呼び出しを、確定版にある旧関数の委譲契約を使って書き換える。現在の作業版でも旧入口が同じ契約に従っていることを確認する。既定値の追加、固定位置への値、結果の投影、レコード化に対応する。元の引数式と評価順を保ち、例外の呼び出しは保持する。
 
-制限を追加する編集と同じ `apply`、または拒否された変更を保持した作業版の `draft:"resume"` で使える。元の入口の確定済み委譲を確認できないときは `no_equivalent_scope_repair` を返す。候補全体の構造と保持要求を照合し、`updated_calls` と使用した `forwarding_requirements` を `refactorings` に返す。既存のネイティブ条件も確認する場合は `verify:true` または `deliver` を使う。 [保留した編集を修復する試験](../benchmarks/test_call_scope.py)
+制限を追加する編集と同じ `apply`、または拒否された変更を保持した作業版の `draft:"resume"` で使える。元の入口の確定済み委譲を確認できないときは `no_equivalent_scope_repair` を返す。候補全体の構造と保持要求を照合し、`updated_calls` と使用した `forwarding_requirements` を `refactorings` に返す。既存のネイティブ条件も確認する場合は `verify:true` または `deliver` を使う。 [保留した編集を修復する試験](../benchmarks/migration/test_call_scope.py)
 
 ## 後続リビジョンでの委譲契約
 
@@ -275,11 +275,11 @@ Kernel は保持例の入力からフラグを除いて候補をネイティブ�
 
 レコードを返す関数では `expected_result: {"record":10,"fields":{"11":0,"12":{"size":4}}}` のように、照合するフィールド ID をキーにする。その関数が返すレコード型と、各フィールドの所属・型を確定時に検査する。実測値の `fields` には指定したフィールドの値が入る。フィールドを追加した場合も既存の条件をそのまま検査できる。旧版レビューで指定されたフィールドを候補に適用できない場合は `not_run` を返す。
 
-レコードを受け取る公開関数の `inputs` にも同じ形式を使う。入力には全フィールドに同じ型の値を指定し、フィールド ID と宣言順からネイティブの引数を作る。レコード型を変更して旧入力を再利用できない場合、候補上での結果は `not_run` と `incompatible_example` になる。 [入力の検証](../benchmarks/test_records.py)
+レコードを受け取る公開関数の `inputs` にも同じ形式を使う。入力には全フィールドに同じ型の値を指定し、フィールド ID と宣言順からネイティブの引数を作る。レコード型を変更して旧入力を再利用できない場合、候補上での結果は `not_run` と `incompatible_example` になる。 [入力の検証](../benchmarks/migration/test_records.py)
 
-`targets` に `c_export` の ID を一つ指定すると、別にビルドした動的ライブラリをロードし、その公開シンボルを C ABI で呼び出す。結果に `function` と `c_export` の両方の ID を返す。`u32` の入力・期待値は同じ 32 ビットの `i32` として表す。バイトビューは C 側でポインタと長さに展開する。C 例では `substitute` を使えない。過去の C 例をレビューするときは公開名と C 署名で対応付け、同じ名前の宣言が差し替えられても旧条件を照合する。公開名の消失や署名違いは、その旧例の `not_run` と旧 C 宣言の差分の両方に現れる。 [動的ライブラリのシンボル探索](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlopen.3.html)・[C 例の回帰試験](../benchmarks/test_native_library.py)
+`targets` に `c_export` の ID を一つ指定すると、別にビルドした動的ライブラリをロードし、その公開シンボルを C ABI で呼び出す。結果に `function` と `c_export` の両方の ID を返す。`u32` の入力・期待値は同じ 32 ビットの `i32` として表す。バイトビューは C 側でポインタと長さに展開する。C 例では `substitute` を使えない。過去の C 例をレビューするときは公開名と C 署名で対応付け、同じ名前の宣言が差し替えられても旧条件を照合する。公開名の消失や署名違いは、その旧例の `not_run` と旧 C 宣言の差分の両方に現れる。 [動的ライブラリのシンボル探索](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dlopen.3.html)・[C 例の回帰試験](../benchmarks/native/test_native_library.py)
 
-Kernel は対象と到達先を一時試験バイナリにコンパイルする。到達する Hole やファイル・配列操作は生成前に診断する。対象・入力の重複はまとめる。外部 C に依存する直接例は対象関数ごとに分け、リンクするシンボルを指定して、特定の入力で呼び出しが最適化されても同じ初期化処理が走るようにする。C 公開シンボルの例は、生成した動的ライブラリ全体をロードする。外部 C を取り込む SPG では、C 公開シンボルの例と直接例に別の試験バイナリを使う。外部 C の実装を含む組では、入力ごとに別プロセスと一時作業ディレクトリで試す。同じ依存差し替え条件の組を一つのプロセスで試せる場合も、指定された期限までに完了しないか異常終了した場合は各入力を別プロセスで再実行する。 [外部初期化を分離する試験](../benchmarks/test_native_archive.py)
+Kernel は対象と到達先を一時試験バイナリにコンパイルする。到達する Hole やファイル・配列操作は生成前に診断する。対象・入力の重複はまとめる。外部 C に依存する直接例は対象関数ごとに分け、リンクするシンボルを指定して、特定の入力で呼び出しが最適化されても同じ初期化処理が走るようにする。C 公開シンボルの例は、生成した動的ライブラリ全体をロードする。外部 C を取り込む SPG では、C 公開シンボルの例と直接例に別の試験バイナリを使う。外部 C の実装を含む組では、入力ごとに別プロセスと一時作業ディレクトリで試す。同じ依存差し替え条件の組を一つのプロセスで試せる場合も、指定された期限までに完了しないか異常終了した場合は各入力を別プロセスで再実行する。 [外部初期化を分離する試験](../benchmarks/native/test_native_archive.py)
 
 戻り値の全ビットを取得し、要求ごとに `function_checks` へ対象 ID、期待値、実測値、プロセス終了状態、合否を返す。期限切れや異常終了では実測値は `null`。検証付き編集の失敗では `function_example_failed` 診断の `function_result` に結果を含め、確定版を保持する。有限個の入力での観測なので、すべての呼び出しの経路・互換性を確かめるには別途、構造契約や独立した利用側試験を使う。
 
@@ -289,7 +289,7 @@ Kernel は対象と到達先を一時試験バイナリにコンパイルする�
 
 `function_checks.outputs` は照合した引数について位置 `argument`、容量 `bytes`、不一致があれば `first_difference` に最初の位置・期待バイト・実測バイトを返す。スカラーまたはレコードの観測値が一致しても、出力に不一致があれば `verify:true` での確定は失敗する。旧版の例を `review` で照合する場合も同じ出力条件を使う。`nodes` の `file_sizes_only:true` は `output_bytes` に容量を表示し、照合条件がない場合は `output_checked:false` も返す。 [C の書き込み境界と検証](DESIGN.md)
 
-同じ関数または C 公開境界に同じ引数と出力の初期バイトを渡す条件は、一回の呼び出し結果を共有する。同じ引数に複数の出力条件があれば、それぞれをその結果と照合する。呼び出しごとに外部の状態が変わる場合も、相反する出力条件が別々の観測によって同時に合格することを防ぐ。 [同じ呼び出しを照合する試験](../benchmarks/test_native_archive.py)
+同じ関数または C 公開境界に同じ引数と出力の初期バイトを渡す条件は、一回の呼び出し結果を共有する。同じ引数に複数の出力条件があれば、それぞれをその結果と照合する。呼び出しごとに外部の状態が変わる場合も、相反する出力条件が別々の観測によって同時に合格することを防ぐ。 [同じ呼び出しを照合する試験](../benchmarks/native/test_native_archive.py)
 
 ### ファイル効果を照会して保存条件にする
 
@@ -478,7 +478,7 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
  "example_scope":"affected","compare_baseline":true,"baseline_evidence":"verified-baseline.json"}
 ```
 
-利用できた旧例の数を `baseline_evidence.used`、個別例を `baseline_recorded:true` で示す。その例で双方の関数とすべての依存が一致すると `baseline_shared:true` が付き、一方でも異なれば候補を実行する。有効な記録に含まれない例は通常どおり比較する。`deliver` は承認された基準と候補をネイティブで検査する。 [観測の検証](../benchmarks/test_review_evidence.py)
+利用できた旧例の数を `baseline_evidence.used`、個別例を `baseline_recorded:true` で示す。その例で双方の関数とすべての依存が一致すると `baseline_shared:true` が付き、一方でも異なれば候補を実行する。有効な記録に含まれない例は通常どおり比較する。`deliver` は承認された基準と候補をネイティブで検査する。 [観測の検証](../benchmarks/review/test_review_evidence.py)
 
 ### Git 履歴から参照版を選んで回帰を直す
 

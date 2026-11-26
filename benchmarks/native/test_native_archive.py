@@ -1,0 +1,1112 @@
+"""Exercise pinned static C archives through native verification and review."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from benchmarks.migration.api_migration import GraphEdits, ROOT, run
+from benchmarks.migration.concurrent_git import git
+from benchmarks.recovery.draft_recovery import exchange
+from benchmarks.recovery.literal_repair_replay import call
+
+
+class NativeArchiveTests(unittest.TestCase):
+    binary = ROOT / "target/release/mizume"
+
+    def make_archive(self, root, assets, name, contents):
+        source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
+        source.write_text(contents)
+        for command in (["clang","-std=c17","-O2","-c",source,"-o",obj],["ar","-rcs",archive,obj]):
+            code, _, error, _ = run(command,root,30)
+            self.assertEqual(code,0,error)
+        digest = sha256(archive.read_bytes()).hexdigest()
+        archive.rename(assets / f"{digest}.a")
+        return digest
+
+    def test_c_header_binding_resolves_typedefs_and_rolls_back_invalid_groups(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            header = root / "api.h"
+            header.write_text("""
+                #include <stddef.h>
+                typedef unsigned char Octet;
+                typedef Octet Data;
+                typedef unsigned long Count;
+                typedef unsigned int Flag;
+                int from_header(const Data *data, Count n, Flag flag);
+                int replacement(const Data *data, Count n, Flag flag);
+                int another(unsigned int value);
+                int variadic(unsigned int first, ...);
+                #define alias from_header
+            """)
+            digest = self.make_archive(root,assets,"header_import","""
+                #include "api.h"
+                int from_header(const Data *data, Count n, Flag flag) {
+                    return n == 2 && flag == (Flag)-1 ? data[1] : -11;
+                }
+                int another(unsigned int value) { return value == 0; }
+                int replacement(const Data *data, Count n, Flag flag) { return from_header(data,n,flag); }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            dependency = e.node("native_archive",name="Provider",sha256=digest)
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            reply, observed = call(self.binary,graph,"inspect_c_header",
+                                   {"header":header.name,"symbols":["from_header","another"]})
+            self.assertFalse(reply["isError"],observed)
+            first, second = observed["prototypes"]
+            self.assertEqual(first["symbol"],"from_header")
+            self.assertEqual(first["result"]["canonical"],"int")
+            self.assertEqual([ty["canonical"] for ty in first["parameters"]],
+                             ["const unsigned char *","unsigned long","unsigned int"])
+            self.assertEqual(second["parameters"][0]["canonical"],"unsigned int")
+            self.assertEqual(graph.read_bytes(),before)
+            for request, code in (
+                ({"header":header.name,"symbols":["variadic"]},"unsupported_c_prototype"),
+                ({"header":header.name,"symbols":["alias"]},"c_header_probe_failed"),
+                ({"header":header.name,"symbols":["another","another"]},"invalid_c_symbols"),
+                ({"header":"../api.h","symbols":["another"]},"invalid_c_header_path"),
+            ):
+                reply, refused = call(self.binary,graph,"inspect_c_header",request)
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],code)
+
+            spec = {"symbol":"from_header","archive":{"dependency":dependency},"arguments":[
+                {"kind":"value","parameter":2}, {"kind":"bytes","address":0,"length":1},
+            ]}
+            wrong = {"symbol":"another","arguments":[{"kind":"bytes","address":0,"length":0}]}
+            edit = {"op":"import_c_header","header":header.name,"imports":[spec,wrong]}
+            reply, refused = call(self.binary,graph,"apply",{"revision":1,"edits":[edit]})
+            self.assertTrue(reply["isError"],refused)
+            self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_binding")
+            self.assertEqual(graph.read_bytes(),before)
+            reply, accepted = call(self.binary,graph,"apply",{"revision":1,"edits":[dict(edit,imports=[spec])]})
+            self.assertFalse(reply["isError"],accepted)
+            declarations = accepted["refactorings"][0]["declared_imports"]
+            self.assertEqual(declarations,[{"symbol":"from_header","id":e.next_id}])
+            binding = declarations[0]["id"]
+            snapshot = json.loads(graph.read_bytes())
+            imported = snapshot["nodes"][str(binding)]
+            self.assertEqual(imported["signature"],{"params":["u32","const_u8_bytes"],"returns":"i32"})
+            e = GraphEdits(snapshot["revision"],snapshot["next_id"])
+            flag, = e.parameters(["flag"])
+            data = e.node("parameter",name="data",ty="byte_view")
+            call_native = e.node("unsafe_c_call",args=[e.read(flag),e.read(data)],**{"import":binding})
+            function = e.function("caller",[flag,data],call_native)
+            e.node("module",name="api",functions=[function],exports=[function])
+            case = e.node("requirement",statement="Invoke the declared order",targets=[function],
+                          inputs=[-1,[9,21]],expected_result=21,retained=True)
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, checked = call(self.binary,graph,"apply",dict(revision=snapshot["revision"],
+                                                                    edits=e.requests[1:],verify=True))
+            self.assertFalse(reply["isError"],checked)
+            self.assertEqual(checked["verified_requirements"],[case])
+            ready = graph.read_bytes()
+            replace = dict(spec,id=binding,symbol="replacement")
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, refused = call(self.binary,graph,"apply",dict(
+                    revision=checked["revision"],edits=[dict(edit,imports=[dict(replace,id=dependency)])],
+                ))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_binding_target")
+                self.assertEqual(graph.read_bytes(),ready)
+                reply, accepted = call(self.binary,graph,"apply",dict(
+                    revision=checked["revision"],edits=[dict(edit,imports=[replace])],verify=True,
+                ))
+            self.assertFalse(reply["isError"],accepted)
+            self.assertEqual(accepted["verified_requirements"],[case])
+            self.assertEqual(accepted["refactorings"][0]["declared_imports"],[{"symbol":"replacement","id":binding}])
+            self.assertEqual(json.loads(graph.read_bytes())["next_id"],json.loads(ready)["next_id"])
+
+    def test_shared_native_archive_updates_all_bindings_in_one_edit(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            first, second = (
+                self.make_archive(root,assets,f"provider-{v}",f"""
+                    int host_first(void) {{ return {v}; }}
+                    int host_second(void) {{ return {v} * 10; }}
+                """) for v in (1,2)
+            )
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            version = dict(kind="native_archive",name="provider",sha256=first)
+            dependency = e.node(**version)
+            declarations = [dict(kind="c_import",symbol=symbol,archive={"dependency":dependency},
+                                 signature={"params":[],"returns":"i32"})
+                            for symbol in ("host_first","host_second")]
+            imports = [e.node(**declaration) for declaration in declarations]
+            functions = [e.function(f"client_{position}",[],e.node("unsafe_c_call",args=[],**{"import":binding}))
+                         for position,binding in enumerate(imports)]
+            e.node("module",name="api",functions=functions,exports=functions)
+            examples = [
+                e.node("requirement",statement="Keep the old imported result",targets=[function],
+                       expected_result=expected,retained=True)
+                for function,expected in zip(functions,(1,10),strict=True)
+            ]
+            e.commit(self.binary,graph)
+            before = graph.read_bytes()
+            baseline = graph.with_name("base.spg.json")
+            baseline.write_bytes(before)
+            update = dict(op="replace",id=dependency,node=dict(version,sha256=second))
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, verified = call(self.binary,graph,"verify",{})
+                self.assertFalse(reply["isError"],verified)
+                self.assertTrue(all(row["passed"] for row in verified["function_checks"]))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[update],verify=True))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual([row["node"] for row in refused["diagnostics"]],examples)
+                self.assertEqual(graph.read_bytes(),before)
+                invalid = dict(declarations[0],archive={"dependency":imports[1]})
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[
+                    dict(op="replace",id=imports[0],node=invalid),
+                ]))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_native_archive_reference")
+                reply, updated = call(self.binary,graph,"apply",dict(revision=1,edits=[update]))
+                self.assertFalse(reply["isError"],updated)
+                reply, review = call(self.binary,graph,"review",dict(
+                    base=baseline.name,section="prior_examples",example_scope="affected",compare_baseline=True,
+                ))
+                self.assertFalse(reply["isError"],review)
+                self.assertEqual([row["comparison"] for row in review["items"]],["regression","regression"])
+                self.assertEqual([row["observation"]["actual"] for row in review["items"]],[2,20])
+                for example in examples:
+                    reply, evidence = call(self.binary,graph,"review",dict(
+                        base=baseline.name,section="impact_path",target=example,
+                    ))
+                    self.assertFalse(reply["isError"],evidence)
+                    self.assertEqual(evidence["items"][0]["after"]["steps"][-1],
+                                     {"id":dependency,"name":"provider"})
+
+    def test_c_import_observes_buffer_length_pointers_and_return_status(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "measure", """
+                #include <stddef.h>
+                #include <stdint.h>
+                int32_t host_measure(uint8_t *out, size_t *written, const uint8_t *in, size_t *consumed) {
+                    if (!in || !out) return -8;
+                    if (written == consumed || !*consumed || !*written) return -7;
+                    if (in[0] == 119) {
+                        *consumed = UINT64_C(4294967301);
+                        *written = 0;
+                        return 9;
+                    }
+                    out[0] = in[0];
+                    *consumed = *written = 1;
+                    return 0;
+                }
+            """)
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            status = e.node("record_field", name="status", ty="i32")
+            consumed = e.node("record_field", name="consumed", ty="size")
+            written = e.node("record_field", name="written", ty="size")
+            record = e.node("record_type", name="Counts", fields=[consumed, status, written])
+            capture = dict(record=record, returned=status, lengths=[
+                dict(parameter=1, field=consumed), dict(parameter=0, field=written),
+            ])
+            signature = dict(params=["mutable_u8_bytes", "const_u8_bytes"], returns="i32")
+            declaration = dict(kind="c_import", symbol="host_measure", signature=signature, archive=digest,
+                               result=capture, non_null_empty=[0,1])
+            imported = e.node(**declaration)
+            outputs = e.node("parameter", name="out", ty="byte_output")
+            source = e.node("parameter", name="input", ty="byte_view")
+            returned = e.node("unsafe_c_call", **{"import":imported, "args":[e.read(outputs), e.read(source)]})
+            function = e.node("function", name="measure", params=[outputs, source], returns={"record":record},
+                              body=e.node("block", statements=[]), result=returned)
+            e.node("module", name="api", functions=[function], exports=[function])
+            requirements = []
+            for initial, data, bytes_out, counts in (
+                ([48,49], [65,66], [65,49], (0,1,1)),
+                ([48,49], [], [48,49], (-7,0,2)),
+                ([], [65], [], (-7,1,0)),
+                ([48,49], [119], [48,49], (9,4294967301,0)),
+            ):
+                code, used, size = counts
+                requirements.append(e.node(
+                    "requirement", statement="Observe the C result and both initialized lengths", targets=[function],
+                    inputs=[{"output":{"initial":initial, "expected":bytes_out}}, data],
+                    expected_result={"record":record,"fields":{str(status):code,str(consumed):{"size":used},
+                                                                str(written):{"size":size}}}, retained=True,
+                ))
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, checked = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], checked)
+                self.assertEqual([row["requirement"] for row in checked["function_checks"] if row["passed"]],
+                                 requirements)
+                reply, header = call(self.binary, graph, "build", dict(artifact="c_import_header", output="imports.h"))
+                self.assertFalse(reply["isError"], header)
+                self.assertIn(
+                    "int32_t host_measure(uint8_t *, size_t *, const uint8_t *, size_t *);",
+                    (root / "imports.h").read_text(),
+                )
+                before = graph.read_bytes()
+                for lengths in (
+                    [dict(parameter=0, field=consumed), dict(parameter=0, field=written)],
+                    [dict(parameter=1, field=consumed), dict(parameter=0, field=consumed)],
+                    [dict(parameter=1, field=consumed), dict(parameter=2, field=written)],
+                    [dict(parameter=1, field=status), dict(parameter=0, field=written)],
+                ):
+                    invalid = dict(declaration, result=dict(capture, lengths=lengths))
+                    reply, result = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=imported, node=invalid),
+                    ]))
+                    self.assertTrue(reply["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_import_result")
+                    self.assertEqual(graph.read_bytes(), before)
+                for positions in ([0,0], [2]):
+                    malformed = dict(declaration, non_null_empty=positions)
+                    reply, result = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=imported, node=malformed),
+                    ]))
+                    self.assertTrue(reply["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], "invalid_c_empty_pointer_policy")
+                    self.assertEqual(graph.read_bytes(), before)
+                without_policy = dict(declaration, non_null_empty=[])
+                reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                    dict(op="replace", id=imported, node=without_policy),
+                ]))
+                self.assertFalse(reply["isError"], applied)
+                reply, checked = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], checked)
+                self.assertEqual([row["actual"]["fields"][str(status)] for row in checked["function_checks"]],
+                                 [0,-8,-8,9])
+
+    def test_c_import_reorders_arguments_and_checks_both_signed_lengths(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root,assets,"layout","""
+                #include <stddef.h>
+                #include <stdint.h>
+                int32_t layout_test(const char *source, char *out, int32_t bytes, int32_t want, int32_t capacity) {
+                    if (bytes == INT32_MAX && capacity == INT32_MAX && want == 77) return 89;
+                    if (bytes != 3 || want != 1 || capacity != 2) return -93;
+                    out[0] = source[0];
+                    return 13;
+                }
+                int32_t layout_count(const char *source, char *out, int32_t bytes, size_t *capacity) {
+                    if (bytes != 2 || *capacity != 3) return -94;
+                    out[0] = source[0];
+                    *capacity = 1;
+                    return 14;
+                }
+            """)
+            signature = {"params":["const_char_bytes","i32","mutable_char_bytes"],"returns":"i32"}
+            arguments = [
+                {"part":"address","parameter":0}, {"part":"address","parameter":2},
+                {"part":"length","parameter":0,"encoding":"i32"}, {"part":"value","parameter":1},
+                {"part":"length","parameter":2,"encoding":"i32"},
+            ]
+            layout = {"arguments":arguments,"on_overflow":-55}
+            declaration = dict(kind="c_import",symbol="layout_test",signature=signature,archive=digest,layout=layout)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            imported = e.node(**declaration)
+            source = e.node("parameter", name="source", ty="byte_view")
+            want, = e.parameters(["wanted"])
+            out = e.node("parameter", name="output", ty="byte_output")
+            params = [source,want,out]
+            result = e.node("unsafe_c_call",args=[e.read(param) for param in params],**{"import":imported})
+            function = e.function("test",params,result)
+            boundary = e.node("c_export",symbol="call_layout",function=function,signature=signature)
+            requirement = e.node("requirement",statement="Route the C arguments by position",targets=[boundary],
+                                 inputs=[[27,31,0],1,{"output":{"initial":[0,28],"expected":[27,28]}}],
+                                 expected_result=13,retained=True)
+            status = e.node("record_field",name="status",ty="i32")
+            written = e.node("record_field",name="written",ty="size")
+            record = e.node("record_type",name="Count",fields=[written,status])
+            capture = {"record":record,"returned":status,"lengths":[{"parameter":1,"field":written}]}
+            count_signature = {"params":["const_char_bytes","mutable_char_bytes"],"returns":"i32"}
+            count_layout = {"on_overflow":-61,"arguments":[
+                {"part":"address","parameter":0},{"part":"address","parameter":1},
+                {"part":"length","parameter":0,"encoding":"i32"},{"part":"length","parameter":1},
+            ]}
+            count_import = dict(kind="c_import",symbol="layout_count",signature=count_signature,archive=digest,
+                                layout=count_layout,result=capture)
+            counted = e.node(**count_import)
+            count_params = [e.node("parameter",name=name,ty=ty) for name,ty in
+                            (("data","byte_view"),("out","byte_output"))]
+            count_result = e.node("unsafe_c_call",args=[e.read(param) for param in count_params],
+                                  **{"import":counted})
+            count_function = e.node("function",name="counted",params=count_params,returns={"record":record},
+                                    body=e.node("block",statements=[]),result=count_result)
+            count_boundary = e.node("c_export",symbol="capture_layout",function=count_function,
+                                    signature=count_signature,result=capture)
+            count_requirement = e.node("requirement",statement="Capture the in/out count with a narrowed input",
+                                        targets=[count_boundary],inputs=[[29,33],{"output":{"initial":[0,9,8],
+                                                                                          "expected":[29,9,8]}}],
+                                        expected_result={"record":record,"fields":{str(status):14,str(written):{"size":1}}},
+                                        retained=True)
+            functions = [function,count_function]
+            e.node("module",name="api",functions=functions,exports=functions)
+            e.commit(self.binary,graph)
+            baseline = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, verified = call(self.binary,graph,"verify",{})
+                self.assertFalse(reply["isError"],verified)
+                self.assertEqual([row["requirement"] for row in verified["function_checks"] if row["passed"]],
+                                 [requirement,count_requirement])
+                for mode, filename in (("c_import_header","imports.h"),("c_header","client.h"),("dylib","libffi.dylib")):
+                    reply, built = call(self.binary,graph,"build",dict(artifact=mode,output=filename))
+                    self.assertFalse(reply["isError"],built)
+                self.assertIn("int32_t layout_test(const char *, char *, int32_t, int32_t, int32_t);",
+                              (root/"imports.h").read_text())
+                (root/"main.c").write_text("""
+                    #include <sys/mman.h>
+                    #include "client.h"
+                    int main(void) {
+                        const size_t low = INT32_MAX, high = low + 1;
+                        char *memory = mmap(0, high, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
+                        if (memory == MAP_FAILED) return 1;
+                        memory[0] = 59;
+                        size_t unchanged = 3;
+                        int ok = call_layout(memory, low, 77, memory, low) == 89 &&
+                                 call_layout(memory, high, 77, memory, low) == -55 &&
+                                 call_layout(memory, low, 77, memory, high) == -55 &&
+                                 call_layout(memory, high, 77, memory, high) == -55 &&
+                                 capture_layout(memory, high, memory, &unchanged) == -61 &&
+                                 unchanged == 3 &&
+                                 memory[0] == 59;
+                        return munmap(memory, high) || !ok;
+                    }
+                """)
+                for command in (["clang","-std=c17","-D_DARWIN_C_SOURCE","-Wall","-Werror","main.c",
+                                 "-L.","-lffi","-Wl,-rpath,@loader_path","-o","client"],[root/"client"]):
+                    code, _, error, _ = run(command,root,30)
+                    self.assertEqual(code,0,error)
+                for malformed in (
+                    {"arguments":arguments},
+                    {**layout,"on_overflow":{"size":3}},
+                    {**layout,"arguments":[*arguments,arguments[0]]},
+                    {**layout,"arguments":arguments[:-1]},
+                    {**layout,"arguments":[dict(arguments[0],parameter=1),*arguments[1:]]},
+                ):
+                    edit = dict(op="replace",id=imported,node=dict(declaration,layout=malformed))
+                    reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                    self.assertTrue(reply["isError"],refused)
+                    self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_argument_layout")
+                    self.assertEqual(graph.read_bytes(),baseline)
+                slots = count_layout["arguments"]
+                bad_counts = dict(count_layout,arguments=[*slots[:-1],dict(slots[-1],encoding="i32")])
+                edit = dict(op="replace",id=counted,node=dict(count_import,layout=bad_counts))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual(refused["diagnostics"][0]["code"],"invalid_c_argument_layout")
+                self.assertEqual(graph.read_bytes(),baseline)
+
+    def test_pin_selects_the_archive_and_isolates_native_examples(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+
+            def library(extra):
+                return self.make_archive(root,assets,f"host-{extra}","#include <stdint.h>\n"
+                    f"int32_t host_count(int32_t value) {{ static int calls; return value + ++calls + {extra}; }}\n")
+
+            first, second = library(0), library(1)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["i32"],returns="i32")
+            imported = dict(kind="c_import",symbol="host_count",signature=signature,archive=first)
+            binding = e.node(**imported)
+            parameter, = e.parameters(["value"])
+            result = e.node("unsafe_c_call", **{"import":binding,"args":[e.read(parameter)]})
+            wrapper = e.function("counter", [parameter], result)
+            e.node("c_export",symbol="counter",function=wrapper,signature=signature)
+            e.node("module",name="api",functions=[wrapper],exports=[wrapper])
+            requirements = [e.node("requirement",statement=f"First call on input {n}", targets=[wrapper],
+                                   expected_result=n+1,inputs=[n],retained=True) for n in (0,5)]
+            e.commit(self.binary,graph)
+            baseline = graph.with_name("baseline.spg.json")
+            original = graph.read_bytes()
+            baseline.write_bytes(original)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the pinned archive")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets)}
+            with patch.dict(os.environ,env):
+                _, events, reports = exchange(self.binary,graph,[("verify",dict(reuse=True))]*2)
+                self.assertTrue(all(not e["result"]["isError"] for e in events),reports)
+                self.assertEqual([r["reused_function_checks"] for r in reports],[0,0])
+                expected = [(r, value) for r,value in zip(requirements,(1,6),strict=True)]
+                for report in reports:
+                    checked = report["function_checks"]
+                    self.assertTrue(all(row["passed"] for row in checked),report)
+                    self.assertEqual([(r["requirement"],r["actual"]) for r in checked],expected)
+                reply, linked = call(self.binary,graph,"build",dict(artifact="dylib",output="linked.dylib"))
+                self.assertFalse(reply["isError"],linked)
+                self.assertTrue((root/"linked.dylib").is_file())
+                code, exports, error, _ = run(["nm","-gjU",root/"linked.dylib"],root,30)
+                self.assertEqual(code,0,error)
+                self.assertEqual(exports.splitlines(),["_counter"])
+
+                for change, diagnostic in ((dict(symbol="missing_count"),"missing_native_symbol"),
+                                           (dict(archive="../host.a"),"invalid_archive_digest")):
+                    edit = dict(op="replace",id=binding,node={**imported,**change})
+                    reply, report = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[edit]))
+                    self.assertTrue(reply["isError"],report)
+                    self.assertEqual(report["diagnostics"][0]["code"],diagnostic)
+                    self.assertEqual(graph.read_bytes(),original)
+
+                asset = assets / f"{first}.a"
+                content = asset.read_bytes()
+                asset.write_bytes(content+b"changed")
+                reply, invalid = call(self.binary,graph,"verify",{})
+                self.assertTrue(reply["isError"],invalid)
+                self.assertEqual(invalid["diagnostics"][0]["code"],"native_archive_digest_mismatch")
+                asset.write_bytes(content)
+
+                edit = dict(op="replace",id=binding,node=dict(imported,archive=second))
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,verify=True,edits=[edit]))
+                self.assertTrue(reply["isError"],refused)
+                self.assertEqual({d["node"] for d in refused["diagnostics"]},set(requirements))
+                self.assertEqual(graph.read_bytes(),original)
+                reply, committed = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                self.assertFalse(reply["isError"],committed)
+                reply, reviewed = call(self.binary,graph,"review",dict(base=baseline.name,section="prior_summary",
+                                       example_scope="affected",compare_baseline=True))
+                self.assertFalse(reply["isError"],reviewed)
+                self.assertEqual(reviewed["baseline_comparison"]["regression"],2)
+                self.assertEqual([row["baseline"]["observation"]["actual"] for row in reviewed["items"]],[1,6])
+                self.assertEqual([row["observation"]["actual"] for row in reviewed["items"]],[2,7])
+                request = dict(base_commit=approval, section="prior_summary", example_scope="affected",
+                               compare_baseline=True, reuse=True)
+                _, events, reports = exchange(self.binary, graph, [("review", request)] * 2)
+                self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+                self.assertEqual(reports[0], reports[1])
+                self.assertEqual(reports[1]["reused_native_examples"], {"baseline": 0, "candidate": 0})
+                self.assertEqual(reports[1]["baseline_comparison"]["regression"], 2)
+
+            with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":"relative"}):
+                reply, unavailable = call(self.binary,graph,"verify",{})
+                self.assertTrue(reply["isError"],unavailable)
+                self.assertEqual(unavailable["diagnostics"][0]["code"],"native_archives_unavailable")
+
+    def test_deliver_links_and_checks_a_pinned_executable(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            first, second = [self.make_archive(root,assets,f"host-{n}",f"int step(int arg) {{ return arg + {n}; }}\n")
+                             for n in (1,2)]
+            graph = root / "application.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["i32"],returns="i32")
+            imported = dict(kind="c_import",symbol="step",signature=signature,archive=first)
+            binding = e.node(**imported)
+            parameter, = e.parameters(["value"])
+            result = e.node("unsafe_c_call", **{"import":binding,"args":[e.read(parameter)]})
+            entry = e.function("run", [parameter], result)
+            e.requests.append(dict(op="set_entry",entry=entry))
+            e.commit(self.binary,graph)
+
+            with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                example = dict(kind="requirement",statement="Run the first version",targets=[entry],
+                               inputs=[41],exit_code=42,retained=True)
+                reply, ready = call(self.binary,graph,"deliver",dict(revision=1,output="run",
+                                    edits=[dict(op="insert",node=example)]))
+                self.assertFalse(reply["isError"],ready)
+                self.assertEqual(ready["artifact"]["status"],"published")
+                self.assertEqual(run([root/"run","41"],root,30)[0],42)
+                before = graph.read_bytes()
+                graph.with_name("previous.spg.json").write_bytes(before)
+
+                _, events, reports = exchange(self.binary,graph,[("verify",dict(reuse=True))]*2)
+                self.assertTrue(all(not e["result"]["isError"] for e in events),reports)
+                self.assertEqual([r["reused_executable_checks"] for r in reports],[0,0])
+
+                edit = dict(op="replace",id=binding,node=dict(imported,archive=second))
+                reply, failed = call(self.binary,graph,"deliver",dict(revision=2,output="unverified",edits=[edit]))
+                self.assertTrue(reply["isError"],failed)
+                self.assertEqual(failed["diagnostics"][0]["code"],"acceptance_failed")
+                self.assertEqual(graph.read_bytes(),before)
+                self.assertFalse((root/"unverified").exists())
+                reply, staged = call(self.binary,graph,"apply",dict(revision=2,edits=[edit]))
+                self.assertFalse(reply["isError"],staged)
+                reply, compared = call(self.binary,graph,"review",dict(base="previous.spg.json",section="prior_summary",
+                                       example_scope="affected",compare_baseline=True))
+                self.assertFalse(reply["isError"],compared)
+                self.assertEqual(compared["baseline_comparison"]["regression"],1)
+                item, = compared["items"]
+                self.assertEqual(item["baseline"]["executable"]["execution"]["code"],42)
+                self.assertEqual(item["executable"]["execution"]["code"],43)
+
+    def test_archive_initialization_is_scoped_to_its_direct_target(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "startup", """
+                #include <stdlib.h>
+                __attribute__((constructor)) static void initialize(void) { _Exit(73); }
+                int step(int arg) { return arg; }
+            """)
+            other_digest = self.make_archive(root, assets, "other", "int other(int arg) { return arg + 1; }")
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            x, = e.parameters(["x"])
+            left = e.function("left", [x], e.read(x))
+            y, = e.parameters(["y"])
+            right_result = e.read(y)
+            right = e.function("right", [y], right_result)
+            flag = e.node("parameter", name="mode", ty="bool")
+            z, = e.parameters(["z"])
+            wrapper = e.function("dispatch", [flag, z], e.node("hole", ty="i32"))
+            e.node("module", name="api", functions=[left, right, wrapper], exports=[left, right, wrapper])
+            policy = e.node("requirement", statement="Keep dispatch routing", targets=[wrapper],
+                            retained=True, delegation=dict(flag=flag, when_false=left, when_true=right))
+            examples = [e.node("requirement", statement=f"Return input in mode {mode}", targets=[wrapper],
+                               retained=True, inputs=[mode, 11], expected_result=11) for mode in (False, True)]
+            direct = e.node("requirement", statement="Return the input directly", targets=[left],
+                            retained=True, inputs=[11], expected_result=11)
+            e.commit(self.binary, graph)
+            reply, installed = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="implement_delegation", requirement=policy),
+            ]))
+            self.assertFalse(reply["isError"], installed)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve working dispatch")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            snapshot = json.loads(graph.read_bytes())
+            edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            imported = edits.node("c_import", symbol="step",
+                                  signature=dict(params=["i32"], returns="i32"), archive=digest)
+            argument = edits.read(y)
+            edits.requests.append(dict(op="replace", id=right_result,
+                                       node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
+            other = edits.node("c_import", symbol="other",
+                               signature=dict(params=["i32"], returns="i32"), archive=other_digest)
+            q, = edits.parameters(["input"])
+            call_other = edits.node("unsafe_c_call", **{"import":other, "args":[edits.read(q)]})
+            healthy = edits.function("independent_import", [q], call_other)
+            edits.node("module", name="independent", functions=[healthy], exports=[healthy])
+            uses_other = edits.node("requirement", statement="Keep the second archive's result", targets=[healthy],
+                                    retained=True, inputs=[11], expected_result=12)
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
+                verify = ("verify", dict(reuse=True))
+                apply = ("apply", dict(revision=snapshot["revision"], edits=edits.requests[1:]))
+                _, events, reports = exchange(self.binary, graph, [verify, apply, verify, verify, ("verify", {})])
+                self.assertTrue(all(not event["result"]["isError"] for event in events), reports)
+                self.assertTrue(all(row["passed"] for row in reports[0]["function_checks"]))
+                self.assertEqual([r["reused_function_checks"] for r in reports[2:4]], [1, 1])
+                checked = reports[4]["function_checks"]
+                self.assertEqual([row["requirement"] for row in checked if row["passed"]], [direct, uses_other])
+                self.assertEqual([row["requirement"] for row in checked if not row["passed"]], examples)
+                self.assertEqual([row["execution"]["code"] for row in checked if not row["passed"]], [73, 73])
+                self.assertTrue(all(report["function_checks"] == checked for report in reports[2:4]))
+
+                reply, reviewed = call(self.binary, graph, "review", dict(
+                    base_commit=approval, section="prior_summary", example_scope="affected", compare_baseline=True,
+                ))
+                self.assertFalse(reply["isError"], reviewed)
+                self.assertNotIn("unchanged_dispatch_examples", reviewed["example_scope"])
+                self.assertEqual(reviewed["baseline_comparison"]["candidate_unchecked"], 2)
+                self.assertEqual([row["id"] for row in reviewed["items"]], examples)
+                self.assertEqual([row["observation"]["execution"]["code"] for row in reviewed["items"]], [73, 73])
+
+                reply, removed = call(self.binary, graph, "apply", dict(revision=snapshot["revision"] + 1, edits=[
+                    dict(op="set_requirement_retained", id=examples[1], retained=False),
+                    dict(op="remove", id=examples[1]),
+                ]))
+                self.assertFalse(reply["isError"], removed)
+                reply, single_branch = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], single_branch)
+                row = next(row for row in single_branch["function_checks"] if row["requirement"] == examples[0])
+                self.assertEqual(row["execution"]["code"], 73)
+
+    def test_review_includes_other_exports_with_a_changed_startup(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "startup", """
+                #include <stdlib.h>
+                __attribute__((constructor)) static void initialize(void) { _Exit(74); }
+                int host_step(int arg) { return arg; }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            a, b = e.parameters(["value", "value"])
+            original = e.read(b)
+            first = e.function("safe", [a], e.read(a))
+            second = e.function("other", [b], original)
+            safe = e.node("c_export", symbol="safe_api", function=first, arity=1)
+            other = e.node("c_export", symbol="other_api", function=second, arity=1)
+            e.node("module", name="api", functions=[first, second], exports=[first, second])
+            examples = [e.node("requirement", statement=f"Keep return value from {target}", targets=[target],
+                               retained=True, inputs=[17], expected_result=17) for target in (safe, other)]
+            direct = e.node("requirement", statement="Call the independent function directly",
+                            targets=[first], retained=True, inputs=[17], expected_result=17)
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve both exported functions")
+            approval = git(root, "rev-parse", "HEAD").stdout.strip()
+            snapshot = json.loads(graph.read_bytes())
+            edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            imported = edits.node("c_import", symbol="host_step",
+                                  signature=dict(params=["i32"], returns="i32"), archive=digest)
+            argument = edits.read(b)
+            edits.requests.append(dict(op="replace", id=original,
+                                       node={"kind":"unsafe_c_call", "import":imported, "args":[argument]}))
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
+                reply, changed = call(self.binary, graph, "apply", dict(revision=1, edits=edits.requests[1:]))
+                self.assertFalse(reply["isError"], changed)
+                query = dict(base_commit=approval, section="prior_examples", example_scope="affected",
+                             compare_baseline=True)
+                reply, review = call(self.binary, graph, "review", query)
+                self.assertFalse(reply["isError"], review)
+                self.assertEqual(review["example_scope"]["selected"], 2)
+                self.assertEqual(review["example_scope"]["shared_library_examples"], 1)
+                self.assertEqual([row["id"] for row in review["items"]], examples)
+                for row in review["items"]:
+                    self.assertEqual(row["baseline"]["status"], "passed")
+                    self.assertEqual(row["observation"]["execution"]["code"], 74)
+                    self.assertEqual(row["comparison"], "candidate_unchecked")
+                reply, preservation = call(self.binary, graph, "review", dict(base_commit=approval, section="preservation"))
+                self.assertFalse(reply["isError"], preservation)
+                checks = preservation["preservation"]
+                self.assertEqual(checks["status"], "needs_review")
+                self.assertEqual(checks["baseline_comparison"]["candidate_unchecked"], 2)
+                self.assertEqual(checks["shared_library_examples"], 1)
+                reply, all_cases = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], all_cases)
+                self.assertEqual([row["requirement"] for row in all_cases["function_checks"] if row["passed"]],
+                                 [direct])
+
+    def test_paired_review_shares_only_completed_unchanged_direct_slices(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+            digest = self.make_archive(root, assets, "counting", """
+                #include <stdio.h>
+                #include <stdlib.h>
+                int count_once(void) {
+                    const char *trace = getenv("MIZUME_TEST_TRACE");
+                    if (!trace) return -1;
+                    FILE *file = fopen(trace, "a");
+                    if (!file) return -1;
+                    int ok = fputc('x', file) != EOF;
+                    return fclose(file) == 0 && ok ? 42 : -1;
+                }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            dependency = e.function("dependency", [], e.integer(7))
+            pure = e.function("pure", [], e.node("call", function=dependency, args=[]))
+            edited = e.integer(6)
+            modified = e.function("modified", [], edited)
+            imported = e.node("c_import", symbol="count_once", archive=digest,
+                              signature={"params":[],"returns":"i32"})
+            foreign = e.function("foreign", [], e.node("unsafe_c_call", **{"import":imported,"args":[]}))
+            exports = [pure,modified,foreign]
+            e.node("module",name="test",functions=[dependency,*exports],exports=exports)
+            criteria = {}
+            for target, value in ((pure,7),(modified,6),(foreign,42)):
+                requirement = dict(kind="requirement",statement="Original notes",targets=[target],
+                                   expected_result=value,retained=True)
+                criteria[e.node(**requirement)] = requirement
+            e.commit(self.binary, graph)
+            baseline = graph.with_name("base.spg.json")
+            baseline.write_bytes(graph.read_bytes())
+            edits = [dict(op="replace",id=edited,node=dict(kind="i32",value=9))]
+            for identifier, requirement in criteria.items():
+                edits += [dict(op="set_requirement_retained",id=identifier,retained=False),
+                          dict(op="replace",id=identifier,node=dict(requirement,statement="Updated notes"))]
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "MIZUME_TEST_TRACE":str(trace)}):
+                reply, applied = call(self.binary, graph, "apply", dict(revision=1,edits=edits))
+                self.assertFalse(reply["isError"], applied)
+                request = dict(base=baseline.name,section="prior_examples",compare_baseline=True)
+                for _ in range(2):
+                    reply, result = call(self.binary, graph, "review", request)
+                    self.assertFalse(reply["isError"], result)
+                    self.assertEqual(result["shared_function_examples"], 1, result)
+                    self.assertEqual([row["comparison"] for row in result["items"]],
+                                     ["passes_in_both","regression","passes_in_both"])
+                    self.assertEqual([row["id"] for row in result["items"] if row.get("baseline_shared")],
+                                     [next(iter(criteria))])
+                self.assertEqual(trace.read_text(), "xxxx")
+
+    def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+            digest = self.make_archive(root, assets, "resources", """
+                #include <stdint.h>
+                #include <stdio.h>
+                #include <stdlib.h>
+                struct context { int32_t ordinal; };
+                static int depth;
+                static struct context *active[2];
+                static void mark(int value) {
+                    const char *path = getenv("MIZUME_TEST_TRACE");
+                    if (!path) return;
+                    FILE *file = fopen(path, "a");
+                    if (!file) return;
+                    fputc(value, file);
+                    fclose(file);
+                }
+                struct context *acquire_context(void) {
+                    if (depth == 2) return NULL;
+                    struct context *handle = malloc(sizeof(*handle));
+                    if (!handle) return NULL;
+                    active[depth++] = handle;
+                    handle->ordinal = depth;
+                    mark('A' + depth - 1);
+                    return handle;
+                }
+                size_t release_context(struct context *handle) {
+                    if (!depth || active[depth-1] != handle) { mark('!'); return 1; }
+                    mark('a' + --depth);
+                    free(handle);
+                    return 0;
+                }
+                struct context *unavailable_context(void) { mark('N'); return NULL; }
+                void unexpected_release(struct context *handle) { (void)handle; mark('!'); }
+                int32_t use_context(const uint8_t *data, size_t size, struct context *handle, int32_t n) {
+                    if (!handle || !size) return -1;
+                    mark('0' + handle->ordinal);
+                    return n < 0 ? -1 : data[0] + n + handle->ordinal * 100;
+                }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            available = e.node("c_resource", c_tag="context", acquire="acquire_context",
+                               release="release_context", release_returns="size", archive=digest)
+            unavailable = e.node("c_resource", c_tag="context", acquire="unavailable_context",
+                                 release="unexpected_release", archive=digest)
+            declaration = dict(kind="c_import", symbol="use_context",
+                               signature={"params":["const_u8_bytes","i32"],"returns":"i32"},
+                               borrow={"resource":available,"argument":1})
+            operation = e.node(**declaration)
+            data = e.node("parameter",name="data",ty="byte_view")
+            number, = e.parameters(["number"])
+            result = e.node("let",name="result",ty="i32",value=e.integer(0))
+            outer = e.node("with_c_resource",resource=available,body=0,on_unavailable=0)
+            inner = e.node("with_c_resource",resource=available,body=0,on_unavailable=0)
+            failed = e.node("with_c_resource",resource=unavailable,body=0,on_unavailable=0)
+
+            def step(owner):
+                return e.node("unsafe_c_call", **{"import":operation, "args":[e.read(data), e.read(number)],
+                                                "scope":owner})
+
+            def add(value):
+                return e.node("set", binding=result, value=e.binary("add", e.read(result), value))
+
+            outer_step = step(outer)
+            inner_body = e.node("block", statements=[add(step(outer)), add(step(inner))])
+            outer_body = e.node("block", statements=[add(outer_step), inner])
+            unavailable_adjustment = e.integer(10)
+            failed_body = e.node("block", statements=[add(unavailable_adjustment)])
+            for identifier, resource, body, on_unavailable in (
+                (outer,available,outer_body,e.node("block",statements=[])),
+                (inner,available,inner_body,e.node("block",statements=[])),
+                (failed,unavailable,e.node("block",statements=[add(e.integer(1000))]),failed_body),
+            ):
+                node = dict(kind="with_c_resource",resource=resource,body=body,on_unavailable=on_unavailable)
+                e.requests.append(dict(op="replace",id=identifier,node=node))
+            function = e.node("function",name="work",params=[data,number],returns="i32",result=e.read(result),
+                              body=e.node("block",statements=[result,outer,failed]))
+            e.node("module",name="api",functions=[function],exports=[function])
+            for n, expected in ((7,446),(-7,7)):
+                e.node("requirement",statement="Keep the result and release resources",
+                       targets=[function],inputs=[[5],n],expected_result=expected,retained=True)
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "MIZUME_TEST_TRACE":str(trace)}):
+                reply, verified = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], verified)
+                self.assertTrue(all(row["passed"] for row in verified["function_checks"]), verified)
+                self.assertEqual(trace.read_text(), "A1B12baN" * 2)
+                reply, header = call(self.binary, graph, "build", dict(artifact="c_import_header",output="imports.h"))
+                self.assertFalse(reply["isError"], header)
+                text = (root / "imports.h").read_text()
+                self.assertIn("struct context * acquire_context(void);",text)
+                self.assertIn("size_t release_context(struct context *);",text)
+                self.assertIn("int32_t use_context(const uint8_t *, size_t, struct context *, int32_t);",text)
+                before = graph.read_bytes()
+                state = json.loads(before)
+                original = state["nodes"][str(outer_step)]
+                for edit, code in (
+                    (dict(op="replace",id=outer_step,node=dict(original,scope=inner)), "invalid_c_resource_scope"),
+                    (dict(op="replace",id=outer_step,node=dict(original,scope=failed)), "invalid_c_resource_scope"),
+                    (dict(op="replace",id=operation,node=dict(declaration,archive=digest)), "invalid_c_resource_borrow"),
+                    (dict(op="replace",id=operation,node=dict(declaration,borrow={"resource":available,"argument":3})),
+                     "invalid_c_resource_borrow"),
+                ):
+                    reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=[edit]))
+                    self.assertTrue(reply["isError"], refused)
+                    self.assertEqual(refused["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(),before)
+                next_id = state["next_id"]
+                unavailable_block = state["nodes"][str(outer)]["on_unavailable"]
+                edits = [
+                    dict(op="insert",node=dict(kind="read",binding=data)),
+                    dict(op="insert",node=dict(kind="read",binding=number)),
+                    dict(op="insert",node=dict(kind="unsafe_c_call",scope=outer,args=[next_id,next_id+1],
+                                               **{"import":operation})),
+                    dict(op="insert",node=dict(kind="set",binding=result,value=next_id+2)),
+                    dict(op="replace",id=unavailable_block,node=dict(kind="block",statements=[next_id+3])),
+                ]
+                reply, refused = call(self.binary,graph,"apply",dict(revision=1,edits=edits))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "invalid_c_resource_scope")
+                self.assertEqual(graph.read_bytes(),before)
+                explicit = dict(declaration,borrow={"resource":available},layout={"arguments":[
+                    {"part":"address","parameter":0},{"part":"length","parameter":0},
+                    {"part":"resource"},{"part":"value","parameter":1},
+                ]})
+                edit = dict(op="replace",id=operation,node=explicit)
+                reply, applied = call(self.binary,graph,"apply",dict(revision=1,edits=[edit],verify=True))
+                self.assertFalse(reply["isError"],applied)
+                self.assertEqual(len(applied["verified_requirements"]),2)
+                self.assertEqual(trace.read_text(),"A1B12baN" * 4)
+
+    def test_release_uses_its_staged_executable_for_old_criteria(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "trace"
+
+            def library(label, offset):
+                source = "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n"
+                source += f"""int32_t step(int32_t value) {{
+                    const char *path = getenv("MIZUME_TEST_TRACE");
+                    if (path) {{
+                        FILE *f = fopen(path, "a");
+                        if (f == NULL) return 0;
+                        fputc('{label}', f);
+                        fclose(f);
+                    }}
+                    return value + {offset};
+                }}"""
+                return self.make_archive(root,assets,label,source)
+
+            old, changed, compatible = library("A",1), library("B",2), library("C",1)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            imported = dict(kind="c_import",symbol="step",signature=dict(params=["i32"],returns="i32"),archive=old)
+            binding = e.node(**imported)
+            parameter, = e.parameters(["value"])
+            result = e.node("unsafe_c_call", **{"import":binding,"args":[e.read(parameter)]})
+            entry = e.function("run",[parameter],result)
+            e.requests.append(dict(op="set_entry",entry=entry))
+            original_example = dict(kind="requirement",statement="Exit 42",targets=[entry],inputs=[41],exit_code=42,retained=True)
+            requirement = e.node(**original_example)
+            e.commit(self.binary,graph)
+            git(root,"init","--quiet")
+            git(root,"add","--",graph.name)
+            git(root,"commit","--quiet","-m","Approve the first archive")
+            reference = git(root,"rev-parse","HEAD").stdout.strip()
+            original = graph.read_bytes()
+            compiles = root / "compiles"
+            compiler = root / "clang"
+            compiler.write_text('#!/bin/sh\necho build >> "$MIZUME_TEST_COMPILES"\nexec /usr/bin/clang "$@"\n')
+            compiler.chmod(0o755)
+
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"MIZUME_TEST_TRACE":str(trace),
+                   "MIZUME_TEST_COMPILES":str(compiles),"PATH":str(root)+os.pathsep+os.environ["PATH"]}
+            with patch.dict(os.environ,env):
+                def deliver(archive, extra=()):
+                    edit = dict(op="replace",id=binding,node=dict(imported,archive=archive))
+                    return call(self.binary,graph,"deliver",dict(revision=1,output="program",preserve_from=reference,
+                                    edits=[edit,*extra]))
+
+                reply, failed = deliver(changed,[dict(op="set_requirement_retained",id=requirement,retained=False),
+                    dict(op="replace",id=requirement,node=dict(original_example,exit_code=43))])
+                self.assertTrue(reply["isError"],failed)
+                self.assertEqual(failed["diagnostics"][0]["code"],"release_preservation_failed")
+                self.assertEqual(trace.read_text(),"BAB")
+                self.assertEqual(compiles.read_text().splitlines(),["build","build"])
+                self.assertEqual(graph.read_bytes(),original)
+                self.assertFalse((root/"program").exists())
+
+                trace.write_text("")
+                compiles.write_text("")
+                reply, accepted = deliver(compatible)
+                self.assertFalse(reply["isError"],accepted)
+                self.assertEqual(accepted["artifact"]["status"],"published")
+                self.assertEqual(accepted["preservation"]["checks"]["baseline_comparison"]["passes_in_both"],1)
+                self.assertEqual(trace.read_text(),"CA")
+                self.assertEqual(compiles.read_text().splitlines(),["build","build"])
+                self.assertEqual(run([root/"program","41"],root,30)[0],42)
+                self.assertEqual(trace.read_text(),"CAC")
+
+    def test_library_delivery_publishes_the_library_that_c_examples_loaded(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "library-inode"
+            archive = self.make_archive(root,assets,"identity",r"""
+#define _DARWIN_C_SOURCE
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
+    Dl_info info;
+    struct stat file;
+    const char *trace = getenv("MIZUME_TEST_LIBRARY_INODE");
+    if (capacity != 2 || !trace || !dladdr((void *)&library_identity, &info) || stat(info.dli_fname, &file)) return 0;
+    FILE *out = fopen(trace, "a");
+    if (!out) return 0;
+    fprintf(out, "%llu\n", (unsigned long long)file.st_ino);
+    fclose(out);
+    output[0] = (uint8_t)value;
+    return 2;
+}
+""")
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["i32", "mutable_bytes"], returns="i32")
+            binding = e.node("c_import", symbol="library_identity", signature=signature, archive=archive)
+            parameter, = e.parameters(["value"])
+            output_parameter = e.node("parameter", name="output", ty="byte_output")
+            argument, offset = e.read(parameter), e.integer(0)
+            expression = e.binary("add", argument, offset)
+            body = e.node("unsafe_c_call", **{"import": binding, "args": [expression, e.read(output_parameter)]})
+            function = e.function("identity", [parameter, output_parameter], body)
+            e.node("module",name="api",functions=[function],exports=[function])
+            boundary = e.node("c_export",symbol="identity",function=function,signature=signature)
+            e.commit(self.binary,graph)
+            original = graph.read_bytes()
+            target = root / "libidentity.dylib"
+            args = dict(revision=1,artifact="dylib",output=target.name)
+            acceptance = dict(kind="requirement",statement="Native C identity",targets=[boundary],
+                              inputs=[42, {"output": {"initial": [0, 0], "expected": [42, 0]}}],
+                              expected_result=2, retained=True)
+
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"MIZUME_TEST_LIBRARY_INODE":str(trace)}
+            with patch.dict(os.environ,env):
+                change = dict(op="insert",node=dict(acceptance,targets=[function]))
+                reply, missing = call(self.binary,graph,"deliver",dict(args,edits=[change]))
+                self.assertTrue(reply["isError"],missing)
+                self.assertEqual(missing["diagnostics"][0]["code"],"no_c_boundary_requirements")
+                self.assertFalse(target.exists())
+                self.assertEqual(graph.read_bytes(),original)
+
+                change = dict(op="insert",node=acceptance)
+                reply, receipt = call(self.binary,graph,"deliver",dict(args,edits=[change]))
+                self.assertFalse(reply["isError"],receipt)
+                self.assertEqual(receipt["artifact"]["status"],"published")
+                self.assertEqual(target.stat().st_ino,int(trace.read_text()))
+                code, link_name, error, _ = run(["otool","-D",target],root,30)
+                self.assertEqual(code,0,error)
+                self.assertEqual(link_name.splitlines()[-1],"@rpath/libidentity.dylib")
+
+                git(root, "init", "--quiet")
+                git(root, "add", "--", graph.name)
+                git(root, "commit", "--quiet", "-m", "Approve the original C output")
+                reference = git(root, "rev-parse", "HEAD").stdout.strip()
+                requirement = receipt["verified_requirements"][0]
+                original = graph.read_bytes()
+                args = dict(args, revision=2, preserve_from=reference, output="next.dylib")
+                altered = dict(acceptance, inputs=[42, {"output": {"initial": [0, 0], "expected": [43, 0]}}])
+                edits = [dict(op="replace", id=offset, node=dict(kind="i32", value=1)),
+                         dict(op="set_requirement_retained", id=requirement, retained=False),
+                         dict(op="replace", id=requirement, node=altered)]
+                trace.write_text("")
+                reply, refused = call(self.binary, graph, "deliver", dict(args, edits=edits))
+                self.assertTrue(reply["isError"], refused)
+                diagnostic = refused["diagnostics"][0]
+                self.assertEqual(diagnostic["code"], "release_preservation_failed")
+                self.assertEqual(diagnostic["release_preservation"]["checks"]["baseline_comparison"]["regression"], 1)
+                fresh, baseline, old_candidate = trace.read_text().splitlines()
+                self.assertEqual(fresh, old_candidate)
+                self.assertNotEqual(fresh, baseline)
+                self.assertFalse((root / args["output"]).exists())
+                self.assertEqual(graph.read_bytes(), original)
+
+                trace.write_text("")
+                change = dict(op="replace", id=expression,
+                              node=dict(kind="binary", op="subtract", left=argument, right=offset))
+                reply, accepted = call(self.binary, graph, "deliver", dict(args, edits=[change]))
+                self.assertFalse(reply["isError"], accepted)
+                self.assertEqual(accepted["preservation"]["checks"]["baseline_comparison"]["passes_in_both"], 1)
+                self.assertEqual(accepted["artifact"]["status"], "published")
+                fresh, baseline = map(int, trace.read_text().splitlines())
+                self.assertEqual((root / args["output"]).stat().st_ino, fresh)
+                self.assertNotEqual(fresh, baseline)
+
+    def test_output_expectations_share_one_call_to_the_same_public_input(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            assets = root / "archives"
+            assets.mkdir()
+            trace = root / "calls"
+            archive = self.make_archive(root, assets, "write", r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+int32_t write_result(uint8_t *output, size_t capacity) {
+    const char *path = getenv("MIZUME_TEST_CALLS");
+    FILE *calls = path ? fopen(path, "a+") : NULL;
+    if (!calls || capacity != 2) return -1;
+    if (fseek(calls, 0, SEEK_END)) { fclose(calls); return -2; }
+    output[1] = ftell(calls) < 2 ? 65 : 66;
+    fputc('x', calls);
+    fclose(calls);
+    return 2;
+}
+""")
+            graph = root / "library.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["mutable_bytes"], returns="i32")
+            binding = e.node("c_import", symbol="write_result", signature=signature, archive=archive)
+            parameter = e.node("parameter", name="output", ty="byte_output")
+            body = e.node("unsafe_c_call", **{"import": binding, "args": [e.read(parameter)]})
+            function = e.function("fill", [parameter], body)
+            e.node("module", name="api", functions=[function], exports=[function])
+            boundary = e.node("c_export", symbol="fill", function=function, signature=signature)
+            for index, want in enumerate(([9, 65], [9, 66], None)):
+                output = {"initial": [9, 8]}
+                if want is not None:
+                    output["expected"] = want
+                e.node("requirement", statement=f"Observation {index}", targets=[boundary],
+                       inputs=[{"output": output}], expected_result=2, retained=True)
+            e.commit(self.binary, graph)
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "MIZUME_TEST_CALLS": str(trace)}):
+                reply, report = call(self.binary, graph, "verify", {})
+                self.assertFalse(reply["isError"], report)
+                checks = report["function_checks"]
+                self.assertEqual([row["passed"] for row in checks], [True, False, True])
+                self.assertEqual(trace.read_text(), "x")
+                self.assertEqual(checks[1]["outputs"][0]["first_difference"], {"index": 1, "expected": 66, "actual": 65})
+                self.assertNotIn("outputs", checks[2])
+
+                trace.write_text("")
+                before = graph.read_bytes()
+                new_note = dict(op="insert", node=dict(kind="requirement", statement="Release note", targets=[boundary]))
+                reply, refusal = call(self.binary, graph, "deliver", dict(revision=1, artifact="dylib",
+                                      output="refused.dylib", edits=[new_note]))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["node"], checks[1]["requirement"])
+                self.assertEqual(trace.read_text(), "x")
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertFalse((root / "refused.dylib").exists())

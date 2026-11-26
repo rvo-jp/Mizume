@@ -34,8 +34,8 @@ Apple arm64 の論理 CPU 8 個の環境で、固定した Zstandard 1.5.7 の�
 負荷下で800回を検査する同じ `verify` を使い、2秒では二つのブロックで合わせて0/7、4秒では最初のブロックで0/4、次のブロックで3/3、8秒では3/3が合格した。単独実行は各設定ですべて合格した。4秒の成否はブロック間で変わった。8秒の結果はこの負荷とホストでの観測であり、用途に応じた既定値の判断には複数の環境での比較が残る。 [Mizume の検証記録](../measurements/native-timeout-override.json)
 
 ```sh
-python3 benchmarks/native_deadline_trials.py --repetitions 3
-python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 4
-python3 benchmarks/native_ci_pressure.py /path/to/zstd --jobs 8 --repetitions 3 \
+python3 -m benchmarks.native.native_deadline_trials --repetitions 3
+python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetitions 4
+python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetitions 3 \
   --mizume-timeout-ms 4000 8000
 ```

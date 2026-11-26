@@ -18,9 +18,9 @@
 ## 再現
 
 ```sh
-python3 benchmarks/history_recovery_trials.py REPORT.jsonl --preflight \
+python3 -m benchmarks.recovery.history_recovery_trials REPORT.jsonl --preflight \
   --checkout XXHASH --baseline BASELINE --binary CURRENT
-python3 benchmarks/history_recovery_trials.py AGENTS.jsonl \
+python3 -m benchmarks.recovery.history_recovery_trials AGENTS.jsonl \
   --checkout XXHASH --baseline BASELINE --binary CURRENT
 ```
 
@@ -34,7 +34,7 @@ macOS arm64 と固定版 xxHash を使用する。作業ディレクトリは各
 
 同じ XXH32 の故障を、前回の Rust・C++ 対照から復元する。後で加えた正当な入口より古い合格版を Git の親として渡す。ファイル全体を戻す方式は後続の変更を巻き込むため、通常の Git における差分の各ハンクを 1 件ずつ候補として戻す。Kernel 側と同じ 8 候補を上限とし、同じ外部採点器で正当な入口を保ち、故障を修復できた一意な候補を調べる。人やモデルが修復箇所を選ぶ操作は入れない。これで同じ保守を自動化できた場合、この故障だけを根拠に Mizume 固有の費用優位は認められない。
 
-`python3 benchmarks/history_patch_controls.py REPORT.jsonl --checkout XXHASH` で再現する。
+`python3 -m benchmarks.recovery.history_patch_controls REPORT.jsonl --checkout XXHASH` で再現する。
 
 ## 実測結果
 
@@ -89,8 +89,8 @@ Rust・C++ でも、Git のソース差分からそれぞれ 4 候補を作り�
 1 MiB の入力を含む 492 条件は通常の検証に合格した。一方、同一のバイト列が複数シードの要求で繰り返され、SPG が 184,388,433 バイトになった。履歴修復は 16 MiB の上限でそのスナップショットを拒否し、内容を保持した。元の 480 入力のバイト列は延べ 12,644,160 バイト、同一内容を一度だけ数えると 3,161,040 バイトだった。既存のまま整形を省いても 45,235,252 バイトだった。118 種類のバイト列を内容ハッシュで参照し、Base64 で一度ずつ同じ保存データに格納する試作では、4,355,524 バイトまで縮み、ハッシュを照合して元の全 SPG を復元できた。この試作で測ったのは保存量とラウンドトリップ。実際の履歴読取と確定での検証結果を次に示す。 [保存量とラウンドトリップ](../measurements/native-example-storage.json)
 
 ```sh
-python3 benchmarks/native_example_batch_trials.py --baseline BASELINE --binary CURRENT
-python3 benchmarks/native_example_batch_trials.py --baseline BASELINE --storage-only
+python3 -m benchmarks.native.native_example_batch_trials --baseline BASELINE --binary CURRENT
+python3 -m benchmarks.native.native_example_batch_trials --baseline BASELINE --storage-only
 ```
 
 macOS arm64 のリリースビルドを使う。成功試験の開始グラフと上流の C の結果はリポジトリ内の公開測定から復元する。
@@ -109,7 +109,7 @@ macOS arm64 のリリースビルドを使う。成功試験の開始グラフ�
 全検証で同じ応答ハッシュが得られた。従来版は Git 履歴の 16 MiB 上限で修復を拒否し、スナップショットを保持した。共有形式は同じ 492 例を保ちながら 3 回すべて修復に成功し、中央値は 2.10 秒だった。修復結果のグラフは故障前と同じで、リビジョンだけが進んだ。RSS は macOS の `wait4` が返す子プロセスの最大常駐量。旧形式からの読み込み、新旧形式にまたがる履歴、欠損・改変・引数位置を別テストで検査した。 [全計測](../measurements/shared-fixture-trials.jsonl)・[保存形式](../DESIGN.md#保存例の共有)
 
 ```sh
-python3 benchmarks/shared_fixture_trials.py --baseline BASELINE --binary CURRENT
+python3 -m benchmarks.files.shared_fixture_trials --baseline BASELINE --binary CURRENT
 ```
 
 ### 入力を転送せずに検証条件を追加する
@@ -125,7 +125,7 @@ python3 benchmarks/shared_fixture_trials.py --baseline BASELINE --binary CURRENT
 この比較の単位は MCP の JSON Lines バイト数で、両経路の初期化は合計から除いた。モデルのトークンや広い開発費用を測る試験とは別に扱う。既存言語では入力をファイルに置き、パスを共有する構成も同じ送受信を省ける。 [操作と結果](../measurements/derived-example.json)
 
 ```sh
-python3 benchmarks/derived_fixture_trial.py --binary CURRENT
+python3 -m benchmarks.recovery.derived_fixture_trial --binary CURRENT
 ```
 
 ## 局所変更で無関係な関数例の再実行を省く
@@ -137,7 +137,7 @@ XXH32 の公開ラッパーの既定値を変更し、上流 C の出力から�
 ネイティブ検証の削減を測った。公開ラッパーの変更は実験のために用意した。モデル呼び出しやトークンの改善、外部の実案件での頻度は別の評価になる。コア関数が変わり全例の依存範囲に含まれる場合、Kernel は全例を再実行する。
 
 ```sh
-python3 benchmarks/incremental_verification.py --binary CURRENT
+python3 -m benchmarks.review.incremental_verification --binary CURRENT
 ```
 
 ## 独立した複数の回帰を一度に直す
@@ -149,7 +149,7 @@ python3 benchmarks/incremental_verification.py --binary CURRENT
 Rust と C++ でも、通常の Git で二つの変更と注記を含む 3 ハンクを取得し、1 または 2 ハンクを戻す計 6 候補を同じ 720 入力で検査した。両方式とも合格した組は一つで、期待するソースのハッシュまで一致した。これは人工的な故障を使った能力と探索範囲の検証。通常ツールに同等の証拠がある場合の追加作業を含め、エージェントの総費用は別に測る。
 
 ```sh
-python3 benchmarks/independent_repair_trials.py --baseline BASELINE --binary CURRENT
+python3 -m benchmarks.recovery.independent_repair_trials --baseline BASELINE --binary CURRENT
 ```
 
 `BASELINE` は独立修復を導入する前の `59eaf1e`。両方のラッパーを持つ公開成果物と上流 C の採点結果はリポジトリ内の記録から復元する。
@@ -158,52 +158,52 @@ python3 benchmarks/independent_repair_trials.py --baseline BASELINE --binary CUR
 
 既存の XXH32 に加えた公開ラッパーで、二つの式を変えた版を作った。現在の保存例だけでは、二つのうちどちらを戻しても全条件に合格した。過去に合格した版には同じ関数の 1 MiB 入力があり、両候補をその入力で実行すると一方だけが以前の期待値を保持した。Kernel の診断本文は 641 バイトで、両候補の観測値、参照のコミット、要求 ID を含んだ。元の結果を選ぶ指定は 98 バイト。いずれも JSON 本文の大きさで、入力を実際にモデルへ渡した場合のトークンは計測していない。
 
-参照 ID を確定した後、Kernel は過去のデータをそのまま再利用し、新しい保持付き要求と修復を同時に保存した。変更した既存ノードは一つ。保存例 494 件と独立した C ABI 検査 840 件に合格した。別ファイルの明示参照でも同一の保存版になった。参照コミットの誤りや、期待値変更時の要求文の欠落は拒否した。別の期待値とその要求文を与えた場合は、対応する別候補を選んだ。 [検証記録](../measurements/historical-example-repair.json)・[再現](../../benchmarks/historical_example_repair.py)
+参照 ID を確定した後、Kernel は過去のデータをそのまま再利用し、新しい保持付き要求と修復を同時に保存した。変更した既存ノードは一つ。保存例 494 件と独立した C ABI 検査 840 件に合格した。別ファイルの明示参照でも同一の保存版になった。参照コミットの誤りや、期待値変更時の要求文の欠落は拒否した。別の期待値とその要求文を与えた場合は、対応する別候補を選んだ。 [検証記録](../measurements/historical-example-repair.json)・[再現](../../benchmarks/recovery/historical_example_repair.py)
 
 ## 現在の入力から候補を区別する質問を作る
 
 二つの式を変更した XXH32 の公開ラッパーを用意した。1 MiB の入力とシード 0 の保存例はどちらの式を戻しても通り、同じ関数について候補を区別できる過去の例はない。旧版 `d2b4a02` は二候補の ID を返した。新版の Kernel は同じバイト列でシード 1 を試し、二つの異なる戻り値を観測した。JSON の診断本文は 647 バイト、元の期待挙動を選ぶ要求は 271 バイトで、入力本体は両方に含まれない。
 
-与えた期待値を使い、保存例 494 件と外部の ABI 検査 1,200 件を通した。既存の式は一つだけ変更し、新しい保存例のバイト列は元の例と同じ内容識別子を保持した。型や引数位置が違う指定、元と同じ引数値、古いリビジョン、意図を伴わない指定は拒否する。故障は比較用に導入したもの。検証の対象は候補を見分ける質問の生成と受理で、一般的な入力の同値性やエージェント費用は測っていない。 [検証記録](../measurements/derived-example-repair.json)・[再現](../../benchmarks/derived_example_repair.py)
+与えた期待値を使い、保存例 494 件と外部の ABI 検査 1,200 件を通した。既存の式は一つだけ変更し、新しい保存例のバイト列は元の例と同じ内容識別子を保持した。型や引数位置が違う指定、元と同じ引数値、古いリビジョン、意図を伴わない指定は拒否する。故障は比較用に導入したもの。検証の対象は候補を見分ける質問の生成と受理で、一般的な入力の同値性やエージェント費用は測っていない。 [検証記録](../measurements/derived-example-repair.json)・[再現](../../benchmarks/recovery/derived_example_repair.py)
 
-バイト列と二つの真偽値を受け取る試験では、片方の値だけを変えても候補を区別できないようにした。Kernel は両方を変えた結果を提示し、明示的に選んだ期待値を同じバイト列から再現して修復と一緒に保存した。以前の結果を維持するよう指定した場合も同じ候補を選んだ。 [Git を使った統合試験](../../benchmarks/test_history_recovery.py)
+バイト列と二つの真偽値を受け取る試験では、片方の値だけを変えても候補を区別できないようにした。Kernel は両方を変えた結果を提示し、明示的に選んだ期待値を同じバイト列から再現して修復と一緒に保存した。以前の結果を維持するよう指定した場合も同じ候補を選んだ。 [Git を使った統合試験](../../benchmarks/recovery/test_history_recovery.py)
 
 ## 独立した複数の質問を一度に解く
 
 同じ XXH32 を呼ぶ二つの公開ラッパーに、互いの保存例に影響しない故障を導入した。旧版 `17b0abd` では最初の組の質問だけが返り、その回答を送っても二組目が残るため確定できなかった。新版は一操作で 2 組の質問を返し、二つの回答を一操作で受け取って確定した。修復時は 4 候補を個別に試し、全 496 保存例と外部 ABI 検査 1,680 件を通した。診断と回答の JSON 本文はそれぞれ 1,413 と 439 バイトで、両方の追加例が同じ 1 MiB の入力を引き継いだ。4 組での合成、回答不足や未確定の入力を参照した場合の拒否も別途確認した。
 
-同じ入力と期待結果を与えた Rust・C++ の対照も、Git の 4 ハンクを一つずつ試して両組の修復を求め、各 1,680 件に合格した。対照では式が別々のハンクになるよう配置し、判定対象の公開関数と保存入出力を試験スクリプトに与えた。Mizume では、既存の保存例、依存関係、候補の検査、原子的な確定を通常の操作で利用できる。この実験では、その仕組みの有無によるエージェント費用差は判定していない。 [三方式の記録](../measurements/derived-example-batch.json)・[試験手順](../../benchmarks/derived_example_repair.py)
+同じ入力と期待結果を与えた Rust・C++ の対照も、Git の 4 ハンクを一つずつ試して両組の修復を求め、各 1,680 件に合格した。対照では式が別々のハンクになるよう配置し、判定対象の公開関数と保存入出力を試験スクリプトに与えた。Mizume では、既存の保存例、依存関係、候補の検査、原子的な確定を通常の操作で利用できる。この実験では、その仕組みの有無によるエージェント費用差は判定していない。 [三方式の記録](../measurements/derived-example-batch.json)・[試験手順](../../benchmarks/recovery/derived_example_repair.py)
 
 ## 参照版の観測を使って一操作で確定する
 
 同じ二つの XXH32 ラッパーで、保存例から一意にならない場合は以前の結果を維持する、と指定した。旧版 `78b6cd6` で質問を受け取り外部の期待値を回答する経路は 2 操作だった。新版では Kernel が過去版を使い、2 件の区別入力の期待値を求め、1 操作で同じ確定スナップショットを得た。単独の要求 JSON は 121 バイトで、名前、入力本体、戻り値の手入力は不要だった。496 保存例と外部 ABI 検査 1,680 件に合格した。
 
-Rust・C++ でも、同じ条件を読むスクリプトが Git の旧版をビルドし、4 ハンクの候補を選べた。両方式も外部 1,680 件に合格した。比較したのは既知の公開入口・試験を利用できる場合の機械処理で、引き継ぎに要するモデル費用は別途評価する。参照版と一致する候補がない場合の拒否と、明示的な新しい保存例の優先を別試験で確認した。 [三方式の記録](../measurements/reference-preserving-recovery.json)・[再現](../../benchmarks/derived_example_repair.py)
+Rust・C++ でも、同じ条件を読むスクリプトが Git の旧版をビルドし、4 ハンクの候補を選べた。両方式も外部 1,680 件に合格した。比較したのは既知の公開入口・試験を利用できる場合の機械処理で、引き継ぎに要するモデル費用は別途評価する。参照版と一致する候補がない場合の拒否と、明示的な新しい保存例の優先を別試験で確認した。 [三方式の記録](../measurements/reference-preserving-recovery.json)・[再現](../../benchmarks/recovery/derived_example_repair.py)
 
 ## 保存した互換方針を後の修復に使う
 
 以前の挙動を維持する対象を、故障前の保持付き要求として保存した。二つの XXH32 ラッパーのうち対象が 0・1・2 個の三条件で、接続を開き直して通常の `recover` を呼んだ。追加の製品判断はそれぞれ 2・1・0 件、確定までの操作は 2・2・1 回だった。応答中の診断配列は 1,397・699・0 バイト。三条件すべてで保存例 496 件と外部 ABI 検査 1,680 件を通した。
 
-対象外の関数について、意図的に旧版と異なる挙動を回答した場合も検査した。対象内は保存方針に従い、対象外は新しい明示例に従って同時に確定した。重複する方針、非公開関数、保持されていない方針の登録は拒否した。ここでの節約は保存方針が既にある状態での操作と判断の件数。方針作成の費用と他の開発方式に対する費用差は未測定。 [検証記録](../measurements/stored-recovery-policy.json)・[再現](../../benchmarks/stored_recovery_policy.py)
+対象外の関数について、意図的に旧版と異なる挙動を回答した場合も検査した。対象内は保存方針に従い、対象外は新しい明示例に従って同時に確定した。重複する方針、非公開関数、保持されていない方針の登録は拒否した。ここでの節約は保存方針が既にある状態での操作と判断の件数。方針作成の費用と他の開発方式に対する費用差は未測定。 [検証記録](../measurements/stored-recovery-policy.json)・[再現](../../benchmarks/recovery/stored_recovery_policy.py)
 
 ## 同じ公開関数にある複数の式を復元する
 
 XXH32 の同じ公開ラッパーで、短い入力と長い入力にそれぞれ関係する二式を変更し、無関係なリリース注記を加えた。保持する実行例は二つ失敗した。旧版 `c386d2e` は一式で全条件に合格する候補がなく、変更を拒否した。新版は単独 2 件と組 1 件を検査し、二式を一度に復元した。注記と他のノードを維持し、保存例 494 件と独立 ABI 検査 840 件に合格した。別の試験では、合格する組が三つある場合や、組を戻すと新しい保存例を壊す場合に確定しなかった。
 
-Rust・C++ でも、隣にある二つの定数は通常の Git で一つのハンクにまとまった。別ハンクの注記と個別に試すと、両方式とも同じ ABI 検査を通る復元は一つだった。Mizume の効果は、テキスト上の近さに依存せずに、同じ依存範囲で検証した組を確定できること。今回の配置では既存ツールでも自動復元できた。 [結果](../measurements/coupled-repair-trials.json)・[再現](../../benchmarks/coupled_repair_trials.py)
+Rust・C++ でも、隣にある二つの定数は通常の Git で一つのハンクにまとまった。別ハンクの注記と個別に試すと、両方式とも同じ ABI 検査を通る復元は一つだった。Mizume の効果は、テキスト上の近さに依存せずに、同じ依存範囲で検証した組を確定できること。今回の配置では既存ツールでも自動復元できた。 [結果](../measurements/coupled-repair-trials.json)・[再現](../../benchmarks/recovery/coupled_repair_trials.py)
 
 ## 実行経路で単独の修復候補を絞る
 
 XXH32 の公開ラッパーで、シード 0 の経路に一つの故障を入れ、非ゼロの経路では 23 箇所を意図的に変更した。静的な依存グラフは 24 式を含み、旧版 `c8d76c6` は候補上限で停止した。新版は失敗した保持付き例を計測して 23 式を除き、一つの候補を試した。後から保存した非ゼロ経路の要件を保ち、494 保存例と外部 ABI 1,200 件に合格した。複数の失敗経路の共通部分を求める場合、64 件の候補、単独では元に戻せない複数式の変更も別途検査した。
 
-同じ例を使った Rust・C++ の Git 対照は、24 ハンクを一つずつ試して同じ修復を求め、各 1,200 ABI 検査に合格した。さらに Rust の `-C instrument-coverage` と Clang のカバレッジを `llvm-cov` で取得すると、どちらも実行された一ハンクを選べた。ソースの計測ではコンパイラが記録したファイルパスを解決し、Git ハンクが指す行と照合した。両対照でも自動化できるため、この比較を根拠とするモデル費用の反復測定は保留する。 [検証記録](../measurements/recovery-coverage.json)・[再現](../../benchmarks/recovery_coverage.py)
+同じ例を使った Rust・C++ の Git 対照は、24 ハンクを一つずつ試して同じ修復を求め、各 1,200 ABI 検査に合格した。さらに Rust の `-C instrument-coverage` と Clang のカバレッジを `llvm-cov` で取得すると、どちらも実行された一ハンクを選べた。ソースの計測ではコンパイラが記録したファイルパスを解決し、Git ハンクが指す行と照合した。両対照でも自動化できるため、この比較を根拠とするモデル費用の反復測定は保留する。 [検証記録](../measurements/recovery-coverage.json)・[再現](../../benchmarks/recovery/recovery_coverage.py)
 
 ## 独立した回帰で実行経路を併用する
 
-それぞれ 24 候補を持つ二つの公開ラッパーで、一方ずつ修復できる条件を確認した。旧版 `17d62bf` は候補全体が上限を超えた。新版は保持付き失敗例を一つずつ観測し、候補 48 件を 2 件に絞った。非ゼロ経路の 46 式と保存済みの要求を保持し、496 保存例、外部 ABI 1,680 件を通した。別試験では、合格中の共通利用側が双方に依存する場合、二組に分離しなかった。 [検証記録](../measurements/recovery-coverage-multiple.json)・[再現 `--multiple`](../../benchmarks/recovery_coverage.py)
+それぞれ 24 候補を持つ二つの公開ラッパーで、一方ずつ修復できる条件を確認した。旧版 `17d62bf` は候補全体が上限を超えた。新版は保持付き失敗例を一つずつ観測し、候補 48 件を 2 件に絞った。非ゼロ経路の 46 式と保存済みの要求を保持し、496 保存例、外部 ABI 1,680 件を通した。別試験では、合格中の共通利用側が双方に依存する場合、二組に分離しなかった。 [検証記録](../measurements/recovery-coverage-multiple.json)・[再現 `--multiple`](../../benchmarks/recovery/recovery_coverage.py)
 
 ## 故障を Git に保存する前に直す
 
-同じ二つの公開ラッパーへの変更を、Git 履歴のない SPG に検証付き `apply` で送った。通常の検証は二つの回帰を検出して編集を拒否した。確定前の自動修復を指定した試験では、Kernel が現在の確定版を使い、48 候補から二つの修復を選び、正当な 46 変更と新しい例を保持した。修復と元の編集を一つの確定リビジョンにまとめ、496 保存例と外部 ABI 1,680 件に合格した。作業版の型エラーを別途直して再開した場合も、最初の修復指定が有効だった。変更された期待値や呼び出し方針と両立しない編集は確定を拒否した。 [検証記録](../measurements/repair-before-commit.json)・[再現 `--multiple --in-transaction`](../../benchmarks/recovery_coverage.py)
+同じ二つの公開ラッパーへの変更を、Git 履歴のない SPG に検証付き `apply` で送った。通常の検証は二つの回帰を検出して編集を拒否した。確定前の自動修復を指定した試験では、Kernel が現在の確定版を使い、48 候補から二つの修復を選び、正当な 46 変更と新しい例を保持した。修復と元の編集を一つの確定リビジョンにまとめ、496 保存例と外部 ABI 1,680 件に合格した。作業版の型エラーを別途直して再開した場合も、最初の修復指定が有効だった。変更された期待値や呼び出し方針と両立しない編集は確定を拒否した。 [検証記録](../measurements/repair-before-commit.json)・[再現 `--multiple --in-transaction`](../../benchmarks/recovery/recovery_coverage.py)
 
-Rust・C++ の対照では、合格版だけを Git に保持した。未確定のソースを対象として `git diff HEAD` とコンパイラのカバレッジを照合し、公開関数ごとに最初の失敗例を実行した。両方式で 48 ハンクから 2 件を選び、外部 ABI 1,680 件を通してから修復済みソースを作業ツリーへ戻した。両方で `HEAD` と 46 の正当な変更を保持した。この試験に対する専用処理として、対象の関数名・入力・採点条件をスクリプトに与えた。準備済みのスクリプトを含むため、一連の作業を一操作で行えること自体は方式間の費用差にならない。 [三方式の記録](../measurements/repair-before-commit-controls.json)・[再現 `--multiple --in-transaction --coverage-controls`](../../benchmarks/recovery_coverage.py)
+Rust・C++ の対照では、合格版だけを Git に保持した。未確定のソースを対象として `git diff HEAD` とコンパイラのカバレッジを照合し、公開関数ごとに最初の失敗例を実行した。両方式で 48 ハンクから 2 件を選び、外部 ABI 1,680 件を通してから修復済みソースを作業ツリーへ戻した。両方で `HEAD` と 46 の正当な変更を保持した。この試験に対する専用処理として、対象の関数名・入力・採点条件をスクリプトに与えた。準備済みのスクリプトを含むため、一連の作業を一操作で行えること自体は方式間の費用差にならない。 [三方式の記録](../measurements/repair-before-commit-controls.json)・[再現 `--multiple --in-transaction --coverage-controls`](../../benchmarks/recovery/recovery_coverage.py)

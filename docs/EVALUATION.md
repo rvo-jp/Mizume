@@ -94,12 +94,12 @@ XXH32 の二つの回帰では、Mizume は保守の途中に発見した失敗�
 
 ## 比較方法
 
-`benchmarks/compare.py` は同じ Codex CLI とモデルで、Mizume MCP と Rust・C++ のテキスト編集を比較する。各方式には同じ要求と時間上限を適用し、成果物の提出手段だけを変える。各試行は新しい作業ディレクトリで始め、方式の順番はシード付きでシャッフルする。既定の比較対象は Rust。`--baseline rust --baseline cpp` を指定すると両方を対象にする。Mizume のみの追試は `--baseline none` を使う。
+`benchmarks/agents/compare.py` は同じ Codex CLI とモデルで、Mizume MCP と Rust・C++ のテキスト編集を比較する。各方式には同じ要求と時間上限を適用し、成果物の提出手段だけを変える。各試行は新しい作業ディレクトリで始め、方式の順番はシード付きでシャッフルする。既定の比較対象は Rust。`--baseline rust --baseline cpp` を指定すると両方を対象にする。Mizume のみの追試は `--baseline none` を使う。
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/compare.py --smoke
-python3 benchmarks/compare.py --model "$MIZUME_BENCH_MODEL" --repetitions 3
+python3 -m benchmarks.agents.compare --smoke
+python3 -m benchmarks.agents.compare --model "$MIZUME_BENCH_MODEL" --repetitions 3
 ```
 
 `MIZUME_BENCH_MODEL` には使用する Codex CLI のモデル ID を指定する。`--smoke` はモデルを呼ばずに、採点器が正解と誤答を識別することを確かめる。通常実行には認証済みの Codex CLI、Python 3.9 以降、Rust、Clang を備えた macOS arm64 が必要。C++ は `clang++ -std=c++20 -fwrapv -O2` でコンパイルし、符号付き整数のラップ規則をそろえる。標準出力に JSON レポートを返し、作業ディレクトリは試行後に削除する。[Clang のコンパイルオプション](https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fwrapv)。
@@ -136,7 +136,7 @@ Mizume は両段階で、呼び出し数と入力トークンが多かった。�
 `--task signature` は、既存の `adjust` に引数を追加し、二つの呼び出し元を異なる値で更新する対比較。採点器は初期成果物をエージェントの起動前に検証し、変更後に関数の引数・戻り値、呼び出し元、集約した結果、変更対象外の代表入力を確認する。標準では無関係な関数を 64 個先に配置し、`--unrelated` で個数を変えられる。これらのうち先頭と末尾の関数を採点する。レポートは関数名と引数の組でケースを識別し、指定した回帰ケースを集計する。
 
 ```sh
-python3 benchmarks/compare.py --task signature --model "$MIZUME_BENCH_MODEL" --repetitions 3
+python3 -m benchmarks.agents.compare --task signature --model "$MIZUME_BENCH_MODEL" --repetitions 3
 ```
 
 最初の対比較では、無関係な関数 64 個、`gpt-6.2-sol`、120 秒、累積入出力 250,000 トークンの条件で、変更前後とも両方式が 9 ケースに合格した。指定の回帰ケースは両方式とも 0 件。変更時の実時間は Mizume 26.96 秒、Rust 25.07 秒。Mizume は 13 呼び出し・入力 164,836 トークン、Rust は 3 呼び出し・入力 80,278 トークンだった。Mizume は対象関数を見つけるまでに `overview` を 4 回呼び出した。型検査の拒否は観測されなかった。
@@ -155,7 +155,7 @@ Mizume のみ同条件で 2 回追試し、両試行とも 4 部分木と参照�
 `--task recovery` は、二引数への移行が途中で止まり、`secondary` の第二引数が欠けた既存プログラムを修復する。Mizume では型付き Hole、Rust では引数の欠落で同じ状態を表す。各試行の前に、完成した基準版を採点し、不完全版で `unfilled_hole` または `E0061` が出て実行ファイルが生成されないことを検証する。修正後は同じ関数と回帰ケースを採点する。
 
 ```sh
-python3 benchmarks/compare.py --task recovery --model "$MIZUME_BENCH_MODEL" --repetitions 3
+python3 -m benchmarks.agents.compare --task recovery --model "$MIZUME_BENCH_MODEL" --repetitions 3
 ```
 
 同じモデル・予算での初回対比較は、両方式とも失敗を再現後に 9 ケースに合格し、回帰 0 件だった。Mizume は 6 呼び出し・入力 124,620 トークン・22.11 秒、Rust は 3 呼び出し・入力 80,137 トークン・23.23 秒だった。
@@ -163,7 +163,7 @@ python3 benchmarks/compare.py --task recovery --model "$MIZUME_BENCH_MODEL" --re
 `--task modules` はシグネチャ変更を `operations`、`clients`、`application` に分かれた既存プログラムで行う。無関係な関数は `support` に配置する。採点器は両方式ともモジュール名を伴う公開パスから対象関数を呼び出し、変更前と変更後に同じ境界を通して採点する。
 
 ```sh
-python3 benchmarks/compare.py --task modules --model "$MIZUME_BENCH_MODEL" --repetitions 3
+python3 -m benchmarks.agents.compare --task modules --model "$MIZUME_BENCH_MODEL" --repetitions 3
 ```
 
 無関係な関数 64 個での初回対比較では、両方式とも変更前後の 9 ケースに合格し、回帰 0 件だった。Mizume は 6 呼び出し・入力 126,296 トークン・23.43 秒、Rust は 4 呼び出し・入力 99,951 トークン・30.65 秒だった。
@@ -171,7 +171,7 @@ python3 benchmarks/compare.py --task modules --model "$MIZUME_BENCH_MODEL" --rep
 `--task module-recovery` は同じモジュール構成の途中版から、一つの引数を補いビルドを復旧する。C++ は同じ名前空間で公開パスを表し、引数不足の Clang 診断を `cpp_argument_count` として記録する。各試行の採点前に本当にビルドが失敗することと、実行ファイルが生成されないことを確認した。
 
 ```sh
-python3 benchmarks/compare.py --task module-recovery --baseline rust --baseline cpp \
+python3 -m benchmarks.agents.compare --task module-recovery --baseline rust --baseline cpp \
   --model "$MIZUME_BENCH_MODEL" --seconds 120 --token-budget 250000 --repetitions 2
 ```
 
@@ -190,9 +190,9 @@ python3 benchmarks/compare.py --task module-recovery --baseline rust --baseline 
 `--task array` は、実行時に受け取るイベント件数を 16 個の固定長カウンタに集計する。更新対象は公開された `weights::increment` のみ。採点器は境界値を含む 14 ケースを、Mizume・Rust・C++ の実行ファイルにコマンドラインから渡す。Mizume の集計モジュールと入口選択は既存グラフと照合し、テキスト方式では変更対象モジュールの前後のソースを照合する。
 
 ```sh
-python3 benchmarks/compare.py --task array --baseline rust --baseline cpp \
+python3 -m benchmarks.agents.compare --task array --baseline rust --baseline cpp \
   --model "$MIZUME_BENCH_MODEL" --seconds 120 --token-budget 250000 --repetitions 2
-python3 benchmarks/compare.py --reference-array --baseline rust --baseline cpp \
+python3 -m benchmarks.agents.compare --reference-array --baseline rust --baseline cpp \
   --repetitions 15
 ```
 
@@ -219,7 +219,7 @@ Mizume が劣る試行では、準備、構造取得、編集、型・参照検�
 第二段階は引き継いだ成果物だけを使う新しい Codex セッション。期待した振る舞いと観測した症状を渡し、集計関数の復旧を求める。第一段階で採点した全 14 ケースを再実行し、失われた合格を回帰とする。成功には共通の時間・トークン予算、全ケースの合格、対象外モジュールの保持、Mizume では MCP の編集確定が必要。レポートは第一段階の出力、第二段階の親・入力・出力、および各セッション ID の SHA-256 を記録する。第一段階の合格数と、最初に開始した試行のうち両段階が合格した数を併記する。
 
 ```sh
-python3 benchmarks/compare.py --task array-handoff --baseline rust --baseline cpp \
+python3 -m benchmarks.agents.compare --task array-handoff --baseline rust --baseline cpp \
   --model "$MIZUME_BENCH_MODEL" --seconds 120 --token-budget 250000 --repetitions 2
 ```
 
@@ -260,7 +260,7 @@ Mizume の復旧合格は 1 ノードの置換で、Rust と C++ は各試行で
 `2add4a0` のリリースビルドで、同じ条件の Mizume のみを 2 回追試した。両試行で各段階の 14 ケースに合格し、回帰 0 件、変更範囲を保持。復旧は各試行で集計関数の 1 ノードを置換した。両試行の復旧で Codex は 2 関数をまとめて取得し、ページ送りは 0 回だった。
 
 ```sh
-python3 benchmarks/compare.py --task array-handoff --baseline none \
+python3 -m benchmarks.agents.compare --task array-handoff --baseline none \
   --model "$MIZUME_BENCH_MODEL" --seconds 120 --token-budget 250000 --repetitions 2 --seed 0
 ```
 
@@ -273,7 +273,7 @@ python3 benchmarks/compare.py --task array-handoff --baseline none \
 
 ## 初期受け入れ条件を事前配布する比較
 
-`tsv_compare.py --provided-intent` は頻度表とランレングス展開に対応する。従来の試行では初期セッションが入口と必須条件を作る。この比較では、要求者が用意した同じ初期条件 3 件と未実装の入口を各方式に配布する。Mizume の入口は 2 個のパス引数と型付き Hole を持ち、条件はその入口を指す保持対象の要求として SPG に保存する。Rust・C++ は既存のポリシーを参照する未完成の入口と `acceptance.json` を受け取る。三方式とも初期状態で実行ファイルを生成できない。条件の内容は配布した成果物から読み戻し、独立採点器の指定とバイト単位で照合する。生成したスターターの準備時間とトークンは、エージェントの開発コストの外にある。
+`python3 -m benchmarks.files.tsv_compare --provided-intent` は頻度表とランレングス展開に対応する。従来の試行では初期セッションが入口と必須条件を作る。この比較では、要求者が用意した同じ初期条件 3 件と未実装の入口を各方式に配布する。Mizume の入口は 2 個のパス引数と型付き Hole を持ち、条件はその入口を指す保持対象の要求として SPG に保存する。Rust・C++ は既存のポリシーを参照する未完成の入口と `acceptance.json` を受け取る。三方式とも初期状態で実行ファイルを生成できない。条件の内容は配布した成果物から読み戻し、独立採点器の指定とバイト単位で照合する。生成したスターターの準備時間とトークンは、エージェントの開発コストの外にある。
 
 初期セッションには配布済みの条件を保持して入口を実装する旨を加える。仕様変更時の新しい条件と復旧は従来の手順で、受け渡すのは採点を通った直前の成果物である。各エージェント内で同じモデル、シード 0、段階ごとに 180 秒・350,000 トークン、各方式 3 試行とする。ネイティブ採点・保存条件・ポリシー・回帰・性能・開発コストの閾値は元の課題と共通。事前配布による取りこぼしの有無は各段階の保存条件の成否で報告する。Mizume ではさらに、開始時と同じ ID・本文・入口リンク・保持設定が残った条件を数える。上記の総合判定には三方式共通の基準を使用する。
 
@@ -281,13 +281,13 @@ python3 benchmarks/compare.py --task array-handoff --baseline none \
 
 ## 書き込み途中の失敗と出力保持
 
-`tsv_compare.py --audit-output-writes` は、ネイティブ採点まで進んだ各方式・各段階の実行ファイルをさらに 4 回起動する。その段階の採点入力を順に調べ、標準の引数で成功し、期待出力が 4 バイトを超え、既存出力の初期内容とも異なる最初のケースを使う。出力が存在しない状態と既存の状態のそれぞれで、無制限の対照を先に、制限した子プロセスを次に、別々の作業ディレクトリで実行する。入力と既存出力は親が実行前に作成する。
+`python3 -m benchmarks.files.tsv_compare --audit-output-writes` は、ネイティブ採点まで進んだ各方式・各段階の実行ファイルをさらに 4 回起動する。その段階の採点入力を順に調べ、標準の引数で成功し、期待出力が 4 バイトを超え、既存出力の初期内容とも異なる最初のケースを使う。出力が存在しない状態と既存の状態のそれぞれで、無制限の対照を先に、制限した子プロセスを次に、別々の作業ディレクトリで実行する。入力と既存出力は親が実行前に作成する。
 
 macOS の子プロセスだけに `RLIMIT_FSIZE` のソフト・ハード上限を 4 バイトに設定し、`SIGXFSZ` を無視して起動する。通常ファイルの拡張が制限され、アプリは書き込みまたはクローズでエラーを受け取りうる。合格には対照で終了 0 と正しい完全な出力、制限下で終了 74 と出力先の元の状態、全ケースで入力保持・標準出力なし・作業ファイルの残存なしを求める。タイムアウトやシグナル終了も個別に不合格とする。観測するのは最終ファイルとプロセスの結果で、書き込みシステムコールの回数、停電、ディスク全体の空き容量は計測していない。
 
-各段階の `output_write_probe` に個別の終了結果・出力サイズ・内容一致・残存ファイルの判定を保存する。追加観測の有無は `output_write_limit_bytes` で判別する。既発表の採点ケースと開発コストの比較を継続できるよう、元の総合判定と追加観測の合否をそれぞれ報告する。追加観測で部分出力が見つかった成果物は、書き込み途中の失敗に対する出力保持が未達となる。保存条件を事前配布する頻度表の比較で三方式に適用する。採点器単体では、例えば `python3 benchmarks/rle_decode.py ./program --stage repair --audit-output-writes` で再現でき、いずれかに不合格があれば終了コード 1 を返す。
+各段階の `output_write_probe` に個別の終了結果・出力サイズ・内容一致・残存ファイルの判定を保存する。追加観測の有無は `output_write_limit_bytes` で判別する。既発表の採点ケースと開発コストの比較を継続できるよう、元の総合判定と追加観測の合否をそれぞれ報告する。追加観測で部分出力が見つかった成果物は、書き込み途中の失敗に対する出力保持が未達となる。保存条件を事前配布する頻度表の比較で三方式に適用する。採点器単体では、例えば `python3 -m benchmarks.files.rle_decode ./program --stage repair --audit-output-writes` で再現でき、いずれかに不合格があれば終了コード 1 を返す。
 
-処理系 `670db6f` で [TSV 合計の構造操作例](../examples/tsv.jsonl)、[16 進デコーダーの初期 SPG](../benchmarks/fixtures/hex-handoff-504aeb6d.spg.json)、[ランレングス展開の復旧 SPG](../benchmarks/fixtures/rle-bulk-c8ebeb30.spg.json)、[頻度表の構造操作例](../examples/histogram.jsonl) から生成したネイティブ実行ファイルは、各 4 ケースに合格した。対照時の出力は順に 16・8・256・10 バイト。制限下では全例が終了 74 となり、既存の 16 バイトを保持し、出力がなかった場合はファイルを作らなかった。直接書き込む C の試験プログラムも終了 74 を返したが、両条件で 4 バイトの部分出力を残し、不合格になった。 [再現テスト](../benchmarks/test_output_writes.py)
+処理系 `670db6f` で [TSV 合計の構造操作例](../examples/tsv.jsonl)、[16 進デコーダーの初期 SPG](../benchmarks/fixtures/hex-handoff-504aeb6d.spg.json)、[ランレングス展開の復旧 SPG](../benchmarks/fixtures/rle-bulk-c8ebeb30.spg.json)、[頻度表の構造操作例](../examples/histogram.jsonl) から生成したネイティブ実行ファイルは、各 4 ケースに合格した。対照時の出力は順に 16・8・256・10 バイト。制限下では全例が終了 74 となり、既存の 16 バイトを保持し、出力がなかった場合はファイルを作らなかった。直接書き込む C の試験プログラムも終了 74 を返したが、両条件で 4 バイトの部分出力を残し、不合格になった。 [再現テスト](../benchmarks/files/test_output_writes.py)
 
 ## 検証結果を同じセッション内で再利用する条件
 

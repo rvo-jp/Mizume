@@ -30,23 +30,23 @@ Mizume の故障判定は旧版と候補のネイティブ再実行を含む。C
 
 承認したコミットとの戻り値同値性を、一つの保持要求で継続的に検査できるようにした。統合試験では、通常入力 `3` のネイティブ例が合格しても、`0` の戻り値を `255` に変える候補は発行を拒否した。同じ操作で保持条件を削除する要求も拒否し、どちらも SPG と動的ライブラリの公開を更新しなかった。
 
-要求者が `0` を特別値にする仕様を別途承認すると、元の要求 ID に新しい参照版を対応させ、別のネイティブ例を維持したまま発行できた。実際の C 入口で `0`、`3`、`-1` を実行し、`255`、`3`、`-1` を確認した。ソルバーが利用できない場合は判断不能として発行を見送る。発行側がどの既承認版と計画を選ぶかは、従来の `preserve_from` と `plan_from` の承認手順に従う。 [発行条件の指定](../PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[統合試験](../../benchmarks/test_result_proofs.py)
+要求者が `0` を特別値にする仕様を別途承認すると、元の要求 ID に新しい参照版を対応させ、別のネイティブ例を維持したまま発行できた。実際の C 入口で `0`、`3`、`-1` を実行し、`255`、`3`、`-1` を確認した。ソルバーが利用できない場合は判断不能として発行を見送る。発行側がどの既承認版と計画を選ぶかは、従来の `preserve_from` と `plan_from` の承認手順に従う。 [発行条件の指定](../PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[統合試験](../../benchmarks/review/test_result_proofs.py)
 
 ## 承認した振る舞いから実装を選ぶ
 
 QOI の公開入口を一度 Hole にし、純粋な同じ署名の候補をライブラリに二つ用意した。うち一つが透明度 0 を誤処理する。保存した 4 例による `complete_call` は両方を候補として返した。承認済みの結果同値性を保持して同じ操作を呼ぶと、Kernel が誤った候補を除き、残った転送先を構築した。生成した C 入口は、透明度 0 の 64 入力を含む 256 画素で上流の添字計算と一致した。同値な候補を一つ増やすと二つが残り、未完成の状態を保持した。 [実行記録](../measurements/qoi-equivalent-call-selection.json)
 
-エージェントが候補とするモジュールと承認する振る舞いを選んだあと、判別用の入力の作成と候補ごとの判定を Kernel が行う。保存例がない場合も、承認した同値性だけで呼び出し先を構築できることを別の統合試験で確認した。ソルバーが使えないときは判定不能の理由を返した。 [操作と診断](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)・[呼び出し構築の試験](../../benchmarks/test_call_synthesis.py)
+エージェントが候補とするモジュールと承認する振る舞いを選んだあと、判別用の入力の作成と候補ごとの判定を Kernel が行う。保存例がない場合も、承認した同値性だけで呼び出し先を構築できることを別の統合試験で確認した。ソルバーが使えないときは判定不能の理由を返した。 [操作と診断](../PROTOCOL.md#保存した条件から呼び出し先を選ぶ)・[呼び出し構築の試験](../../benchmarks/compatibility/test_call_synthesis.py)
 
 ## スカラー入口を維持して内部の引数をレコードにする
 
-到達する純粋な処理では、スカラーだけを持つレコードの生成、受け渡し、フィールド取得も解析する。フィールド ID に従って値を固定幅のビット列に配置し、宣言順に対応する部分を取り出す。`bool` のフィールドは 1 ビットで扱う。フィールドの並べ替えや空レコード、中間関数から返るレコードは統合試験で確認した。 [レコードの検証試験](../../benchmarks/test_scalar_equivalence.py)
+到達する純粋な処理では、スカラーだけを持つレコードの生成、受け渡し、フィールド取得も解析する。フィールド ID に従って値を固定幅のビット列に配置し、宣言順に対応する部分を取り出す。`bool` のフィールドは 1 ビットで扱う。フィールドの並べ替えや空レコード、中間関数から返るレコードは統合試験で確認した。 [レコードの検証試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
 
 QOI の公開入口を保ったまま、内部の実装を RGBA のレコード引数に移した。`pack_parameters` 一件で移行し、保持した戻り値の同値性を発行条件として通過した。生成された C 入口は 256 画素すべてで上流と一致した。旧入口の赤と透明度の値を交換すると型検査と保存例 12 件はすべて通ったが、同値性の検査が反例 `(0, 0, 0, 1)` を見つけた。添字は 11 から 3 に変わり、候補を発行する操作は拒否された。独立した C 利用側も、故障を含む制御用ライブラリの 128 画素で不一致を検出した。 [発行試験の記録](../measurements/qoi-record-equivalence.json)
 
 ## モジュールの旧公開範囲を一つの条件で保持する
 
-QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件と 200 件ずつ生成した。利用側を含む旧モジュールの公開範囲を承認し、引数をレコードにまとめる一つの編集で全件を移行した。発行時には Kernel が承認済みの Git 版を読み、旧関数と候補の対応を取り、各入力で同じ結果になることを検査した。後から追加された公開関数は対象に自動追加されない。旧公開関数を非公開にすると、確定を拒否する。 [条件の指定](../PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[公開範囲の試験](../../benchmarks/test_result_proofs.py)
+QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件と 200 件ずつ生成した。利用側を含む旧モジュールの公開範囲を承認し、引数をレコードにまとめる一つの編集で全件を移行した。発行時には Kernel が承認済みの Git 版を読み、旧関数と候補の対応を取り、各入力で同じ結果になることを検査した。後から追加された公開関数は対象に自動追加されない。旧公開関数を非公開にすると、確定を拒否する。 [条件の指定](../PROTOCOL.md#承認した戻り値の互換性を発行条件にする)・[公開範囲の試験](../../benchmarks/review/test_result_proofs.py)
 
 | 利用側の公開関数 | 発行要求の引数 | 発行の中央値 | 故障を含む発行の拒否まで |
 | ---: | ---: | ---: | ---: |
@@ -67,11 +67,11 @@ QOI の添字計算を呼び、異なる固定値を加える利用側を 20 件
 
 1回の `deliver` で、Kernel は保持条件から故障を特定し、承認した移行版から同じ呼び出しのフィールド対応を取り出し、保持条件と保存例を実行して発行した。要求の引数は両方とも257バイト。実行時間は1関数で3.803秒、8関数で6.894秒だった。独立の利用側で3,200件がすべて一致し、和の順序を変えた編集と新しい C 入口も保持された。 [復旧の計測記録](../measurements/qoi-field-repair.json)・[復旧操作](../PROTOCOL.md#承認済みのフィールド対応を復旧する)
 
-統合試験では、直接の修正1件で影響を受けた2関数が合格することも確認した。局所候補が二つある場合、指定した版が完全なコミット ID でない場合、対応を復旧しても別の故障が残る場合は確定を拒否した。ここでの対象は、安定した ID があり、同じ呼び出しの値式とフィールドの対応を過去版から確認できる変更。外部を含む作用や、変更前後の意図が複数あり得る場合は別に評価する。 [復旧の統合試験](../../benchmarks/test_result_field_repair.py)
+統合試験では、直接の修正1件で影響を受けた2関数が合格することも確認した。局所候補が二つある場合、指定した版が完全なコミット ID でない場合、対応を復旧しても別の故障が残る場合は確定を拒否した。ここでの対象は、安定した ID があり、同じ呼び出しの値式とフィールドの対応を過去版から確認できる変更。外部を含む作用や、変更前後の意図が複数あり得る場合は別に評価する。 [復旧の統合試験](../../benchmarks/qoi/test_result_field_repair.py)
 
 ## レコードを公開する関数の戻り値を照合する
 
-公開関数のレコード引数と戻り値を、安定したフィールド ID とスカラー型の組で照合する。比較式では、各版の宣言順に入力を配置し、戻り値を共通のフィールド単位で比較する。統合で番号が変わった場合のレコード型と値の対応、空レコード、64 ビットの最大値と真偽値を含む反例、フィールドを追加した際の署名変更を統合試験で確認した。 [公開レコードの統合試験](../../benchmarks/test_public_record_equivalence.py)・[割り当てが移る統合の試験](../../benchmarks/test_branch_merge.py)
+公開関数のレコード引数と戻り値を、安定したフィールド ID とスカラー型の組で照合する。比較式では、各版の宣言順に入力を配置し、戻り値を共通のフィールド単位で比較する。統合で番号が変わった場合のレコード型と値の対応、空レコード、64 ビットの最大値と真偽値を含む反例、フィールドを追加した際の署名変更を統合試験で確認した。 [公開レコードの統合試験](../../benchmarks/qoi/test_public_record_equivalence.py)・[割り当てが移る統合の試験](../../benchmarks/migration/test_branch_merge.py)
 
 QOI の `QOI_OP_DIFF` は、前の画素に色ごとの小さい差分を加えて次の画素を得る。画素をレコードで受け取り、更新後のレコードを返す公開関数を構成した。宣言順を入れ替えた版を発行し、4 種の値から成る各成分の組み合わせと 64 個の差分命令について、実際の上流 C デコーダーとの比較で16,384件が一致した。 [QOI の差分デコード](https://github.com/phoboslab/qoi/blob/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h#L561)
 
@@ -115,19 +115,19 @@ macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンド
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/scalar_compatibility.py /path/to/qoi \
+python3 -m benchmarks.compatibility.scalar_compatibility /path/to/qoi \
   --z3 /path/to/z3 --cbmc /path/to/cbmc --kani /path/to/kani-driver
-python3 benchmarks/qoi_synthesis.py /path/to/qoi --z3 /path/to/z3
-python3 benchmarks/qoi_record_proof.py /path/to/qoi --z3 /path/to/z3
-python3 benchmarks/qoi_module_proofs.py /path/to/qoi --z3 /path/to/z3 --callers 200
-python3 benchmarks/qoi_module_controls.py /path/to/qoi --callers 200 \
+python3 -m benchmarks.qoi.qoi_synthesis /path/to/qoi --z3 /path/to/z3
+python3 -m benchmarks.qoi.qoi_record_proof /path/to/qoi --z3 /path/to/z3
+python3 -m benchmarks.qoi.qoi_module_proofs /path/to/qoi --z3 /path/to/z3 --callers 200
+python3 -m benchmarks.qoi.qoi_module_controls /path/to/qoi --callers 200 \
   --cbmc /path/to/cbmc --kani /path/to/kani-driver
-python3 benchmarks/qoi_field_repair.py /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
-python3 benchmarks/qoi_public_record_proof.py /path/to/qoi --z3 /path/to/z3
-MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi
-MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi \
+python3 -m benchmarks.qoi.qoi_field_repair /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
+python3 -m benchmarks.qoi.qoi_public_record_proof /path/to/qoi --z3 /path/to/z3
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 20 200 1000 --qoi /path/to/qoi \
   --exact-slice-only --binary /path/to/mizume-at-1dbf16a
-MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py \
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
   --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/mizume-at-9b4a21a
-MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 10000 --repetitions 1 --qoi /path/to/qoi
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse --consumers 10000 --repetitions 1 --qoi /path/to/qoi
 ```

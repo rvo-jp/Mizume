@@ -4,7 +4,7 @@ QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間�
 
 ## 対象範囲と旧 API の維持
 
-エージェントに相当する入力は、旧関数、引数とフィールドの対応、新しい入口名、移行するモジュール。Kernel は新旧の境界を組み立て、元の本体を引き継ぎ、該当モジュールに属する直接呼び出しを一括で変更した。最大規模では呼び出し元253件のうち200件を移行した。別モジュールから旧関数を使う50件と、同じ名前の別関数を呼ぶ3件は元の参照を保持した。レコードの格納順を引数順と逆にした試験では、引数式からバッファへ書き込む順番も維持した。 [引数の評価順と旧宣言の試験](../../benchmarks/test_records.py)
+エージェントに相当する入力は、旧関数、引数とフィールドの対応、新しい入口名、移行するモジュール。Kernel は新旧の境界を組み立て、元の本体を引き継ぎ、該当モジュールに属する直接呼び出しを一括で変更した。最大規模では呼び出し元253件のうち200件を移行した。別モジュールから旧関数を使う50件と、同じ名前の別関数を呼ぶ3件は元の参照を保持した。レコードの格納順を引数順と逆にした試験では、引数式からバッファへ書き込む順番も維持した。 [引数の評価順と旧宣言の試験](../../benchmarks/migration/test_records.py)
 
 | 移行する呼び出し | MCP の構造編集 | MCP 要求 | 利用側の各入口での検査 |
 | ---: | ---: | ---: | ---: |
@@ -24,7 +24,7 @@ QOI の `qoi_desc` は、画像の幅、高さ、チャンネル数、色空間�
 
 最初の移行指示で幅と高さの対応を逆に指定した場合、Mizume は旧入口と移行した呼び出しを一貫して変換したため、旧来の観測はすべて合格した。新 API をフィールド名の意味から使う独立した利用側では510件が不一致だった。Kernel は指定された対応を後続版でも守る。初回の対応の意味は、既存の型と独立した利用例などの基準で確かめる必要がある。
 
-旧仮引数とレコードのフィールドに共通の名前と型がある場合、Kernel がその対応を決められる。QOI の200件でフィールド ID を省略すると、幅と高さを名前で区別し、同じ10,626件に合格した。要求は616バイトから589バイトになった。名前か型が一致しない場合は、自動で結び付けず対象の仮引数を返す。初回の対応を形式的に決められる範囲は、合意した名前と型を両方の宣言が持つ場合。 [名前から対応した測定](../measurements/qoi-named-parameter-migration.json)・[対応しない入力の試験](../../benchmarks/test_records.py)
+旧仮引数とレコードのフィールドに共通の名前と型がある場合、Kernel がその対応を決められる。QOI の200件でフィールド ID を省略すると、幅と高さを名前で区別し、同じ10,626件に合格した。要求は616バイトから589バイトになった。名前か型が一致しない場合は、自動で結び付けず対象の仮引数を返す。初回の対応を形式的に決められる範囲は、合意した名前と型を両方の宣言が持つ場合。 [名前から対応した測定](../measurements/qoi-named-parameter-migration.json)・[対応しない入力の試験](../../benchmarks/migration/test_records.py)
 
 ## 移行後の呼び出し方針を保持する
 
@@ -36,7 +36,7 @@ Rust は旧関数の `deprecated` とモジュールの `deny`、C++ は `deprec
 
 型付き API と旧入口の委譲がある版を作り、既存の200件は引き続き旧入口を使う状態から始めた。モジュールを指定して一件を例外にすると、制限だけの編集は199件の違反を示した。制限の保存と `enforce_call_scope` を同時に送ると、Kernel が確定済みの委譲を読み、残り199件の呼び出しを変換した。二つの構造編集を一回の615バイトの要求で送り、保存42例が合格した。例外一件と別モジュールの53件も維持し、旧入口・呼び出し元・新しい型を使う入口を合わせた10,626件が独立試験で一致した。 [修復の測定](../measurements/qoi-scope-repair.json)
 
-別の試験では、二つの古い呼び出しが入った作業版を保持し、一回の再開操作で修復した。旧入口の委譲契約を解除した場合は修復を拒否した。承認された意味を明確に復元できる範囲に処理を限定できる。Rust・C++ の参照照会と一括編集でも対応できる類型であり、対照と同条件のエージェントによる復旧費用は未計測。 [再開と修復の前提](../../benchmarks/test_call_scope.py)
+別の試験では、二つの古い呼び出しが入った作業版を保持し、一回の再開操作で修復した。旧入口の委譲契約を解除した場合は修復を拒否した。承認された意味を明確に復元できる範囲に処理を限定できる。Rust・C++ の参照照会と一括編集でも対応できる類型であり、対照と同条件のエージェントによる復旧費用は未計測。 [再開と修復の前提](../../benchmarks/migration/test_call_scope.py)
 
 ## 再現
 
@@ -44,10 +44,10 @@ macOS arm64 で固定コミットを含む QOI のローカルリポジトリを
 
 ```sh
 cargo build --release --locked
-python3 benchmarks/qoi_parameter_migration.py /path/to/qoi \
+python3 -m benchmarks.qoi.qoi_parameter_migration /path/to/qoi \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
-python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope \
+python3 -m benchmarks.qoi.qoi_parameter_migration /path/to/qoi --sizes 200 --scope \
   --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
-python3 benchmarks/qoi_parameter_migration.py /path/to/qoi --sizes 200 --scope --match-fields-by-name
-python3 benchmarks/qoi_scope_repair.py /path/to/qoi
+python3 -m benchmarks.qoi.qoi_parameter_migration /path/to/qoi --sizes 200 --scope --match-fields-by-name
+python3 -m benchmarks.qoi.qoi_scope_repair /path/to/qoi
 ```

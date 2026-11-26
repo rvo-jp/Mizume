@@ -44,32 +44,32 @@ Rust・C++ の対照でも、同じケースのマニフェストを Git に保�
 
 ### 固定値の正当な改訂を発行する
 
-同じ LZ4 v1.10.0 で、追加したラッパーの製品方針を 64 バイトから 32 バイトへ変える試験を行った。旧版の 64 バイトの例を保持する通常の発行では 12 件の回帰を検出した。新しい計画の C 利用例 12 件と委譲契約 1 件を指定すると、Kernel は指定した改訂を確認して発行した。旧来の二つの C シンボルと署名を保持し、独立した利用側で旧可変長 API 48 件、新しい固定長 API 12 件に合格した。対象外の旧例を保護する動作は別の試験で確認した。 [発行結果の記録](../measurements/lz4-c-workflow.json)・[指定外の旧例を守る試験](../../benchmarks/test_release_plan.py)
+同じ LZ4 v1.10.0 で、追加したラッパーの製品方針を 64 バイトから 32 バイトへ変える試験を行った。旧版の 64 バイトの例を保持する通常の発行では 12 件の回帰を検出した。新しい計画の C 利用例 12 件と委譲契約 1 件を指定すると、Kernel は指定した改訂を確認して発行した。旧来の二つの C シンボルと署名を保持し、独立した利用側で旧可変長 API 48 件、新しい固定長 API 12 件に合格した。対象外の旧例を保護する動作は別の試験で確認した。 [発行結果の記録](../measurements/lz4-c-workflow.json)・[指定外の旧例を守る試験](../../benchmarks/migration/test_release_plan.py)
 
 ### 上流 C ライブラリを直接呼ぶ
 
 Mizume から上流の `LZ4_decompress_safe_partial` を直接呼ぶ版を作った。ポインタと長さの並び、符号付き 32 ビットの長さ、範囲外の戻り値を C インポートに指定した。製品が求める出力容量と要求長の関係、ゼロ出力の扱いは SPG に記録した。生成した宣言をいずれも上流のヘッダーと C17・C++17 で照合し、Mizume 版は LZ4 のアーカイブだけをリンクした。 [引数順と長さの検査](../PROTOCOL.md#c-の引数の順序と長さの幅を指定する)
 
-アダプターを経由する既存版と、Mizume が接続を生成する版を同じ処理系で実行し、発行の 60 件、追加条件を確認する 61 件、固定長の正当な改訂と独立利用側の結果が一致した。別の C ライブラリで確かめたところ、入力長・出力容量がそれぞれ `INT32_MAX` なら宣言どおりに渡り、どちらかが 1 大きい条件では C を呼ばずに指定した値を返した。同じ呼び出しに `size_t *` の出力長がある場合も、範囲超過時は元の長さとバイト列を保持した。 [発行結果](../measurements/lz4-direct-import.json)・[境界の検査](../../benchmarks/test_native_archive.py)
+アダプターを経由する既存版と、Mizume が接続を生成する版を同じ処理系で実行し、発行の 60 件、追加条件を確認する 61 件、固定長の正当な改訂と独立利用側の結果が一致した。別の C ライブラリで確かめたところ、入力長・出力容量がそれぞれ `INT32_MAX` なら宣言どおりに渡り、どちらかが 1 大きい条件では C を呼ばずに指定した値を返した。同じ呼び出しに `size_t *` の出力長がある場合も、範囲超過時は元の長さとバイト列を保持した。 [発行結果](../measurements/lz4-direct-import.json)・[境界の検査](../../benchmarks/native/test_native_archive.py)
 
 ## 再現
 
 macOS arm64 の `clang`、`clang++`、Rust 2024、Apple の `llvm-profdata` と `llvm-cov` を使う。LZ4 のタグ `v1.9.1`、`v1.9.2`、`v1.9.3`、`v1.9.4`、`v1.10.0` の `lib/lz4.c` と `lib/lz4.h` を、それぞれ対応する版のディレクトリに置く。
 
 ```sh
-python3 benchmarks/lz4_partial_contract.py LZ4_SOURCES
+python3 -m benchmarks.compatibility.lz4_partial_contract LZ4_SOURCES
 ```
 
-入力ソースのハッシュ、版ごとの件数、判定が変化する入力の条件、分岐観測を JSON に出力する。 [実行記録](../measurements/lz4-partial-contract.json)・[再現スクリプト](../../benchmarks/lz4_partial_contract.py)
+入力ソースのハッシュ、版ごとの件数、判定が変化する入力の条件、分岐観測を JSON に出力する。 [実行記録](../measurements/lz4-partial-contract.json)・[再現スクリプト](../../benchmarks/compatibility/lz4_partial_contract.py)
 
 公開ラッパーの比較では macOS arm64 で `cargo build --release --locked` を実行し、LZ4 v1.10.0 の `include/` と `lib/` を含むインストール先を渡す。
 
 ```sh
-python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4
-python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --direct-import
+python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4
+python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --direct-import
 ```
 
-使用したライブラリのハッシュと、三方式での検査結果を JSON に出力する。 [実行記録](../measurements/lz4-c-workflow.json)・[再現スクリプト](../../benchmarks/lz4_c_workflow.py)
+使用したライブラリのハッシュと、三方式での検査結果を JSON に出力する。 [実行記録](../measurements/lz4-c-workflow.json)・[再現スクリプト](../../benchmarks/compatibility/lz4_c_workflow.py)
 
 ### 試験プロセスの終了を待つ時間
 
@@ -78,5 +78,5 @@ python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --direct-import
 現行の処理系同士を比較するときは、比較元の実行ファイルを指定する。保存した測定を再現するときは、変更前の `c16cb28` と終了通知を追加した版を同じ環境でビルドし、当時の環境変数を設定するスクリプトを Git 履歴から取得する。 [計測時のスクリプト](https://github.com/rvo-jp/Mizume/blob/1c686bb9081d3654f555b542eb987138ac8ea906/benchmarks/lz4_c_workflow.py)
 
 ```sh
-python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --compare-native-wait /path/to/baseline-binary
+python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --compare-native-wait /path/to/baseline-binary
 ```
