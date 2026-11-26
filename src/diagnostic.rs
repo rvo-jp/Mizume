@@ -378,6 +378,8 @@ pub(crate) struct CallSynthesisEvidence {
     pub separating_example: Option<SeparatingExample>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub computed_example: Option<ComputedSynthesisExample>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oracle_result: Option<ReturnValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equivalent_results: bool,
 }

@@ -56,6 +56,7 @@ pub(crate) enum Request {
         library: Id,
         #[serde(default)]
         byte_fold: bool,
+        native_oracle: Option<crate::refactor::synthesis::Oracle>,
     },
     CompleteAffine {
         function: Id,
@@ -291,8 +292,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             function,
             library,
             byte_fold,
+            native_oracle,
         } => {
-            let (completion, verified) = kernel.complete_call(function, library, byte_fold)?;
+            let (completion, verified) =
+                kernel.complete_call(function, library, byte_fold, native_oracle)?;
             return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
         }
         Request::CompleteAffine {

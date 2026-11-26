@@ -1,0 +1,153 @@
+{
+  "median_delivery_seconds": 6.003228500019759,
+  "processor_sha256": "8b2e77f1a5637144abb74f4b8dbd614eaea6565bff301f31e41760f73821eea7",
+  "trials": [
+    {
+      "candidates": 4,
+      "controls": {
+        "cpp": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.07971045805606991,
+          "independent": 1024,
+          "selected": 0
+        },
+        "rust": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.653847667039372,
+          "independent": 1024,
+          "selected": 0
+        }
+      },
+      "delivery_bytes": 272,
+      "delivery_seconds": 6.189360333024524,
+      "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6",
+      "independent": 1024,
+      "initial_examples": 4,
+      "library_sha256": "64344ce1b294e41971cf6cd0f8df8f00abe858e412f7c359c93133738f482696",
+      "observations": [
+        {
+          "expected": 2113994766,
+          "inputs": [
+            2113929216
+          ],
+          "remaining": 2,
+          "requirement": 121
+        },
+        {
+          "expected": 0,
+          "inputs": [
+            -65551
+          ],
+          "remaining": 1,
+          "requirement": 122
+        }
+      ],
+      "tag": "v1.9.4",
+      "upstream_commit": "5ff839680134437dbf4678f3d0c7b371d84f4964"
+    },
+    {
+      "candidates": 4,
+      "controls": {
+        "cpp": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.08686474990099669,
+          "independent": 1024,
+          "selected": 0
+        },
+        "rust": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.6268133749254048,
+          "independent": 1024,
+          "selected": 0
+        }
+      },
+      "delivery_bytes": 272,
+      "delivery_seconds": 5.928029583999887,
+      "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6",
+      "independent": 1024,
+      "initial_examples": 4,
+      "library_sha256": "fae85ce56e6188be2226a68647185fcb25845c9ae78a8acebbc0280680e47aa6",
+      "observations": [
+        {
+          "expected": 2113994766,
+          "inputs": [
+            2113929216
+          ],
+          "remaining": 2,
+          "requirement": 121
+        },
+        {
+          "expected": 0,
+          "inputs": [
+            -65551
+          ],
+          "remaining": 1,
+          "requirement": 122
+        }
+      ],
+      "tag": "v1.9.4",
+      "upstream_commit": "5ff839680134437dbf4678f3d0c7b371d84f4964"
+    },
+    {
+      "candidates": 4,
+      "controls": {
+        "cpp": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.06948249996639788,
+          "independent": 1024,
+          "selected": 0
+        },
+        "rust": {
+          "approved_points": {
+            "-1": 0,
+            "2113929216": 2113994766
+          },
+          "compile_seconds": 0.10504058294463903,
+          "independent": 1024,
+          "selected": 0
+        }
+      },
+      "delivery_bytes": 272,
+      "delivery_seconds": 6.003228500019759,
+      "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6",
+      "independent": 1024,
+      "initial_examples": 4,
+      "library_sha256": "a3f5f63543fcdfefdf9739c17eb12bcce130b918ebf7dcfc200efc380c522847",
+      "observations": [
+        {
+          "expected": 2113994766,
+          "inputs": [
+            2113929216
+          ],
+          "remaining": 2,
+          "requirement": 121
+        },
+        {
+          "expected": 0,
+          "inputs": [
+            -65551
+          ],
+          "remaining": 1,
+          "requirement": 122
+        }
+      ],
+      "tag": "v1.9.4",
+      "upstream_commit": "5ff839680134437dbf4678f3d0c7b371d84f4964"
+    }
+  ]
+}

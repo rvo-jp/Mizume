@@ -537,7 +537,7 @@ pub(crate) fn verify_external_library(
     image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
 ) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
-    let (checks, digest) = run_external_library(graph, image, examples, CheckRun::Full)?;
+    let (checks, digest) = run_external_library(graph, image, examples, CheckRun::Full, None)?;
     let mut diagnostics: Vec<_> = checks
         .iter()
         .filter_map(FunctionCheck::diagnostic)
@@ -554,7 +554,23 @@ pub(crate) fn capture_external_library(
     image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
 ) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
-    run_external_library(graph, image, examples, CheckRun::CaptureLibrary)
+    run_external_library(graph, image, examples, CheckRun::CaptureLibrary, None)
+}
+
+pub(crate) fn capture_approved_library(
+    graph: &Graph,
+    image: &Path,
+    sha256: &str,
+    examples: &[FunctionExample<'_>],
+) -> Outcome<Vec<FunctionCheck>> {
+    run_external_library(
+        graph,
+        ExternalLibrary::File(image),
+        examples,
+        CheckRun::CaptureLibrary,
+        Some(sha256),
+    )
+    .map(|(checks, _)| checks)
 }
 
 fn run_external_library(
@@ -562,8 +578,16 @@ fn run_external_library(
     image: ExternalLibrary<'_>,
     examples: &[FunctionExample<'_>],
     mode: CheckRun,
+    approved_sha256: Option<&str>,
 ) -> Outcome<(Vec<FunctionCheck>, LibraryFingerprint)> {
     let staged = external_library::stage(image)?;
+    if approved_sha256.is_some_and(|expected| expected != staged.fingerprint.sha256) {
+        return Err(failure(
+            "external_library_approval_mismatch",
+            None,
+            "the staged library differs from the approved SHA-256",
+        ));
+    }
     let checks =
         returns::run_group_with_mode(graph, None, examples, mode, None, Some(&staged.library))?;
     staged.require_match()?;

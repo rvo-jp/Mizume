@@ -1,4 +1,7 @@
 //! Select a pure library implementation for a forwarding function or byte traversal.
+mod oracle;
+pub(crate) use oracle::Oracle;
+
 use super::delegation::forwarding_reads;
 use crate::{
     check::{byte_fold_state, signature_matches, validate},
@@ -54,6 +57,8 @@ pub(crate) struct Completion {
     postcondition_trials: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     eliminated_by_postcondition: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    native_oracle: Option<oracle::Used>,
 }
 
 pub(crate) fn complete(
@@ -61,6 +66,7 @@ pub(crate) fn complete(
     target: Id,
     library: Id,
     byte_fold: bool,
+    oracle: Option<Oracle>,
     snapshot: &Path,
 ) -> Outcome<(Completion, Vec<Id>)> {
     validate(graph)?;
@@ -82,6 +88,13 @@ pub(crate) fn complete(
         return Err(expected_stub(target));
     }
     let fold = byte_fold || update.is_some();
+    if fold && oracle.is_some() {
+        return Err(failure(
+            "invalid_native_oracle",
+            target,
+            "a native oracle selects among implementations of an empty scalar function",
+        ));
+    }
     let construct_fold = byte_fold && update.is_none();
     if construct_fold && byte_fold_state(graph, target).is_none() {
         return Err(failure(
@@ -307,6 +320,10 @@ pub(crate) fn complete(
         diagnostics[0].postcondition = unresolved_postcondition.map(Box::new);
         return Err(diagnostics);
     }
+    let native_oracle = oracle
+        .filter(|_| passing.len() > 1)
+        .map(|oracle| oracle.choose(&mut trial, target, call, &args, &mut passing, snapshot))
+        .transpose()?;
     if passing.len() != 1 {
         let no_match = passing.is_empty();
         let (code, message) = if no_match {
@@ -358,6 +375,18 @@ pub(crate) fn complete(
             args,
         },
     );
+    if native_oracle.is_some() {
+        validate(&trial)?;
+        verified = native::verify_candidate(&trial, previous.as_ref())?
+            .ok_or_else(|| {
+                failure(
+                    "synthesis_inconclusive",
+                    target,
+                    "the selected candidate could not replay the approved oracle observations",
+                )
+            })?
+            .passed_requirements()?;
+    }
     let hole = stub.then_some(*result);
     *graph = trial;
     Ok((
@@ -371,6 +400,7 @@ pub(crate) fn complete(
             eliminated_by_equivalence: equivalence.then_some(eliminated_by_equivalence),
             postcondition_trials: postconditions.then_some(postcondition_trials),
             eliminated_by_postcondition: postconditions.then_some(eliminated_by_postcondition),
+            native_oracle,
         },
         verified,
     ))
@@ -594,6 +624,7 @@ fn diagnose(
         inconclusive,
         separating_example,
         computed_example: None,
+        oracle_result: None,
         equivalent_results: false,
     }));
     vec![diagnostic]

@@ -466,10 +466,18 @@ impl Kernel {
         function: Id,
         library: Id,
         byte_fold: bool,
+        native_oracle: Option<crate::refactor::synthesis::Oracle>,
     ) -> Outcome<(crate::refactor::synthesis::Completion, Vec<Id>)> {
         let path = self.store.path();
         let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
-        crate::refactor::synthesis::complete(draft, function, library, byte_fold, path)
+        crate::refactor::synthesis::complete(
+            draft,
+            function,
+            library,
+            byte_fold,
+            native_oracle,
+            path,
+        )
     }
 
     pub(crate) fn complete_affine(
