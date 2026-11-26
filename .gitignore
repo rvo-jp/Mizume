@@ -1,4 +1,5 @@
 /target/
+/.benchmarks/
 .mizume.lock
 .DS_Store
 

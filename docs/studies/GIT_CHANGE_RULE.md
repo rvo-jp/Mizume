@@ -29,7 +29,7 @@ Git は 2016 年に、コピー元が存在する場合だけ文字列を複製�
 macOS arm64 で Python 3、Git、Apple Clang 21.0.0、Coccinelle 1.3.3 を使用した。リポジトリのルートから次を実行する。配布物を再配置した場合は `--spatch` と `--cocci-lib` で実行ファイルと標準規則の絶対パスを渡す。
 
 ```sh
-work=target/benchmarks/git-rules
+work=.benchmarks/git-rules
 mkdir -p "$work"
 change=13092a916d7b8211fd828a6a7ee0d3cefff995e1
 curl -fsSL "https://api.github.com/repos/git/git/commits/$change" -o "$work/$change.json"

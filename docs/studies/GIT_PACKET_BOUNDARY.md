@@ -35,7 +35,7 @@ Git の push でフックが返した更新結果をクライアントに表示�
 [アーカイブ取得手順](GIT_REPORT_CONTRACT.md#再現) のうち導入直前と導入コミットの二つを使う。macOS arm64 の開発ツール（Clang、make、dsymutil、atos）と Python 3.10 以降が必要。クライアントとサーバーは一時ディレクトリ内でビルドする。JSON は標準トレースが表示できる範囲で比較し、副チャネル内では転送時の分割を正規化する。
 
 ```sh
-work=target/benchmarks/git-rules
+work=.benchmarks/git-rules
 python3 benchmarks/provenance/git_packet_boundary.py "$work" > "$work/packet-boundary.json"
 cmp "$work/packet-boundary.json" docs/measurements/git-packet-boundary.json
 ```

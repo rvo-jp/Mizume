@@ -54,7 +54,7 @@ Git の `report-status-v2` 導入では、一つの参照への push が複数�
 macOS arm64、Apple Clang 21、Python 3.10、Git、make を使用。Git リポジトリの操作先は一時ディレクトリ内のクライアントとサーバー。公開アーカイブの取得後はオフラインで実行できる。
 
 ```sh
-work=target/benchmarks/git-rules
+work=.benchmarks/git-rules
 mkdir -p "$work"
 for rev in 195d6eaea3b886fe13f422ce6675009ea1351224 63518a574a3a4b8c6f152b29cb1b6d1f66f6e6c7 6cd33dceed60949e2dbc32e3f0f5e67c4c882e1e
 do
