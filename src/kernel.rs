@@ -742,6 +742,11 @@ impl Kernel {
     ) -> Outcome<PreparedRelease> {
         let commit = self.prepare_commit(policy, migration)?;
         let draft = self.draft()?;
+        // Explicit selections are available before reading the approval
+        // commits. A target selection must first be bound to the plan.
+        if release.revise_requirements_for.is_none() {
+            proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
+        }
         let check_results = proofs::has_checks(draft);
         let proposed = (release.plan.is_some() || release.baseline.is_some() || check_results)
             .then(|| {
@@ -773,7 +778,16 @@ impl Kernel {
                 prepared.comparison = Some((commit, comparison));
             }
         }
-        proofs::require_preserved(&self.committed, draft, &prepared.revisions)?;
+        if let Some(target) = prepared.revision_target {
+            if prepared.comparison.is_none() {
+                return Err(failure(
+                    "invalid_requirement_revision",
+                    target,
+                    "select the approved baseline for this revision target",
+                ));
+            }
+            proofs::require_preserved(&self.committed, draft, &prepared.revisions)?;
+        }
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
         }
