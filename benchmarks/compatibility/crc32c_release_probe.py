@@ -102,11 +102,13 @@ def measure(probe, library, passes):
 
 
 def deliver(binary, graph, output_name, approval, *, policy=None, succeeds=True, revision=1,
-            edits=(), dry_run=False):
+            edits=(), dry_run=False, expected_preflight_sha256=None):
     args = dict(revision=revision, edits=list(edits), artifact="dylib", output=output_name,
                 preserve_from=approval, receipt="summary")
     if dry_run:
         args["dry_run"] = True
+    if expected_preflight_sha256 is not None:
+        args["expected_preflight_sha256"] = expected_preflight_sha256
     environment = dict(os.environ)
     if policy is None:
         environment.pop("MIZUME_RELEASE_POLICY", None)
@@ -175,7 +177,19 @@ def alternatives(binary, root, archive, assets, probe):
         if passing != ["forwarded"]:
             raise ValueError(f"expected a unique release candidate, found {passing}")
         chosen, = passing
-        release = deliver(binary, graph, crc.LIB, approved, policy=policy, edits=options[chosen])
+        accepted = previews[chosen]
+        expected = accepted["preflight_sha256"]
+        renamed = library_name("renamed")
+        refusal = deliver(binary, graph, renamed, approved, policy=policy, edits=options[chosen],
+                          expected_preflight_sha256=expected, succeeds=False)
+        [renamed_issue] = refusal["diagnostics"]
+        if (renamed_issue["code"] != "release_preflight_changed"
+                or graph.read_bytes() != stable or (root / renamed).exists()):
+            raise ValueError(refusal)
+        release = deliver(binary, graph, crc.LIB, approved, policy=policy, edits=options[chosen],
+                          expected_preflight_sha256=expected)
+        if release["artifact"]["sha256"] != accepted["artifact"]["sha256"]:
+            raise ValueError(release, accepted)
 
     declined, = previews["table"]["diagnostics"]
     if (declined["code"] != "release_probe_failed" or release["revision"] != 2
@@ -195,10 +209,10 @@ def alternatives(binary, root, archive, assets, probe):
                 or extend(extend(seed, head, len(head)), tail, len(tail)) != crc.checksum(seed, data)):
             raise ValueError("the chosen binary failed the independent checksum")
         observed += 3
-    accepted = previews[chosen]
     return dict(chosen=chosen, declined=declined["code"],
                 declined_metrics=declined["release_probe_metrics"],
                 selected_metrics=accepted["native_probe"]["metrics"], base_revision=accepted["revision"],
+                preflight_sha256=accepted["preflight_sha256"], renamed_refusal=renamed_issue["code"],
                 candidate_revision=accepted["candidate_revision"], published_revision=release["revision"],
                 independent_observations=observed, native_probe=release["native_probe"])
 

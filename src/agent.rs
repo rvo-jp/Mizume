@@ -269,9 +269,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 when publishing the same candidate. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
+                "expected_preflight_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
@@ -631,6 +632,7 @@ struct Deliver {
     output: String,
     #[serde(default)]
     dry_run: bool,
+    expected_preflight_sha256: Option<String>,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
     allow_toolchain_change: Option<bool>,
@@ -693,6 +695,7 @@ impl Deliver {
 struct Publication<'a> {
     path: &'a Path,
     dry_run: bool,
+    expected_preflight_sha256: Option<&'a str>,
     policy_sha256: Option<&'a str>,
     native_probe: Option<&'a native::release_probe::Approval>,
     preserve_from: Option<&'a str>,
@@ -836,6 +839,20 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             if let Some(policy) = &release_policy {
                 args.apply_release_policy(&policy.fields)?;
             }
+            if let Some(digest) = &args.expected_preflight_sha256
+                && (args.dry_run
+                    || release_policy.is_none()
+                    || digest.len() != 64
+                    || !digest
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+            {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "use a lowercase SHA-256 from a release preflight to publish under a host release policy",
+                ));
+            }
             let artifact = args.artifact.unwrap_or_default();
             let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
             if allow_toolchain_change && args.baseline_evidence.is_none() {
@@ -906,6 +923,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Some(Publication {
                     path: &path,
                     dry_run: args.dry_run,
+                    expected_preflight_sha256: args.expected_preflight_sha256.as_deref(),
                     policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
                     native_probe: release_policy
                         .as_ref()
@@ -1816,14 +1834,35 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ResponseDetail::Full => response["changes"] = json!(diff),
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
-            let (commit, probe) = kernel.finish_release(
-                prepared,
-                &binary,
-                &verified,
-                publication.native_probe,
-                publication.dry_run,
-            )?;
-            (commit, Some((publication, binary, library_evidence, probe)))
+            let release =
+                kernel.verify_release(prepared, &binary, &verified, publication.native_probe)?;
+            let preflight = publication
+                .policy_sha256
+                .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
+                .map(|policy| {
+                    let digest = release.probe.as_ref().map_or_else(
+                        || binary.sha256(),
+                        |probe| Ok(probe.artifact_sha256.clone()),
+                    )?;
+                    kernel.fingerprint_release(&release, policy, digest)
+                })
+                .transpose()?;
+            if let Some(expected) = publication.expected_preflight_sha256
+                && preflight
+                    .as_ref()
+                    .is_none_or(|actual| actual.sha256 != expected)
+            {
+                return Err(failure(
+                    "release_preflight_changed",
+                    None,
+                    "the program, release policy, or artifact changed; preflight the current candidate again",
+                ));
+            }
+            let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
+            (
+                commit,
+                Some((publication, binary, library_evidence, probe, preflight)),
+            )
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
                 Some(verify_edits(kernel, &checks, &mut response)?)
@@ -1875,7 +1914,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 commit.proofs.reused_postconditions,
             );
         }
-        if let Some((publication, binary, library_evidence, probe)) = binary {
+        if let Some((publication, binary, library_evidence, probe, preflight)) = binary {
             let path = publication.path;
             if let Some(digest) = publication.policy_sha256 {
                 response["release_policy_sha256"] = json!(digest);
@@ -1884,7 +1923,15 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             let publication_result = if publication.dry_run {
                 Ok(())
             } else {
-                binary.publish(path, probe.as_ref())
+                let digest = preflight
+                    .as_ref()
+                    .map(|outcome| outcome.artifact_sha256.as_str())
+                    .or_else(|| {
+                        probe
+                            .as_ref()
+                            .map(|outcome| outcome.artifact_sha256.as_str())
+                    });
+                binary.publish(path, digest)
             };
             response["artifact"] = match publication_result {
                 Ok(()) => {
@@ -1899,7 +1946,12 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     } else {
                         "published"
                     };
-                    json!({"status":status,"output":path})
+                    let mut artifact = json!({"status":status,"output":path});
+                    if let Some(preflight) = preflight {
+                        response["preflight_sha256"] = json!(preflight.sha256);
+                        artifact["sha256"] = json!(preflight.artifact_sha256);
+                    }
+                    artifact
                 }
                 Err(diagnostics) => {
                     json!({"status":"failed","output":path,"diagnostics":diagnostics})

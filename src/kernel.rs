@@ -12,7 +12,8 @@ use crate::{
         PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
     review::{
-        Baseline, Comparison, Projection, Section, evidence, plan, proofs, result_equivalence,
+        Baseline, Comparison, Projection, Section, evidence, plan, proofs,
+        release_policy::Preflight, result_equivalence,
     },
     store::{Store, load_snapshot},
 };
@@ -95,6 +96,11 @@ pub(crate) struct PreparedRelease {
     plan: Option<plan::PreparedPlan>,
     revisions: BTreeSet<Id>,
     revision_target: Option<Id>,
+}
+
+pub(crate) struct VerifiedRelease {
+    commit: PreparedCommit,
+    pub(crate) probe: Option<native::release_probe::Receipt>,
 }
 
 struct PreparedCommit {
@@ -1187,14 +1193,13 @@ impl Kernel {
         Ok(prepared)
     }
 
-    pub(crate) fn finish_release(
-        &mut self,
+    pub(crate) fn verify_release(
+        &self,
         mut prepared: PreparedRelease,
         artifact: &native::VerifiedArtifact,
         verified: &native::VerifiedRequirements,
         probe: Option<&native::release_probe::Approval>,
-        dry_run: bool,
-    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
+    ) -> Outcome<VerifiedRelease> {
         if let Some(plan) = prepared.plan {
             prepared.commit.receipt.planned_requirements =
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
@@ -1216,11 +1221,39 @@ impl Kernel {
         let probe = probe
             .map(|approval| artifact.check_release_probe(approval))
             .transpose()?;
-        if dry_run || prepared.commit.receipt.revision == self.committed.revision {
+        Ok(VerifiedRelease {
+            commit: prepared.commit,
+            probe,
+        })
+    }
+
+    pub(crate) fn fingerprint_release(
+        &self,
+        release: &VerifiedRelease,
+        approval_sha256: &str,
+        artifact_sha256: String,
+    ) -> Outcome<Preflight> {
+        let candidate = self.prepared_graph(&release.commit, self.draft()?);
+        Preflight::new(
+            &self.committed,
+            &candidate,
+            approval_sha256,
+            artifact_sha256,
+        )
+    }
+
+    pub(crate) fn finish_release(
+        &mut self,
+        release: VerifiedRelease,
+        dry_run: bool,
+    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
+        let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
             self.rollback()?;
-            return Ok((prepared.commit.receipt, probe));
-        }
-        Ok((self.save_commit(prepared.commit)?, probe))
+            release.commit.receipt
+        } else {
+            self.save_commit(release.commit)?
+        };
+        Ok((commit, release.probe))
     }
 
     fn prepare_commit(

@@ -10,6 +10,8 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.test_release_probe import initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -59,9 +61,9 @@ int main(int argc, char **argv) {
                 return [*edit.requests[1:], dict(op="replace", id=result, node=dict(
                     kind="binary", op=operator, left=left, right=right))]
 
-            def deliver(edits, preview):
+            def deliver(edits, preview, **options):
                 return call(self.binary, graph, "deliver", dict(
-                    revision=1, output=output.name, edits=edits, dry_run=preview))
+                    revision=1, output=output.name, edits=edits, dry_run=preview, **options))
 
             with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
                 for operator in ("add", "subtract"):
@@ -77,9 +79,64 @@ int main(int argc, char **argv) {
                             self.assertEqual(report["artifact"]["status"], "verified")
                             self.assertEqual((report["revision"], report["candidate_revision"]), (1, 2))
                             self.assertEqual(report["native_probe"]["probe_sha256"], sha256(probe.read_bytes()).hexdigest())
-                response, report = deliver(candidate("add"), False)
+                            accepted = report
+                sha = accepted["preflight_sha256"]
+                expected = dict(expected_preflight_sha256=sha)
+                changed = [*candidate("add"), dict(op="insert", node=dict(
+                    kind="requirement", statement="A new unreviewed requirement", targets=[entry]))]
+                fixed_policy = policy.read_bytes()
+                for name, edits, contents in (("program", changed, fixed_policy),
+                                               ("policy", candidate("add"), fixed_policy + b"\n")):
+                    with self.subTest(changed=name):
+                        policy.write_bytes(contents)
+                        response, mismatched = deliver(edits, False, **expected)
+                        self.assertTrue(response["isError"], mismatched)
+                        self.assertEqual(mismatched["diagnostics"][0]["code"], "release_preflight_changed")
+                        self.assertEqual(graph.read_bytes(), before)
+                        self.assertFalse(output.exists())
+                policy.write_bytes(fixed_policy)
+                response, report = deliver(candidate("add"), False, **expected)
             self.assertFalse(response["isError"], report)
             self.assertEqual(report["revision"], 2)
             self.assertEqual(report["artifact"]["status"], "published")
-            self.assertEqual(report["native_probe"]["artifact_sha256"], sha256(output.read_bytes()).hexdigest())
+            digest = sha256(output.read_bytes()).hexdigest()
+            self.assertEqual(report["native_probe"]["artifact_sha256"], digest)
+            self.assertEqual(accepted["artifact"]["sha256"], digest)
+            self.assertEqual(report["artifact"]["sha256"], digest)
+            self.assertEqual(report["preflight_sha256"], sha)
             self.assertEqual(run([output, "2"], cwd=root, timeout=10).returncode, 19)
+
+    def test_preflight_can_bind_an_existing_revision_using_only_a_pinned_baseline(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve the executable")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            policy = root / "approved.json"
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline)))
+            original = graph.read_bytes()
+            output = root / "verified"
+            request = dict(revision=1, edits=[], output=output.name)
+            with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+                response, preview = call(self.binary, graph, "deliver", dict(request, dry_run=True))
+                self.assertFalse(response["isError"], preview)
+                self.assertEqual((preview["revision"], preview["candidate_revision"]), (1, 1))
+                self.assertFalse(output.exists())
+                supplied = dict(request, expected_preflight_sha256=preview["preflight_sha256"])
+                response, refusal = call(self.binary, graph, "deliver", dict(supplied, dry_run=True))
+                self.assertTrue(response["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["code"], "invalid_arguments")
+                os.environ.pop("MIZUME_RELEASE_POLICY")
+                response, refusal = call(self.binary, graph, "deliver", supplied)
+                self.assertTrue(response["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["code"], "invalid_arguments")
+                self.assertFalse(output.exists())
+                os.environ["MIZUME_RELEASE_POLICY"] = str(policy)
+                response, release = call(self.binary, graph, "deliver", supplied)
+            self.assertFalse(response["isError"], release)
+            self.assertEqual(release["revision"], 1)
+            self.assertEqual(release["artifact"]["sha256"], sha256(output.read_bytes()).hexdigest())
+            self.assertEqual(preview["artifact"]["sha256"], release["artifact"]["sha256"])
+            self.assertEqual(graph.read_bytes(), original)

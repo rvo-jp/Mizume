@@ -2,8 +2,9 @@
 use crate::{
     history::valid_oid,
     kernel::{Outcome, failure},
-    model::Id,
+    model::{Graph, Id},
     native::{DeliveryArtifact, release_probe},
+    store::fingerprint,
 };
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -19,6 +20,36 @@ const MAX_POLICY_BYTES: u64 = 16 * 1024;
 pub(crate) struct Loaded {
     pub(crate) fields: Policy,
     pub(crate) sha256: String,
+}
+
+pub(crate) struct Preflight {
+    pub(crate) sha256: String,
+    pub(crate) artifact_sha256: String,
+}
+
+impl Preflight {
+    pub(crate) fn new(
+        base: &Graph,
+        candidate: &Graph,
+        approval_sha256: &str,
+        artifact_sha256: String,
+    ) -> Outcome<Self> {
+        let graph_sha256 = |graph| {
+            fingerprint(graph)
+                .map_err(|error| failure("release_fingerprint_failed", None, error.to_string()))
+        };
+        let mut digest = Sha256::new();
+        digest.update(b"mizume-release-preflight-v1\n");
+        for part in [graph_sha256(base)?, graph_sha256(candidate)?] {
+            digest.update(part);
+        }
+        digest.update(approval_sha256);
+        digest.update(&artifact_sha256);
+        Ok(Self {
+            sha256: format!("{:x}", digest.finalize()),
+            artifact_sha256,
+        })
+    }
 }
 
 #[derive(Deserialize)]

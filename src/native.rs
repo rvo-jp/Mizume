@@ -496,6 +496,10 @@ impl VerifiedArtifact {
         approval.check(self.staged_path())
     }
 
+    pub(crate) fn sha256(&self) -> Outcome<String> {
+        file_digest(self.staged_path())
+    }
+
     pub(crate) fn library_observations(
         &self,
     ) -> Option<(&str, impl Iterator<Item = &FunctionCheck> + Clone)> {
@@ -508,13 +512,9 @@ impl VerifiedArtifact {
         ))
     }
 
-    pub(crate) fn publish(
-        &self,
-        path: &Path,
-        probed: Option<&release_probe::Receipt>,
-    ) -> Outcome<()> {
-        if let Some(proof) = probed {
-            release_probe::require_exact(self.staged_path(), &proof.artifact_sha256)?;
+    pub(crate) fn publish(&self, path: &Path, expected_sha256: Option<&str>) -> Outcome<()> {
+        if let Some(digest) = expected_sha256 {
+            release_probe::require_exact(self.staged_path(), digest)?;
         }
         match self {
             Self::Executable(executable) => executable.binary.publish(path),
