@@ -49,7 +49,7 @@ pub(crate) enum Artifact {
     CImportHeader,
 }
 
-#[derive(Clone, Copy, Default, serde::Deserialize)]
+#[derive(Clone, Copy, Default, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DeliveryArtifact {
     #[default]

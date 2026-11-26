@@ -1,0 +1,123 @@
+//! Enforce publication conditions provided by the release environment.
+use crate::{
+    history::valid_oid,
+    kernel::{Outcome, failure},
+    model::Id,
+    native::DeliveryArtifact,
+};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    env,
+    fs::{self, File},
+    io::Read,
+};
+
+const MAX_POLICY_BYTES: u64 = 16 * 1024;
+
+pub(crate) struct Loaded {
+    pub(crate) fields: Policy,
+    pub(crate) sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Policy {
+    format: u32,
+    pub(crate) artifact: DeliveryArtifact,
+    pub(crate) preserve_from: Option<String>,
+    pub(crate) baseline_evidence: Option<String>,
+    #[serde(default)]
+    pub(crate) allow_toolchain_change: bool,
+    pub(crate) plan_from: Option<String>,
+    #[serde(default)]
+    pub(crate) revise_requirements: Vec<Id>,
+    pub(crate) revise_requirements_for: Option<Id>,
+}
+
+pub(crate) fn load() -> Outcome<Option<Loaded>> {
+    let Some(path) = env::var_os("MIZUME_RELEASE_POLICY") else {
+        return Ok(None);
+    };
+    let open_error = |error: std::io::Error| invalid(error.to_string());
+    if !fs::metadata(&path).map_err(open_error)?.is_file() {
+        return Err(invalid("select a regular release policy JSON file"));
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(open_error)?
+        .take(MAX_POLICY_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(open_error)?;
+    if bytes.len() as u64 > MAX_POLICY_BYTES {
+        return Err(invalid("the release policy must fit in 16 KiB"));
+    }
+    let fields: Policy =
+        serde_json::from_slice(&bytes).map_err(|error| invalid(error.to_string()))?;
+    fields.validate()?;
+    Ok(Some(Loaded {
+        fields,
+        sha256: format!("{:x}", Sha256::digest(bytes)),
+    }))
+}
+
+impl Policy {
+    fn validate(&self) -> Outcome<()> {
+        if self.format != 1 || (self.preserve_from.is_none() && self.plan_from.is_none()) {
+            return Err(invalid("use format 1 with an approved baseline or plan"));
+        }
+        if [&self.preserve_from, &self.plan_from]
+            .iter()
+            .filter_map(|commit| commit.as_deref())
+            .any(|commit| !valid_oid(commit))
+        {
+            return Err(invalid("pinned approvals need full Git commit IDs"));
+        }
+        if self.baseline_evidence.is_some() && self.preserve_from.is_none()
+            || self.allow_toolchain_change && self.baseline_evidence.is_none()
+        {
+            return Err(invalid(
+                "a pinned observation file needs a baseline approval, and a toolchain change needs that file",
+            ));
+        }
+        let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();
+        if revisions.len() != self.revise_requirements.len()
+            || revisions.len() > super::plan::MAX_REQUIREMENT_REVISIONS
+            || revisions.contains(&Id(0))
+            || self.revise_requirements_for == Some(Id(0))
+            || (!revisions.is_empty() && self.revise_requirements_for.is_some())
+            || ((!revisions.is_empty() || self.revise_requirements_for.is_some())
+                && (self.preserve_from.is_none() || self.plan_from.is_none()))
+        {
+            return Err(invalid(
+                "pin the baseline and plan with distinct revision IDs or one approved target",
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn pin<T: Clone + PartialEq>(
+    request: &mut Option<T>,
+    pinned: Option<&T>,
+    field: &str,
+) -> Outcome<()> {
+    if request.as_ref().is_some_and(|value| Some(value) != pinned) {
+        return Err(conflict(field));
+    }
+    *request = pinned.cloned();
+    Ok(())
+}
+
+pub(crate) fn conflict(field: &str) -> crate::kernel::Failure {
+    failure(
+        "release_policy_conflict",
+        None,
+        format!("{field} conflicts with the pinned release policy"),
+    )
+}
+
+fn invalid(message: impl Into<String>) -> crate::kernel::Failure {
+    failure("invalid_release_policy", None, message)
+}

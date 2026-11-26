@@ -259,7 +259,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
@@ -615,14 +615,12 @@ struct Deliver {
     output: String,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
-    #[serde(default)]
-    allow_toolchain_change: bool,
+    allow_toolchain_change: Option<bool>,
     plan_from: Option<String>,
     #[serde(default)]
     revise_requirements: Vec<Id>,
     revise_requirements_for: Option<Id>,
-    #[serde(default)]
-    artifact: native::DeliveryArtifact,
+    artifact: Option<native::DeliveryArtifact>,
     #[serde(default)]
     export_library_evidence: bool,
     #[serde(default)]
@@ -631,8 +629,52 @@ struct Deliver {
     receipt: ResponseDetail,
 }
 
+impl Deliver {
+    fn apply_release_policy(
+        &mut self,
+        policy: &crate::review::release_policy::Policy,
+    ) -> Outcome<()> {
+        use crate::review::release_policy::{conflict, pin};
+        pin(&mut self.artifact, Some(&policy.artifact), "artifact")?;
+        pin(
+            &mut self.preserve_from,
+            policy.preserve_from.as_ref(),
+            "preserve_from",
+        )?;
+        pin(
+            &mut self.baseline_evidence,
+            policy.baseline_evidence.as_ref(),
+            "baseline_evidence",
+        )?;
+        pin(
+            &mut self.allow_toolchain_change,
+            Some(&policy.allow_toolchain_change),
+            "allow_toolchain_change",
+        )?;
+        pin(&mut self.plan_from, policy.plan_from.as_ref(), "plan_from")?;
+        pin(
+            &mut self.revise_requirements_for,
+            policy.revise_requirements_for.as_ref(),
+            "revise_requirements_for",
+        )?;
+        if !self.revise_requirements.is_empty() {
+            let mut requested = self.revise_requirements.clone();
+            let mut expected = policy.revise_requirements.clone();
+            requested.sort_unstable();
+            expected.sort_unstable();
+            if requested != expected {
+                return Err(conflict("revise_requirements"));
+            }
+        }
+        self.revise_requirements
+            .clone_from(&policy.revise_requirements);
+        Ok(())
+    }
+}
+
 struct Publication<'a> {
     path: &'a Path,
+    policy_sha256: Option<&'a str>,
     preserve_from: Option<&'a str>,
     baseline_evidence: Option<&'a str>,
     allow_toolchain_change: bool,
@@ -767,16 +809,21 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "describe" => with_args(args, describe),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
-        "deliver" => with_args(args, |args: Deliver| {
-            if args.allow_toolchain_change && args.baseline_evidence.is_none() {
+        "deliver" => with_args(args, |mut args: Deliver| {
+            let release_policy = crate::review::release_policy::load()?;
+            if let Some(policy) = &release_policy {
+                args.apply_release_policy(&policy.fields)?;
+            }
+            let artifact = args.artifact.unwrap_or_default();
+            let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
+            if allow_toolchain_change && args.baseline_evidence.is_none() {
                 return Err(failure(
                     "invalid_arguments",
                     None,
                     "allow_toolchain_change requires an approved baseline_evidence file",
                 ));
             }
-            if args.export_library_evidence
-                && !matches!(args.artifact, native::DeliveryArtifact::Dylib)
+            if args.export_library_evidence && !matches!(artifact, native::DeliveryArtifact::Dylib)
             {
                 return Err(failure(
                     "invalid_arguments",
@@ -836,13 +883,14 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 kernel,
                 Some(Publication {
                     path: &path,
+                    policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
                     preserve_from: args.preserve_from.as_deref(),
                     baseline_evidence: args.baseline_evidence.as_deref(),
-                    allow_toolchain_change: args.allow_toolchain_change,
+                    allow_toolchain_change,
                     plan_from: args.plan_from.as_deref(),
                     revise_requirements: &revisions,
                     revise_requirements_for: args.revise_requirements_for,
-                    artifact: args.artifact,
+                    artifact,
                     export_library_evidence: args.export_library_evidence,
                 }),
             )
@@ -1774,6 +1822,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         }
         if let Some((publication, binary, library_evidence)) = binary {
             let path = publication.path;
+            if let Some(digest) = publication.policy_sha256 {
+                response["release_policy_sha256"] = json!(digest);
+            }
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {
                 Ok(()) => {

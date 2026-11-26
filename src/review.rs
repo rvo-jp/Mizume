@@ -9,6 +9,7 @@ pub(crate) mod plan;
 mod preservation;
 mod prior;
 pub(crate) mod proofs;
+pub(crate) mod release_policy;
 mod replay_cache;
 pub(crate) mod result_equivalence;
 mod rules;

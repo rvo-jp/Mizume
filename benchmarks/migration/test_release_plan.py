@@ -1,5 +1,6 @@
 """A release must retain and pass the checks approved before implementation."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -107,6 +108,45 @@ class ReleasePlanTests(unittest.TestCase):
         self.assertEqual(accepted["artifact"]["status"], "published")
         for value in (0, 1):
             self.assertEqual(run([self.project / "report", str(value)], self.project, 5)[0], 7 + value)
+
+        self.graph.write_bytes(planned_bytes)
+        policies = self.project / "release-policy.json"
+        config = dict(format=1, artifact="executable", preserve_from=baseline, plan_from=approval)
+        request = dict(revision=2, edits=missing, output="unguarded-request")
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policies),
+                                     "PATH": str(toolchain) + os.pathsep + os.environ["PATH"],
+                                     "MIZUME_COMPILER_TRACE": str(trace)}):
+            policies.write_text(json.dumps(dict(config, preserve_from="HEAD")))
+            reply, refused = call(self.binary, self.graph, "deliver", request)
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_release_policy")
+            policies.write_text(json.dumps(config))
+            for override in (dict(plan_from=baseline), dict(preserve_from=approval),
+                             dict(artifact="dylib"), dict(revise_requirements=[new_example]),
+                             dict(revise_requirements_for=entry), dict(allow_toolchain_change=True)):
+                reply, refused = call(self.binary, self.graph, "deliver", dict(request, **override))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "release_policy_conflict")
+            reply, refused = call(self.binary, self.graph, "deliver", request)
+            self.assertTrue(reply["isError"], refused)
+            problem, = refused["diagnostics"]
+            self.assertEqual(problem["code"], "planned_requirements_unmet")
+            self.assertEqual(problem["planned_requirements"]["plan_commit"], approval)
+            self.assertEqual(problem["planned_requirements"]["missing"], 1)
+        self.assertFalse(trace.exists())
+        self.assertFalse((self.project / request["output"]).exists())
+        self.assertEqual(self.graph.read_bytes(), planned_bytes)
+
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policies)}):
+            reply, guarded = call(self.binary, self.graph, "deliver", dict(
+                revision=2, edits=update.requests[1:], output="guarded"))
+        self.assertFalse(reply["isError"], guarded)
+        self.assertEqual(guarded["artifact"]["status"], "published")
+        self.assertEqual(guarded["release_policy_sha256"], sha256(policies.read_bytes()).hexdigest())
+        for field in ("preservation", "planned_requirements", "verified_requirements"):
+            self.assertEqual(guarded[field], accepted[field])
+        for value in (0, 1):
+            self.assertEqual(run([self.project / "guarded", str(value)], self.project, 5)[0], 7 + value)
 
     def test_release_refuses_a_planned_structural_rule_that_is_still_pending(self):
         e = GraphEdits()
