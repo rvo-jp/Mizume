@@ -360,15 +360,17 @@ def record_mizume_result(step, arguments, payload, seen, last_commit):
             step["verified_requirement_count"] = len(verified)
         last_commit.clear()
         if payload.get("refactorings"):
-            step["propagated_calls"] = sum(item["updated_calls"] for item in payload["refactorings"])
+            updated = [item for item in payload["refactorings"] if type(item.get("updated_calls")) is int]
+            if updated:
+                step["propagated_calls"] = sum(item["updated_calls"] for item in updated)
             fields = ("edit", "caller", "callee", "parameter", "updated_calls")
-            changes = [{k: item[k] for k in fields} for item in payload["refactorings"]
+            changes = [{k: item[k] for k in fields} for item in updated
                        if item.get("edit") in step.get("requested_call_argument_edits", ())
                        and all(type(item.get(k)) is int for k in fields)]
             if changes:
                 step["call_argument_changes"] = changes
             variants = [{"variant": item["variant"], "updated_calls": item["updated_calls"]}
-                        for item in payload["refactorings"] if "variant" in item]
+                        for item in updated if type(item.get("variant")) is int]
             if variants:
                 step["published_variants"] = variants
             # A compact apply result deliberately omits the IDs of propagated edits.

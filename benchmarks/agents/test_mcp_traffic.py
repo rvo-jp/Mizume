@@ -13,10 +13,23 @@ class McpTrafficTests(unittest.TestCase):
         step = mizume_call("apply", "completed", args)
         change = {"edit":1,"caller":4,"callee":5,"parameter":7,"updated_calls":2}
         record_mizume_result(step, args, {"revision":3,"refactorings":[{"edit":0,"parameter":5,"updated_calls":3},
-                            {**change,"name":"private"}]}, set(), {})
+                            {**change,"name":"private"}, {"edit":2,"legacy_field":8,"variant":11}]}, set(), {})
+        self.assertEqual(step["propagated_calls"], 5)
         self.assertEqual(step["requested_call_argument_edits"], [1])
         self.assertEqual(step["call_argument_changes"], [change])
         self.assertNotIn("private", str(step))
+
+    def test_c_header_receipt_commits_without_propagating_calls(self):
+        args = {"revision": 3, "edits": [{"op": "export_c_header", "header": "sample.h", "exports": []}]}
+        step = mizume_call("apply", "completed", args)
+        receipt = {"revision": 4, "refactorings": [{"edit": 0, "declared_exports": [
+            {"symbol": "public_function", "id": 12},
+        ]}], "changes": {"added": [12], "updated": []}}
+        last_commit = {}
+        record_mizume_result(step, args, receipt, set(), last_commit)
+        self.assertEqual(step["committed_revision"], 4)
+        self.assertEqual(last_commit["inserted"], {12})
+        self.assertNotIn("propagated_calls", step)
 
     def test_requested_revision_tracks_only_valid_edit_arguments(self):
         for name in ("apply", "deliver"):
