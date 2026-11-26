@@ -82,3 +82,19 @@ macOS arm64 で、上流 1.1.2、同じ上流実装を呼ぶ Mizume の公開層
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT
 ```
+
+## 受理済みの C API から引き継ぐ予備試験
+
+固定版 `37cae36` には公開 C ABI があり、現在の処理系にある静的アーカイブの C インポートはない。上で事前登録したゼロからの導入比較とは別に、上流を再利用できる現行処理系で継続保守の手順を校正する。Mizume の処理系は `9612baf` をビルドし、三方式で Google CRC32C の同じ静的アーカイブを使う。開始時点で旧利用側に合格した二つの API、C ヘッダー、同じ12組の旧 API の確認例を与える。Rust・C++ では提供されたビルドとそれぞれの言語サーバーも利用できる。Mizume は標準 MCP に接続し、構造操作で確定した SPG を提出する。
+
+三方式で各1系列。公開 API 追加、保存用だけの例外、別セッションでの復旧の順で、受理済み提出を引き継ぐ。Codex CLI は毎回新規セッションとし、モデル、各段階300秒、入出力合計50万トークン、方式順の乱数シード0を固定する。復旧の開始時に、直前の提出の C 入口に同じ意味のシード固定を追加する。故障の開始版で保存用210件が不一致、通信と既存 API は全件一致することを先に確認する。この状態を作れない場合は採点側の注入不能として区別する。
+
+採点は提出したソースまたは SPG を別ディレクトリに移し、採点側のヘッダーと固定アーカイブで再ビルドする。公開シンボル集合、既存 C API の852結果、上流の C API 試験、追加分568結果を照合する。トークン、所要時間、利用ツール、開始と提出のハッシュ、各段階の合否を残す。途中で合格しなかった系列も結果に含める。この予備試験は開始版の構築、アーカイブ調達、実行時性能の優位性、開発コストの差の再現性を判定するためのものではなく、引き継ぎと独立採点の成立、および作業内訳を確認する。
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.compatibility.crc32c_agent_trials REPORT.jsonl \
+    --checkout CHECKOUT --z3 /path/to/z3 --preflight
+python3 -m benchmarks.compatibility.crc32c_agent_trials PILOT.jsonl \
+    --checkout CHECKOUT --z3 /path/to/z3
+```
