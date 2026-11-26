@@ -225,3 +225,14 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --relea
 python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --release \
   --before /path/to/mizume-at-e699b5e --report DELIVERY.jsonl --z3 /path/to/z3
 ```
+
+四方式とも3回合格した。変更版の3試行は `deliver` で24件ずつ新しい保持例を作った。旧処理系の提出には、二つの入口に直接付いた保持例はなかった。外部採点の合否は全方式で同じで、保持例の追加は共通採点の必須条件に含めていない。 [全試行と独立採点](../measurements/crc32c-pipeline-delivery-agents.jsonl)・[提出物](../measurements/crc32c-pipeline-delivery-agents.jsonl.sources/)
+
+| 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
+| --- | ---: | ---: | ---: |
+| Mizume の対照 | 166,289 | 31.41秒 | 12 |
+| Mizume の一括発行 | 167,395 | 34.41秒 | 10 |
+| Rust | 130,402 | 45.34秒 | 6 |
+| C++ | 128,526 | 41.14秒 | 5 |
+
+入力中央値は対照比0.7%増。Rust・C++ より少ない時間で完了したが、入力とツール回数は多かった。一括発行の確定後にも、各試行で5・2・2回の照会が続き、全試行でネイティブ例を再検証した。全 Mizume 試行が最初に `recover` を呼び、新規追加の開始版には修復対象がなかった。自動化した検査が後続改訂・復旧に役立つかは別の判定とする。少数の反復で、時間差の一般化や欠陥流出率の差は判定できない。
