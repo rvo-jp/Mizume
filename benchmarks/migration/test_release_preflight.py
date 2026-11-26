@@ -163,10 +163,15 @@ int main(int argc, char **argv) {
             git(root, "commit", "--quiet", "-m", "Save the other branch")
             alternate = git(root, "rev-parse", "HEAD").stdout.strip()
             git(root, "checkout", "--quiet", "--detach", baseline)
+            response, change = call(self.binary, graph, "apply", dict(revision=1, edits=append_intent("Session branch")))
+            self.assertFalse(response["isError"], change)
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Save a different graph at the same revision")
+            self.assertEqual(json.loads(other)["revision"], change["revision"])
             approval = root / "approved.json"
             approval.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline)))
             env = dict(os.environ, MIZUME_RELEASE_POLICY=str(approval))
-            args = dict(revision=1, edits=append_intent("Candidate"), output="verified")
+            args = dict(revision=change["revision"], edits=append_intent("Candidate"), output="verified")
             with Popen([self.binary, "mcp", graph], stdin=PIPE, stdout=PIPE, cwd=root, env=env, bufsize=0) as session:
                 def receive():
                     self.assertTrue(select([session.stdout], [], [], 20)[0], "MCP response timed out")
@@ -177,15 +182,37 @@ int main(int argc, char **argv) {
                 preview = receive()["result"]
                 self.assertFalse(preview["isError"], preview)
                 sha = json.loads(preview["content"][0]["text"])["preflight_sha256"]
+                same_contents = root / "replacement.spg.json"
+                same_contents.write_bytes(graph.read_bytes())
+                same_contents.replace(graph)
+                replay = dict(jsonrpc="2.0", id=3, method="tools/call", params=dict(
+                    name="deliver", arguments=dict(args, dry_run=True)))
+                session.stdin.write(json.dumps(replay).encode() + b"\n")
+                repeated = receive()["result"]
+                self.assertFalse(repeated["isError"], repeated)
+                self.assertEqual(json.loads(repeated["content"][0]["text"])["preflight_sha256"], sha)
                 git(root, "checkout", "--quiet", "--detach", alternate)
                 self.assertEqual(graph.read_bytes(), other)
-                invoke = dict(jsonrpc="2.0", id=3, method="tools/call", params=dict(
-                    name="deliver", arguments=dict(args, expected_preflight_sha256=sha)))
-                session.stdin.write(json.dumps(invoke).encode() + b"\n")
-                refused = receive()["result"]
+                for index, (tool, arguments, code) in enumerate((
+                    ("deliver", dict(args, expected_preflight_sha256=sha), "release_preflight_changed"),
+                    ("deliver", dict(args, edits=[]), "saved_snapshot_changed"),
+                    ("apply", dict(revision=args["revision"], edits=args["edits"]), "saved_snapshot_changed"),
+                ), start=4):
+                    invoke = dict(jsonrpc="2.0", id=index, method="tools/call",
+                                  params=dict(name=tool, arguments=arguments))
+                    session.stdin.write(json.dumps(invoke).encode() + b"\n")
+                    refused = receive()["result"]
+                    self.assertTrue(refused["isError"], refused)
+                    report = json.loads(refused["content"][0]["text"])
+                    self.assertEqual(report["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(), other)
+                    self.assertFalse((root / args["output"]).exists())
                 session.stdin.close()
-            self.assertTrue(refused["isError"], refused)
-            report = json.loads(refused["content"][0]["text"])
-            self.assertEqual(report["diagnostics"][0]["code"], "release_preflight_changed")
-            self.assertEqual(graph.read_bytes(), other)
-            self.assertFalse((root / args["output"]).exists())
+
+            reopened, accepted = call(self.binary, graph, "apply", dict(revision=args["revision"], edits=args["edits"]))
+            self.assertFalse(reopened["isError"], accepted)
+            self.assertEqual(accepted["revision"], args["revision"] + 1)
+            statements = {node["statement"] for node in json.loads(graph.read_bytes())["nodes"].values()
+                          if node["kind"] == "requirement"}
+            self.assertIn("Other branch", statements)
+            self.assertIn("Candidate", statements)

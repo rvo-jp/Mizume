@@ -8,6 +8,8 @@
 
 `begin`、MCP の `apply`・`deliver` が前提とするリビジョンが違う場合、`stale_revision` に `revision.requested`（要求値）と `revision.current`（現在の確定値）が付く。編集は適用されない。クライアントは影響するノードや前回の確定応答を照合した上で、新しいリビジョンを指定できる。
 
+開いたセッションの基準と保存済みのグラフが異なる場合、確定・発行を拒否して `saved_snapshot_changed` を返す。別の版が同じリビジョン番号を持つ場合も対象。セッションを開き直し、切り替え後のグラフを確認してから編集する。macOS と Linux ではファイルの識別情報と更新情報を先に照合し、変化があった場合だけグラフを読み直す。同じ作業ツリーで Git の切り替えと確定を同時に実行する場合は保存直前の照合と置換の間に競合が残るため、並行作業には別々の Git 作業ツリーを使う。 [同じリビジョン番号で切り替える試験](../benchmarks/migration/test_release_preflight.py)
+
 `invalid_fixture_name` は要求のノード ID と `fixture` を返す。`fixture.field` は `inputs`、`files.setup`、`files.expect` のいずれかで、`inputs` では 0 始まりの `index` も返る。`name_prefix` は問題の名前の先頭 32 Unicode スカラー値まで、`byte_length` は名前全体の UTF-8 バイト数。各フィールドで最初の不正名を報告する。同じ診断が MCP の一括編集でも返る。
 
 | `op` | フィールド | 成功結果・動作 |
@@ -607,7 +609,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 発行環境で `MIZUME_RELEASE_POLICY` を設定している場合、合格した試行は `preflight_sha256` と `artifact.sha256` を返す。正式発行で `expected_preflight_sha256` に前者を指定すると、基準と候補の SPG、発行方針ファイル、ビルドした成果物の内容が試行時と一致することを要求する。いずれかが変わった場合は確定前に `release_preflight_changed` を返す。`expected_preflight_sha256` は `dry_run:true` と併用できない。承認は発行担当が管理し、ハッシュは試行した候補と正式発行の一致を確かめるために使う。正式発行では通常の検証を実行し、発行直前に成果物のハッシュも再照合する。 [一致と不一致を確かめる試験](../benchmarks/migration/test_release_preflight.py)
 
-ハッシュを作るときは保存済みの SPG を読み直す。開いたセッションの基準版と保存済みの版が異なる場合は `release_preflight_changed` となる。別の版を Git でチェックアウトした後は、新しいセッションから作業を再開できる。 [開いたセッションでのチェックアウトを検出する試験](../benchmarks/migration/test_release_preflight.py)
+ハッシュを作るときも、開いたセッションの基準版と保存済みの SPG を照合する。この時点で版が異なる場合は `release_preflight_changed` となる。
 
 ### 承認した戻り値の互換性を発行条件にする
 

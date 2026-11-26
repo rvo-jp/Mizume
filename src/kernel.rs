@@ -15,7 +15,7 @@ use crate::{
         Baseline, Comparison, Projection, Section, evidence, plan, proofs,
         release_policy::Preflight, result_equivalence,
     },
-    store::{Store, load_snapshot},
+    store::{SaveError, Store, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -110,7 +110,7 @@ struct PreparedCommit {
 
 impl Kernel {
     pub fn open(path: &Path) -> Outcome<Self> {
-        let store = Store::open(path).map_err(|error| {
+        let mut store = Store::open(path).map_err(|error| {
             let code = if error.kind() == std::io::ErrorKind::WouldBlock {
                 "project_busy"
             } else {
@@ -119,7 +119,7 @@ impl Kernel {
             failure(code, None, error.to_string())
         })?;
         let committed = store
-            .load()
+            .load_initial()
             .map_err(|error| failure("load_failed", None, error.to_string()))?;
         validate(&committed)?;
         Ok(Self {
@@ -1240,12 +1240,16 @@ impl Kernel {
                 "the saved base no longer matches this session; reopen the project and preflight again",
             )
         };
-        let saved = self.store.load().map_err(|_| changed())?;
-        if saved != *self.committed {
+        if !self.store.is_current(&self.committed) {
             return Err(changed());
         }
         let candidate = self.prepared_graph(&release.commit, self.draft()?);
-        Preflight::new(&saved, &candidate, approval_sha256, artifact_sha256)
+        Preflight::new(
+            &self.committed,
+            &candidate,
+            approval_sha256,
+            artifact_sha256,
+        )
     }
 
     pub(crate) fn finish_release(
@@ -1254,6 +1258,9 @@ impl Kernel {
         dry_run: bool,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
+            if !self.store.is_current(&self.committed) {
+                return Err(saved_snapshot_changed());
+            }
             self.rollback()?;
             release.commit.receipt
         } else {
@@ -1306,17 +1313,28 @@ impl Kernel {
         let mut candidate = self.draft.take().expect("active transaction was validated");
         let prior_ids = std::mem::replace(&mut candidate.tracked_ids, prepared.tracked_ids);
         candidate.revision = prepared.receipt.revision;
-        if let Err(error) = self.store.save(&candidate) {
+        if let Err(error) = self.store.save(&self.committed, &candidate) {
             candidate.revision = self.committed.revision;
             candidate.tracked_ids = prior_ids;
             self.draft = Some(candidate);
-            return Err(failure("save_failed", None, error.to_string()));
+            return Err(match error {
+                SaveError::SnapshotChanged => saved_snapshot_changed(),
+                SaveError::Io(error) => failure("save_failed", None, error.to_string()),
+            });
         }
         self.committed = Arc::new(candidate);
         self.review_cache = None;
         self.held_checks = None;
         Ok(prepared.receipt)
     }
+}
+
+fn saved_snapshot_changed() -> Failure {
+    failure(
+        "saved_snapshot_changed",
+        None,
+        "the saved graph changed outside this session; reopen the project before committing or publishing",
+    )
 }
 
 #[derive(Serialize)]

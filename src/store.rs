@@ -4,6 +4,8 @@ pub(crate) use snapshot::read as read_snapshot;
 
 use crate::model::Graph;
 use sha2::{Digest, Sha256};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, BufReader, BufWriter, Write},
@@ -13,6 +15,50 @@ use std::{
 pub struct Store {
     path: PathBuf,
     _lock: File,
+    version: SnapshotVersion,
+}
+
+#[derive(PartialEq, Eq)]
+enum SnapshotVersion {
+    Missing,
+    #[cfg(unix)]
+    Present {
+        device: u64,
+        inode: u64,
+        bytes: u64,
+        modified: (i64, i64),
+        changed: (i64, i64),
+    },
+    Unknown,
+}
+
+impl SnapshotVersion {
+    fn read(path: &Path) -> io::Result<Self> {
+        Ok(regular_file_metadata(path)?
+            .as_ref()
+            .map_or(Self::Missing, Self::from_metadata))
+    }
+
+    #[cfg(unix)]
+    fn from_metadata(metadata: &fs::Metadata) -> Self {
+        Self::Present {
+            device: metadata.dev(),
+            inode: metadata.ino(),
+            bytes: metadata.len(),
+            modified: (metadata.mtime(), metadata.mtime_nsec()),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn from_metadata(_: &fs::Metadata) -> Self {
+        Self::Unknown
+    }
+}
+
+pub(crate) enum SaveError {
+    SnapshotChanged,
+    Io(io::Error),
 }
 
 impl Store {
@@ -33,7 +79,7 @@ impl Store {
         };
         let directory = parent(path).canonicalize()?;
         let lock_path = directory.join(".mizume.lock");
-        require_regular_file_if_present(&lock_path)?;
+        regular_file_metadata(&lock_path)?;
         let lock = OpenOptions::new()
             .write(true)
             .create(true)
@@ -48,7 +94,21 @@ impl Store {
         })?;
 
         let path = directory.join(name);
-        Ok(Self { path, _lock: lock })
+        Ok(Self {
+            path,
+            _lock: lock,
+            version: SnapshotVersion::Unknown,
+        })
+    }
+
+    pub fn load_initial(&mut self) -> io::Result<Graph> {
+        let version = SnapshotVersion::read(&self.path)?;
+        let graph = self.load()?;
+        if SnapshotVersion::read(&self.path)? != version {
+            return Err(io::Error::other("the saved snapshot changed while opening"));
+        }
+        self.version = version;
+        Ok(graph)
     }
 
     pub fn load(&self) -> io::Result<Graph> {
@@ -58,12 +118,63 @@ impl Store {
         }
     }
 
-    pub fn save(&self, graph: &Graph) -> io::Result<()> {
-        save_snapshot(&self.path, graph)
+    pub(crate) fn is_current(&self, committed: &Graph) -> bool {
+        self.current_version(committed)
+            .is_ok_and(|version| version.is_some())
+    }
+
+    fn current_version(&self, committed: &Graph) -> io::Result<Option<SnapshotVersion>> {
+        let version = SnapshotVersion::read(&self.path)?;
+        if version != SnapshotVersion::Unknown && version == self.version {
+            return Ok(Some(version));
+        }
+        // An equivalent rewrite (for example formatting) can preserve the base.
+        // Check the file version again after reading it.
+        let current = self.load()? == *committed && SnapshotVersion::read(&self.path)? == version;
+        Ok(current.then_some(version))
+    }
+
+    pub(crate) fn save(&mut self, committed: &Graph, candidate: &Graph) -> Result<(), SaveError> {
+        let temp = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
+        let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
+        let version = self
+            .current_version(committed)
+            .map_err(SaveError::Io)?
+            .ok_or(SaveError::SnapshotChanged)?;
+        let file = if version == SnapshotVersion::Missing {
+            temp.persist_noclobber(&self.path).map_err(|error| {
+                if error.error.kind() == io::ErrorKind::AlreadyExists {
+                    SaveError::SnapshotChanged
+                } else {
+                    SaveError::Io(error.error)
+                }
+            })?
+        } else {
+            temp.persist(&self.path)
+                .map_err(|error| SaveError::Io(error.error))?
+        };
+        // Treat edits to the written file before recording its stamp as uncertain.
+        self.version = file
+            .metadata()
+            .ok()
+            .filter(|saved| {
+                saved.len() == staged.len()
+                    && staged
+                        .modified()
+                        .is_ok_and(|modified| saved.modified().is_ok_and(|now| now == modified))
+            })
+            .as_ref()
+            .map_or(SnapshotVersion::Unknown, SnapshotVersion::from_metadata);
+        Ok(())
     }
 }
 
 pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
+    stage_snapshot(path, graph)?.persist(path)?;
+    Ok(())
+}
+
+fn stage_snapshot(path: &Path, graph: &Graph) -> io::Result<tempfile::NamedTempFile> {
     let mut temp = tempfile::NamedTempFile::new_in(parent(path))?;
     {
         let mut writer = BufWriter::new(temp.as_file_mut());
@@ -72,8 +183,7 @@ pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
         writer.flush()?;
     }
     temp.as_file().sync_all()?;
-    temp.persist(path)?;
-    Ok(())
+    Ok(temp)
 }
 
 pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
@@ -87,7 +197,7 @@ pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
 }
 
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
-    require_regular_file_if_present(path)?;
+    regular_file_metadata(path)?;
     read_snapshot(BufReader::new(File::open(path)?))
 }
 
@@ -104,14 +214,45 @@ pub(crate) fn snapshot_name(path: &Path) -> Option<&std::ffi::OsStr> {
     })
 }
 
-fn require_regular_file_if_present(path: &Path) -> io::Result<()> {
+fn regular_file_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_file() => Ok(()),
+        Ok(metadata) if metadata.is_file() => Ok(Some(metadata)),
         Ok(_) => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "expected a regular file",
         )),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_in_place_edits_with_the_same_size_and_mtime() {
+        let project = tempfile::tempdir().unwrap();
+        let path = project.path().join("program.spg.json");
+        let mut store = Store::open(&path).unwrap();
+        let initial = store.load_initial().unwrap();
+        let committed = Graph {
+            revision: 1,
+            ..initial.clone()
+        };
+        assert!(store.save(&initial, &committed).is_ok());
+        let saved = fs::read_to_string(&path).unwrap();
+        let changed = saved.replacen("\"revision\": 1", "\"revision\": 2", 1);
+        assert_ne!(saved, changed);
+        let file = OpenOptions::new().write(true).open(&path).unwrap();
+        let modified = file.metadata().unwrap().modified().unwrap();
+        fs::write(&path, &changed).unwrap();
+        file.set_modified(modified).unwrap();
+        assert!(!store.is_current(&committed));
+        assert!(matches!(
+            store.save(&committed, &initial),
+            Err(SaveError::SnapshotChanged)
+        ));
+        assert_eq!(fs::read_to_string(&path).unwrap(), changed);
     }
 }
