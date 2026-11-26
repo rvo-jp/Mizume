@@ -185,6 +185,34 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertEqual(graph.read_bytes(), before)
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_one_byte_per_view_is_evidence_only_when_it_distinguishes_walks(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "views.spg.json"
+            edits = GraphEdits()
+            state, octet = edits.parameters(("state", "octet"))
+            step = edits.function("sum_byte", [state, octet],
+                                  edits.binary("add", edits.read(state), edits.read(octet)))
+            fold, _, _, _ = edits.byte_fold("sum_view", step)
+            seed, = edits.parameters(["seed"])
+            first = edits.node("parameter", name="first", ty="byte_view")
+            second = edits.node("parameter", name="second", ty="byte_view")
+            first_view, second_view = edits.read(first), edits.read(second)
+            inner = edits.node("call", function=fold, args=[edits.read(seed), first_view])
+            outer = edits.node("call", function=fold, args=[inner, second_view])
+            target = edits.function("sum_two_views", [seed, first, second], outer)
+            edits.node("module", name="api", functions=[step, fold, target], exports=[target])
+            approved = self.commit(graph, edits)
+            swap = [dict(op="replace", id=first_view, node=dict(kind="read", binding=second)),
+                    dict(op="replace", id=second_view, node=dict(kind="read", binding=first))]
+            reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=swap))
+            self.assertFalse(reply["isError"], applied)
+            review = dict(section="equivalence", base_commit=approved, target=target)
+            reply, report = call(self.binary, graph, "review", review)
+            self.assertFalse(reply["isError"], report)
+            self.assertEqual(report["equivalence"], dict(status="unsupported", side="candidate", node=target,
+                                                          reason="different_byte_walk_order"))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_counterexample_matches_shift_width_sign_and_native_branches(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "program.spg.json"

@@ -15,6 +15,7 @@ use crate::{
     native::run_function_examples,
 };
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
@@ -83,40 +84,124 @@ fn comparison(
     candidate: &Graph,
     target: Id,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
-    let before_step = byte_update(prior, target).map(|update| update.step);
-    let after_step = byte_update(candidate, target).map(|update| update.step);
-    if let (Some(before), Some(after)) = (before_step, after_step) {
-        // A single common seed and an identical traversal make equality of the
-        // accumulator step an induction over the complete byte sequence.
-        let model = compare_scalar((prior, before), (candidate, after), smt::Domain::ByteStep)?;
-        return model
-            .map(|mut witness| {
-                if let [state, Input::I32(byte)] = witness.inputs.as_slice()
-                    && let Ok(byte) = u8::try_from(*byte)
-                {
-                    // Every state is reachable as an initial seed.
-                    witness.inputs = vec![state.clone(), Input::Bytes([byte].into())];
-                    Ok(witness)
-                } else {
-                    Err(Equivalence::Inconclusive {
-                        reason: "unexpected_solver_model",
-                    })
-                }
-            })
-            .transpose();
-    }
-    if before_step.is_some() || after_step.is_some() {
-        return Err(Equivalence::Unsupported {
-            side: if before_step.is_some() {
+    use byte_fold::composition;
+    match (composition(prior, target), composition(candidate, target)) {
+        (Some(before), Some(after)) => {
+            compare_byte_walks((prior, &before), (candidate, &after), target)
+        }
+        (before, after) if before.is_some() || after.is_some() => Err(Equivalence::Unsupported {
+            side: if before.is_some() {
                 "candidate"
             } else {
                 "baseline"
             },
             node: target,
             reason: "byte_traversal_not_supported",
+        }),
+        _ => compare_scalar((prior, target), (candidate, target), smt::Domain::All),
+    }
+}
+
+fn compare_byte_walks(
+    (prior, before): (&Graph, &byte_fold::Composition),
+    (candidate, after): (&Graph, &byte_fold::Composition),
+    target: Id,
+) -> Result<Option<solver::Counterexample>, Equivalence> {
+    if before.parameters != after.parameters
+        || shape::ValueShape::for_type(prior, before.state)
+            != shape::ValueShape::for_type(candidate, after.state)
+    {
+        return Err(Equivalence::Unsupported {
+            side: "candidate",
+            node: target,
+            reason: "different_signature",
         });
     }
-    compare_scalar((prior, target), (candidate, target), smt::Domain::All)
+    let order = |walk: &byte_fold::Composition| {
+        walk.segments
+            .iter()
+            .map(|segment| segment.input)
+            .collect::<Vec<_>>()
+    };
+    if let Some(positions) = byte_fold::distinguishing_inputs(&order(before), &order(after)) {
+        let exhausted = |_| Equivalence::Inconclusive {
+            reason: "sample_graph_allocation_failed",
+        };
+        let (old_sample, old) =
+            byte_fold::single_byte_sample(prior, before, &positions).map_err(exhausted)?;
+        let (new_sample, new) =
+            byte_fold::single_byte_sample(candidate, after, &positions).map_err(exhausted)?;
+        let sample = compare_scalar(
+            (&old_sample, old),
+            (&new_sample, new),
+            smt::Domain::BytesAfterSeed,
+        )
+        .map_err(|mut issue| {
+            if let Equivalence::Unsupported { side, node, .. } = &mut issue {
+                let original = if *side == "baseline" {
+                    prior
+                } else {
+                    candidate
+                };
+                if !original.nodes.contains_key(node) {
+                    *node = target;
+                }
+            }
+            issue
+        })?;
+        return match sample {
+            Some(model) => byte_witness(model, before.parameters, &positions).map(Some),
+            None => Err(Equivalence::Unsupported {
+                side: "candidate",
+                node: target,
+                reason: "different_byte_walk_order",
+            }),
+        };
+    }
+    let mut checked = BTreeSet::new();
+    for (left, right) in before.segments.iter().zip(&after.segments) {
+        if !checked.insert((left.step, right.step)) {
+            continue;
+        }
+        // Each equal step implies equality over the complete view by induction.
+        // Distinct views can be empty independently, so a one-byte difference
+        // in this view is reachable with the original initial state.
+        if let Some(model) = compare_scalar(
+            (prior, left.step),
+            (candidate, right.step),
+            smt::Domain::BytesAfterSeed,
+        )? {
+            return byte_witness(model, before.parameters, &[left.input]).map(Some);
+        }
+    }
+    Ok(None)
+}
+
+fn byte_witness(
+    mut model: solver::Counterexample,
+    parameters: usize,
+    positions: &[usize],
+) -> Result<solver::Counterexample, Equivalence> {
+    let invalid = || Equivalence::Inconclusive {
+        reason: "unexpected_solver_model",
+    };
+    let Some((seed, bytes)) = model.inputs.split_first() else {
+        return Err(invalid());
+    };
+    if bytes.len() != positions.len() {
+        return Err(invalid());
+    }
+    let mut inputs = vec![Input::Bytes(Default::default()); parameters];
+    inputs[0] = seed.clone();
+    for (&position, input) in positions.iter().zip(bytes) {
+        let Input::I32(value) = input else {
+            return Err(invalid());
+        };
+        let byte = u8::try_from(*value).map_err(|_| invalid())?;
+        inputs[position] = Input::Bytes([byte].into());
+    }
+    model.inputs = inputs;
+    Ok(model)
 }
 
 fn compare_scalar(

@@ -377,6 +377,22 @@ pub(crate) fn byte_fold_state(graph: &Graph, function: Id) -> Option<Type> {
     .then_some(state)
 }
 
+/// Ordered walks start with a value state and receive one or more read-only views.
+pub(crate) fn byte_walk_state(graph: &Graph, function: Id) -> Option<Type> {
+    let Node::Function {
+        params, returns, ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    let state = *returns;
+    let types = (0..params.len()).map(|index| if index == 0 { state } else { Type::ByteView });
+    ((2..=16).contains(&params.len())
+        && (state.is_native_scalar() || matches!(state, Type::Record(_)))
+        && signature_matches(graph, function, state, types))
+    .then_some(state)
+}
+
 pub(crate) fn example_target_matches(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -1112,15 +1128,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     if let Some(commit) = preserve_result_from {
                         let module = matches!(targets.as_slice(), [target]
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
-                        let public_byte_fold = matches!(targets.as_slice(), [target]
+                        let public_byte_walk = matches!(targets.as_slice(), [target]
                             if memberships.get(target).is_some_and(|member| member.exported)
-                            && byte_fold_state(graph, *target).is_some());
+                            && byte_walk_state(graph, *target).is_some());
                         if !*retained
                             || !crate::history::valid_oid(commit)
-                            || !(module || public_function || public_byte_fold)
+                            || !(module || public_function || public_byte_walk)
                         {
                             analysis.error("invalid_result_equivalence", id,
-                                "retain an exact approved Git commit and one module, a public function with scalar or record values, or a public fold with value state and a byte_view");
+                                "retain an exact approved Git commit and one module, a public function with scalar or record values, or a public byte walk with a value state and read-only views");
                         }
                     }
                     if let Some(condition) = postcondition

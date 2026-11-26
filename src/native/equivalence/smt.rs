@@ -547,7 +547,7 @@ fn output_terms(
 
 pub(super) enum Domain {
     All,
-    ByteStep,
+    BytesAfterSeed,
 }
 
 pub(super) fn query(
@@ -600,9 +600,11 @@ pub(super) fn query(
     }
 
     let mut query = preamble(signature, &args, &before, &after);
-    if matches!(domain, Domain::ByteStep) {
+    if matches!(domain, Domain::BytesAfterSeed) {
         // An octet is zero-extended by the native view read.
-        writeln!(query, "(assert (bvult {} (_ bv256 32)))", args[1]).unwrap();
+        for arg in &args[1..] {
+            writeln!(query, "(assert (bvult {arg} (_ bv256 32)))").unwrap();
+        }
     }
     query.push_str(&before_outputs);
     query.push_str(&after_outputs);
