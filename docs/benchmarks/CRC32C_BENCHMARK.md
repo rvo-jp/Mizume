@@ -161,5 +161,17 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery RECEIPTS.jsonl \
 
 ```sh
 python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
-    --before /path/to/mizume-at-4d3d2c8 --report PIPELINES.jsonl --z3 /path/to/z3
+    --before /path/to/mizume-at-4d3d2c8 --binary /path/to/mizume-at-9c891b3 \
+    --report PIPELINES.jsonl --z3 /path/to/z3
 ```
+
+四方式とも3回すべて合格した。生成ありの Mizume は全3回で一括操作を使い、二つの公開入口を1編集で構築した。生成以外の例追加や確認を含むと、入力中央値は処理系の対照より3.3%少なく、ツール呼び出しの中央値は15回から16回に増えた。 [全試行と独立採点](../measurements/crc32c-pipeline-agents.jsonl)・[提出物](../measurements/crc32c-pipeline-agents.jsonl.sources/)
+
+| 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
+| --- | ---: | ---: | ---: |
+| Mizume の対照 | 287,787 | 51.87秒 | 15 |
+| Mizume の生成あり | 278,289 | 50.90秒 | 16 |
+| Rust | 105,846 | 40.12秒 | 4 |
+| C++ | 131,361 | 41.41秒 | 5 |
+
+生成ありの一試行では、編集後の確認に加え、同じ約35 KBの編集スキーマを二度取得した。入力削減の残る課題は、どの編集を使うかの探索、実装の選択、確定後の再確認。次は、既に照会する C ヘッダーからそのプロジェクトに適用できる構造操作を組み立てて返す。
