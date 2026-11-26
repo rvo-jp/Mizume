@@ -1030,3 +1030,137 @@ fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
     );
     assert!(error && diagnostic(&invalid, "invalid_arguments"));
 }
+
+#[test]
+fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
+    use sha2::{Digest, Sha256};
+
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let mut compiler = Command::new("clang");
+    compiler.current_dir(root);
+    if cfg!(target_os = "macos") {
+        let arch = if cfg!(target_arch = "x86_64") {
+            "x86_64"
+        } else {
+            "arm64"
+        };
+        compiler.args(["-arch", arch]);
+    }
+    fs::write(
+        root.join("adapter.c"),
+        "#include <stdint.h>\nuint32_t provided(void) { return 42; }\n",
+    )
+    .unwrap();
+    let object = compiler
+        .args(["-c", "-fPIC", "adapter.c", "-o", "adapter.o"])
+        .output()
+        .unwrap();
+    assert!(object.status.success(), "{object:?}");
+    let archive = Command::new("ar")
+        .current_dir(root)
+        .args(["rcs", "adapter.a", "adapter.o"])
+        .output()
+        .unwrap();
+    assert!(archive.status.success(), "{archive:?}");
+    let archive = root.join("adapter.a");
+    let mut contents = fs::read(&archive).unwrap();
+    let digest = format!("{:x}", Sha256::digest(&contents));
+    let pinned = root.join(format!("{digest}.a"));
+    fs::rename(archive, &pinned).unwrap();
+
+    let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
+    process.env("MIZUME_NATIVE_ARCHIVES", root.canonicalize().unwrap());
+    let mut session = Session::start(process, "mcp", &root.join("library.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let filename = if cfg!(target_os = "linux") {
+        "libanswer.so.1"
+    } else {
+        "libanswer.1.dylib"
+    };
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":filename,"artifact":"dylib","edits":[
+            insert(json!({"kind":"c_import","symbol":"provided",
+                          "signature":{"params":[],"returns":"u32"},"archive":digest})),
+            insert(json!({"kind":"unsafe_c_call","import":1,"args":[]})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"function","name":"answer","params":[],"body":3,"returns":"i32","result":2})),
+            insert(json!({"kind":"module","name":"api","functions":[4],"exports":[4]})),
+            insert(json!({"kind":"c_export","symbol":"answer","function":4,
+                          "signature":{"params":[],"returns":"u32"}})),
+            insert(json!({"kind":"requirement","statement":"Public answer","targets":[6],
+                          "inputs":[],"expected_result":42}))
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["artifact"]["status"], "published");
+
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"c_header","output":"answer.h"}),
+    );
+    assert!(!failed, "{result}");
+    fs::write(
+        root.join("client.c"),
+        "#include \"answer.h\"\nint main(void) { return answer() != 42; }\n",
+    )
+    .unwrap();
+    let mut link = Command::new("clang");
+    link.current_dir(root);
+    let rpath = if cfg!(target_os = "linux") {
+        "-Wl,-rpath,$ORIGIN"
+    } else {
+        let arch = if cfg!(target_arch = "x86_64") {
+            "x86_64"
+        } else {
+            "arm64"
+        };
+        link.args(["-arch", arch]);
+        "-Wl,-rpath,@loader_path"
+    };
+    let client = link
+        .args(["-std=c17", "client.c", filename, rpath, "-o", "client"])
+        .output()
+        .unwrap();
+    assert!(client.status.success(), "{client:?}");
+    assert!(
+        Command::new(root.join("client"))
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let mut symbols = Command::new("nm");
+    if cfg!(target_os = "linux") {
+        symbols.args(["-Dgj", "--defined-only"]);
+    } else {
+        symbols.args(["-gjU"]);
+    }
+    let symbols = symbols.arg(root.join(filename)).output().unwrap();
+    let public = if cfg!(target_os = "linux") {
+        "answer"
+    } else {
+        "_answer"
+    };
+    assert!(symbols.status.success(), "{symbols:?}");
+    assert_eq!(std::str::from_utf8(&symbols.stdout).unwrap().trim(), public);
+
+    contents.push(0);
+    fs::write(pinned, contents).unwrap();
+    fs::remove_file(root.join(filename)).unwrap();
+    let (failed, result) = tool(
+        &mut session,
+        "build",
+        json!({"artifact":"dylib","output":filename}),
+    );
+    assert!(
+        failed && diagnostic(&result, "native_archive_digest_mismatch"),
+        "{result}"
+    );
+    assert!(!root.join(filename).exists());
+    session.close();
+}

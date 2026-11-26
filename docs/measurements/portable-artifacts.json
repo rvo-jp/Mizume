@@ -1,0 +1,104 @@
+{
+  "spg_sha256": "ae24c6a479e9d966af52c3b51ef8ed2555f99ee0d4e2b0d87342992b6c4571ae",
+  "targets": {
+    "linux-aarch64-gnu": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "libprobe.so.1": "ae9bef17b46eb0948d4947f4f8039f2313282173563688216e0f82a597c7a525",
+        "probe.o": "9781bea5eb909b822a0ccfe165627f8192dede6c9f55244d89153003d5a62898",
+        "program": "8c58d2e9d7347c422d26c7652077fd5c0b087b95fdc49ecc76be4eab80f5d0d9"
+      },
+      "binary_sha256": "cd90e0ad380118bb20e4fe12464c080bbe89c33b7760e5fc21981bb587d51a92",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "environment": {
+        "binutils": "GNU Binutils for Debian 2.44",
+        "compiler": "Debian clang version 19.1.7 (3+b1)",
+        "os": "Debian 13 virtual machine"
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    },
+    "macos-arm64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "probe.dylib": "b53765aa9ac67163558df80c78812555fe19a89b764603cf0821c2795063442f",
+        "probe.o": "21bf87b0a78ac983c92859c8ee9794e1e515c1b06b21810f79f88de9cd5e5fa4",
+        "program": "20cb9b98038057014223b79d73f23224e685e342380a09a1324bd1515b5fc271"
+      },
+      "binary_sha256": "abaf894a4ab457530aa6ceda758c8b6abac898b67202a5d9d0fb523d07f4e34b",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "environment": {
+        "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+        "execution": "Apple Silicon",
+        "os": "macOS 26.6.2"
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    },
+    "macos-x86_64": {
+      "artifacts": {
+        "generated.h": "372dddcd4a4d67b21a2254b04abae5e8a9535c612059e1ff6174c383e72536f9",
+        "probe.dylib": "2cb3ebe8f678873fa43e724eda819702babeb784e75dfa342024013abb96347e",
+        "probe.o": "d1a41fcdaa49b95ff09757a20c65365c09539799030c60c4f0a23c78bca005ee",
+        "program": "1a064548cc63ef2f60912ec44424e4cc172971847e2d98b90eb400b7c8113381"
+      },
+      "binary_sha256": "8a5e5e7a41996bd6b90ff8c61cebe2f4bb0a8968805b6a1879850b817cddf06d",
+      "checked_requirements": {
+        "dylib": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ],
+        "executable": [
+          19,
+          23,
+          24,
+          25,
+          26
+        ]
+      },
+      "environment": {
+        "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+        "execution": "Rosetta",
+        "os": "macOS 26.6.2"
+      },
+      "executable_exit": 42,
+      "native_cases_per_c_client": 4,
+      "revision": 1
+    }
+  }
+}

@@ -27,15 +27,23 @@ SPG は Mizume プログラムの正本で、Kernel が `.spg.json` に保存す
 
 ### ネイティブ出力のアーキテクチャ
 
-macOS の arm64 と x86_64 で、処理系をビルドしたアーキテクチャを Clang に明示する。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じアーキテクチャを使う。外部の静的アーカイブはハッシュを固定する。ユニバーサル静的アーカイブの場合はハッシュの確認後に対象の部分を選ぶ。 [実依存を共有した CRC32C](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)
+macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、Linux aarch64（GNU）では `aarch64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 
-同じ構造操作から両アーキテクチャでバイト単位で一致する SPG と C ヘッダーを得た。実行ファイルが同じ終了コードを返し、既存のヘッダーでビルドした独立の C 利用側が、動的ライブラリ経由とオブジェクトの直接リンクの両方で4件の全幅結果を確認した。x86_64 は Apple Silicon の Rosetta 上で実行した。物理 Intel 機上の動作や、別 OS と異なる形式の依存の解決は今後の検証範囲。 [両版の出力と検査](measurements/macos-architectures.json)
+同じ SPG と生成ヘッダーを三環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機を使った。 [実行結果・ハッシュ](measurements/portable-artifacts.json)
+
+macOS arm64 では次のコマンドで両アーキテクチャを検証できる。生成した `portable.spg.json` を Linux aarch64 にコピーし、最後のコマンドで同じバイト列を使って照合する。
 
 ```sh
 rustup target add x86_64-apple-darwin
 cargo build --release --locked
 cargo build --release --locked --target x86_64-apple-darwin
-python3 -m benchmarks.native.macos_architectures --x86-64 target/x86_64-apple-darwin/release/mizume
+python3 -m benchmarks.native.portable_artifacts --x86-64 target/x86_64-apple-darwin/release/mizume \
+  --save-snapshot portable.spg.json
+```
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.native.portable_artifacts --snapshot portable.spg.json
 ```
 
 macOS のネイティブ検証では、個々の子プロセスの終了を OS のイベントで待つ。イベントを購読できない環境では、同じ期限で終了状態を確認する。Rust 側の OS 呼び出しには `nix` の安全な API を使う。 [LZ4 の終了待ちの比較](studies/LZ4_COMPATIBILITY.md#試験プロセスの終了を待つ時間)

@@ -1,12 +1,18 @@
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 mod delivery;
 mod mcp;
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 mod native;
 mod refactoring;
@@ -121,9 +127,12 @@ fn empty_block(session: &mut Session) -> Value {
     session.insert(json!({"kind":"block","statements":[]}))
 }
 
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 fn native_process_guard() -> std::sync::MutexGuard<'static, ()> {
     // Exercise the real two-second timeout without contention from other
@@ -134,9 +143,12 @@ fn native_process_guard() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 fn replay(session: &mut Session, requests: &str) -> Vec<Value> {
     requests
@@ -145,9 +157,12 @@ fn replay(session: &mut Session, requests: &str) -> Vec<Value> {
         .collect()
 }
 
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 fn failure_codes(responses: &[Value]) -> Vec<&str> {
     responses

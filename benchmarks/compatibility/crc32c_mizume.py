@@ -157,7 +157,10 @@ def approval_for_archive(graph, binary, boundary):
 
 
 def grade(checkout, library, stage):
-    symbols = {line.removeprefix("_") for line in output("nm", "-gjU", library).splitlines()}
+    if crc.LINUX:
+        symbols = set(output("nm", "-Dgj", "--defined-only", library).splitlines())
+    else:
+        symbols = {line.removeprefix("_") for line in output("nm", "-gjU", library).splitlines()}
     expected = {EXTEND, VALUE} if stage == "adoption" else {EXTEND, VALUE, WIRE, ARCHIVE}
     if symbols != expected:
         raise ValueError(("unexpected public symbols", symbols, expected))

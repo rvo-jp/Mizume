@@ -1,6 +1,9 @@
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 use super::native_process_guard;
 use super::{Session, diagnostic, empty_block, entry, initialize, insert, tool};
@@ -292,9 +295,12 @@ fn module_visibility_is_persisted_and_enforced_at_the_call_site() {
     assert_eq!(named["roots"][0]["module"], 10);
     assert!(tool(&mut session, "overview", json!({"module":9})).0);
 
-    #[cfg(all(
-        target_os = "macos",
-        any(target_arch = "aarch64", target_arch = "x86_64")
+    #[cfg(any(
+        all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ),
+        all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
     ))]
     {
         let _native = native_process_guard();

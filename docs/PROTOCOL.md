@@ -40,7 +40,7 @@
 
 ## C および C++ 向けヘッダーを生成する
 
-`build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして `.dylib` や `.o` とリンクできる。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
+`build` またはセッションの `compile` に `artifact:"c_header"` を渡すと、`c_export` の一覧から C17・C++17 向けの `.h` を生成する。利用側はこのヘッダーをインクルードして動的ライブラリや `.o` とリンクできる。`artifact:"dylib"` の出力名は macOS では `.dylib`、Linux aarch64（GNU）では `.so` または `.so.1` などの数値付き名を使う。`artifact:"c_import_header"` は `c_import` の一覧を使い、外部アダプターのビルド時に `-include` などで読み込ませる。外部の定義が異なる型を宣言すると、C/C++ コンパイラが矛盾を報告する。例えば、`const_bytes` の 1 引数は `const void *, size_t` に展開する。
 
 ヘッダーは確定版の宣言から生成する。実装の Hole を解決する前や、依存アーカイブを用意する前にも生成できる。生成時に C17 と C++17 の構文を Clang で照合し、予約語やマクロと衝突した宣言は `invalid_c_header` を返す。バイナリだけが入ったアーカイブの型や、外部関数の実行時の効果は、ヘッダーからは確認できない。 [C ABI のデータモデル](DESIGN.md#c-から呼べる動的ライブラリ)・[C と C++ の利用側の試験](../benchmarks/native/test_byte_view.py)
 
@@ -60,7 +60,7 @@
 
 ### 外部の C ヘッダーから宣言を作る
 
-MCP の `inspect_c_header` に `{"header":"headers/lz4.h","symbols":["LZ4_decompress_safe_partial"]}` を渡すと、最大 32 関数の C 戻り値と引数型を宣言順に返す。解決できた型は `canonical` に入り、別名などで表記が異なる場合は `spelling` も返す。ヘッダーはプロジェクト内の `.h` を相対パスで指定する。macOS の対象アーキテクチャの Clang で単体の C17 ヘッダーとして読み込み、マクロ名、可変長引数、不完全な関数宣言を拒否する。
+MCP の `inspect_c_header` に `{"header":"headers/lz4.h","symbols":["LZ4_decompress_safe_partial"]}` を渡すと、最大 32 関数の C 戻り値と引数型を宣言順に返す。解決できた型は `canonical` に入り、別名などで表記が異なる場合は `spelling` も返す。ヘッダーはプロジェクト内の `.h` を相対パスで指定する。ネイティブ生成と同じターゲットの Clang で単体の C17 ヘッダーとして読み込み、マクロ名、可変長引数、不完全な関数宣言を拒否する。
 
 `apply` や `deliver` の `import_c_header` 編集では、C の引数位置を 0 始まりで指定する。次の例では、ソースのアドレスと長さを一つのバイトビューにし、C の第 4 引数をスカラー、第 2・第 5 引数を出力ビューにまとめる。
 
@@ -119,7 +119,9 @@ C の保持例ではレコードの期待値でスカラーと長さを同時に
 
 ## 外部アーカイブの版を固定する
 
-macOS で統合先を固定するには、`c_import.archive` に自己完結した `.a` の SHA-256 を小文字で指定する。MCP サーバーや CLI を起動する側の環境変数 `MIZUME_NATIVE_ARCHIVES` に、実行を許可するアーカイブを置いた絶対ディレクトリを設定する。ファイル名は `<SHA-256>.a` とする。パスやリンカーフラグを SPG の操作から渡す必要はない。
+macOS または Linux aarch64（GNU）で統合先を固定するには、`c_import.archive` に自己完結した `.a` の SHA-256 を小文字で指定する。MCP サーバーや CLI を起動する側の環境変数 `MIZUME_NATIVE_ARCHIVES` に、実行を許可するアーカイブを置いた絶対ディレクトリを設定する。ファイル名は `<SHA-256>.a` とする。パスやリンカーフラグを SPG の操作から渡す必要はない。
+
+Linux ではターゲット用にビルドした ELF 静的アーカイブを使う。動的ライブラリにリンクする場合は外部依存を PIC でビルドする。生成した動的ライブラリは出力名を ELF の SONAME に使う。
 
 macOS のユニバーサル静的アーカイブを一つのハッシュで固定できる。Kernel はファイル全体の SHA-256 を確認後、処理系のアーキテクチャに対応するアーカイブを `lipo` で取り出す。取り出したアーカイブに宣言したシンボルがあることを照合してリンクする。取り出せないアーキテクチャには `native_archive_target_unavailable`、対応部分が自己完結の静的アーカイブでなければ `invalid_native_archive` を返す。 [同じ CRC32C 依存での再ビルド](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)
 

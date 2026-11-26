@@ -9,7 +9,7 @@ SPG の保存形式とエージェント向けの操作インターフェース�
 ## 現在できること
 
 - 型付きの構造操作で、関数、配列、分岐、ループ、バイトバッファを編集できます。未完成の式は型付き Hole で表現し、変更はトランザクションで検証して確定します。[SPG と構造編集](docs/DESIGN.md)
-- macOS の arm64・x86_64 向けに、実行ファイル、動的ライブラリ、リンク可能なオブジェクトを生成できます。外部 C ライブラリの版を固定して動作を検証できます。公開関数と外部アダプターのヘッダーも SPG の署名から生成します。 [ネイティブ生成の構成](docs/ARCHITECTURE.md)・[simdutf との連携](docs/studies/SIMDUTF_OBSERVATIONS.md#外部ビルドで-simdutf-を差し替える)
+- macOS arm64・x86_64 と Linux aarch64（GNU）で、実行ファイル、動的ライブラリ、リンク可能なオブジェクトを生成できます。外部 C ライブラリの版を固定して動作を検証できます。公開関数と外部アダプターのヘッダーも SPG の署名から生成します。 [ネイティブ生成の構成](docs/ARCHITECTURE.md)・[Linux 上の CRC32C C ABI](docs/benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 - 要求と受け入れ条件を SPG に保存できます。対応する純粋な関数では、承認した旧版との互換性や独立した出力条件を全入力で検証できます。Kernel は、保存した条件で回帰の修復や実装候補の選択を行い、追加判断が必要な場合は候補を区別する観測を返せます。 [互換性の検証と復旧](docs/studies/SCALAR_COMPATIBILITY.md)・[出力条件と実装候補の選択](docs/studies/RESULT_POSTCONDITIONS.md)
 - 保存例から条件分岐の委譲先を選び、構築した分岐を保持契約にできます。新しい C 入口に対応する旧例を Kernel が選んで引き継げます。 [分岐の構築](docs/PROTOCOL.md#保存例から条件分岐を組み立てる)・[C 入口への引き継ぎ](docs/benchmarks/CHANGE_REVIEW.md#新しい公開入口へ旧例を引き継ぐ)
 - 変更レビューでは、Git の基準版から影響する公開境界と要求を辿れます。旧 C 宣言と構造契約、影響する旧例を一度に照合し、回帰と判断待ちを示します。 [レビューの操作](docs/AGENT_INTEGRATION.md#変更範囲と検証状況を確認する)
@@ -20,7 +20,7 @@ Efficiency（総開発コスト）、Correctness（不正な変更の防止）�
 
 ## 再現
 
-macOS arm64 または x86_64、Rust 1.89 以降、Apple Command Line Tools の `clang` が必要です。以下はリポジトリのルートで実行します。
+Rust 1.89 以降と Clang が必要です。macOS は arm64 または x86_64 と Apple Command Line Tools、Linux は aarch64 の GNU 環境と Clang、GNU binutils、C/C++ の開発ライブラリを使います。Linux Debian 13 で確認しました。以下はリポジトリのルートで実行します。
 
 ```sh
 cargo build --locked

@@ -4,7 +4,7 @@ mod output;
 
 use super::{
     BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, StagedLibrary, archives,
-    execute_native, generate, output_failure, stage_library,
+    execute_native, generate, host::Host, output_failure, stage_library,
 };
 use crate::{
     check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
@@ -319,7 +319,10 @@ fn run_linked_batch(
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
     let owned_library = (!boundaries.is_empty() && library.is_none())
-        .then(|| stage_library(graph, &path, Some("mizume-test.dylib")))
+        .then(|| {
+            let filename = format!("mizume-test{}", Host::required()?.library_suffix());
+            stage_library(graph, &path, Some(&filename))
+        })
         .transpose()?;
     let staged_library = if boundaries.is_empty() {
         None
@@ -340,6 +343,7 @@ fn run_linked_batch(
             &mut ir,
             &library.artifact.binary,
             boundaries.iter().map(|(&id, &(symbol, _, _))| (id, symbol)),
+            Host::required()?.dlopen_flags(),
         );
     }
     let mut buffers = BTreeMap::new();

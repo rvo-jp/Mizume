@@ -953,7 +953,12 @@ c_done_{id}:
 
 #[cfg(all(
     test,
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+    any(
+        all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ),
+        all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
+    )
 ))]
 mod tests;

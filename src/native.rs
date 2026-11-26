@@ -3,6 +3,7 @@ pub(crate) mod c_interface;
 pub(crate) mod equivalence;
 mod executable;
 pub(crate) mod history_repair;
+mod host;
 mod literal_repair;
 mod process;
 mod returns;
@@ -13,7 +14,7 @@ pub(crate) use returns::{
     Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
 };
 
-use self::process::execute_native;
+use self::{host::Host, process::execute_native};
 use crate::{
     check::{Buildable, CheckMode, PendingDelegation, analyze},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution},
@@ -25,6 +26,7 @@ use crate::{
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -62,20 +64,35 @@ enum BackendArtifact<'a> {
     Object,
 }
 
-fn macos_architecture() -> Option<&'static str> {
-    match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => Some("arm64"),
-        ("macos", "x86_64") => Some("x86_64"),
-        _ => None,
-    }
-}
-
 pub(crate) fn clang_command() -> Command {
     let mut command = Command::new("clang");
-    if let Some(arch) = macos_architecture() {
-        command.args(["-arch", arch]);
+    match Host::current() {
+        Some(Host::MacOs(arch)) => {
+            command.args(["-arch", arch]);
+        }
+        Some(Host::Linux) => {
+            command.arg("--target=aarch64-unknown-linux-gnu");
+        }
+        None => {}
     }
     command
+}
+
+fn shared_library_name(name: &OsStr) -> Outcome<&str> {
+    let host = Host::required()?;
+    name.to_str()
+        .filter(|name| host.accepts_library_name(name))
+        .ok_or_else(|| {
+            let allowed = match host {
+                Host::MacOs(_) => ".dylib",
+                Host::Linux => ".so or versioned .so",
+            };
+            failure(
+                "invalid_output",
+                None,
+                format!("use a UTF-8 {allowed} filename"),
+            )
+        })
 }
 
 pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> {
@@ -95,17 +112,16 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
             );
         }
         Artifact::Dylib | Artifact::Object => {
-            let dylib = match (artifact, name.to_str()) {
-                (Artifact::Dylib, Some(filename)) if filename.ends_with(".dylib") => Some(filename),
-                (Artifact::Object, Some(filename)) if filename.ends_with(".o") => None,
-                (Artifact::Dylib, _) => {
-                    return Err(failure(
-                        "invalid_output",
-                        None,
-                        "use a UTF-8 .dylib filename",
-                    ));
+            let dylib = match artifact {
+                Artifact::Dylib => Some(shared_library_name(name)?),
+                Artifact::Object
+                    if name
+                        .to_str()
+                        .is_some_and(|filename| filename.ends_with(".o")) =>
+                {
+                    None
                 }
-                (Artifact::Object, _) => {
+                Artifact::Object => {
                     return Err(failure("invalid_output", None, "use a UTF-8 .o filename"));
                 }
                 _ => unreachable!("library artifact"),
@@ -126,9 +142,8 @@ fn stage_library(graph: &Graph, parent: &Path, dylib: Option<&str>) -> Outcome<S
     let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
     let exports = directory.path().join("exports.txt");
     let (backend, libraries) = if let Some(filename) = dylib {
-        let names = crate::library::exports(graph)
-            .map(|(_, symbol, _, _)| format!("_{symbol}\n"))
-            .collect::<String>();
+        let names = Host::required()?
+            .export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
         fs::write(&exports, names).map_err(output_failure)?;
         (
             BackendArtifact::Dylib {
@@ -480,11 +495,10 @@ pub(crate) fn verified_artifact(
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
-        let filename = output
+        let name = output
             .file_name()
-            .and_then(|name| name.to_str())
-            .filter(|name| name.ends_with(".dylib"))
-            .ok_or_else(|| failure("invalid_output", None, "use a UTF-8 .dylib filename"))?;
+            .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
+        let filename = shared_library_name(name)?;
         if !graph.nodes.values().any(|node| matches!(node, Node::Requirement { targets, expected_result: Some(_), .. }
             if matches!(targets.as_slice(), [id] if matches!(graph.nodes.get(id),Some(Node::CExport { .. })))))
         {
@@ -663,13 +677,7 @@ fn generate(
     directory: &Path,
     archives: &[PathBuf],
 ) -> Outcome<PathBuf> {
-    if macos_architecture().is_none() {
-        return Err(failure(
-            "unsupported_host",
-            None,
-            "native generation supports macOS arm64 and x86_64",
-        ));
-    }
+    let host = Host::required()?;
     let ir = directory.join("program.ll");
     let binary = directory.join("program");
     fs::write(&ir, module).map_err(output_failure)?;
@@ -685,18 +693,17 @@ fn generate(
             for symbol in imports {
                 command
                     .args(["-Xlinker", "-u", "-Xlinker"])
-                    .arg(format!("_{symbol}"));
+                    .arg(format!("{}{symbol}", host.symbol_prefix()));
+            }
+            if matches!(host, Host::Linux) {
+                command.arg("-ldl");
             }
         }
         BackendArtifact::Object => {
             command.arg("-c");
         }
         BackendArtifact::Dylib { filename, exports } => {
-            command
-                .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
-                .arg(format!("@rpath/{filename}"))
-                .args(["-Xlinker", "-exported_symbols_list", "-Xlinker"])
-                .arg(exports);
+            host.shared_library(&mut command, filename, exports);
         }
     }
     if files {
@@ -708,7 +715,10 @@ fn generate(
             .arg(runtime);
     }
     if !archives.is_empty() {
-        command.args(["-x", "none"]).args(archives).arg("-lc++");
+        command
+            .args(["-x", "none"])
+            .args(archives)
+            .arg(host.cxx_runtime());
     }
     let compilation = command
         .output()

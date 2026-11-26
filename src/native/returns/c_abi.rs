@@ -1,4 +1,4 @@
-//! Load each tested C symbol from the separately generated Mach-O library.
+//! Load each tested C symbol from the separately generated native library.
 use crate::{
     lower::llvm_type,
     model::{CSignatureRef, Graph, Id, Type},
@@ -9,6 +9,7 @@ pub(super) fn loader<'a>(
     ir: &mut String,
     path: &Path,
     boundaries: impl Iterator<Item = (Id, &'a str)>,
+    flags: u32,
 ) {
     emit_string(
         ir,
@@ -18,8 +19,7 @@ pub(super) fn loader<'a>(
     for (id, symbol) in boundaries {
         emit_string(ir, &format!("mizume.test.name.{id}"), symbol.as_bytes());
     }
-    // Darwin's RTLD_NOW | RTLD_LOCAL | RTLD_FIRST. Resolve symbols in the
-    // requested library, even when an equally named symbol is already loaded.
+    // Resolve the symbols through this specific opened library.
     ir.push_str(
         r#"
 declare ptr @dlopen(ptr, i32)
@@ -31,7 +31,15 @@ entry:
   %loaded = icmp ne ptr %handle, null
   br i1 %loaded, label %lookup, label %load
 load:
-  %opened = call ptr @dlopen(ptr @mizume.test.library_path, i32 262)
+"#,
+    );
+    writeln!(
+        ir,
+        "  %opened = call ptr @dlopen(ptr @mizume.test.library_path, i32 {flags})"
+    )
+    .unwrap();
+    ir.push_str(
+        r#"
   %ok = icmp ne ptr %opened, null
   br i1 %ok, label %ready, label %failure
 ready:

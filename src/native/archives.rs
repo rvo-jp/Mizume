@@ -1,4 +1,5 @@
 //! Stage the exact static archives selected by typed C imports.
+use super::host::Host;
 use crate::{
     kernel::{Outcome, failure},
     model::{Graph, Id},
@@ -27,6 +28,7 @@ pub(super) fn stage(
     if imports.is_empty() {
         return Ok(Vec::new());
     }
+    let host = Host::required()?;
     let first = imports.first().copied();
     let root = env::var_os(ARCHIVE_ROOT)
         .map(PathBuf::from).filter(|path| path.is_absolute())
@@ -55,12 +57,8 @@ pub(super) fn stage(
         } else {
             out
         };
-        let mut nm = Command::new("nm");
-        if let Some(arch) = super::macos_architecture() {
-            nm.args(["-arch", arch]);
-        }
         let symbols =
-            nm.args(["-gjU"]).arg(&out).output().map_err(|error| {
+            host.archive_nm().arg(&out).output().map_err(|error| {
                 failure("native_archive_inspection_failed", id, error.to_string())
             })?;
         if !symbols.status.success() {
@@ -72,7 +70,7 @@ pub(super) fn stage(
         }
         for symbol in String::from_utf8_lossy(&symbols.stdout)
             .lines()
-            .filter_map(|line| line.strip_prefix('_'))
+            .filter_map(|line| line.strip_prefix(host.symbol_prefix()))
             .filter_map(|symbol| wanted.get(symbol).copied())
         {
             defined.entry(symbol).or_default().insert(digest);
@@ -168,11 +166,11 @@ fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outc
 }
 
 fn archive_slice(universal: &Path, id: Id) -> Outcome<PathBuf> {
-    let Some(arch) = super::macos_architecture() else {
+    let Some(Host::MacOs(arch)) = Host::current() else {
         return Err(failure(
-            "unsupported_host",
+            "native_archive_target_unavailable",
             id,
-            "select a supported macOS architecture",
+            "select a static archive for the current host",
         ));
     };
     let output = universal.with_extension("slice.a");

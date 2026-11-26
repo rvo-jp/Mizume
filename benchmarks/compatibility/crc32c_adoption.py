@@ -9,13 +9,16 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 from benchmarks.native.upstream_abi import output
 
 
 UPSTREAM = "02e65f4fd3065d27b2e29324800ca6d04df16126"
-LIB = "libcrc32c.1.dylib"
+LINUX = sys.platform == "linux"
+LIB = "libcrc32c.so.1" if LINUX else "libcrc32c.1.dylib"
+RELATIVE_RPATH = "-Wl,-rpath,$ORIGIN" if LINUX else "-Wl,-rpath,@loader_path"
 CLIENT = Path(__file__).with_name("crc32c_client.c")
 LENGTHS = (0,1,7,8,15,16,31,32,63,64,255,256,4096,65536)
 SEEDS = (0,1,0x80000000,0xffffffff)
@@ -59,6 +62,8 @@ def build_upstream(checkout, build, *, shared=True, cxx_flags=(), architecture=N
     flags = ["-DCMAKE_CXX_FLAGS=" + " ".join(cxx_flags)] if cxx_flags else []
     if architecture:
         flags.append(f"-DCMAKE_OSX_ARCHITECTURES={architecture}")
+    if LINUX and not shared:
+        flags.append("-DCMAKE_POSITION_INDEPENDENT_CODE=ON")
     output("cmake","-S",checkout,"-B",build,"-DCMAKE_BUILD_TYPE=Release",
            "-DBUILD_SHARED_LIBS=" + ("ON" if shared else "OFF"),
            *compatibility,*flags,"-DCRC32C_BUILD_TESTS=OFF","-DCRC32C_BUILD_BENCHMARKS=OFF",
@@ -76,21 +81,38 @@ def upstream(checkout, root):
 
 def compile_client(checkout, library, probe, *, record_api=False, architecture=None):
     flags = ["-DRECORD_API"] if record_api else []
+    if LINUX:
+        flags.append("-D_DEFAULT_SOURCE")
     if architecture:
         flags.extend(["-arch", architecture])
     output("clang","-std=c17","-Wall","-Wextra","-Werror","-O2","-I",checkout/"include",*flags,CLIENT,library,
-           "-Wl,-rpath,@loader_path","-o",probe)
-    if "@rpath/"+LIB+" " not in output("otool","-L",probe):
+           RELATIVE_RPATH,"-o",probe)
+    if LINUX:
+        dynamic = output("readelf", "-d", probe)
+        relocatable = f"Shared library: [{LIB}]" in dynamic and "[$ORIGIN]" in dynamic
+    else:
+        relocatable = "@rpath/"+LIB+" " in output("otool","-L",probe)
+    if not relocatable:
         raise ValueError("upstream consumer is not relocatable")
     return probe
 
 
 def invoke(probe, library, data, *, args=()):
-    proc = subprocess.run([probe, *args],input=data,capture_output=True,timeout=30,
-                          env={**{k:v for k,v in os.environ.items() if not k.startswith("DYLD_")},
-                               "DYLD_LIBRARY_PATH":str(library.parent),"DYLD_PRINT_LIBRARIES":"1"})
-    loaded = [Path(line.split("> ",1)[-1]) for line in proc.stderr.decode().splitlines()]
-    paths = [p for p in loaded if p.name.startswith("libcrc32c.") and p.suffix==".dylib"]
+    prefix = "LD_" if LINUX else "DYLD_"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(prefix)}
+    environment[prefix+"LIBRARY_PATH"] = str(library.parent)
+    if LINUX:
+        environment["LD_DEBUG"] = "files"
+    else:
+        environment["DYLD_PRINT_LIBRARIES"] = "1"
+    proc = subprocess.run([probe, *args], input=data, capture_output=True, timeout=30, env=environment)
+    lines = proc.stderr.decode().splitlines()
+    if LINUX:
+        paths = [Path(line.split("calling init:", 1)[1].strip())
+                 for line in lines if "calling init:" in line]
+    else:
+        paths = [Path(line.split("> ",1)[-1]) for line in lines]
+    paths = [path for path in paths if path.name.startswith("libcrc32c.")]
     if not any(p.is_file() and p.samefile(library) for p in paths):
         raise ValueError("consumer loaded a different library")
     return proc
@@ -128,8 +150,10 @@ def build_control(checkout, dest, mode, *, record_api=False):
         flags += ["-DRECORD_API", "-DARCHIVE_SKIPS_HEADER="+str(int(mode!="addition")),
                   "-DWIRE_SKIPS_HEADER="+str(int(mode=="both_skip")), "-DARCHIVE_ZERO_SEED="+str(int(mode=="zero_seed"))]
     lib = dest/LIB
-    output("clang","-std=c17","-O2","-dynamiclib","-I",checkout/"include",*flags,CLIENT.with_name("crc32c_control.c"),
-           "-Wl,-install_name,@rpath/"+LIB,"-o",lib)
+    library_flags = ["-shared", "-fPIC", "-Wl,-soname,"+LIB] if LINUX else [
+        "-dynamiclib", "-Wl,-install_name,@rpath/"+LIB]
+    output("clang","-std=c17","-O2",*library_flags,"-I",checkout/"include",*flags,
+           CLIENT.with_name("crc32c_control.c"),"-o",lib)
     return lib
 
 
@@ -167,7 +191,7 @@ def downstream(checkout, candidate=None, stage="adoption"):
             official = root/"upstream-test"
             test_source = checkout/"src/crc32c_capi_unittest.c"
             output("clang","-std=c17","-O2","-I",checkout/"include",test_source,original,
-                   "-Wl,-rpath,@loader_path","-o",official)
+                   RELATIVE_RPATH,"-o",official)
             # The original target was linked at build time. Use the submitted package when executing it.
             official_run = invoke(official,candidate,b"")
             checks = {"stage":stage, "upstream_test":{"status":official_run.returncode,
@@ -219,7 +243,7 @@ if __name__ == "__main__":
     if args.library:
         library = args.library.absolute()
         if library.name!=LIB or not library.is_file() or args.records:
-            parser.error("supply libcrc32c.1.dylib in the candidate bundle without --records")
+            parser.error(f"supply {LIB} in the candidate bundle without --records")
         row, = downstream(checkout,library,args.stage)
         print(json.dumps(row))
         raise SystemExit(int(row["upstream_test"]["status"]!=0 or any(count for group in ("existing","records") if group in row

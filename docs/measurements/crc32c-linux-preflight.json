@@ -1,0 +1,242 @@
+{
+  "archive_sha256": "a8ab7f9baa63265efc4ab9878fc89adaf42dc52414cb0ae45b24d702fd1cac5d",
+  "environment": {
+    "binutils": "GNU Binutils for Debian 2.44",
+    "compiler": "Debian clang version 19.1.7 (3+b1)",
+    "os": "Debian 13 virtual machine",
+    "rustc": "1.96.1 (31fca3adb 2026-06-26)",
+    "z3": "4.13.3"
+  },
+  "graph_sha256": "7cc5f400799807484d0dba3e847413c1478d8882f05e3e4e374a57918d48b67a",
+  "mizume_sha256": "cd90e0ad380118bb20e4fe12464c080bbe89c33b7760e5fc21981bb587d51a92",
+  "stages": [
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "a9790aaa9fd322d67df49e6ad706511c71538c58819ef5687ab3135747e56f7a",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "b103083d0a8499a06cd3ce8ceb946305f86c8a4008a7a0e6aaf3be9ecfdd7c05",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "stage": "adoption",
+        "upstream_test": {
+          "client_sha256": "f17d18c075ac87a35277b1aa2bd36112b7a2d5c30650d86d8f2eb217d5173824",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "export_edit_bytes": {
+        "from_header": 147,
+        "manual": 285
+      },
+      "stage": "adoption",
+      "verified": 24
+    },
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "a9790aaa9fd322d67df49e6ad706511c71538c58819ef5687ab3135747e56f7a",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "003d5e67d35c9529b9e8cb4a1b356f2732174d02356b9f7bc16142f3e9d403a3",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "7961c54a4610940b361a94a3ffdb53840b168befb1e0ab66cc46e17e1011e57e",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "003d5e67d35c9529b9e8cb4a1b356f2732174d02356b9f7bc16142f3e9d403a3",
+          "mismatches": {
+            "archive": 0,
+            "wire": 0
+          },
+          "output_sha256": "3acb4af6299be25fe26aae7ff8a7660dfa85ac7bed87144914db8295861ac1ce",
+          "records": 284
+        },
+        "stage": "addition",
+        "upstream_test": {
+          "client_sha256": "f17d18c075ac87a35277b1aa2bd36112b7a2d5c30650d86d8f2eb217d5173824",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "export_edit_bytes": {
+        "from_header": 161,
+        "manual": 340
+      },
+      "stage": "addition",
+      "verified": 48
+    },
+    {
+      "approval": {
+        "count": 8,
+        "sample_ids": [
+          92,
+          93,
+          94,
+          95
+        ],
+        "target": 79
+      },
+      "consumer": {
+        "existing": {
+          "client_sha256": "a9790aaa9fd322d67df49e6ad706511c71538c58819ef5687ab3135747e56f7a",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "63d4008579c4404586c9b6051c025107e3c25cb1ee947d22d402b0dff0e98366",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "7961c54a4610940b361a94a3ffdb53840b168befb1e0ab66cc46e17e1011e57e",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "63d4008579c4404586c9b6051c025107e3c25cb1ee947d22d402b0dff0e98366",
+          "mismatches": {
+            "archive": 0,
+            "wire": 0
+          },
+          "output_sha256": "e12125f9bde0aad57081b89710a4a858d79278a2e12f5f7d11f13c8391182e3b",
+          "records": 284
+        },
+        "stage": "exception",
+        "upstream_test": {
+          "client_sha256": "f17d18c075ac87a35277b1aa2bd36112b7a2d5c30650d86d8f2eb217d5173824",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "stage": "exception",
+      "verified": 48
+    },
+    {
+      "consumer": {
+        "existing": {
+          "client_sha256": "a9790aaa9fd322d67df49e6ad706511c71538c58819ef5687ab3135747e56f7a",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "c910d50c847449f55a3b5807d95d1c57700badfe17d337b8accf4043e983d6f6",
+          "mismatches": {
+            "extend": 0,
+            "split": 0,
+            "value": 0
+          },
+          "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+          "records": 284
+        },
+        "records": {
+          "client_sha256": "7961c54a4610940b361a94a3ffdb53840b168befb1e0ab66cc46e17e1011e57e",
+          "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+          "library_sha256": "c910d50c847449f55a3b5807d95d1c57700badfe17d337b8accf4043e983d6f6",
+          "mismatches": {
+            "archive": 210,
+            "wire": 0
+          },
+          "output_sha256": "eb7f8218d2777f53a078a87f7773e6c97aa69e09002eaf3999a774129b79d88e",
+          "records": 284
+        },
+        "stage": "exception",
+        "upstream_test": {
+          "client_sha256": "f17d18c075ac87a35277b1aa2bd36112b7a2d5c30650d86d8f2eb217d5173824",
+          "source_sha256": "a90c3cc6ba2a371bc6f985f6269d7ddec1db39108900b514c5a67cc01358bb23",
+          "status": 0
+        }
+      },
+      "diagnostics": [
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 0,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": 1,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "native_failure_summary": {
+            "groups": [
+              {
+                "c_export": 79,
+                "count": 6,
+                "execution": {
+                  "code": 0,
+                  "status": "exited"
+                },
+                "first_requirement": 98,
+                "function": 77,
+                "kind": "function"
+              }
+            ],
+            "omitted_groups": 0,
+            "shown_examples": 4,
+            "total_examples": 6
+          },
+          "node": 98
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 1663477191,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -1468998046,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 99
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 0,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -2147483648,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 100
+        },
+        {
+          "code": "function_example_failed",
+          "function_result": {
+            "actual": 1663477191,
+            "c_export": 79,
+            "execution": {
+              "code": 0,
+              "status": "exited"
+            },
+            "expected": -1773622477,
+            "function": 77
+          },
+          "message": "the native call did not return the required value",
+          "node": 101
+        }
+      ],
+      "rejected": true,
+      "stage": "regression"
+    }
+  ],
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126"
+}

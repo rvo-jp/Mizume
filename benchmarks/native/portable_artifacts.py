@@ -1,10 +1,12 @@
-"""Build and execute one compatible SPG on both supported macOS architectures."""
+"""Build and run the same structural fixture on supported native targets."""
 
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
+import platform
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
@@ -43,7 +45,13 @@ def request(binary, graph, tool, args):
 
 
 def artifact_architecture(path, expected):
-    found = execute("lipo", "-archs", path.name, cwd=path.parent).decode().strip()
+    if sys.platform == "linux":
+        header = execute("readelf", "-h", path.name, cwd=path.parent).decode()
+        properties = dict(line.strip().split(":", 1) for line in header.splitlines() if ":" in line)
+        found = "aarch64" if (properties["Machine"].strip(), properties["Class"].strip()) == (
+            "AArch64", "ELF64") else header
+    else:
+        found = execute("lipo", "-archs", path.name, cwd=path.parent).decode().strip()
     if found != expected:
         raise ValueError((path, found, expected))
 
@@ -85,7 +93,9 @@ def exercise(binary, graph, arch):
     root = graph.parent
     before = graph.read_bytes()
     requirements = {}
-    for kind, name in (("executable","program"),("dylib","probe.dylib")):
+    linux = sys.platform == "linux"
+    library = "libprobe.so.1" if linux else "probe.dylib"
+    for kind, name in (("executable", "program"), ("dylib", library)):
         report = request(binary, graph, "deliver", dict(revision=1, edits=[], artifact=kind, output=name))
         if (report["revision"] != 1 or report["artifact"]["status"] != "published"
                 or graph.read_bytes() != before):
@@ -97,41 +107,60 @@ def exercise(binary, graph, arch):
     artifact_architecture(root / "probe.o", arch)
     request(binary, graph, "build", dict(artifact="c_header", output="generated.h"))
     (root / "client.c").write_text(CLIENT)
-    for kind, package in (("dynamic","probe.dylib"),("static","probe.o")):
+    target = ("--target=aarch64-unknown-linux-gnu",) if linux else ("-arch", arch)
+    rpath = "-Wl,-rpath,$ORIGIN" if linux else "-Wl,-rpath,@loader_path"
+    for kind, package in (("dynamic", library), ("static", "probe.o")):
         name = f"client-{kind}"
-        execute("clang", "-arch", arch, "-std=c17", "-Werror", "-include", "original.h",
-                "client.c", package, "-Wl,-rpath,@loader_path", "-o", name, cwd=root)
+        execute("clang", *target, "-std=c17", "-Werror", "-include", "original.h",
+                "client.c", package, rpath, "-o", name, cwd=root)
         execute(root / name, cwd=root)
     return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), revision=1,
                 checked_requirements=requirements, executable_exit=42, native_cases_per_c_client=4,
                 artifacts={name:sha256((root / name).read_bytes()).hexdigest()
-                           for name in ("program","probe.dylib","probe.o","generated.h")})
+                           for name in ("program", library, "probe.o", "generated.h")})
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--arm64", type=Path, default=ROOT / "target/release/mizume")
-    parser.add_argument("--x86-64", type=Path, required=True)
+    parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--x86-64", type=Path)
+    parser.add_argument("--snapshot", type=Path, help="use the exact snapshot exported by a prior run")
+    parser.add_argument("--save-snapshot", type=Path)
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="mizume-macos-architectures-") as temporary:
+    arch = platform.machine()
+    if (sys.platform, arch) not in {("darwin", "arm64"), ("darwin", "x86_64"), ("linux", "aarch64")}:
+        parser.error("need supported native target")
+    selected = {arch: args.binary}
+    if args.x86_64 is not None:
+        if (sys.platform, arch) != ("darwin", "arm64"):
+            parser.error("--x86-64 adds the second macOS build on an arm64 host")
+        selected["x86_64"] = args.x86_64
+
+    expected = args.snapshot.read_bytes() if args.snapshot else None
+    with TemporaryDirectory(prefix="mizume-portable-artifacts-") as temporary:
         root = Path(temporary).resolve()
         reports = {}
-        snapshots = {}
-        for arch, selected in (("arm64",args.arm64),("x86_64",args.x86_64)):
+        for arch, path in selected.items():
             folder = root / arch
             folder.mkdir()
-            binary = selected.resolve()
+            binary = path.resolve()
             graph = folder / "portable.spg.json"
             artifact_architecture(binary, arch)
             seed_graph(binary, graph)
+            actual = graph.read_bytes()
+            if expected is not None and actual != expected:
+                raise ValueError("structural edits differed between targets")
+            if expected is not None:
+                graph.write_bytes(expected)
+            expected = actual
             reports[arch] = exercise(binary, graph, arch)
-            snapshots[arch] = graph.read_bytes()
-        if snapshots["arm64"] != snapshots["x86_64"]:
-            raise ValueError("structural edits differed between architectures")
-        if reports["arm64"]["artifacts"]["generated.h"] != reports["x86_64"]["artifacts"]["generated.h"]:
-            raise ValueError("the C interface differs between architectures")
-        print(json.dumps(dict(spg_sha256=sha256(snapshots["arm64"]).hexdigest(),
-                              targets=reports),indent=2,sort_keys=True))
+        if len({row["artifacts"]["generated.h"] for row in reports.values()}) != 1:
+            raise ValueError("the C interface differs between targets")
+        if args.save_snapshot:
+            with args.save_snapshot.open("xb") as snapshot:
+                snapshot.write(expected)
+        print(json.dumps(dict(spg_sha256=sha256(expected).hexdigest(), targets=reports),
+                         indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

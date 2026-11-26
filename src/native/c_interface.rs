@@ -1,4 +1,5 @@
 //! Read external C prototypes with the same compiler used for native output.
+use super::host::Host;
 use crate::{
     check::byte_chain::MAX_VIEWS,
     kernel::{Outcome, failure},
@@ -92,11 +93,11 @@ pub(crate) fn inspect(
     header: &str,
     symbols: &[String],
 ) -> Outcome<Vec<Prototype>> {
-    if super::macos_architecture().is_none() {
+    if Host::current().is_none() {
         return Err(failure(
             "unsupported_target",
             None,
-            "C prototypes are inspected for macOS arm64 and x86_64",
+            "C prototypes are inspected for macOS arm64 and x86_64, and Linux aarch64",
         ));
     }
     let source = project_header(directory, header)?;
@@ -226,15 +227,16 @@ pub(crate) fn confirm(
         .map_err(probe_io)?;
     if !imports {
         // A compatible type can still name a different object-file symbol.
-        // Check the Darwin label and make any declaration with internal linkage
+        // Check the platform label and make any declaration with internal linkage
         // require a definition.
+        let prefix = Host::required()?.symbol_prefix();
         for (index, id) in ids.into_iter().enumerate() {
             let Node::CExport { symbol, .. } = &graph.nodes[&id] else {
                 unreachable!("only confirmed C exports are selected");
             };
             writeln!(
                 generated,
-                "extern __typeof__({symbol}) {symbol} __asm__(\"_{symbol}\");\nstatic __typeof__({symbol}) *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
+                "extern __typeof__({symbol}) {symbol} __asm__(\"{prefix}{symbol}\");\nstatic __typeof__({symbol}) *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
             )
             .map_err(probe_io)?;
         }

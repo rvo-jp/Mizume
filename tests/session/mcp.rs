@@ -1,6 +1,9 @@
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 use super::native_process_guard;
 use super::{Session, diagnostic, initialize, insert, rpc, tool};
@@ -219,9 +222,12 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     let rejected = tool(&mut session, "build", json!({"output":"../outside"}));
     assert!(rejected.0 && diagnostic(&rejected.1, "invalid_output"));
 
-    #[cfg(all(
-        target_os = "macos",
-        any(target_arch = "aarch64", target_arch = "x86_64")
+    #[cfg(any(
+        all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ),
+        all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
     ))]
     {
         let _native = native_process_guard();
@@ -577,9 +583,12 @@ fn mcp_queries_use_stable_bounded_pages() {
 }
 
 #[test]
-#[cfg(all(
-    target_os = "macos",
-    any(target_arch = "aarch64", target_arch = "x86_64")
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(target_os = "linux", target_arch = "aarch64", target_env = "gnu")
 ))]
 fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
     let _native = native_process_guard();
