@@ -114,6 +114,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"if":{"properties":{"op":{"const":"import_c_header"}}},"then":{"required":["header","imports"]}},
         {"if":{"properties":{"op":{"const":"export_c_header"}}},"then":{"required":["header","exports"]}},
         {"if":{"properties":{"op":{"const":"declare_c_contracts"}}},"then":{"required":["header","module","contracts"]}},
+        {"if":{"properties":{"op":{"const":"retain_c_observations"}}},"then":{"required":["observations"]}},
         {"if":{"properties":{"op":{"const":"export_c_byte_pipelines"}}},"then":{"required":["header","accumulator","pipelines"]}},
         {"if":{"properties":{"op":{"const":"plan_c_byte_pipeline"}}},"then":{"required":["symbol","views","statement","example_source"]}},
         {"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},
@@ -132,7 +133,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     let mut edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_affine","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","declare_c_contracts","export_c_byte_pipelines","plan_c_byte_pipeline","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","implement_delegation","complete_call","complete_affine","complete_dispatch","extract_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","declare_c_contracts","retain_c_observations","export_c_byte_pipelines","plan_c_byte_pipeline","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -167,6 +168,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "properties":{"symbol":node["properties"]["symbol"],
             "views":node["properties"]["delegation"]["properties"]["views"]}
     }});
+    edits["items"]["properties"]["observations"] = json!({"type":"string"});
     edits["items"]["properties"]["imports"] = c_imports;
     edits["items"]["properties"]["exports"] = json!({"type":"array","minItems":1,
     "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
@@ -1612,6 +1614,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::ImportCHeader { .. }
                     | Request::ExportCHeader { .. }
                     | Request::DeclareCContracts { .. }
+                    | Request::RetainCObservations { .. }
                     | Request::ExportCBytePipelines(_)
                     | Request::PlanCBytePipeline(_)
             )
@@ -1672,6 +1675,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         || result.get("declared_imports").is_some()
                         || result.get("declared_exports").is_some()
                         || result.get("declared_contracts").is_some()
+                        || result.get("retained_c_observations").is_some()
                         || result.get("pipeline_plan").is_some()
                     {
                         let mut summary = result.clone();

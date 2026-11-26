@@ -356,6 +356,7 @@ enum CheckRun {
     Candidate,
     ObserveRecord,
     ObserveReference,
+    CaptureLibrary,
 }
 
 const INCONCLUSIVE_CANDIDATE: &str = "incomplete_candidate_execution";
@@ -534,6 +535,32 @@ pub(crate) fn verify_external_library(
     image: &Path,
     examples: &[FunctionExample<'_>],
 ) -> Outcome<(Vec<FunctionCheck>, String)> {
+    let (checks, digest) = run_external_library(graph, image, examples, CheckRun::Full)?;
+    let mut diagnostics: Vec<_> = checks
+        .iter()
+        .filter_map(FunctionCheck::diagnostic)
+        .collect();
+    if !diagnostics.is_empty() {
+        crate::diagnostic::summarize_native_failures(&mut diagnostics);
+        return Err(diagnostics);
+    }
+    Ok((checks, digest))
+}
+
+pub(crate) fn capture_external_library(
+    graph: &Graph,
+    image: &Path,
+    examples: &[FunctionExample<'_>],
+) -> Outcome<(Vec<FunctionCheck>, String)> {
+    run_external_library(graph, image, examples, CheckRun::CaptureLibrary)
+}
+
+fn run_external_library(
+    graph: &Graph,
+    image: &Path,
+    examples: &[FunctionExample<'_>],
+    mode: CheckRun,
+) -> Outcome<(Vec<FunctionCheck>, String)> {
     let source = image.canonicalize().map_err(output_failure)?;
     if !fs::metadata(&source).map_err(output_failure)?.is_file() {
         return Err(failure(
@@ -552,18 +579,9 @@ pub(crate) fn verify_external_library(
         has_external: true,
     };
     let digest = staged_library_digest(&library)?;
-    let checks = returns::run_group(graph, None, examples, Some(&library))?;
+    let checks = returns::run_group_with_mode(graph, None, examples, mode, None, Some(&library))?;
     require_staged_library_digest(&library, &digest)?;
-    let mut diagnostics: Vec<_> = checks
-        .iter()
-        .filter_map(FunctionCheck::diagnostic)
-        .collect();
-    if diagnostics.is_empty() {
-        Ok((checks, digest))
-    } else {
-        crate::diagnostic::summarize_native_failures(&mut diagnostics);
-        Err(diagnostics)
-    }
+    Ok((checks, digest))
 }
 
 fn run_staged_library<'a>(

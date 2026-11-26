@@ -4,7 +4,7 @@ use crate::{
     check::validate,
     diagnostic::summarize_native_failures,
     kernel::{Kernel, Outcome, failure},
-    model::Node,
+    model::{Graph, Id, Node},
     native,
     store::{load_snapshot, parent},
 };
@@ -53,21 +53,29 @@ pub(crate) fn check_library(
         ));
     }
     if let Some(header) = header {
-        let directory = parent(header)
-            .canonicalize()
-            .map_err(|error| failure("invalid_c_header_path", None, error.to_string()))?;
-        let name = header
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| failure("invalid_c_header_path", None, "select a public .h file"))?;
         let exports: BTreeSet<_> = examples.iter().map(|(_, targets, ..)| targets[0]).collect();
-        native::c_interface::confirm(&directory, name, &graph, false, exports)?;
+        confirm_public_header(&graph, header, exports)?;
     }
     let (checks, digest) = native::verify_external_library(&graph, image, &examples)?;
     let evidence = evidence::Evidence::observe(&graph, checks.iter(), Some(digest))?;
     Ok(
         json!({"revision":graph.revision, "checked_examples":checks.len(), "baseline_evidence":evidence}),
     )
+}
+
+pub(super) fn confirm_public_header(
+    graph: &Graph,
+    header: &Path,
+    exports: impl IntoIterator<Item = Id>,
+) -> Outcome<()> {
+    let directory = parent(header)
+        .canonicalize()
+        .map_err(|error| failure("invalid_c_header_path", None, error.to_string()))?;
+    let name = header
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| failure("invalid_c_header_path", None, "select a public .h file"))?;
+    native::c_interface::confirm(&directory, name, graph, false, exports)
 }
 
 #[derive(Deserialize)]

@@ -11,7 +11,7 @@ from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, insp
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.public_migration import make_public
 from benchmarks.native.native_format import (
-    DYNAMIC_RPATH, exported_symbols, library_dependencies, library_name, loader_name,
+    DYNAMIC_RPATH, SHARED_COMPILER_OPTIONS, exported_symbols, library_dependencies, library_name, loader_name,
 )
 
 
@@ -625,6 +625,101 @@ class NativeLibraryTests(unittest.TestCase):
             change, = review["items"]
             self.assertTrue(change["changed_layout"])
             self.assertEqual(change["changed_parameter_types"], 0)
+
+
+    def test_external_observations_become_retained_examples_only_after_approval(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            header = root / "observe.h"
+            header.write_text("#include <stddef.h>\n#include <stdint.h>\n"
+                              "int observed(const uint8_t *src, uint8_t *dst, size_t *seen, size_t *written);\n")
+            graph = root / "observe.spg.json"
+            contracts = [dict(symbol="observed", arguments=[
+                dict(kind="bytes", address=0, length=2),
+                dict(kind="bytes", address=1, length=3),
+            ], returned_lengths=[dict(parameter=0, name="seen"), dict(parameter=1, name="written")])]
+            response = self.call(graph, "apply", revision=0, edits=[
+                dict(op="declare_c_contracts", header=header.name, contracts=contracts, module="compat")
+            ])
+            declaration, = response["refactorings"][0]["declared_contracts"]
+            export, result = declaration["export"], declaration["result"]
+            before = graph.read_bytes()
+            source = root / "library.c"
+            source.write_text("""
+                #include "observe.h"
+                #include <unistd.h>
+                int observed(const uint8_t *src, uint8_t *dst, size_t *seen, size_t *written) {
+                    size_t consumed = *seen > 1 ? 2 : *seen;
+                    size_t produced = consumed != 0 && *written != 0;
+                    if (produced) dst[0] = src[0];
+                    *seen = consumed;
+                    *written = produced;
+                #ifdef UNSTABLE
+                    return (int)getpid();
+                #else
+                    return produced ? 17 : -3;
+                #endif
+                }
+            """)
+            versions = {}
+            for name, options in (("old", []), ("unstable", ["-DUNSTABLE"])):
+                image = root / library_name(name)
+                code, _, error, _ = run(["clang", "-O2", *SHARED_COMPILER_OPTIONS,
+                                         *options, source, "-o", image], root, 30)
+                self.assertEqual(code, 0, error)
+                versions[name] = image
+            probes = root / "cases.json"
+            probes.write_text(json.dumps(dict(export=export, cases=[
+                dict(statement="Keep the external return and untouched bytes",
+                     inputs=[[255, 128, 51], dict(output=dict(initial=[8, 199, 0]))]),
+                dict(statement="Record the zero length boundary",
+                     inputs=[[], dict(output=dict(initial=[]))]),
+            ])))
+
+            def observe(image, status):
+                code, output, error, _ = run(
+                    [self.binary, "observe-library", graph, image, header, probes], root, 30)
+                self.assertEqual(code, status, output or error)
+                self.assertEqual(graph.read_bytes(), before)
+                return json.loads(output)
+
+            unstable = observe(versions["unstable"], 1)
+            self.assertEqual(unstable["diagnostics"][0]["code"], "unstable_library_observation")
+            proposal = observe(versions["old"], 0)
+            self.assertEqual(proposal["revision"], response["revision"])
+            self.assertEqual(proposal["export"], export)
+            self.assertEqual(proposal["library_sha256"], hashlib.sha256(versions["old"].read_bytes()).hexdigest())
+            expected_fields = [result["returned"], *(entry["field"] for entry in result["lengths"])]
+            cases = proposal["cases"]
+            self.assertEqual(cases[0]["inputs"][1]["output"]["expected"], [255, 199, 0])
+            self.assertEqual(cases[1]["inputs"][1]["output"]["expected"], [])
+            for case, values in zip(cases, [(17, 2, 1), (-3, 0, 0)]):
+                expected = dict(zip(map(str, expected_fields), [values[0], *({"size": v} for v in values[1:])]))
+                self.assertEqual(case["expected_result"], dict(record=result["record"], fields=expected))
+
+            candidate = root / "observed.json"
+            edit = dict(op="retain_c_observations", observations=candidate.name)
+            for damaged in (dict(proposal, graph_sha256="0" * 64),
+                            dict(proposal, cases=[dict(cases[0], inputs=[cases[0]["inputs"][0]])])):
+                candidate.write_text(json.dumps(damaged))
+                refused = self.call(graph, "apply", revision=response["revision"], edits=[edit])
+                self.assertEqual(refused["diagnostics"][0]["code"], "invalid_library_observations")
+                self.assertEqual(graph.read_bytes(), before)
+            candidate.write_text(json.dumps(proposal))
+            applied = self.call(graph, "apply", revision=response["revision"], edits=[edit])
+            self.assertNotIn("diagnostics", applied, applied)
+            imported = applied["refactorings"][0]["retained_c_observations"]
+            self.assertEqual(imported["library_sha256"], proposal["library_sha256"])
+            self.assertEqual(len(imported["requirements"]), 2)
+
+            code, output, error, _ = run(
+                [self.binary, "check-library", graph, versions["old"], header], root, 30)
+            self.assertEqual(code, 0, error or output)
+            self.assertEqual(json.loads(output)["baseline_evidence"]["library"]["passed"],
+                             imported["requirements"])
+            self.assertEqual(self.call(graph, "apply", revision=applied["revision"],
+                                       edits=[edit])["diagnostics"][0]["code"],
+                             "invalid_library_observations")
 
 
 class WordOperationsTests(unittest.TestCase):

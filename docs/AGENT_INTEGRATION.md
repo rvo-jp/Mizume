@@ -119,6 +119,21 @@ CI では、契約ファイルを発行担当が承認した版から読み出�
 
 Mizume で同じ公開境界を実装する場合、応答の `baseline_evidence` の値を承認対象の SPG と同じ Git コミットに保存し、`deliver` の `preserve_from` と `baseline_evidence` に指定できる。発行時に候補ライブラリを実行する。 [zlib の Rust・C++ からの引き継ぎ](studies/ZLIB_COUNTS.md#既存言語でビルドした旧版を引き継ぐ)
 
+### 旧ライブラリから保持例の候補を作る
+
+公開境界を `declare_c_contracts` などで準備する。入力ファイルには対象の公開 ID と、要求文、論理引数、出力用の初期バイト列を書く。処理系は実際の C ABI を使い、同じ入力を別プロセスで二回ずつ実行する。戻り値・出力バッファ全体が一致した場合に候補を返す。
+
+```json
+{"export":6,"cases":[{"statement":"正常なブロックの展開結果を保持する","inputs":[[16,90],{"output":{"initial":[0]}}]}]}
+```
+
+```sh
+mizume observe-library contract.spg.json build/libdecoder.dylib include/decoder.h inputs.json > observed.json
+mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_observations","observations":"observed.json"}]}'
+```
+
+旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。Kernel は記録元の SPG のハッシュを照合し、各例を一つのトランザクションで追加する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](PROTOCOL.md#旧ライブラリから保持例を準備する)・[zlib の実測](studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
+
 ### 変更範囲と検証状況を確認する
 
 たとえば `mizume call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。

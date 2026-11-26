@@ -427,6 +427,11 @@ impl Kernel {
         Ok((module, declared))
     }
 
+    pub(crate) fn retain_c_observations(&mut self, filename: &str) -> Outcome<serde_json::Value> {
+        let directory = self.store.directory().to_path_buf();
+        crate::review::native_observations::retain(self.draft_mut()?, &directory, filename)
+    }
+
     pub(crate) fn export_c_byte_pipelines(
         &mut self,
         pipelines: BytePipelines,

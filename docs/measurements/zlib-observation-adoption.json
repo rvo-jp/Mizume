@@ -1,0 +1,44 @@
+{
+  "audits": {
+    "v1.2.9": {
+      "commit": "2fa463bacfff79181df1a5270fb67cc679a53e71",
+      "examples": 117,
+      "header_sha256": "f449530dc4cf182ab7acdaa4138e3cf8be6a9f1a7eaa7b7baf562c0e4f69af66",
+      "image_sha256": "cb9d8718fa276ced9b0a99a7b9d8715378d4caa71b06f9dea1152b29b177ebf5",
+      "seconds": 0.929775
+    },
+    "v1.3.2": {
+      "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
+      "examples": 117,
+      "header_sha256": "818667d6ab6a37fe7469cb06a7f0cb2c2cb2f2c948a03e5accf1a4a74bf3020a",
+      "image_sha256": "d690a213e2aba0e069e02ec31653e987b59d2d87a7c5ad85d17bedf55b0620c1",
+      "seconds": 0.972486
+    }
+  },
+  "cases": 117,
+  "contract_setup": {
+    "edits": 1,
+    "request_bytes": 644,
+    "response_bytes": 953,
+    "seconds": 0.5486313750734553
+  },
+  "explicit_apply": {
+    "edits": 117,
+    "request_bytes": 505552,
+    "response_bytes": 3514,
+    "seconds": 0.02404204197227955
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "observation_seconds": 1.103903,
+  "probe_file_bytes": 298021,
+  "processor_sha256": "9bf33d3474f7674af6375b20f73f94e82e73ab732d7b05dbc532c2605c34a1fa",
+  "proposal_file_bytes": 496641,
+  "reference_in_process_seconds": 0.000739,
+  "retained_snapshot_bytes": 1967787,
+  "retention_apply": {
+    "edits": 1,
+    "request_bytes": 412,
+    "response_bytes": 1234,
+    "seconds": 0.01611654192674905
+  }
+}

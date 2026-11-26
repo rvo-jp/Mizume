@@ -11,12 +11,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
     str::SplitWhitespace,
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 
 type Expectation<'a> = (usize, &'a [u8]);
 pub(super) type Expectations<'a> = BTreeSet<Expectation<'a>>;
 pub(super) type Checks<'a> = BTreeMap<Expectation<'a>, OutputCheck>;
+pub(crate) type Captured = Vec<(usize, Arc<[u8]>)>;
 
 pub(super) fn arguments(inputs: &[Input]) -> Cow<'_, [Input]> {
     if expected(inputs).next().is_none() {
@@ -103,6 +104,45 @@ pub(super) fn append_runtime(ir: &mut String, compares_views: bool) {
     ir.push_str(RUNTIME);
 }
 
+pub(super) fn capture_runtime(ir: &mut String) {
+    ir.push_str(
+        r#"
+@mizume.test.hex = private constant [16 x i8] c"0123456789abcdef"
+define internal void @mizume.test.capture_bytes(ptr %source, i64 %length) {
+entry:
+  call i32 @putchar(i32 32)
+  call i32 @putchar(i32 120)
+  br label %loop
+loop:
+  %index = phi i64 [ 0, %entry ], [ %next, %write ]
+  %remaining = icmp ult i64 %index, %length
+  br i1 %remaining, label %write, label %done
+write:
+  %address = getelementptr i8, ptr %source, i64 %index
+  %byte = load i8, ptr %address, align 1
+  %hi = lshr i8 %byte, 4
+  %lo = and i8 %byte, 15
+  %hi_address = getelementptr i8, ptr @mizume.test.hex, i8 %hi
+  %lo_address = getelementptr i8, ptr @mizume.test.hex, i8 %lo
+  %hi_ascii = load i8, ptr %hi_address, align 1
+  %lo_ascii = load i8, ptr %lo_address, align 1
+  %hi_int = zext i8 %hi_ascii to i32
+  %lo_int = zext i8 %lo_ascii to i32
+  call i32 @putchar(i32 %hi_int)
+  call i32 @putchar(i32 %lo_int)
+  %next = add i64 %index, 1
+  br label %loop
+done:
+  ret void
+}
+"#,
+    );
+}
+
+pub(super) fn capture_requests(inputs: &[Input]) -> impl Iterator<Item = (usize, usize)> {
+    fixtures(inputs).map(|(argument, output)| (argument, output.initial.len()))
+}
+
 pub(super) const ALLOCATION_FAILURE: &str =
     "allocation_failed:\n  call void @_Exit(i32 125)\n  unreachable\n";
 
@@ -134,6 +174,7 @@ pub(super) fn observe(
     inputs: &[Input],
     expectations: &Expectations<'_>,
     buffers: &BTreeMap<&[u8], usize>,
+    capture: bool,
 ) {
     for (check, &(argument, bytes)) in expectations.iter().enumerate() {
         let length = bytes.len();
@@ -146,7 +187,15 @@ pub(super) fn observe(
         }
     }
     for (argument, fixture) in fixtures(inputs) {
-        if !fixture.initial.is_empty() {
+        let length = fixture.initial.len();
+        if capture {
+            if length == 0 {
+                ir.push_str("  call void @mizume.test.capture_bytes(ptr null, i64 0)\n");
+            } else {
+                writeln!(ir, "  call void @mizume.test.capture_bytes(ptr %out{case}_{argument}, i64 {length})").unwrap();
+            }
+        }
+        if length != 0 {
             writeln!(ir, "  call void @free(ptr %out{case}_{argument})").unwrap();
         }
     }
@@ -183,6 +232,31 @@ pub(super) fn parse<'a>(
                     first_difference,
                 },
             ))
+        })
+        .collect()
+}
+
+pub(super) fn parse_captured(
+    captures: &[(usize, usize)],
+    fields: &mut SplitWhitespace<'_>,
+) -> Option<Captured> {
+    captures
+        .iter()
+        .map(|&(argument, length)| {
+            let text = fields.next()?.strip_prefix('x')?;
+            if text.len() != length * 2 {
+                return None;
+            }
+            let bytes = text
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    let high = char::from(pair[0]).to_digit(16)? as u8;
+                    let low = char::from(pair[1]).to_digit(16)? as u8;
+                    Some(high << 4 | low)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((argument, Arc::from(bytes)))
         })
         .collect()
 }

@@ -508,7 +508,12 @@ fn copy_retained_examples(
             seen.push(expected.clone());
             insert_node(
                 candidate,
-                inherited_example(target, statement.clone(), inputs.clone(), expected.clone()),
+                retained_return_example(
+                    target,
+                    statement.clone(),
+                    inputs.clone(),
+                    expected.clone(),
+                ),
             )?;
             count += 1;
         }
@@ -516,7 +521,7 @@ fn copy_retained_examples(
     Ok(count)
 }
 
-fn inherited_example(
+pub(crate) fn retained_return_example(
     target: Id,
     statement: String,
     inputs: Vec<Input>,

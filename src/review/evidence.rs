@@ -247,16 +247,8 @@ fn eligible(graph: &Graph, id: Id, eligibility: &EffectIndex) -> bool {
 }
 
 fn graph_digest(graph: &Graph) -> Outcome<String> {
-    let mut digest = Sha256::new();
-    use io::Write;
-    let mut buffer = io::BufWriter::new(&mut digest);
-    serde_json::to_writer(&mut buffer, graph)
-        .map_err(|_| invalid("could not fingerprint the baseline graph"))?;
-    buffer
-        .flush()
-        .map_err(|_| invalid("could not finish fingerprinting the baseline graph"))?;
-    drop(buffer);
-    Ok(format!("{:x}", digest.finalize()))
+    crate::store::fingerprint(graph)
+        .map_err(|_| invalid("could not fingerprint the baseline graph"))
 }
 
 fn compiler() -> Outcome<Compiler> {

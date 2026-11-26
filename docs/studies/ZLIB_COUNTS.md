@@ -60,6 +60,17 @@ python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib
 
 この SPG で Rust・C++ の旧ライブラリをそれぞれ検証・承認した。新版では C インポートと二つの引数を作り、Hole を外部呼び出しに置換する4編集を発行時に確定した。承認済み117件と独立利用側126件を両方満たし、旧観測が欠ける場合と長さ位置の入れ替えは発行を拒否した。最初に公開契約を整備して発行に使い、実装を後から移行した一例。 [操作](../PROTOCOL.md#公開ヘッダーから実装前の契約を作る)・[二方式の実測](../measurements/review-zlib-header-contract.json)
 
+### 旧バイナリが返す値を保持例にする
+
+上流の `uncompress2` をそのまま公開する zlib v1.2.9 の共有ライブラリを使った。ヘッダーに対応する C 契約を宣言し、既存の試験で使った入力117件を渡した。Kernel は戻り値・書き込んだ長さ・消費した長さ・出力バッファ全体を二度ずつ観測した。独立した C 利用側、元の平文、出力領域の番兵を使う既存の採点と全件一致した。同じ実行例を個別に登録した場合と、結果を取り込んだ場合の SPG もバイト単位で一致した。上流の v1.2.9 と v1.3.2 をそれぞれ直接検査すると、どちらも117件に合格した。 [上流の公開宣言](https://github.com/madler/zlib/blob/v1.2.9/zlib.h)・[計測結果](../measurements/zlib-observation-adoption.json)
+
+個別登録の117編集を一回の `retain_c_observations` に置き換えると、MCP の登録要求は505,552バイトから412バイトになった。別途、298,021バイトの入力ファイルと496,641バイトの観測ファイルがある。macOS arm64 で二回ずつ隔離実行し候補を作る処理は約1.10秒。独立採点側の一回ずつのプロセス内照会は1ミリ秒未満だった。前者にはヘッダー照合・試験実行ファイルの生成と出力の直列化が含まれる。これらはデータ運搬と処理系の作業量の比較。エージェントの入力トークン、独立採点や操作に慣れる費用、強いソース方式との継続保守費は別に測る。Rust・C++ 側にも同じ入力ファイルと既存の採点・スナップショット作成を許す。 [既存方式のスナップショット例](https://insta.rs/docs/quickstart/)・[再現スクリプト](../../benchmarks/compatibility/zlib_observation_adoption.py)
+
+```sh
+cargo build --release --locked
+python3 -m benchmarks.compatibility.zlib_observation_adoption ZLIB_REPOSITORY
+```
+
 ## 再現
 
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。

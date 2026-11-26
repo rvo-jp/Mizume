@@ -16,7 +16,12 @@ use crate::{
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
 use serde::Serialize;
-use std::{collections::BTreeMap, fmt::Write, fs, io};
+use std::{
+    collections::BTreeMap,
+    fmt::Write,
+    fs,
+    io::{self, Read},
+};
 
 pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], &'a ReturnValue);
 
@@ -30,6 +35,8 @@ pub(crate) struct Check {
     pub(super) coverage: Option<u64>,
     #[serde(skip)]
     pub(super) reusable: bool,
+    #[serde(skip)]
+    pub(crate) captured: output::Captured,
 }
 
 impl Check {
@@ -60,12 +67,15 @@ enum Linkage {
 struct Case<'a> {
     ty: Type,
     outputs: output::Expectations<'a>,
+    captures: Vec<(usize, usize)>,
+    first_example: Id,
 }
 
 struct Observation<'a> {
     value: ReturnValue,
     coverage: Option<u64>,
     outputs: output::Checks<'a>,
+    captured: output::Captured,
 }
 
 fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
@@ -245,7 +255,7 @@ pub(super) fn run_with_coverage(
     )
 }
 
-fn run_group_with_mode(
+pub(super) fn run_group_with_mode(
     graph: &Graph,
     substitute: Option<Substitution>,
     examples: &[Example<'_>],
@@ -299,14 +309,21 @@ fn run_linked_batch(
             "input records need every field, and expected return fields must match the declared types",
         ));
     }
+    let capture_bytes = mode == CheckRun::CaptureLibrary;
     let mut cases = BTreeMap::new();
     // Expected bytes are assertions about a call, so they cannot create new calls.
-    for &(_, targets, inputs, expected) in examples {
+    for &(example, targets, inputs, expected) in examples {
         let case = cases
             .entry((targets[0], output::arguments(inputs)))
             .or_insert_with(|| Case {
                 ty: expected.ty(),
+                first_example: example,
                 outputs: Default::default(),
+                captures: if capture_bytes {
+                    output::capture_requests(inputs).collect()
+                } else {
+                    Vec::new()
+                },
             });
         case.outputs.extend(output::expected(inputs));
     }
@@ -353,7 +370,12 @@ fn run_linked_batch(
     };
     let has_external =
         !imports.is_empty() || staged_library.is_some_and(|library| library.has_external);
-    if has_external && !matches!(mode, CheckRun::Full | CheckRun::ObserveReference) {
+    if has_external
+        && !matches!(
+            mode,
+            CheckRun::Full | CheckRun::ObserveReference | CheckRun::CaptureLibrary
+        )
+    {
         return Err(failure(
             INCONCLUSIVE_CANDIDATE,
             None,
@@ -430,6 +452,9 @@ fn run_linked_batch(
     }
     if has_outputs {
         output::append_runtime(&mut ir, compares_views);
+        if capture_bytes {
+            output::capture_runtime(&mut ir);
+        }
     }
     if has_records {
         ir.push_str("@fmt.field = private constant [4 x i8] c\" %d\\00\"\n");
@@ -506,7 +531,14 @@ entry:
             print_scalar(&mut ir, case.ty, index, probes.is_some());
         }
         if has_outputs {
-            output::observe(&mut ir, index, inputs, &case.outputs, &buffers);
+            output::observe(
+                &mut ir,
+                index,
+                inputs,
+                &case.outputs,
+                &buffers,
+                capture_bytes,
+            );
         }
         if multipart {
             ir.push_str("  call i32 @putchar(i32 10)\n");
@@ -606,52 +638,75 @@ finish:
                 Some(parse_result(
                     graph,
                     key.0,
-                    case.ty,
+                    case,
                     lines.next().expect("batch count validated"),
                     probes.is_some(),
-                    &case.outputs,
                 )?),
                 success,
             ),
             None => {
-                let isolated = has_external
-                    .then(|| tempfile::tempdir_in(&path))
-                    .transpose()
-                    .map_err(output_failure)?;
-                let working_directory = isolated
-                    .as_ref()
-                    .map_or(path.as_path(), tempfile::TempDir::path);
-                let output = fs::File::create(&capture).map_err(output_failure)?;
-                let execution = execute_native(
-                    &binary,
-                    [index.to_string()],
-                    working_directory,
-                    output.into(),
-                )
-                .map_err(|error| run_failure(key.0, error))?;
-                if mode == CheckRun::Candidate
-                    && !matches!(execution, Execution::Exited { code: 0 })
-                {
-                    return Err(failure(
-                        INCONCLUSIVE_CANDIDATE,
-                        key.0,
-                        "candidate did not return a result",
-                    ));
-                }
-                let actual = if matches!(execution, Execution::Exited { code: 0 }) {
-                    let text = fs::read_to_string(&capture).map_err(output_failure)?;
-                    Some(parse_result(
-                        graph,
-                        key.0,
-                        case.ty,
-                        &text,
-                        probes.is_some(),
-                        &case.outputs,
-                    )?)
-                } else {
-                    None
+                let run = || {
+                    let isolated = has_external
+                        .then(|| tempfile::tempdir_in(&path))
+                        .transpose()
+                        .map_err(output_failure)?;
+                    let working_directory = isolated
+                        .as_ref()
+                        .map_or(path.as_path(), tempfile::TempDir::path);
+                    let output = fs::File::create(&capture).map_err(output_failure)?;
+                    let execution = execute_native(
+                        &binary,
+                        [index.to_string()],
+                        working_directory,
+                        output.into(),
+                    )
+                    .map_err(|error| run_failure(key.0, error))?;
+                    if mode == CheckRun::Candidate
+                        && !matches!(execution, Execution::Exited { code: 0 })
+                    {
+                        return Err(failure(
+                            INCONCLUSIVE_CANDIDATE,
+                            key.0,
+                            "candidate did not return a result",
+                        ));
+                    }
+                    let actual = if matches!(execution, Execution::Exited { code: 0 }) {
+                        let text = if capture_bytes {
+                            read_captured_output(&capture, graph, case, key.0)?
+                        } else {
+                            fs::read_to_string(&capture).map_err(output_failure)?
+                        };
+                        Some(parse_result(graph, key.0, case, &text, probes.is_some())?)
+                    } else {
+                        None
+                    };
+                    Ok((actual, execution))
                 };
-                (actual, execution)
+                let (first, execution) = run()?;
+                if capture_bytes {
+                    let (second, repeated) = run()?;
+                    let (Some(first), Some(second)) = (&first, &second) else {
+                        return Err(failure(
+                            "incomplete_library_observation",
+                            key.0,
+                            format!(
+                                "C example {} needs two successful executions, observed {execution:?} and {repeated:?}",
+                                case.first_example
+                            ),
+                        ));
+                    };
+                    if first.value != second.value || first.captured != second.captured {
+                        return Err(failure(
+                            "unstable_library_observation",
+                            key.0,
+                            format!(
+                                "C example {} returned different observations",
+                                case.first_example
+                            ),
+                        ));
+                    }
+                }
+                (first, execution)
             }
         };
         results.insert(key, observation);
@@ -691,7 +746,10 @@ finish:
                 && outputs
                     .iter()
                     .all(|output| output.first_difference.is_none());
-            let actual = if matches!(mode, CheckRun::ObserveRecord | CheckRun::ObserveReference) {
+            let actual = if matches!(
+                mode,
+                CheckRun::ObserveRecord | CheckRun::ObserveReference | CheckRun::CaptureLibrary
+            ) {
                 returned.as_ref().map(|value| value.value.clone())
             } else {
                 projected
@@ -701,6 +759,10 @@ finish:
                 passed,
                 coverage: returned.as_ref().and_then(|observed| observed.coverage),
                 reusable: !has_external && !boundaries.contains_key(&function),
+                captured: returned
+                    .as_ref()
+                    .map(|value| value.captured.clone())
+                    .unwrap_or_default(),
                 result: FunctionResult {
                     substitute,
                     function: boundaries
@@ -738,10 +800,9 @@ fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> 
 fn parse_result<'a>(
     graph: &Graph,
     function: Id,
-    ty: Type,
+    case: &Case<'a>,
     text: &str,
     instrumented: bool,
-    expectations: &output::Expectations<'a>,
 ) -> Outcome<Observation<'a>> {
     let bad = || {
         failure(
@@ -752,7 +813,7 @@ fn parse_result<'a>(
     };
     let mut fields = text.split_whitespace();
     let first = fields.next().ok_or_else(bad)?;
-    let value = if let Type::Record(record) = ty {
+    let value = if let Type::Record(record) = case.ty {
         if first != "r" {
             return Err(bad());
         }
@@ -772,7 +833,7 @@ fn parse_result<'a>(
             fields: values,
         }
     } else {
-        parse_scalar(ty, first).ok_or_else(bad)?.into()
+        parse_scalar(case.ty, first).ok_or_else(bad)?.into()
     };
     let coverage = if instrumented {
         Some(
@@ -784,7 +845,8 @@ fn parse_result<'a>(
     } else {
         None
     };
-    let outputs = output::parse(expectations, &mut fields).ok_or_else(bad)?;
+    let outputs = output::parse(&case.outputs, &mut fields).ok_or_else(bad)?;
+    let captured = output::parse_captured(&case.captures, &mut fields).ok_or_else(bad)?;
     if fields.next().is_some() {
         return Err(bad());
     }
@@ -792,7 +854,43 @@ fn parse_result<'a>(
         value,
         coverage,
         outputs,
+        captured,
     })
+}
+
+fn read_captured_output(
+    path: &std::path::Path,
+    graph: &Graph,
+    case: &Case<'_>,
+    function: Id,
+) -> Outcome<String> {
+    // Two hex digits per byte, plus markers and one scalar per return field.
+    let fields = if let Type::Record(record) = case.ty {
+        graph.record_fields(record).expect("validated record").len()
+    } else {
+        1
+    };
+    let scalars = 24 * (fields + 1) + 2 * case.captures.len();
+    let expected = scalars
+        + case
+            .captures
+            .iter()
+            .map(|(_, bytes)| bytes * 2)
+            .sum::<usize>();
+    let mut text = String::new();
+    fs::File::open(path)
+        .map_err(output_failure)?
+        .take((expected + 1) as u64)
+        .read_to_string(&mut text)
+        .map_err(output_failure)?;
+    if text.len() > expected {
+        return Err(failure(
+            "invalid_native_result",
+            function,
+            "the external observation exceeded the expected fixture output size",
+        ));
+    }
+    Ok(text)
 }
 
 fn parse_scalar(ty: Type, word: &str) -> Option<Literal> {

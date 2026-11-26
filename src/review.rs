@@ -4,6 +4,7 @@ mod c_abi;
 pub(crate) mod evidence;
 mod fields;
 mod impact;
+pub(crate) mod native_observations;
 pub(crate) mod plan;
 mod preservation;
 mod prior;

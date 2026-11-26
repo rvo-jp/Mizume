@@ -29,6 +29,7 @@ const USAGE: &str = "Usage: mizume session <project.spg.json>
        mizume tools [--compact|--full]
        mizume call <project.spg.json> <tool> <json-arguments|->
        mizume check-library <approved.spg.json> <shared-library> [public.h]
+       mizume observe-library <contract.spg.json> <shared-library> <public.h> <inputs.json>
        mizume track-ids <project.spg.json>
        mizume merge-driver <base> <current> <incoming> [project.spg.json]";
 
@@ -144,6 +145,17 @@ fn main() -> ExitCode {
             }),
             usize::MAX,
         ),
+        [command, contract, image, header, inputs] if command == "observe-library" => {
+            write_outcome(
+                review::native_observations::observe(
+                    Path::new(contract),
+                    Path::new(image),
+                    Path::new(header),
+                    Path::new(inputs),
+                ),
+                8,
+            )
+        }
         [command, contract, image, header @ ..]
             if command == "check-library" && header.len() <= 1 =>
         {

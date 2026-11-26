@@ -103,6 +103,9 @@ pub(crate) enum Request {
         module: String,
         contracts: Vec<native::c_interface::contract::ContractSpec>,
     },
+    RetainCObservations {
+        observations: String,
+    },
     ExportCBytePipelines(BytePipelines),
     PlanCBytePipeline(PipelinePlan),
     ChangeCallArgument(CallArgumentChange),
@@ -256,6 +259,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (module, contracts) = kernel.declare_c_contracts(&header, module, contracts)?;
             return Ok(json!({"module":module,"declared_contracts":contracts}));
+        }
+        Request::RetainCObservations { observations } => {
+            let retained = kernel.retain_c_observations(&observations)?;
+            return Ok(json!({"retained_c_observations":retained}));
         }
         Request::ExportCBytePipelines(spec) => {
             return Ok(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}));
