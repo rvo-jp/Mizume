@@ -448,8 +448,13 @@ impl Comparison {
             for &(id, _) in examples {
                 let original = self.baseline.source_id(id);
                 let node = &historic.nodes[&original];
-                if evidence.is_some_and(|evidence| evidence.contains(original)) {
-                    approved.push(prior::recorded(id, node, historic));
+                if let Some(evidence) = evidence.filter(|evidence| evidence.contains(original)) {
+                    approved.push(prior::recorded(
+                        id,
+                        node,
+                        historic,
+                        !evidence.toolchain_changed(),
+                    ));
                 } else {
                     pending.push((id, node));
                 }
@@ -520,11 +525,7 @@ impl Comparison {
         );
         let mut receipt = json!({"base_commit":commit,"checks":assessment});
         if let Some((filename, evidence)) = evidence {
-            let mut recorded = json!({"file":filename,"used":used.recorded_baseline});
-            if let Some(digest) = evidence.library_sha256() {
-                recorded["library_sha256"] = json!(digest);
-            }
-            receipt["baseline_evidence"] = recorded;
+            receipt["baseline_evidence"] = evidence.receipt(filename, used.recorded_baseline);
         }
         if let Some(target) = revision_target {
             let samples: Vec<_> = revisions.iter().take(4).collect();
@@ -557,8 +558,10 @@ impl Comparison {
     pub(crate) fn render(
         &self,
         projection: Projection,
-        evidence: Option<&evidence::Evidence>,
+        evidence_file: Option<(&str, &evidence::Evidence)>,
     ) -> Outcome<Value> {
+        let evidence = evidence_file.map(|(_, evidence)| evidence);
+        let toolchain_changed = evidence.is_some_and(evidence::Evidence::toolchain_changed);
         let Projection {
             section,
             after,
@@ -650,7 +653,8 @@ impl Comparison {
             Section::PriorExamples | Section::PriorSummary => {
                 let retained_example = |row: &Item<Requirement>| {
                     retained_example(row, example_scope)
-                        && !self.unchanged_dispatch_examples.contains(&row.id)
+                        && (toolchain_changed
+                            || !self.unchanged_dispatch_examples.contains(&row.id))
                 };
                 if example_scope == ExampleScope::Affected {
                     let selected = requirements
@@ -680,7 +684,7 @@ impl Comparison {
                         "selected":selected,
                         "outside_impact":retained - selected,
                     });
-                    if !self.unchanged_dispatch_examples.is_empty() {
+                    if !toolchain_changed && !self.unchanged_dispatch_examples.is_empty() {
                         scope["unchanged_dispatch_examples"] =
                             json!(self.unchanged_dispatch_examples.len());
                     }
@@ -802,8 +806,8 @@ impl Comparison {
         if shared_function_examples != 0 {
             response["shared_function_examples"] = json!(shared_function_examples);
         }
-        if evidence.is_some() {
-            response["baseline_evidence"] = json!({"used":recorded_baseline});
+        if let Some((filename, evidence)) = evidence_file {
+            response["baseline_evidence"] = evidence.receipt(filename, recorded_baseline);
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;

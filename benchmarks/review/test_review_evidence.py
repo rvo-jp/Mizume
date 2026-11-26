@@ -58,6 +58,10 @@ class ReviewEvidenceTests(unittest.TestCase):
             compiler = dict(manifest["compiler"],mizume_sha256="0" * 64)
             evidence.write_text(json.dumps(dict(manifest,compiler=compiler)))
             mismatched_compiler = commit("data for another Mizume executable")
+            evidence.write_text(json.dumps(dict(manifest, compiler=dict(compiler, target="unrelated-target"))))
+            mismatched_target = commit("data recorded on a different native target")
+            evidence.write_text(json.dumps(dict(manifest, compiler=dict(compiler, mizume_sha256="malformed"))))
+            malformed_compiler = commit("data with an invalid toolchain digest")
             evidence.write_text("Working file is not an approved observation")
 
             before = json.loads(source)["nodes"][str(pure)]
@@ -73,6 +77,21 @@ class ReviewEvidenceTests(unittest.TestCase):
             self.assertTrue(row["baseline_recorded"])
             self.assertTrue(row["baseline_shared"])
             self.assertEqual(row["comparison"],"passes_in_both")
+
+            requested_upgrade = dict(inputs, base_commit=mismatched_compiler, baseline_evidence=evidence.name,
+                                     allow_toolchain_change=True)
+            reply, upgraded = call(self.binary, graph, "review", requested_upgrade)
+            self.assertFalse(reply["isError"], upgraded)
+            self.assertTrue(upgraded["baseline_evidence"]["toolchain_changed"])
+            [new_observation] = upgraded["items"]
+            self.assertTrue(new_observation["baseline_recorded"])
+            self.assertNotIn("baseline_shared", new_observation)
+            self.assertEqual(new_observation["observation"]["actual"], 3)
+            for rejected in (mismatched_target, malformed_compiler, stale):
+                request = dict(requested_upgrade, base_commit=rejected)
+                reply, error = call(self.binary, graph, "review", request)
+                self.assertTrue(reply["isError"], error)
+                self.assertEqual(error["diagnostics"][0]["code"], "invalid_baseline_evidence")
 
             _, results, replies = exchange(self.binary,graph,[
                 ("review",dict(inputs,baseline_evidence=evidence.name)),

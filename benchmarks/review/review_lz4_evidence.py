@@ -30,7 +30,7 @@ def archive(sources, root, assets, version):
                 header_sha256=sha256(source.with_name("lz4.h").read_bytes()).hexdigest())
 
 
-def record_and_compare(binary, sources, encoder, root):
+def record_and_compare(binary, sources, encoder, root, *, baseline_binary):
     assets = root / "archives"
     assets.mkdir()
     archives = {version: archive(sources, root, assets, version) for version in VERSIONS}
@@ -39,22 +39,27 @@ def record_and_compare(binary, sources, encoder, root):
     manifest = root / "verified-library.json"
     git(root, "init", "--quiet")
 
-    def call(tool, **arguments):
-        result, _ = lz4.graph_query(binary, graph, tool, arguments)
+    def call(tool, *, processor=binary, **arguments):
+        result, _ = lz4.graph_query(processor, graph, tool, arguments)
         return result
 
-    def release(stage, revision, version, **options):
+    def release(stage, revision, version, *, processor=binary, **options):
         name = library_name(stage)
         edits = [dict(op="replace", id=binding, node=dict(imported, archive=archives[version]["archive_sha256"]))]
-        receipt = call("deliver", revision=revision, edits=edits, artifact="dylib", output=name, **options)
+        receipt = call("deliver", processor=processor, revision=revision, edits=edits, artifact="dylib",
+                       output=name, **options)
         if receipt["artifact"]["status"] != "published":
             raise ValueError(receipt)
         return receipt, root / name
 
     base_revision = json.loads(graph.read_bytes())["revision"]
+    processor_digest = sha256(binary.read_bytes()).hexdigest()
+    baseline_processor_digest = sha256(baseline_binary.read_bytes()).hexdigest()
+    toolchain_change = baseline_processor_digest != processor_digest
     expected = len(blocks) * len(lz4.SIZES)
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
-        published, old_file = release("approved", base_revision, VERSIONS[0], export_library_evidence=True)
+        published, old_file = release("approved", base_revision, VERSIONS[0],
+                                      processor=baseline_binary, export_library_evidence=True)
         evidence = published["baseline_evidence"]
         if evidence["library"]["sha256"] != sha256(old_file.read_bytes()).hexdigest():
             raise ValueError("published bytes differ from the recorded library")
@@ -73,6 +78,11 @@ def record_and_compare(binary, sources, encoder, root):
         query = dict(base_commit=anchor, section="prior_summary", compare_baseline=True,
                      example_scope="affected")
         recorded = dict(query, baseline_evidence=manifest.name)
+        if toolchain_change:
+            reply, rejected = raw_call(binary, graph, "review", recorded)
+            if not reply["isError"] or rejected["diagnostics"][0]["code"] != "invalid_baseline_evidence":
+                raise ValueError("default review must reject the other processor's evidence", rejected)
+            recorded["allow_toolchain_change"] = True
         live = call("review", **query)["baseline_comparison"]
         approved = call("review", **recorded)["baseline_comparison"]
         if live["baseline_unchecked"] != expected or approved["passes_in_both"] != expected:
@@ -89,9 +99,17 @@ def record_and_compare(binary, sources, encoder, root):
                 or (root / release_path).exists() or graph.read_bytes() != saved):
             raise ValueError("the ordinary gate must stop on missing approved observations", refused)
         release_request.update(baseline_evidence=manifest.name)
+        if toolchain_change:
+            reply, rejected = raw_call(binary, graph, "deliver", release_request)
+            if (not reply["isError"] or rejected["diagnostics"][0]["code"] != "invalid_baseline_evidence"
+                    or (root / release_path).exists() or graph.read_bytes() != saved):
+                raise ValueError("default publication must reject the other processor's evidence", rejected)
+            release_request["allow_toolchain_change"] = True
         released = call("deliver", **release_request)
         receipt = released["preservation"]
         use = dict(file=manifest.name, used=expected, library_sha256=evidence["library"]["sha256"])
+        if toolchain_change:
+            use["toolchain_changed"] = True
         if (released["artifact"]["status"] != "published" or receipt["checks"]["status"] != "passed"
                 or receipt["baseline_evidence"] != use or graph.read_bytes() != saved
                 or lz4.observe(root / release_path, blocks, False) != native_clients[VERSIONS[1]]):
@@ -132,7 +150,7 @@ def record_and_compare(binary, sources, encoder, root):
 
     return dict(
         approved_commit=anchor, archives=archives, examples=expected, record_bytes=manifest.stat().st_size,
-        processor_sha256=sha256(binary.read_bytes()).hexdigest(),
+        processor_sha256=processor_digest, baseline_processor_sha256=baseline_processor_digest,
         published_library_sha256=evidence["library"]["sha256"],
         independent_native_clients=native_clients, live_comparison=live, recorded_comparison=approved,
         release_gate=dict(without_evidence=problem["code"], recorded=receipt["baseline_evidence"],
@@ -147,10 +165,12 @@ def main():
     parser.add_argument("sources", type=Path, help="directory with v1.9.4 and v1.10.0 source subdirectories")
     parser.add_argument("encoder", type=Path, help="an installed LZ4 1.10.0 shared library")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--baseline-binary", type=Path, help="publisher used to produce the approved record")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-lz4-library-evidence-") as temporary:
         result = record_and_compare(args.binary.resolve(), args.sources.resolve(), args.encoder.resolve(),
-                                    Path(temporary).resolve())
+                                    Path(temporary).resolve(),
+                                    baseline_binary=(args.baseline_binary or args.binary).resolve())
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

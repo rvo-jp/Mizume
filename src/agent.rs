@@ -175,7 +175,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence","postcondition"]},"after":id,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence","postcondition"]},"after":id,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"}}),
         &[],
         true,
     );
@@ -243,10 +243,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},
-                "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"plan_from":git_commit,
+                "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
             &["revision", "edits", "output"],
@@ -597,6 +597,8 @@ struct Deliver {
     output: String,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
+    #[serde(default)]
+    allow_toolchain_change: bool,
     plan_from: Option<String>,
     #[serde(default)]
     revise_requirements: Vec<Id>,
@@ -615,6 +617,7 @@ struct Publication<'a> {
     path: &'a Path,
     preserve_from: Option<&'a str>,
     baseline_evidence: Option<&'a str>,
+    allow_toolchain_change: bool,
     plan_from: Option<&'a str>,
     revise_requirements: &'a BTreeSet<Id>,
     revise_requirements_for: Option<Id>,
@@ -628,6 +631,8 @@ struct Review {
     base: Option<String>,
     base_commit: Option<String>,
     baseline_evidence: Option<String>,
+    #[serde(default)]
+    allow_toolchain_change: bool,
     revision: Option<u32>,
     #[serde(default)]
     section: ReviewSection,
@@ -743,6 +748,13 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
+            if args.allow_toolchain_change && args.baseline_evidence.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "allow_toolchain_change requires an approved baseline_evidence file",
+                ));
+            }
             if args.export_library_evidence
                 && !matches!(args.artifact, native::DeliveryArtifact::Dylib)
             {
@@ -806,6 +818,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     path: &path,
                     preserve_from: args.preserve_from.as_deref(),
                     baseline_evidence: args.baseline_evidence.as_deref(),
+                    allow_toolchain_change: args.allow_toolchain_change,
                     plan_from: args.plan_from.as_deref(),
                     revise_requirements: &revisions,
                     revise_requirements_for: args.revise_requirements_for,
@@ -817,6 +830,13 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
         "review" => with_args(args, |args: Review| {
+            if args.allow_toolchain_change && args.baseline_evidence.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "allow_toolchain_change requires an approved baseline_evidence file",
+                ));
+            }
             if args.reuse && args.base_commit.is_none() {
                 return Err(failure(
                     "invalid_arguments",
@@ -848,6 +868,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     example_scope: args.example_scope,
                 },
                 args.baseline_evidence.as_deref(),
+                args.allow_toolchain_change,
             )
         }),
         "recover" => with_args(args, |args: Recover| {
@@ -1656,6 +1677,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ReleaseChecks {
                     baseline: publication.preserve_from,
                     baseline_evidence: publication.baseline_evidence,
+                    allow_toolchain_change: publication.allow_toolchain_change,
                     plan: publication.plan_from,
                     revise_requirements: publication.revise_requirements,
                     revise_requirements_for: publication.revise_requirements_for,

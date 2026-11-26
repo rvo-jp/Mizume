@@ -44,11 +44,12 @@ pub(super) fn summarize(
     let base = &comparison.baseline.graph;
     let candidate = &comparison.candidate;
     let requirements = &comparison.requirements;
+    let toolchain_changed = evidence.is_some_and(super::evidence::Evidence::toolchain_changed);
     let examples: Vec<_> = requirements
         .values()
         .filter(|row| {
             !revisions.contains(&row.id)
-                && !comparison.unchanged_dispatch_examples.contains(&row.id)
+                && (toolchain_changed || !comparison.unchanged_dispatch_examples.contains(&row.id))
                 && retained_example(row, ExampleScope::Affected)
         })
         .map(|row| (row.id, &base.nodes[&row.id]))
@@ -124,8 +125,9 @@ pub(super) fn summarize(
             old_rules: structural,
             old_examples: observations,
             baseline_comparison: paired,
-            unchanged_dispatch_examples: (!comparison.unchanged_dispatch_examples.is_empty())
-                .then_some(comparison.unchanged_dispatch_examples.len()),
+            unchanged_dispatch_examples: (!toolchain_changed
+                && !comparison.unchanged_dispatch_examples.is_empty())
+            .then_some(comparison.unchanged_dispatch_examples.len()),
             shared_library_examples: (comparison.shared_library_examples != 0)
                 .then_some(comparison.shared_library_examples),
             shared_function_examples: (reused.shared_functions != 0)

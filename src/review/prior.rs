@@ -131,7 +131,7 @@ enum ObservationSource {
     Independent,
     PureFunction,
     Recorded,
-    RecordedLibrary,
+    RecordedIndependent,
     Shared,
 }
 
@@ -156,7 +156,7 @@ pub(super) struct ComparedRow {
     baseline_recorded: bool,
 }
 
-pub(super) fn recorded(id: Id, node: &Node, graph: &Graph) -> Row {
+pub(super) fn recorded(id: Id, node: &Node, graph: &Graph, share_pure: bool) -> Row {
     let Node::Requirement {
         targets,
         inputs,
@@ -168,10 +168,13 @@ pub(super) fn recorded(id: Id, node: &Node, graph: &Graph) -> Row {
     };
     let target = targets[0];
     let (function, c_export, source) = match &graph.nodes[&target] {
-        Node::CExport { function, .. } => {
-            (*function, Some(target), ObservationSource::RecordedLibrary)
-        }
-        _ => (target, None, ObservationSource::Recorded),
+        Node::CExport { function, .. } => (
+            *function,
+            Some(target),
+            ObservationSource::RecordedIndependent,
+        ),
+        _ if share_pure => (target, None, ObservationSource::Recorded),
+        _ => (target, None, ObservationSource::RecordedIndependent),
     };
     Row {
         id,
@@ -544,7 +547,7 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
                 assert_eq!(row.id, candidate.id);
                 baseline_recorded = matches!(
                     row.source,
-                    ObservationSource::Recorded | ObservationSource::RecordedLibrary
+                    ObservationSource::Recorded | ObservationSource::RecordedIndependent
                 );
                 row.result
             });

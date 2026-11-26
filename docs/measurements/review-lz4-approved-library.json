@@ -1,17 +1,18 @@
 {
-  "approved_commit": "fbd9d87904601b9039f4083c34f7d98e88696b40",
+  "approved_commit": "92ff958030a30c7026743782b37b34a8d8846502",
   "archives": {
     "v1.10.0": {
-      "archive_sha256": "04ca57f912a7f3b7ff4f3c29c9b14e686b936678decd8f132f82417e18db015c",
+      "archive_sha256": "78efdf2b04766e41b641ac00e2ad65d2b4844c685306ddbb134f25870fb7416c",
       "c_sha256": "9396f7de527bc8435de9c7569fb7998e56545a84b4f3c2d808c0235c01774539",
       "header_sha256": "26b82efc53d1570f3b54eef02e9c4764c1ad374ff03cac04e2ced5ea4d4c552f"
     },
     "v1.9.4": {
-      "archive_sha256": "7e1bead578f4077ae59983022e0a5e5ee2ab2d79eb0c891a355d8b5b3d608489",
+      "archive_sha256": "21e0cbbf89a10eb14d39bf9a0bfa436069c5f01155e50b80b978743925886ff7",
       "c_sha256": "b6a85fd8f9be0fedb568abd1338719b23b999583ccda6f3404d5ae11e4ce7b8e",
       "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6"
     }
   },
+  "baseline_processor_sha256": "cbd80a66bf0e75f19ba730ad42997608fe8b3d11ee40b5404d29ff5ad7e66b4f",
   "example_output": {
     "after": [
       {
@@ -55,7 +56,7 @@
     "regression": 0,
     "resolved": 0
   },
-  "processor_sha256": "cbd80a66bf0e75f19ba730ad42997608fe8b3d11ee40b5404d29ff5ad7e66b4f",
+  "processor_sha256": "3e41f9d8ef93654aa1bc8bc7d2b080253e466cf4873948be07ad5fb61d939f6f",
   "published_library_sha256": "de8f46f4c9eea81c079cf77855a44c3b9c35e15366d1236223ab83ba786e5e22",
   "record_bytes": 561,
   "recorded_comparison": {
@@ -79,6 +80,7 @@
     "recorded": {
       "file": "verified-library.json",
       "library_sha256": "de8f46f4c9eea81c079cf77855a44c3b9c35e15366d1236223ab83ba786e5e22",
+      "toolchain_changed": true,
       "used": 48
     },
     "status": "passed",

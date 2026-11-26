@@ -82,6 +82,7 @@ pub(crate) struct EditChecks {
 pub(crate) struct ReleaseChecks<'a> {
     pub(crate) baseline: Option<&'a str>,
     pub(crate) baseline_evidence: Option<&'a str>,
+    pub(crate) allow_toolchain_change: bool,
     pub(crate) plan: Option<&'a str>,
     pub(crate) revise_requirements: &'a BTreeSet<Id>,
     pub(crate) revise_requirements_for: Option<Id>,
@@ -621,6 +622,7 @@ impl Kernel {
         revision: Option<u32>,
         projection: Projection,
         evidence_name: Option<&str>,
+        allow_toolchain_change: bool,
     ) -> Outcome<serde_json::Value> {
         if let Some(revision) = revision {
             self.require_revision(revision)?;
@@ -670,19 +672,20 @@ impl Kernel {
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
                 let evidence = evidence_name
                     .map(|name| {
-                        evidence::load(self.store.path(), commit, name, prepared.historical())
+                        evidence::load(
+                            self.store.path(),
+                            commit,
+                            name,
+                            prepared.historical(),
+                            allow_toolchain_change,
+                        )
+                        .map(|evidence| (name, evidence))
                     })
                     .transpose()?;
-                let mut report = prepared.render(projection, evidence.as_ref())?;
-                if let Some(name) = evidence_name {
-                    report["baseline_evidence"]["file"] = serde_json::json!(name);
-                    if let Some(digest) = evidence
-                        .as_ref()
-                        .and_then(evidence::Evidence::library_sha256)
-                    {
-                        report["baseline_evidence"]["library_sha256"] = serde_json::json!(digest);
-                    }
-                }
+                let mut report = prepared.render(
+                    projection,
+                    evidence.as_ref().map(|(name, evidence)| (*name, evidence)),
+                )?;
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
             }
@@ -1022,8 +1025,13 @@ impl Kernel {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
                 let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
                 if let Some(name) = release.baseline_evidence {
-                    let record =
-                        evidence::load(self.store.path(), &commit, name, comparison.historical())?;
+                    let record = evidence::load(
+                        self.store.path(),
+                        &commit,
+                        name,
+                        comparison.historical(),
+                        release.allow_toolchain_change,
+                    )?;
                     prepared.baseline_evidence = Some((name.to_owned(), record));
                 }
                 prepared.revisions = comparison.select_revisions(

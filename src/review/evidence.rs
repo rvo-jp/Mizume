@@ -8,6 +8,7 @@ use crate::{
     native::FunctionCheck,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
@@ -32,6 +33,8 @@ pub(crate) struct Evidence {
     passed: BTreeSet<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     library: Option<LibraryObservations>,
+    #[serde(skip)]
+    toolchain_changed: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -105,6 +108,7 @@ impl Evidence {
             compiler: compiler()?,
             passed,
             library,
+            toolchain_changed: false,
         };
         evidence.validate_shape()?;
         Ok(evidence)
@@ -116,11 +120,7 @@ impl Evidence {
             (LIBRARY_FORMAT, Some(library)) => {
                 !library.passed.is_empty()
                     && self.passed.len() + library.passed.len() <= MAX_EXAMPLES
-                    && library.sha256.len() == 64
-                    && library
-                        .sha256
-                        .bytes()
-                        .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+                    && is_sha256(&library.sha256)
                     && self.passed.is_disjoint(&library.passed)
             }
             _ => false,
@@ -131,11 +131,23 @@ impl Evidence {
         Ok(())
     }
 
-    fn validate(&self, graph: &Graph) -> Outcome<()> {
+    fn validate(&mut self, graph: &Graph, allow_toolchain_change: bool) -> Outcome<()> {
         self.validate_shape()?;
-        if self.graph_sha256 != graph_digest(graph)? || self.compiler != compiler()? {
+        if self.graph_sha256 != graph_digest(graph)? {
+            return Err(invalid("evidence needs the exact approved graph"));
+        }
+        let current = compiler()?;
+        if self.compiler.target != current.target {
+            return Err(invalid("evidence needs the same native target"));
+        }
+        self.toolchain_changed = self.compiler != current;
+        if self.toolchain_changed
+            && (!allow_toolchain_change
+                || !is_sha256(&self.compiler.executable_sha256)
+                || !is_sha256(&self.compiler.clang_version_sha256))
+        {
             return Err(invalid(
-                "evidence needs the exact approved graph and compatible compiler",
+                "evidence needs a compatible compiler or an explicitly allowed toolchain change",
             ));
         }
         let eligibility = EffectIndex::build(graph, false);
@@ -168,9 +180,27 @@ impl Evidence {
                 .is_some_and(|library| library.passed.contains(&requirement))
     }
 
-    pub(crate) fn library_sha256(&self) -> Option<&str> {
-        self.library.as_ref().map(|library| library.sha256.as_str())
+    pub(super) fn toolchain_changed(&self) -> bool {
+        self.toolchain_changed
     }
+
+    pub(super) fn receipt(&self, filename: &str, used: usize) -> Value {
+        let mut result = json!({"file":filename,"used":used});
+        if let Some(library) = &self.library {
+            result["library_sha256"] = json!(library.sha256);
+        }
+        if self.toolchain_changed {
+            result["toolchain_changed"] = json!(true);
+        }
+        result
+    }
+}
+
+fn is_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
 }
 
 fn eligible_c(graph: &Graph, id: Id) -> bool {
@@ -251,11 +281,17 @@ fn compiler() -> Outcome<Compiler> {
     })
 }
 
-pub(crate) fn load(path: &Path, commit: &str, name: &str, graph: &Graph) -> Outcome<Evidence> {
+pub(crate) fn load(
+    path: &Path,
+    commit: &str,
+    name: &str,
+    graph: &Graph,
+    allow_toolchain_change: bool,
+) -> Outcome<Evidence> {
     let bytes = history::evidence_at(path, commit, name, MAX_BYTES)?;
-    let evidence: Evidence = serde_json::from_slice(&bytes)
+    let mut evidence: Evidence = serde_json::from_slice(&bytes)
         .map_err(|_| invalid("could not decode the approved evidence"))?;
-    evidence.validate(graph)?;
+    evidence.validate(graph, allow_toolchain_change)?;
     Ok(evidence)
 }
 
