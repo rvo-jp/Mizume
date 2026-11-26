@@ -128,3 +128,16 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery REPORT.jsonl \
 python3 -m benchmarks.compatibility.crc32c_binding_recovery AGENTS.jsonl \
     --before /path/to/mizume-at-64ec3ae --checkout CHECKOUT --z3 /path/to/z3 --agents
 ```
+
+機械再生では、旧処理系は `no_snapshot_repair` を返した。新処理系は、同じ故障版の公開宣言一つで参照先だけを変更した。保存条件32件と外部利用側1,420件に合格した。別の統合テストでは、C 署名の符号まで変わったときは復旧を拒否し、対象外の実装変更と保持例を維持することを確認した。 [再現結果](../measurements/crc32c-binding-recovery.jsonl)・[回帰試験](../../benchmarks/recovery/test_history_recovery.py)
+
+エージェント試験では四方式とも3回すべて合格した。修復を加えた Mizume では3回とも `recover` が同じ C 宣言を復元した。エージェントが復旧後に保存例を一つ追加した回もあった。 [全試行と独立採点](../measurements/crc32c-binding-recovery.jsonl)・[提出物](../measurements/crc32c-binding-recovery.jsonl.sources/)
+
+| 方式 | 入力トークン中央値 | 時間中央値 | ツール呼び出し中央値 |
+| --- | ---: | ---: | ---: |
+| Mizume の対照 | 195,213 | 34.50秒 | 13 |
+| Mizume の復旧あり | 169,243 | 34.44秒 | 12 |
+| Rust | 131,870 | 37.35秒 | 5 |
+| C++ | 122,773 | 39.23秒 | 4 |
+
+入力の中央値は処理系の対照より13.3%減った。Rust より28.3%、C++ より37.9%多く、試行による変動もあった。確定後のエージェントは、全3回で `verify` と `review` を再度呼んだ。次は、修復が確定したリビジョン、変更した境界、維持した条件を応答で照合できるようにし、再調査の呼び出しと必要なレビューを観測する。
