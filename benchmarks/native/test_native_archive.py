@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -1294,3 +1295,121 @@ int32_t write_result(uint8_t *output, size_t capacity) {
                 self.assertEqual(trace.read_text(), "x")
                 self.assertEqual(graph.read_bytes(), before)
                 self.assertFalse((root / "refused.dylib").exists())
+
+    def test_derives_retained_pipeline_examples_from_the_approved_c_entry(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            suffix = ".so" if sys.platform == "linux" else ".dylib"
+            records = "records" + suffix
+            wrong_output = "wrong" + suffix
+            assets = root / "archives"
+            assets.mkdir()
+            digest = self.make_archive(root, assets, "step", """
+                #include <stddef.h>
+                #include <stdint.h>
+                static uint32_t calls;
+                uint32_t provided(uint32_t seed, const uint8_t *bytes, size_t n) {
+                    seed *= 3;
+                    for (size_t index = 0; index < n; ++index) seed += bytes[index];
+                    return seed + ++calls;
+                }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            signature = dict(params=["u32","const_u8_bytes"], returns="u32")
+            imported = e.node("c_import", symbol="provided", signature=signature, archive=digest)
+            seed, = e.parameters(["seed"])
+            data = e.node("parameter", name="data", ty="byte_view")
+            expr = e.node("unsafe_c_call", **{"import":imported, "args":[e.read(seed), e.read(data)]})
+            function = e.function("accumulate", [seed,data], expr)
+            e.node("module", name="api", functions=[function], exports=[function])
+            entry = e.node("c_export", symbol="accumulate", function=function, signature=signature)
+            example = dict(kind="requirement", statement="Keep the original C result", targets=[entry],
+                           inputs=[5,[2,7]], expected_result=24, retained=True)
+            example_id = e.node(**example)
+            e.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Incorrect stored result")
+            bad = git(root, "rev-parse", "HEAD").stdout.strip()
+
+            edited = dict(example, expected_result=25)
+            reply, fixed = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                dict(op="set_requirement_retained", id=example_id, retained=False),
+                dict(op="replace", id=example_id, node=edited),
+            ]))
+            self.assertFalse(reply["isError"], fixed)
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approved C entry results")
+            approved = git(root, "rev-parse", "HEAD").stdout.strip()
+            before = graph.read_bytes()
+            symbols = {"both":None, "reversed":[1,0], "second":[1], "seed_only":[]}
+            header = root / "pipelines.h"
+            header.write_text("#include <stddef.h>\n#include <stdint.h>\n" + "".join(
+                f"uint32_t {symbol}(uint32_t, const uint8_t *, size_t, const uint8_t *, size_t);\n"
+                for symbol in symbols
+            ))
+            requested = [dict(symbol=name, **({} if order is None else dict(views=order)))
+                         for name, order in symbols.items()]
+            recipe = dict(op="export_c_byte_pipelines", header=header.name, accumulator=function,
+                          pipelines=requested, example_source=dict(commit=bad, entry=entry))
+            args = dict(revision=2, artifact="dylib", output=records, edits=[recipe])
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                reply, failure = call(self.binary, graph, "deliver", args)
+                self.assertTrue(reply["isError"], failure)
+                self.assertEqual(failure["diagnostics"][0]["code"], "reference_observation_mismatch")
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertFalse((root / records).exists())
+
+                query = dict(header=header.name, symbols=list(symbols),
+                             release=dict(output=records, preserve_from="HEAD"))
+                reply, inspected = call(self.binary, graph, "inspect_c_header", query)
+                self.assertFalse(reply["isError"], inspected)
+                planned = inspected["byte_pipeline"]["candidate_call"]
+                self.assertEqual(planned["tool"], "deliver")
+                self.assertEqual(planned["arguments"]["revision"], 2)
+                self.assertEqual(planned["arguments"]["preserve_from"], approved)
+                self.assertEqual(planned["arguments"]["edits"][0]["example_source"],
+                                 dict(commit=approved, entry=entry))
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertFalse((root / records).exists())
+                query["release"]["example_entry"] = entry + 1
+                reply, wrong_entry = call(self.binary, graph, "inspect_c_header", query)
+                self.assertFalse(reply["isError"], wrong_entry)
+                self.assertNotIn("candidate_call", wrong_entry["byte_pipeline"])
+                self.assertEqual(wrong_entry["byte_pipeline"]["release"]["example_entries"], [entry])
+
+                planned["arguments"]["receipt"] = "full"
+                planned["arguments"]["diagnostics"] = "full"
+                planned["arguments"]["edits"][0].update(pipelines=requested, retained=False)
+                reply, release = call(self.binary, graph, planned["tool"], planned["arguments"])
+                self.assertFalse(reply["isError"], release)
+                self.assertEqual(release["artifact"]["status"], "published")
+                declared = release["refactorings"][0]["declared_exports"]
+                nodes = json.loads(graph.read_bytes())["nodes"]
+                for export, expected in zip(declared, [63,73,23,5], strict=True):
+                    proof, = export["examples"]
+                    case = nodes[str(proof)]
+                    self.assertEqual(case["targets"], [export["id"]])
+                    self.assertEqual(case["inputs"], [5,[2],[7]])
+                    self.assertEqual(case["expected_result"], expected)
+                    self.assertTrue(case["retained"])
+                    self.assertIn(approved, case["statement"])
+                    self.assertIn(proof, release["verified_requirements"])
+
+                both = nodes[str(declared[0]["function"])]
+                outer = nodes[str(both["result"])]
+                inner = nodes[str(outer["args"][0])]
+                header_read, payload_read = inner["args"][1], outer["args"][1]
+                wrong = [dict(op="replace", id=header_read, node=nodes[str(payload_read)]),
+                         dict(op="replace", id=payload_read, node=nodes[str(header_read)])]
+                published = graph.read_bytes()
+                reply, failure = call(self.binary, graph, "deliver", dict(
+                    revision=release["revision"], artifact="dylib", output=wrong_output, edits=wrong))
+                self.assertTrue(reply["isError"], failure)
+                mismatch, = failure["diagnostics"]
+                self.assertEqual(mismatch["code"], "function_example_failed")
+                self.assertEqual(mismatch["node"], declared[0]["examples"][0])
+                self.assertEqual(mismatch["function_result"]["actual"], 73)
+                self.assertEqual(graph.read_bytes(), published)
+                self.assertFalse((root / wrong_output).exists())

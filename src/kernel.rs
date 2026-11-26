@@ -208,6 +208,17 @@ impl Kernel {
         proofs::verify(self.store.path(), &candidate, self.proof_evidence(reuse))
     }
 
+    pub(crate) fn git_snapshot(&self, reference: &str) -> Outcome<(String, Graph)> {
+        let resolved;
+        let reference = if reference == "HEAD" {
+            resolved = crate::history::head(self.directory())?;
+            resolved.as_str()
+        } else {
+            reference
+        };
+        crate::history::snapshot_at(self.store.path(), reference)
+    }
+
     pub fn directory(&self) -> &Path {
         self.store.directory()
     }
@@ -377,8 +388,8 @@ impl Kernel {
         &mut self,
         pipelines: BytePipelines,
     ) -> Outcome<Vec<ExportedPipeline>> {
-        let directory = self.directory().to_path_buf();
-        pipelines.apply(self.draft_mut()?, &directory)
+        let path = self.store.path().to_path_buf();
+        pipelines.apply(self.draft_mut()?, &path)
     }
 
     pub(crate) fn complete_call(

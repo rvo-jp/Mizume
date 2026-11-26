@@ -153,6 +153,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     edits["items"]["properties"]["byte_fold"] = json!({"type":"boolean"});
     edits["items"]["properties"]["header"] = json!({"type":"string"});
     edits["items"]["properties"]["accumulator"] = id_or_name;
+    edits["items"]["properties"]["example_source"] = json!({"type":"object","required":["commit","entry"],
+        "properties":{"commit":git_commit,"entry":id},"additionalProperties":false});
     edits["items"]["properties"]["pipelines"] = json!({"type":"array","minItems":1,
       "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
         "type":"object","required":["symbol"],"additionalProperties":false,
@@ -260,9 +262,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         review,
         tool(
             "inspect_c_header",
-            "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. If more typed choices exist, select the correct accumulator. Use import_c_header for mapped imports or export_c_header to bind other prototypes to existing functions.",
+            "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. To add retained examples and publish in one delivery, also pass release {output,preserve_from} with the approved Git commit (or HEAD). If multiple old C entries have retained examples, select release.example_entry. If more typed accumulators exist, select the correct accumulator. Use import_c_header for mapped imports or export_c_header to bind other prototypes to existing functions.",
             json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
-                "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}}}),
+                "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}},
+                "release":{"type":"object","required":["output","preserve_from"],"additionalProperties":false,
+                    "properties":{"output":output,"preserve_from":{"anyOf":[git_commit,{"const":"HEAD"}]},
+                        "example_entry":id}}}),
             &["header", "symbols"],
             true
         )
@@ -647,6 +652,78 @@ struct Describe {
 struct InspectCHeader {
     header: String,
     symbols: Vec<String>,
+    release: Option<PipelineRelease>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PipelineRelease {
+    output: String,
+    preserve_from: String,
+    example_entry: Option<Id>,
+}
+
+fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
+    let prototypes = native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
+    let graph = kernel.committed();
+    let (choices, more) = crate::refactor::compatible_accumulators(graph, &prototypes);
+    let mut response = json!({"prototypes":prototypes});
+    if choices.is_empty() {
+        return Ok(response);
+    }
+    let mut offer = json!({"accumulators":choices,"more":more});
+    if let [choice] = choices.as_slice() {
+        let pipelines: Vec<_> = args
+            .symbols
+            .into_iter()
+            .map(|symbol| json!({"symbol":symbol}))
+            .collect();
+        let mut edit = json!({"op":"export_c_byte_pipelines","header":args.header,
+                              "accumulator":choice.id,"pipelines":pipelines,"retained":true});
+        if let Some(release) = args.release {
+            output_path(kernel, &release.output)?;
+            native::shared_library_name(OsStr::new(&release.output))?;
+            let (commit, reference) = kernel.git_snapshot(&release.preserve_from)?;
+            let entries = crate::refactor::pipeline_example_sources(graph, &reference, choice.id);
+            let selected = release.example_entry.or_else(|| {
+                (entries.len() == 1).then(|| *entries.first().expect("one old C entry"))
+            });
+            if let Some(entry) = selected.filter(|entry| entries.contains(entry)) {
+                edit["example_source"] = json!({"commit":commit,"entry":entry});
+                offer["candidate_call"] = json!({"tool":"deliver","arguments":{
+                    "revision":graph.revision,"artifact":"dylib","output":release.output,
+                    "preserve_from":commit,"receipt":"summary","diagnostics":"summary","edits":[edit]
+                }});
+            } else {
+                offer["release"] = json!({"reference_commit":commit, "example_entries":entries.iter().take(PAGE)
+                    .collect::<Vec<_>>(), "more":entries.len() > PAGE});
+            }
+        } else {
+            let verify = graph.nodes.values().any(|node| {
+                matches!(
+                    node,
+                    Node::Requirement {
+                        expected_result: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        exit_code: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        preserve_result_from: Some(_),
+                        ..
+                    } | Node::Requirement {
+                        postcondition: Some(_),
+                        ..
+                    }
+                )
+            });
+            offer["candidate_call"] = json!({"tool":"apply","arguments":{
+                "revision":graph.revision,"verify":verify,"receipt":"summary","edits":[edit]
+            }});
+        }
+    }
+    response["byte_pipeline"] = offer;
+    Ok(response)
 }
 
 pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
@@ -654,48 +731,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "overview" => with_args(args, |args| overview(args, kernel)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
-        "inspect_c_header" => with_args(args, |args: InspectCHeader| {
-            let prototypes =
-                native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
-            let graph = kernel.committed();
-            let (choices, more) = crate::refactor::compatible_accumulators(graph, &prototypes);
-            let mut response = json!({"prototypes":prototypes});
-            if !choices.is_empty() {
-                let mut offer = json!({"accumulators":choices,"more":more});
-                if let [choice] = choices.as_slice() {
-                    let verify = graph.nodes.values().any(|node| {
-                        matches!(
-                            node,
-                            Node::Requirement {
-                                expected_result: Some(_),
-                                ..
-                            } | Node::Requirement {
-                                exit_code: Some(_),
-                                ..
-                            } | Node::Requirement {
-                                preserve_result_from: Some(_),
-                                ..
-                            } | Node::Requirement {
-                                postcondition: Some(_),
-                                ..
-                            }
-                        )
-                    });
-                    let pipelines: Vec<_> = args
-                        .symbols
-                        .into_iter()
-                        .map(|symbol| json!({"symbol":symbol}))
-                        .collect();
-                    offer["candidate_call"] = json!({"tool":"apply","arguments":{
-                        "revision":graph.revision,"verify":verify,"receipt":"summary",
-                        "edits":[{"op":"export_c_byte_pipelines","header":args.header,
-                            "accumulator":choice.id,"pipelines":pipelines,"retained":true}]
-                    }});
-                }
-                response["byte_pipeline"] = offer;
-            }
-            Ok(response)
-        }),
+        "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
             let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());

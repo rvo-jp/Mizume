@@ -1,4 +1,4 @@
-use super::{IdOrName, delegation, unique_named, validate, variant_owner};
+use super::{IdOrName, delegation, pipeline_examples, unique_named, validate, variant_owner};
 use crate::{
     check::{byte_chain, byte_fold_state},
     kernel::{Outcome, failure, insert_node},
@@ -63,6 +63,7 @@ pub(crate) struct BytePipelines {
     pipelines: Vec<Pipeline>,
     #[serde(default)]
     retained: bool,
+    example_source: Option<pipeline_examples::Source>,
 }
 
 #[derive(Deserialize)]
@@ -79,15 +80,14 @@ pub(crate) struct ExportedPipeline {
     function: Id,
     #[serde(skip_serializing_if = "Option::is_none")]
     requirement: Option<Id>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    examples: Vec<Id>,
 }
 
 impl BytePipelines {
-    pub(crate) fn apply(
-        self,
-        graph: &mut Graph,
-        directory: &Path,
-    ) -> Outcome<Vec<ExportedPipeline>> {
+    pub(crate) fn apply(self, graph: &mut Graph, path: &Path) -> Outcome<Vec<ExportedPipeline>> {
         validate(graph)?;
+        let directory = path.parent().expect("store path is absolute");
         let memberships = graph.function_memberships();
         let function = match self.accumulator {
             IdOrName::Id(id) => id,
@@ -124,6 +124,7 @@ impl BytePipelines {
         let prototypes = c_interface::inspect(directory, &self.header, &symbols)?;
         let mut trial = graph.clone();
         let mut result = Vec::with_capacity(prototypes.len());
+        let mut examples = Vec::new();
         for (prototype, pipe) in prototypes.iter().zip(self.pipelines) {
             let owner = variant_owner(graph, &memberships, function, &pipe.symbol)?;
             let count = prototype.byte_view_count(state).ok_or_else(|| {
@@ -151,6 +152,16 @@ impl BytePipelines {
             let wrapper = synthesize(&mut trial, owner, &pipe.symbol, state, count, &spec)?;
             let export = c_interface::bind_export(&trial, prototype, wrapper)?;
             let id = insert_node(&mut trial, export)?;
+            if self.example_source.is_some() {
+                let Delegation::BytePipeline { views, .. } = &spec else {
+                    unreachable!("constructed an ordered byte pipeline");
+                };
+                examples.push(pipeline_examples::Pipeline {
+                    boundary: id,
+                    views: count,
+                    order: views.clone(),
+                });
+            }
             let requirement = self
                 .retained
                 .then(|| {
@@ -167,6 +178,7 @@ impl BytePipelines {
                 id,
                 function: wrapper,
                 requirement,
+                examples: Vec::new(),
             });
         }
         validate(&trial)?;
@@ -177,6 +189,14 @@ impl BytePipelines {
             false,
             result.iter().map(|item| item.id),
         )?;
+        if let Some(source) = self.example_source {
+            for (output, ids) in result
+                .iter_mut()
+                .zip(source.retain(&mut trial, path, function, &examples)?)
+            {
+                output.examples = ids;
+            }
+        }
         *graph = trial;
         Ok(result)
     }

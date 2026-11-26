@@ -21,6 +21,8 @@ def wrappers(args, root, dependency, client, mode):
     with pilot.environment(args, root):
         graph = pilot.adopt(args, root, dependency, "mizume")
         state = json.loads(graph.read_bytes())
+        release = mode in {"release", "release_exception"}
+        settings = {}
         if mode == "manual":
             module, = [int(key) for key, node in state["nodes"].items()
                        if node["kind"] == "module" and node["name"] == "crc32c"]
@@ -31,13 +33,28 @@ def wrappers(args, root, dependency, client, mode):
             phase = "addition"
         else:
             symbols = [dict(symbol=native.WIRE), dict(symbol=native.ARCHIVE)]
-            if mode == "exception":
+            if mode in {"exception", "release_exception"}:
                 symbols[1]["views"] = [1]
-            edits = [dict(op="export_c_byte_pipelines", header="records-source.h", accumulator=native.EXTEND,
-                          pipelines=symbols, retained=True)]
-            phase = "addition" if mode == "generated" else mode
-        delivery = native.request_ok(args.binary, graph, "deliver", dict(
-            revision=state["revision"], edits=edits, output=crc.LIB, artifact="dylib"))
+            if release:
+                native.git(root, "init", "--quiet")
+                approved = native.checkpoint(graph, "Approve the existing CRC32C C API")
+                arguments = dict(header="records-source.h", symbols=[entry["symbol"] for entry in symbols],
+                                 release=dict(output=crc.LIB, preserve_from="HEAD"))
+                before = graph.read_bytes()
+                planned = native.request_ok(args.binary, graph, "inspect_c_header", arguments)
+                call = planned["byte_pipeline"]["candidate_call"]
+                settings = call["arguments"]
+                if (call["tool"] != "deliver" or settings["preserve_from"] != approved
+                        or settings["revision"] != state["revision"] or graph.read_bytes() != before):
+                    raise ValueError("the offer must pin the approved version without editing the graph")
+                edits = settings["edits"]
+                edits[0]["pipelines"] = symbols
+            else:
+                edits = [dict(op="export_c_byte_pipelines", header="records-source.h", accumulator=native.EXTEND,
+                              pipelines=symbols, retained=True)]
+            phase = "exception" if mode in {"exception", "release_exception"} else "addition"
+        delivery = native.request_ok(args.binary, graph, "deliver", dict(settings,
+            revision=state["revision"], edits=edits, output=crc.LIB, artifact="dylib", receipt="full"))
         if delivery["artifact"]["status"] != "published":
             raise ValueError(("pipeline did not publish", delivery))
         native.verify_declarations(args.checkout, args.binary, graph, records=True)
@@ -49,8 +66,14 @@ def wrappers(args, root, dependency, client, mode):
                         if "requirement" in item]
         if mode != "manual" and len(requirements) != 2:
             raise ValueError("both generated bindings need structural contracts")
+        generated_checks = [check for row in rows for item in row["declared_exports"]
+                            for check in item.get("examples", [])]
+        if release and (not generated_checks or any(
+                check not in delivery["verified_requirements"] for check in generated_checks)):
+            raise ValueError("new C boundaries did not inherit verified results")
         return dict(mode=mode, edit_bytes=edit_size(edits), edits=len(edits), structural_requirements=requirements,
-                    saved_examples=len(delivery["verified_requirements"]), independent=grade,
+                    derived_examples=generated_checks, saved_examples=len(delivery["verified_requirements"]),
+                    independent=grade,
                     changed_nodes=len(delivery["changes"]["added"]) + len(delivery["changes"]["updated"]))
 
 
@@ -65,7 +88,7 @@ def agent_comparison(args, root, stream):
     client = pilot.Client(args.checkout, root / "client")
     tool_catalogs = [crc.sha(subprocess.check_output([processor, "tools"], timeout=10))
                      for processor in (args.before, args.binary)]
-    treatment = "offer" if args.offers else "pipeline"
+    treatment = "release" if args.release else "offer" if args.offers else "pipeline"
     config = dict(upstream=crc.UPSTREAM, archive_sha256=args.archive_sha256,
                   pilot_sha256=crc.sha(args.pilot.read_bytes()), baseline_sha256=crc.sha(args.before.read_bytes()),
                   catalogs=dict(zip(("baseline", treatment), tool_catalogs)), model=args.model,
@@ -85,7 +108,9 @@ def main():
     parser.add_argument("--z3", type=Path)
     parser.add_argument("--pilot", type=Path, default=ROOT / "docs/measurements/crc32c-agent-pilot.jsonl")
     parser.add_argument("--codex", default="codex")
-    parser.add_argument("--offers", action="store_true", help="compare two processors with the same pipeline edits")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--offers", action="store_true", help="compare two processors with the same pipeline edits")
+    comparison.add_argument("--release", action="store_true", help="evaluate actionable C delivery and derived checks")
     parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=3)
     args = parser.parse_args()
     for key in ("binary", "checkout", "report", "before", "z3", "pilot"):
@@ -104,9 +129,9 @@ def main():
         dependency = root / "upstream.a"
         dependency.write_bytes(pilot.reproducible_archive(args.checkout, root / "build"))
         client = pilot.Client(args.checkout, root / "client")
-        modes = ("manual", "generated", "exception")
+        modes = ("release", "release_exception") if args.release else ("manual", "generated", "exception")
         results = {mode: wrappers(args, root / mode, dependency, client, mode) for mode in modes}
-        if results["manual"]["independent"] != results["generated"]["independent"]:
+        if not args.release and results["manual"]["independent"] != results["generated"]["independent"]:
             raise ValueError("generated and manual wrappers have different external observations")
         print(json.dumps(dict(upstream=crc.UPSTREAM, dependency_sha256=crc.sha(dependency.read_bytes()),
                               mizume_sha256=crc.sha(args.binary.read_bytes()), cases=results), indent=2))

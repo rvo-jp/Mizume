@@ -5,6 +5,7 @@ mod executable;
 pub(crate) mod history_repair;
 mod host;
 mod literal_repair;
+pub(crate) mod pipeline_reference;
 mod process;
 mod returns;
 pub(crate) mod snapshot_repair;
@@ -72,7 +73,7 @@ pub(crate) fn clang_command() -> Command {
     command
 }
 
-fn shared_library_name(name: &OsStr) -> Outcome<&str> {
+pub(crate) fn shared_library_name(name: &OsStr) -> Outcome<&str> {
     let host = Host::required()?;
     name.to_str()
         .filter(|name| host.accepts_library_name(name))

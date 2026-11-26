@@ -7,6 +7,7 @@ pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod merge;
 mod parameter_pack;
+mod pipeline_examples;
 mod reference_records;
 mod result_details;
 pub(crate) mod scope;
@@ -24,6 +25,7 @@ pub(crate) use byte_pipeline::{BytePipelines, ExportedPipeline, compatible_accum
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 pub(crate) use compatibility::CompatibilityPredicate;
 pub(crate) use parameter_pack::{PackParameters, PackedParameters};
+pub(crate) use pipeline_examples::example_sources as pipeline_example_sources;
 pub(crate) use reference_records::{InheritedReferenceExamples, ReferenceRecordExamples};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
 use serde::{Deserialize, Serialize};

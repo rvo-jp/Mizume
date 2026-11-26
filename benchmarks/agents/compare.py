@@ -282,6 +282,8 @@ def mizume_call(tool, status, arguments):
                     pipelines = edit.get("pipelines")
                     if isinstance(pipelines, list):
                         step.setdefault("requested_byte_pipelines", []).append(len(pipelines))
+                    if isinstance(edit.get("example_source"), dict):
+                        step["requested_pipeline_examples"] = True
                 if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
                     continue
                 function = edit.get("function")
@@ -329,7 +331,18 @@ def record_mizume_result(step, arguments, payload, seen, last_commit):
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
     offer = payload.get("byte_pipeline")
     if tool == "inspect_c_header" and isinstance(offer, dict):
-        step["offered_byte_pipeline_call"] = isinstance(offer.get("candidate_call"), dict)
+        candidate = offer.get("candidate_call")
+        step["offered_byte_pipeline_call"] = isinstance(candidate, dict)
+        if isinstance(candidate, dict) and candidate.get("tool") == "deliver":
+            step["offered_pipeline_delivery"] = True
+    refactorings = payload.get("refactorings")
+    if tool in {"apply", "deliver"} and isinstance(refactorings, list):
+        declared = (group["declared_exports"] for group in refactorings
+                    if isinstance(group, dict) and isinstance(group.get("declared_exports"), list))
+        examples = sum(len(entry["examples"]) for exports in declared for entry in exports
+                       if isinstance(entry, dict) and isinstance(entry.get("examples"), list))
+        if examples:
+            step["derived_pipeline_examples"] = examples
     if tool == "verify" and isinstance(payload.get("function_checks"), list):
         checks = payload["function_checks"]
         if all(isinstance(c, dict) and type(c.get("passed")) is bool for c in checks):
