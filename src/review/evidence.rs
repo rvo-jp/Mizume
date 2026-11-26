@@ -2,6 +2,7 @@
 use crate::{
     diagnostic::Execution,
     effects::EffectIndex,
+    history,
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Node, ReturnValue},
     native::FunctionCheck,
@@ -13,13 +14,14 @@ use std::{
     env,
     fs::File,
     io,
+    path::Path,
     process::{Command, Stdio},
 };
 
 const PURE_FORMAT: u32 = 2;
 const LIBRARY_FORMAT: u32 = 3;
 const MAX_EXAMPLES: usize = 65_536;
-pub(crate) const MAX_BYTES: usize = 1_048_576;
+const MAX_BYTES: usize = 1_048_576;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -129,7 +131,7 @@ impl Evidence {
         Ok(())
     }
 
-    pub(crate) fn validate(&self, graph: &Graph) -> Outcome<()> {
+    fn validate(&self, graph: &Graph) -> Outcome<()> {
         self.validate_shape()?;
         if self.graph_sha256 != graph_digest(graph)? || self.compiler != compiler()? {
             return Err(invalid(
@@ -247,6 +249,14 @@ fn compiler() -> Outcome<Compiler> {
         executable_sha256: format!("{:x}", digest.finalize()),
         clang_version_sha256: format!("{:x}", Sha256::digest(clang.stdout)),
     })
+}
+
+pub(crate) fn load(path: &Path, commit: &str, name: &str, graph: &Graph) -> Outcome<Evidence> {
+    let bytes = history::evidence_at(path, commit, name, MAX_BYTES)?;
+    let evidence: Evidence = serde_json::from_slice(&bytes)
+        .map_err(|_| invalid("could not decode the approved evidence"))?;
+    evidence.validate(graph)?;
+    Ok(evidence)
 }
 
 pub(crate) fn invalid(message: &'static str) -> crate::kernel::Failure {

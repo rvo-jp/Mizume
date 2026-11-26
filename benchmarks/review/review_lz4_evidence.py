@@ -12,6 +12,7 @@ from benchmarks.compatibility import lz4_c_workflow as lz4
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.native.native_format import library_name
+from benchmarks.recovery.literal_repair_replay import call as raw_call
 
 
 VERSIONS = ("v1.9.4", "v1.10.0")
@@ -78,6 +79,24 @@ def record_and_compare(binary, sources, encoder, root):
             raise ValueError("the recorded approval must compare every case after removing the old archive",
                              live, approved)
 
+        release_path = library_name("gated")
+        release_request = dict(revision=current["revision"], edits=[], artifact="dylib",
+                               output=release_path, preserve_from=anchor, receipt="summary")
+        saved = graph.read_bytes()
+        reply, refused = raw_call(binary, graph, "deliver", release_request)
+        [problem] = refused["diagnostics"]
+        if (not reply["isError"] or problem["code"] != "release_preservation_needs_review"
+                or (root / release_path).exists() or graph.read_bytes() != saved):
+            raise ValueError("the ordinary gate must stop on missing approved observations", refused)
+        release_request.update(baseline_evidence=manifest.name)
+        released = call("deliver", **release_request)
+        receipt = released["preservation"]
+        use = dict(file=manifest.name, used=expected, library_sha256=evidence["library"]["sha256"])
+        if (released["artifact"]["status"] != "published" or receipt["checks"]["status"] != "passed"
+                or receipt["baseline_evidence"] != use or graph.read_bytes() != saved
+                or lz4.observe(root / release_path, blocks, False) != native_clients[VERSIONS[1]]):
+            raise ValueError("the gate must preserve the approved outputs in the exact release", released)
+
         state = json.loads(graph.read_bytes())
         function = next(node for node in state["nodes"].values()
                         if node["kind"] == "function" and node["name"] == lz4.API)
@@ -88,7 +107,7 @@ def record_and_compare(binary, sources, encoder, root):
                             index=edit.node("size", value=0), value=edit.integer(wrong_byte))
         written = edit.node("let", name="fault_written", ty="bool", value=corrupt)
         body = state["nodes"][str(function["body"])]
-        call("apply", revision=current["revision"], edits=[
+        fault = call("apply", revision=current["revision"], edits=[
             *edit.requests[1:], dict(op="replace", id=function["body"],
                                     node=dict(body, statements=[*body["statements"], written])),
         ])
@@ -103,11 +122,21 @@ def record_and_compare(binary, sources, encoder, root):
                 or after["outputs"][0]["first_difference"]["actual"] != wrong_byte):
             raise ValueError("the output comparison must distinguish the written bytes", case)
 
+        bad_release = library_name("corrupted")
+        saved = graph.read_bytes()
+        reply, bad = raw_call(binary, graph, "deliver", dict(
+            release_request, revision=fault["revision"], output=bad_release))
+        if (not reply["isError"] or bad["diagnostics"][0]["code"] != "function_example_failed"
+                or (root / bad_release).exists() or graph.read_bytes() != saved):
+            raise ValueError("recorded observations must not excuse a failing candidate", bad)
+
     return dict(
         approved_commit=anchor, archives=archives, examples=expected, record_bytes=manifest.stat().st_size,
         processor_sha256=sha256(binary.read_bytes()).hexdigest(),
         published_library_sha256=evidence["library"]["sha256"],
         independent_native_clients=native_clients, live_comparison=live, recorded_comparison=approved,
+        release_gate=dict(without_evidence=problem["code"], recorded=receipt["baseline_evidence"],
+                          status=receipt["checks"]["status"], corrupted_candidate=bad["diagnostics"][0]["code"]),
         regression_comparison=regression, example_output=dict(before=before["outputs"], after=after["outputs"],
                                                               return_value=after["actual"]),
     )

@@ -81,6 +81,7 @@ pub(crate) struct EditChecks {
 
 pub(crate) struct ReleaseChecks<'a> {
     pub(crate) baseline: Option<&'a str>,
+    pub(crate) baseline_evidence: Option<&'a str>,
     pub(crate) plan: Option<&'a str>,
     pub(crate) revise_requirements: &'a BTreeSet<Id>,
     pub(crate) revise_requirements_for: Option<Id>,
@@ -89,6 +90,7 @@ pub(crate) struct ReleaseChecks<'a> {
 pub(crate) struct PreparedRelease {
     commit: PreparedCommit,
     comparison: Option<(String, Comparison)>,
+    baseline_evidence: Option<(String, evidence::Evidence)>,
     plan: Option<plan::PreparedPlan>,
     revisions: BTreeSet<Id>,
     revision_target: Option<Id>,
@@ -667,19 +669,8 @@ impl Kernel {
                 }
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
                 let evidence = evidence_name
-                    .map(|name| -> Outcome<evidence::Evidence> {
-                        let bytes = crate::history::evidence_at(
-                            self.store.path(),
-                            commit,
-                            name,
-                            evidence::MAX_BYTES,
-                        )?;
-                        let observed: evidence::Evidence =
-                            serde_json::from_slice(&bytes).map_err(|_| {
-                                evidence::invalid("could not decode the approved evidence")
-                            })?;
-                        observed.validate(prepared.historical())?;
-                        Ok(observed)
+                    .map(|name| {
+                        evidence::load(self.store.path(), commit, name, prepared.historical())
                     })
                     .transpose()?;
                 let mut report = prepared.render(projection, evidence.as_ref())?;
@@ -1017,6 +1008,7 @@ impl Kernel {
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
+            baseline_evidence: None,
             plan: None,
             revisions: BTreeSet::new(),
             revision_target: release.revise_requirements_for,
@@ -1029,6 +1021,11 @@ impl Kernel {
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
                 let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
+                if let Some(name) = release.baseline_evidence {
+                    let record =
+                        evidence::load(self.store.path(), &commit, name, comparison.historical())?;
+                    prepared.baseline_evidence = Some((name.to_owned(), record));
+                }
                 prepared.revisions = comparison.select_revisions(
                     prepared.plan.as_ref(),
                     release.revise_requirements,
@@ -1064,12 +1061,18 @@ impl Kernel {
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
         }
         if let Some((commit, comparison)) = prepared.comparison {
-            prepared.commit.receipt.preservation = Some(comparison.require_preservation(
-                commit,
-                artifact,
-                &prepared.revisions,
-                prepared.revision_target,
-            )?);
+            prepared.commit.receipt.preservation = Some(
+                comparison.require_preservation(
+                    commit,
+                    artifact,
+                    &prepared.revisions,
+                    prepared.revision_target,
+                    prepared
+                        .baseline_evidence
+                        .as_ref()
+                        .map(|(file, evidence)| (file.as_str(), evidence)),
+                )?,
+            );
         }
         if prepared.commit.receipt.revision == self.committed.revision {
             self.rollback()?;

@@ -509,10 +509,23 @@ impl Comparison {
         verified: &VerifiedArtifact,
         revisions: &BTreeSet<Id>,
         revision_target: Option<Id>,
+        evidence: Option<(&str, &evidence::Evidence)>,
     ) -> Outcome<Value> {
-        let (assessment, mut items, _) =
-            preservation::summarize(self, Some(verified), false, revisions);
+        let (assessment, mut items, used) = preservation::summarize(
+            self,
+            Some(verified),
+            false,
+            revisions,
+            evidence.map(|(_, record)| record),
+        );
         let mut receipt = json!({"base_commit":commit,"checks":assessment});
+        if let Some((filename, evidence)) = evidence {
+            let mut recorded = json!({"file":filename,"used":used.recorded_baseline});
+            if let Some(digest) = evidence.library_sha256() {
+                recorded["library_sha256"] = json!(digest);
+            }
+            receipt["baseline_evidence"] = recorded;
+        }
         if let Some(target) = revision_target {
             let samples: Vec<_> = revisions.iter().take(4).collect();
             receipt["approved_revision_scope"] =
@@ -716,7 +729,7 @@ impl Comparison {
             }
             Section::Preservation => {
                 let (summary, cases, reused) =
-                    preservation::summarize(self, None, reuse, &BTreeSet::new());
+                    preservation::summarize(self, None, reuse, &BTreeSet::new(), None);
                 preservation_summary = Some(summary);
                 reused_examples = reuse.then_some(reused);
                 (cases, None)

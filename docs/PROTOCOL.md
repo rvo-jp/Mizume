@@ -571,6 +571,8 @@ C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export
 
 発行したファイルの記録が必要な場合は、`deliver` に `artifact:"dylib"` と `export_library_evidence:true` を指定する。発行に成功した応答に、実ファイルの SHA-256 と、発行後に保存されたリビジョンの SPG に対する `baseline_evidence` が含まれる。対象となる保持例がそろわなければ確定前に失敗する。承認側は SPG と記録を同じコミットに保存し、配布ファイルを別の場所から取得した際は `library.sha256` と照合する。
 
+発行時に旧観測を適用するには、`deliver` の `preserve_from` に承認済みコミットの完全な ID、`baseline_evidence` にそのコミットに保存した JSON ファイル名を指定する。発行条件は旧観測に含まれる例を引用し、候補として発行するライブラリで条件を照合する。承認版の ABI、構造条件、追加の発行計画は通常どおり検査する。使用した記録と件数は `preservation.baseline_evidence` に入り、今回の発行物の新しい記録を出力する場合は `export_library_evidence:true` を併用できる。
+
 ### Git 履歴から参照版を選んで回帰を直す
 
 MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定リビジョンを基準にする。呼び出し側が既に基準を決めている場合は `revision` を指定できる。修復を実行するには、現在の SPG が同じパスの Git HEAD で追跡される通常ファイルと一致する必要がある。

@@ -255,6 +255,23 @@ class ReviewEvidenceTests(unittest.TestCase):
             git(root, "add", graph.name, evidence.name)
             git(root, "commit", "--quiet", "-m", "Approve the published release")
             approved = git(root, "rev-parse", "HEAD").decode().strip()
+            evidence.write_text("unapproved edits in the working tree")
+            release = dict(repeated, output=library_name("approved"), baseline_evidence=evidence.name)
+            reply, refused = call(self.binary, graph, "deliver", release)
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_arguments")
+            reply, refused = call(self.binary, graph, "deliver", dict(
+                release, preserve_from=approved, baseline_evidence="missing.json"))
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_baseline_evidence")
+            self.assertFalse((root / release["output"]).exists())
+            self.assertEqual(graph.read_bytes(), unchanged)
+            reply, released = call(self.binary, graph, "deliver", dict(release, preserve_from=approved))
+            self.assertFalse(reply["isError"], released)
+            self.assertEqual(released["preservation"]["baseline_evidence"],
+                             {"file": evidence.name, "used": 0, "library_sha256": manifest["library"]["sha256"]})
+            self.assertEqual(graph.read_bytes(), unchanged)
+
             wrong = dict(op="replace", id=value, node=dict(kind="i32", value=4))
             reply, changed = call(self.binary, graph, "apply", dict(revision=published["revision"], edits=[wrong]))
             self.assertFalse(reply["isError"], changed)

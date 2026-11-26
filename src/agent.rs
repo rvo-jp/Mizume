@@ -243,10 +243,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},
-                "preserve_from":git_commit,"plan_from":git_commit,
+                "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
             &["revision", "edits", "output"],
@@ -596,6 +596,7 @@ struct Deliver {
     edits: Vec<Request>,
     output: String,
     preserve_from: Option<String>,
+    baseline_evidence: Option<String>,
     plan_from: Option<String>,
     #[serde(default)]
     revise_requirements: Vec<Id>,
@@ -613,6 +614,7 @@ struct Deliver {
 struct Publication<'a> {
     path: &'a Path,
     preserve_from: Option<&'a str>,
+    baseline_evidence: Option<&'a str>,
     plan_from: Option<&'a str>,
     revise_requirements: &'a BTreeSet<Id>,
     revise_requirements_for: Option<Id>,
@@ -750,6 +752,13 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     "library evidence requires artifact:dylib",
                 ));
             }
+            if args.baseline_evidence.is_some() && args.preserve_from.is_none() {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "baseline evidence requires an approved preserve_from commit",
+                ));
+            }
             let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
             if revisions.len() != args.revise_requirements.len()
                 || revisions.len() > MAX_REQUIREMENT_REVISIONS
@@ -796,6 +805,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 Some(Publication {
                     path: &path,
                     preserve_from: args.preserve_from.as_deref(),
+                    baseline_evidence: args.baseline_evidence.as_deref(),
                     plan_from: args.plan_from.as_deref(),
                     revise_requirements: &revisions,
                     revise_requirements_for: args.revise_requirements_for,
@@ -1645,6 +1655,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 checks.migration.as_ref(),
                 ReleaseChecks {
                     baseline: publication.preserve_from,
+                    baseline_evidence: publication.baseline_evidence,
                     plan: publication.plan_from,
                     revise_requirements: publication.revise_requirements,
                     revise_requirements_for: publication.revise_requirements_for,
