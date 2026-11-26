@@ -441,6 +441,7 @@ pub(crate) struct VerifiedExecutable {
 pub(crate) struct VerifiedLibrary {
     pub(crate) library: StagedLibrary,
     checks: BTreeMap<Id, FunctionCheck>,
+    evidence_sha256: Option<String>,
 }
 
 impl VerifiedLibrary {
@@ -476,10 +477,27 @@ pub(crate) struct VerifiedRequirements {
 }
 
 impl VerifiedArtifact {
+    pub(crate) fn library_observations(
+        &self,
+    ) -> Option<(&str, impl Iterator<Item = &FunctionCheck> + Clone)> {
+        let Self::Dylib(artifact) = self else {
+            return None;
+        };
+        Some((
+            artifact.evidence_sha256.as_deref()?,
+            artifact.checks.values(),
+        ))
+    }
+
     pub(crate) fn publish(&self, path: &Path) -> Outcome<()> {
         match self {
             Self::Executable(executable) => executable.binary.publish(path),
-            Self::Dylib(verified) => verified.library.artifact.publish(path),
+            Self::Dylib(verified) => {
+                if let Some(digest) = &verified.evidence_sha256 {
+                    require_staged_library_digest(&verified.library, digest)?;
+                }
+                verified.library.artifact.publish(path)
+            }
         }
     }
 }
@@ -506,16 +524,34 @@ pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verificatio
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let filename = format!("mizume-evidence{}", Host::required()?.library_suffix());
     let library = stage_library_with_examples(graph, directory.path(), &filename)?;
-    let digest = staged_library_digest(&library)?;
-    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
-    if digest != staged_library_digest(&library)? {
+    let (report, digest) = run_staged_library(graph, &library, true)?;
+    Ok((report, digest.expect("evidence was requested")))
+}
+
+fn run_staged_library<'a>(
+    graph: &'a Graph,
+    library: &StagedLibrary,
+    export_evidence: bool,
+) -> Outcome<(Verification<'a>, Option<String>)> {
+    let digest = export_evidence
+        .then(|| staged_library_digest(library))
+        .transpose()?;
+    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(library))?;
+    if let Some(digest) = &digest {
+        require_staged_library_digest(library, digest)?;
+    }
+    Ok((report, digest))
+}
+
+fn require_staged_library_digest(library: &StagedLibrary, expected: &str) -> Outcome<()> {
+    if staged_library_digest(library)? != expected {
         return Err(failure(
             "verified_artifact_changed",
             None,
-            "the staged library changed during verification",
+            "the bytes of the verified library changed",
         ));
     }
-    Ok((report, digest))
+    Ok(())
 }
 
 fn staged_library_digest(library: &StagedLibrary) -> Outcome<String> {
@@ -529,6 +565,7 @@ pub(crate) fn verified_artifact(
     graph: &Graph,
     output: &Path,
     artifact: DeliveryArtifact,
+    export_library_evidence: bool,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
@@ -537,7 +574,8 @@ pub(crate) fn verified_artifact(
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let filename = shared_library_name(name)?;
         let library = stage_library_with_examples(graph, directory, filename)?;
-        let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
+        let (report, evidence_sha256) =
+            run_staged_library(graph, &library, export_library_evidence)?;
         let passed = VerifiedRequirements {
             native: report.passed_requirements()?,
             structural: report.structural,
@@ -550,7 +588,11 @@ pub(crate) fn verified_artifact(
             .collect();
         return Ok((
             passed,
-            VerifiedArtifact::Dylib(VerifiedLibrary { library, checks }),
+            VerifiedArtifact::Dylib(VerifiedLibrary {
+                library,
+                checks,
+                evidence_sha256,
+            }),
         ));
     }
     let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full, None)?;

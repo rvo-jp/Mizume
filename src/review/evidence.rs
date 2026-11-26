@@ -49,14 +49,14 @@ struct Compiler {
 }
 
 impl Evidence {
-    pub(crate) fn observe(
+    pub(crate) fn observe<'a>(
         graph: &Graph,
-        checks: &[FunctionCheck],
+        checks: impl Iterator<Item = &'a FunctionCheck> + Clone,
         library_sha256: Option<String>,
     ) -> Outcome<Self> {
         let eligibility = EffectIndex::build(graph, false);
         let passed: BTreeSet<_> = checks
-            .iter()
+            .clone()
             .filter(|check| {
                 check.passed
                     && check.reusable_observation()
@@ -73,7 +73,6 @@ impl Evidence {
         let library = library_sha256.map(|sha256| LibraryObservations {
             sha256,
             passed: checks
-                .iter()
                 .filter(|check| {
                     check.passed
                         && check.result.c_export.is_some()

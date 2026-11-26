@@ -243,9 +243,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. If publication fails after commit, resend the approval conditions with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
-                "artifact":{"enum":["executable","dylib"]},
+                "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},
                 "preserve_from":git_commit,"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
@@ -603,6 +603,8 @@ struct Deliver {
     #[serde(default)]
     artifact: native::DeliveryArtifact,
     #[serde(default)]
+    export_library_evidence: bool,
+    #[serde(default)]
     diagnostics: ResponseDetail,
     #[serde(default)]
     receipt: ResponseDetail,
@@ -615,6 +617,7 @@ struct Publication<'a> {
     revise_requirements: &'a BTreeSet<Id>,
     revise_requirements_for: Option<Id>,
     artifact: native::DeliveryArtifact,
+    export_library_evidence: bool,
 }
 
 #[derive(Deserialize)]
@@ -738,6 +741,15 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {
+            if args.export_library_evidence
+                && !matches!(args.artifact, native::DeliveryArtifact::Dylib)
+            {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "library evidence requires artifact:dylib",
+                ));
+            }
             let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
             if revisions.len() != args.revise_requirements.len()
                 || revisions.len() > MAX_REQUIREMENT_REVISIONS
@@ -788,6 +800,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     revise_requirements: &revisions,
                     revise_requirements_for: args.revise_requirements_for,
                     artifact: args.artifact,
+                    export_library_evidence: args.export_library_evidence,
                 }),
             )
         }),
@@ -1638,8 +1651,16 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 },
                 !edits_empty,
             )?;
-            let (verified, binary) =
-                native::verified_artifact(kernel.draft()?, publication.path, publication.artifact)?;
+            let (verified, binary) = native::verified_artifact(
+                kernel.draft()?,
+                publication.path,
+                publication.artifact,
+                publication.export_library_evidence,
+            )?;
+            let library_evidence = publication
+                .export_library_evidence
+                .then(|| kernel.release_library_evidence(&prepared, &binary))
+                .transpose()?;
             response["verified_requirements"] = json!(verified.native);
             let diff = kernel.diff(None)?;
             match args.receipt {
@@ -1647,7 +1668,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
             let commit = kernel.commit_release(prepared, &binary, &verified)?;
-            (commit, Some((publication, binary)))
+            (commit, Some((publication, binary, library_evidence)))
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
                 Some(verify_edits(kernel, &checks, &mut response)?)
@@ -1693,11 +1714,16 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 commit.proofs.reused_postconditions,
             );
         }
-        if let Some((publication, binary)) = binary {
+        if let Some((publication, binary, library_evidence)) = binary {
             let path = publication.path;
             // After the commit a publication race must leave the graph and existing file intact.
             response["artifact"] = match binary.publish(path) {
-                Ok(()) => json!({"status":"published","output":path}),
+                Ok(()) => {
+                    if let Some(evidence) = library_evidence {
+                        response["baseline_evidence"] = json!(evidence);
+                    }
+                    json!({"status":"published","output":path})
+                }
                 Err(diagnostics) => {
                     json!({"status":"failed","output":path,"diagnostics":diagnostics})
                 }

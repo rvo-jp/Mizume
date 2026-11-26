@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import library_name
 from benchmarks.recovery.draft_recovery import exchange
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
@@ -196,3 +197,71 @@ class ReviewEvidenceTests(unittest.TestCase):
                 [row] = unavailable["items"]
                 self.assertTrue(row["baseline_recorded"])
                 self.assertEqual(row["comparison"], "candidate_unchecked")
+
+    def test_publication_records_the_published_library_and_final_snapshot(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "program.spg.json"
+            name = library_name("published")
+            edit = GraphEdits()
+            value = edit.integer(3)
+            function = edit.function("answer", [], value)
+            edit.node("module", name="api", functions=[function], exports=[function])
+            boundary = edit.node("c_export", function=function, symbol="answer", arity=0)
+            edit.commit(self.binary, graph)
+            run([self.binary, "track-ids", graph], check=True, capture_output=True, timeout=10)
+            original = graph.read_bytes()
+            state = json.loads(original)
+            requirement = dict(kind="requirement", targets=[boundary], retained=True,
+                               statement="The published C result is three", expected_result=3)
+            request = dict(revision=state["revision"], output=name, artifact="dylib",
+                           edits=[dict(op="insert", node=requirement)], export_library_evidence=True)
+            ineligible = dict(request, edits=[dict(op="insert", node=dict(requirement, retained=False))])
+            reply, refused = call(self.binary, graph, "deliver", ineligible)
+            self.assertTrue(reply["isError"], refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "invalid_baseline_evidence")
+            self.assertEqual(graph.read_bytes(), original)
+            self.assertFalse((root / name).exists())
+
+            reply, published = call(self.binary, graph, "deliver", request)
+            self.assertFalse(reply["isError"], published)
+            self.assertEqual(published["artifact"]["status"], "published")
+            manifest = published["baseline_evidence"]
+            self.assertEqual(manifest["library"]["passed"], [state["next_id"]])
+            self.assertEqual(manifest["library"]["sha256"], sha256((root / name).read_bytes()).hexdigest())
+            self.assertEqual(published["revision"], state["revision"] + 1)
+
+            unchanged = graph.read_bytes()
+            repeated = dict(request, revision=published["revision"], edits=[])
+            reply, refused = call(self.binary, graph, "deliver", repeated)
+            self.assertTrue(reply["isError"], refused)
+            self.assertNotIn("baseline_evidence", refused)
+            self.assertEqual(refused["diagnostics"][0]["code"], "output_exists")
+            self.assertEqual(graph.read_bytes(), unchanged)
+
+            alternate = library_name("reissued")
+            reply, reissued = call(self.binary, graph, "deliver", dict(repeated, output=alternate))
+            self.assertFalse(reply["isError"], reissued)
+            self.assertEqual(reissued["baseline_evidence"]["graph_sha256"], manifest["graph_sha256"])
+            self.assertEqual(reissued["baseline_evidence"]["library"]["sha256"],
+                             sha256((root / alternate).read_bytes()).hexdigest())
+            self.assertNotEqual(reissued["baseline_evidence"]["library"]["sha256"],
+                                manifest["library"]["sha256"])
+            self.assertEqual(graph.read_bytes(), unchanged)
+
+            evidence = root / "approved.json"
+            evidence.write_text(json.dumps(manifest))
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name, evidence.name)
+            git(root, "commit", "--quiet", "-m", "Approve the published release")
+            approved = git(root, "rev-parse", "HEAD").decode().strip()
+            wrong = dict(op="replace", id=value, node=dict(kind="i32", value=4))
+            reply, changed = call(self.binary, graph, "apply", dict(revision=published["revision"], edits=[wrong]))
+            self.assertFalse(reply["isError"], changed)
+            reply, comparison = call(self.binary, graph, "review", dict(
+                base_commit=approved, section="prior_examples", compare_baseline=True,
+                example_scope="affected", baseline_evidence=evidence.name))
+            self.assertFalse(reply["isError"], comparison)
+            [row] = comparison["items"]
+            self.assertTrue(row["baseline_recorded"])
+            self.assertEqual(row["comparison"], "regression")

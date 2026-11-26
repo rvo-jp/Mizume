@@ -975,6 +975,28 @@ impl Kernel {
         self.save_commit(prepared)
     }
 
+    fn prepared_graph(&self, commit: &PreparedCommit, draft: &Graph) -> Arc<Graph> {
+        if commit.receipt.revision == self.committed.revision {
+            return Arc::clone(&self.committed);
+        }
+        let mut saved = draft.clone();
+        saved.tracked_ids = commit.tracked_ids.clone();
+        saved.revision = commit.receipt.revision;
+        Arc::new(saved)
+    }
+
+    pub(crate) fn release_library_evidence(
+        &self,
+        prepared: &PreparedRelease,
+        artifact: &native::VerifiedArtifact,
+    ) -> Outcome<evidence::Evidence> {
+        let (digest, checked) = artifact.library_observations().ok_or_else(|| {
+            evidence::invalid("record observations from a verified shared-library artifact")
+        })?;
+        let graph = self.prepared_graph(&prepared.commit, self.draft()?);
+        evidence::Evidence::observe(&graph, checked, Some(digest.to_owned()))
+    }
+
     pub(crate) fn prepare_release(
         &self,
         policy: Option<&CallPolicy>,
@@ -991,15 +1013,7 @@ impl Kernel {
         }
         let check_results = proofs::has_checks(draft);
         let proposed = (release.plan.is_some() || release.baseline.is_some() || check_results)
-            .then(|| {
-                if !advance {
-                    return Arc::clone(&self.committed);
-                }
-                let mut proposed = draft.clone();
-                proposed.tracked_ids = commit.tracked_ids.clone();
-                proposed.revision = commit.receipt.revision;
-                Arc::new(proposed)
-            });
+            .then(|| self.prepared_graph(&commit, draft));
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
