@@ -153,6 +153,8 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery RECEIPTS.jsonl \
     --before /path/to/mizume-at-9c891b3 --checkout CHECKOUT --z3 /path/to/z3 --receipts --agents
 ```
 
+両処理系で3回すべて合格し、全試行が `recover` で同じ公開入口を復旧した。入力中央値は142,803→116,274（18.6%減）、時間中央値は29.47→26.09秒、ツール呼び出し中央値は10→8回だった。`recover` の前は中央値4→0回、後は6→4回。6試行すべてで確定後に `verify` と `review` を呼び、変更版の1試行では確定後だけで9回呼んだ。少数試行で、応答とツール説明の効果は分離していない。以前に同じ故障を直した Rust・C++ の入力中央値より低くなったが、追加照会が消えることや、他の故障にも差が出ることは確認していない。 [全試行](../measurements/crc32c-recovery-receipts.jsonl)・[再採点用の提出物](../measurements/crc32c-recovery-receipts.jsonl.sources/)
+
 ## 公開入口の構築を引き受ける
 
 予備試験と同じ受理済みの旧 API から、通信用と保存用を追加する段階を再生する。Mizume の対照は `4d3d2c8`。候補は、ヘッダーと既存関数から宣言と処理順を構築する操作を加えた処理系。公開したツール説明に新操作を載せる。エージェントへの依頼文は対照と同じにし、ハッシュが一致する開始版・アーカイブを供給する。Rust・C++ でも予備試験の開始版と同じヘッダー、アーカイブ、言語サーバー、ビルドを使える。 [構造操作の対比較](../studies/C_HEADER_BINDINGS.md#バイト処理の公開入口を組み立てる)
@@ -184,3 +186,5 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
 python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
     --before /path/to/mizume-at-8473e63 --report OFFERS.jsonl --z3 /path/to/z3 --offers
 ```
+
+両処理系で3回すべて合格した。変更版は全3回でヘッダー照会が提示した一括操作を使い、二つの入口を1編集で構築した。全編集スキーマの取得は対照の3回から変更版の0回になった。変更版の1試行は操作を絞って約2.6 KBの説明を取得した。MCP 応答バイト数中央値は55,848→11,910（78.7%減）、累積入力中央値は204,869→167,250（18.4%減）、時間は43.46→37.78秒、ツール呼び出しは14→13回だった。対照の2試行では発行に必要とは指定していない保存例を別編集で追加した。`apply` と `build` は変更版でも全3回に残り、累積入力は以前の同じ開始状態での Rust・C++ より多かった。開発コスト全体を下げる次の候補は、要求に必要な検証と成果物生成を一つの発行操作にまとめ、完了に必要な応答を返す経路。 [全試行](../measurements/crc32c-header-offers.jsonl)・[再採点用の提出物](../measurements/crc32c-header-offers.jsonl.sources/)
