@@ -476,6 +476,9 @@ fn binary(operator: Operator, left: &str, right: &str) -> String {
         Operator::LogicalShiftRight => {
             return format!("(bvlshr {left} (bvand {right} (_ bv31 32)))");
         }
+        Operator::SizeShiftRight => {
+            return format!("(bvlshr {left} (bvand {right} (_ bv63 64)))");
+        }
         Operator::RotateLeft => {
             return format!(
                 "(let ((shift (bvand {right} (_ bv31 32)))) (bvor (bvshl {left} shift) (bvlshr {left} (bvsub (_ bv32 32) shift))))"

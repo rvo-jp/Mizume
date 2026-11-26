@@ -721,6 +721,7 @@ pub enum Operator {
     RotateLeft,
     SizeAdd,
     SizeSubtract,
+    SizeShiftRight,
     SizeLessThan,
     LessThan,
     Equal,
@@ -737,7 +738,7 @@ impl Operator {
             | Self::BitXor
             | Self::LogicalShiftRight
             | Self::RotateLeft => Type::I32,
-            Self::SizeAdd | Self::SizeSubtract => Type::Size,
+            Self::SizeAdd | Self::SizeSubtract | Self::SizeShiftRight => Type::Size,
             Self::SizeLessThan | Self::LessThan | Self::Equal | Self::And | Self::Or => Type::Bool,
         }
     }
@@ -745,7 +746,9 @@ impl Operator {
     pub fn operand(self) -> Type {
         match self {
             Self::And | Self::Or => Type::Bool,
-            Self::SizeAdd | Self::SizeSubtract | Self::SizeLessThan => Type::Size,
+            Self::SizeAdd | Self::SizeSubtract | Self::SizeShiftRight | Self::SizeLessThan => {
+                Type::Size
+            }
             _ => Type::I32,
         }
     }
@@ -757,6 +760,14 @@ pub struct ApprovedPostcondition {
     pub commit: String,
     // This is an allocation in the approved commit, not a current graph edge.
     pub predicate: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewComparisonRange {
+    pub left_offset: Id,
+    pub right_offset: Id,
+    pub length: Id,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -917,6 +928,12 @@ pub enum Node {
         view: Id,
         index: Id,
         on_short: i32,
+    },
+    ViewEqual {
+        left: Id,
+        right: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        range: Option<ViewComparisonRange>,
     },
     ViewWriteByte {
         view: Id,
@@ -1240,6 +1257,20 @@ macro_rules! node_edges {
                 $child!(body, Block);
                 $child!(on_unavailable, Block);
             }
+            Node::ViewEqual { left, right, range } => {
+                $child!(left, Expression);
+                $child!(right, Expression);
+                if let Some(ViewComparisonRange {
+                    left_offset,
+                    right_offset,
+                    length,
+                }) = range
+                {
+                    $child!(left_offset, Expression);
+                    $child!(right_offset, Expression);
+                    $child!(length, Expression);
+                }
+            }
             Node::Binary { left, right, .. } => {
                 $child!(left, Expression);
                 $child!(right, Expression);
@@ -1451,6 +1482,7 @@ impl Node {
             | Self::SizeLowI32 { .. }
             | Self::ViewByte { .. }
             | Self::ViewU32Le { .. }
+            | Self::ViewEqual { .. }
             | Self::ViewWriteByte { .. }
             | Self::RecordValue { .. }
             | Self::RecordGet { .. }

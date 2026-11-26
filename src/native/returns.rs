@@ -12,7 +12,7 @@ use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
-    lower::llvm_type,
+    lower::{MEMCMP_DECLARATION, llvm_type},
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
 use serde::Serialize;
@@ -326,7 +326,7 @@ fn run_linked_batch(
     }
 
     let mut ir = String::new();
-    let imports = emit_library_functions(
+    let (imports, compares_views) = emit_library_functions(
         graph,
         cases
             .keys()
@@ -429,6 +429,9 @@ fn run_linked_batch(
         .unwrap();
     }
     if has_outputs {
+        if !compares_views {
+            ir.push_str(MEMCMP_DECLARATION);
+        }
         ir.push_str(output::RUNTIME);
     }
     if has_records {

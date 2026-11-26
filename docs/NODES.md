@@ -33,6 +33,7 @@
 | 式 | `view_len`、`view_byte` | `view_len` は `view`（`byte_view` または `byte_output` 式 ID）の長さを `size` で返す。`view_byte` は `byte_view` と `index`（`size` 式 ID）を取り、0～255 の `i32`、範囲外は −1 を返す。 |
 | 式 | `buffer_view` | `buffer`（バッファ宣言 ID）、任意の `writable:true`。現在のバイト列を `byte_view` または書き込み用の `byte_output` で借りる。呼び出しの直接の引数か、ビュー操作の直接の `view` に限る。 |
 | 式 | `view_u32_le` | `view`（`byte_view` 式 ID）、`index`（`size` 式 ID）、`on_short`（`i32` リテラル）。4 バイトをリトルエンディアンのビット列として `i32` で返す。4 バイト残っていなければ読み取りを行わず `on_short` を返す。 |
+| 式 | `view_equal` | `left`、`right`（`byte_view` 式 ID）を比較する。`range` を指定した場合は `left_offset`、`right_offset`、`length`（各 `size` 式 ID）で二つの範囲を選ぶ。結果は `bool`。 |
 | 式 | `view_write_byte` | `view`（`byte_output` 式 ID）、`index`（`size` 式 ID）、`value`（`i32` 式 ID）。添字が範囲内で値が 0～255 なら書き込んで `true`、それ以外は `false`。 |
 | 式 | `record_value` | `record`（型 ID）、`fields`（`{"field":フィールドID,"value":式ID}` の順序付き配列、すべてのフィールドを一度ずつ指定）。 |
 | 式 | `record_get` | `value`（レコード式 ID）、`field`（同じ型のフィールド ID）。 |
@@ -41,7 +42,7 @@
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
-| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
+| 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_shift_right`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。インポートの `result` があれば型付きレコードを返す。資源を借用する呼び出しは、対応する `with_c_resource` の ID を `scope` に指定する。外部リンク用オブジェクト、または版を固定した実行ファイル・動的ライブラリ・関数例で呼び出せる。 |
 | 式 | `hole` | `ty` |

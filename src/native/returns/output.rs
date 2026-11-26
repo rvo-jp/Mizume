@@ -38,7 +38,6 @@ declare ptr @malloc(i64)
 declare void @free(ptr)
 declare void @_Exit(i32)
 declare i32 @putchar(i32)
-declare i32 @memcmp(ptr, ptr, i64)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
 define internal i64 @mizume.test.first_difference(ptr %actual, ptr %expected, i64 %len) {
 entry:

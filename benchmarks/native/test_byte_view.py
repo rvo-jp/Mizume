@@ -12,6 +12,65 @@ from benchmarks.recovery.literal_repair_replay import call
 class ByteViewTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
 
+    def test_size_shift_right_is_unsigned_and_masks_the_full_width(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            value, width = [e.node("parameter", name=name, ty="size") for name in ("value", "width")]
+            shifted = e.binary("size_shift_right", e.read(value), e.read(width))
+            function = e.node("function", name="shift", params=[value, width], returns="size",
+                              body=e.node("block", statements=[]), result=shifted)
+            e.node("module", name="sizes", functions=[function], exports=[function])
+            word = 2**64 - 1
+            for shift in (0, 1, 63, 64, 65, word):
+                e.node("requirement", statement="Shift a full width size", targets=[function], retained=True,
+                       inputs=[{"size": str(word)}, {"size": str(shift)}],
+                       expected_result={"size": str(word >> (shift & 63))})
+            e.commit(self.binary, graph)
+            reply, report = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], report)
+            self.assertEqual(report["native_checks"], 6)
+
+    def test_view_equal_compares_lengths_and_bytes_in_a_native_output_runner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph = Path(directory) / ARTIFACTS["mizume"]
+            e = GraphEdits()
+            left = e.node("parameter", name="left", ty="byte_view")
+            right = e.node("parameter", name="right", ty="byte_view")
+            output = e.node("parameter", name="unused_output", ty="byte_output")
+            equal = e.node("view_equal", left=e.read(left), right=e.read(right))
+            function = e.node("function", name="equal_bytes", params=[left, right, output],
+                              returns="bool", body=e.node("block", statements=[]), result=equal)
+            range_left = e.node("parameter", name="left", ty="byte_view")
+            range_right = e.node("parameter", name="right", ty="byte_view")
+            left_at, right_at, length = [e.node("parameter", name=name, ty="size")
+                                          for name in ("left_at", "right_at", "length")]
+            range_equal = e.node("view_equal", left=e.read(range_left), right=e.read(range_right),
+                                 range=dict(left_offset=e.read(left_at), right_offset=e.read(right_at),
+                                            length=e.read(length)))
+            ranged = e.node("function", name="equal_ranges", params=[range_left, range_right, left_at, right_at, length],
+                            returns="bool", body=e.node("block", statements=[]), result=range_equal)
+            functions = [function, ranged]
+            e.node("module", name="bytes", functions=functions, exports=functions)
+            for a, b, wanted in [
+                ([], [], True), ([0], [], False), ([0, 255], [0, 255], True),
+                ([0, 255], [0, 0], False), ([0], [0, 0], False),
+            ]:
+                e.node("requirement", statement="Compare bytes while keeping the output fixture",
+                       targets=[function], retained=True, expected_result=wanted,
+                       inputs=[a, b, {"output": {"initial": [77], "expected": [77]}}])
+            for lo, ro, count, wanted in [
+                (1, 0, 1, True), (0, 0, 1, False), (2, 2, 0, True),
+                (2, 1, 1, False), (1, 0, 2**64 - 1, False), (0, 2**64 - 1, 0, False),
+            ]:
+                e.node("requirement", statement="Compare only valid windows", targets=[ranged], retained=True,
+                       inputs=[[0, 70], [70, 80], *({"size": str(value)} for value in (lo, ro, count))],
+                       expected_result=wanted)
+            e.commit(self.binary, graph)
+            reply, verified = call(self.binary, graph, "verify", dict(strict=True, summary=True))
+            self.assertFalse(reply["isError"], verified)
+            self.assertEqual(verified["native_checks"], 11)
+
     def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

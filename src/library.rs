@@ -248,7 +248,8 @@ pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)>
         .iter()
         .map(|&(_, _, function, _)| function)
         .collect();
-    let imports = emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
+    let (imports, _) =
+        emit_library_functions(graph, pending, None, &mut module, None, relocatable)?;
     for (_, symbol, function, signature) in boundaries {
         emit_c_export(graph, &mut module, symbol, function, signature);
     }
@@ -363,7 +364,7 @@ pub(crate) fn emit_library_functions(
     module: &mut String,
     probes: Option<&BTreeMap<Id, u64>>,
     relocatable: bool,
-) -> Outcome<BTreeSet<Id>> {
+) -> Outcome<(BTreeSet<Id>, bool)> {
     let mut seen = BTreeSet::new();
     let mut functions = BTreeSet::new();
     let mut imports = BTreeSet::new();
@@ -434,6 +435,7 @@ pub(crate) fn emit_library_functions(
             | Node::ViewLen { .. }
             | Node::ViewByte { .. }
             | Node::ViewU32Le { .. }
+            | Node::ViewEqual { .. }
             | Node::ViewWriteByte { .. }
             | Node::RecordValue { .. }
             | Node::RecordGet { .. }
@@ -451,11 +453,11 @@ pub(crate) fn emit_library_functions(
         node.children(|child, _| pending.push(child));
     }
     lower::declare_imports(graph, imports.iter().copied(), module);
-    lower::functions(
+    let compares_views = lower::functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),
         module,
         probes,
     );
-    Ok(imports)
+    Ok((imports, compares_views))
 }

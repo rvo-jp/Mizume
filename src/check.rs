@@ -1368,6 +1368,18 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             _ => {}
         }
     }
+    if symbols.contains("memcmp")
+        && let Some((&comparison, _)) = graph
+            .nodes
+            .iter()
+            .find(|(_, node)| matches!(node, Node::ViewEqual { .. }))
+    {
+        analysis.error(
+            "native_runtime_symbol_conflict",
+            comparison,
+            "view_equal uses the native memcmp symbol",
+        );
+    }
     let before_traversal = analysis.diagnostics.len();
     while let Some((id, depth)) = pending.pop() {
         if !seen.insert(id) {
@@ -1416,6 +1428,7 @@ fn immediate_view(parent: &Node, child: Id) -> bool {
         | Node::ViewByte { view, .. }
         | Node::ViewU32Le { view, .. }
         | Node::ViewWriteByte { view, .. } => view == child,
+        Node::ViewEqual { left, right, .. } => left == child || right == child,
         _ => false,
     }
 }
@@ -1844,6 +1857,16 @@ impl Checker<'_> {
                 self.expect(*view, Type::ByteView, scope);
                 self.expect(*index, Type::Size, scope);
                 Some(Type::I32)
+            }
+            Node::ViewEqual { left, right, range } => {
+                self.expect(*left, Type::ByteView, scope);
+                self.expect(*right, Type::ByteView, scope);
+                if let Some(range) = range {
+                    for bound in [range.left_offset, range.right_offset, range.length] {
+                        self.expect(bound, Type::Size, scope);
+                    }
+                }
+                Some(Type::Bool)
             }
             Node::ViewWriteByte { view, index, value } => {
                 self.expect(*view, Type::ByteOutput, scope);

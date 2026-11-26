@@ -332,7 +332,7 @@ fn node_schema(id: &Value) -> Value {
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
     let kinds = json!({"type":"string","enum":["native_archive","c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
-                "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
+                "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_equal","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
                 "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let record_literal = json!({"type":"object","properties":{
         "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
@@ -353,7 +353,9 @@ fn node_schema(id: &Value) -> Value {
             "record":id,"field":id,"fields":{"type":"array","items":{"oneOf":[id,
                 {"type":"object","properties":{"field":id,"value":id},"required":["field","value"],"additionalProperties":false}]}},
             "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},"writable":{"type":"boolean"},"length":id,
-            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_less_than"]},
+            "range":{"type":"object","properties":{"left_offset":id,"right_offset":id,"length":id},
+                "required":["left_offset","right_offset","length"],"additionalProperties":false},
+            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_shift_right","size_less_than"]},
             "value":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":u64::MAX,
                 "pattern":"^(0|[1-9][0-9]{0,19})$"},
             "values":{"type":"array","items":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}},

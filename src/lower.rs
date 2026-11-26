@@ -8,6 +8,54 @@ use crate::{
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
 
+pub(crate) const MEMCMP_DECLARATION: &str = "declare i32 @memcmp(ptr, ptr, i64)\n";
+
+const VIEW_EQUAL: &str = r#"
+define internal i1 @mizume.view_equal({ ptr, i64 } %left, { ptr, i64 } %right) {
+entry:
+  %length = extractvalue { ptr, i64 } %left, 1
+  %other_length = extractvalue { ptr, i64 } %right, 1
+  %same_length = icmp eq i64 %length, %other_length
+  br i1 %same_length, label %compare, label %different
+compare:
+  %same_bytes = call i1 @mizume.view_equal_range({ ptr, i64 } %left, { ptr, i64 } %right, i64 0, i64 0, i64 %length)
+  ret i1 %same_bytes
+different:
+  ret i1 false
+}
+
+define internal i1 @mizume.view_equal_range({ ptr, i64 } %left, { ptr, i64 } %right, i64 %left_offset, i64 %right_offset, i64 %length) {
+entry:
+  %left_size = extractvalue { ptr, i64 } %left, 1
+  %right_size = extractvalue { ptr, i64 } %right, 1
+  %left_start_valid = icmp ule i64 %left_offset, %left_size
+  %right_start_valid = icmp ule i64 %right_offset, %right_size
+  %left_remaining = sub i64 %left_size, %left_offset
+  %right_remaining = sub i64 %right_size, %right_offset
+  %left_range_valid = icmp ule i64 %length, %left_remaining
+  %right_range_valid = icmp ule i64 %length, %right_remaining
+  %left_valid = and i1 %left_start_valid, %left_range_valid
+  %right_valid = and i1 %right_start_valid, %right_range_valid
+  %valid = and i1 %left_valid, %right_valid
+  br i1 %valid, label %check_empty, label %different
+check_empty:
+  %empty = icmp eq i64 %length, 0
+  br i1 %empty, label %equal, label %compare
+compare:
+  %left_address = extractvalue { ptr, i64 } %left, 0
+  %right_address = extractvalue { ptr, i64 } %right, 0
+  %a = getelementptr i8, ptr %left_address, i64 %left_offset
+  %b = getelementptr i8, ptr %right_address, i64 %right_offset
+  %difference = call i32 @memcmp(ptr %a, ptr %b, i64 %length)
+  %same_bytes = icmp eq i32 %difference, 0
+  ret i1 %same_bytes
+equal:
+  ret i1 true
+different:
+  ret i1 false
+}
+"#;
+
 pub fn llvm(program: &Buildable<'_>) -> String {
     let graph = program.graph();
     let mut module = String::new();
@@ -22,11 +70,12 @@ pub(crate) fn functions<'a>(
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
-) {
+) -> bool {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let fields = emit_record_types(graph, module);
     let mut uses_arrays = false;
     let mut uses_buffers = false;
+    let mut compares_views = false;
     for (id, node) in nodes {
         if let Node::Function {
             params,
@@ -46,6 +95,7 @@ pub(crate) fn functions<'a>(
                 arrays: Vec::new(),
                 buffers: Vec::new(),
                 checks_bounds: false,
+                compares_views: false,
             };
             function.block(*body);
             let result = function.expression(*result);
@@ -53,6 +103,7 @@ pub(crate) fn functions<'a>(
             module.push_str(&function.constants);
             uses_arrays |= !function.arrays.is_empty();
             uses_buffers |= !function.buffers.is_empty();
+            compares_views |= function.compares_views;
             write!(
                 module,
                 "define internal {} @mizume.fn.{id}(",
@@ -95,6 +146,11 @@ pub(crate) fn functions<'a>(
             "declare void @mizume_bytes_save(ptr, ptr)\n",
         ));
     }
+    if compares_views {
+        module.push_str(MEMCMP_DECLARATION);
+        module.push_str(VIEW_EQUAL);
+    }
+    compares_views
 }
 
 pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
@@ -215,6 +271,7 @@ struct Function<'a> {
     arrays: Vec<Id>,
     buffers: Vec<Id>,
     checks_bounds: bool,
+    compares_views: bool,
 }
 
 impl Function<'_> {
@@ -835,6 +892,27 @@ c_done_{id}:
                 index,
                 on_short,
             } => self.read_view(id, *view, *index, Some(*on_short)),
+            Node::ViewEqual { left, right, range } => {
+                let left = self.expression(*left);
+                let right = self.expression(*right);
+                self.compares_views = true;
+                let (function, bounds) = if let Some(range) = range {
+                    let left_offset = self.expression(range.left_offset);
+                    let right_offset = self.expression(range.right_offset);
+                    let length = self.expression(range.length);
+                    (
+                        "view_equal_range",
+                        format!(", i64 {left_offset}, i64 {right_offset}, i64 {length}"),
+                    )
+                } else {
+                    ("view_equal", String::new())
+                };
+                writeln!(
+                    self.body,
+                    "  %v_{id} = call i1 @mizume.{function}({{ ptr, i64 }} {left}, {{ ptr, i64 }} {right}{bounds})"
+                )
+                .unwrap();
+            }
             Node::ViewWriteByte { view, index, value } => {
                 self.write_view_byte(id, *view, *index, *value)
             }
@@ -892,8 +970,14 @@ c_done_{id}:
                     Operator::SizeLessThan => "icmp ult",
                     Operator::Multiply => "mul",
                     Operator::BitXor => "xor",
-                    Operator::LogicalShiftRight => {
-                        writeln!(self.body, "  %shift_{id} = and i32 {right}, 31").unwrap();
+                    Operator::LogicalShiftRight | Operator::SizeShiftRight => {
+                        let ty = llvm_type(op.operand());
+                        let mask = if *op == Operator::SizeShiftRight {
+                            63
+                        } else {
+                            31
+                        };
+                        writeln!(self.body, "  %shift_{id} = and {ty} {right}, {mask}").unwrap();
                         right = format!("%shift_{id}");
                         "lshr"
                     }
