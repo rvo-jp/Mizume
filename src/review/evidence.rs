@@ -4,7 +4,7 @@ use crate::{
     effects::EffectIndex,
     history,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Node, ReturnValue},
+    model::{Graph, Id, Input, Node},
     native::FunctionCheck,
 };
 use serde::{Deserialize, Serialize};
@@ -94,7 +94,7 @@ impl Evidence {
             .is_some_and(|library| library.passed.is_empty())
         {
             return Err(invalid(
-                "library evidence needs passing retained C examples with a scalar result and explicit output assertions",
+                "library evidence needs passing retained C examples with an expected result and explicit output assertions",
             ));
         }
         let format = if library.is_some() {
@@ -166,7 +166,7 @@ impl Evidence {
             .is_some_and(|library| !library.passed.iter().all(|&id| eligible_c(graph, id)))
         {
             return Err(invalid(
-                "library evidence may cover only retained C examples with a scalar result and explicit output assertions",
+                "library evidence may cover only retained C examples with an expected result and explicit output assertions",
             ));
         }
         Ok(())
@@ -207,7 +207,7 @@ fn eligible_c(graph: &Graph, id: Id) -> bool {
     let Some(Node::Requirement {
         retained: true,
         targets,
-        expected_result: Some(ReturnValue::Scalar(_)),
+        expected_result: Some(_),
         inputs,
         substitute: None,
         ..

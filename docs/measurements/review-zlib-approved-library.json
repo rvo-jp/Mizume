@@ -1,0 +1,45 @@
+{
+  "approved_commit": "e0cddec1b5bb36f3e6aa0ea7678ccfe7172ac87f",
+  "approved_library_sha256": "fd2b3c2e4652f07a56d38fcde1ea91311a17bfb8a90a004fb5fe22f9795b874e",
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "examples": 117,
+  "independent_client_with_swapped_slots": {
+    "decode_counts": {
+      "failed": 126,
+      "passed": 0
+    }
+  },
+  "independent_native_client": {
+    "decode_counts": {
+      "failed": 0,
+      "passed": 126
+    }
+  },
+  "local_examples_passing_on_swap": 117,
+  "native_target": "Darwin arm64",
+  "old_observations_used": 117,
+  "partial_evidence": {
+    "comparison": {
+      "baseline_unchecked": 1,
+      "candidate_unchecked": 0,
+      "fails_in_both": 0,
+      "passes_in_both": 116,
+      "regression": 0,
+      "resolved": 0
+    },
+    "rejected": "release_preservation_needs_review"
+  },
+  "physical_slot_comparison": {
+    "baseline_unchecked": 0,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 0,
+    "regression": 117,
+    "resolved": 0
+  },
+  "processor_sha256": "25f54a51bc0269c7f2507384c55bbf21c879006da51eac19ad5833feab03ae04",
+  "wrong_release_rejected": "release_preservation_failed"
+}

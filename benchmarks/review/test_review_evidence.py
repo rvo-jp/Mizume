@@ -344,7 +344,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             rows = {row["id"]: row for row in reviewed["items"]}
             case = rows[checked]
             old = case["baseline"]["observation"]
-            self.assertEqual(case["comparison"], "regression")
+            self.assertEqual(case["comparison"], "regression", case)
             self.assertTrue(case["baseline_recorded"])
             self.assertEqual(old["actual"], case["observation"]["actual"])
             self.assertEqual(old["outputs"], [{"argument": 0, "bytes": 1}])
