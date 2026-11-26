@@ -79,6 +79,10 @@ Paeth を使う公開関数を同じモジュールに200件追加し、既存�
 
 Rust と C++ にも同じ200件の入口を追加した。各方式とも、共有関数を全入力で検査し、各入口を同じ1,000件で採点すると、正しい修復を選び、別の入口に残った故障を検出した。この比較の入口は同じ処理を利用する生成コード。Mizume の発行条件は公開関数すべての戻り値を全入力で検証する。対照では共有関数に全入力検査、各公開入口に保存例を使った。エージェントの探索・レビュー費用と、異なる更新を含む実プロジェクトでの繰り返しは今後の比較対象にする。 [200件の対照](../measurements/png-paeth-dependent-source-controls.json)
 
+GNU/Linux aarch64 でも同じ手順を実行した。Debian 13 の libpng 1.6.48 では二つの質問で4候補を1件に絞り、独立した4,096件に合格した。共有関数の復旧では、三方式とも200件の C 入口の1,000件に合格し、別の入口の故障も検出した。 [Linux の候補選択](../measurements/png-paeth-linux-candidates.json)・[Linux の局所復旧](../measurements/png-paeth-linux-recovery-200.json)・[Linux の Rust・C++ 対照](../measurements/png-paeth-linux-controls-200.json)
+
+macOS と GNU/Linux では、Clang、Rust、`pkg-config` から参照できる libpng の開発環境を使う。
+
 ```sh
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery --clients 200
 python3 -m benchmarks.compatibility.png_paeth_recovery_controls --clients 200

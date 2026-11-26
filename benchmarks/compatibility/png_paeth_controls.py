@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.png_paeth_selection import VALUES, c_export, decode_predictor, reference
 from benchmarks.compatibility.scalar_compatibility import timed_control
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 
 CPP = """
 typedef unsigned U;
@@ -71,7 +72,7 @@ def candidate(arm, executable, directory, faulty, expected):
         status = [entry["status"] for entry in claims if entry["description"]=="png priority"]
         if status != ["FAILURE" if faulty else "SUCCESS"] or result.returncode != (10 if faulty else 0):
             raise ValueError((arm,result.returncode,result.stdout[-2000:],result.stderr))
-        compiler = ["clang++","-O2","-dynamiclib",source]
+        compiler = ["clang++","-O2",*SHARED_COMPILER_OPTIONS,source]
     else:
         source = directory/"paeth.rs"
         source.write_text(RUST.replace("TIE_RULE",rule))
@@ -82,7 +83,7 @@ def candidate(arm, executable, directory, faulty, expected):
                 or faulty and 'Failed Checks: "png priority"' not in result.stdout):
             raise ValueError((arm,result.returncode,result.stdout[-2000:],result.stderr))
         compiler = ["rustc","--crate-type","cdylib","-O",source]
-    image = directory/"paeth.dylib"
+    image = directory/library_name("paeth")
     run([*compiler,"-o",image],cwd=directory,check=True,capture_output=True)
     native = c_export(image)
     mismatches = sum(native(*inputs)!=want for inputs,want in expected.items())

@@ -1,0 +1,74 @@
+{
+  "exhaustive_inputs": 16777216,
+  "git": "git version 2.47.3",
+  "libpng": "1.6.48",
+  "platform": "Linux aarch64",
+  "rows": {
+    "cpp": {
+      "approved_commit": "a596e73e5ca3850aa13ea9d1f17c998965bc6a42",
+      "candidates": [
+        {
+          "exhaustive_mismatches": 21590,
+          "hunk": 0,
+          "patch_bytes": 301
+        },
+        {
+          "exhaustive_mismatches": 0,
+          "hunk": 1,
+          "patch_bytes": 284
+        }
+      ],
+      "clients": {
+        "observations": 1000,
+        "public_count": 200,
+        "rejected_independent_fault": 199,
+        "wrong_at_tie": 200
+      },
+      "compiler": "Debian clang version 19.1.7 (3+b1)",
+      "external_observations": 4096,
+      "faulty_mismatches": 21590,
+      "restored_retained_example_results": [
+        0,
+        3,
+        40,
+        12
+      ],
+      "restored_sha256": "3f7161c211528856bc089a2a59dfa7d991ada689166ed730d0d876c8fd097e2d",
+      "retained_inputs": 4,
+      "search_build_and_check_seconds": 0.514316
+    },
+    "rust": {
+      "approved_commit": "9f4efe7d8dc244d25ec6a366c8d866344965fb70",
+      "candidates": [
+        {
+          "exhaustive_mismatches": 21590,
+          "hunk": 0,
+          "patch_bytes": 282
+        },
+        {
+          "exhaustive_mismatches": 0,
+          "hunk": 1,
+          "patch_bytes": 279
+        }
+      ],
+      "clients": {
+        "observations": 1000,
+        "public_count": 200,
+        "rejected_independent_fault": 199,
+        "wrong_at_tie": 200
+      },
+      "compiler": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "external_observations": 4096,
+      "faulty_mismatches": 21590,
+      "restored_retained_example_results": [
+        0,
+        3,
+        40,
+        12
+      ],
+      "restored_sha256": "b962f5a5b322e7f01d871f208d563cc86adbd3628494747233b97baffad9efc0",
+      "retained_inputs": 4,
+      "search_build_and_check_seconds": 0.524705
+    }
+  }
+}

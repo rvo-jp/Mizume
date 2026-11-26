@@ -1,0 +1,61 @@
+{
+  "c_control": {
+    "exhaustive_inputs": 16777216,
+    "maximum_outcomes": 2,
+    "seconds": 0.098035
+  },
+  "chosen_candidate": 181,
+  "decisions": [
+    {
+      "candidate_results": {
+        "181": 192,
+        "247": 192,
+        "313": 64,
+        "375": 64
+      },
+      "largest_group": 2,
+      "libpng_input": [
+        192,
+        0,
+        64
+      ],
+      "native_input": [
+        553124032,
+        0,
+        64
+      ],
+      "observation": 192,
+      "query_seconds": 0.444624
+    },
+    {
+      "candidate_results": {
+        "181": 128,
+        "247": 72
+      },
+      "largest_group": 1,
+      "libpng_input": [
+        44,
+        128,
+        72
+      ],
+      "native_input": [
+        -1904213972,
+        25428096,
+        1040187464
+      ],
+      "observation": 128,
+      "query_seconds": 0.494474
+    }
+  ],
+  "fixed_initial_cases": 4,
+  "initial_candidates": [
+    181,
+    247,
+    313,
+    375
+  ],
+  "libpng": "1.6.48",
+  "native_observations": 4096,
+  "prior_processor_sha256": null,
+  "processor_sha256": "3ece2834bc418fbb9c5f05d907d71b33b808442a84ea466035e2aa0cae7bcc55"
+}

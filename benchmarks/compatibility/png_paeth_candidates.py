@@ -17,6 +17,7 @@ from benchmarks.compatibility.png_paeth_selection import (
     SAVED, VALUES, approved_program, c_export, decode_predictor, implementation, reference,
 )
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -58,9 +59,9 @@ int max_outcomes(void) {
 
 def control(root):
     source = root / "control.c"
-    library = root / "control.dylib"
+    library = root / library_name("control")
     source.write_text(CONTROL)
-    run(["clang", "-std=c17", "-O2", "-dynamiclib", source, "-o", library],
+    run(["clang", "-std=c17", "-O2", *SHARED_COMPILER_OPTIONS, source, "-o", library],
         check=True, capture_output=True, timeout=30)
     loaded = ctypes.CDLL(str(library))
     loaded.candidate.argtypes = [ctypes.c_int] * 4
@@ -147,7 +148,7 @@ def evaluate(binary, prior, root):
             or result["completed_call"]["callee"] != implementations[0]
             or len(result["inserted"]) != 2):
         raise ValueError(("unexpected published result", result))
-    native = c_export(root / "paeth.dylib")
+    native = c_export(root / library_name("paeth"))
     cases = list(product(VALUES, repeat=3))
     if any(native(*case) != decode_predictor(oracle, *case) for case in cases):
         raise ValueError("the published C API disagreed with the libpng fixtures")

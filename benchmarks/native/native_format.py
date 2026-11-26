@@ -4,6 +4,7 @@ from subprocess import check_output
 import sys
 
 LINUX = sys.platform == "linux"
+SHARED_COMPILER_OPTIONS = ("-shared", "-fPIC") if LINUX else ("-dynamiclib",)
 DYNAMIC_RPATH = "-Wl,-rpath,$ORIGIN" if LINUX else "-Wl,-rpath,@loader_path"
 MMAP_OPTIONS = (
     "-D_DEFAULT_SOURCE" if LINUX else "-D_DARWIN_C_SOURCE",

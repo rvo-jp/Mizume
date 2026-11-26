@@ -13,6 +13,7 @@ from benchmarks.compatibility.png_paeth_selection import (
     SAVED, VALUES, approved_program, c_export, decode_predictor, implementation, reference,
 )
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import library_name
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.history_recovery_trials import git
@@ -56,7 +57,7 @@ def setup(binary, graph, oracle, clients):
     if scope is not None:
         conditions.append(protection(scope, approval))
     released = checked(binary, graph, "deliver", dict(revision=2, edits=conditions,
-                       artifact="dylib", output="accepted.dylib", preserve_from=approval))
+                       artifact="dylib", output=library_name("accepted"), preserve_from=approval))
     requirements = [item["id"] for item in released["inserted"]]
     accepted = checkpoint(graph, "Keep the public function result for all inputs")
     return function, abi, requirements, released["revision"], approval, accepted, wrappers
@@ -94,9 +95,9 @@ def verify_restoration(binary, before, root, clients):
         control = checked(binary, graph, "verify", {"summary": True})
         if control["failed"] or control["result_equivalence_summary"]["different"] != 1:
             raise ValueError(("fixtures must pass while the proof fails", control))
-    checked(binary, graph, "build", dict(artifact="dylib", output="broken.dylib"))
-    original = c_export(root / "accepted.dylib")
-    faulty = c_export(root / "broken.dylib")
+    checked(binary, graph, "build", dict(artifact="dylib", output=library_name("broken")))
+    original = c_export(root / library_name("accepted"))
+    faulty = c_export(root / library_name("broken"))
     if any(faulty(*case) != original(*case) for case in SAVED):
         raise ValueError("the established samples detect the fault")
     if faulty(0, 3, 1) != 1 or decode_predictor(oracle, 0, 3, 1) != 3:
@@ -121,10 +122,10 @@ def verify_restoration(binary, before, root, clients):
     if nodes != dict(initial, **{str(reorder["id"]): reorder["node"]}) or nodes[str(abi)] != initial[str(abi)]:
         raise ValueError("the restoration did not preserve the independent edit or public ABI")
     report = checked(binary, graph, "deliver", dict(revision=repaired["revision"], edits=[],
-                                                      artifact="dylib", output="repaired.dylib", preserve_from=accepted))
+                                                      artifact="dylib", output=library_name("repaired"), preserve_from=accepted))
     if report["artifact"]["status"] != "published":
         raise ValueError(report)
-    result = c_export(root / "repaired.dylib")
+    result = c_export(root / library_name("repaired"))
     observed = 0
     mismatches = 0
     for inputs in product(VALUES, repeat=3):
@@ -146,8 +147,8 @@ def verify_restoration(binary, before, root, clients):
     if wrappers:
         observations = 0
         for offset, (name, _, _) in enumerate(wrappers):
-            maintained = c_export(root / "repaired.dylib", name)
-            unrepaired = c_export(root / "broken.dylib", name)
+            maintained = c_export(root / library_name("repaired"), name)
+            unrepaired = c_export(root / library_name("broken"), name)
             for inputs in (*SAVED, (0, 3, 1)):
                 expected = decode_predictor(oracle, *inputs) + offset
                 wrong = 1 + offset if inputs == (0, 3, 1) else expected

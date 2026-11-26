@@ -12,6 +12,7 @@ from time import monotonic
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import ROOT
+from benchmarks.native.native_format import library_name
 from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.compatibility.png_paeth_selection import VALUES, c_export, decode_predictor, reference, set_up
 from benchmarks.qoi.qoi_record_proof import checked
@@ -24,7 +25,7 @@ def add_example(target, numbers, expected):
 
 
 def request(revision, edits):
-    return dict(revision=revision, edits=edits, artifact="dylib", output="paeth.dylib", receipt="summary")
+    return dict(revision=revision, edits=edits, artifact="dylib", output=library_name("paeth"), receipt="summary")
 
 
 def payload_bytes(*requests):
@@ -59,7 +60,7 @@ def run_case(binary, root, oracle):
     rejected = request(2,[add_example(target,numbers,expected+256),solve])
     answer, failure = call(binary,graph,"deliver",rejected)
     if (not answer["isError"] or failure["diagnostics"][0]["code"] != "no_satisfying_call"
-            or graph.read_bytes() != initial or (root/"paeth.dylib").exists()):
+            or graph.read_bytes() != initial or (root/library_name("paeth")).exists()):
         raise ValueError(failure)
 
     accepted = request(2,[add_example(target,numbers,expected),solve])
@@ -72,7 +73,7 @@ def run_case(binary, root, oracle):
             or published["completed_call"]["callee"] != correct or not retained["retained"]
             or retained["expected_result"] != expected or retained["inputs"] != numbers):
         raise ValueError(published)
-    program = c_export(root/"paeth.dylib")
+    program = c_export(root/library_name("paeth"))
     cases = list(product(VALUES,repeat=3))
     if any(program(*case) != decode_predictor(oracle,*case) for case in cases):
         raise ValueError("published program disagreed with libpng")

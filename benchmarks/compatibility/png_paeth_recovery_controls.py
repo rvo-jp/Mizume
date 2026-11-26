@@ -13,6 +13,7 @@ from time import monotonic
 
 from benchmarks.compatibility.png_paeth_candidates import CONTROL
 from benchmarks.compatibility.png_paeth_selection import SAVED, VALUES, c_export, decode_predictor, reference
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.recovery.history_recovery_trials import git
 
@@ -67,8 +68,8 @@ unsigned count_mismatches(int (*actual)(int, int, int)) {
 def full_domain(root):
     source = root / "verify.c"
     source.write_text(CONTROL + EXHAUSTIVE)
-    library = root / "verify.dylib"
-    run(["clang", "-std=c17", "-O2", "-dynamiclib", source, "-o", library], check=True,
+    library = root / library_name("verify")
+    run(["clang", "-std=c17", "-O2", *SHARED_COMPILER_OPTIONS, source, "-o", library], check=True,
         capture_output=True, timeout=20)
     compare = ctypes.CDLL(str(library)).count_mismatches
     predictor = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32)
@@ -78,7 +79,7 @@ def full_domain(root):
 
 
 def build(source, name, options):
-    library = source.with_name(name + ".dylib")
+    library = source.with_name(library_name(name))
     run([*options, source, "-o", library], check=True, capture_output=True, timeout=30)
     return c_export(library)
 
@@ -141,7 +142,7 @@ def observe(root, arm, ext, program, options, expected, retained, domain, client
         mismatches = domain(candidate)
         candidates.append(dict(hunk=index, patch_bytes=len(patch), exhaustive_mismatches=mismatches))
         if mismatches == 0:
-            library = source.with_name(f"candidate-{index}.dylib")
+            library = source.with_name(library_name(f"candidate-{index}"))
             if not check_consumers(library, clients, retained):
                 selected.append((source.read_text(), candidate))
     seconds = monotonic() - start
@@ -152,12 +153,12 @@ def observe(root, arm, ext, program, options, expected, retained, domain, client
         raise ValueError((arm, "the repair did not match independent libpng observations"))
     dependent_tests = {}
     if clients:
-        previous = check_consumers(source.with_name("broken.dylib"), clients, retained)
+        previous = check_consumers(source.with_name(library_name("broken")), clients, retained)
         if previous != set(range(clients)):
             raise ValueError((arm, "each dependent client should observe the seeded regression", previous))
         source.write_text(restored_source.replace(f"paeth(a, b, c) + {clients - 1}", f"paeth(a, b, c) + {clients}"))
         qualified = build(source, "wrong-client", options)
-        wrong_client = check_consumers(source.with_name("wrong-client.dylib"), clients, retained)
+        wrong_client = check_consumers(source.with_name(library_name("wrong-client")), clients, retained)
         if domain(qualified) or wrong_client != {clients - 1}:
             raise ValueError((arm, "the downstream acceptance gate must catch the extra fault", wrong_client))
         dependent_tests = dict(clients=dict(public_count=clients, observations=clients * (len(SAVED) + 1),
@@ -184,7 +185,7 @@ def main():
         domain = full_domain(root)
         rows = {
             "cpp": observe(root / "cpp", "cpp", ".cpp", CPP,
-                           ["clang++", "-std=c++17", "-O2", "-dynamiclib"], expected, retained, domain, args.clients),
+                           ["clang++", "-std=c++17", "-O2", *SHARED_COMPILER_OPTIONS], expected, retained, domain, args.clients),
             "rust": observe(root / "rust", "rust", ".rs", RUST,
                             ["rustc", "--edition=2024", "--crate-type", "cdylib", "-O"], expected, retained, domain, args.clients),
         }

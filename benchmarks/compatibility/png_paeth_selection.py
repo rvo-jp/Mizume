@@ -16,6 +16,7 @@ from unittest.mock import patch
 import zlib
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.qoi.qoi_module_proofs import checkpoint
@@ -70,9 +71,9 @@ def reference(work):
     pkg = run(["pkg-config","--modversion","libpng"],check=True,capture_output=True,text=True).stdout.strip()
     options = run(["pkg-config","--cflags","--libs","libpng"],check=True,capture_output=True,text=True).stdout
     source = work/"reference.c"
-    image = work/"reference.dylib"
+    image = work/library_name("reference")
     source.write_text(REFERENCE)
-    run(["clang","-O2","-dynamiclib",source,"-o",image,*shlex.split(options)],
+    run(["clang","-O2",*SHARED_COMPILER_OPTIONS,source,"-o",image,*shlex.split(options)],
         cwd=work,check=True,capture_output=True)
     library = ctypes.CDLL(str(image))
     library.loaded_png_version.restype = ctypes.c_uint32
@@ -221,7 +222,7 @@ def run_case(binary, graph, oracle):
                      retained=True,targets=[target],postcondition=dict(commit=approved,predicate=predicate))
     protected = checked(binary,graph,"apply",dict(revision=2,edits=[dict(op="insert",node=condition)]))
     pending = graph.read_bytes()
-    request = dict(revision=protected["revision"],edits=[complete],artifact="dylib",output="selected.dylib",receipt="summary")
+    request = dict(revision=protected["revision"],edits=[complete],artifact="dylib",output=library_name("selected"),receipt="summary")
     started = monotonic()
     release = checked(binary,graph,"deliver",request)
     seconds = monotonic()-started
@@ -230,7 +231,7 @@ def run_case(binary, graph, oracle):
             or metrics["callee"]!=correct or metrics["postcondition_trials"]!=2
             or metrics["eliminated_by_postcondition"]!=1 or metrics["native_trials"]!=1):
         raise ValueError(release)
-    chosen = c_export(graph.parent/"selected.dylib")
+    chosen = c_export(graph.parent/library_name("selected"))
     cases = {entry:decode_predictor(oracle,*entry) for entry in product(VALUES,repeat=3)}
     if any(chosen(*entry)!=want for entry,want in cases.items()):
         raise ValueError("the selected program disagreed with the independent libpng decoder")
@@ -240,8 +241,8 @@ def run_case(binary, graph, oracle):
     draft = GraphEdits(revision=state["revision"],next_id=state["next_id"])
     changed = dict(op="replace",id=hole,node=dict(kind="call",function=wrong,args=[draft.read(p) for p in params]))
     checked(binary,graph,"apply",dict(revision=state["revision"],edits=draft.requests[1:]+[changed]))
-    checked(binary,graph,"build",dict(artifact="dylib",output="wrong-control.dylib"))
-    faulty = c_export(graph.parent/"wrong-control.dylib")
+    checked(binary,graph,"build",dict(artifact="dylib",output=library_name("wrong-control")))
+    faulty = c_export(graph.parent/library_name("wrong-control"))
     differences = sum(faulty(*entry)!=want for entry,want in cases.items())
     if (differences == 0 or cases[(0,3,1)] != 3 or faulty(0,3,1) != 1
             or any(faulty(*entry)!=decode_predictor(oracle,*entry) for entry in SAVED)):
