@@ -1,8 +1,9 @@
 //! Baseline observations carried by an explicitly approved Git snapshot.
 use crate::{
+    diagnostic::Execution,
     effects::EffectIndex,
     kernel::{Outcome, failure},
-    model::{Graph, Id, Input, Node},
+    model::{Graph, Id, Input, Node, ReturnValue},
     native::FunctionCheck,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-const FORMAT: u32 = 2;
+const PURE_FORMAT: u32 = 2;
+const LIBRARY_FORMAT: u32 = 3;
 const MAX_EXAMPLES: usize = 65_536;
 pub(crate) const MAX_BYTES: usize = 1_048_576;
 
@@ -25,6 +27,15 @@ pub(crate) struct Evidence {
     format: u32,
     graph_sha256: String,
     compiler: Compiler,
+    passed: BTreeSet<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    library: Option<LibraryObservations>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct LibraryObservations {
+    sha256: String,
     passed: BTreeSet<Id>,
 }
 
@@ -38,7 +49,11 @@ struct Compiler {
 }
 
 impl Evidence {
-    pub(crate) fn observe(graph: &Graph, checks: &[FunctionCheck]) -> Outcome<Self> {
+    pub(crate) fn observe(
+        graph: &Graph,
+        checks: &[FunctionCheck],
+        library_sha256: Option<String>,
+    ) -> Outcome<Self> {
         let eligibility = EffectIndex::build(graph, false);
         let passed: BTreeSet<_> = checks
             .iter()
@@ -50,23 +65,74 @@ impl Evidence {
             .map(|check| check.requirement)
             .take(MAX_EXAMPLES + 1)
             .collect();
-        if passed.is_empty() || passed.len() > MAX_EXAMPLES {
+        if library_sha256.is_none() && !(1..=MAX_EXAMPLES).contains(&passed.len()) {
             return Err(invalid(
                 "evidence needs 1 to 65,536 passing retained pure function examples",
             ));
         }
-        Ok(Self {
-            format: FORMAT,
+        let library = library_sha256.map(|sha256| LibraryObservations {
+            sha256,
+            passed: checks
+                .iter()
+                .filter(|check| {
+                    check.passed
+                        && check.result.c_export.is_some()
+                        && check.result.execution == (Execution::Exited { code: 0 })
+                        && check.result.actual.as_ref() == Some(&check.result.expected)
+                        && check.result.outputs.is_empty()
+                        && eligible_c(graph, check.requirement)
+                })
+                .map(|check| check.requirement)
+                .take(MAX_EXAMPLES + 1)
+                .collect(),
+        });
+        if library
+            .as_ref()
+            .is_some_and(|library| library.passed.is_empty())
+        {
+            return Err(invalid(
+                "library evidence needs passing retained scalar C export examples without outputs",
+            ));
+        }
+        let format = if library.is_some() {
+            LIBRARY_FORMAT
+        } else {
+            PURE_FORMAT
+        };
+        let evidence = Self {
+            format,
             graph_sha256: graph_digest(graph)?,
             compiler: compiler()?,
             passed,
-        })
+            library,
+        };
+        evidence.validate_shape()?;
+        Ok(evidence)
+    }
+
+    fn validate_shape(&self) -> Outcome<()> {
+        let valid = match (self.format, &self.library) {
+            (PURE_FORMAT, None) => !self.passed.is_empty() && self.passed.len() <= MAX_EXAMPLES,
+            (LIBRARY_FORMAT, Some(library)) => {
+                !library.passed.is_empty()
+                    && self.passed.len() + library.passed.len() <= MAX_EXAMPLES
+                    && library.sha256.len() == 64
+                    && library
+                        .sha256
+                        .bytes()
+                        .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+                    && self.passed.is_disjoint(&library.passed)
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(invalid("unsupported evidence format or example count"));
+        }
+        Ok(())
     }
 
     pub(crate) fn validate(&self, graph: &Graph) -> Outcome<()> {
-        if self.format != FORMAT || self.passed.is_empty() || self.passed.len() > MAX_EXAMPLES {
-            return Err(invalid("unsupported evidence format or example count"));
-        }
+        self.validate_shape()?;
         if self.graph_sha256 != graph_digest(graph)? || self.compiler != compiler()? {
             return Err(invalid(
                 "evidence needs the exact approved graph and compatible compiler",
@@ -82,12 +148,50 @@ impl Evidence {
                 "evidence may cover only retained pure function examples in the approved graph",
             ));
         }
+        if self
+            .library
+            .as_ref()
+            .is_some_and(|library| !library.passed.iter().all(|&id| eligible_c(graph, id)))
+        {
+            return Err(invalid(
+                "library evidence may cover only retained scalar C export examples without outputs",
+            ));
+        }
         Ok(())
     }
 
     pub(super) fn contains(&self, requirement: Id) -> bool {
         self.passed.contains(&requirement)
+            || self
+                .library
+                .as_ref()
+                .is_some_and(|library| library.passed.contains(&requirement))
     }
+
+    pub(crate) fn library_sha256(&self) -> Option<&str> {
+        self.library.as_ref().map(|library| library.sha256.as_str())
+    }
+}
+
+fn eligible_c(graph: &Graph, id: Id) -> bool {
+    let Some(Node::Requirement {
+        retained: true,
+        targets,
+        expected_result: Some(ReturnValue::Scalar(_)),
+        inputs,
+        substitute: None,
+        ..
+    }) = graph.nodes.get(&id)
+    else {
+        return false;
+    };
+    let [export] = targets.as_slice() else {
+        return false;
+    };
+    matches!(graph.nodes.get(export), Some(Node::CExport { .. }))
+        && inputs
+            .iter()
+            .all(|input| !matches!(input, Input::Output { .. }))
 }
 
 fn eligible(graph: &Graph, id: Id, eligibility: &EffectIndex) -> bool {

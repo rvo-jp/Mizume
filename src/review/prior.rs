@@ -131,6 +131,7 @@ enum ObservationSource {
     Independent,
     PureFunction,
     Recorded,
+    RecordedLibrary,
     Shared,
 }
 
@@ -155,7 +156,7 @@ pub(super) struct ComparedRow {
     baseline_recorded: bool,
 }
 
-pub(super) fn recorded(id: Id, node: &Node) -> Row {
+pub(super) fn recorded(id: Id, node: &Node, graph: &Graph) -> Row {
     let Node::Requirement {
         targets,
         expected_result: Some(expected),
@@ -164,16 +165,23 @@ pub(super) fn recorded(id: Id, node: &Node) -> Row {
     else {
         unreachable!("approved evidence selected a validated function example");
     };
+    let target = targets[0];
+    let (function, c_export, source) = match &graph.nodes[&target] {
+        Node::CExport { function, .. } => {
+            (*function, Some(target), ObservationSource::RecordedLibrary)
+        }
+        _ => (target, None, ObservationSource::Recorded),
+    };
     Row {
         id,
-        source: ObservationSource::Recorded,
+        source,
         result: Observation {
             status: Status::Passed,
             evidence: Evidence::Observation {
                 observation: FunctionResult {
                     substitute: None,
-                    function: targets[0],
-                    c_export: None,
+                    function,
+                    c_export,
                     expected: expected.clone(),
                     actual: Some(expected.clone()),
                     execution: Execution::Exited { code: 0 },
@@ -533,7 +541,10 @@ pub(super) fn compare(candidate: Vec<Row>, baseline: Option<Vec<Row>>) -> Vec<Co
             let baseline = baseline.as_mut().map(|rows| {
                 let row = rows.next().expect("both versions use the same examples");
                 assert_eq!(row.id, candidate.id);
-                baseline_recorded = row.source == ObservationSource::Recorded;
+                baseline_recorded = matches!(
+                    row.source,
+                    ObservationSource::Recorded | ObservationSource::RecordedLibrary
+                );
                 row.result
             });
             let comparison = baseline

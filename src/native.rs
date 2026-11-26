@@ -25,6 +25,7 @@ use crate::{
     store::parent,
 };
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     ffi::OsStr,
@@ -483,6 +484,47 @@ impl VerifiedArtifact {
     }
 }
 
+fn stage_library_with_examples(
+    graph: &Graph,
+    directory: &Path,
+    filename: &str,
+) -> Outcome<StagedLibrary> {
+    if !graph.nodes.values().any(|node| {
+        matches!(node, Node::Requirement { targets, expected_result: Some(_), .. }
+            if matches!(targets.as_slice(), [id] if matches!(graph.nodes.get(id), Some(Node::CExport { .. }))))
+    }) {
+        return Err(failure(
+            "no_c_boundary_requirements",
+            None,
+            "library verification needs at least one C export example",
+        ));
+    }
+    stage_library(graph, directory, Some(filename))
+}
+
+pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verification<'_>, String)> {
+    let directory = tempfile::tempdir().map_err(output_failure)?;
+    let filename = format!("mizume-evidence{}", Host::required()?.library_suffix());
+    let library = stage_library_with_examples(graph, directory.path(), &filename)?;
+    let digest = staged_library_digest(&library)?;
+    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
+    if digest != staged_library_digest(&library)? {
+        return Err(failure(
+            "verified_artifact_changed",
+            None,
+            "the staged library changed during verification",
+        ));
+    }
+    Ok((report, digest))
+}
+
+fn staged_library_digest(library: &StagedLibrary) -> Outcome<String> {
+    let mut artifact = fs::File::open(&library.artifact.binary).map_err(output_failure)?;
+    let mut digest = Sha256::new();
+    io::copy(&mut artifact, &mut digest).map_err(output_failure)?;
+    Ok(format!("{:x}", digest.finalize()))
+}
+
 pub(crate) fn verified_artifact(
     graph: &Graph,
     output: &Path,
@@ -494,12 +536,7 @@ pub(crate) fn verified_artifact(
             .file_name()
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let filename = shared_library_name(name)?;
-        if !graph.nodes.values().any(|node| matches!(node, Node::Requirement { targets, expected_result: Some(_), .. }
-            if matches!(targets.as_slice(), [id] if matches!(graph.nodes.get(id),Some(Node::CExport { .. })))))
-        {
-            return Err(failure("no_c_boundary_requirements",None,"dylib delivery needs at least one C export example"));
-        }
-        let library = stage_library(graph, directory, Some(filename))?;
+        let library = stage_library_with_examples(graph, directory, filename)?;
         let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(&library))?;
         let passed = VerifiedRequirements {
             native: report.passed_requirements()?,

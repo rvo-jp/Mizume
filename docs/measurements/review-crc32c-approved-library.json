@@ -1,0 +1,54 @@
+{
+  "approved_commit": "19aa18185447b7f7778a3e6c0d15b4bf7fa7efbd",
+  "candidate_archive_sha256": "c9752d17f41f9e9eb1c37755346bcdfa081512013a96fb37e46d3ac94c8c0b43",
+  "capture_seconds": 0.760401,
+  "examples": 24,
+  "initial_archive_sha256": "49ebf8d115fa836321c44dd303c3191cde6ff6704629096967b9b1e7df0cd352",
+  "platform": "Darwin arm64",
+  "processor_sha256": "bc8b361b8c82ced23cb9e3c5b49c4cdd92da35ec843b83ca314f24b927c4b376",
+  "record_bytes": 489,
+  "recorded_comparison": {
+    "baseline_unchecked": 0,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 24,
+    "regression": 0,
+    "resolved": 0
+  },
+  "regression_comparison": {
+    "baseline_unchecked": 0,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 12,
+    "regression": 12,
+    "resolved": 0
+  },
+  "review_medians": {
+    "recorded": 0.7840419999999999,
+    "replayed": 1.4037674999999998
+  },
+  "review_seconds": {
+    "recorded": [
+      0.763049,
+      0.805035,
+      0.752807,
+      0.820457
+    ],
+    "replayed": [
+      1.468026,
+      1.403001,
+      1.390224,
+      1.404534
+    ]
+  },
+  "unavailable_baseline": {
+    "baseline_unchecked": 24,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 0,
+    "regression": 0,
+    "resolved": 0
+  },
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "verified_library_sha256": "5ce7c1f7e349861347a58be2e55e6038b6d7a5707a07fbad49486217250fd0f7"
+}

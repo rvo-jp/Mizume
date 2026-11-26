@@ -1,9 +1,13 @@
-"""Use passing pure observations from an explicitly approved Git snapshot."""
+"""Use observations from an explicitly approved Git snapshot."""
 
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.draft_recovery import exchange
@@ -100,3 +104,95 @@ class ReviewEvidenceTests(unittest.TestCase):
             reply, error = call(self.binary,graph,"review",dict(inputs,baseline_evidence=f"../{evidence.name}"))
             self.assertTrue(reply["isError"],error)
             self.assertEqual(error["diagnostics"][0]["code"],"invalid_baseline_evidence")
+
+    def test_recorded_c_result_can_outlive_the_old_pinned_archive(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            archives = root / "archives"
+            archives.mkdir()
+
+            def archive(value):
+                source = root / "dependency.c"
+                object_file = root / "dependency.o"
+                library = root / f"dependency-{value}.a"
+                source.write_text(f"#include <stdint.h>\nint32_t dependency(void) {{ return {value}; }}\n")
+                run(["clang", "-fPIC", "-c", source, "-o", object_file], check=True,
+                    capture_output=True, timeout=20)
+                run(["ar", "rcs", library, object_file], check=True, capture_output=True, timeout=20)
+                digest = sha256(library.read_bytes()).hexdigest()
+                library.rename(archives / f"{digest}.a")
+                return digest
+
+            old_digest, next_digest = archive(3), archive(4)
+            graph = root / "program.spg.json"
+            evidence = root / "library-evidence.json"
+            edit = GraphEdits()
+            imported = edit.node("c_import", symbol="dependency", archive=old_digest,
+                                 signature=dict(params=[], returns="i32"))
+            invoke = edit.node("unsafe_c_call", **{"import": imported, "args": []})
+            function = edit.function("answer", [], invoke)
+            edit.node("module", name="api", functions=[function], exports=[function])
+            boundary = edit.node("c_export", function=function, symbol="answer", arity=0)
+            example = edit.node("requirement", statement="The approved C caller sees three",
+                                targets=[boundary], retained=True, expected_result=3)
+            edit.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+
+            def checkpoint(message):
+                git(root, "add", graph.name, evidence.name)
+                git(root, "commit", "--quiet", "-m", message)
+                return git(root, "rev-parse", "HEAD").decode().strip()
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
+                reply, exported = call(self.binary, graph, "verify", dict(
+                    strict=True, summary=True, export_library_evidence=True))
+                self.assertFalse(reply["isError"], exported)
+                manifest = exported["baseline_evidence"]
+                self.assertEqual(manifest["format"], 3)
+                self.assertEqual(manifest["passed"], [])
+                self.assertEqual(manifest["library"]["passed"], [example])
+                self.assertRegex(manifest["library"]["sha256"], r"^[a-f0-9]{64}$")
+                evidence.write_text(json.dumps(manifest))
+                approved = checkpoint("Approve the C observation with its library hash")
+
+                invalid = dict(manifest, library=dict(manifest["library"], passed=[function]))
+                evidence.write_text(json.dumps(invalid))
+                malformed = checkpoint("Use an ineligible ID in the library observations")
+
+                state = json.loads(graph.read_bytes())
+                changed = dict(op="replace", id=imported,
+                               node=dict(state["nodes"][str(imported)], archive=next_digest))
+                reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[changed]))
+                self.assertFalse(reply["isError"], applied)
+                (archives / f"{old_digest}.a").rename(root / "old-archive.a")
+
+                query = dict(base_commit=approved, section="prior_examples", compare_baseline=True,
+                             example_scope="affected")
+                reply, live = call(self.binary, graph, "review", query)
+                self.assertFalse(reply["isError"], live)
+                [row] = live["items"]
+                self.assertEqual(row["comparison"], "baseline_unchecked")
+                self.assertEqual(row["observation"]["actual"], 4)
+
+                recorded = dict(query, baseline_evidence=evidence.name)
+                reply, verified = call(self.binary, graph, "review", recorded)
+                self.assertFalse(reply["isError"], verified)
+                [row] = verified["items"]
+                self.assertEqual(verified["baseline_evidence"]["library_sha256"], manifest["library"]["sha256"])
+                self.assertTrue(row["baseline_recorded"])
+                self.assertNotIn("baseline_shared", row)
+                self.assertEqual(row["comparison"], "regression")
+                self.assertEqual(row["baseline"]["observation"]["c_export"], boundary)
+                self.assertEqual(row["baseline"]["observation"]["actual"], 3)
+                self.assertEqual(row["observation"]["actual"], 4)
+
+                reply, refused = call(self.binary, graph, "review", dict(recorded, base_commit=malformed))
+                self.assertTrue(reply["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "invalid_baseline_evidence")
+
+                (archives / f"{next_digest}.a").rename(root / "next-archive.a")
+                reply, unavailable = call(self.binary, graph, "review", recorded)
+                self.assertFalse(reply["isError"], unavailable)
+                [row] = unavailable["items"]
+                self.assertTrue(row["baseline_recorded"])
+                self.assertEqual(row["comparison"], "candidate_unchecked")

@@ -20,16 +20,24 @@ pub(crate) struct Verify {
     reuse: bool,
     #[serde(default)]
     export_baseline_evidence: bool,
+    #[serde(default)]
+    export_library_evidence: bool,
 }
 
 pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
-    if args.export_baseline_evidence && args.reuse {
+    let export = args.export_baseline_evidence || args.export_library_evidence;
+    if export && args.reuse {
         return Err(evidence::invalid(
             "export evidence from a fresh native verification",
         ));
     }
     let graph = kernel.committed();
-    let report = kernel.verify_graph(graph, args.reuse)?;
+    let (report, library_sha256) = if args.export_library_evidence {
+        let (report, digest) = native::verify_library_for_evidence(graph)?;
+        (report, Some(digest))
+    } else {
+        (kernel.verify_graph(graph, args.reuse)?, None)
+    };
     let has_proofs = proofs::has_checks(graph);
     let mut response = if args.summary {
         report.summary(has_proofs)
@@ -91,8 +99,9 @@ pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
             }
         }
     }
-    if args.export_baseline_evidence {
-        let evidence = evidence::Evidence::observe(graph, report.function_checks())?;
+    if export {
+        let evidence =
+            evidence::Evidence::observe(graph, report.function_checks(), library_sha256)?;
         response["baseline_evidence"] = json!(evidence);
     }
     if let Some(name) = args.reference.as_deref() {

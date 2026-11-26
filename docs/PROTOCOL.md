@@ -567,6 +567,8 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
 
 利用できた旧例の数を `baseline_evidence.used`、個別例を `baseline_recorded:true` で示す。その例で双方の関数とすべての依存が一致すると `baseline_shared:true` が付き、一方でも異なれば候補を実行する。有効な記録に含まれない例は通常どおり比較する。`deliver` は承認された基準と候補をネイティブで検査する。 [観測の検証](../benchmarks/review/test_review_evidence.py)
 
+C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export_library_evidence:true` を指定する。処理系が検証用の共有ライブラリを組み立て、その同じファイルの SHA-256 と合格した保持例の ID を `baseline_evidence.library` に返す。現行の対象は出力バッファを使わず、スカラー結果を照合する C 公開入口。旧版に固定した外部アーカイブが後の環境で使えない場合も、その検証時点の結果を比較に引用できる。 `review` は旧例に `baseline_recorded:true`、記録全体に `baseline_evidence.library_sha256` を返し、候補の C 入口を実行する。最新環境で旧版を再現できるかの確認には、記録を使わない通常の比較を使用する。発行する実ファイルは `deliver` で検証する。
+
 ### Git 履歴から参照版を選んで回帰を直す
 
 MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定リビジョンを基準にする。呼び出し側が既に基準を決めている場合は `revision` を指定できる。修復を実行するには、現在の SPG が同じパスの Git HEAD で追跡される通常ファイルと一致する必要がある。

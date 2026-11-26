@@ -449,7 +449,7 @@ impl Comparison {
                 let original = self.baseline.source_id(id);
                 let node = &historic.nodes[&original];
                 if evidence.is_some_and(|evidence| evidence.contains(original)) {
-                    approved.push(prior::recorded(id, node));
+                    approved.push(prior::recorded(id, node, historic));
                 } else {
                     pending.push((id, node));
                 }

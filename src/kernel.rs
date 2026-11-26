@@ -685,6 +685,12 @@ impl Kernel {
                 let mut report = prepared.render(projection, evidence.as_ref())?;
                 if let Some(name) = evidence_name {
                     report["baseline_evidence"]["file"] = serde_json::json!(name);
+                    if let Some(digest) = evidence
+                        .as_ref()
+                        .and_then(evidence::Evidence::library_sha256)
+                    {
+                        report["baseline_evidence"]["library_sha256"] = serde_json::json!(digest);
+                    }
                 }
                 report["base_commit"] = serde_json::json!(commit);
                 Ok(report)
