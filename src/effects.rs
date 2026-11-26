@@ -123,6 +123,20 @@ impl EffectIndex {
         }
     }
 
+    /// Return the selected functions and every transitive caller.
+    pub(crate) fn caller_closure(&self, targets: impl IntoIterator<Item = Id>) -> BTreeSet<Id> {
+        let mut affected: BTreeSet<_> = targets.into_iter().collect();
+        let mut pending: Vec<_> = affected.iter().copied().collect();
+        while let Some(function) = pending.pop() {
+            for &(caller, _) in self.callers.get(&function).into_iter().flatten() {
+                if affected.insert(caller) {
+                    pending.push(caller);
+                }
+            }
+        }
+        affected
+    }
+
     pub(crate) fn effect(&self, function: Id, kind: FileEffect) -> Option<EffectWitness> {
         self.witnesses
             .get(&(function, Signal::Effect(kind)))

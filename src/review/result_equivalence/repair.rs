@@ -1,8 +1,9 @@
 //! Restore approved result conditions with bounded edits to current expressions and field associations.
-use super::{Selection, baseline, check};
+use super::{ModuleRegression, Selection, baseline, check};
 use crate::{
     check::validate,
     diagnostic::Diagnostic,
+    effects::EffectIndex,
     kernel::{Outcome, failure},
     model::{Graph, Id, Node},
     native::equivalence::{Equivalence, byte_update},
@@ -30,6 +31,8 @@ pub(crate) struct ExpressionRepair {
     function: Id,
     node: Id,
     candidates: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    public_function: Option<Id>,
 }
 
 pub(crate) fn restore_expression(
@@ -47,29 +50,80 @@ pub(crate) fn restore_expression(
         )
     })?;
     let approved = local_nodes(&reference.graph, function);
-    let alternatives: Vec<_> = local_nodes(graph, function)
-        .intersection(&approved)
-        .filter_map(|&id| {
-            let current = &graph.nodes[&id];
-            let previous = &reference.graph.nodes[&id];
-            let restored = match (current, previous) {
-                (Node::Binary { op, left, right }, Node::Binary { op: old, .. }) if op != old => {
-                    Node::Binary {
-                        op: *old,
-                        left: *left,
-                        right: *right,
-                    }
-                }
-                (Node::I32 { .. }, Node::I32 { .. })
-                | (Node::Bool { .. }, Node::Bool { .. })
-                | (Node::Size { .. }, Node::Size { .. })
-                    if current != previous =>
-                {
-                    previous.clone()
-                }
-                _ => return None,
-            };
-            Some((id, restored))
+    let local = local_nodes(graph, function);
+    let alternatives = local.intersection(&approved).map(|&node| (node, function));
+    choose_expression(
+        graph,
+        &reference.graph,
+        requirement,
+        function,
+        alternatives,
+        |trial| {
+            reference
+                .equivalence(trial, function)
+                .map(|(_, result)| result)
+        },
+    )
+}
+
+pub(crate) fn restore_module_expression(
+    path: &Path,
+    graph: &mut Graph,
+    regression: &ModuleRegression<'_>,
+) -> Outcome<Option<ExpressionRepair>> {
+    let ModuleRegression {
+        requirement,
+        module,
+        function,
+        commit,
+    } = *regression;
+    let reference = baseline(path, commit, graph).map_err(|reason| {
+        failure(
+            "invalid_result_repair_reference",
+            requirement,
+            format!("could not load the retained module result reference: {reason}"),
+        )
+    })?;
+    if graph.tracked_ids.is_none() || reference.historical().tracked_ids.is_none() {
+        return Err(failure(
+            "invalid_result_repair_reference",
+            requirement,
+            "module recovery needs a tracked snapshot from the approved lineage",
+        ));
+    }
+
+    let approved = called_nodes(&reference.graph, function);
+    let alternatives = called_nodes(graph, function)
+        .into_iter()
+        .filter(|(node, owner)| approved.get(node) == Some(owner));
+    let Some(mut restored) = choose_expression(
+        graph,
+        &reference.graph,
+        requirement,
+        function,
+        alternatives,
+        |trial| Ok(reference.compare_module_export(trial, function)),
+    )?
+    else {
+        return Ok(None);
+    };
+    authorize_module_restoration(graph, &reference.graph, module, restored.function)?;
+    restored.public_function = Some(function);
+    Ok(Some(restored))
+}
+
+fn choose_expression(
+    graph: &mut Graph,
+    approved: &Graph,
+    requirement: Id,
+    observed_function: Id,
+    nodes: impl Iterator<Item = (Id, Id)>,
+    compare: impl Fn(&Graph) -> Outcome<Equivalence>,
+) -> Outcome<Option<ExpressionRepair>> {
+    let alternatives: Vec<_> = nodes
+        .filter_map(|(id, owner)| {
+            let replacement = earlier_expression(&graph.nodes[&id], &approved.nodes[&id])?;
+            Some((id, owner, replacement))
         })
         .take(MAX_EXPRESSION_RESTORATIONS + 1)
         .collect();
@@ -79,23 +133,21 @@ pub(crate) fn restore_expression(
     if alternatives.len() > MAX_EXPRESSION_RESTORATIONS {
         return Err(failure(
             "expression_recovery_limit",
-            function,
+            observed_function,
             format!("proof recovery can compare at most {MAX_EXPRESSION_RESTORATIONS} local edits"),
         ));
     }
+
     let mut trial = graph.clone();
     let mut passing = Vec::new();
     let mut unresolved = Vec::new();
-    for (id, replacement) in &alternatives {
+    for (id, _, replacement) in &alternatives {
         let current = trial
             .nodes
             .insert(*id, replacement.clone())
             .expect("candidate is present");
         if validate(&trial).is_ok() {
-            match reference
-                .equivalence(&trial, function)
-                .map(|(_, result)| result)
-            {
+            match compare(&trial) {
                 Ok(Equivalence::Equivalent) => passing.push(*id),
                 Ok(Equivalence::Different { .. }) => {}
                 _ => unresolved.push(*id),
@@ -103,27 +155,111 @@ pub(crate) fn restore_expression(
         }
         trial.nodes.insert(*id, current);
     }
-    let [selected] = passing.as_slice() else {
-        if passing.is_empty() && unresolved.is_empty() {
-            return Ok(None);
-        }
-        return Err(expression_repair_diagnostic(function, passing, unresolved));
-    };
-    if !unresolved.is_empty() {
-        return Err(expression_repair_diagnostic(function, passing, unresolved));
+    if passing.is_empty() && unresolved.is_empty() {
+        return Ok(None);
     }
-    let receipt = ExpressionRepair {
-        requirement,
-        function,
-        node: *selected,
-        candidates: alternatives.len(),
-    };
-    let (id, replacement) = alternatives
+    if passing.len() != 1 || !unresolved.is_empty() {
+        return Err(expression_repair_diagnostic(
+            observed_function,
+            passing,
+            unresolved,
+        ));
+    }
+
+    let candidates = alternatives.len();
+    let (id, owner, replacement) = alternatives
         .into_iter()
-        .find(|(id, _)| id == selected)
+        .find(|(id, _, _)| *id == passing[0])
         .expect("selected expression belongs to the trial set");
     graph.nodes.insert(id, replacement);
-    Ok(Some(receipt))
+    Ok(Some(ExpressionRepair {
+        requirement,
+        function: owner,
+        node: id,
+        candidates,
+        public_function: None,
+    }))
+}
+
+fn earlier_expression(current: &Node, previous: &Node) -> Option<Node> {
+    match (current, previous) {
+        (Node::Binary { op, left, right }, Node::Binary { op: old, .. }) if op != old => {
+            Some(Node::Binary {
+                op: *old,
+                left: *left,
+                right: *right,
+            })
+        }
+        (Node::I32 { .. }, Node::I32 { .. })
+        | (Node::Bool { .. }, Node::Bool { .. })
+        | (Node::Size { .. }, Node::Size { .. })
+            if current != previous =>
+        {
+            Some(previous.clone())
+        }
+        _ => None,
+    }
+}
+
+fn called_nodes(graph: &Graph, root: Id) -> BTreeMap<Id, Id> {
+    let mut nodes = BTreeMap::new();
+    let mut pending = vec![root];
+    while let Some(function) = pending.pop() {
+        if nodes.contains_key(&function) {
+            continue;
+        }
+        for node in local_nodes(graph, function) {
+            if let Node::Call {
+                function: callee, ..
+            } = graph.nodes[&node]
+            {
+                pending.push(callee);
+            }
+            nodes.insert(node, function);
+        }
+    }
+    nodes
+}
+
+fn authorize_module_restoration(
+    graph: &Graph,
+    approved: &Graph,
+    module: Id,
+    repaired_function: Id,
+) -> Outcome<()> {
+    let Node::Module { exports, .. } = &approved.nodes[&module] else {
+        unreachable!("confirmed regression has an approved module");
+    };
+    let covered: BTreeSet<_> = exports.iter().copied().collect();
+    let effects = EffectIndex::build(graph, false);
+    let affected = effects.caller_closure([repaired_function]);
+    // C exports already require membership in a public module.
+    let public = graph
+        .function_memberships()
+        .into_iter()
+        .filter_map(|(function, member)| member.exported.then_some(function))
+        .chain(graph.entry);
+    if let Some(function) = public
+        .into_iter()
+        .find(|id| affected.contains(id) && !covered.contains(id))
+    {
+        return Err(failure(
+            "uncovered_recovery_boundary",
+            function,
+            "the retained module result condition must cover every affected public function",
+        ));
+    }
+    if let Some(function) = affected
+        .into_iter()
+        .find(|&function| !effects.is_pure(function))
+    {
+        return Err(failure(
+            "effectful_recovery_path",
+            function,
+            "module recovery needs pure functions along all affected call paths",
+        ));
+    }
+    Ok(())
 }
 
 fn expression_repair_diagnostic(

@@ -763,10 +763,7 @@ impl Kernel {
             None,
         );
         let Err(failed) = result_equivalence::require(&checks) else {
-            return match result_equivalence::require(&self.result_equivalence(false, false)) {
-                Err(diagnostics) => Err(diagnostics),
-                Ok(_) => Err(no_failed_examples),
-            };
+            return self.recover_from_module_proof(no_failed_examples);
         };
         let [problem] = failed.as_slice() else {
             return Err(failed);
@@ -808,6 +805,56 @@ impl Kernel {
                 passed,
             )
         };
+        self.finish_proof_recovery(anchor_commit, reference, restoration, verified_requirements)
+    }
+
+    fn recover_from_module_proof(
+        &mut self,
+        no_failed_examples: Failure,
+    ) -> Outcome<RecoveryReceipt> {
+        let checks = result_equivalence::check(
+            self.store.path(),
+            &self.committed,
+            result_equivalence::Selection::ModulesUntilFailure,
+            None,
+        );
+        let Err(failed) = result_equivalence::require(&checks) else {
+            return Err(no_failed_examples);
+        };
+        let Some(regression) = checks
+            .iter()
+            .find_map(result_equivalence::Check::module_regression)
+        else {
+            return Err(failed);
+        };
+        let anchor_commit = crate::history::History::open(self.store.path(), &self.committed)?
+            .anchor()
+            .to_owned();
+        let path = self.store.path();
+        let draft = self.draft.as_mut().ok_or_else(no_transaction)?;
+        let Some(restored_expression) =
+            result_equivalence::restore_module_expression(path, draft, &regression)?
+        else {
+            return Err(failed);
+        };
+        let passed = native::verify(self.draft()?)?.passed_requirements_with_proofs(true)?;
+        self.finish_proof_recovery(
+            anchor_commit,
+            regression.commit,
+            ProofRestoration::Expression {
+                restored_expression,
+            },
+            passed,
+        )
+    }
+
+    fn finish_proof_recovery(
+        &mut self,
+        anchor_commit: String,
+        reference: &str,
+        restoration: ProofRestoration,
+        verified_requirements: Vec<Id>,
+    ) -> Outcome<RecoveryReceipt> {
         let proofs = self.verify_draft_proofs(false)?;
         self.require_recovery_anchor(&anchor_commit)?;
         Ok(RecoveryReceipt {

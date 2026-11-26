@@ -1,0 +1,70 @@
+{
+  "approved_commit": "7cc66406065e5e5910d3d4881ec71588efc3f346",
+  "clients": {
+    "observations": 1000,
+    "proof_requirements": [
+      2591
+    ],
+    "public_count": 200,
+    "wrong_at_tie": 200
+  },
+  "exhaustive_faulty_mismatches": 21590,
+  "exhaustive_inputs": 16777216,
+  "external_observations": 4096,
+  "faulty_mismatches": 16,
+  "libpng": "1.6.49",
+  "native_requirements": 8,
+  "preserved_expression": 126,
+  "prior_processor": null,
+  "processor_sha256": "47feff656117155fc231b61e3ddc0b72cc52b63c08416e003ae619529febe37d",
+  "proof_scope": "public_module_only",
+  "recovery_seconds": 2.557478,
+  "rejected_ambiguity": {
+    "code": "no_unique_expression_recovery",
+    "message": "the retained proof did not establish a single local restoration",
+    "node": 8,
+    "result_equivalence": {
+      "passing": [
+        2,
+        3
+      ],
+      "unresolved": []
+    }
+  },
+  "rejected_effectful_caller": {
+    "code": "effectful_recovery_path",
+    "function": 2604
+  },
+  "rejected_independent_client_fault": {
+    "code": "result_equivalence_failed",
+    "function": 2580,
+    "requirement": 2591
+  },
+  "rejected_other_contract": {
+    "code": "function_example_failed",
+    "function_result": {
+      "actual": 0,
+      "execution": {
+        "code": 0,
+        "status": "exited"
+      },
+      "expected": 1,
+      "function": 8
+    },
+    "message": "the native call did not return the required value",
+    "node": 12
+  },
+  "rejected_uncovered_boundary": {
+    "code": "uncovered_recovery_boundary",
+    "function": 2604
+  },
+  "restored_expression": {
+    "candidates": 1,
+    "function": 181,
+    "node": 152,
+    "public_function": 192,
+    "requirement": 2591
+  },
+  "saved_inputs": 4,
+  "z3": "Z3 version 4.15.7 - 64 bit"
+}

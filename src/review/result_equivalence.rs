@@ -1,7 +1,9 @@
 //! Check retained output equivalence against the exact approved revisions.
 mod repair;
 
-pub(crate) use repair::{ExpressionRepair, Repair, restore_expression, restore_fields};
+pub(crate) use repair::{
+    ExpressionRepair, Repair, restore_expression, restore_fields, restore_module_expression,
+};
 
 use super::{alignment::AlignedBase, proofs::Evidence};
 use crate::{
@@ -35,6 +37,13 @@ pub(crate) struct Check {
     pub(crate) result: Equivalence,
 }
 
+pub(crate) struct ModuleRegression<'a> {
+    requirement: Id,
+    module: Id,
+    function: Id,
+    pub(crate) commit: &'a str,
+}
+
 impl Check {
     pub(super) fn evidence_key(&self) -> Option<(String, Id, Id)> {
         if !matches!(self.result, Equivalence::Equivalent) {
@@ -53,6 +62,16 @@ impl Check {
             && self.base_function == Some(function)
             && matches!(self.result, Equivalence::Different { .. }))
         .then_some((self.requirement, function, &self.base_commit))
+    }
+
+    pub(crate) fn module_regression(&self) -> Option<ModuleRegression<'_>> {
+        matches!(self.result, Equivalence::Different { .. }).then_some(())?;
+        Some(ModuleRegression {
+            requirement: self.requirement,
+            module: self.module?,
+            function: self.function?,
+            commit: &self.base_commit,
+        })
     }
 
     fn diagnostic(&self) -> Option<Diagnostic> {
@@ -114,6 +133,7 @@ pub(crate) fn require_preserved(
 pub(crate) enum Selection {
     All,
     StopOnModuleFailure,
+    ModulesUntilFailure,
     DirectFunctions,
     DirectFunction(Id),
     Requirement(Id),
@@ -147,11 +167,16 @@ pub(crate) fn check(
         };
         let module = matches!(candidate.nodes[&scope], Node::Module { .. }).then_some(scope);
         if (module.is_some() && matches!(selection, Selection::DirectFunctions))
+            || (module.is_none() && matches!(selection, Selection::ModulesUntilFailure))
             || matches!(selection, Selection::DirectFunction(wanted) if module.is_some() || scope != wanted)
         {
             continue;
         }
-        let stop = module.is_some() && matches!(selection, Selection::StopOnModuleFailure);
+        let stop = module.is_some()
+            && matches!(
+                selection,
+                Selection::StopOnModuleFailure | Selection::ModulesUntilFailure
+            );
         let commit = commit.to_ascii_lowercase();
         let baseline = baselines
             .entry(commit.clone())

@@ -92,32 +92,47 @@ def reverse_hunks(source, approved):
     return [header + b"\n@@ " + hunk.rstrip(b"\n") + b"\n" for hunk in hunks]
 
 
-def add_consumer_program(program, arm, clients):
+def consumer_symbol(offset, module_only):
+    return "paeth" if module_only and offset == 0 else f"paeth_client_{offset:03d}"
+
+
+def add_consumer_program(program, arm, clients, *, module_only=False):
+    helper = "paeth_internal" if module_only else "paeth"
     functions = []
     for offset in range(clients):
-        name = f"paeth_client_{offset:03d}"
+        name = consumer_symbol(offset, module_only)
         if arm == "cpp":
             functions.append(f'extern "C" int32_t {name}(int32_t a, int32_t b, int32_t c) '
-                             f'{{ return paeth(a, b, c) + {offset}; }}\n')
+                             f'{{ return {helper}(a, b, c) + {offset}; }}\n')
         else:
             functions.append(f'#[unsafe(no_mangle)]\npub extern "C" fn {name}(a: i32, b: i32, c: i32) -> i32 '
-                             f'{{ paeth(a, b, c) + {offset} }}\n')
+                             f'{{ {helper}(a, b, c) + {offset} }}\n')
     return program + "".join(functions)
 
 
-def check_consumers(library, count, expected):
+def private_predictor(program, arm):
+    if arm == "cpp":
+        return program.replace('extern "C" int32_t paeth(', 'static int32_t paeth_internal(', 1)
+    return program.replace('#[unsafe(no_mangle)]\npub extern "C" fn paeth(', 'fn paeth_internal(', 1)
+
+
+def check_consumers(library, count, expected, *, module_only=False):
     failures = set()
     for offset in range(count):
-        predictor = c_export(library, f"paeth_client_{offset:03d}")
+        predictor = c_export(library, consumer_symbol(offset, module_only))
         if any(predictor(*case) != expected[case] + offset for case in (*SAVED, (0, 3, 1))):
             failures.add(offset)
     return failures
 
 
-def observe(root, arm, ext, program, options, expected, retained, domain, clients):
+def observe(root, arm, ext, program, options, expected, retained, domain, clients, *, module_only=False):
     root.mkdir()
     source = root / ("predictor" + ext)
-    program = add_consumer_program(program, arm, clients)
+    if module_only:
+        program = private_predictor(program, arm)
+    predictor_source = program
+    program = add_consumer_program(program, arm, clients, module_only=module_only)
+    approved_consumers = program[len(predictor_source):]
     source.write_text(program)
     git(root, "init", "--quiet")
     approved = checkpoint(source, "Approve the Paeth tie rule")
@@ -143,8 +158,10 @@ def observe(root, arm, ext, program, options, expected, retained, domain, client
         candidates.append(dict(hunk=index, patch_bytes=len(patch), exhaustive_mismatches=mismatches))
         if mismatches == 0:
             library = source.with_name(library_name(f"candidate-{index}"))
-            if not check_consumers(library, clients, retained):
-                selected.append((source.read_text(), candidate))
+            restored_source = source.read_text()
+            preserved_consumers = not module_only or restored_source.endswith(approved_consumers)
+            if preserved_consumers and not check_consumers(library, clients, retained, module_only=module_only):
+                selected.append((restored_source, candidate))
     seconds = monotonic() - start
     if len(selected) != 1 or selected[0][0] != independent:
         raise ValueError((arm, "the unique correct repair must preserve the independent edit", candidates))
@@ -153,12 +170,16 @@ def observe(root, arm, ext, program, options, expected, retained, domain, client
         raise ValueError((arm, "the repair did not match independent libpng observations"))
     dependent_tests = {}
     if clients:
-        previous = check_consumers(source.with_name(library_name("broken")), clients, retained)
+        previous = check_consumers(source.with_name(library_name("broken")), clients, retained,
+                                   module_only=module_only)
         if previous != set(range(clients)):
             raise ValueError((arm, "each dependent client should observe the seeded regression", previous))
-        source.write_text(restored_source.replace(f"paeth(a, b, c) + {clients - 1}", f"paeth(a, b, c) + {clients}"))
+        helper = "paeth_internal" if module_only else "paeth"
+        source.write_text(restored_source.replace(f"{helper}(a, b, c) + {clients - 1}",
+                                                  f"{helper}(a, b, c) + {clients}"))
         qualified = build(source, "wrong-client", options)
-        wrong_client = check_consumers(source.with_name(library_name("wrong-client")), clients, retained)
+        wrong_client = check_consumers(source.with_name(library_name("wrong-client")), clients, retained,
+                                       module_only=module_only)
         if domain(qualified) or wrong_client != {clients - 1}:
             raise ValueError((arm, "the downstream acceptance gate must catch the extra fault", wrong_client))
         dependent_tests = dict(clients=dict(public_count=clients, observations=clients * (len(SAVED) + 1),
@@ -176,7 +197,10 @@ def observe(root, arm, ext, program, options, expected, retained, domain, client
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--clients", type=int, default=0, choices=range(201), metavar="0..200")
+    parser.add_argument("--module-only", action="store_true", help="check the public module with a private predictor")
     args = parser.parse_args()
+    if args.module_only and args.clients < 2:
+        parser.error("--module-only needs at least two clients")
     with TemporaryDirectory(prefix="mizume-png-source-recovery-") as temporary:
         root = Path(temporary)
         decoder, libpng = reference(root)
@@ -185,12 +209,15 @@ def main():
         domain = full_domain(root)
         rows = {
             "cpp": observe(root / "cpp", "cpp", ".cpp", CPP,
-                           ["clang++", "-std=c++17", "-O2", *SHARED_COMPILER_OPTIONS], expected, retained, domain, args.clients),
+                           ["clang++", "-std=c++17", "-O2", *SHARED_COMPILER_OPTIONS],
+                           expected, retained, domain, args.clients, module_only=args.module_only),
             "rust": observe(root / "rust", "rust", ".rs", RUST,
-                            ["rustc", "--edition=2024", "--crate-type", "cdylib", "-O"], expected, retained, domain, args.clients),
+                            ["rustc", "--edition=2024", "--crate-type", "cdylib", "-O"],
+                            expected, retained, domain, args.clients, module_only=args.module_only),
         }
     print(json.dumps(dict(rows=rows, platform=f"{system()} {machine()}",
                           libpng=libpng, exhaustive_inputs=256**3,
+                          proof_scope="shared_public_wrapper" if args.module_only else "direct_function",
                           git=git(Path.cwd(), "--version").decode().strip()), indent=2, sort_keys=True))
 
 

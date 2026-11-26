@@ -5,7 +5,7 @@ use crate::{
     model::{FileEffect, FilePermission, Graph, Id, Node, Type},
 };
 use serde::Serialize;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
 #[derive(Serialize)]
 pub(crate) struct Routing {
@@ -154,15 +154,7 @@ fn route_calls(
         .as_ref()
         .expect("the index was built with path origins");
     // A callee that reaches a modified function could acquire a different effect summary.
-    let mut affected = targets.clone();
-    let mut pending = VecDeque::from_iter(targets.iter().copied());
-    while let Some(function) = pending.pop_front() {
-        for &(caller, _) in index.callers.get(&function).into_iter().flatten() {
-            if affected.insert(caller) {
-                pending.push_back(caller);
-            }
-        }
-    }
+    let affected = index.caller_closure(targets.iter().copied());
     let mut replacements = Vec::new();
     for (&callee, calls) in &index.callers {
         if affected.contains(&callee) || !calls.iter().any(|(caller, _)| targets.contains(caller)) {

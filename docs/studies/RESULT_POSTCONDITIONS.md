@@ -106,3 +106,18 @@ python3 -m benchmarks.compatibility.png_paeth_recovery_controls --clients 200
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery \
   --solver-profile --before /path/to/previous/mizume
 ```
+
+#### 共有関数に個別の条件を置かずに復旧する
+
+Paeth の計算関数を非公開にし、公開入口を持つモジュールに全入力の戻り値条件を一つ置いた。保持例8件も公開入口に付けた。変更された公開入口の反例から呼び出し関係を辿ると、以前の比較演算に戻す候補だけが条件を満たした。Mizume は比較を復旧し、同時に入った加算順序の変更を保持した。4入口では旧処理系 `de3a226` が修復せず、更新版は約2.09秒で確定した。200入口では約2.56秒で確定し、全入口の計1,000件と `paeth` の正規化した全16,777,216入力で独立の結果に一致した。 [4入口と旧版](../measurements/png-paeth-module-recovery-4.json)・[200入口](../measurements/png-paeth-module-recovery-200.json)
+
+影響先のいずれかに独立した回帰、承認版に含まれない公開入口、ファイル書き込みのある呼び出し経路がある場合は、スナップショットを変えなかった。同じ公開結果を満たす一箇所の修復が二つある対照と、復旧によって別の保持例に違反する対照も拒否した。
+
+Rust と C++ でも予測処理を非公開にした。同じ二つの Git 差分を一つずつ戻し、公開 `paeth` を全入力で検査した。残りの入口は同じ計算結果に固定の定数を足す生成コードであり、ソースが同一であることと計1,000件を確認した。両対照は修復箇所を特定し、別の入口に加えた独立の故障も検出した。準備済みの対照で探索・ビルド・検査にかかった時間は C++ 約1.36秒、Rust 約1.48秒だった。Mizume は確定までを測っており、計測区間と全入力を検査した入口の範囲が異なる。この課題で確認したのは、個別条件を用意せずに Kernel が修復と検証を行えること。生成した入口と事前に組んだ対照から、エージェントの保守費用や大規模な実プロジェクトでの優位性は判定できない。 [Rust・C++ の対照](../measurements/png-paeth-module-recovery-controls-200.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery --module-only --clients 200
+python3 -m benchmarks.compatibility.png_paeth_recovery_controls --module-only --clients 200
+```
+
+4入口の比較では、Mizume のコマンドに `--clients 4 --before /path/to/mizume-at-de3a226` を指定する。

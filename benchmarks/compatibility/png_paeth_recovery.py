@@ -29,38 +29,54 @@ def protection(function, commit):
                                       targets=[function], retained=True, preserve_result_from=commit))
 
 
-def setup(binary, graph, oracle, clients):
+def save_examples(edit, oracle, function, abi):
+    for inputs in SAVED:
+        expected = decode_predictor(oracle, *inputs)
+        for target in (function, abi):
+            edit.node("requirement", statement="Keep the observed libpng result", targets=[target],
+                      retained=True, inputs=list(inputs), expected_result=expected)
+
+
+def setup(binary, graph, oracle, clients, *, module_only=False):
     normalize, absolute, _, _ = approved_program(binary, graph)
     state = json.loads(graph.read_bytes())
     edit = GraphEdits(state["revision"], state["next_id"])
-    function = implementation(edit, "paeth", normalize, absolute, False)
-    edit.node("module", name="pixels", functions=[function], exports=[function])
-    abi = edit.node("c_export", symbol="paeth", function=function, arity=3)
-    for inputs in SAVED:
-        expected = decode_predictor(oracle, *inputs)
-        for scope in (function, abi):
-            edit.node("requirement", statement="Keep the observed libpng result", targets=[scope],
-                      retained=True, inputs=list(inputs), expected_result=expected)
+    function = implementation(edit, "paeth_internal" if module_only else "paeth",
+                              normalize, absolute, False)
+    exported, abi = function, None
+    if not module_only:
+        edit.node("module", name="pixels", functions=[function], exports=[function])
+        abi = edit.node("c_export", symbol="paeth", function=function, arity=3)
+        save_examples(edit, oracle, function, abi)
     wrappers = []
     for offset in range(clients):
-        name = f"paeth_client_{offset:03d}"
+        name = "paeth" if module_only and offset == 0 else f"paeth_client_{offset:03d}"
         params = edit.parameters(("left", "above", "upper_left"))
         call_result = edit.node("call", function=function, args=[edit.read(p) for p in params])
         adjustment = edit.integer(offset)
         wrapper = edit.function(name, params, edit.binary("add", call_result, adjustment))
-        edit.node("c_export", symbol=name, function=wrapper, arity=3)
+        boundary = edit.node("c_export", symbol=name, function=wrapper, arity=3)
+        if module_only and offset == 0:
+            exported, abi = wrapper, boundary
         wrappers.append((name, wrapper, adjustment))
     scope = None
     if wrappers:
         functions = [wrapper for _, wrapper, _ in wrappers]
-        scope = edit.node("module", name="clients", functions=functions, exports=functions)
+        scope = edit.node("module", name="clients",
+                          functions=[function, *functions] if module_only else functions,
+                          exports=functions)
+    if module_only:
+        save_examples(edit, oracle, exported, abi)
     edit.commit(binary, graph)
+    if module_only:
+        check_output([binary, "track-ids", graph], timeout=10)
+    base_revision = json.loads(graph.read_bytes())["revision"]
     approval = checkpoint(graph, "Approve the public Paeth implementation"
                           + (" and callers" if wrappers else ""))
-    conditions = [protection(function, approval)]
+    conditions = [] if module_only else [protection(function, approval)]
     if scope is not None:
         conditions.append(protection(scope, approval))
-    released = checked(binary, graph, "deliver", dict(revision=2, edits=conditions,
+    released = checked(binary, graph, "deliver", dict(revision=base_revision, edits=conditions,
                        artifact="dylib", output=library_name("accepted"), preserve_from=approval))
     requirements = [item["id"] for item in released["inserted"]]
     accepted = checkpoint(graph, "Keep the public function result for all inputs")
@@ -85,10 +101,11 @@ def mutations(graph, function):
     return issue, reorder
 
 
-def verify_restoration(binary, before, root, clients):
+def verify_restoration(binary, before, root, clients, *, module_only=False):
     oracle, version = reference(root)
     graph = root / "paeth.spg.json"
-    function, abi, requirements, revision, approval, accepted, wrappers = setup(binary, graph, oracle, clients)
+    function, abi, requirements, revision, approval, accepted, wrappers = setup(
+        binary, graph, oracle, clients, module_only=module_only)
     requirement = requirements[0]
     issue, reorder = mutations(graph, function)
     initial = json.loads(graph.read_bytes())["nodes"]
@@ -111,14 +128,18 @@ def verify_restoration(binary, before, root, clients):
     if before:
         reply, refused = call(before, graph, "recover", request)
         if not reply["isError"] or graph.read_bytes() != broken:
-            raise ValueError(("the affine-only processor must leave Paeth untouched", refused))
+            raise ValueError(("the comparison processor must leave Paeth untouched", refused))
         previous = refused["diagnostics"][0]["code"]
     start = monotonic()
     repaired = checked(binary, graph, "recover", request)
     elapsed = monotonic() - start
+    expected_repair = dict(requirement=requirement, function=function, node=issue["id"], candidates=1)
+    if module_only:
+        expected_repair["public_function"] = wrappers[0][1]
+        if any(node["kind"] == "requirement" and function in node["targets"] for node in initial.values()):
+            raise ValueError("module-only case must leave the private repair target unannotated")
     if (repaired["anchor_commit"] != anchor or repaired["reference_commit"] != approval
-            or repaired["restored_expression"] != dict(requirement=requirement, function=function,
-                                                       node=issue["id"], candidates=1)
+            or repaired["restored_expression"] != expected_repair
             or repaired["verified_result_equivalence"] != requirements
             or len(repaired["verified_requirements"]) != len(SAVED) * 2):
         raise ValueError(("unexpected recovery receipt", repaired))
@@ -170,14 +191,53 @@ def verify_restoration(binary, before, root, clients):
         reason = refused["diagnostics"][0]
         if (not reply["isError"] or reason["code"] != "result_equivalence_failed"
                 or reason["result_equivalence"]["function"] != last_function
-                or reason["node"] != requirements[1] or graph.read_bytes() != unchanged):
+                or reason["node"] != requirements[-1] or graph.read_bytes() != unchanged):
             raise ValueError(("a second client fault must prevent recovery", refused))
         measured["rejected_independent_client_fault"] = dict(code=reason["code"],
-                function=last_function, requirement=requirements[1])
+                function=last_function, requirement=requirements[-1])
+        if module_only:
+            measured.update(reject_uncovered_callers(
+                binary, graph, function, last_adjustment, initial[str(last_adjustment)]))
+            measured["proof_scope"] = "public_module_only"
     return measured
 
 
-def reject_unsafe_choice(binary, directory, conflict):
+def reject_uncovered_callers(binary, graph, function, adjustment, approved_adjustment):
+    state = json.loads(graph.read_bytes())
+    module, scope = next((int(id), node) for id, node in state["nodes"].items()
+                         if node["kind"] == "module" and function in node["functions"])
+    edit = GraphEdits(state["revision"], state["next_id"])
+    params = edit.parameters(("left", "above", "upper_left"))
+    path = edit.node("parameter", name="path", ty="path")
+    buffer = edit.node("byte_buffer", name="data")
+    write = edit.node("save_bytes", buffer=buffer, path=edit.read(path))
+    result = edit.node("call", function=function, args=[edit.read(p) for p in params])
+    caller = edit.node("function", name="uncovered", params=[*params, path], returns="i32",
+                       body=edit.node("block", statements=[buffer, write]), result=result)
+    private_scope = dict(scope, functions=[*scope["functions"], caller])
+    public_scope = dict(private_scope, exports=[*scope["exports"], caller])
+    public = checked(binary, graph, "apply", dict(revision=state["revision"],
+        edits=[*edit.requests[1:], dict(op="replace", id=module, node=public_scope),
+               dict(op="replace", id=adjustment, node=approved_adjustment)]))
+    checkpoint(graph, "Expose an affected caller beyond the approved module surface")
+    outcomes = {}
+    for key, code, current in (("rejected_uncovered_boundary", "uncovered_recovery_boundary", public),
+                               ("rejected_effectful_caller", "effectful_recovery_path", None)):
+        if current is None:
+            current = checked(binary, graph, "apply", dict(revision=public["revision"],
+                edits=[dict(op="replace", id=module, node=private_scope)]))
+            checkpoint(graph, "Keep the additional caller private, with a file effect")
+        unchanged = graph.read_bytes()
+        reply, refused = call(binary, graph, "recover", dict(revision=current["revision"]))
+        [reason] = refused["diagnostics"]
+        if (not reply["isError"] or reason["code"] != code or reason["node"] != caller
+                or graph.read_bytes() != unchanged):
+            raise ValueError((key, refused))
+        outcomes[key] = dict(code=code, function=caller)
+    return outcomes
+
+
+def reject_unsafe_choice(binary, directory, conflict, *, module_only=False):
     directory.mkdir()
     graph = directory / "ambiguous.spg.json"
     edit = GraphEdits()
@@ -185,13 +245,17 @@ def reject_unsafe_choice(binary, directory, conflict):
     left, right = edit.integer(0), edit.integer(int(conflict))
     expression = edit.binary("multiply", edit.read(value), edit.binary("multiply", left, right))
     function = edit.function("product", [value], expression)
-    edit.node("module", name="math", functions=[function], exports=[function])
+    module = edit.node("module", name="math", functions=[function], exports=[function])
     edit.node("requirement", statement="Keep the single observed case", targets=[function],
               retained=True, inputs=[0], expected_result=0)
     edit.commit(binary, graph)
     git(directory, "init", "--quiet")
+    if module_only:
+        check_output([binary, "track-ids", graph], timeout=10)
+    base_revision = json.loads(graph.read_bytes())["revision"]
     approval = checkpoint(graph, "Approve a zero product")
-    accepted = checked(binary, graph, "apply", dict(revision=1, edits=[protection(function, approval)]))
+    accepted = checked(binary, graph, "apply", dict(
+        revision=base_revision, edits=[protection(module if module_only else function, approval)]))
     if conflict:
         guard = dict(kind="requirement", statement="New work still requires a nonzero result",
                      targets=[function], retained=True, inputs=[1], expected_result=1)
@@ -277,9 +341,12 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--before", type=Path)
     parser.add_argument("--clients", type=int, default=0, help="also keep this many public consumers")
+    parser.add_argument("--module-only", action="store_true", help="keep only the shared public module condition")
     parser.add_argument("--solver-profile", action="store_true", help="count solver launches at three sizes")
     args = parser.parse_args()
     solver = os.environ.get("MIZUME_Z3")
+    if args.module_only and (args.clients < 2 or args.solver_profile):
+        parser.error("--module-only requires at least two clients and the standard recovery run")
     if args.solver_profile and (not args.before or args.clients or not solver or not Path(solver).is_absolute()):
         parser.error("--solver-profile requires --before and an absolute MIZUME_Z3 path")
     if not 0 <= args.clients <= 200 or (args.before and args.clients > 4):
@@ -291,10 +358,14 @@ def main():
         if args.solver_profile:
             report = profile_recovery(binary, before, root, Path(solver))
         else:
-            report = verify_restoration(binary, before, root, args.clients)
-            report["rejected_ambiguity"] = reject_unsafe_choice(binary, root / "ambiguous", False)
-            report["rejected_other_contract"] = reject_unsafe_choice(binary, root / "conflict", True)
+            report = verify_restoration(binary, before, root, args.clients, module_only=args.module_only)
+            report["rejected_ambiguity"] = reject_unsafe_choice(binary, root / "ambiguous", False,
+                                                                module_only=args.module_only)
+            report["rejected_other_contract"] = reject_unsafe_choice(binary, root / "conflict", True,
+                                                                     module_only=args.module_only)
     report["processor_sha256"] = sha256(binary.read_bytes()).hexdigest()
+    if solver:
+        report["z3"] = check_output([solver, "--version"], text=True, timeout=5).strip()
     if before:
         report["prior_processor_sha256"] = sha256(before.read_bytes()).hexdigest()
     print(json.dumps(report, indent=2, sort_keys=True))
