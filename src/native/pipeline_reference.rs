@@ -8,6 +8,10 @@ use crate::{
 };
 use std::{fmt::Write, fs};
 
+pub(crate) const MAX_CALLS: usize = 128;
+const MAX_BYTES: usize = 64 * 1024;
+
+#[derive(Clone)]
 pub(crate) struct Case<'a> {
     pub seed: Literal,
     pub views: Vec<&'a [u8]>,
@@ -16,6 +20,22 @@ pub(crate) struct Case<'a> {
 }
 
 pub(crate) fn observe(graph: &Graph, entry: Id, cases: &[Case<'_>]) -> Outcome<Vec<Literal>> {
+    let calls = cases
+        .iter()
+        .map(|case| case.order.len().max(1))
+        .sum::<usize>();
+    let bytes = cases
+        .iter()
+        .flat_map(|case| &case.views)
+        .map(|bytes| bytes.len())
+        .sum::<usize>();
+    if calls > MAX_CALLS || bytes > MAX_BYTES {
+        return Err(failure(
+            "pipeline_reference_limit",
+            entry,
+            "use at most 128 calls and 64 KiB across the original and derived fixtures",
+        ));
+    }
     let invalid = || {
         failure(
             "invalid_pipeline_reference",

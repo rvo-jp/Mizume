@@ -392,6 +392,14 @@ impl Kernel {
         pipelines.apply(self.draft_mut()?, &path)
     }
 
+    pub(crate) fn plan_c_byte_pipeline(
+        &mut self,
+        plan: crate::refactor::PipelinePlan,
+    ) -> Outcome<crate::refactor::PlannedPipeline> {
+        let path = self.store.path().to_path_buf();
+        plan.apply(self.draft_mut()?, &path)
+    }
+
     pub(crate) fn complete_call(
         &mut self,
         function: Id,

@@ -3,7 +3,7 @@ use super::{inherited_example, retained_examples, validate};
 use crate::{
     kernel::{Outcome, failure, insert_node},
     model::{Graph, Id, Input, Literal, Node, ReturnValue},
-    native::pipeline_reference::{Case, observe},
+    native::pipeline_reference::{Case, MAX_CALLS, observe},
 };
 use serde::Deserialize;
 use std::{collections::BTreeSet, path::Path};
@@ -37,13 +37,7 @@ pub(crate) fn example_sources(graph: &Graph, reference: &Graph, accumulator: Id)
 }
 
 impl Source {
-    pub(super) fn retain(
-        self,
-        graph: &mut Graph,
-        path: &Path,
-        accumulator: Id,
-        pipelines: &[Pipeline],
-    ) -> Outcome<Vec<Vec<Id>>> {
+    fn load(&self, graph: &Graph, path: &Path, accumulator: Id) -> Outcome<(String, Graph)> {
         let (commit, reference) = crate::history::snapshot_at(path, &self.commit)?;
         validate(&reference)?;
         if !is_reference_entry(graph, &reference, self.entry, accumulator) {
@@ -53,12 +47,20 @@ impl Source {
                 "select the same C accumulator entry in the approved snapshot and the draft",
             ));
         }
+        Ok((commit, reference))
+    }
 
-        const MAX_CASES: usize = 128;
-        const MAX_BYTES: usize = 64 * 1024;
+    pub(super) fn retain(
+        self,
+        graph: &mut Graph,
+        path: &Path,
+        accumulator: Id,
+        pipelines: &[Pipeline],
+    ) -> Outcome<Vec<Vec<Id>>> {
+        let (commit, reference) = self.load(graph, path, accumulator)?;
         let sources: Vec<_> = retained_examples(&reference)
             .filter(|example| example.target == self.entry)
-            .take(MAX_CASES + 1)
+            .take(MAX_CALLS + 1)
             .collect();
         if sources.is_empty() {
             return Err(failure(
@@ -67,20 +69,7 @@ impl Source {
                 "the approved entry needs retained state-and-byte-view examples",
             ));
         }
-        let native_calls = 1 + pipelines
-            .iter()
-            .map(|pipe| pipe.order.len().max(1))
-            .sum::<usize>();
-        if sources.len() * native_calls > MAX_CASES {
-            return Err(failure(
-                "pipeline_reference_limit",
-                self.entry,
-                "use a smaller batch of exports or an approved fixture set with at most 128 total calls",
-            ));
-        }
-
         let mut original = Vec::with_capacity(sources.len());
-        let mut bytes = 0;
         for sample in &sources {
             let (seed, buffer) = match sample.inputs {
                 [Input::I32(seed), Input::Bytes(buffer)] => (Literal::Integer(*seed), buffer),
@@ -95,14 +84,6 @@ impl Source {
                     ));
                 }
             };
-            bytes += buffer.len() * (pipelines.len() + 1);
-            if bytes > MAX_BYTES {
-                return Err(failure(
-                    "pipeline_reference_limit",
-                    sample.id,
-                    "the combined original and derived fixtures need at most 64 KiB",
-                ));
-            }
             let expected = sample
                 .expected
                 .scalar()
@@ -171,5 +152,82 @@ impl Source {
         }
         validate(graph)?;
         Ok(deployed)
+    }
+
+    pub(super) fn revise(
+        self,
+        graph: &Graph,
+        path: &Path,
+        accumulator: Id,
+        boundary: Id,
+        old_order: &[usize],
+        new_order: &[usize],
+    ) -> Outcome<(String, Vec<(Id, Literal)>)> {
+        let (commit, reference) = self.load(graph, path, accumulator)?;
+        let samples: Vec<_> = retained_examples(graph)
+            .filter(|example| example.target == boundary)
+            .take(MAX_CALLS + 1)
+            .collect();
+        if samples.is_empty() {
+            return Err(failure(
+                "missing_reference_examples",
+                boundary,
+                "retain public examples before revising this pipeline",
+            ));
+        }
+        let mut cases = Vec::with_capacity(samples.len() * 2);
+        for sample in &samples {
+            let invalid = || {
+                failure(
+                    "invalid_reference_example",
+                    sample.id,
+                    "the pipeline example needs state, read-only byte views, and a state result",
+                )
+            };
+            let (first, views) = sample.inputs.split_first().ok_or_else(invalid)?;
+            let seed = match *first {
+                Input::I32(seed) => Literal::Integer(seed),
+                Input::Size { size } => Literal::Size { size },
+                _ => return Err(invalid()),
+            };
+            let views: Vec<_> = views
+                .iter()
+                .map(|input| match input {
+                    Input::Bytes(bytes) => Some(bytes.as_ref()),
+                    _ => None,
+                })
+                .collect::<Option<_>>()
+                .ok_or_else(invalid)?;
+            let expected = sample
+                .expected
+                .scalar()
+                .filter(|value| value.ty() == seed.ty())
+                .ok_or_else(invalid)?;
+            cases.push(Case {
+                seed,
+                views,
+                order: old_order,
+                expected: Some((sample.id, expected)),
+            });
+        }
+        let revised: Vec<_> = cases
+            .iter()
+            .cloned()
+            .map(|mut case| {
+                case.order = new_order;
+                case.expected = None;
+                case
+            })
+            .collect();
+        cases.extend(revised);
+        let results = observe(&reference, self.entry, &cases)?;
+        let changes = samples
+            .iter()
+            .zip(results.into_iter().skip(samples.len()))
+            .filter_map(|(sample, actual)| {
+                (sample.expected.scalar() != Some(actual)).then_some((sample.id, actual))
+            })
+            .collect();
+        Ok((commit, changes))
     }
 }

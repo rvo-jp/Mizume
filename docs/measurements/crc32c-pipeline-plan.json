@@ -1,0 +1,121 @@
+{
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "archive_sha256": "3f10ce584dc2ef73628f1bbc3f37b9618ad2aa547233622b07ebc70335bfa5a3",
+  "mizume_sha256": "2e5eca49b062b26fbd51da87905eab948023bff84b52c6abf3e4ebe211a2a752",
+  "original": {
+    "mode": "release",
+    "edit_bytes": 257,
+    "edits": 1,
+    "structural_requirements": [
+      53,
+      65
+    ],
+    "derived_examples": [
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89
+    ],
+    "saved_examples": 48,
+    "independent": {
+      "existing": {
+        "value": 0,
+        "extend": 0,
+        "split": 0
+      },
+      "existing_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "official_status": 0,
+      "accepted": true,
+      "records": {
+        "wire": 0,
+        "archive": 0
+      },
+      "records_sha256": "3acb4af6299be25fe26aae7ff8a7660dfa85ac7bed87144914db8295861ac1ce"
+    },
+    "changed_nodes": 49
+  },
+  "plan": {
+    "adjusted_examples": [
+      78,
+      79,
+      80,
+      81,
+      83,
+      85,
+      87,
+      89
+    ],
+    "boundary": 64,
+    "function": 63,
+    "reference_commit": "a405398b92b6a76f459735c1db08e9d51f09c2bf",
+    "requirement": 65,
+    "views": [
+      1
+    ]
+  },
+  "planned_commit": "9cc494987a9e1d12311fb06df9965d5808c549e8",
+  "baseline": "a405398b92b6a76f459735c1db08e9d51f09c2bf",
+  "refused": {
+    "combined": [
+      "invalid_pipeline_plan"
+    ],
+    "shared": [
+      "shared_byte_pipeline"
+    ],
+    "unfinished": [
+      "unfilled_hole"
+    ],
+    "unapproved": [
+      "release_preservation_failed"
+    ],
+    "wrong_target": [
+      "invalid_requirement_revision"
+    ]
+  },
+  "released": {
+    "count": 9,
+    "sample_ids": [
+      65,
+      78,
+      79,
+      80
+    ],
+    "target": 64
+  },
+  "verified_native": 48,
+  "independent": {
+    "existing": {
+      "value": 0,
+      "extend": 0,
+      "split": 0
+    },
+    "existing_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+    "official_status": 0,
+    "accepted": true,
+    "records": {
+      "wire": 0,
+      "archive": 0
+    },
+    "records_sha256": "e12125f9bde0aad57081b89710a4a858d79278a2e12f5f7d11f13c8391182e3b"
+  }
+}

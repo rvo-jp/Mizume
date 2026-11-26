@@ -6,7 +6,7 @@ use crate::{
     native,
     refactor::{
         BindCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
-        ExposeResultDetails, LiteralSelection, PackParameters, PublicMigration,
+        ExposeResultDetails, LiteralSelection, PackParameters, PipelinePlan, PublicMigration,
         ReferenceRecordExamples,
     },
     review::verification::{self, Verify},
@@ -94,6 +94,7 @@ pub(crate) enum Request {
         exports: Vec<native::c_interface::ExportSpec>,
     },
     ExportCBytePipelines(BytePipelines),
+    PlanCBytePipeline(PipelinePlan),
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -238,6 +239,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         }
         Request::ExportCBytePipelines(spec) => {
             return Ok(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}));
+        }
+        Request::PlanCBytePipeline(spec) => {
+            return Ok(json!({"pipeline_plan":kernel.plan_c_byte_pipeline(spec)?}));
         }
         Request::ImplementDelegation {
             requirement,

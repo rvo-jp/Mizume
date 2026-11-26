@@ -115,6 +115,18 @@ SPG の引数順に、スカラーは C の引数一つ、バイトビューは 
 
 `inspect_c_header` に `release:{output,preserve_from}` を指定すると、互換な既存関数と保持例のある旧 C 入口を一意に選べる場合、`candidate_call` に `deliver` を返す。明示した `HEAD` はその場で完全な Git ID に解決する。旧 C 入口が複数ある場合は候補の ID を返すため、`release.example_entry` を指定できる。送信前に依頼されたビューの順序と突き合わせる。発行は候補の構造、旧版の保持条件、新しく導出した条件、成果物を同じトランザクションで検査する。導出例は旧版を使った具体的な入力の観測で、独立した利用側での試験や全入力の証明と組み合わせられる。 [CRC32C の発行試験](benchmarks/CRC32C_BENCHMARK.md#承認した旧-c-入口から発行時の条件を作る)
 
+#### 公開した一つの C 入口の処理範囲を改訂する
+
+`plan_c_byte_pipeline` は、保持済みの処理順を持つ公開入口を対象に、明示したビュー順と要求文から改訂計画を作る。旧版の C 入口が、変更対象に保存されている実際の入力で元の期待値を返すことを先に確認する。同じ入力で新しい順序を観測し、結果が変わる条件だけを同じ ID で更新する。C 宣言、公開関数、引数の ID を維持し、実装の結果式は型付き Hole にする。別の C シンボルや SPG 内の呼び出しが同じ実装を使う場合は、この範囲の操作を拒否する。
+
+```json
+{"op":"plan_c_byte_pipeline","symbol":"crc32c_archive_record","views":[1],
+ "statement":"保存用の CRC は初期値とペイロードだけから計算する",
+ "example_source":{"commit":"APPROVED_GIT_COMMIT","entry":42}}
+```
+
+`apply` の単一編集で計画を作る。応答の `pipeline_plan.requirement` が改訂した処理順の条件、`adjusted_examples` が期待値を変更した条件。計画を Git で承認した後、`deliver` の `preserve_from` に元の承認版、`plan_from` に計画のコミット、`revise_requirements_for` に `pipeline_plan.boundary` を指定する。編集は `implement_delegation` にその条件 ID を指定する。Kernel が Hole から実装を構築し、他の保持条件と改訂計画を検証して発行する。
+
 ### C の利用側へバイト長を返す
 
 `c_export.result` も同じ対応表を指定できる。対象のモジュール公開関数は指定したレコードを返す。生成した入口は `size_t *` から初期長を読み、バイトビューを渡して関数を一度呼び、結果に含まれる長さを各ポインタへ書き戻して C のスカラー値を返す。指定しないバイト引数の長さは値で渡す。長さポインタは初期化済みで読み書きでき、互いに別領域で、データの範囲とも重ならないことを C の利用側が保証する。対応するフィールドや型が不正なら `invalid_c_export_result` を返す。
