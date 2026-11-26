@@ -97,24 +97,24 @@ pub(super) fn summarize(
         symbols
             .values()
             .take(SAMPLES_PER_CATEGORY)
-            .map(|record| sample("c_abi", record)),
+            .map(|record| sample("c_abi", json!(record))),
     );
     samples.extend(
         rules
             .iter()
             .take(SAMPLES_PER_CATEGORY)
-            .map(|record| sample("old_rule", record)),
+            .map(|record| sample("old_rule", json!(record))),
     );
     samples.extend(
         examples
             .iter()
             .take(SAMPLES_PER_CATEGORY)
-            .map(|record| sample("old_example", record)),
+            .map(|record| sample("old_example", record.report(candidate))),
     );
     samples.extend(changed.take(SAMPLES_PER_CATEGORY).map(|row| {
         sample(
             "retained_requirement_change",
-            &declaration_row(base, candidate, row.id, row.change, row),
+            declaration_row(base, candidate, row.id, row.change, row),
         )
     }));
     (
@@ -138,8 +138,7 @@ pub(super) fn summarize(
     )
 }
 
-fn sample(category: &str, record: &impl Serialize) -> Value {
-    let mut row = json!(record);
+fn sample(category: &str, mut row: Value) -> Value {
     row["category"] = json!(category);
     row
 }

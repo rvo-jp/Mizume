@@ -300,7 +300,14 @@ class NativeLibraryTests(unittest.TestCase):
             edits = [dict(op="replace",id=boundary,node=dict(declaration,result=swapped))]
             refused = self.call(graph,"deliver",revision=1,edits=edits,artifact="dylib",output=library_name("wrong"),
                                 preserve_from=approval)
-            self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed", refused)
+            diagnostic, = refused["diagnostics"]
+            self.assertEqual(diagnostic["code"], "release_preservation_failed", refused)
+            differences = {"lengths":[
+                dict(argument=1, parameter=0, field=written, expected={"size":3}, actual={"size":4294967301}),
+                dict(argument=4, parameter=2, field=consumed, expected={"size":4294967301}, actual={"size":3}),
+            ]}
+            sample, = diagnostic["release_preservation"]["items"]
+            self.assertEqual(sample["c_output_differences"], differences)
             self.assertEqual(graph.read_bytes(), base.read_bytes())
             self.assertFalse((root / library_name("wrong")).exists())
             receipt = self.call(graph,"apply",revision=1,verify=True,edits=edits)
@@ -308,11 +315,13 @@ class NativeLibraryTests(unittest.TestCase):
             compare = dict(base=base.name,section="prior_summary",example_scope="affected",compare_baseline=True)
             review = self.call(graph,"review",**compare)
             self.assertEqual(review["baseline_comparison"]["regression"], 1, review)
+            self.assertEqual(review["items"][0]["c_output_differences"], differences)
             self.assertNotIn("diagnostics", self.call(graph,"build",**build))
             self.assertEqual(run([executable], root, 3)[0], 1)
             review = self.call(graph,"review",base=base.name,section="preservation")
             self.assertEqual(review["preservation"]["c_abi"]["preserved"], 1)
             self.assertEqual(review["preservation"]["status"], "failed")
+            self.assertEqual(review["items"][0]["c_output_differences"], differences)
             before = graph.read_bytes()
             invalid = dict(result_binding, lengths=[lengths[0], {"parameter":1,"field":written}])
             refused = self.call(graph,"apply",revision=2,edits=[

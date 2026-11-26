@@ -231,11 +231,13 @@ def collect(binary, repository, root, baseline_arm, from_header):
                         signature=dict(params=zlib.C_PARAMS, returns="i32"),
                         result=dict(record=record, returned=status, lengths=lengths))
         export = edit.node(**boundary)
+    example_lengths = {}
     for case, (code, count, used, _) in zip(cases, old["observations"], strict=True):
         expected = {str(status): code, str(written): {"size": count}, str(consumed): {"size": used}}
-        edit.node("requirement", statement="Keep the C length slots and decoded bytes",
-                  targets=[export], retained=True, inputs=zlib.input_fixture(case),
-                  expected_result=dict(record=record, fields=expected))
+        example = edit.node("requirement", statement="Keep the C length slots and decoded bytes",
+                            targets=[export], retained=True, inputs=zlib.input_fixture(case),
+                            expected_result=dict(record=record, fields=expected))
+        example_lengths[example] = (count, used)
     edit.commit(binary, graph)
     git(root, "init", "--quiet")
 
@@ -325,6 +327,22 @@ def collect(binary, repository, root, baseline_arm, from_header):
         if (comparison["regression"] != count or comparison["passes_in_both"] != len(cases) - count
                 or graph.read_bytes() != saved or (root / faulty["output"]).exists()):
             raise ValueError("the old observations must detect every actual length change", comparison)
+        physical_slot_diagnostics = []
+        for item in diagnostic["release_preservation"]["items"]:
+            if item["category"] != "old_example":
+                continue
+            expected_written, expected_consumed = example_lengths[item["id"]]
+            differences = item["c_output_differences"]
+            if differences != {"lengths": [
+                dict(argument=1, parameter=0, field=consumed,
+                     expected={"size": expected_written}, actual={"size": expected_consumed}),
+                dict(argument=3, parameter=1, field=written,
+                     expected={"size": expected_consumed}, actual={"size": expected_written}),
+            ]}:
+                raise ValueError("the release diagnostic must identify the actual C arguments", item)
+            physical_slot_diagnostics.append(dict(id=item["id"], **differences))
+        if not physical_slot_diagnostics:
+            raise ValueError("the rejected release must show a physical slot difference")
 
         probe = library_name("inspection-only")
         call("build", artifact="dylib", output=probe)
@@ -341,6 +359,7 @@ def collect(binary, repository, root, baseline_arm, from_header):
         old_observations_used=upgraded["preservation"]["baseline_evidence"]["used"],
         local_examples_passing_on_swap=len(harmless_to_local_checks["verified_requirements"]),
         physical_slot_comparison=comparison, wrong_release_rejected=diagnostic["code"],
+        physical_slot_diagnostics=physical_slot_diagnostics,
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
         external_contract_audit=external,

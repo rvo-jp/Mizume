@@ -1,0 +1,272 @@
+{
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "baseline_implementations": {
+    "cpp": {
+      "approved_commit": "1c7d187443d2a52cf5068df0229e6a61c8f76957",
+      "approved_library_sha256": "4a61b39ed28971efa27ef0eb9381de3d7b5219058d92b6f4aa2457ac7179cfaf",
+      "examples": 117,
+      "independent_client_with_swapped_slots": {
+        "decode_counts": {
+          "failed": 126,
+          "passed": 0
+        }
+      },
+      "independent_native_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "local_examples_passing_on_swap": 117,
+      "physical_slot_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 0,
+        "regression": 117,
+        "resolved": 0
+      },
+      "physical_slot_diagnostics": [
+        {
+          "id": 12,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        }
+      ],
+      "source_controls": {
+        "cpp": 117,
+        "rust": 117
+      },
+      "wrong_release_rejected": "release_preservation_failed"
+    },
+    "mizume": {
+      "approved_commit": "aba11148c3e61ff95713dc2e805f461e1e6e4939",
+      "approved_library_sha256": "fd2b3c2e4652f07a56d38fcde1ea91311a17bfb8a90a004fb5fe22f9795b874e",
+      "examples": 117,
+      "independent_client_with_swapped_slots": {
+        "decode_counts": {
+          "failed": 126,
+          "passed": 0
+        }
+      },
+      "independent_native_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "local_examples_passing_on_swap": 117,
+      "physical_slot_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 0,
+        "regression": 117,
+        "resolved": 0
+      },
+      "physical_slot_diagnostics": [
+        {
+          "id": 15,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        },
+        {
+          "id": 16,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        }
+      ],
+      "source_controls": {
+        "cpp": 117,
+        "rust": 117
+      },
+      "wrong_release_rejected": "release_preservation_failed"
+    },
+    "rust": {
+      "approved_commit": "f6c4987c20272bebdbf4cf0d6f8a7aa0ed88045e",
+      "approved_library_sha256": "1f0a3a0abc2372428dc95cf6ef2b39cd83ebcac9e596e7f2f52d7f345dd399e5",
+      "examples": 117,
+      "independent_client_with_swapped_slots": {
+        "decode_counts": {
+          "failed": 126,
+          "passed": 0
+        }
+      },
+      "independent_native_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "local_examples_passing_on_swap": 117,
+      "physical_slot_comparison": {
+        "baseline_unchecked": 0,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 0,
+        "regression": 117,
+        "resolved": 0
+      },
+      "physical_slot_diagnostics": [
+        {
+          "id": 12,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "lengths": [
+            {
+              "actual": {
+                "size": 11
+              },
+              "argument": 1,
+              "expected": {
+                "size": 0
+              },
+              "field": 3,
+              "parameter": 0
+            },
+            {
+              "actual": {
+                "size": 0
+              },
+              "argument": 3,
+              "expected": {
+                "size": 11
+              },
+              "field": 2,
+              "parameter": 1
+            }
+          ]
+        }
+      ],
+      "source_controls": {
+        "cpp": 117,
+        "rust": 117
+      },
+      "wrong_release_rejected": "release_preservation_failed"
+    }
+  },
+  "native_target": "Darwin arm64",
+  "native_timeout_ms": 8000,
+  "processor_sha256": "f4ae514bff24875e14c6b79e30e746b7381682812321c572c14c9379a5331aad"
+}

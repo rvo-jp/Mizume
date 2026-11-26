@@ -722,7 +722,7 @@ impl Comparison {
                 } else {
                     rows
                 };
-                (rows.into_iter().map(|row| json!(row)).collect(), next)
+                (rows.iter().map(|row| row.report(candidate)).collect(), next)
             }
             Section::PriorRules => {
                 let (requirements, next) = page(requirements, after, superseded_rule, |id, _| {

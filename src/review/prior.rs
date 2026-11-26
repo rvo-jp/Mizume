@@ -8,7 +8,8 @@ use crate::{
     kernel::Outcome,
     library,
     model::{
-        CSignatureRef, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Substitution,
+        CArgument, CSignatureRef, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
+        Substitution,
     },
     native::{
         self, ExecutableExample, ExecutableObservation, FunctionCheck, FunctionExample,
@@ -16,6 +17,7 @@ use crate::{
     },
 };
 use serde::Serialize;
+use serde_json::{Value, json};
 use std::{borrow::Cow, collections::BTreeMap};
 
 struct HistoricalExample<'a> {
@@ -154,6 +156,67 @@ pub(super) struct ComparedRow {
     baseline_shared: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     baseline_recorded: bool,
+}
+
+impl ComparedRow {
+    pub(super) fn report(&self, graph: &Graph) -> Value {
+        let mut row = json!(self);
+        if let Some(differences) = self.c_output_differences(graph) {
+            row["c_output_differences"] = differences;
+        }
+        row
+    }
+
+    fn c_output_differences(&self, graph: &Graph) -> Option<Value> {
+        let Observation {
+            status: Status::Failed,
+            evidence: Evidence::Observation { observation },
+        } = &self.candidate.result
+        else {
+            return None;
+        };
+        let export = observation.c_export?;
+        let (_, _, signature) = library::c_export(graph.nodes.get(&export)?)?;
+        let binding = signature.result()?;
+        let (
+            ReturnValue::Record {
+                fields: expected, ..
+            },
+            Some(ReturnValue::Record { fields: actual, .. }),
+        ) = (&observation.expected, &observation.actual)
+        else {
+            return None;
+        };
+        let difference = |field: Id| {
+            let expected = expected.get(&field)?;
+            let actual = actual.get(&field)?;
+            (expected != actual).then(|| json!({"field":field,"expected":expected,"actual":actual}))
+        };
+        let lengths: Vec<_> = signature
+            .public_arguments()
+            .iter()
+            .enumerate()
+            .filter_map(|(argument, layout)| {
+                let CArgument::Length { parameter, .. } = layout else {
+                    return None;
+                };
+                let mut item = difference(binding.length_field(*parameter)?)?;
+                item["argument"] = json!(argument);
+                item["parameter"] = json!(parameter);
+                Some(item)
+            })
+            .take(4)
+            .collect();
+        let returned = difference(binding.returned);
+        if lengths.is_empty() && returned.is_none() {
+            return None;
+        }
+        let mut differences = json!({"lengths":lengths});
+        if let Some(returned) = returned {
+            differences["returned"] = returned;
+        }
+        Some(differences)
+    }
 }
 
 pub(super) fn recorded(id: Id, node: &Node, graph: &Graph, share_pure: bool) -> Row {

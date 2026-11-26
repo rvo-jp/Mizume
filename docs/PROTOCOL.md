@@ -680,6 +680,8 @@ C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export
 
 発行時に旧観測を適用するには、`deliver` の `preserve_from` に承認済みコミットの完全な ID、`baseline_evidence` にそのコミットに保存した JSON ファイル名を指定する。発行条件は旧観測に含まれる例を引用し、候補として発行するライブラリで条件を照合する。承認版の ABI、構造条件、追加の発行計画は通常どおり検査する。使用した記録と件数は `preservation.baseline_evidence` に入り、今回の発行物の新しい記録を出力する場合は `export_library_evidence:true` を併用できる。
 
+旧例で C 公開入口が返したレコードに値の差がある場合、`review` の `prior_examples`・`prior_summary`・`preservation` と発行拒否の `release_preservation.items` は `c_output_differences` を返す。`lengths` は差のある長さを C の引数順に最大4件表示する。`argument` は公開 C 宣言の0始まりの引数位置、`parameter` は Mizume 関数の0始まりの引数位置。`field` は候補がその位置に使うフィールド ID、`expected` は旧例がその位置に要求する値、`actual` は候補の実測値。C の戻り値にも差があれば、同じ三項目を `returned` に返す。出力バイトだけに差がある場合は既存の `observation.outputs` を参照する。
+
 処理系を更新した場合は、同じネイティブターゲットで得た旧記録を `allow_toolchain_change:true` で明示的に使える。既定では、処理系または Clang の照合情報が異なる記録を拒否する。更新を許した場合も、承認した SPG、記録の形式、ネイティブターゲットを検査し、照会または発行が選んだ旧例を新版で実行する。純粋関数でも処理系が異なる場合は旧観測を新版の結果に流用しない。記録を用いた応答に `toolchain_changed:true` が付く。
 
 ### Git 履歴から参照版を選んで回帰を直す
