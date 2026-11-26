@@ -23,6 +23,7 @@ pub(super) struct Counterexample {
 
 pub(super) enum Strategy {
     Equality,
+    BitBlast,
     Postcondition,
 }
 
@@ -39,6 +40,11 @@ pub(super) fn solve(
     query.push_str(match strategy {
         Strategy::Equality => {
             "(check-sat-using (then (using-params simplify :bv_sort_ac true) smt))\n"
+        }
+        // A decision tree for a lookup is cheap to flatten into a Boolean
+        // circuit. Arithmetic SMT search can repeatedly split on those paths.
+        Strategy::BitBlast => {
+            "(check-sat-using (then simplify propagate-values solve-eqs bit-blast sat))\n"
         }
         Strategy::Postcondition => {
             "(check-sat-using (then (using-params simplify :bv_sort_ac true) qfbv))\n"

@@ -104,6 +104,57 @@ class ScalarEquivalenceTests(unittest.TestCase):
                 self.assertNotEqual(report["equivalence"]["baseline_result"], report["equivalence"]["candidate_result"])
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_table_bounds_and_cells_produce_native_witnesses(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "table.spg.json"
+            e = GraphEdits()
+            offset, = e.parameters(["offset"])
+            values = [1, -(1 << 31), (1 << 31)-1]
+            table = dict(kind="i32_table", index=e.read(offset), values=values, default=-9)
+            expression = e.node(**table)
+            function = e.function("lookup", [offset], expression)
+            e.node("module", name="api", functions=[function], exports=[function])
+            approved = self.commit(graph, e)
+            review = dict(section="equivalence", target=function, base_commit=approved)
+            for revision, candidate in enumerate((
+                dict(table, values=[*values,42]),
+                dict(table, default=-8),
+                dict(table, values=[]),
+            ), 1):
+                edit = dict(op="replace", id=expression, node=candidate)
+                reply, applied = call(self.binary, graph, "apply", dict(revision=revision, edits=[edit]))
+                self.assertFalse(reply["isError"], applied)
+                reply, report = call(self.binary, graph, "review", dict(review, revision=revision+1))
+                self.assertFalse(reply["isError"], report)
+                witness = report["equivalence"]
+                self.assertEqual(witness["status"], "different", witness)
+                index, = witness["inputs"]
+                will_read = candidate["values"]
+                self.assertEqual(witness["baseline_result"], values[index] if 0 <= index < len(values) else -9)
+                self.assertEqual(witness["candidate_result"],
+                                 will_read[index] if 0 <= index < len(will_read) else candidate["default"])
+                self.assertNotEqual(witness["baseline_result"], witness["candidate_result"])
+
+    def test_empty_table_cannot_hide_an_unsupported_index(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "table.spg.json"
+            e = GraphEdits()
+            condition = e.node("bool", value=False)
+            loop = e.node("while", condition=condition, body=e.node("block", statements=[]))
+            counter = e.node("function", name="index", params=[], returns="i32",
+                             body=e.node("block", statements=[loop]), result=e.integer(0))
+            index = e.node("call", function=counter, args=[])
+            table = e.node("i32_table", index=index, values=[], default=-9)
+            function = e.function("empty", [], table)
+            e.node("module", name="api", functions=[counter,function], exports=[function])
+            approved = self.commit(graph, e)
+            reply, report = call(self.binary, graph, "review",
+                                 dict(section="equivalence", base_commit=approved, target=function))
+            self.assertFalse(reply["isError"], report)
+            self.assertEqual(report["equivalence"], dict(status="unsupported", side="baseline", node=loop,
+                                                         reason="unsupported_statement"))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_counterexample_matches_shift_width_sign_and_native_branches(self):
         with TemporaryDirectory() as directory:
             graph = Path(directory).resolve() / "program.spg.json"

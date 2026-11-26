@@ -1,5 +1,8 @@
 //! Translate the total, effect-free fragment to quantifier-free bit vectors.
-use super::shape::{Boundary, ValueShape, field_symbol};
+use super::{
+    shape::{Boundary, ValueShape, field_symbol},
+    solver::Strategy,
+};
 use crate::model::{Graph, Id, Literal, Node, Operator, Type};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -130,6 +133,7 @@ struct Lower<'a> {
     defined: BTreeSet<Id>,
     definitions: String,
     visits: usize,
+    uses_tables: bool,
     record_widths: BTreeMap<Id, u32>,
     packed_fields: BTreeMap<Id, PackedField>,
 }
@@ -178,6 +182,7 @@ impl<'a> Lower<'a> {
             defined: BTreeSet::new(),
             definitions: String::new(),
             visits: 0,
+            uses_tables: false,
             record_widths: BTreeMap::new(),
             packed_fields: BTreeMap::new(),
         }
@@ -353,6 +358,27 @@ impl<'a> Lower<'a> {
                 let term = self.expression(*value, env, values, depth + 1)?;
                 format!("((_ extract 31 0) {term})")
             }
+            Node::I32Table {
+                index,
+                values: table,
+                default,
+            } => {
+                // Evaluate the index even for an empty table. It may call a
+                // function outside the total fragment.
+                let index = self.expression(*index, env, values, depth + 1)?;
+                self.visits += table.len();
+                if self.visits > MAX_VISITS {
+                    return Unsupported::at(id, "translation_limit");
+                }
+                let default = literal(Literal::Integer(*default));
+                if table.is_empty() {
+                    return Ok(default);
+                }
+                self.uses_tables = true;
+                let end = bit_vector(table.len() as u64, 32);
+                let selected = table_value(&index, table, 0);
+                format!("(ite (bvult {index} {end}) {selected} {default})")
+            }
             Node::RecordValue { record, fields } => {
                 self.record_width(*record)?;
                 let mut items = BTreeMap::new();
@@ -411,6 +437,21 @@ impl<'a> Lower<'a> {
         };
         Ok(values.bind(expression))
     }
+}
+
+// Callers already excluded indices outside the table. Unsigned comparison
+// at the outer guard also excludes every negative i32 index.
+fn table_value(index: &str, values: &[i32], start: u64) -> String {
+    if let [value] = values {
+        return literal(Literal::Integer(*value));
+    }
+    let middle = values.len() / 2;
+    let (left, right) = values.split_at(middle);
+    let right_start = start + middle as u64;
+    let split = bit_vector(right_start, 32);
+    let left = table_value(index, left, start);
+    let right = table_value(index, right, right_start);
+    format!("(ite (bvult {index} {split}) {left} {right})")
 }
 
 fn invoke(name: &str, args: &[String]) -> String {
@@ -509,7 +550,7 @@ pub(super) fn query(
     candidate: &Graph,
     target: Id,
     signature: &Boundary,
-) -> Result<Option<String>, (&'static str, Unsupported)> {
+) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
     before
@@ -569,7 +610,12 @@ pub(super) fn query(
         _ => format!("(or {})", different.join(" ")),
     };
     writeln!(query, "(assert {condition})").unwrap();
-    Ok(Some(query))
+    let strategy = if before.uses_tables || after.uses_tables {
+        Strategy::BitBlast
+    } else {
+        Strategy::Equality
+    };
+    Ok(Some((query, strategy)))
 }
 
 pub(super) fn postcondition_query(

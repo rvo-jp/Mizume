@@ -97,7 +97,7 @@ fn comparison(
             node: target,
         });
     }
-    let query = match smt::query(prior, candidate, target, &signature) {
+    let (query, strategy) = match smt::query(prior, candidate, target, &signature) {
         Ok(Some(query)) => query,
         Ok(None) => return Ok(None),
         Err((side, issue)) => return Err(unsupported(side, issue)),
@@ -109,7 +109,7 @@ fn comparison(
             (smt::BEFORE, &signature.returns),
             (smt::AFTER, &signature.returns),
         ],
-        solver::Strategy::Equality,
+        strategy,
     )
     .map_err(|reason| Equivalence::Inconclusive { reason })
 }

@@ -1,0 +1,24 @@
+{
+  "approved_table_entries": 256,
+  "artifact_sha256": "d91957284918f848e961539c560e6d180b47804b4a9bdf632c2fb06b0530056d",
+  "independent_observations": 1536,
+  "mizume_sha256": "92986b3606c6c3c5b76296179bd30ac6728cca2c5eacb08d5d2cfa04feb092a6",
+  "mutated_index": 113,
+  "passing_examples_on_fault": 4,
+  "proof_and_delivery_seconds": 1.724386,
+  "rejection": "result_equivalence_failed",
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "witness": {
+    "base_commit": "130030a731d9fb49db4376962e32e333b4a0278c",
+    "base_function": 210,
+    "baseline_result": 2089857181,
+    "candidate_result": 2089857180,
+    "function": 210,
+    "inputs": [
+      1667732366,
+      0
+    ],
+    "requirement": 217,
+    "status": "different"
+  }
+}
