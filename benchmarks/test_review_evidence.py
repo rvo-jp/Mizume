@@ -50,7 +50,7 @@ class ReviewEvidenceTests(unittest.TestCase):
             bad = commit("a C boundary is ineligible")
             evidence.write_text(json.dumps(dict(manifest,graph_sha256="0" * 64)))
             stale = commit("data for another approved graph")
-            compiler = dict(manifest["compiler"],coctra_sha256="0" * 64)
+            compiler = dict(manifest["compiler"],mizume_sha256="0" * 64)
             evidence.write_text(json.dumps(dict(manifest,compiler=compiler)))
             mismatched_compiler = commit("data for another Mizume executable")
             evidence.write_text("Working file is not an approved observation")

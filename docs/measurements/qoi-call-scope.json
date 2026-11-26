@@ -2,7 +2,7 @@
   "cohorts": [
     {
       "all_callers": 253,
-      "coctra": {
+      "mizume": {
         "apply_seconds": 1.007097,
         "mcp_request_bytes": 616,
         "native_requirements": 42,

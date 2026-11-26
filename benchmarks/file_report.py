@@ -28,7 +28,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         "success", "failure", "session_sha256", "parent_sha256", "input_sha256", "output_sha256",
         "within_token_budget", "seconds", "input_tokens", "cached_input_tokens", "output_tokens",
         "tool_calls", "edit_size", "kept_policy", "regressions", "structured_edit", "stored_checks",
-        "stored_check_failures", "coctra_calls", "observed_only_coctra_tools", "append_repeated_byte_nodes", "histogram_spg",
+        "stored_check_failures", "mizume_calls", "observed_only_mizume_tools", "append_repeated_byte_nodes", "histogram_spg",
         "provided_initial_checks", "provided_requirement_ids", "unchanged_provided_ids",
     ) if key in row}
     for key in ("build_error", "verification_error"):
@@ -50,8 +50,8 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         result["policy_probe"] = probe
         result["policy_representation_preserved"] = row["policy_representation_preserved"]
 
-    if arm == "coctra":
-        trace = row.get("coctra_trace", [])
+    if arm == "mizume":
+        trace = row.get("mizume_trace", [])
         result["mcp_tools"] = dict(Counter(step["tool"] for step in trace))
         result["mcp_result_bytes"] = {
             tool: sum(step.get("result_bytes", 0) for step in trace if step["tool"] == tool)
@@ -97,7 +97,7 @@ def stage_record(row, arm, task, phase, required_cases, budget, report_format=1)
         if any(step["tool"] == "describe" and "node_guide_bytes" not in step for step in reads):
             result["guide_deliveries"] = result["guide_text_bytes"] = None
         result["diagnostics"] = dict(Counter(code for step in trace for code in step["diagnostics"]))
-        if row["success"] and not (row["structured_edit"] and row["observed_only_coctra_tools"]
+        if row["success"] and not (row["structured_edit"] and row["observed_only_mizume_tools"]
                                    and any("committed_revision" in step for step in trace)):
             raise ValueError("successful Mizume stage lacks a recorded MCP commit")
     if row["success"] and not (
@@ -121,7 +121,7 @@ def check_provided_starter(task, arm, starter, hashes):
         raise ValueError("invalid starter artifact hash")
     if hashes.setdefault(arm, digest) != digest:
         raise ValueError("starter artifacts differ between repetitions")
-    if arm != "coctra":
+    if arm != "mizume":
         return []
     ids = starter["provided_requirement_ids"]
     if (len(ids) != len(expected) or sorted(set(ids)) != ids
@@ -179,7 +179,7 @@ def publication(report):
             raise ValueError("a provided starter must use its own report format")
         for phase in file_cli.STAGES[:len(phases)]:
             row = phases[phase]
-            if provided and trial["arm"] == "coctra":
+            if provided and trial["arm"] == "mizume":
                 observed = row.get("unchanged_provided_ids")
                 if (row["success"] and observed is None) or (observed is not None and (
                         sorted(set(observed)) != observed or any(type(i) is not int or i not in ids for i in observed))):
@@ -236,7 +236,7 @@ def hex_change_publication(records, snapshot):
             if session in sessions:
                 raise ValueError("decoder session was reused")
             sessions.add(session)
-        return stage_record(row, "coctra", hex_decode.TASK, phase, cases, config["token_budget"])
+        return stage_record(row, "mizume", hex_decode.TASK, phase, cases, config["token_budget"])
 
     result = {**config, "seed_nodes": len(json.loads(snapshot.read_bytes())["nodes"])}
     if seed is not None:
@@ -250,7 +250,7 @@ def hex_change_publication(records, snapshot):
         record = checked(row, "change")
         record.update(arm=row["arm"], pair=row["pair"], trace=[
             {key: value for key, value in step.items() if key != "tool_error"}
-            for step in row.get("coctra_trace", [])
+            for step in row.get("mizume_trace", [])
         ])
         trials.append(record)
     return {**result, "trials": trials, **verdict}

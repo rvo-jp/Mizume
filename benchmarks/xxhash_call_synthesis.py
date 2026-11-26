@@ -74,7 +74,7 @@ def experiment(binary, work):
         raise ValueError("the candidate changed nodes outside the requested Hole")
     fixture, = initial["byte_fixtures"]["requirements"][str(from_example)]
     payload = b64decode(initial["byte_fixtures"]["content"][fixture["sha256"]],validate=True)
-    external = grade(binary,"coctra",graph.parent,work/"native")
+    external = grade(binary,"mizume",graph.parent,work/"native")
     return (dict(request=request,source_example=from_example,seconds=seconds,completed=receipt,
                  native_requirements=len(result["verified_requirements"]),external_calls=external,
                  changed_existing_nodes=changed), payload, expected & 0xffffffff)
@@ -137,7 +137,7 @@ def grade_dispatch(image, saved, changed_mode=None):
 
 
 def dispatch(binary, root):
-    graph, _ = workload(root / "coctra", binary, 480)
+    graph, _ = workload(root / "mizume", binary, 480)
     initial = json.loads(graph.read_bytes())
     nodes = initial["nodes"]
     wrappers = {node["symbol"]: node["function"] for node in nodes.values() if node.get("symbol") in WRAPPERS}
@@ -182,7 +182,7 @@ def dispatch(binary, root):
     if completed != dict(function=target,hole=hole,flag=flag,when_false=wrappers["XXH32_unseeded"],
                          when_true=wrappers["XXH32_record"],candidate_functions=2,retained_examples=2):
         raise ValueError(completed)
-    image = build_library("coctra", graph.parent, root / "coctra-checked", binary)
+    image = build_library("mizume", graph.parent, root / "mizume-checked", binary)
     observations = grade_dispatch(image, saved)
     before = graph.read_bytes()
     nodes = json.loads(before)["nodes"]
@@ -233,7 +233,7 @@ extern "C" XXH32_hash_t {DISPATCH_SYMBOL}(const void *data, size_t length, int32
 
 
 def review_dispatch(binary, before_binary, root, completion, saved):
-    project = root / "coctra"
+    project = root / "mizume"
     graph = project / "solution.spg.json"
     target = completion["function"]
     snapshot = semantic_snapshot(graph)
@@ -276,7 +276,7 @@ def review_dispatch(binary, before_binary, root, completion, saved):
     failed = {row["requirement"] for row in conditions["function_checks"] if not row["passed"]}
     if not set(cases[True]).issubset(failed) or set(cases[False]).intersection(failed):
         raise ValueError("a fault in the true branch must leave every false case unchanged")
-    artifact = build_library("coctra", project, root / "fault-trial", binary)
+    artifact = build_library("mizume", project, root / "fault-trial", binary)
     external = grade_dispatch(artifact, saved, changed_mode=1)
     query = dict(base_commit=reference, revision=applied["revision"], section="prior_summary",
                  compare_baseline=True, example_scope="affected")
@@ -348,13 +348,13 @@ def main():
             print(json.dumps(result, indent=2, sort_keys=True))
             return
         if args.dispatch:
-            coctra, saved = dispatch(binary, root)
+            mizume, saved = dispatch(binary, root)
             controls = {arm:dispatch_control(binary, arm, root / arm, saved) for arm in ("rust", "cpp")}
-            print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),coctra=coctra,controls=controls),indent=2))
+            print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),mizume=mizume,controls=controls),indent=2))
             return
-        coctra, payload, wanted = experiment(binary,root)
+        mizume, payload, wanted = experiment(binary,root)
         controls = {arm:control(binary,arm,root/arm,payload,wanted) for arm in ("rust","cpp")}
-        print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),coctra=coctra,
+        print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),mizume=mizume,
                               input_bytes=len(payload),controls=controls),indent=2))
 
 

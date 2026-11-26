@@ -1,4 +1,4 @@
-{"coctra_sha256": "2592947ebb7086807f4b07963557b699647026f89d882b9f8197b0ca75ec3f64", "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)", "scalar_control_arities": [1, 2, 3], "scalar_control_exits": [0, 1]}
+{"mizume_sha256": "2592947ebb7086807f4b07963557b699647026f89d882b9f8197b0ca75ec3f64", "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)", "scalar_control_arities": [1, 2, 3], "scalar_control_exits": [0, 1]}
 {"project": "cJSON", "commit": "d348621ca93571343a56862df7de4ff3bc9b5667", "client_exits": [0, 1], "matches_scalar_export": {"cJSON_Parse": false, "cJSON_GetObjectItemCaseSensitive": false, "cJSON_GetNumberValue": false, "cJSON_Delete": false}}
 {"project": "xxHash", "commit": "94e5f23e736f2bb67ebdf90727353e65344f9fc0", "client_exits": [0, 1], "matches_scalar_export": {"XXH32": false}}
 {"project": "utf8proc", "commit": "8ca6144c85c165987cb1c5d8395c7314e13d4cd7", "client_exits": [0, 1], "matches_scalar_export": {"utf8proc_iterate": false}}

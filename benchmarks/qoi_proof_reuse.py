@@ -150,7 +150,7 @@ def main():
         medians = {phase: round(median(t["measured_seconds"][phase] for t in trials), 6)
                    for phase in trials[0]["measured_seconds"]}
         data.append(dict(consumers=n, median_seconds=medians, trials=trials))
-    report = dict(qoi=QOI_COMMIT, coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
+    report = dict(qoi=QOI_COMMIT, mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
                   exact_slice_only=args.exact_slice_only, results=data)
     if args.qoi:
         report["reference"] = crosscheck_faults(args.qoi, data)

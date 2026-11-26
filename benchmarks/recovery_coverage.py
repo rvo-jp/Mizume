@@ -133,7 +133,7 @@ def seed_program(binary, work, base, oracle, symbols, in_transaction=False):
             or receipt["revision"]!=revision):
         raise ValueError(receipt)
     profile = {key:wrap(value+(LATE if key[2] else 0)) for key,value in oracle.items()}
-    image = build_library("coctra",work,work/"native",binary)
+    image = build_library("mizume",work,work/"native",binary)
     record = dict(before_candidates=(LATE+1)*len(symbols),seconds=round(seconds,6),
                   baseline_diagnostic=rejected["diagnostics"][0],repair=repair,
                   mode="verified_edit" if in_transaction else "git_recovery",
@@ -349,9 +349,9 @@ def main():
     oracle,_ = reference_data()
     with TemporaryDirectory() as folder:
         work = Path(folder)
-        result,data,expected,profile = seed_program(binary,work/"coctra",baseline,oracle,symbols,args.in_transaction)
+        result,data,expected,profile = seed_program(binary,work/"mizume",baseline,oracle,symbols,args.in_transaction)
         record = {"binary_sha256":sha256(binary.read_bytes()).hexdigest(),
-                  "baseline_sha256":sha256(baseline.read_bytes()).hexdigest(),"coctra":result}
+                  "baseline_sha256":sha256(baseline.read_bytes()).hexdigest(),"mizume":result}
         if args.controls or args.coverage_controls:
             if args.in_transaction:
                 record["controls"] = {arm:transaction_control(arm,work/arm,binary,data,expected,oracle,profile,symbols)

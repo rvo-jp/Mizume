@@ -263,7 +263,7 @@ def main():
         oracle,version = reference(root)
         with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             data = run_case(binary,root/"paeth.spg.json",oracle)
-        data.update(libpng=version,coctra_sha256=sha256(binary.read_bytes()).hexdigest())
+        data.update(libpng=version,mizume_sha256=sha256(binary.read_bytes()).hexdigest())
         print(json.dumps(data,indent=2,sort_keys=True))
 
 

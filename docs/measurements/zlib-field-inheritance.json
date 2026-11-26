@@ -1,13 +1,13 @@
 {
   "after": {
-    "coctra_sha256": "5a04fe87c6bd0feafcb8d278f89f3aec8ecff7123c7c46efb2991f4d9d5ad2fb",
+    "mizume_sha256": "5a04fe87c6bd0feafcb8d278f89f3aec8ecff7123c7c46efb2991f4d9d5ad2fb",
     "derived_examples": 117,
     "inherited_examples": 117,
     "publication_edits": 132,
     "publication_request_bytes": 33323
   },
   "before": {
-    "coctra_sha256": "c0aa1065c3854e09ad30b19a9cff17f6fdae85fc5a2f0397776ca193593fc5ce",
+    "mizume_sha256": "c0aa1065c3854e09ad30b19a9cff17f6fdae85fc5a2f0397776ca193593fc5ce",
     "derived_examples": 234,
     "publication_edits": 248,
     "publication_request_bytes": 58461

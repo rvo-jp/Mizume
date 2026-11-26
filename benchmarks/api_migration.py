@@ -75,7 +75,7 @@ def write_project(arm, root, binary, callers, unrelated, phase="seed"):
             graph.function(name, [n], expr)
             rust.append(f"pub fn {name}(n: i32) -> i32 {{ {rs} }}")
             cpp.append(f"std::int32_t {name}(std::int32_t n) {{ return {cc}; }}")
-    if arm == "coctra":
+    if arm == "mizume":
         graph.commit(binary, source)
     elif arm == "rust":
         source.write_text("\n".join(rust) + "\n")
@@ -250,7 +250,7 @@ def grade(arm, root, binary, callers, unrelated, phase):
         with tempfile.TemporaryDirectory(prefix="migration-grade-") as temp:
             work = Path(temp) / "grading"
             source = work / ARTIFACTS[arm]
-            if arm == "coctra":
+            if arm == "mizume":
                 work.mkdir()
                 shutil.copyfile(root / source.name, source)
                 graph_checker(source, binary, callers, unrelated, phase, substitute)

@@ -12,7 +12,7 @@ std::vector<char16_t> units_le(const void *source, size_t size) {
   return input;
 }
 
-extern "C" size_t coctra_simdutf_legacy(const void *source, size_t size,
+extern "C" size_t mizume_simdutf_legacy(const void *source, size_t size,
                                         void *output, size_t capacity) {
   if (size % 2 != 0) {
     return 0;
@@ -22,8 +22,8 @@ extern "C" size_t coctra_simdutf_legacy(const void *source, size_t size,
                                             static_cast<char *>(output), capacity);
 }
 
-#if COCTRA_SIMDUTF_DETAILS
-extern "C" int32_t coctra_simdutf_details(const void *source, size_t size,
+#if MIZUME_SIMDUTF_DETAILS
+extern "C" int32_t mizume_simdutf_details(const void *source, size_t size,
                                           void *output, size_t capacity,
                                           void *metadata, size_t extent) {
   if (size % 2 != 0 || extent < 16) {

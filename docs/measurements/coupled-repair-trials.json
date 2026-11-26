@@ -1,7 +1,7 @@
 {
   "binary_sha256": "466b5ff02635d1fad832b1bec3fbf75b11c6c8b1def46a328a392b2649afe849",
   "baseline_sha256": "ed5dfbadd8a4be9a47d875557ba19511125c2e5e0ce2326def830193de1aeb58",
-  "coctra": {
+  "mizume": {
     "baseline": {
       "code": "no_snapshot_repair",
       "message": "no single restoration among 2 eligible expressions passed"

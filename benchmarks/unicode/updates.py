@@ -103,12 +103,12 @@ def run(binary, assets, root):
         seed = declarations(spec, table, "tables")
         nodes = node_map(seed)
         result = {}
-        for arm in ("coctra", "rust", "cpp"):
+        for arm in ("mizume", "rust", "cpp"):
             folder = root / arm
             folder.mkdir(exist_ok=True)
             lib = folder / f"edition-{ver}.dylib"
             conflict_checked = arm in previous
-            if arm == "coctra":
+            if arm == "mizume":
                 if not conflict_checked:
                     seed.commit(binary, graph)
                     local = GraphEdits(revision=1, next_id=seed.next_id)

@@ -71,7 +71,7 @@ def experiment(binary, directory):
     if (any(nodes[id] != current["nodes"].get(id) for id in stable)
             or current["byte_fixtures"] != original["byte_fixtures"]):
         raise ValueError("synthesis altered nodes or fixtures outside the two placeholders")
-    image = build_library("coctra", graph.parent, directory / "native", binary)
+    image = build_library("mizume", graph.parent, directory / "native", binary)
     rows = check(image, oracle_examples(reference_data()[0], fixture_bytes, wrappers))
     if not all(row["passed"] for row in rows):
         raise ValueError("a native public entry differs from its pinned upstream values")

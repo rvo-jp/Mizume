@@ -1,6 +1,6 @@
 {
   "candidate_c_inputs": 256,
-  "coctra_sha256": "deaca240fae168cc126d7e96e13e98921e65326539d7913eb91e64306db43a39",
+  "mizume_sha256": "deaca240fae168cc126d7e96e13e98921e65326539d7913eb91e64306db43a39",
   "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
   "native_examples": 12,
   "old_result": 11,

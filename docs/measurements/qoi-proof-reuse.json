@@ -1,6 +1,6 @@
 {
   "composed": {
-    "coctra_sha256": "89fe61a82561da0b239fc8f934a269db6b230fb5865ad8017fb01137eec8eb65",
+    "mizume_sha256": "89fe61a82561da0b239fc8f934a269db6b230fb5865ad8017fb01137eec8eb65",
     "exact_slice_only": false,
     "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
     "reference": {
@@ -524,7 +524,7 @@
     ]
   },
   "exact": {
-    "coctra_sha256": "f839e927adc598f86d1ec990718a146df735c1345bfcaf526288e46a7448fc31",
+    "mizume_sha256": "f839e927adc598f86d1ec990718a146df735c1345bfcaf526288e46a7448fc31",
     "exact_slice_only": true,
     "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
     "reference": {
@@ -1048,7 +1048,7 @@
     ]
   },
   "large_composed": {
-    "coctra_sha256": "89fe61a82561da0b239fc8f934a269db6b230fb5865ad8017fb01137eec8eb65",
+    "mizume_sha256": "89fe61a82561da0b239fc8f934a269db6b230fb5865ad8017fb01137eec8eb65",
     "exact_slice_only": false,
     "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
     "reference": {
@@ -1126,7 +1126,7 @@
     ]
   },
   "large_module_scope": {
-    "coctra_sha256": "1e1db0b391b5e84166bf2d7159d0e7ce6a7f213f943853862f731b085129811f",
+    "mizume_sha256": "1e1db0b391b5e84166bf2d7159d0e7ce6a7f213f943853862f731b085129811f",
     "consumers": 10000,
     "seconds": {
       "fresh": 57.804671,

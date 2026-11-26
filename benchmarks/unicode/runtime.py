@@ -26,7 +26,7 @@ def run(binary, assets, repo, temp, layout):
     exe = temp / "workload"
     subprocess.run(["clang", "-O2", "-std=c17", "-I", temp, Path(__file__).with_name("workload.c"),
                     upstream / "libutf8proc.dylib", "-o", exe], check=True)
-    paths = {"upstream": upstream, "coctra": candidate}
+    paths = {"upstream": upstream, "mizume": candidate}
     workloads = ["ascii", "indic", "emoji", "scalar"]
     rng = random.Random(1201)
     records = []
@@ -38,7 +38,7 @@ def run(binary, assets, repo, temp, layout):
             result = subprocess.check_output([exe, work], text=True,
                                              env={**os.environ, "DYLD_LIBRARY_PATH": str(paths[arm])})
             loaded, data, ns, rss, breaks, trace = result.split()
-            if data != ucd or loaded != (version if arm == "upstream" else "coctra-rules"):
+            if data != ucd or loaded != (version if arm == "upstream" else "mizume-rules"):
                 raise ValueError("wrong loaded native candidate")
             if values.setdefault(work, (breaks, trace)) != (breaks, trace):
                 raise ValueError(f"{work}: differing boundaries")
@@ -50,7 +50,7 @@ def run(binary, assets, repo, temp, layout):
         summary[work] = {}
         for key, limit in (("ns", 1.10), ("rss_bytes", 1.25)):
             medians = {arm: median(r[key] for r in subset if r["arm"] == arm) for arm in paths}
-            ratio = medians["coctra"] / medians["upstream"]
+            ratio = medians["mizume"] / medians["upstream"]
             summary[work][key] = dict(medians=medians, ratio=ratio, passed=ratio <= limit)
     return dict(summary=summary, records=records)
 

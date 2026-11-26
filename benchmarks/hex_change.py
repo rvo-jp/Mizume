@@ -15,7 +15,7 @@ from tsv_compare import artifact_sha256, build, policy_bytes, trial
 
 
 def prepare(binary, folder, snapshot=None):
-    source = folder / ARTIFACTS["coctra"]
+    source = folder / ARTIFACTS["mizume"]
     if snapshot is not None:
         source.write_bytes(snapshot.read_bytes())
     else:
@@ -29,11 +29,11 @@ def prepare(binary, folder, snapshot=None):
     graph, checks = submit(binary, source, [{"op": "inspect"}, {"op": "verify"}])
     if file_cli.requirement_failures(graph, checks, hex_decode.required_checks("initial")):
         raise ValueError("invalid persisted requirements in initial decoder")
-    initial = build("coctra", source, binary, folder)
+    initial = build("mizume", source, binary, folder)
     grade = hex_decode.grade(initial, folder, stage="initial")
     if not grade["passed"]:
         raise ValueError("initial decoder failed native grading")
-    return artifact_sha256([source]), ({source.name: source.read_bytes()}, policy_bytes("coctra", source), grade)
+    return artifact_sha256([source]), ({source.name: source.read_bytes()}, policy_bytes("mizume", source), grade)
 
 
 def assess(rows):
@@ -88,7 +88,7 @@ def main():
         snapshot = args.initial_spg
         if args.capture_initial is not None:
             args.binary = args.baseline
-            initial = trial(args, "coctra", folder / "capture", capture_initial=args.capture_initial)["initial"]
+            initial = trial(args, "mizume", folder / "capture", capture_initial=args.capture_initial)["initial"]
             print(json.dumps({"seed_trial": initial}), flush=True)
             if not initial["success"]:
                 parser.exit(1, "baseline agent did not produce an accepted initial decoder\n")
@@ -105,7 +105,7 @@ def main():
             for arm in (list(versions) if pair % 2 == 0 else list(reversed(versions))):
                 print(f"pair {pair + 1} {arm}", file=sys.stderr, flush=True)
                 args.binary = versions[arm]
-                row = trial(args, "coctra", folder / f"{pair}-{arm}", change_seed=seed)["change"]
+                row = trial(args, "mizume", folder / f"{pair}-{arm}", change_seed=seed)["change"]
                 if row["input_sha256"] != seed_hash:
                     raise ValueError("trial did not receive the accepted handoff")
                 row.update(pair=pair + 1, arm=arm)

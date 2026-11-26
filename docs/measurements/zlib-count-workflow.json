@@ -5,7 +5,7 @@
     "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
   },
   "cases": 117,
-  "coctra_releases": [
+  "mizume_releases": [
     {
       "client": {
         "decode_stream": {
@@ -56,7 +56,7 @@
       "zlib": "uncompress2_z"
     }
   ],
-  "coctra_sha256": "c0aa1065c3854e09ad30b19a9cff17f6fdae85fc5a2f0397776ca193593fc5ce",
+  "mizume_sha256": "c0aa1065c3854e09ad30b19a9cff17f6fdae85fc5a2f0397776ca193593fc5ce",
   "source_controls": {
     "cpp": {
       "client": [

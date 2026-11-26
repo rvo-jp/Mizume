@@ -43,7 +43,7 @@ def make_public(arm, root, binary, callers, unrelated, migrated):
     write_project(arm, root, binary, callers, unrelated)
     source = root / ARTIFACTS[arm]
     routes = [name for name, _, _ in expected_calls(callers, unrelated, "seed")]
-    if arm == "coctra":
+    if arm == "mizume":
         graph, names = inspect_solution(binary, source)
         nodes = graph["nodes"]
         fee = function(names, None, LEGACY)
@@ -104,7 +104,7 @@ def replace_boundary(arm, root, binary, variant):
         return
     new = variant == "substitute_new"
     name = ADJUSTABLE if new else LEGACY
-    if arm == "coctra":
+    if arm == "mizume":
         source = root / ARTIFACTS[arm]
         graph, names = inspect_solution(binary, source)
         target = function(names, "rates", name)
@@ -166,7 +166,7 @@ def expected_bases(n, delta, variant):
 
 
 def graph_client(root, binary, selected, variant, bindings):
-    source = root / ARTIFACTS["coctra"]
+    source = root / ARTIFACTS["mizume"]
     graph, names = inspect_solution(binary, source)
     for (module, name), identifier in bindings.items():
         if function(names, module, name) != identifier:
@@ -286,7 +286,7 @@ def text_client(arm, root, selected, variant):
 
 def check(arm, project, binary, callers, unrelated, migrated, bindings=None, ordinary_only=False, *, exception=None):
     selected = groups(callers, unrelated, migrated, exception)
-    if arm == "coctra" and bindings is None:
+    if arm == "mizume" and bindings is None:
         with tempfile.TemporaryDirectory() as seed:
             bindings = make_public(arm, Path(seed), binary, callers, unrelated, False)
     variants = ("ordinary",) if ordinary_only or not migrated else ("ordinary", "substitute_new", "substitute_old")
@@ -296,7 +296,7 @@ def check(arm, project, binary, callers, unrelated, migrated, bindings=None, ord
             root = Path(temp) / "client"
             shutil.copytree(project, root, ignore=shutil.ignore_patterns(".git", ".cache", "target"))
             replace_boundary(arm, root, binary, variant)
-            output = (graph_client(root, binary, selected, variant, bindings) if arm == "coctra"
+            output = (graph_client(root, binary, selected, variant, bindings) if arm == "mizume"
                       else text_client(arm, root, selected, variant))
             checks = {group: [] for group in selected}
             for n, d in INPUTS:
@@ -315,7 +315,7 @@ class InjectionUnavailable(ValueError):
 
 
 def inject_in_copy(arm, root, binary):
-    if arm == "coctra":
+    if arm == "mizume":
         source = root / ARTIFACTS[arm]
         graph, names = inspect_solution(binary, source)
         nodes = graph["nodes"]

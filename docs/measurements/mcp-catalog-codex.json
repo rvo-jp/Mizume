@@ -1,5 +1,5 @@
 {
-  "coctra_commit": "8cb908f",
+  "mizume_commit": "8cb908f",
   "binary_sha256": "9fef30f90c63e289126a6a039db6c51367f9332fbbbff21490e248d337dfc910",
   "codex_cli": "0.171.0-alpha.13",
   "model": "gpt-6.2-sol",
@@ -22,7 +22,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     },
     {
       "profile": "full",
@@ -36,7 +36,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     },
     {
       "profile": "compact",
@@ -50,7 +50,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     },
     {
       "profile": "full",
@@ -64,7 +64,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     },
     {
       "profile": "full",
@@ -78,7 +78,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     },
     {
       "profile": "compact",
@@ -92,7 +92,7 @@
       "cached_input_tokens": 13952,
       "output_tokens": 5,
       "tool_calls": 0,
-      "coctra_calls": 0
+      "mizume_calls": 0
     }
   ],
   "single_read_trials": [
@@ -113,7 +113,7 @@
       "cached_input_tokens": 52096,
       "output_tokens": 71,
       "tool_calls": 1,
-      "coctra_calls": 1
+      "mizume_calls": 1
     },
     {
       "profile": "standard",
@@ -132,7 +132,7 @@
       "cached_input_tokens": 32512,
       "output_tokens": 68,
       "tool_calls": 1,
-      "coctra_calls": 1
+      "mizume_calls": 1
     },
     {
       "profile": "full",
@@ -151,7 +151,7 @@
       "cached_input_tokens": 52096,
       "output_tokens": 71,
       "tool_calls": 1,
-      "coctra_calls": 1
+      "mizume_calls": 1
     }
   ]
 }

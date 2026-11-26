@@ -26,8 +26,8 @@
 ```sh
 cargo build --release --locked
 work=$(mktemp -d)
-python3 benchmarks/api_migration.py create "$work/project" --arm coctra --callers 200 --unrelated 200 --phase exception
-python3 benchmarks/api_migration.py grade "$work/project" --arm coctra --callers 200 --unrelated 200 --phase exception
+python3 benchmarks/api_migration.py create "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
+python3 benchmarks/api_migration.py grade "$work/project" --arm mizume --callers 200 --unrelated 200 --phase exception
 ```
 
 6 規模条件 × 3 方式 × 3 段階の参照実装 54 件が、通常・差し替え各 5 入力に合格した。最後のルートが料金関数を迂回して正しい料金を直接返す故障を各方式に混入すると、通常の 5 入力は通り、差し替えで検出できた。Mizume の 200 呼び出し・無関係 200 関数では、実際の `extract_parameter` による変更と、その確定版を開き直して最後のルートだけを変更した版も両検査に合格した。参照実装を生成する時間や試験件数からエージェントの開発コストは推定しない。
@@ -129,9 +129,9 @@ python3 benchmarks/migration_replay.py report.jsonl --binary target/release/mizu
 
 ```sh
 work=$(mktemp -d)
-python3 benchmarks/public_migration.py create "$work/library" --arm coctra --callers 200 --unrelated 200 --migrated
-python3 benchmarks/public_migration.py grade "$work/library" --arm coctra --callers 200 --unrelated 200 --migrated
-python3 benchmarks/public_migration.py fault "$work/library" --arm coctra --callers 200 --unrelated 200 --output "$work/handoff"
+python3 benchmarks/public_migration.py create "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
+python3 benchmarks/public_migration.py grade "$work/library" --arm mizume --callers 200 --unrelated 200 --migrated
+python3 benchmarks/public_migration.py fault "$work/library" --arm mizume --callers 200 --unrelated 200 --output "$work/handoff"
 ```
 
 通常検査に加え、新関数を `delta - n` にする検査、旧関数を `n + 11` にする検査を別々のコピーで行う。各検査は旧利用側・新利用側・全ルート・存在する全無関係関数について 5 入力の成否を返す。誤って旧関数を経由するルートは通常検査と新関数の差し替えを通ったが、旧関数の差し替えで三方式とも検出された。公開範囲を狭めた場合と戻り値型が異なる場合も、実装側がビルド可能なまま外部利用側の検査で拒否された。

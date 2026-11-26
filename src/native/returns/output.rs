@@ -40,7 +40,7 @@ declare void @_Exit(i32)
 declare i32 @putchar(i32)
 declare i32 @memcmp(ptr, ptr, i64)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
-define internal i64 @coctra.test.first_difference(ptr %actual, ptr %expected, i64 %len) {
+define internal i64 @mizume.test.first_difference(ptr %actual, ptr %expected, i64 %len) {
 entry:
   %comparison = call i32 @memcmp(ptr %actual, ptr %expected, i64 %len)
   %same = icmp eq i32 %comparison, 0
@@ -107,7 +107,7 @@ pub(super) fn observe(
             ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
         } else {
             let expected = buffers[bytes];
-            writeln!(ir, r#"  %diff{case}_{check} = call i64 @coctra.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
+            writeln!(ir, r#"  %diff{case}_{check} = call i64 @mizume.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
   call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{check})"#).unwrap();
         }
     }

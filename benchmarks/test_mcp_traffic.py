@@ -4,15 +4,15 @@ import unittest
 
 import claude
 import file_report
-from compare import codex_metrics, coctra_call, record_coctra_result
+from compare import codex_metrics, mizume_call, record_mizume_result
 
 
 class McpTrafficTests(unittest.TestCase):
     def test_caller_policy_receipt_stays_separate_from_other_refactorings(self):
         args = {"edits":[{"op":"extract_parameter"},{"op":"change_call_argument","caller":"private"}]}
-        step = coctra_call("apply", "completed", args)
+        step = mizume_call("apply", "completed", args)
         change = {"edit":1,"caller":4,"callee":5,"parameter":7,"updated_calls":2}
-        record_coctra_result(step, args, {"revision":3,"refactorings":[{"edit":0,"parameter":5,"updated_calls":3},
+        record_mizume_result(step, args, {"revision":3,"refactorings":[{"edit":0,"parameter":5,"updated_calls":3},
                             {**change,"name":"private"}]}, set(), {})
         self.assertEqual(step["requested_call_argument_edits"], [1])
         self.assertEqual(step["call_argument_changes"], [change])
@@ -20,17 +20,18 @@ class McpTrafficTests(unittest.TestCase):
 
     def test_requested_revision_tracks_only_valid_edit_arguments(self):
         for name in ("apply", "deliver"):
-            self.assertEqual(coctra_call(name, "failed", {"revision":0})["requested_revision"], 0)
+            self.assertEqual(mizume_call(name, "failed", {"revision":0})["requested_revision"], 0)
             for invalid in (-1, True, 2**32, "3"):
-                self.assertNotIn("requested_revision", coctra_call(name, "failed", {"revision":invalid}))
-        self.assertNotIn("requested_revision", coctra_call("nodes", "completed", {"revision":3}))
+                self.assertNotIn("requested_revision", mizume_call(name, "failed", {"revision":invalid}))
+        self.assertNotIn("requested_revision", mizume_call("nodes", "completed", {"revision":3}))
 
     def test_equivalent_calls_and_unobserved_replies(self):
         arguments = {"revision": 2, "edits": [{"op": "insert", "node": {"kind": "requirement", "statement": "仕様"}}]}
         body = json.dumps({"diagnostics": [{"code": "unused", "message": "失敗"}]}, ensure_ascii=False)
         contents = [{"type": "text", "text": body}]
         codex_events, claude_events = [], []
-        for identifier, server in (("one", "mizume"), ("two", "coctra")):
+        server = "mizume"
+        for identifier in ("one", "two"):
             answered = identifier == "one"
             codex_events.append({"type": "item.completed", "item": {
                 "type": "mcp_tool_call", "id": identifier, "server": server, "tool": "apply",
@@ -43,7 +44,7 @@ class McpTrafficTests(unittest.TestCase):
         for parser, events in [(codex_metrics, codex_events), (claude.metrics, claude_events)]:
             execution = (1, "\n".join(map(json.dumps, events)), "", 1)
             row = {"success": False, **parser(execution, 350_000)}
-            published = file_report.stage_record(row, "coctra", "byte-histogram", "initial", [], 350_000, 2)
+            published = file_report.stage_record(row, "mizume", "byte-histogram", "initial", [], 350_000, 2)
             self.assertEqual(published["mcp_tools"], {"apply": 2})
             self.assertEqual(published["mcp_traffic"]["apply"], {
                 "argument_bytes": 2 * len(json.dumps(arguments, ensure_ascii=True, separators=(",", ":"))),
@@ -55,15 +56,15 @@ class McpTrafficTests(unittest.TestCase):
         edits = [{"op": "insert"}, {"op": "introduce_variant", "function": {"module": "pricing", "name": "fee"},
                   "literal": {"value": False}, "caller_modules": ["consumer", 3]},
                  {"op": "introduce_variant", "function": 3, "literal": 4, "caller_modules": [5]}]
-        observed = coctra_call("apply", "completed", {"edits": edits})["variant_selectors"]
+        observed = mizume_call("apply", "completed", {"edits": edits})["variant_selectors"]
         self.assertEqual(observed, [
             {"edit": 1, "qualified_function": True, "owner_by_name": True, "literal_by_value": True, "named_caller_modules": 1},
             {"edit": 2, "qualified_function": False, "owner_by_name": False, "literal_by_value": False, "named_caller_modules": 0},
         ])
 
     def test_historical_trace_keeps_traffic_unobserved(self):
-        row = {"success": False, "coctra_trace": [{"tool": "apply", "status": "failed", "diagnostics": []}]}
-        self.assertNotIn("mcp_traffic", file_report.stage_record(row, "coctra", "byte-histogram", "initial", [], 350_000))
+        row = {"success": False, "mizume_trace": [{"tool": "apply", "status": "failed", "diagnostics": []}]}
+        self.assertNotIn("mcp_traffic", file_report.stage_record(row, "mizume", "byte-histogram", "initial", [], 350_000))
 
     def test_observe_repair_attempt_and_integer_receipt_independently(self):
         args = {"revision": 3, "edits": [{"op": "repair_literal"}]}
@@ -73,10 +74,10 @@ class McpTrafficTests(unittest.TestCase):
             ("completed", {"revision": 4, "literal_repair": {**receipt, "value": True}}, False),
             ("completed", {"revision": 4, "literal_repair": {**receipt, "message": "private"}}, True),
         ):
-            step = coctra_call("apply", status, args)
-            record_coctra_result(step, args, payload, set(), {})
+            step = mizume_call("apply", status, args)
+            record_mizume_result(step, args, payload, set(), {})
             self.assertTrue(step["requested_literal_repair"])
             self.assertEqual(step.get("literal_repair"), receipt if accepted else None)
-        step = coctra_call("verify", "completed", {})
-        record_coctra_result(step, {}, {"function_checks": [], "literal_repairs": []}, set(), {})
+        step = mizume_call("verify", "completed", {})
+        record_mizume_result(step, {}, {"function_checks": [], "literal_repairs": []}, set(), {})
         self.assertEqual(step["literal_repair_suggestions"], 0)

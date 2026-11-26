@@ -15,8 +15,8 @@ DEBUG_BUILD = [v for v in BUILD if not v.startswith("CFLAGS=")] + ["CFLAGS=-O1 -
 # Append return PCs to the same trace record as the payload. Keep offsets
 # relative to the image (ASLR), and resolve them only after the child exits.
 FRAMES = r'''
-	if (getenv("COCTRA_PACKET_ROLE") &&
-	    !strcmp(get_trace_prefix(), getenv("COCTRA_PACKET_ROLE"))) {
+	if (getenv("MIZUME_PACKET_ROLE") &&
+	    !strcmp(get_trace_prefix(), getenv("MIZUME_PACKET_ROLE"))) {
 		void *frames[48];
 		Dl_info image, frame;
 		int count = backtrace(frames, ARRAY_SIZE(frames));

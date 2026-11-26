@@ -123,7 +123,7 @@ def main():
                 project = work/variant
                 project.mkdir()
                 results[variant] = run_case(binary,project/"qoi.spg.json",oracle,variant)
-        print(json.dumps(dict(coctra_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
+        print(json.dumps(dict(mizume_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
                               header_sha256=header_digest,results=results),indent=2,sort_keys=True))
 
 

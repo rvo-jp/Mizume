@@ -9,9 +9,9 @@ import statistics
 import tempfile
 
 from api_migration import COMPARISON_MODEL, ROOT, write_project
-from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
+from compare import MCP_SERVER, agent_run, codex_metrics, provenance
 
-CONDITIONS = [(profile, reads) for profile in ("standard", "coctra") for reads in (0, 1)]
+CONDITIONS = [(profile, reads) for profile in ("standard", "mizume") for reads in (0, 1)]
 
 
 def observation(profile, reads, events, workspace):
@@ -29,7 +29,7 @@ def observation(profile, reads, events, workspace):
             correct = (item.get("type") == "command_execution" and item.get("exit_code") == 0 and exact
                        and bool(output) and Path(output).is_absolute() and Path(output).resolve() == workspace)
         else:
-            correct = (item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES
+            correct = (item.get("type") == "mcp_tool_call" and item.get("server") == MCP_SERVER
                        and item.get("tool") == "overview" and item.get("status") == "completed"
                        and item.get("arguments") == {"names":["fee"]})
             if correct:
@@ -46,9 +46,9 @@ def observation(profile, reads, events, workspace):
 def measure(args, profile, reads, workspace):
     instruction = "Make no tool calls." if reads == 0 else (
         'Make exactly one Mizume overview call with arguments {"names":["fee"]}.'
-        if profile == "coctra" else "Make exactly one shell tool call running pwd in the current working directory.")
+        if profile == "mizume" else "Make exactly one shell tool call running pwd in the current working directory.")
     prompt = f"{instruction} Finish with the single word OK. Work inside this trial workspace."
-    arm = "coctra" if profile == "coctra" else "rust"
+    arm = "mizume" if profile == "mizume" else "rust"
     result = agent_run(args, arm, workspace, prompt)
     metrics = codex_metrics(result, args.token_budget)
     events = []
@@ -60,7 +60,7 @@ def measure(args, profile, reads, workspace):
         if isinstance(event, dict):
             events.append(event)
     row = {key:metrics[key] for key in ("agent_status","failure","seconds","session_sha256","input_tokens","output_tokens",
-                                        "cached_input_tokens","within_token_budget","tool_calls","coctra_tool_result_bytes")}
+                                        "cached_input_tokens","within_token_budget","tool_calls","mizume_tool_result_bytes")}
     row.update(observation(profile, reads, events, workspace))
     row["adherent"] = bool(row["failure"] is None and row["session_sha256"] and row["within_token_budget"]
                            and row["tool_calls"] == reads and row["matched_read_instruction"] and row["answered_ok"])
@@ -117,7 +117,7 @@ def main():
             for profile, reads in order:
                 with tempfile.TemporaryDirectory(prefix="migration-calibration-") as temp:
                     root = Path(temp).resolve()
-                    write_project("coctra" if profile=="coctra" else "rust", root, args.binary, 200, 200)
+                    write_project("mizume" if profile=="mizume" else "rust", root, args.binary, 200, 200)
                     print(n, profile, reads, flush=True)
                     row = measure(args, profile, reads, root)
                     print(json.dumps({**row,"repetition":n,"profile":profile,"reads":reads}), file=report, flush=True)

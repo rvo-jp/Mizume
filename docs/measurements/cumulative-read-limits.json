@@ -2,7 +2,7 @@
   "binary_sha256": "4d488043a39ec52ee30b142c2a187b0e53f5b47e8896e5d825cda3f24a80a814",
   "existing_calls": 200,
   "total_budget": 400,
-  "coctra": [
+  "mizume": [
     {
       "scope": "per_read",
       "cases": [

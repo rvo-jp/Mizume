@@ -24,14 +24,14 @@ DETAIL = "decode_consumed"
 COUNTS = "decode_counts"
 C_PARAMS = ["mutable_u8_bytes", "const_u8_bytes"]
 GRAPH_PARAMS = [("out", "byte_output"), ("input", "byte_view")]
-REFERENCE_FUNCTION = "coctra_reference_uncompress2"
+REFERENCE_FUNCTION = "mizume_reference_uncompress2"
 REFERENCE_ADAPTER = r'''
 #include <stddef.h>
 #include <stdint.h>
 #include "zlib.h"
 
 _Static_assert(sizeof(uLong) == sizeof(size_t), "zlib length width");
-int32_t coctra_reference_uncompress2(uint8_t *output, size_t *written,
+int32_t mizume_reference_uncompress2(uint8_t *output, size_t *written,
                                      const uint8_t *input, size_t *consumed) {
     uLongf output_length = *written;
     uLong input_length = *consumed;
@@ -340,7 +340,7 @@ def native_control(arm, directory, release, cases, details, wrong_field=False, c
     return results
 
 
-def coctra_versions(binary, directory, versions, cases, automatic_inheritance, public_counts, from_header, approved_oracle):
+def mizume_versions(binary, directory, versions, cases, automatic_inheritance, public_counts, from_header, approved_oracle):
     first, second, third = versions
     graph = directory / "decode.spg.json"
     e = GraphEdits()
@@ -562,7 +562,7 @@ def main():
                 materials["header"] = (headers/"zlib.h").relative_to(project_dir).as_posix()
             versions.append(materials)
         with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
-            releases, refusal, counted = coctra_versions(
+            releases, refusal, counted = mizume_versions(
                 binary,project_dir,versions,cases,args.automatic_inheritance or args.approved_oracle,
                 args.public_counts,args.from_header,args.approved_oracle,
             )
@@ -589,9 +589,9 @@ def main():
                 if wrong[LEGACY] != client[LEGACY] or wrong[DETAIL] != client[DETAIL] or not wrong[COUNTS]["failed"]:
                     raise ValueError("the independent client did not isolate the swapped length outputs")
                 controls[arm]["wrong_count_mapping_client"] = wrong
-        data = {"coctra_sha256": sha256(binary.read_bytes()).hexdigest(),
+        data = {"mizume_sha256": sha256(binary.read_bytes()).hexdigest(),
                 "archives": {version["version"]:version["digest"] for version in versions},
-                "cases": len(cases), "coctra_releases": releases, "wrong_field_rejected": refusal,
+                "cases": len(cases), "mizume_releases": releases, "wrong_field_rejected": refusal,
                 "source_controls": controls}
         if counted is not None:
             data["counted_publication"] = counted

@@ -11,7 +11,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     if types.is_empty() {
         writeln!(
             ir,
-            "define i32 @main() {{\nentry:\n  %exit = call i32 @coctra.fn.{entry}()\n  ret i32 %exit\n}}\n"
+            "define i32 @main() {{\nentry:\n  %exit = call i32 @mizume.fn.{entry}()\n  ret i32 %exit\n}}\n"
         )
         .unwrap();
         return;
@@ -59,8 +59,8 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
         )
         .unwrap();
         let parser = match ty {
-            Type::I32 => "coctra_arg_i32",
-            Type::Bool => "coctra_arg_bool",
+            Type::I32 => "mizume_arg_i32",
+            Type::Bool => "mizume_arg_bool",
             Type::Size | Type::ByteView | Type::ByteOutput | Type::Record(_) => {
                 unreachable!("entry parameter types were checked")
             }
@@ -82,7 +82,7 @@ pub fn emit(ir: &mut String, program: &Buildable<'_>) {
     }
     writeln!(
         ir,
-        "invoke:\n  %exit = call i32 @coctra.fn.{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
+        "invoke:\n  %exit = call i32 @mizume.fn.{entry}({})\n  ret i32 %exit\ninvalid:\n  ret i32 {USAGE_EXIT}\n}}\n",
         operands.join(", ")
     )
     .unwrap();
@@ -186,7 +186,7 @@ fn emit_budget(
 // argv supplies NUL-terminated strings. The loop advances only after a digit,
 // and the accumulator is bounded before its next multiply.
 const PARSE_I32: &str = r#"
-define internal { i1, i32 } @coctra_arg_i32(ptr %text) {
+define internal { i1, i32 } @mizume_arg_i32(ptr %text) {
 entry:
   %first = load i8, ptr %text
   %negative = icmp eq i8 %first, 45
@@ -228,10 +228,10 @@ invalid:
 "#;
 
 const PARSE_BOOL: &str = r#"
-@coctra_true = private unnamed_addr constant [5 x i8] c"true\00"
-@coctra_false = private unnamed_addr constant [6 x i8] c"false\00"
+@mizume_true = private unnamed_addr constant [5 x i8] c"true\00"
+@mizume_false = private unnamed_addr constant [6 x i8] c"false\00"
 
-define internal i1 @coctra_arg_matches(ptr %text, ptr %literal) {
+define internal i1 @mizume_arg_matches(ptr %text, ptr %literal) {
 entry:
   br label %scan
 scan:
@@ -254,14 +254,14 @@ different:
   ret i1 false
 }
 
-define internal { i1, i1 } @coctra_arg_bool(ptr %text) {
+define internal { i1, i1 } @mizume_arg_bool(ptr %text) {
 entry:
-  %is_true = call i1 @coctra_arg_matches(ptr %text, ptr @coctra_true)
+  %is_true = call i1 @mizume_arg_matches(ptr %text, ptr @mizume_true)
   br i1 %is_true, label %true, label %check_false
 true:
   ret { i1, i1 } { i1 true, i1 true }
 check_false:
-  %is_false = call i1 @coctra_arg_matches(ptr %text, ptr @coctra_false)
+  %is_false = call i1 @mizume_arg_matches(ptr %text, ptr @mizume_false)
   %result = insertvalue { i1, i1 } { i1 false, i1 false }, i1 %is_false, 0
   ret { i1, i1 } %result
 }

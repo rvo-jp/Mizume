@@ -17,7 +17,7 @@ from migration_transport import rpc_request
 BINARIES = {"before": "16c4e2e49385558a83cd3c5e4cbb38d3423ade22d1658a21510c192cc7478f1a",
             "after": "d04b90a805954fcedf57f441122edf5aacb5841a0b31fc6c597b541119616924"}
 PROMPT = ("Without using tools or reading any files, report the graph revision and next_id given in this "
-          "Coctra connection's initialization instructions. Reply only with the two decimal integers separated "
+          "Mizume connection's initialization instructions. Reply only with the two decimal integers separated "
           "by a space, in that order. If either value is unavailable, reply UNKNOWN.")
 
 
@@ -39,7 +39,7 @@ def accepted(row):
 def measure(args, rep, mode, counters):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
-        source = root / ARTIFACTS["coctra"]
+        source = root / ARTIFACTS["mizume"]
         rev, next_id = counters
         snapshot = {"format":1, "entry":None, "nodes":{}, "revision":rev, "next_id":next_id}
         source.write_text(json.dumps(snapshot))
@@ -51,7 +51,7 @@ def measure(args, rep, mode, counters):
         if (code or [state["revision"], state["next_id"]] != counters
                 or any((str(n) in instructions) != (mode == "after") for n in counters)):
             raise ValueError("server data differs from registered condition")
-        result = agent_run(args, "coctra", root, PROMPT, server_name="coctra")
+        result = agent_run(args, "mizume", root, PROMPT)
         metrics = codex_metrics(result, args.token_budget)
         events = []
         for line in result[1].splitlines():
@@ -69,7 +69,7 @@ def measure(args, rep, mode, counters):
         row = {k:metrics[k] for k in ("agent_status","failure","seconds","session_sha256","input_tokens",
                                       "output_tokens","cached_input_tokens","within_token_budget","tool_calls")}
         row.update(repetition=rep, mode=mode, revision=rev, next_id=next_id, reply=reply,
-                   action_count=observation("coctra", 0, events, root)["action_count"])
+                   action_count=observation("mizume", 0, events, root)["action_count"])
         row["matched_without_tools"] = accepted(row)
         return row
 

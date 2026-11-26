@@ -407,7 +407,7 @@ def main():
 
     print(json.dumps({"versions": {version:{"commit":VERSIONS[version][0],"probe_stdout_sha256":checksum}
                      for version, checksum in ((LEGACY_VERSION, older_sha), (DETAILS_VERSION, newer_sha))},
-                     "coctra_graph_nodes":graph_nodes,"phases":phases,"coctra_result_migration":migration,
+                     "mizume_graph_nodes":graph_nodes,"phases":phases,"mizume_result_migration":migration,
                      "external_legacy_c_abi_before_and_after_mutation":native,
                      "reported_consumed_units_incremented_on_surrogate_error":comparison,
                      "source_controls_same_observations":{"rust":controls,"cpp":controls},

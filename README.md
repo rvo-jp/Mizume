@@ -43,6 +43,6 @@ demo_dir="$(mktemp -d)"
 
 - [文書一覧](docs/README.md)
 - [既存エージェントとの接続](docs/AGENT_INTEGRATION.md)
-- [Coctra からの移行](docs/MIGRATION.md)
+- [既存プロジェクトの設定更新](docs/MIGRATION.md)
 - [評価方針と採用基準](docs/EVALUATION.md)
 - [未完了の作業](TODO.md)

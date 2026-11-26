@@ -7,7 +7,7 @@
   "token_budget_per_phase": 350000,
   "environment": {
     "commit": "6a88264c5f74478b5d87f8e7da607d8bd3a256dc",
-    "coctra_sha256": "59c2fad05506599a84010c6ce5e3b38e74187c04bd8361e05e7f7bf51c2c12f7",
+    "mizume_sha256": "59c2fad05506599a84010c6ce5e3b38e74187c04bd8361e05e7f7bf51c2c12f7",
     "system": "Darwin",
     "release": "25.6.0",
     "architecture": "arm64",
@@ -45,7 +45,7 @@
       "output_tokens": 1623,
       "cached_input_tokens": 114688,
       "tool_calls": 6,
-      "coctra_calls": 6,
+      "mizume_calls": 6,
       "edit_size": {
         "nodes_added": 132,
         "nodes_removed": 0,
@@ -53,7 +53,7 @@
       },
       "input_sha256": "fab6b635e4c9098d7dc370cac504592ddb02eea27f147de970a4621d9564550e",
       "output_sha256": "6d4304c014698519eef2f942578c45d10e28497c3366b125db8ae6de99e5ca29",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 1,
       "phase": "initial",
       "graded_cases": 24,
@@ -97,7 +97,7 @@
       "output_tokens": 1375,
       "cached_input_tokens": 267264,
       "tool_calls": 12,
-      "coctra_calls": 12,
+      "mizume_calls": 12,
       "edit_size": {
         "nodes_added": 15,
         "nodes_removed": 0,
@@ -107,7 +107,7 @@
       "parent_sha256": "6d4304c014698519eef2f942578c45d10e28497c3366b125db8ae6de99e5ca29",
       "input_sha256": "6d4304c014698519eef2f942578c45d10e28497c3366b125db8ae6de99e5ca29",
       "output_sha256": "6ed338cf89280959e807a03b86daa581487875887d8bf7007f316cc780a674db",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 1,
       "phase": "change",
       "graded_cases": 24,
@@ -153,7 +153,7 @@
       "output_tokens": 947,
       "cached_input_tokens": 153472,
       "tool_calls": 8,
-      "coctra_calls": 8,
+      "mizume_calls": 8,
       "edit_size": {
         "nodes_added": 4,
         "nodes_removed": 0,
@@ -163,7 +163,7 @@
       "parent_sha256": "6ed338cf89280959e807a03b86daa581487875887d8bf7007f316cc780a674db",
       "input_sha256": "58bb3ffa853530be5ba1e0dc709279542d503cf03ded8728e60843217d720e2e",
       "output_sha256": "43647af4242a764c0860d592f3ceb11c73cf0cabb00b758f28f2e823db33778e",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 1,
       "phase": "repair",
       "graded_cases": 24,
@@ -207,7 +207,7 @@
       "output_tokens": 3085,
       "cached_input_tokens": 158976,
       "tool_calls": 7,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "93ab0ea01fc3ca961ec8c63f95c74ed3392fbcaa174cb36d66426d126415fe70",
       "arm": "cpp",
       "trial": 1,
@@ -229,7 +229,7 @@
       "output_tokens": 1362,
       "cached_input_tokens": 138368,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 11,
         "lines_removed": 0
@@ -258,7 +258,7 @@
       "output_tokens": 1201,
       "cached_input_tokens": 108032,
       "tool_calls": 5,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 1,
         "lines_removed": 1
@@ -288,7 +288,7 @@
       "output_tokens": 3722,
       "cached_input_tokens": 153344,
       "tool_calls": 6,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "6551c03d35f6404c8a9c80a82ad844824a1349f7b37e33052966726e93e6d6a4",
       "arm": "rust",
       "trial": 1,
@@ -310,7 +310,7 @@
       "output_tokens": 1535,
       "cached_input_tokens": 128640,
       "tool_calls": 6,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 9,
         "lines_removed": 0
@@ -339,7 +339,7 @@
       "output_tokens": 1129,
       "cached_input_tokens": 87680,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 3,
         "lines_removed": 1
@@ -369,7 +369,7 @@
       "output_tokens": 4115,
       "cached_input_tokens": 198912,
       "tool_calls": 8,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "9e81827f841125bb1311a0d5d61d4e4202bbba109d940930e570d38b3c7f5162",
       "arm": "cpp",
       "trial": 2,
@@ -391,7 +391,7 @@
       "output_tokens": 1198,
       "cached_input_tokens": 115200,
       "tool_calls": 5,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 11,
         "lines_removed": 0
@@ -420,7 +420,7 @@
       "output_tokens": 1394,
       "cached_input_tokens": 131712,
       "tool_calls": 9,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 1,
         "lines_removed": 1
@@ -450,7 +450,7 @@
       "output_tokens": 3405,
       "cached_input_tokens": 185216,
       "tool_calls": 8,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "bb5e2c4c58363105f085f71b8836092847eff4e621eec4dfbc00f737c891a216",
       "arm": "rust",
       "trial": 2,
@@ -472,7 +472,7 @@
       "output_tokens": 1115,
       "cached_input_tokens": 115968,
       "tool_calls": 5,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 9,
         "lines_removed": 0
@@ -501,7 +501,7 @@
       "output_tokens": 1290,
       "cached_input_tokens": 96640,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 3,
         "lines_removed": 1
@@ -532,7 +532,7 @@
       "output_tokens": 2620,
       "cached_input_tokens": 147328,
       "tool_calls": 5,
-      "coctra_calls": 5,
+      "mizume_calls": 5,
       "edit_size": {
         "nodes_added": 119,
         "nodes_removed": 0,
@@ -540,7 +540,7 @@
       },
       "input_sha256": "fab6b635e4c9098d7dc370cac504592ddb02eea27f147de970a4621d9564550e",
       "output_sha256": "b5bb2b93f996c26ba798267b71f14ee93c3f5630e6db94ae41ef41c162ab4072",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 2,
       "phase": "initial",
       "graded_cases": 24,
@@ -582,7 +582,7 @@
       "output_tokens": 978,
       "cached_input_tokens": 190848,
       "tool_calls": 7,
-      "coctra_calls": 7,
+      "mizume_calls": 7,
       "edit_size": {
         "nodes_added": 15,
         "nodes_removed": 0,
@@ -592,7 +592,7 @@
       "parent_sha256": "b5bb2b93f996c26ba798267b71f14ee93c3f5630e6db94ae41ef41c162ab4072",
       "input_sha256": "b5bb2b93f996c26ba798267b71f14ee93c3f5630e6db94ae41ef41c162ab4072",
       "output_sha256": "3237819c56de49c2fd2fcba495a92327900d29b32b8b26d6fb9083bd48a9d106",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 2,
       "phase": "change",
       "graded_cases": 24,
@@ -634,7 +634,7 @@
       "output_tokens": 689,
       "cached_input_tokens": 139392,
       "tool_calls": 6,
-      "coctra_calls": 6,
+      "mizume_calls": 6,
       "edit_size": {
         "nodes_added": 1,
         "nodes_removed": 0,
@@ -644,7 +644,7 @@
       "parent_sha256": "3237819c56de49c2fd2fcba495a92327900d29b32b8b26d6fb9083bd48a9d106",
       "input_sha256": "0adabc3207ee226a4fdb84e131f2f22c15d104255e3be0fba4b014dc33eb6c8d",
       "output_sha256": "46aa26c7407e51118d212b5fb49ad156117a39640927782cafc36413ccdbec30",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 2,
       "phase": "repair",
       "graded_cases": 24,
@@ -687,7 +687,7 @@
       "output_tokens": 1563,
       "cached_input_tokens": 122880,
       "tool_calls": 6,
-      "coctra_calls": 6,
+      "mizume_calls": 6,
       "edit_size": {
         "nodes_added": 123,
         "nodes_removed": 0,
@@ -695,7 +695,7 @@
       },
       "input_sha256": "fab6b635e4c9098d7dc370cac504592ddb02eea27f147de970a4621d9564550e",
       "output_sha256": "5d8ec03b095af2a3eccd303f33133299ed0ba7e51b5b384a8aeec8fbb17eae90",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 3,
       "phase": "initial",
       "graded_cases": 24,
@@ -737,7 +737,7 @@
       "output_tokens": 851,
       "cached_input_tokens": 176640,
       "tool_calls": 6,
-      "coctra_calls": 6,
+      "mizume_calls": 6,
       "edit_size": {
         "nodes_added": 15,
         "nodes_removed": 0,
@@ -747,7 +747,7 @@
       "parent_sha256": "5d8ec03b095af2a3eccd303f33133299ed0ba7e51b5b384a8aeec8fbb17eae90",
       "input_sha256": "5d8ec03b095af2a3eccd303f33133299ed0ba7e51b5b384a8aeec8fbb17eae90",
       "output_sha256": "f01ddd24741671a263a250fefe872e25d5bd6e19c10dbc927d060e71bc7d2c65",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 3,
       "phase": "change",
       "graded_cases": 24,
@@ -789,7 +789,7 @@
       "output_tokens": 1094,
       "cached_input_tokens": 204928,
       "tool_calls": 10,
-      "coctra_calls": 10,
+      "mizume_calls": 10,
       "edit_size": {
         "nodes_added": 4,
         "nodes_removed": 0,
@@ -799,7 +799,7 @@
       "parent_sha256": "f01ddd24741671a263a250fefe872e25d5bd6e19c10dbc927d060e71bc7d2c65",
       "input_sha256": "286d451caba1e89f632b387e62e6c6cf086bfcab380f431dc946b4604bef3298",
       "output_sha256": "8a7444772654590b638fddc4e647f5da92b31c73bb61696bf65192eaac9d6097",
-      "arm": "coctra",
+      "arm": "mizume",
       "trial": 3,
       "phase": "repair",
       "graded_cases": 24,
@@ -844,7 +844,7 @@
       "output_tokens": 2291,
       "cached_input_tokens": 107520,
       "tool_calls": 5,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "35620b45b0e4514b5e130c21250ce86b3150f7329c2d079cf1f51ba1b2f5576e",
       "arm": "rust",
       "trial": 3,
@@ -866,7 +866,7 @@
       "output_tokens": 1292,
       "cached_input_tokens": 107776,
       "tool_calls": 5,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 9,
         "lines_removed": 0
@@ -895,7 +895,7 @@
       "output_tokens": 934,
       "cached_input_tokens": 89472,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 1,
         "lines_removed": 1
@@ -925,7 +925,7 @@
       "output_tokens": 3766,
       "cached_input_tokens": 154368,
       "tool_calls": 7,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "output_sha256": "1257118e2fe572f8379dabcc5888be49c6f8bc5b87296de9d756698a5e9e22dc",
       "arm": "cpp",
       "trial": 3,
@@ -947,7 +947,7 @@
       "output_tokens": 1129,
       "cached_input_tokens": 88192,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 11,
         "lines_removed": 0
@@ -976,7 +976,7 @@
       "output_tokens": 1002,
       "cached_input_tokens": 96384,
       "tool_calls": 4,
-      "coctra_calls": 0,
+      "mizume_calls": 0,
       "edit_size": {
         "lines_added": 1,
         "lines_removed": 1

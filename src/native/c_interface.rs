@@ -16,7 +16,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const PROBE_PREFIX: &str = "coctra_abi_probe_";
+const PROBE_PREFIX: &str = "mizume_abi_probe_";
 pub(crate) const MAX_SYMBOLS: usize = 32;
 
 #[derive(Serialize)]
@@ -146,7 +146,7 @@ fn inspect_prototypes(
             "-Xclang",
             "-ast-dump=json",
             "-Xclang",
-            "-ast-dump-filter=coctra_abi_probe_",
+            "-ast-dump-filter=mizume_abi_probe_",
             "-include",
         ])
         .arg(source)

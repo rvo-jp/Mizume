@@ -2,7 +2,7 @@
   "binary_sha256": "68a0af7639b375927e3805f2065bed4390616c222d55d90a5f611ae516464604",
   "trials": [
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "base": "24865c40c1e5efe11343f6887d333e077250d295",
       "current_wrapper_ids": {
         "XXH32": 199,

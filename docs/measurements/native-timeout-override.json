@@ -1,7 +1,7 @@
 {
   "batches": [
     {
-      "coctra_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
+      "mizume_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
       "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
       "logical_cpus": 8,
       "machine": "arm64",
@@ -27,7 +27,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 2.103152,
           "workers": 0
@@ -54,7 +54,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 1.922256,
           "workers": 0
@@ -78,7 +78,7 @@
             }
           ],
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.737928,
           "workers": 8
@@ -104,7 +104,7 @@
           ],
           "concurrent_compilations": 143,
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 5.011408,
           "workers": 8
@@ -128,7 +128,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 5.265462,
           "workers": 8
@@ -154,7 +154,7 @@
           ],
           "concurrent_compilations": 134,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 2.984489,
           "workers": 8
@@ -179,7 +179,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 2.238944,
           "workers": 0
@@ -206,7 +206,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 2.046477,
           "workers": 0
@@ -231,7 +231,7 @@
             }
           ],
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.068063,
           "workers": 0
@@ -258,7 +258,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.066964,
           "workers": 0
@@ -282,7 +282,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 4.970916,
           "workers": 8
@@ -308,7 +308,7 @@
           ],
           "concurrent_compilations": 120,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 3.277139,
           "workers": 8
@@ -332,7 +332,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 4,
           "wall_seconds": 4.976955,
           "workers": 8
@@ -358,7 +358,7 @@
           ],
           "concurrent_compilations": 120,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 4,
           "wall_seconds": 2.978421,
           "workers": 8
@@ -383,7 +383,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 4,
           "wall_seconds": 2.099326,
           "workers": 0
@@ -410,7 +410,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 4,
           "wall_seconds": 2.07661,
           "workers": 0
@@ -419,7 +419,7 @@
       "zstandard": "f8745da6ff1ad1e7bab384bd1f9d742439278e99"
     },
     {
-      "coctra_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
+      "mizume_sha256": "46c11c15181df8c488ea9f0b245c7e9932f177f587eaf1a13283ee0bf326e34f",
       "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
       "logical_cpus": 8,
       "machine": "arm64",
@@ -445,7 +445,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 1.984624,
           "workers": 0
@@ -470,7 +470,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 1.960876,
           "workers": 0
@@ -497,7 +497,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 1.96216,
           "workers": 0
@@ -522,7 +522,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 2.024677,
           "workers": 0
@@ -547,7 +547,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 1.96841,
           "workers": 0
@@ -574,7 +574,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 1.957471,
           "workers": 0
@@ -598,7 +598,7 @@
             }
           ],
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 3.367361,
           "workers": 8
@@ -623,7 +623,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 4.707726,
           "workers": 8
@@ -650,7 +650,7 @@
           ],
           "concurrent_compilations": 164,
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 5.116926,
           "workers": 8
@@ -675,7 +675,7 @@
             }
           ],
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.039744,
           "workers": 0
@@ -700,7 +700,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.040028,
           "workers": 0
@@ -727,7 +727,7 @@
           ],
           "concurrent_compilations": 0,
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 1,
           "wall_seconds": 2.109104,
           "workers": 0
@@ -752,7 +752,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 4.906516,
           "workers": 8
@@ -777,7 +777,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 5.186836,
           "workers": 8
@@ -803,7 +803,7 @@
           ],
           "concurrent_compilations": 164,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 3,
           "wall_seconds": 3.292924,
           "workers": 8
@@ -828,7 +828,7 @@
             }
           ],
           "native_timeout_ms": 4000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 4.682286,
           "workers": 8
@@ -853,7 +853,7 @@
             }
           ],
           "native_timeout_ms": 8000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 4.903485,
           "workers": 8
@@ -879,7 +879,7 @@
           ],
           "concurrent_compilations": 164,
           "native_timeout_ms": 2000,
-          "policy": "coctra",
+          "policy": "mizume",
           "repetition": 2,
           "wall_seconds": 3.095334,
           "workers": 8

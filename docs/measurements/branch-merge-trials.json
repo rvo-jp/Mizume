@@ -4,7 +4,7 @@
   "mergiraf_sha256": "5117078f8b087e3bf2e10d43d3c51bf05990e6c21274b8afde7940e15a60f556",
   "trials": [
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "base": "540e53e2f092ff2235b8ce452d93debde0671110",
       "original_parallel_ids": {
         "local": [

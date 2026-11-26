@@ -13,7 +13,7 @@
     "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
     "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
   },
-  "coctra_sha256": "6fac5d12da640359252594f044b61ebf0367c6399e91fd5545c1e435417377a3",
+  "mizume_sha256": "6fac5d12da640359252594f044b61ebf0367c6399e91fd5545c1e435417377a3",
   "common_independent_client": {
     "decode_consumed": {
       "failed": 0,

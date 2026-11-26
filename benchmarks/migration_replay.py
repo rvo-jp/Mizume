@@ -13,7 +13,7 @@ from public_migration import InjectionUnavailable, grade_public, inject_in_copy,
 
 
 def sources(root, arm):
-    if arm == "coctra":
+    if arm == "mizume":
         paths = [root / ARTIFACTS[arm]]
     else:
         paths = [p for p in root.rglob("*") if p.is_file()
@@ -208,8 +208,8 @@ def main():
                     if row["fault_checks"] != fault:
                         raise ValueError("replayed fault disagrees with the original observations")
                     evidence["fault_checks"] = fault
-            trace = row.get("coctra_trace", [])
-            if (scenario == "public" and arm == "coctra" and phase == "migration" and row.get("passed")
+            trace = row.get("mizume_trace", [])
+            if (scenario == "public" and arm == "mizume" and phase == "migration" and row.get("passed")
                     and any("verified_migration" in step for step in trace)):
                 with tempfile.TemporaryDirectory(prefix="migration-receipts-") as temp:
                     graphs = []

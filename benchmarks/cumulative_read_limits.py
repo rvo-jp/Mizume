@@ -163,7 +163,7 @@ def main():
         if any(arm!=rows for arm in reference.values()):
             raise ValueError("control cases differ from Mizume")
         print(json.dumps(dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),
-                              existing_calls=READS,total_budget=LIMIT,coctra=rows,controls=reference),indent=2))
+                              existing_calls=READS,total_budget=LIMIT,mizume=rows,controls=reference),indent=2))
 
 
 if __name__=="__main__":

@@ -77,7 +77,7 @@ pub(super) fn solve(
 }
 
 fn solver() -> Result<PathBuf, &'static str> {
-    match env::var_os("MIZUME_Z3").or_else(|| env::var_os("COCTRA_Z3")) {
+    match env::var_os("MIZUME_Z3") {
         None => Ok(PathBuf::from("z3")),
         Some(path) if Path::new(&path).is_absolute() => Ok(PathBuf::from(path)),
         Some(_) => Err("solver_path_not_absolute"),

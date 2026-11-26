@@ -14,7 +14,7 @@ class CallArgumentTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.graph = Path(directory.name) / ARTIFACTS["coctra"]
+        self.graph = Path(directory.name) / ARTIFACTS["mizume"]
         self.e = GraphEdits()
         self.edit = {"op":"change_call_argument","caller":"first","callee":"handle","parameter":"flag","from":True,"to":False}
 

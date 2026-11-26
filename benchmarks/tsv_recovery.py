@@ -44,7 +44,7 @@ def seed(binary, source, fault):
 
 
 def trial(args, fault, workspace, evaluation):
-    source = workspace / ARTIFACTS["coctra"]
+    source = workspace / ARTIFACTS["mizume"]
     original = seed(args.binary, source, fault)
     before, = submit(args.binary, source, [{"op": "inspect"}])
     seed_hash = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -63,7 +63,7 @@ def trial(args, fault, workspace, evaluation):
           "part of the graph and make the smallest structural edit. Use verify to check the result."
     )
     row = {"fault_probe": result, "input_sha256": seed_hash}
-    row.update(launch(args, "coctra", workspace, prompt, file_cli=True))
+    row.update(launch(args, "mizume", workspace, prompt, file_cli=True))
     try:
         after, = submit(args.binary, source, [{"op": "inspect"}])
         row["changed_nodes"] = sorted(
@@ -77,11 +77,11 @@ def trial(args, fault, workspace, evaluation):
         verification, = submit(args.binary, source, [{"op": "verify"}])
         row["stored_checks"] = [check["passed"] for check in verification["checks"]]
         row["success"] = (
-            row["failure"] is None and row["within_token_budget"] is True and row["observed_only_coctra_tools"]
+            row["failure"] is None and row["within_token_budget"] is True and row["observed_only_mizume_tools"]
             and row["restored_graph"] and row["changed_nodes"] == [fault[0]] and after["revision"] > before["revision"]
             and len(row["stored_checks"]) == 5 and all(row["stored_checks"]) and row["grade"]["passed"]
             and any(step.get("committed_revision") == after["revision"] and step["status"] == "completed"
-                    for step in row["coctra_trace"])
+                    for step in row["mizume_trace"])
         )
     except ValueError as error:
         row.update(success=False, evaluation_error=str(error))

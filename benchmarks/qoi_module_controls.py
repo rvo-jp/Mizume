@@ -45,7 +45,7 @@ def c_program(names, wrong, claims):
         versions.append(f"U old_{name}(U r,U g,U b,U a) {{ return legacy_index(r,g,b,a) + {i}u; }}")
         fields = "{r,g,a,b}" if name == wrong else "{a,g,r,b}"
         versions.append(f'extern "C" U {name}(U r,U g,U b,U a) {{ Pixel pixel = {fields}; return typed_index(pixel) + {i}u; }}')
-    versions += ["#ifdef COCTRA_PROOF","extern U nondet_unsigned();","void compare_scope() {",
+    versions += ["#ifdef MIZUME_PROOF","extern U nondet_unsigned();","void compare_scope() {",
                  "U r=nondet_unsigned(), g=nondet_unsigned(), b=nondet_unsigned(), a=nondet_unsigned();",
                  "switch (nondet_unsigned()) {"]
     # A failing property must not remove any inputs from the other properties.
@@ -95,7 +95,7 @@ def observe(arm, binary, work, names, fault, oracle, shard):
     if arm == "cpp":
         source = work/"candidate.cpp"
         program = c_program
-        formal = [binary,"--cpp11","-DCOCTRA_PROOF","--function","compare_scope","--slice-formula","--sat-solver","cadical","--json-ui",source]
+        formal = [binary,"--cpp11","-DMIZUME_PROOF","--function","compare_scope","--slice-formula","--sat-solver","cadical","--json-ui",source]
         native = ["clang++","-std=c++11","-O2","-dynamiclib",source]
         environment = os.environ.copy()
         verdict = cbmc_verdict

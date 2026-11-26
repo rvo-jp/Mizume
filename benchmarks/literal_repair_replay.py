@@ -33,10 +33,10 @@ def replay(row, binary, cases, reference, follow_suggestion=False):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         restore(SOURCE_DIR, row["source_sha256"], root)
-        identities = install("coctra", root, binary, cases)
-        if digest(sources(root, "coctra")) != row["with_examples_sha256"]:
+        identities = install("mizume", root, binary, cases)
+        if digest(sources(root, "mizume")) != row["with_examples_sha256"]:
             raise ValueError("treatment differs from published native examples")
-        source = root / ARTIFACTS["coctra"]
+        source = root / ARTIFACTS["mizume"]
         before = source.read_bytes()
         snapshot = json.loads(before)
         evidence = {k: row[k] for k in ("repetition", "stage", "source_sha256", "with_examples_sha256")}
@@ -78,10 +78,10 @@ def replay(row, binary, cases, reference, follow_suggestion=False):
         checked, = submit(binary, source, [{"op": "verify"}])
         if [c["actual"] for c in checked["function_checks"]] != [c[-1] for c in cases]:
             raise ValueError("restored native results differ from the public examples")
-        checks = grade_public("coctra", root, binary, 200, 200, "recovery")
+        checks = grade_public("mizume", root, binary, 200, 200, "recovery")
         if len(checks) != 12 or any(values != [True] * 5 for values in checks.values()):
             raise ValueError("independent clients rejected the repair")
-        return {**evidence, "output_sha256": digest(sources(root, "coctra")), "repair": receipt,
+        return {**evidence, "output_sha256": digest(sources(root, "mizume")), "repair": receipt,
                 "verified_requirements": verified, "matches_accepted_except_revision": True,
                 "actual": [c["actual"] for c in checked["function_checks"]], "external_checks": checks}, final
 
@@ -99,7 +99,7 @@ def main():
     cases = examples(200, 200)
     print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "audit_sha256": AUDIT_SHA256,
                       "origin_sha256": ORIGIN_SHA256, **({"follow_suggestion":True} if args.follow_suggestion else {})}))
-    states = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "coctra"}
+    states = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "mizume"}
     for repetition in range(1, 6):
         reference = None
         for stage in ("migration", "fault", "recovery"):

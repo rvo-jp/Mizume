@@ -61,7 +61,7 @@ def run(binary, root):
     expected[str(module)]["functions"].remove(helper)
     if expected!=current["nodes"] or current["byte_fixtures"]!=left["byte_fixtures"]:
         raise ValueError("the merge modified unrelated implementation or tests")
-    checks = grade("coctra",project,root/"native",binary,{SYMBOL:0})
+    checks = grade("mizume",project,root/"native",binary,{SYMBOL:0})
     if checks["failures"]:
         raise ValueError(checks)
     return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),right=right_head,

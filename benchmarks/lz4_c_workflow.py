@@ -230,7 +230,7 @@ def check_planned_release(binary, project, graph, old_release, boundary, blocks)
             "accepted_native_examples":len(accepted["verified_requirements"]),"omission_detected":True}
 
 
-def coctra(binary, project, graph, imported, binding, digest, blocks):
+def mizume(binary, project, graph, imported, binding, digest, blocks):
     pin = dict(op="replace", id=binding, node=dict(imported, archive=digest))
     first, _ = graph_query(binary, graph, "deliver", dict(revision=1, artifact="dylib", output="first.dylib", edits=[pin]))
     if first["artifact"]["status"] != "published" or len(first["verified_requirements"]) != len(blocks)*len(SIZES):
@@ -442,7 +442,7 @@ def main():
     blocks = inputs(library / "liblz4.dylib")
     with TemporaryDirectory(prefix="mizume-lz4-c-") as folder:
         root = Path(folder).resolve()
-        project = root / "coctra"
+        project = root / "mizume"
         assets = root / "archives"
         project.mkdir()
         assets.mkdir()
@@ -471,8 +471,8 @@ def main():
         if direct:
             graph_digest = sha256(static_library.read_bytes()).hexdigest()
             shutil.copyfile(static_library,assets / f"{graph_digest}.a")
-        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "COCTRA_NATIVE_ARCHIVES": str(assets)}):
-            graph_result = coctra(binary, project, graph, imported, binding, graph_digest, blocks)
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
+            graph_result = mizume(binary, project, graph, imported, binding, graph_digest, blocks)
             if args.compare_native_wait:
                 measured = compare_wait(args.compare_native_wait.resolve(), binary, graph)
                 print(json.dumps(measured, indent=2, sort_keys=True))
@@ -486,9 +486,9 @@ def main():
                 for report in controls.values()):
             raise ValueError("the independent C clients gave unexpected results")
         result = {"release":"v1.10.0","blocks":len(blocks),"prefix_lengths":SIZES,
-                  "coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
+                  "mizume_sha256":sha256(binary.read_bytes()).hexdigest(),
                   "upstream_archive_sha256":sha256(static_library.read_bytes()).hexdigest(),
-                  "pinned_archive_sha256":graph_digest,"coctra":graph_result,"source_controls":controls}
+                  "pinned_archive_sha256":graph_digest,"mizume":graph_result,"source_controls":controls}
         if direct:
             result.update(direct_import=True,source_control_archive_sha256=digest)
         if binding_sizes:

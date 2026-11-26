@@ -26,6 +26,8 @@ python3 benchmarks/history_recovery_trials.py AGENTS.jsonl \
 
 macOS arm64 と固定版 xxHash を使用する。作業ディレクトリは各試行で作り直す。`--preflight` はモデルを呼ばない。実エージェント試行では新規のローカルセッションを保持し、同じ内容のセッションの利用量だけを読む。
 
+保存済みの試行をローカルの Codex 履歴から `--regrade` で再採点するときは、開始時の Git コミットと MCP 接続名を照合できるように、計測時のスクリプトと記録を使う。 [計測時のスクリプト](https://github.com/rvo-jp/Mizume/blob/1c686bb9081d3654f555b542eb987138ac8ea906/benchmarks/history_recovery_trials.py)
+
 その試行の出力名を `--regrade` で指定すると、保存済みの提出と対応するローカルセッションの確定操作を再生し、同じ採点器で再検査する。再採点時に元の起動時間・入力・ツールイベントは保持する。
 
 ## Rust・C++ の既存ツールによる反証

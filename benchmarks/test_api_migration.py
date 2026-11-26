@@ -13,7 +13,7 @@ class MigrationOracleTests(unittest.TestCase):
                 root = Path(temp)
                 write_project(arm, root, binary, 2, 0, "exception")
                 source = root / ARTIFACTS[arm]
-                if arm == "coctra":
+                if arm == "mizume":
                     snapshot, names = inspect_solution(binary, source)
                     route, = names[None, "route_0001"]
                     body = snapshot["nodes"][str(route)]["result"]
@@ -41,7 +41,7 @@ class MigrationOracleTests(unittest.TestCase):
                 root = Path(temp)
                 write_project(arm, root, binary, 2, 0, "uniform")
                 source = root / ARTIFACTS[arm]
-                if arm == "coctra":
+                if arm == "mizume":
                     snapshot, names = inspect_solution(binary, source)
                     route, = names[None, "route_0001"]
                     submit(binary, source, [{"op": "begin", "revision": snapshot["revision"]},
@@ -55,7 +55,7 @@ class MigrationOracleTests(unittest.TestCase):
                     source.write_text(before.replace(old, new))
                 with self.assertRaises(ValueError) as error:
                     grade(arm, root, binary, 2, 0, "uniform")
-                if arm == "coctra":
+                if arm == "mizume":
                     self.assertIn("private_callee", error.exception.codes)
                 else:
                     self.assertIn("route_0001", str(error.exception))

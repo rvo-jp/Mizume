@@ -1,6 +1,6 @@
 {
-  "coctra_graph_nodes": 608,
-  "coctra_result_migration": {
+  "mizume_graph_nodes": 608,
+  "mizume_result_migration": {
     "declared_c_abi": {
       "added_symbols": 0,
       "changed_signatures": 0,

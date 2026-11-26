@@ -36,7 +36,7 @@ def inspect_inputs(project, env, work, cases, inputs):
     original = file.read_text()
     expressions = ", ".join(EXPRESSIONS.values())
     snippet = f"""
-        std::fs::write(std::env::var_os("COCTRA_OBSERVATION").unwrap(),
+        std::fs::write(std::env::var_os("MIZUME_OBSERVATION").unwrap(),
             [{expressions}].iter().map(|v| if *v {{ "1" }} else {{ "0" }}).collect::<String>()).unwrap();"""
     replace_before(file, original, snippet)
     try:
@@ -45,7 +45,7 @@ def inspect_inputs(project, env, work, cases, inputs):
         side = work / "decisions"
         for i in sorted(inputs):
             side.unlink(missing_ok=True)
-            paged, plain = observe(probe_binary, dict(env, COCTRA_OBSERVATION=str(side)), work, cases[i])
+            paged, plain = observe(probe_binary, dict(env, MIZUME_OBSERVATION=str(side)), work, cases[i])
             bits = side.read_text()
             if set(bits) - {"0", "1"} or len(bits) != len(EXPRESSIONS):
                 raise ValueError("incomplete observation")

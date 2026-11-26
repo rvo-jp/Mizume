@@ -109,7 +109,7 @@ XXH32 のフラグ付き入口を構築し、`true` の委譲先のシードだ�
 再現には、分岐の選択を導入する前のコミット `8a0d105` と現在版を、同じ Rust・Clang と macOS arm64 環境でビルドする。処理系と基準コミットを固定して、次を実行する。スクリプトは全例と各方式の再検証を要求 ID・結果単位で照合し、旧例のページから回帰の集合も確認する。
 
 ```sh
-python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/8a0d105/coctra
+python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/8a0d105/mizume
 ```
 
 ### 同じ動的ライブラリを読む公開入口
@@ -124,7 +124,7 @@ python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/8
 
 ```sh
 # 151bc1f から別にビルドした Mizume を対照にする。
-python3 benchmarks/review_xxhash.py --compare-paired-replay /path/to/151bc1f/coctra
+python3 benchmarks/review_xxhash.py --compare-paired-replay /path/to/151bc1f/mizume
 ```
 
 ### 承認した旧観測を別の接続で使う
@@ -200,7 +200,7 @@ python3 benchmarks/review_scaling.py --rules
 
 `--callers 2 --unrelated 0` で小さい同等ケースを確認できる。候補、ビルドした利用側、Git 対照は一時ディレクトリに作られる。
 
-旧条件の検査で測定前後の応答と時間を対にするには、変更前の実行ファイルを `--rules --prior-binary /path/to/previous/coctra` で指定する。
+旧条件の検査で測定前後の応答と時間を対にするには、変更前の実行ファイルを `--rules --prior-binary /path/to/previous/mizume` で指定する。
 
 言語サーバーの対照は、利用できる rust-analyzer と clangd の実行ファイルを指定する。
 
@@ -208,4 +208,4 @@ python3 benchmarks/review_scaling.py --rules
 python3 benchmarks/review_lsp.py --rust-analyzer /path/to/rust-analyzer --clangd /usr/bin/clangd
 ```
 
-分岐を考慮する前後を比較するには、`python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/previous/coctra` で `8a0d105` の実行ファイルを指定する。
+分岐を考慮する前後を比較するには、`python3 benchmarks/xxhash_call_synthesis.py --compare-dispatch-review /path/to/previous/mizume` で `8a0d105` の実行ファイルを指定する。

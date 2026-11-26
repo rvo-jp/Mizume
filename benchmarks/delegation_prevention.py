@@ -16,14 +16,14 @@ from public_migration import (BITS, expected_bases, function, graph_client, grou
 
 
 def exercise(project, binary, config, bindings):
-    graph = project / ARTIFACTS["coctra"]
+    graph = project / ARTIFACTS["mizume"]
     state, names = inspect_solution(binary, graph)
     legacy = function(names, "rates", "fee")
     variant = function(names, "rates", "fee_with_delta")
     controls = project.parent / "control"
     shutil.copytree(project, controls)
-    inject_in_copy("coctra", controls, binary)
-    fault = verify_fault("coctra", controls, binary, config["callers"], config["unrelated"], bindings)
+    inject_in_copy("mizume", controls, binary)
+    fault = verify_fault("mizume", controls, binary, config["callers"], config["unrelated"], bindings)
     size = graph.stat().st_size
     edits = GraphEdits(state["revision"], state["next_id"])
     contract = {"kind": "requirement", "retained": True, "statement": "Preserve the old public forwarding default.",
@@ -32,7 +32,7 @@ def exercise(project, binary, config, bindings):
     edits.commit(binary, graph)
     snapshot = graph.read_bytes()
     try:
-        inject_in_copy("coctra", project, binary)
+        inject_in_copy("mizume", project, binary)
     except BuildError as error:
         if error.codes != ["delegation_mismatch"]:
             raise
@@ -81,9 +81,9 @@ def main():
     print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                       "report_sha256": hashlib.sha256(args.report.read_bytes()).hexdigest()}))
     with tempfile.TemporaryDirectory() as temp:
-        bindings = make_public("coctra", Path(temp), binary, config["callers"], config["unrelated"], False)
+        bindings = make_public("mizume", Path(temp), binary, config["callers"], config["unrelated"], False)
     for row in rows:
-        if row["arm"] == "coctra" and row["phase"] == "migration":
+        if row["arm"] == "mizume" and row["phase"] == "migration":
             evidence = {"repetition": row["repetition"], "source": row["output_sha256"], "accepted": row["passed"]}
             if row["passed"]:
                 with tempfile.TemporaryDirectory() as temp:

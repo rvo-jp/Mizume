@@ -12,7 +12,7 @@ from concurrent_git import commit, git
 from public_exception import change_route
 from public_migration import BITS, check, function, inject_in_copy, make_public, text_client
 
-ARMS = ("coctra", "rust", "cpp")
+ARMS = ("mizume", "rust", "cpp")
 CASES = {
     "approved_exception": (True, False),
     "missing_saved_example": (False, False),
@@ -27,7 +27,7 @@ def add_saved_examples(arm, project, binary, offset, add_example, weaken):
     expected = {"legacy": INPUT + (-3 if weaken else 3)}
     if add_example:
         expected["exception"] = INPUT + offset - 2
-    if arm != "coctra":
+    if arm != "mizume":
         (project / MANIFEST).write_text(json.dumps(expected, indent=2) + "\n")
         return expected
 
@@ -67,7 +67,7 @@ def graph_query(binary, path, tool, arguments):
 
 
 def saved_checks(arm, project, binary, offset, expected):
-    if arm == "coctra":
+    if arm == "mizume":
         path = project / ARTIFACTS[arm]
         graph, _ = inspect_solution(binary, path)
         actual = {node["statement"]: node["expected_result"] for node in graph["nodes"].values()
@@ -103,7 +103,7 @@ def text_examples(arm, project, offset, examples):
 
 
 def review_graph(binary, project, bindings, offset, add_example, weaken):
-    path = project / ARTIFACTS["coctra"]
+    path = project / ARTIFACTS["mizume"]
     changes, change_bytes = graph_query(binary, path, "review", {
         "base_commit": "HEAD", "section": "requirement_changes",
     })
@@ -136,7 +136,7 @@ def review_graph(binary, project, bindings, offset, add_example, weaken):
 
 
 def prior_replay(arm, project, binary, offset, weaken):
-    if arm == "coctra":
+    if arm == "mizume":
         path = project / ARTIFACTS[arm]
         report, _ = graph_query(binary, path, "review", {
             "base_commit": "HEAD", "section": "prior_examples",
@@ -172,7 +172,7 @@ def calibrate(binary, callers, unrelated):
             if not all(saved_checks(arm, base, binary, offset, initial)):
                 raise ValueError("baseline saved examples fail")
             git(base, "init", "--quiet")
-            (base / ".git/info/exclude").write_text(".coctra.lock\n")
+            (base / ".git/info/exclude").write_text(".mizume.lock\n")
             commit(base, "Record baseline")
             for case, (add_example, weaken) in CASES.items():
                 project = root / case
@@ -198,7 +198,7 @@ def calibrate(binary, callers, unrelated):
                 want = [] if case == "approved_exception" else ["exception"] if not add_example else ["legacy"]
                 if stored_acceptance_defects != want:
                     raise ValueError("incorrect saved-contract disposition")
-                if arm == "coctra":
+                if arm == "mizume":
                     observation = review_graph(binary, project, bindings, offset, add_example, weaken)
                 else:
                     diff = git(project, "diff", "--no-ext-diff", "--no-renames", "--", ".")

@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-enum { byte_limit = COCTRA_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
+enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
 
 struct bytes {
     unsigned char *data;
@@ -24,7 +24,7 @@ struct read_budget {
     uint64_t *shared_remaining;
 };
 
-void coctra_bytes_drop(struct bytes *buffer) {
+void mizume_bytes_drop(struct bytes *buffer) {
     if (buffer != NULL) {
         free(buffer->data);
         free(buffer);
@@ -103,8 +103,8 @@ static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
     return status;
 }
 
-struct bytes *coctra_bytes_new(struct bytes *old, const char *path, struct read_budget *budget) {
-    coctra_bytes_drop(old);
+struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_budget *budget) {
+    mizume_bytes_drop(old);
     struct bytes *buffer = calloc(1, sizeof *buffer);
     if (buffer == NULL) {
         _Exit(no_memory);
@@ -118,7 +118,7 @@ struct bytes *coctra_bytes_new(struct bytes *old, const char *path, struct read_
     }
     int status = path == NULL ? 0 : read_file(buffer, path, limit);
     if (status != 0) {
-        coctra_bytes_drop(buffer);
+        mizume_bytes_drop(buffer);
         _Exit(status);
     }
     if (budget != NULL) {
@@ -132,29 +132,29 @@ struct bytes *coctra_bytes_new(struct bytes *old, const char *path, struct read_
     return buffer;
 }
 
-int32_t coctra_bytes_len(const struct bytes *buffer) {
+int32_t mizume_bytes_len(const struct bytes *buffer) {
     return (int32_t)buffer->len;
 }
 
-unsigned char *coctra_bytes_data(struct bytes *buffer) {
+unsigned char *mizume_bytes_data(struct bytes *buffer) {
     return buffer->data;
 }
 
-void coctra_bytes_truncate(struct bytes *buffer, uint64_t length) {
+void mizume_bytes_truncate(struct bytes *buffer, uint64_t length) {
     if (length > buffer->len) {
         _Exit(bad_data);
     }
     buffer->len = (size_t)length;
 }
 
-int32_t coctra_bytes_at(const struct bytes *buffer, int32_t index) {
+int32_t mizume_bytes_at(const struct bytes *buffer, int32_t index) {
     if (index < 0 || (size_t)index >= buffer->len) {
         _Exit(bad_data);
     }
     return buffer->data[index];
 }
 
-void coctra_bytes_append(struct bytes *buffer, int32_t value) {
+void mizume_bytes_append(struct bytes *buffer, int32_t value) {
     if (value < 0 || value > UINT8_MAX) {
         _Exit(bad_data);
     }
@@ -165,7 +165,7 @@ void coctra_bytes_append(struct bytes *buffer, int32_t value) {
     }
 }
 
-void coctra_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
+void mizume_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
     if (value < 0 || value > UINT8_MAX || count < 0) {
         _Exit(bad_data);
     }
@@ -180,7 +180,7 @@ void coctra_bytes_repeat(struct bytes *buffer, int32_t value, int32_t count) {
     buffer->len += (size_t)count;
 }
 
-void coctra_bytes_append_i32(struct bytes *buffer, int32_t value) {
+void mizume_bytes_append_i32(struct bytes *buffer, int32_t value) {
     char decimal[12];
     int length = snprintf(decimal, sizeof decimal, "%" PRId32, value);
     if (length < 0 || (size_t)length >= sizeof decimal) {
@@ -192,8 +192,8 @@ void coctra_bytes_append_i32(struct bytes *buffer, int32_t value) {
     }
 }
 
-void coctra_bytes_save(const struct bytes *buffer, const char *path) {
-    static const char suffix[] = ".coctra-output.XXXXXX";
+void mizume_bytes_save(const struct bytes *buffer, const char *path) {
+    static const char suffix[] = ".mizume-output.XXXXXX";
     const char *separator = strrchr(path, '/');
     size_t parent = separator == NULL ? 0 : (size_t)(separator - path) + 1;
     if (parent > SIZE_MAX - sizeof suffix) {

@@ -65,7 +65,7 @@ class SourceArchiveTests(unittest.TestCase):
             directory = source_directory(report)
             directory.mkdir()
             lines = [{"config": {"callers": 2, "unrelated": 0}}]
-            for arm in ("coctra", "rust", "cpp"):
+            for arm in ("mizume", "rust", "cpp"):
                 project = root / arm
                 project.mkdir()
                 write_project(arm, project, binary, 2, 0, "exception")
@@ -102,7 +102,7 @@ class SourceArchiveTests(unittest.TestCase):
                 else:
                     make_public(arm, workspace, binary, 2, 0, True)
                     session = "1" * 64
-                return {"coctra_trace":[], "session_sha256":session, "failure":None, "within_token_budget":True}
+                return {"mizume_trace":[], "session_sha256":session, "failure":None, "within_token_budget":True}
 
             with patch("migration_trials.launch", side_effect=perform_edit):
                 rows = list(trial(args, "rust", 1, root / "unused-tool", set()))
@@ -139,7 +139,7 @@ class SourceArchiveTests(unittest.TestCase):
             recovery = "regression" in prompt
             self.assertIn("Preserve the 5 supplied public examples", options["delivery"])
             trace = []
-            if arm == "coctra":
+            if arm == "mizume":
                 source = project / ARTIFACTS[arm]
                 graph, _ = inspect_solution(binary, source)
                 revision = graph["revision"]
@@ -154,7 +154,7 @@ class SourceArchiveTests(unittest.TestCase):
             else:
                 make_public(arm, project, binary, 2, 200, True)
             return {"failure": None, "agent_status":0, "session_sha256":("2" if recovery else "1")*64,
-                    "within_token_budget": True, "coctra_trace":trace, "observed_only_coctra_tools":arm=="coctra"}
+                    "within_token_budget": True, "mizume_trace":trace, "observed_only_mizume_tools":arm=="mizume"}
 
         with tempfile.TemporaryDirectory() as temp, patch("migration_trials.launch", side_effect=edit):
             args = SimpleNamespace(scenario="public", callers=2, unrelated=200, binary=binary,

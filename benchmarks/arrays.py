@@ -49,7 +49,7 @@ def cases(changed, *, slot_bias=1):
 
 def local_edit(arm, before, after, *, repair=False):
     """Check that the existing modules outside the current task's scope were preserved."""
-    if arm != "coctra":
+    if arm != "mizume":
         weights = b"pub mod weights {" if arm == "rust" else b"namespace weights {"
         application = b"pub mod application {" if arm == "rust" else b"namespace application {"
         if repair:

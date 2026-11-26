@@ -36,7 +36,7 @@ def prepare(binary, project, affected, unrelated):
         base.node("module", name="independent", functions=independent, exports=[])
     base.commit(binary, path)
     git(project, "init", "--quiet")
-    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    (project / ".git/info/exclude").write_text(".mizume.lock\n")
     git_id = commit(project, "Baseline with independent functions")
     graph_bytes = path.stat().st_size
     edit = [{"op": "replace", "id": value, "node": {"kind": "i32", "value": 8}}]
@@ -126,7 +126,7 @@ def measure_rules(binaries, retained, unrelated):
             base.node("module", name="independent", functions=functions, exports=[])
         base.commit(binaries[-1],path)
         git(project,"init","--quiet")
-        (project / ".git/info/exclude").write_text(".coctra.lock\n")
+        (project / ".git/info/exclude").write_text(".mizume.lock\n")
         baseline = commit(project,"Approve retained structural rules")
         changes = GraphEdits(1,base.next_id)
         # Remove the obsolete rules, then leave one broken forwarding edge and

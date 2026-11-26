@@ -1,6 +1,6 @@
 {
   "blocks": 12,
-  "coctra": {
+  "mizume": {
     "approved_revision": {
       "after_length": 32,
       "approved_conditions": 13,
@@ -49,7 +49,7 @@
     "static_rejection": "delegation_mismatch",
     "verified_retained_and_new": 60
   },
-  "coctra_sha256": "d600bb1c206f7a31807b503d1a0032c69c3ec7449f2cbd5f02479dd70ab98ef0",
+  "mizume_sha256": "d600bb1c206f7a31807b503d1a0032c69c3ec7449f2cbd5f02479dd70ab98ef0",
   "direct_import": true,
   "pinned_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f",
   "prefix_lengths": [

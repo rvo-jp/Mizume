@@ -1,5 +1,5 @@
 {
-  "coctra_sha256": "4e41fc0535ff758fa7192cf23b290c985fbc4d614a1031c54273d2d5d955b99d",
+  "mizume_sha256": "4e41fc0535ff758fa7192cf23b290c985fbc4d614a1031c54273d2d5d955b99d",
   "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
   "logical_cpus": 8,
   "machine": "arm64",
@@ -86,7 +86,7 @@
         }
       ],
       "concurrent_compilations": 0,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 3,
       "wall_seconds": 2.044318,
       "workers": 0
@@ -171,7 +171,7 @@
         }
       ],
       "concurrent_compilations": 107,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 1,
       "wall_seconds": 2.999332,
       "workers": 8
@@ -256,7 +256,7 @@
         }
       ],
       "concurrent_compilations": 101,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 3,
       "wall_seconds": 2.883779,
       "workers": 8
@@ -342,7 +342,7 @@
         }
       ],
       "concurrent_compilations": 0,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 2,
       "wall_seconds": 2.027032,
       "workers": 0
@@ -428,7 +428,7 @@
         }
       ],
       "concurrent_compilations": 0,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 1,
       "wall_seconds": 2.111032,
       "workers": 0
@@ -513,7 +513,7 @@
         }
       ],
       "concurrent_compilations": 100,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 2,
       "wall_seconds": 2.918079,
       "workers": 8
@@ -598,7 +598,7 @@
         }
       ],
       "concurrent_compilations": 100,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 4,
       "wall_seconds": 2.98374,
       "workers": 8
@@ -684,7 +684,7 @@
         }
       ],
       "concurrent_compilations": 0,
-      "policy": "coctra",
+      "policy": "mizume",
       "repetition": 4,
       "wall_seconds": 2.038739,
       "workers": 0

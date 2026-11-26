@@ -15,20 +15,21 @@ class TransportEvidenceTests(unittest.TestCase):
         arguments = {"revision": 1}
         body = {"revision": 2}
         reply = {"content": [{"type": "text", "text": json.dumps(body)}]}
-        mcp = {"type": "mcp_tool_call", "server": "coctra", "tool": "apply", "status": "completed",
+        mcp = {"type": "mcp_tool_call", "server": "mizume", "tool": "apply", "status": "completed",
                "arguments": arguments, "result": reply}
-        raw = shlex.join(["./coctra", "call", PROJECT, "apply", json.dumps(arguments)])
+        raw = shlex.join(["./mizume", "call", PROJECT, "apply", json.dumps(arguments)])
         shell = {"type": "command_execution", "command": shlex.join(["/bin/zsh", "-lc", raw]),
                  "exit_code": 0, "aggregated_output": json.dumps(body)}
         answer = {"type": "agent_message", "text": "OK"}
-        renamed_shell = dict(shell, command=shell["command"].replace("./coctra", "./mizume"))
-        for transport, action in (("mcp", mcp), ("mcp", dict(mcp, server="mizume")),
-                                  ("shell", shell), ("shell", renamed_shell)):
+        for transport, action in (("mcp", mcp), ("shell", shell)):
             self.assertEqual(observe(transcript(action, answer), transport, "apply", arguments), (body, True, 1))
             self.assertEqual(observe(transcript(action, action, answer), transport, "apply", arguments), (None, True, 2))
             self.assertIsNone(observe(transcript(action), transport, "apply", {"revision": True})[0])
         for invalid in ({**mcp, "result": {**reply, "isError": True}}, {**mcp, "result": {"content": [42]}}):
             self.assertIsNone(observe(transcript(invalid), "mcp", "apply", arguments)[0])
+        self.assertIsNone(observe(transcript(dict(mcp, server="unrelated")), "mcp", "apply", arguments)[0])
+        wrong_command = shell["command"].replace("./mizume", "./unrelated")
+        self.assertIsNone(observe(transcript(dict(shell, command=wrong_command)), "shell", "apply", arguments)[0])
         self.assertIsNone(observe(transcript({**shell, "command": raw + " && true"}), "shell", "apply", arguments)[0])
 
     def test_summary_checks_state_response_native_receipt_and_unique_sessions(self):

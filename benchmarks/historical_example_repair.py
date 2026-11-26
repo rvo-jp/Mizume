@@ -113,7 +113,7 @@ def investigate(binary, work):
             or changed!=[toggles[0]] or not accepted["nodes"][str(new_case)]["retained"]
             or accepted["byte_fixtures"]["requirements"][str(new_case)]!=old_ref):
         raise ValueError("recovery did not retain the exact fixture or changed unrelated nodes")
-    image = build_library("coctra",path.parent,work/"native",binary)
+    image = build_library("mizume",path.parent,work/"native",binary)
     oracle, _ = reference_data()
     rows = check(image,oracle_examples(oracle,fixture_bytes,{
         "XXH32_unseeded":0,"XXH32_record":1,SYMBOL:1,

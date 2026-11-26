@@ -3,7 +3,7 @@
   "rows": [
     {
       "callers": 20,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 20,
       "faulty_caller": 14,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
@@ -28,7 +28,7 @@
     },
     {
       "callers": 200,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 200,
       "faulty_caller": 140,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
@@ -53,7 +53,7 @@
     },
     {
       "callers": 20,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 20,
       "faulty_caller": 14,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
@@ -78,7 +78,7 @@
     },
     {
       "callers": 200,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 200,
       "faulty_caller": 140,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
@@ -103,7 +103,7 @@
     },
     {
       "callers": 200,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 200,
       "faulty_caller": 140,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
@@ -128,7 +128,7 @@
     },
     {
       "callers": 20,
-      "coctra_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
+      "mizume_sha256": "6faf31520e616b45ae1ff4172ca7a45bc3b4a87abe7184fb89656df7f79993e6",
       "confirmed_functions": 20,
       "faulty_caller": 14,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",

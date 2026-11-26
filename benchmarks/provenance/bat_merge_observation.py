@@ -106,7 +106,7 @@ def edits(source, changes):
 
 def capture_statement(index, local):
     return f"""
-            if let Some(directory) = std::env::var_os("COCTRA_TRACE") {{
+            if let Some(directory) = std::env::var_os("MIZUME_TRACE") {{
                 use std::io::Write;
                 use std::os::unix::ffi::OsStrExt;
                 let mut bytes = Vec::new();
@@ -128,7 +128,7 @@ def compare(project, binary, trace=None):
         if trace is not None:
             directory = trace / source
             directory.mkdir(parents=True)
-            env["COCTRA_TRACE"] = str(directory)
+            env["MIZUME_TRACE"] = str(directory)
         result = tab_case(project, binary, config, None, "4", cli, **env)
         result.check_returncode()
         results.append(result.stdout)

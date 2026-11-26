@@ -63,35 +63,35 @@ def prepare_graph(binary, run, examples):
     wanted["revision"] += 1
     for id,value in changed.items():
         wanted["nodes"][str(id)]["value"] = value
-    assert_fault(statuses(build_library("coctra",path.parent,run/"fault-image",binary),examples))
+    assert_fault(statuses(build_library("mizume",path.parent,run/"fault-image",binary),examples))
     return prior, {"solution.spg.json":path.read_bytes()}, wanted, sorted(changed), recorded
 
 
 def spg(binary, baseline, run, examples):
     run.mkdir()
     prior, fault, wanted, locations, recorded = prepare_graph(binary,run,examples)
-    for label,coctra in (("legacy",baseline),("independent",binary)):
+    for label,mizume in (("legacy",baseline),("independent",binary)):
         project = run/label
         project.mkdir()
         head = initialize(project,prior,fault)
         path = project/"solution.spg.json"
         start = monotonic()
-        reply,report = call(coctra,path,"recover",{})
+        reply,report = call(mizume,path,"recover",{})
         duration = monotonic()-start
         if label == "legacy":
             if (not reply["isError"] or report["diagnostics"][0]["code"]!="no_snapshot_repair"
                     or semantic_snapshot(path)!=recorded):
                 raise ValueError("the single-restoration control did not refuse correctly")
-            yield dict(arm="coctra",condition=label,head=head,duration=duration,report=report)
+            yield dict(arm="mizume",condition=label,head=head,duration=duration,report=report)
         else:
             if (reply["isError"] or report["snapshot_repair"]["nodes"]!=locations
                     or semantic_snapshot(path)!=wanted or len(report["verified_requirements"])!=492):
                 raise ValueError(("expected both regressions to be repaired",report))
-            image = build_library("coctra",project,run/"correct-image",binary)
+            image = build_library("mizume",project,run/"correct-image",binary)
             grade = statuses(image,examples)
             if any(item["failures"] for item in grade.values()):
                 raise ValueError(grade)
-            yield dict(arm="coctra",condition=label,head=head,duration=duration,report={
+            yield dict(arm="mizume",condition=label,head=head,duration=duration,report={
                 k:len(v) if k=="verified_requirements" else v for k,v in report.items()
             }, native=grade)
 
@@ -156,7 +156,7 @@ def main():
         print(json.dumps(dict(kind="configuration",
                               baseline_sha256=sha256(baseline.read_bytes()).hexdigest(),
                               binary_sha256=sha256(binary.read_bytes()).hexdigest())),flush=True)
-        for row in spg(binary,baseline,root/"coctra",examples):
+        for row in spg(binary,baseline,root/"mizume",examples):
             print(json.dumps(row),flush=True)
         for arm in ARMS:
             print(json.dumps(source(arm,root/arm,binary,examples)),flush=True)

@@ -21,11 +21,11 @@ class NativeReportTests(unittest.TestCase):
         header = dict(rounds=ROUNDS, seed=SEED, shuffle_seed=0, warmups=1, timed_runs=7)
         rows = [dict(arm=arm, repetition=i, source_sha256=d, executable_sha256="c"*64, checks=[0, 0, 1]) for (arm, i), d in sorted(accepted.items())]
         for lap, (arm, i) in schedule(accepted):
-            wall = 500 if lap == 0 else (120 if arm == "coctra" else 100)
+            wall = 500 if lap == 0 else (120 if arm == "mizume" else 100)
             rows.append(dict(arm=arm, repetition=i, lap=lap, exit=0, wall_ns=wall, user_seconds=0.01,
                              system_seconds=0.001, max_rss_bytes=2048))
         verdict = assess(header, rows, accepted)
-        self.assertEqual(verdict["summary"]["coctra"]["medians"]["wall_ns"], 120)
+        self.assertEqual(verdict["summary"]["mizume"]["medians"]["wall_ns"], 120)
         self.assertEqual(verdict["within_native_margin"]["rust"], {"wall_ns": False, "max_rss_bytes": True})
         with self.assertRaisesRegex(ValueError, "out-of-order"):
             assess(header, rows[:-1], accepted)

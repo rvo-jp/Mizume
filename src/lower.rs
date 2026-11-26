@@ -55,7 +55,7 @@ pub(crate) fn functions<'a>(
             uses_buffers |= !function.buffers.is_empty();
             write!(
                 module,
-                "define internal {} @coctra.fn.{id}(",
+                "define internal {} @mizume.fn.{id}(",
                 llvm_type(*returns)
             )
             .unwrap();
@@ -83,16 +83,16 @@ pub(crate) fn functions<'a>(
     }
     if uses_buffers {
         module.push_str(concat!(
-            "declare ptr @coctra_bytes_new(ptr, ptr, ptr)\n",
-            "declare void @coctra_bytes_drop(ptr)\n",
-            "declare i32 @coctra_bytes_len(ptr)\n",
-            "declare ptr @coctra_bytes_data(ptr)\n",
-            "declare void @coctra_bytes_truncate(ptr, i64)\n",
-            "declare i32 @coctra_bytes_at(ptr, i32)\n",
-            "declare void @coctra_bytes_append(ptr, i32)\n",
-            "declare void @coctra_bytes_repeat(ptr, i32, i32)\n",
-            "declare void @coctra_bytes_append_i32(ptr, i32)\n",
-            "declare void @coctra_bytes_save(ptr, ptr)\n",
+            "declare ptr @mizume_bytes_new(ptr, ptr, ptr)\n",
+            "declare void @mizume_bytes_drop(ptr)\n",
+            "declare i32 @mizume_bytes_len(ptr)\n",
+            "declare ptr @mizume_bytes_data(ptr)\n",
+            "declare void @mizume_bytes_truncate(ptr, i64)\n",
+            "declare i32 @mizume_bytes_at(ptr, i32)\n",
+            "declare void @mizume_bytes_append(ptr, i32)\n",
+            "declare void @mizume_bytes_repeat(ptr, i32, i32)\n",
+            "declare void @mizume_bytes_append_i32(ptr, i32)\n",
+            "declare void @mizume_bytes_save(ptr, ptr)\n",
         ));
     }
 }
@@ -104,7 +104,7 @@ pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
         Type::Size => "i64",
         Type::Path => "{ ptr, ptr }",
         Type::ByteView | Type::ByteOutput => "{ ptr, i64 }",
-        Type::Record(record) => return Cow::Owned(format!("%coctra.record.{record}")),
+        Type::Record(record) => return Cow::Owned(format!("%mizume.record.{record}")),
     })
 }
 
@@ -252,9 +252,9 @@ impl Function<'_> {
                 Node::ByteBuffer { source, .. } => self.declare_buffer(id, source),
                 Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
                     let operation = if matches!(self.graph.nodes[&id], Node::AppendByte { .. }) {
-                        "coctra_bytes_append"
+                        "mizume_bytes_append"
                     } else {
-                        "coctra_bytes_append_i32"
+                        "mizume_bytes_append_i32"
                     };
                     let value = self.expression(value);
                     self.load_buffer(id, buffer);
@@ -274,7 +274,7 @@ impl Function<'_> {
                     self.load_buffer(id, buffer);
                     writeln!(
                         self.body,
-                        "  call void @coctra_bytes_repeat(ptr %bytes_{id}, i32 {value}, i32 {count})"
+                        "  call void @mizume_bytes_repeat(ptr %bytes_{id}, i32 {value}, i32 {count})"
                     ).unwrap();
                 }
                 Node::TruncateBytes { buffer, length } => {
@@ -282,7 +282,7 @@ impl Function<'_> {
                     self.load_buffer(id, buffer);
                     writeln!(
                         self.body,
-                        "  call void @coctra_bytes_truncate(ptr %bytes_{id}, i64 {length})"
+                        "  call void @mizume_bytes_truncate(ptr %bytes_{id}, i64 {length})"
                     )
                     .unwrap();
                 }
@@ -292,7 +292,7 @@ impl Function<'_> {
                     let path_ty = llvm_type(Type::Path);
                     writeln!(
                         self.body,
-                        "  %file_destination_{id} = extractvalue {path_ty} {path}, 0\n  call void @coctra_bytes_save(ptr %bytes_{id}, ptr %file_destination_{id})"
+                        "  %file_destination_{id} = extractvalue {path_ty} {path}, 0\n  call void @mizume_bytes_save(ptr %bytes_{id}, ptr %file_destination_{id})"
                     )
                     .unwrap();
                 }
@@ -352,7 +352,7 @@ impl Function<'_> {
             ("null".to_owned(), "null".to_owned())
         };
         self.load_buffer(id, id);
-        writeln!(self.body, "  %new_bytes_{id} = call ptr @coctra_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
+        writeln!(self.body, "  %new_bytes_{id} = call ptr @mizume_bytes_new(ptr %bytes_{id}, ptr {source}, ptr {budget})\n  store ptr %new_bytes_{id}, ptr %buffer_{id}").unwrap();
     }
 
     fn load_buffer(&mut self, id: Id, buffer: Id) {
@@ -454,7 +454,7 @@ index_{id}:
 
     fn finish(&mut self, returns: Type, result: &str) {
         for buffer in &self.buffers {
-            writeln!(self.body, "  %drop_bytes_{buffer} = load ptr, ptr %buffer_{buffer}\n  call void @coctra_bytes_drop(ptr %drop_bytes_{buffer})").unwrap();
+            writeln!(self.body, "  %drop_bytes_{buffer} = load ptr, ptr %buffer_{buffer}\n  call void @mizume_bytes_drop(ptr %drop_bytes_{buffer})").unwrap();
         }
         for array in &self.arrays {
             writeln!(
@@ -563,7 +563,7 @@ write_done_{id}:"#
         let size = len + 1;
         write!(
             self.constants,
-            "@coctra.table.{id} = private unnamed_addr constant [{size} x i32] ["
+            "@mizume.table.{id} = private unnamed_addr constant [{size} x i32] ["
         )
         .unwrap();
         for value in values {
@@ -582,7 +582,7 @@ write_done_{id}:"#
             "  %safe_{id} = select i1 %inside_{id}, i64 %index_{id}, i64 {len}"
         )
         .unwrap();
-        writeln!(self.body, "  %table_ptr_{id} = getelementptr inbounds [{size} x i32], ptr @coctra.table.{id}, i64 0, i64 %safe_{id}").unwrap();
+        writeln!(self.body, "  %table_ptr_{id} = getelementptr inbounds [{size} x i32], ptr @mizume.table.{id}, i64 0, i64 %safe_{id}").unwrap();
         writeln!(self.body, "  %v_{id} = load i32, ptr %table_ptr_{id}").unwrap();
         format!("%v_{id}")
     }
@@ -800,7 +800,7 @@ c_done_{id}:
     fn expression(&mut self, id: Id) -> String {
         if let Some(bit) = self.probes.and_then(|probes| probes.get(&id)) {
             writeln!(self.body,
-                "  %coverage_before_{id} = load i64, ptr @coctra.coverage\n  %coverage_after_{id} = or i64 %coverage_before_{id}, {bit}\n  store i64 %coverage_after_{id}, ptr @coctra.coverage"
+                "  %coverage_before_{id} = load i64, ptr @mizume.coverage\n  %coverage_after_{id} = or i64 %coverage_before_{id}, {bit}\n  store i64 %coverage_after_{id}, ptr @mizume.coverage"
             ).unwrap();
         }
         match &self.graph.nodes[&id] {
@@ -866,20 +866,20 @@ c_done_{id}:
                 self.load_buffer(id, *buffer);
                 writeln!(
                     self.body,
-                    "  %v_{id} = call i32 @coctra_bytes_len(ptr %bytes_{id})"
+                    "  %v_{id} = call i32 @mizume_bytes_len(ptr %bytes_{id})"
                 )
                 .unwrap();
             }
             Node::BufferView { buffer, .. } => {
                 self.load_buffer(id, *buffer);
-                writeln!(self.body, "  %view_data_{id} = call ptr @coctra_bytes_data(ptr %bytes_{id})\n  %view_len32_{id} = call i32 @coctra_bytes_len(ptr %bytes_{id})\n  %view_len64_{id} = zext i32 %view_len32_{id} to i64\n  %view_ptr_{id} = insertvalue {{ ptr, i64 }} poison, ptr %view_data_{id}, 0\n  %v_{id} = insertvalue {{ ptr, i64 }} %view_ptr_{id}, i64 %view_len64_{id}, 1").unwrap();
+                writeln!(self.body, "  %view_data_{id} = call ptr @mizume_bytes_data(ptr %bytes_{id})\n  %view_len32_{id} = call i32 @mizume_bytes_len(ptr %bytes_{id})\n  %view_len64_{id} = zext i32 %view_len32_{id} to i64\n  %view_ptr_{id} = insertvalue {{ ptr, i64 }} poison, ptr %view_data_{id}, 0\n  %v_{id} = insertvalue {{ ptr, i64 }} %view_ptr_{id}, i64 %view_len64_{id}, 1").unwrap();
             }
             Node::ByteAt { buffer, index } => {
                 let index = self.expression(*index);
                 self.load_buffer(id, *buffer);
                 writeln!(
                     self.body,
-                    "  %v_{id} = call i32 @coctra_bytes_at(ptr %bytes_{id}, i32 {index})"
+                    "  %v_{id} = call i32 @mizume_bytes_at(ptr %bytes_{id}, i32 {index})"
                 )
                 .unwrap();
             }
@@ -933,7 +933,7 @@ c_done_{id}:
                 }
                 writeln!(
                     self.body,
-                    "  %v_{id} = call {} @coctra.fn.{function}({operands})",
+                    "  %v_{id} = call {} @mizume.fn.{function}({operands})",
                     llvm_type(*returns)
                 )
                 .unwrap();

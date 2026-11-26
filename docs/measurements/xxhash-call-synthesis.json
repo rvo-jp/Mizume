@@ -1,6 +1,6 @@
 {
   "binary_sha256": "95d355dfcff3cd4c72f12f7782a0952be73df673fb2e112fb0e279c0d7d5f5f0",
-  "coctra": {
+  "mizume": {
     "request": {
       "op": "complete_call",
       "function": 711,

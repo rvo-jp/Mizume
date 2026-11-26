@@ -44,7 +44,7 @@ def expected(seed, rounds, callers):
 
 
 def graph_client(root, binary, callers):
-    source = root / ARTIFACTS["coctra"]
+    source = root / ARTIFACTS["mizume"]
     graph, names = inspect_solution(binary, source)
     edits = GraphEdits(graph["revision"], graph["next_id"])
     seed, rounds, want = edits.parameters(("seed", "rounds", "expected"))
@@ -151,7 +151,7 @@ def trial_submissions(report):
 def measure(args):
     digest, trial, accepted = trial_submissions(args.report)
     environment = provenance(args)
-    if trial["environment"]["coctra_sha256"] != environment["coctra_sha256"]:
+    if trial["environment"]["mizume_sha256"] != environment["mizume_sha256"]:
         raise ValueError("use the Mizume binary from the agent comparison")
     callers = trial["callers"]
     rounds = rounds_for(callers)
@@ -168,7 +168,7 @@ def measure(args):
             restore(args.sources or source_directory(args.report), digest, root)
             details = {"arm": arm, "repetition": repetition, "source_sha256": digest}
             try:
-                exe = graph_client(root, args.binary, callers) if arm == "coctra" else text_client(root, arm, callers)
+                exe = graph_client(root, args.binary, callers) if arm == "mizume" else text_client(root, arm, callers)
                 # A high-bit error must change the exit status, even though the low byte agrees.
                 short = expected(-13, 1, callers)
                 codes = [probe(exe, SEED, 0, SEED), probe(exe, -13, 1, short), probe(exe, -13, 1, wrap(short + 256))]
@@ -230,7 +230,7 @@ def assess(header, rows, accepted):
                         "medians": {k: statistics.median(a[k] for a in artifacts) for k in metrics} if artifacts else None}
     decision = None
     if all(len(artifacts) == 5 for artifacts in per_arm.values()):
-        decision = {arm: {k: summary["coctra"]["medians"][k] <= 1.1 * summary[arm]["medians"][k]
+        decision = {arm: {k: summary["mizume"]["medians"][k] <= 1.1 * summary[arm]["medians"][k]
                           for k in ("wall_ns", "max_rss_bytes")} for arm in ("rust", "cpp")}
     return {"summary": summary, "within_native_margin": decision}
 
@@ -249,7 +249,7 @@ def main():
         origin_hash, trial, accepted = trial_submissions(args.report)
         header, *rows = map(json.loads, args.output.read_bytes().splitlines())
         config = header["config"]
-        if (config["report_sha256"] != origin_hash or config["environment"]["coctra_sha256"] != trial["environment"]["coctra_sha256"]
+        if (config["report_sha256"] != origin_hash or config["environment"]["mizume_sha256"] != trial["environment"]["mizume_sha256"]
                 or (config.get("callers", 200), config.get("unrelated", 200)) != (trial["callers"], trial["unrelated"])
                 or config["expected"] != expected(SEED, rounds_for(trial["callers"]), trial["callers"])):
             raise ValueError("native measurement provenance or expected result differs")

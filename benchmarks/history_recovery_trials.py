@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from api_migration import COMPARISON_MODEL, ROOT
-from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
+from compare import MCP_SERVER, agent_run, codex_metrics, provenance
 from integrated_maintenance import audit, upstream_client
 from literal_repair_replay import call
 from migration_replay import archive, digest, restore
@@ -35,7 +35,7 @@ def git(project, *args):
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_AUTHOR_DATE="2025-01-01T00:00:00Z", GIT_COMMITTER_DATE="2025-01-01T00:00:00Z")
     return subprocess.check_output([
-        "git", "-c", "user.name=Coctra benchmark", "-c", "user.email=bench@example.invalid",
+        "git", "-c", "user.name=Mizume benchmark", "-c", "user.email=bench@example.invalid",
         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args,
     ], cwd=project, env=env, timeout=20)
 
@@ -74,7 +74,7 @@ def archives():
 def successful_mutations(items):
     paths = []
     for item in items:
-        if (item.get("type") not in ("mcp_tool_call", "McpToolCall") or item.get("server") not in MCP_SERVER_NAMES
+        if (item.get("type") not in ("mcp_tool_call", "McpToolCall") or item.get("server") != MCP_SERVER
                 or item.get("tool") not in ("apply", "recover") or item.get("status") != "completed"):
             continue
         envelope = item.get("result") or {}
@@ -143,7 +143,7 @@ def preflight(args, root, client, start, expected, faulty):
         before = files(graph.parent)
         if digest(before) != faulty:
             raise ValueError("unexpected fixture after creating history")
-        audit(graph.parent, "coctra", "fault", binary, client, before)
+        audit(graph.parent, "mizume", "fault", binary, client, before)
         timer = time.monotonic()
         if condition == "existing" and args.study == "selection":
             reference = graph.with_name("reference.spg.json")
@@ -156,7 +156,7 @@ def preflight(args, root, client, start, expected, faulty):
         seconds = time.monotonic() - timer
         if envelope["isError"] or digest(files(graph.parent, before)) != expected:
             raise ValueError("preflight repair disagrees with the known accepted graph")
-        checks = audit(graph.parent, "coctra", "recovery", binary, client, before)
+        checks = audit(graph.parent, "mizume", "recovery", binary, client, before)
         observations[condition] = {"head":head, "receipt":receipt, "operation_seconds":seconds, "checks":checks}
     if len({row["head"] for row in observations.values()}) != 1:
         raise ValueError("initial Git heads differ")
@@ -184,12 +184,12 @@ def trial(args, condition, repetition, root, client, start, expected, faulty, he
     if actual_head != head or digest(before) != faulty:
         raise ValueError("agent saw different fixture history")
     setup_seconds = time.monotonic() - setup_started
-    result = agent_run(args, "coctra", graph.parent, PROMPT, allow_build=True,
+    result = agent_run(args, "mizume", graph.parent, PROMPT, allow_build=True,
                        allow_recover=True, persist_session=True)
     row = codex_metrics(result, args.token_budget, observe_commands=True)
     row.update(condition=condition, repetition=repetition, head=head, input_sha256=faulty,
                setup_seconds=setup_seconds, passed=False)
-    for step in row["coctra_trace"]:
+    for step in row["mizume_trace"]:
         step.pop("tool_error", None)
     if row["failure"] is None:
         try:
@@ -217,7 +217,7 @@ def grade_trial(args, root, client, row, before, edits, start, expected, head, r
             raise ValueError("submitted graph disagrees with replay")
         if row["output_sha256"] != expected:
             raise ValueError("submitted graph differs from the known single-expression restoration")
-        row["checks"] = audit(reproduced.parent, "coctra", "recovery", args.binary, client, before)
+        row["checks"] = audit(reproduced.parent, "mizume", "recovery", args.binary, client, before)
         row["passed"] = bool(row["failure"] is None and row["within_token_budget"])
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         row["grading_failure"] = safe_error(error)
@@ -229,7 +229,7 @@ def regrade(args, root, client, start, expected, faulty, proof, report):
     if (config["preflight"] or config.get("study", "selection") != args.study
             or config["faulty"] != faulty or config["expected"] != expected
             or config["fixture"] != start or config["head"] != proof["automatic"]["head"]
-            or config["environment"]["coctra_sha256"] != sha(args.binary)
+            or config["environment"]["mizume_sha256"] != sha(args.binary)
             or config["baseline_sha256"] != sha(args.baseline)):
         raise ValueError("cannot regrade with different binaries or fixture")
     order = [(n, arm) for n, block in enumerate(config["order"], 1) for arm in block]

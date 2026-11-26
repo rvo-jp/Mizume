@@ -25,7 +25,7 @@ def change_route(arm, root, binary, offset):
     """Reference change for the direct, literal calls in the published fixtures."""
     source = root / ARTIFACTS[arm]
     route = f"route_{offset:04d}"
-    if arm == "coctra":
+    if arm == "mizume":
         change_graph_default(source, binary, route, 3, -2)
     else:
         old = (f"pub fn {route}(n: i32) -> i32 {{ rates::fee_with_delta(n.wrapping_add({offset}), 3) }}"
@@ -67,7 +67,7 @@ def replay(binary):
             # The substitute_old probe replaces the broken wrapper. The real and substitute_new
             # paths still expose its changed default, while all 200 routes retain their policies.
             faulty_checks = check_stage(arm, root, binary, 200, 200, {("ordinary","legacy"),("substitute_new","legacy")})
-            if arm == "coctra":
+            if arm == "mizume":
                 name = ARTIFACTS[arm]
                 change_graph_default(root/name, binary, "fee", -3, 3)
                 expected = json.loads(accepted[name])

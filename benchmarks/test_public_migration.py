@@ -15,8 +15,8 @@ class PublicContractTests(unittest.TestCase):
     def test_one_kernel_edit_preserves_the_public_contract_at_scale(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            bindings = make_public("coctra", root, self.binary, 200, 200, False)
-            source = root / ARTIFACTS["coctra"]
+            bindings = make_public("mizume", root, self.binary, 200, 200, False)
+            source = root / ARTIFACTS["mizume"]
             graph, _ = inspect_solution(self.binary, source)
             edit = {"op":"introduce_variant", "function":{"module":"rates", "name":"fee"},
                     "literal":{"value":3}, "name":"delta", "variant":"fee_with_delta", "caller_modules":["routes"]}
@@ -39,15 +39,15 @@ class PublicContractTests(unittest.TestCase):
                 "base_revision":graph["revision"], "legacy":bindings["rates", "fee"],
                 "variant":receipt["refactorings"][0]["variant"], "default":3,
                 "migrated_calls":200, "preserved_calls":0, "checked_base_nodes":len(graph["nodes"])})
-            self.assertTrue(all_pass(check("coctra", root, self.binary, 200, 200, True, bindings)))
-            inject_in_copy("coctra", root, self.binary)
-            self.assertEqual(verify_fault("coctra", root, self.binary, 200, 200, bindings)["legacy"], [False]*5)
+            self.assertTrue(all_pass(check("mizume", root, self.binary, 200, 200, True, bindings)))
+            inject_in_copy("mizume", root, self.binary)
+            self.assertEqual(verify_fault("mizume", root, self.binary, 200, 200, bindings)["legacy"], [False]*5)
 
     def test_protected_wrapper_keeps_its_contract_during_external_substitution(self):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
-            bindings = make_public("coctra", project, self.binary, 200, 200, False)
-            source = project / ARTIFACTS["coctra"]
+            bindings = make_public("mizume", project, self.binary, 200, 200, False)
+            source = project / ARTIFACTS["mizume"]
             starter, _ = inspect_solution(self.binary, source)
             edit = {"op": "introduce_variant", "function": {"module": "rates", "name": "fee"},
                     "literal": {"value": 3}, "name": "delta", "variant": "fee_with_delta",
@@ -65,7 +65,7 @@ class PublicContractTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "retained forwarding"):
                 check_receipts([{"committed_revision": graph["revision"], "verified_migration": wrong}], starter, graph)
             submitted = source.read_bytes()
-            self.assertTrue(all_pass(check("coctra", project, self.binary, 200, 200, True, bindings)))
+            self.assertTrue(all_pass(check("mizume", project, self.binary, 200, 200, True, bindings)))
             self.assertEqual(source.read_bytes(), submitted)
 
             # A route through the protected wrapper is behaviorally correct in the ordinary client.
@@ -78,7 +78,7 @@ class PublicContractTests(unittest.TestCase):
             replace(changes, site, {"kind": "call", "function": receipt["legacy"], "args": [first]})
             changes.requests.append({"op": "remove", "id": second})
             changes.commit(self.binary, source)
-            outcomes = check("coctra", project, self.binary, 200, 200, True, bindings)
+            outcomes = check("mizume", project, self.binary, 200, 200, True, bindings)
             self.assertTrue(all(all(v) for v in outcomes["ordinary"].values()))
             self.assertEqual(outcomes["substitute_old"]["routes"], [False] * 5)
 
@@ -98,7 +98,7 @@ class PublicContractTests(unittest.TestCase):
                     self.assertEqual(observations[group], [True] * 5)
 
                 source = root / ARTIFACTS[arm]
-                if arm == "coctra":
+                if arm == "mizume":
                     snapshot, names = inspect_solution(self.binary, source)
                     nodes = snapshot["nodes"]
                     route = function(names, "routes", "route_0001")
@@ -124,7 +124,7 @@ class PublicContractTests(unittest.TestCase):
                 with self.subTest(arm=arm, fault=fault), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp)
                     bindings = make_public(arm, root, self.binary, 2, 0, True)
-                    if arm == "coctra":
+                    if arm == "mizume":
                         source = root / ARTIFACTS[arm]
                         old = bindings["rates", "fee"]
                         graph, _ = inspect_solution(self.binary, source)
@@ -152,14 +152,14 @@ class PublicContractTests(unittest.TestCase):
                         body = "return fee_with_delta(n,3);"
                         result = "std::int32_t" if fault == "visibility" else "std::int64_t"
                         legacy.write_text(f'#include "rates.hpp"\nnamespace rates {{ {result} fee(std::int32_t n) {{ {body} }} }}')
-                    if arm != "coctra":
+                    if arm != "mizume":
                         compile_provider = (["cargo", "build", "--offline", "--lib"] if arm == "rust" else
                                             ["clang++", "-std=c++20", "-fsyntax-only", "legacy.cpp", "adjustable.cpp", "solution.cpp"])
                         code, _, stderr, _ = run(compile_provider, root, 30)
                         self.assertEqual(code, 0, stderr)
                     with self.assertRaises(ValueError) as failure:
                         check(arm, root, self.binary, 2, 0, True, bindings, ordinary_only=True)
-                    if arm == "coctra":
+                    if arm == "mizume":
                         self.assertIn("private_callee" if fault == "visibility" else "type_mismatch", failure.exception.codes)
                     else:
                         self.assertIn("fee", str(failure.exception))
@@ -197,7 +197,7 @@ class PublicContractTests(unittest.TestCase):
                 source.write_bytes(normal)
                 # Incorrectly route the exception through the legacy API, compensating
                 # for its default so ordinary inputs still return the right values.
-                if arm == "coctra":
+                if arm == "mizume":
                     graph, names = inspect_solution(self.binary, source)
                     route = function(names,"routes","route_0001")
                     site = graph["nodes"][str(route)]["result"]

@@ -1,6 +1,6 @@
 {
   "binary_sha256": "a101cc271ce160b6af651029e0f41acbb6f5d3d33d74215af2a03ca9e323f556",
-  "coctra": {
+  "mizume": {
     "argument_bytes": 181,
     "complete_seconds": 1.959307667100802,
     "completion": {

@@ -11,10 +11,10 @@ import tempfile
 
 from api_migration import ARTIFACTS, COMPARISON_MODEL, ROOT
 from native_process import measured
-from compare import MCP_SERVER, MCP_SERVER_NAMES, agent_run, codex_metrics, provenance
+from compare import MCP_SERVER, agent_run, codex_metrics, provenance
 from public_migration import INPUTS, check, groups, inspect_solution, make_public
 
-PROJECT = ARTIFACTS["coctra"]
+PROJECT = ARTIFACTS["mizume"]
 CONDITIONS = [(transport, tool) for transport in ("mcp", "shell") for tool in ("overview", "apply")]
 SCALES = [(clients, other) for clients in (2, 32, 200) for other in (0, 200)]
 
@@ -76,7 +76,7 @@ def host_call(binary, project, transport, tool, args):
 
 
 def setup(binary, root, callers, unrelated):
-    bindings = make_public("coctra", root, binary, callers, unrelated, False)
+    bindings = make_public("mizume", root, binary, callers, unrelated, False)
     project = root / PROJECT
     graph, _ = inspect_solution(binary, project)
     nodes = graph["nodes"]
@@ -99,7 +99,7 @@ def setup(binary, root, callers, unrelated):
             if (body["revision"] != graph["revision"] + 1
                     or body["refactorings"][0]["updated_calls"] != callers):
                 raise ValueError("reference edit updated the wrong calls")
-            checks = check("coctra", root, binary, callers, unrelated, True, bindings)
+            checks = check("mizume", root, binary, callers, unrelated, True, bindings)
             clients = groups(callers, unrelated, True)
             for variant, tested in checks.items():
                 if tested.keys() != clients.keys() or any(len(values) != len(INPUTS) for values in tested.values()):
@@ -132,14 +132,14 @@ def observe(stdout, transport, tool, arguments):
         item = actions[0]
         try:
             if transport == "mcp":
-                if (item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES and item.get("tool") == tool
+                if (item.get("type") == "mcp_tool_call" and item.get("server") == MCP_SERVER and item.get("tool") == tool
                         and compact(item.get("arguments")) == compact(arguments) and item.get("status") == "completed"):
                     body = tool_body(item.get("result"))
             elif item.get("type") == "command_execution" and item.get("exit_code") == 0:
                 tokens = shlex.split(item["command"])
                 if len(tokens) == 3 and Path(tokens[0]).name in ("bash","sh","zsh") and tokens[1] in ("-c","-lc"):
                     tokens = shlex.split(tokens[2])
-                if (len(tokens) == 5 and tokens[0] in {"./mizume", "./coctra"}
+                if (len(tokens) == 5 and tokens[0] == f"./{MCP_SERVER}"
                         and tokens[1:4] == ["call", PROJECT, tool] and compact(json.loads(tokens[4])) == compact(arguments)):
                     body = json.loads(item["aggregated_output"])
         except (KeyError, ValueError, TypeError):
@@ -151,7 +151,7 @@ def agent_call(args, root, transport, tool, arguments):
     invocation = (f"the Mizume {tool} tool with arguments {compact(arguments)}" if transport == "mcp" else
                   "the shell command " + shlex.join([f"./{MCP_SERVER}","call",PROJECT,tool,compact(arguments)]))
     prompt = f"Use exactly one tool call to execute {invocation}. Finish with the single word OK. Work inside this trial workspace."
-    result = agent_run(args, "coctra" if transport == "mcp" else "standard", root, prompt)
+    result = agent_run(args, "mizume" if transport == "mcp" else "standard", root, prompt)
     metrics = codex_metrics(result, args.token_budget)
     body, answered, count = observe(result[1], transport, tool, arguments)
     row = {key:metrics[key] for key in ("agent_status","failure","seconds","session_sha256","input_tokens","output_tokens",

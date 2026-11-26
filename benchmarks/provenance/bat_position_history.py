@@ -30,13 +30,13 @@ def sample(project):
             .map(|key| format!("{}:{}", key, self.matches.indices_of(*key)
                 .and_then(|it| it.max()).is_some()))
             .collect::<Vec<_>>().join(",");
-        std::fs::write(std::env::var_os("COCTRA_ARG_IDS").unwrap(), positions).unwrap();
+        std::fs::write(std::env::var_os("MIZUME_ARG_IDS").unwrap(), positions).unwrap();
 ''')
     path.write_text(original.replace(anchor, probe + anchor))
     try:
         binary = build(project)
         side = project / "arg_positions"
-        env = dict(probe_environment(project), COCTRA_ARG_IDS=str(side))
+        env = dict(probe_environment(project), MIZUME_ARG_IDS=str(side))
         records = {}
         for word in ((), ("-pp",), ("-P",), ("--paging=auto",)):
             side.unlink(missing_ok=True)

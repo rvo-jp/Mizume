@@ -9,7 +9,7 @@
     "seed": 0,
     "environment": {
       "commit": "24beab72565009be3b099db4fe5669f7e26a8adc",
-      "coctra_sha256": "4722ddfa1e1b340da5dd8af342b996e3e4e6a2f2c9b9b8cb8941fb353f20c0ae",
+      "mizume_sha256": "4722ddfa1e1b340da5dd8af342b996e3e4e6a2f2c9b9b8cb8941fb353f20c0ae",
       "system": "Darwin",
       "release": "25.6.0",
       "architecture": "arm64",
@@ -25,13 +25,13 @@
     {
       "callers": 2,
       "unrelated": 0,
-      "report_sha256": "ddee276e3b47b2696e83470560c55809611b6de6ff70ef8534e08091bc473903",
+      "report_sha256": "f4615ec4143a7fc68a47bbfd1607431776908ed1ca175a07bc79582e8c23172c",
       "stages_recorded": 30,
       "assessment": {
         "status": "insufficient_completed_trials"
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1182085,
@@ -167,13 +167,13 @@
     {
       "callers": 2,
       "unrelated": 200,
-      "report_sha256": "10623f09e3f1954dd9dba255ef564c5d3308ca14dd032e73c586f141251900d9",
+      "report_sha256": "21780c2d14f3423622a04135d8d85d141ae7c23d09dc797fc9613990edc7651d",
       "stages_recorded": 30,
       "assessment": {
         "status": "scaling_observation"
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1552305,
@@ -304,13 +304,13 @@
     {
       "callers": 32,
       "unrelated": 0,
-      "report_sha256": "efb228366e2c87c8e3de739e0c2b5f377a24fafd3f1b678a2895bfbe924b94a8",
+      "report_sha256": "d182ede93954e181e84a34ed9e1f914c4ced6b43261eae8d14ac7a59ee0dcc05",
       "stages_recorded": 30,
       "assessment": {
         "status": "insufficient_completed_trials"
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1773596,
@@ -446,13 +446,13 @@
     {
       "callers": 32,
       "unrelated": 200,
-      "report_sha256": "65154ccfcbf2c911692361359e1a1b7297fe47e72d6e08245a219d0046be763f",
+      "report_sha256": "35c1ef494eafc303d1340dd659720b0f41e84dc19e58b4b110bd3744ebaab98e",
       "stages_recorded": 30,
       "assessment": {
         "status": "insufficient_completed_trials"
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1699340,
@@ -588,13 +588,13 @@
     {
       "callers": 200,
       "unrelated": 0,
-      "report_sha256": "f622a3f899e81ee79a1c1bc98cf6d56d6aa4382dbd12202fbb00a5fcb0986761",
+      "report_sha256": "e8e2b01d899840e05edfcffbc5547ada840ff274e08305e35b58dfb3ab0dd17c",
       "stages_recorded": 30,
       "assessment": {
         "status": "insufficient_completed_trials"
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1698799,
@@ -730,7 +730,7 @@
     {
       "callers": 200,
       "unrelated": 200,
-      "report_sha256": "2b4be5d949a6fe287c1ca04e238ca6269fab03c4fde79f5726bf7e1f718063b3",
+      "report_sha256": "404cad9c964a2eb2faafafd37cdf68502e3b2d5b50e44065ceee8da8d9e16f2f",
       "stages_recorded": 30,
       "assessment": {
         "status": "evaluated_input_cost",
@@ -740,7 +740,7 @@
         }
       },
       "arms": {
-        "coctra": {
+        "mizume": {
           "completed": 5,
           "failed_stages": [],
           "observed_input_tokens_all_attempts": 1700817,
@@ -882,7 +882,7 @@
       ],
       "axis": "callers",
       "delta_of_medians": {
-        "coctra": {
+        "mizume": {
           "input_tokens": 49995,
           "output_tokens": 283,
           "seconds": 3.456230416020844,

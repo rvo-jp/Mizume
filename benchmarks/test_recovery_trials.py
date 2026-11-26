@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from api_migration import ARTIFACTS, ROOT
-from compare import record_coctra_result
+from compare import record_mizume_result
 from migration_replay import restore
 from recovery_examples import ORIGIN, SOURCE_DIR, handoffs
 from recovery_trials import (AUDIT_SHA256, COMPARISON_MODEL, EXPECTED, ORIGIN_SHA256, REPAIR_BINARIES, audited_inputs,
@@ -23,7 +23,7 @@ class RecoveryTrialTests(unittest.TestCase):
         # Stand in only for agent execution. Restore a known accepted library into the treated workspace.
         def repair(args, arm, project, prompt, *, delivery, observe_commands):
             path = project / ARTIFACTS[arm]
-            if arm == "coctra":
+            if arm == "mizume":
                 graph = json.loads(path.read_bytes())
                 with tempfile.TemporaryDirectory() as temp:
                     restore(SOURCE_DIR, origin[1, arm]["output_sha256"], Path(temp))
@@ -35,7 +35,7 @@ class RecoveryTrialTests(unittest.TestCase):
                 restore(SOURCE_DIR, origin[1, arm]["output_sha256"], project)
             return {"failure": None, "agent_status": 0, "session_sha256": "0"*64, "input_tokens": 900,
                     "output_tokens": 80, "seconds": 1, "tool_calls": 2, "within_token_budget": True,
-                    "observed_only_coctra_tools": arm == "coctra", "coctra_trace": [{"committed_revision": 9}]}
+                    "observed_only_mizume_tools": arm == "mizume", "mizume_trace": [{"committed_revision": 9}]}
 
         with tempfile.TemporaryDirectory() as tmp, patch("recovery_trials.launch", side_effect=repair):
             directory = Path(tmp)
@@ -58,7 +58,7 @@ class RecoveryTrialTests(unittest.TestCase):
                              "session_sha256": hashlib.sha256(str(key).encode()).hexdigest()})
             config = {"model": COMPARISON_MODEL, "seed": 0, "token_limit": 350000, "seconds_limit": 180,
                       "origin_sha256": ORIGIN_SHA256, "audit_sha256": AUDIT_SHA256,
-                      "environment": {"coctra_sha256": audit_binary}}
+                      "environment": {"mizume_sha256": audit_binary}}
             report = directory / "sample.jsonl"
             def write():
                 report.write_text("\n".join(map(json.dumps, [{"config": config}, *rows])))
@@ -69,7 +69,7 @@ class RecoveryTrialTests(unittest.TestCase):
             study = directory / "repair.jsonl"
             registered = {**config, "repair_binaries": REPAIR_BINARIES,
                           "example_trials_sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
-                          "environment": {"coctra_sha256": REPAIR_BINARIES["after"]}}
+                          "environment": {"mizume_sha256": REPAIR_BINARIES["after"]}}
             repair_rows = []
             for key, condition in schedule(True):
                 rep, arm, supplied = key
@@ -83,8 +83,8 @@ class RecoveryTrialTests(unittest.TestCase):
                     study.write_text("\n".join(map(json.dumps, [{"config": registered}, *repair_rows])))
                 write_study()
                 measured = summarize(study)
-                self.assertEqual(measured["paired_input_change"], {"coctra": [0]*5})
-                self.assertEqual(measured["coctra_input_ratio"], {"rust": 1, "cpp": 1})
+                self.assertEqual(measured["paired_input_change"], {"mizume": [0]*5})
+                self.assertEqual(measured["mizume_input_ratio"], {"rust": 1, "cpp": 1})
                 self.assertEqual(len(measured["usage"]), 5)
                 repair_rows[0]["binary_sha256"] = "0"*64
                 write_study()
@@ -114,16 +114,16 @@ class RecoveryTrialTests(unittest.TestCase):
 
     def test_count_observable_example_outcomes_only(self):
         step = {"tool": "verify", "status": "completed", "diagnostics": []}
-        record_coctra_result(step, {}, {"function_checks": [{"passed": False}, {"passed": True}]}, set(), {})
+        record_mizume_result(step, {}, {"function_checks": [{"passed": False}, {"passed": True}]}, set(), {})
         self.assertEqual((step["function_check_count"], step["failed_function_checks"]), (2, 1))
         step = {"tool": "verify", "status": "failed", "diagnostics": []}
-        record_coctra_result(step, {}, {"diagnostics": []}, set(), {})
+        record_mizume_result(step, {}, {"diagnostics": []}, set(), {})
         self.assertNotIn("function_check_count", step)
 
     def test_receipt_needs_the_archived_graph_to_attribute_the_change(self):
         before = {"revision": 2, "nodes": {"8": {"kind": "i32", "value": -3}}}
         final = {"revision": 3, "nodes": {"8": {"kind": "i32", "value": 3}}}
-        row = {"coctra_trace": [{"committed_revision": 3, "literal_repair": {
+        row = {"mizume_trace": [{"committed_revision": 3, "literal_repair": {
             "literal": 8, "previous": -3, "value": 3}}]}
         observation, = check_repair_receipts(row, before, final)
         self.assertTrue(observation["before_observed"] and observation["after_observed"])
@@ -131,7 +131,7 @@ class RecoveryTrialTests(unittest.TestCase):
             check_repair_receipts(row, before, {**final, "entry": 9})
         later = {**before, "revision": 4}
         self.assertFalse(check_repair_receipts(row, before, later)[0]["after_observed"])
-        trace = [{"tool": "verify"}, {**row["coctra_trace"][0], "tool": "apply", "requested_literal_repair": True},
+        trace = [{"tool": "verify"}, {**row["mizume_trace"][0], "tool": "apply", "requested_literal_repair": True},
                  {"tool": "verify"}, {"tool": "nodes"}, {"tool": "apply", "committed_revision": 4}]
-        usage = repair_usage({"coctra_trace": trace, "passed": True, "repetition": 1})
+        usage = repair_usage({"mizume_trace": trace, "passed": True, "repetition": 1})
         self.assertEqual((usage["attempts"], usage["other_commits"], usage["queries_after_last_repair"]), (1, 1, 2))

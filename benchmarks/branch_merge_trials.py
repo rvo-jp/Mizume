@@ -121,7 +121,7 @@ def spg(binary, directory):
     first = merge(project)
     if not first["success"]:
         raise ValueError("the SPG driver could not integrate the simultaneous additions")
-    first["native"] = grade("coctra", project, directory / "first", binary, dict(VARIANTS.values()))
+    first["native"] = grade("mizume", project, directory / "first", binary, dict(VARIANTS.values()))
     if first["native"]["failures"]:
         raise ValueError("the merged image failed the independent native grade")
     arrow = exports(path)
@@ -141,7 +141,7 @@ def spg(binary, directory):
     second = merge(project)
     if not second["success"]:
         raise ValueError("the SPG driver could not integrate the follow-up")
-    second["native"] = grade("coctra", project, directory / "second", binary,
+    second["native"] = grade("mizume", project, directory / "second", binary,
                              dict(VARIANTS.values()) | {FOLLOW_UP:1})
     if second["native"]["failures"]:
         raise ValueError("the later merged image failed the independent native grade")
@@ -166,7 +166,7 @@ def spg(binary, directory):
     second["review_from_incoming"] = dict(commit=incoming_commit, relocated_nodes=boundaries["relocated_nodes"],
                                            changes=boundaries["changes"], added_items=scope,
                                            added_requirement=local_example)
-    return dict(arm="coctra", base=base, original_parallel_ids=built, current_wrapper_ids=arrow,
+    return dict(arm="mizume", base=base, original_parallel_ids=built, current_wrapper_ids=arrow,
                 first=first, follow_up=second)
 
 
@@ -218,7 +218,7 @@ def main():
     binary = args.binary.resolve()
     with TemporaryDirectory() as work:
         directory = Path(work)
-        rows = [spg(binary, directory / "coctra")]
+        rows = [spg(binary, directory / "mizume")]
         report = dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), trials=rows)
         if args.mergiraf:
             driver = args.mergiraf.resolve()

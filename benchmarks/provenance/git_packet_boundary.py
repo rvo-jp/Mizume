@@ -133,7 +133,7 @@ def helper_peers(versions, work, env, a, b, seeds, reference):
                     trace = work / "trace"
                     trace.unlink(missing_ok=True)
                     settings = dict(env, PATH=str(work) + os.pathsep + env["PATH"],
-                                    COCTRA_BRIDGE=str(bridge), COCTRA_RECEIVER=str(receiver),
+                                    MIZUME_BRIDGE=str(bridge), MIZUME_RECEIVER=str(receiver),
                                     GIT_TRACE_PACKET=str(trace), GIT_TRACE_BARE="1",
                                     GIT_TRANSPORT_HELPER_DEBUG="1")
                     run = git(client, work / "client", settings, "push", "--porcelain",
@@ -183,7 +183,7 @@ def probe(parent, feature, work, env):
         captured = []
         for i, reply in enumerate(inputs):
             trace = work / "trace"
-            push = push_report(parent, parent, work, dict(env, COCTRA_PACKET_ROLE=role),
+            push = push_report(parent, parent, work, dict(env, MIZUME_PACKET_ROLE=role),
                                reply, a, b, False, trace)
             if tuple(succeed(push).splitlines()[1:-1]) != old[i]["stdout"] or push.stderr:
                 raise ValueError("stack probe changed the client observation")

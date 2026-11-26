@@ -18,16 +18,16 @@ def replay(binary):
     head, *rows = map(json.loads, data.splitlines())
     config = head["config"]
     summary = summarize(config, rows)
-    if (config["callers"], config["unrelated"], summary["summary"]["coctra"]["completed"]) != (200,200,5):
+    if (config["callers"], config["unrelated"], summary["summary"]["mizume"]["completed"]) != (200,200,5):
         raise ValueError("expected the five accepted large internal migration pairs")
     yield {"report_sha256":hashlib.sha256(data).hexdigest(),"binary_sha256":hashlib.sha256(binary.read_bytes()).hexdigest()}
     for row in rows:
-        if row["arm"] != "coctra" or row["phase"] != "exception":
+        if row["arm"] != "mizume" or row["phase"] != "exception":
             continue
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp)
             restore(REPORT.parent / "migration-sources", row["input_sha256"], project)
-            graph = project / ARTIFACTS["coctra"]
+            graph = project / ARTIFACTS["mizume"]
             before = json.loads(graph.read_bytes())
             edit = {"op":"change_call_argument","caller":"route_0199","callee":"fee","parameter":"delta","from":3,"to":-2}
             result, receipt = call(binary, graph, "apply", {"revision":before["revision"],"edits":[edit]})
@@ -40,10 +40,10 @@ def replay(binary):
                     after != {**before, "revision":before["revision"]+1,
                               "nodes":{**before["nodes"], changed:{"kind":"i32","value":-2}}}):
                 raise ValueError("unexpected structural change")
-            key = digest(sources(project, "coctra"))
+            key = digest(sources(project, "mizume"))
             if key != row["output_sha256"]:
                 raise ValueError("submitted exception graph and automatic edit differ")
-            observed = grade("coctra", project, binary, 200, 200, "exception")
+            observed = grade("mizume", project, binary, 200, 200, "exception")
             if observed != row["checks"] or not all(all(v) for v in observed.values()):
                 raise ValueError("native client observations differ")
             yield {"repetition":row["repetition"], "input_sha256":row["input_sha256"], "output_sha256":key,

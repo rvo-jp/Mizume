@@ -41,7 +41,7 @@ def declare_route(graph, name, imported, extra_output=False, archive=None):
 def link(cxx, version_directory, object_file, destination, details, interface):
     archive = version_directory / "out/src/libsimdutf.a"
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-dynamiclib",
-        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", "-include", interface,
+        f"-DMIZUME_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", "-include", interface,
         object_file, ADAPTER, archive, "-o", destination)
     return {"commit":VERSIONS[version_directory.name][0],"archive_sha256":sha256(archive.read_bytes()).hexdigest()}
 
@@ -71,7 +71,7 @@ def prepare_archive(cxx, version_directory, authorized, details, interface=None)
     adapter = version_directory / "adapter.o"
     declarations = [] if interface is None else ["-include", interface]
     run(cxx, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-c",
-        f"-DCOCTRA_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", *declarations,
+        f"-DMIZUME_SIMDUTF_DETAILS={int(details)}", "-I", version_directory / "include", *declarations,
         ADAPTER, "-o", adapter)
     with TemporaryDirectory(prefix=".simdutf-", dir=authorized) as stage:
         combined = Path(stage) / "adapter.a"
@@ -110,7 +110,7 @@ def verify_pinned_executable(binary, root, first, next_, fixtures, legacy):
     source = root / "converter.spg.json"
     graph = GraphEdits()
     signature = dict(params=["const_bytes","mutable_bytes"],returns="size")
-    imported = dict(kind="c_import",symbol="coctra_simdutf_legacy",signature=signature,archive=first)
+    imported = dict(kind="c_import",symbol="mizume_simdutf_legacy",signature=signature,archive=first)
     foreign = graph.node(**imported)
     src = graph.node("parameter",name="input",ty="path")
     dst = graph.node("parameter",name="output",ty="path")
@@ -204,7 +204,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces, comp
     project.mkdir()
     graph = project / "pinned.spg.json"
     start = GraphEdits()
-    public, legacy_boundary = declare_route(start, "convert_prefix", "coctra_simdutf_legacy", archive=previous)
+    public, legacy_boundary = declare_route(start, "convert_prefix", "mizume_simdutf_legacy", archive=previous)
     module = start.node("module", name="codec", functions=[public], exports=[public])
     add_pinned_examples(start, legacy_boundary, fixtures, legacy, details, detailed=False)
     start.commit(binary,graph)
@@ -229,7 +229,7 @@ def verify_pinned(binary, root, cxx, fixtures, legacy, details, interfaces, comp
 
         snapshot = json.loads(graph.read_bytes())
         edits = GraphEdits(snapshot["revision"],snapshot["next_id"])
-        detailed, detailed_boundary = declare_route(edits,"convert_details","coctra_simdutf_details",
+        detailed, detailed_boundary = declare_route(edits,"convert_details","mizume_simdutf_details",
                                                     extra_output=True,archive=next_)
         add_pinned_examples(edits,detailed_boundary,fixtures,legacy,details,detailed=True)
         exports = [public,detailed]
@@ -300,7 +300,7 @@ def main():
 
         graph = root / "simdutf.spg.json"
         initial = GraphEdits()
-        public, _ = declare_route(initial, "convert_prefix", "coctra_simdutf_legacy")
+        public, _ = declare_route(initial, "convert_prefix", "mizume_simdutf_legacy")
         initial.node("module", name="codec", functions=[public], exports=[public])
         initial.commit(binary, graph)
         baseline = root / "legacy.spg.json"
@@ -320,7 +320,7 @@ def main():
 
         snapshot = json.loads(graph.read_bytes())
         edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
-        extended, _ = declare_route(edits, "convert_details", "coctra_simdutf_details", extra_output=True)
+        extended, _ = declare_route(edits, "convert_details", "mizume_simdutf_details", extra_output=True)
         module, = [int(k) for k,n in snapshot["nodes"].items() if n["kind"] == "module"]
         edits.requests.append(dict(op="replace",id=module,node=dict(kind="module",name="codec",
                                    functions=[public,extended],exports=[public,extended])))
@@ -342,7 +342,7 @@ def main():
         headers = {name:sha256(header.read_bytes()).hexdigest()
                    for name,header in (("legacy",legacy_imports),("detailed",detail_imports))}
 
-    print(json.dumps({"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),
+    print(json.dumps({"mizume_sha256":sha256(binary.read_bytes()).hexdigest(),
                       "one_legacy_object_sha256":same_object,"legacy_links":outcomes,"with_details":extra,
                       "pinned_kernel_verification":pinned,
                       "generated_c_import_headers":headers,

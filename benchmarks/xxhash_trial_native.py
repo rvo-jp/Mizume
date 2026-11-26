@@ -64,7 +64,7 @@ def measure(report, archives, binaries, checkout, log):
             stage.mkdir()
             project = stage/"project"
             restore(archives,key,project)
-            if arm_for(condition)=="coctra":
+            if arm_for(condition)=="mizume":
                 submit(binaries[binary_key(condition)],project/"solution.spg.json",[{"op":"compile","artifact":"dylib","output":str(stage/LIB)}])
             else:
                 build(condition,project,stage)

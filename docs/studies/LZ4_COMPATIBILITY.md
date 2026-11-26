@@ -75,8 +75,8 @@ python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --direct-import
 
 同じ発行済み SPG と固定した外部ライブラリで、C 公開の 61 例の `verify` を単独実行した。5 ミリ秒ごとの確認を macOS のプロセス終了通知に切り替えると、交互に 5 回ずつ実行した中央値は 1.258 秒から 1.017 秒になった。全件の観測値・合否は一致した。これは Clang による試験バイナリ作成と各例の起動・実行を含む。現行の 2 秒の期限では、負荷による遅れとプログラム自体の長時間実行は引き続き区別が必要になる。 [実行記録](../measurements/lz4-native-wait.json)・[macOS の終了通知](https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kevent.2.html)
 
-変更前の `c16cb28` と終了通知を追加した版を同じ環境でビルドし、次で照合する。
+現行の処理系同士を比較するときは、比較元の実行ファイルを指定する。保存した測定を再現するときは、変更前の `c16cb28` と終了通知を追加した版を同じ環境でビルドし、当時の環境変数を設定するスクリプトを Git 履歴から取得する。 [計測時のスクリプト](https://github.com/rvo-jp/Mizume/blob/1c686bb9081d3654f555b542eb987138ac8ea906/benchmarks/lz4_c_workflow.py)
 
 ```sh
-python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --compare-native-wait /path/to/c16cb28/coctra
+python3 benchmarks/lz4_c_workflow.py /opt/homebrew/opt/lz4 --compare-native-wait /path/to/baseline-binary
 ```

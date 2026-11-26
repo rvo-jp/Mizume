@@ -2,7 +2,7 @@
   "rows": [
     {
       "callers": 200,
-      "coctra_sha256": "61e16564a0ecd8bb72d334274abccf0cb759a4938a5c74ff09f7fe3518562800",
+      "mizume_sha256": "61e16564a0ecd8bb72d334274abccf0cb759a4938a5c74ff09f7fe3518562800",
       "faulted_callers": 1,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
       "independent_fault_disagreements": 8,
@@ -15,7 +15,7 @@
     },
     {
       "callers": 200,
-      "coctra_sha256": "61e16564a0ecd8bb72d334274abccf0cb759a4938a5c74ff09f7fe3518562800",
+      "mizume_sha256": "61e16564a0ecd8bb72d334274abccf0cb759a4938a5c74ff09f7fe3518562800",
       "faulted_callers": 8,
       "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
       "independent_fault_disagreements": 64,

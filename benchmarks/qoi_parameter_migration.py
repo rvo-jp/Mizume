@@ -591,7 +591,7 @@ def main():
             cases = work_items(count,others)
             expected = reference_headers(opts.repository.resolve(),cohort,cases)
             outcomes = {"selected":count,"all_callers":len(cases),
-                        "coctra":apply_migration(opts.binary.resolve(),cohort/"graph",cases,expected,opts.scope,
+                        "mizume":apply_migration(opts.binary.resolve(),cohort/"graph",cases,expected,opts.scope,
                                                  opts.match_fields_by_name)}
             for arm, server in (("rust",opts.rust_analyzer),("cpp",opts.clangd)):
                 if server:

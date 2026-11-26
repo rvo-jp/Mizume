@@ -30,10 +30,10 @@ def audit(root):
                 if not row["passed"]:
                     raise ValueError("counterfactual budget needs complete primary pairs")
                 full.setdefault((arm, row["repetition"]), {})[phase] = row["input_tokens"]
-            if arm != "coctra":
+            if arm != "mizume":
                 continue
-            trace = row["coctra_trace"]
-            if len(trace) != row["tool_calls"] or not row["observed_only_coctra_tools"]:
+            trace = row["mizume_trace"]
+            if len(trace) != row["tool_calls"] or not row["observed_only_mizume_tools"]:
                 raise ValueError("incomplete tool trace")
             writes = [i for i, e in enumerate(trace) if e.get("committed_revision") is not None]
             if len(writes) != 1:
@@ -42,14 +42,14 @@ def audit(root):
             attempts[phase] += 1
             operations[phase].update(e["tool"] for e in trace)
             windows[phase].update(before=commit, after=len(trace) - commit - 1)
-    if remaining or stages != {"coctra": 60, "rust": 60, "cpp": 60}:
+    if remaining or stages != {"mizume": 60, "rust": 60, "cpp": 60}:
         raise ValueError("missing a frozen comparison cell")
     controls = {arm: median(sum(phases.values()) for (a, _), phases in full.items() if a == arm)
                 for arm in ("rust", "cpp")}
-    stages_only = {phase: sorted(p[phase] for (arm, _), p in full.items() if arm == "coctra")
+    stages_only = {phase: sorted(p[phase] for (arm, _), p in full.items() if arm == "mizume")
                    for phase in operations}
-    return dict(sessions=stages, coctra_phases=attempts, calls=operations, relative_to_commit=windows,
-                primary_control_medians=controls, primary_coctra_single_phase_inputs=stages_only)
+    return dict(sessions=stages, mizume_phases=attempts, calls=operations, relative_to_commit=windows,
+                primary_control_medians=controls, primary_mizume_single_phase_inputs=stages_only)
 
 
 if __name__ == "__main__":

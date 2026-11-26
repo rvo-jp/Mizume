@@ -24,7 +24,7 @@ def prepare_handoff(arm, project, binary, checkout, crate, *, keep_reference_lib
     if project.exists():
         raise ValueError("choose a new directory")
     oracle, registered = reference_data()
-    if arm == "coctra":
+    if arm == "mizume":
         project.mkdir()
         graph, _, count = approved_graph(project,binary,oracle,registered)
         # approved_graph builds the older seeded API while validating the reference.
@@ -55,7 +55,7 @@ def prepare_handoff(arm, project, binary, checkout, crate, *, keep_reference_lib
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm",choices=("coctra","rust","cpp"))
+    parser.add_argument("arm",choices=("mizume","rust","cpp"))
     parser.add_argument("project",type=Path)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--xxhash",type=Path,required=True)

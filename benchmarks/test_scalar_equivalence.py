@@ -34,13 +34,12 @@ class ScalarEquivalenceTests(unittest.TestCase):
             e.node("module", name="external", functions=[function], exports=[function])
             base = self.commit(graph, e)
             arguments = dict(section="equivalence", target=function, revision=1)
-            with patch.dict(os.environ, {"COCTRA_Z3": "relative"}):
-                os.environ.pop("MIZUME_Z3", None)
+            with patch.dict(os.environ, {"MIZUME_Z3": "relative"}):
                 reply, result = call(self.binary, graph, "review", dict(arguments, base_commit=base))
                 self.assertFalse(reply["isError"], result)
                 self.assertEqual(result["equivalence"], dict(status="inconclusive", reason="solver_path_not_absolute"))
 
-            with patch.dict(os.environ, {"MIZUME_Z3":str(root / "uninstalled-z3"), "COCTRA_Z3": "relative"}):
+            with patch.dict(os.environ, {"MIZUME_Z3":str(root / "uninstalled-z3")}):
                 reply, refused = call(self.binary,graph,"review",dict(arguments,base_commit="HEAD"))
                 self.assertTrue(reply["isError"],refused)
                 self.assertEqual(refused["diagnostics"][0]["code"],"invalid_arguments")

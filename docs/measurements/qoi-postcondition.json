@@ -1,7 +1,7 @@
 {
   "actual_alpha": 255,
   "approved_predicate_status": "violated",
-  "coctra_sha256": "be5d2fe4b6cb2809bb843b2413d3408232f74503846afb63fd5b4868b97fc5b4",
+  "mizume_sha256": "be5d2fe4b6cb2809bb843b2413d3408232f74503846afb63fd5b4868b97fc5b4",
   "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
   "independent_alpha": 10,
   "legacy_equivalence": "equivalent",

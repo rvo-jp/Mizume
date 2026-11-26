@@ -20,12 +20,12 @@ def insert(source, offset, indent, snippet):
 def observer(local, fields, actions):
     arms = " ".join(f'Some("{a}") => {a},' for a in actions)
     return '''
-        if let Some(path) = std::env::var_os("COCTRA_FIELDS") {
+        if let Some(path) = std::env::var_os("MIZUME_FIELDS") {
             let observations: &[Option<u64>] = &[__OBSERVATIONS__];
             let values = observations.iter().map(|v| v.map_or_else(|| "-".to_owned(), |x| x.to_string())).collect::<Vec<_>>();
             std::fs::write(path, values.join(" ")).unwrap();
         }
-        let LOCAL = match std::env::var("COCTRA_ACTION").ok().as_deref() {
+        let LOCAL = match std::env::var("MIZUME_ACTION").ok().as_deref() {
             ARMS None => LOCAL, Some(_) => unreachable!(),
         };'''.replace("__OBSERVATIONS__", ", ".join(fields.values())).replace("LOCAL", local).replace("ARMS", arms)
 
@@ -37,7 +37,7 @@ def collect(binary, env, work, cases, actions, fields):
         record.unlink(missing_ok=True)
         outputs = {}
         for name in ("original", *actions):
-            settings = dict(env, COCTRA_FIELDS=str(record)) if name == "original" else dict(env, COCTRA_ACTION=name)
+            settings = dict(env, MIZUME_FIELDS=str(record)) if name == "original" else dict(env, MIZUME_ACTION=name)
             pager, plain = observe(binary, settings, work, case)
             outputs[name] = 2*pager + plain
         values = [None if v == "-" else int(v) for v in record.read_text().split()]

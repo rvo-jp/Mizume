@@ -20,7 +20,7 @@ class ScalingTests(unittest.TestCase):
         keys = ("commit", "system", "release", "architecture", "codex", "rustc", "clang", "clangxx",
                 "rust_analyzer", "clangd")
         self.config["environment"] = {**dict.fromkeys(keys, "version"),
-                                      "coctra_sha256": hashlib.sha256(b"frozen").hexdigest()}
+                                      "mizume_sha256": hashlib.sha256(b"frozen").hexdigest()}
 
     def write_report(self, scale, *, failing=False, salt=None):
         path = self.root / f"{scale[0]}-{scale[1]}.jsonl"
@@ -49,7 +49,7 @@ class ScalingTests(unittest.TestCase):
             a, b = diff["from"], diff["to"]
             self.assertNotIn((32, 0), (a, b))
             self.assertEqual(sum(x != y for x, y in zip(a, b)), 1)
-            self.assertEqual(diff["delta_of_medians"]["coctra"]["input_tokens"],
+            self.assertEqual(diff["delta_of_medians"]["mizume"]["input_tokens"],
                              2 * (b[0] - a[0]) + 4 * (b[1] - a[1]))
         self.assertEqual(report["cells"][2]["arms"]["rust"]["completed"], 4)
 
@@ -72,6 +72,6 @@ class ScalingTests(unittest.TestCase):
     def test_reject_incorrect_initial_scale_even_if_all_grades_pass(self):
         from api_migration import ROOT
         binary = ROOT / "target/release/mizume"
-        self.config["environment"]["coctra_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        self.config["environment"]["mizume_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
         with self.assertRaisesRegex(ValueError, "starter differs"):
             summarize_scales([self.write_report((2, 200))], binary)

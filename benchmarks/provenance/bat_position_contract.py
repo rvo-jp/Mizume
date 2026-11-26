@@ -72,7 +72,7 @@ def bindings(project, original, keys, env, work):
     expressions = [f'(self.matches.indices_of("{k}").and_then(|it| it.max()), {expr})'
                    for k, expr in zip(keys, readers, strict=True)]
     code = ("        let pos = [" + ", ".join(expressions) + "];\n"
-            '        std::fs::write(std::env::var_os("COCTRA_POS").unwrap(),\n'
+            '        std::fs::write(std::env::var_os("MIZUME_POS").unwrap(),\n'
             '          pos.iter().map(|(i,v)| format!("{}:{}", i.map_or(0, |n| n+1), u8::from(*v)))\n'
             '             .collect::<Vec<_>>().join(",")).unwrap();\n')
     path = project / APP
@@ -84,7 +84,7 @@ def bindings(project, original, keys, env, work):
         for size in range(3):
             for word in product(FLAGS, repeat=size):
                 side.unlink(missing_ok=True)
-                observe(binary, dict(env, COCTRA_POS=str(side)), work, (word, 0, False))
+                observe(binary, dict(env, MIZUME_POS=str(side)), work, (word, 0, False))
                 row = [list(map(int, pair.split(":"))) for pair in side.read_text().split(",")]
                 if len(row) != len(keys):
                     raise ValueError("missing native measurement")
@@ -146,7 +146,7 @@ def learn_explicit(project, base, keys, env):
         raise ValueError("ambiguous decision input")
     fields = [f'self.matches.{method}("{k}")' for k in keys]
     side = project / "origin"
-    probe = ('        std::fs::write(std::env::var_os("COCTRA_ORIGIN").unwrap(), format!("'
+    probe = ('        std::fs::write(std::env::var_os("MIZUME_ORIGIN").unwrap(), format!("'
              + ",".join(["{:?}"]*len(keys)) + '", ' + ", ".join(fields) + ')).unwrap();\n')
     path = project / APP
     path.write_text(base.replace(marker, probe + marker))
@@ -155,7 +155,7 @@ def learn_explicit(project, base, keys, env):
         records = []
         for word in [(), *((flag,) for flag in FLAGS)]:
             side.unlink(missing_ok=True)
-            observe(binary, dict(env, COCTRA_ORIGIN=str(side)), project, (word, 0, False))
+            observe(binary, dict(env, MIZUME_ORIGIN=str(side)), project, (word, 0, False))
             explicit = argument_ids(project, word) if word else []
             values = side.read_text().split(",")
             if len(values) != len(keys):

@@ -704,7 +704,7 @@ class NativeArchiveTests(unittest.TestCase):
                 #include <stdio.h>
                 #include <stdlib.h>
                 int count_once(void) {
-                    const char *trace = getenv("COCTRA_TEST_TRACE");
+                    const char *trace = getenv("MIZUME_TEST_TRACE");
                     if (!trace) return -1;
                     FILE *file = fopen(trace, "a");
                     if (!file) return -1;
@@ -735,7 +735,7 @@ class NativeArchiveTests(unittest.TestCase):
             for identifier, requirement in criteria.items():
                 edits += [dict(op="set_requirement_retained",id=identifier,retained=False),
                           dict(op="replace",id=identifier,node=dict(requirement,statement="Updated notes"))]
-            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "MIZUME_TEST_TRACE":str(trace)}):
                 reply, applied = call(self.binary, graph, "apply", dict(revision=1,edits=edits))
                 self.assertFalse(reply["isError"], applied)
                 request = dict(base=baseline.name,section="prior_examples",compare_baseline=True)
@@ -763,7 +763,7 @@ class NativeArchiveTests(unittest.TestCase):
                 static int depth;
                 static struct context *active[2];
                 static void mark(int value) {
-                    const char *path = getenv("COCTRA_TEST_TRACE");
+                    const char *path = getenv("MIZUME_TEST_TRACE");
                     if (!path) return;
                     FILE *file = fopen(path, "a");
                     if (!file) return;
@@ -836,7 +836,7 @@ class NativeArchiveTests(unittest.TestCase):
                 e.node("requirement",statement="Keep the result and release resources",
                        targets=[function],inputs=[[5],n],expected_result=expected,retained=True)
             e.commit(self.binary, graph)
-            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "COCTRA_TEST_TRACE":str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "MIZUME_TEST_TRACE":str(trace)}):
                 reply, verified = call(self.binary, graph, "verify", {})
                 self.assertFalse(reply["isError"], verified)
                 self.assertTrue(all(row["passed"] for row in verified["function_checks"]), verified)
@@ -895,7 +895,7 @@ class NativeArchiveTests(unittest.TestCase):
             def library(label, offset):
                 source = "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n"
                 source += f"""int32_t step(int32_t value) {{
-                    const char *path = getenv("COCTRA_TEST_TRACE");
+                    const char *path = getenv("MIZUME_TEST_TRACE");
                     if (path) {{
                         FILE *f = fopen(path, "a");
                         if (f == NULL) return 0;
@@ -925,11 +925,11 @@ class NativeArchiveTests(unittest.TestCase):
             original = graph.read_bytes()
             compiles = root / "compiles"
             compiler = root / "clang"
-            compiler.write_text('#!/bin/sh\necho build >> "$COCTRA_TEST_COMPILES"\nexec /usr/bin/clang "$@"\n')
+            compiler.write_text('#!/bin/sh\necho build >> "$MIZUME_TEST_COMPILES"\nexec /usr/bin/clang "$@"\n')
             compiler.chmod(0o755)
 
-            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_TRACE":str(trace),
-                   "COCTRA_TEST_COMPILES":str(compiles),"PATH":str(root)+os.pathsep+os.environ["PATH"]}
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"MIZUME_TEST_TRACE":str(trace),
+                   "MIZUME_TEST_COMPILES":str(compiles),"PATH":str(root)+os.pathsep+os.environ["PATH"]}
             with patch.dict(os.environ,env):
                 def deliver(archive, extra=()):
                     edit = dict(op="replace",id=binding,node=dict(imported,archive=archive))
@@ -972,7 +972,7 @@ class NativeArchiveTests(unittest.TestCase):
 int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
     Dl_info info;
     struct stat file;
-    const char *trace = getenv("COCTRA_TEST_LIBRARY_INODE");
+    const char *trace = getenv("MIZUME_TEST_LIBRARY_INODE");
     if (capacity != 2 || !trace || !dladdr((void *)&library_identity, &info) || stat(info.dli_fname, &file)) return 0;
     FILE *out = fopen(trace, "a");
     if (!out) return 0;
@@ -1002,7 +1002,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
                               inputs=[42, {"output": {"initial": [0, 0], "expected": [42, 0]}}],
                               expected_result=2, retained=True)
 
-            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"COCTRA_TEST_LIBRARY_INODE":str(trace)}
+            env = {"MIZUME_NATIVE_ARCHIVES":str(assets),"MIZUME_TEST_LIBRARY_INODE":str(trace)}
             with patch.dict(os.environ,env):
                 change = dict(op="insert",node=dict(acceptance,targets=[function]))
                 reply, missing = call(self.binary,graph,"deliver",dict(args,edits=[change]))
@@ -1065,7 +1065,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
 #include <stdio.h>
 #include <stdlib.h>
 int32_t write_result(uint8_t *output, size_t capacity) {
-    const char *path = getenv("COCTRA_TEST_CALLS");
+    const char *path = getenv("MIZUME_TEST_CALLS");
     FILE *calls = path ? fopen(path, "a+") : NULL;
     if (!calls || capacity != 2) return -1;
     if (fseek(calls, 0, SEEK_END)) { fclose(calls); return -2; }
@@ -1091,7 +1091,7 @@ int32_t write_result(uint8_t *output, size_t capacity) {
                 e.node("requirement", statement=f"Observation {index}", targets=[boundary],
                        inputs=[{"output": output}], expected_result=2, retained=True)
             e.commit(self.binary, graph)
-            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "COCTRA_TEST_CALLS": str(trace)}):
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "MIZUME_TEST_CALLS": str(trace)}):
                 reply, report = call(self.binary, graph, "verify", {})
                 self.assertFalse(reply["isError"], report)
                 checks = report["function_checks"]

@@ -1,7 +1,7 @@
 {
   "environment": {
     "commit": "0ccf2759a5b3f70377d7f77f8187891824759f94",
-    "coctra_sha256": "dfbf22393ba4cc4d4cc9f5344734b3747c131a3467cf69858d0f1c7aa9eede70",
+    "mizume_sha256": "dfbf22393ba4cc4d4cc9f5344734b3747c131a3467cf69858d0f1c7aa9eede70",
     "system": "Darwin",
     "release": "25.6.0",
     "architecture": "arm64",

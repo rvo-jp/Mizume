@@ -15,7 +15,7 @@ from public_migration import function, grade_public, replace_boundary, wrap
 from recovery_examples import SOURCE_DIR, fixture_path, parse_observations, write_text_examples
 
 ORIGIN = SOURCE_DIR.parent / "public-migration-comparison-codex-24beab7-200-0.jsonl"
-ORIGIN_HASH = "f622a3f899e81ee79a1c1bc98cf6d56d6aa4382dbd12202fbb00a5fcb0986761"
+ORIGIN_HASH = "e8e2b01d899840e05edfcffbc5547ada840ff274e08305e35b58dfb3ab0dd17c"
 DRIVER = Path("tests/check_dependencies.py")
 
 
@@ -36,7 +36,7 @@ def examples(callers):
 
 
 def install_graph(project, binary, groups):
-    source = project / ARTIFACTS["coctra"]
+    source = project / ARTIFACTS["mizume"]
     graph, names = inspect_solution(binary, source)
     edit = GraphEdits(graph["revision"], graph["next_id"])
     n, = edit.parameters(("n",))
@@ -60,7 +60,7 @@ def install_graph(project, binary, groups):
 
 
 def install(arm, project, binary, groups):
-    if arm == "coctra":
+    if arm == "mizume":
         return install_graph(project, binary, groups)
     for variant, cases in groups.items():
         directory = project / "tests/dependency" / variant
@@ -72,7 +72,7 @@ def install(arm, project, binary, groups):
 
 def observed(arm, project, binary, groups, ids):
     observations = {}
-    if arm == "coctra":
+    if arm == "mizume":
         report, = submit(binary, project / ARTIFACTS[arm], [{"op":"verify"}])
         by_id = {c["requirement"]: c for c in report["function_checks"]}
         for variant, cases in groups.items():
@@ -149,8 +149,8 @@ def replay_repairs(binary):
     cases = examples(200)
     yield {"example_audit_sha256": hashlib.sha256(data).hexdigest(),
            "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest()}
-    cohort = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "coctra"}
-    for trial in [r for r in registered_handoffs() if r["arm"] == "coctra"]:
+    cohort = {(r["repetition"], r["stage"]): r for r in rows if r["arm"] == "mizume"}
+    for trial in [r for r in registered_handoffs() if r["arm"] == "mizume"]:
         for stage, field in STAGES.items():
             record = cohort[trial["repetition"], stage]
             with tempfile.TemporaryDirectory() as tmp:
@@ -159,9 +159,9 @@ def replay_repairs(binary):
                     raise ValueError("different archived project")
                 restore(SOURCE_DIR, trial[field], project)
                 ids = install_graph(project, binary, cases)
-                if digest(sources(project, "coctra")) != record["with_examples_sha256"]:
+                if digest(sources(project, "mizume")) != record["with_examples_sha256"]:
                     raise ValueError("dependency examples differ from the public audit")
-                source = project / ARTIFACTS["coctra"]
+                source = project / ARTIFACTS["mizume"]
                 saved = source.read_bytes()
                 before = json.loads(saved)
                 if stage == "migration":
@@ -180,15 +180,15 @@ def replay_repairs(binary):
                     final = json.loads(source.read_bytes())
                     if final != {**accepted, "revision":before["revision"] + 1} or final["revision"] != answer["revision"]:
                         raise ValueError("repaired dependency project differs from accepted migration")
-                    actual = observed("coctra", project, binary, cases, ids)
+                    actual = observed("mizume", project, binary, cases, ids)
                     if any(actual[mode] != [c[-1] for c in group] for mode, group in cases.items()):
                         raise ValueError("post-commit native observation differs from contract")
-                    checks = grade_public("coctra", project, binary, 200, 0, "recovery")
+                    checks = grade_public("mizume", project, binary, 200, 0, "recovery")
                     if len(checks) != 9 or any(v != [True]*5 for v in checks.values()):
                         raise ValueError("independent native grade rejected the repair")
                     evidence.update(repair=receipt, verified_requirements=requirements, actual=actual,
                                     matches_accepted_except_revision=True, external_checks=checks,
-                                    output_sha256=digest(sources(project, "coctra")))
+                                    output_sha256=digest(sources(project, "mizume")))
                 else:
                     diagnostics = [d["code"] for d in answer.get("diagnostics", [])]
                     if not result["isError"] or diagnostics != ["no_failing_function_example"] or source.read_bytes() != saved:

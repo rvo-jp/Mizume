@@ -17,11 +17,11 @@ class ProvidedIntentTests(unittest.TestCase):
         checks = histogram.required_checks("initial")
         row = {"input_sha256": "a" * 64, "provided_initial_checks": checks, "provided_requirement_ids": [10, 11, 12]}
         hashes = {}
-        self.assertEqual(file_report.check_provided_starter(histogram.TASK, "coctra", row, hashes), [10, 11, 12])
+        self.assertEqual(file_report.check_provided_starter(histogram.TASK, "mizume", row, hashes), [10, 11, 12])
         for changed in ({"provided_initial_checks": checks[:-1]}, {"input_sha256": "b" * 64},
                         {"provided_requirement_ids": [10, 10, 12]}):
             with self.assertRaises(ValueError):
-                file_report.check_provided_starter(histogram.TASK, "coctra", {**row, **changed}, hashes)
+                file_report.check_provided_starter(histogram.TASK, "mizume", {**row, **changed}, hashes)
 
     def test_three_arms_receive_the_same_cases_without_a_working_implementation(self):
         binary = ROOT / "target/release/mizume"
@@ -40,7 +40,7 @@ class ProvidedIntentTests(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             build(arm, source, binary, directory)
                         self.assertFalse((directory / "program").exists())
-                        if arm == "coctra":
+                        if arm == "mizume":
                             graph = json.loads(source.read_bytes())
                             self.assertEqual(len(retained), len(expected))
                             self.assertTrue(all(n["retained"] and graph["entry"] in n["targets"] for n in retained.values()))

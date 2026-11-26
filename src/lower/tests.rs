@@ -46,8 +46,8 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
     fs::write(
         &ir,
         llvm(&program)
-            .replace("@malloc(", "@coctra_test_malloc(")
-            .replace("@free(", "@coctra_test_free("),
+            .replace("@malloc(", "@mizume_test_malloc(")
+            .replace("@free(", "@mizume_test_free("),
     )
     .unwrap();
     fs::write(
@@ -59,20 +59,20 @@ fn owned_array_reuses_its_allocation_and_releases_it_on_return() {
 static int allocated;
 static int released;
 
-void *coctra_test_malloc(size_t bytes) {
-    if (getenv("COCTRA_TEST_OOM")) return NULL;
+void *mizume_test_malloc(size_t bytes) {
+    if (getenv("MIZUME_TEST_OOM")) return NULL;
     if (bytes != sizeof(int32_t)) _Exit(68);
     ++allocated;
     return malloc(bytes);
 }
 
-void coctra_test_free(void *data) {
+void mizume_test_free(void *data) {
     if (data) ++released;
     free(data);
 }
 
 __attribute__((destructor)) static void check_allocations(void) {
-    const char *expected = getenv("COCTRA_TEST_ALLOCATION_COUNT");
+    const char *expected = getenv("MIZUME_TEST_ALLOCATION_COUNT");
     if (!expected || allocated != atoi(expected) || released != allocated) _Exit(67);
 }
 "#,
@@ -96,8 +96,8 @@ __attribute__((destructor)) static void check_allocations(void) {
         assert_eq!(
             Command::new(&binary)
                 .arg(repeats)
-                .env_remove("COCTRA_TEST_OOM")
-                .env("COCTRA_TEST_ALLOCATION_COUNT", count)
+                .env_remove("MIZUME_TEST_OOM")
+                .env("MIZUME_TEST_ALLOCATION_COUNT", count)
                 .status()
                 .unwrap()
                 .code(),
@@ -107,8 +107,8 @@ __attribute__((destructor)) static void check_allocations(void) {
     assert_eq!(
         Command::new(&binary)
             .arg("3")
-            .env("COCTRA_TEST_OOM", "1")
-            .env("COCTRA_TEST_ALLOCATION_COUNT", "0")
+            .env("MIZUME_TEST_OOM", "1")
+            .env("MIZUME_TEST_ALLOCATION_COUNT", "0")
             .status()
             .unwrap()
             .code(),
@@ -220,20 +220,20 @@ int main(int argc, char **argv) {
     if (underreport_size || strcmp(argv[1], "oversize") == 0) {
         expected_reads = underreport_size ? 1 : 0;
         struct read_budget budget = {2, UINT64_MAX, NULL};
-        coctra_bytes_drop(coctra_bytes_new(NULL, "input", &budget));
+        mizume_bytes_drop(mizume_bytes_new(NULL, "input", &budget));
         return 1;
     }
     struct bytes *buffer = NULL;
     for (int i = 0; i != 1024; ++i) {
-        buffer = coctra_bytes_new(buffer, "input", NULL);
+        buffer = mizume_bytes_new(buffer, "input", NULL);
         assert(descriptors == 0);
     }
     fail_stream = strcmp(argv[1], "write_failure") == 0;
     short_write = strcmp(argv[1], "short_write") == 0;
     fail_close = strcmp(argv[1], "close_failure") == 0;
-    coctra_bytes_save(buffer, "output");
+    mizume_bytes_save(buffer, "output");
     assert(descriptors == 0);
-    coctra_bytes_drop(buffer);
+    mizume_bytes_drop(buffer);
     return 0;
 }
 "#,
@@ -242,7 +242,7 @@ int main(int argc, char **argv) {
     .unwrap();
     let compilation = Command::new("clang")
         .args(["-std=c17", "-Wall", "-Wextra", "-Werror"])
-        .arg(format!("-DCOCTRA_BYTE_LIMIT={}", crate::model::BYTE_LIMIT))
+        .arg(format!("-DMIZUME_BYTE_LIMIT={}", crate::model::BYTE_LIMIT))
         .arg(&source)
         .arg("-o")
         .arg(&binary)

@@ -40,7 +40,7 @@ def collision(project):
 
     def run(binary, from_file):
         config, args = ("--tabs=2\n", []) if from_file else ("", ["--tabs=2"])
-        result = tab_case(project, binary, config, None, "4", args, COCTRA_ARGV=str(record))
+        result = tab_case(project, binary, config, None, "4", args, MIZUME_ARGV=str(record))
         result.check_returncode()
         return result.stdout
 
@@ -53,7 +53,7 @@ def collision(project):
             bytes.extend_from_slice(a.as_os_str().as_bytes());
             bytes.push(0);
         }
-        std::fs::write(std::env::var_os("COCTRA_ARGV").unwrap(), bytes).unwrap();
+        std::fs::write(std::env::var_os("MIZUME_ARGV").unwrap(), bytes).unwrap();
 """
     path.write_text(original.replace(marker, probe + marker))
     try:

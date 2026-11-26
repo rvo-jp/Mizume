@@ -78,4 +78,4 @@ python3 benchmarks/simdutf_native_link.py /path/to/simdutf
 
 観測の再現には指定する Git リポジトリに 4 リリース、3 方式の比較と外部リンクには v9.1.0 と v9.2.0 のコミットが必要。ビルドと利用側の実行は一時ディレクトリで行う。
 
-発行時間を比較する場合は、`--compare-c-replay /path/to/previous/coctra` で、旧 C 例を候補で再実行する `f554cb6` の実行ファイルを指定する。
+発行時間を比較する場合は、`--compare-c-replay /path/to/previous/mizume` で、旧 C 例を候補で再実行する `f554cb6` の実行ファイルを指定する。

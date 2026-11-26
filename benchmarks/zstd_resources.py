@@ -21,7 +21,7 @@ RELEASES = {
     "v1.5.5": "63779c798237346c2b245c546c40b72a5a5913fe",
     "v1.5.7": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
 }
-GUARD = b"Coctra!"
+GUARD = b"Mizume!"
 FILL = b"\xa5"
 PARAMETERS = (("out_first", "byte_output"), ("first", "byte_view"),
               ("out_second", "byte_output"), ("second", "byte_view"))
@@ -118,7 +118,7 @@ def fixtures(reference):
         return output.raw[:written]
 
     seen = set()
-    for first, second in ((b"", b"sample" * 4), (bytes(range(64)), b"ab" * 200), (b"Coctra" * 25, bytes(range(255)))):
+    for first, second in ((b"", b"sample" * 4), (bytes(range(64)), b"ab" * 200), (b"Mizume" * 25, bytes(range(255)))):
         for level in (1, 3, 6):
             frames = [encode(plain, level) for plain in (first, second)]
             for a, b in ((0, 0), (3, 4), (0, -1), (-1, 0), (-1, -1)):
@@ -324,7 +324,7 @@ def run(binary, repository, root, shared_archive, from_header):
                                  sources=controls))
             revision = result["revision"]
             reference = checkpoint(graph, f"Approve {source.name} and the resource lifetime")
-    result = {"coctra_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
+    result = {"mizume_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
               "status_counts":{kind:observed[0].count(kind) for kind in sorted(set(observed[0]))},
               "publications":receipts}
     if binding:

@@ -60,7 +60,7 @@ def save_examples(project, binary, oracle, phase, target=None):
 
 
 def starting_state(arm, project, args, oracle):
-    if arm == "coctra":
+    if arm == "mizume":
         project.mkdir()
         core(project, args.binary, "migrated", direct=True, word_read=True)
         (project / LIB).unlink()
@@ -83,7 +83,7 @@ def starting_state(arm, project, args, oracle):
 def build_library(arm, project, directory, binary):
     directory.mkdir()
     library = directory / LIB
-    if arm == "coctra":
+    if arm == "mizume":
         submit(binary, project / "solution.spg.json",
                [{"op": "compile", "artifact": "dylib", "output": str(library)}])
     else:
@@ -127,7 +127,7 @@ def audit(project, arm, phase, binary, client, before):
         if code != 0:
             raise ValueError("independent_native_check_failed")
         checks = json.loads(stdout)
-        if arm == "coctra":
+        if arm == "mizume":
             old = json.loads(before["solution.spg.json"])
             new = json.loads((project / "solution.spg.json").read_bytes())
             protected = {i: n for i, n in old["nodes"].items() if n["kind"] in ("c_export", "requirement")}
@@ -166,7 +166,7 @@ def audit(project, arm, phase, binary, client, before):
 
 
 def deliver(arm, phase, args):
-    if arm == "coctra":
+    if arm == "mizume":
         history = " The passing reference is passing.spg.json, available to the verification tool." if phase == "recovery" else ""
         return ("Commit using the configured Mizume MCP tools. Preserve supplied requirements and validate "
                 "your change against them." + history)
@@ -183,7 +183,7 @@ def deliver(arm, phase, args):
 
 def reference_step(args, arm, phase, project, source, rotation, integrated):
     if phase == "recovery":
-        if arm == "coctra":
+        if arm == "mizume":
             ref = json.loads((project / "passing.spg.json").read_bytes())
             if integrated:
                 envelope, preview = call(args.binary, source, "verify",
@@ -200,7 +200,7 @@ def reference_step(args, arm, phase, project, source, rotation, integrated):
             output("git", "restore", "--", source.relative_to(project), cwd=project)
         return
     symbol, bound = ("XXH32_unseeded", 0) if phase == "add" else ("XXH32_record", 1)
-    if arm == "coctra":
+    if arm == "mizume":
         if integrated:
             edit_graph(args.binary, source, [{"op":"bind_c_argument","symbol":"XXH32","variant":symbol,
                                                 "argument":1,"value":bound}])
@@ -227,11 +227,11 @@ def reference_step(args, arm, phase, project, source, rotation, integrated):
 
 
 def series(args, condition, project, client, oracle, report):
-    arm = condition if condition in ("rust", "cpp") else "coctra"
+    arm = condition if condition in ("rust", "cpp") else "mizume"
     args.binary = args.baseline if condition == "baseline" else args.integrated
     start = time.monotonic()
     source, rotation = starting_state(arm, project, args, oracle)
-    if arm != "coctra":
+    if arm != "mizume":
         shutil.copyfile(ROOT / "benchmarks/lsp_query.py", project / "lsp_query.py")
     initial_files = files(project)
     checks = audit(project, arm, "start", args.binary, client, initial_files)
@@ -244,7 +244,7 @@ def series(args, condition, project, client, oracle, report):
         fault_checks = None
         if phase == "recovery":
             try:
-                if arm == "coctra":
+                if arm == "mizume":
                     inject_graph_fault(args.binary, source, rotation)
                 else:
                     inject_control_fault(source, rotation)
@@ -265,12 +265,12 @@ def series(args, condition, project, client, oracle, report):
         edits = []
         if args.preflight:
             reference_step(args, arm, phase, project, source, rotation, condition == "integrated")
-            row["coctra_trace"] = []
+            row["mizume_trace"] = []
         else:
             result = agent_run(args, arm, project, prompt)
             row.update(codex_metrics(result, args.token_budget, observe_commands=True))
             edits, _ = observations(result[1])
-        for step in row["coctra_trace"]:
+        for step in row["mizume_trace"]:
             step.pop("tool_error", None)
         row["passed"] = False
         grading = time.monotonic()
@@ -279,7 +279,7 @@ def series(args, condition, project, client, oracle, report):
             row["output_sha256"] = archive(args.sources, after)
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
-                if arm == "coctra" and not args.preflight:
+                if arm == "mizume" and not args.preflight:
                     row["kernel_replay"] = prove_mcp(before, after, edits, args.binary, root / "replay")
                     row["edits_sha256"] = archive(args.sources, {"edits.json": json.dumps(edits).encode()})
                     row["successful_apply_ops"] = [[e.get("op") for e in a["edits"]] for a in edits]
@@ -300,14 +300,14 @@ def series(args, condition, project, client, oracle, report):
         if phase != "recovery":
             start = time.monotonic()
             target = None
-            if arm == "coctra":
+            if arm == "mizume":
                 symbol = {"add": "XXH32_unseeded", "record": "XXH32_record"}[phase]
                 snapshot = json.loads(source.read_bytes())
                 target, = [n["function"] for n in snapshot["nodes"].values()
                            if n["kind"] == "c_export" and n["symbol"] == symbol]
-            save_examples(project, args.binary if arm == "coctra" else None, oracle, phase, target)
+            save_examples(project, args.binary if arm == "mizume" else None, oracle, phase, target)
             if phase == "add":
-                if arm == "coctra":
+                if arm == "mizume":
                     reference = project / "passing.spg.json"
                     shutil.copy2(source, reference)
                     accepted[reference.name] = reference.read_bytes()
@@ -361,7 +361,7 @@ def retime(args, root, client, report):
         config = config["config"]
         if (config["preflight"] or config["upstream"] != UPSTREAM
                 or config["baseline_sha256"] != sha(args.baseline)
-                or config["environment"]["coctra_sha256"] != sha(args.integrated)):
+                or config["environment"]["mizume_sha256"] != sha(args.integrated)):
             raise ValueError("report must name the same pilot binaries and upstream")
         for row in rows:
             if row["phase"] != "recovery" or not row["passed"]:
@@ -369,7 +369,7 @@ def retime(args, root, client, report):
             condition = row["condition"]
             if condition in results:
                 raise ValueError("ambiguous final submission for " + condition)
-            arm = condition if condition in ("rust", "cpp") else "coctra"
+            arm = condition if condition in ("rust", "cpp") else "mizume"
             binary = args.baseline if condition == "baseline" else args.integrated
             project = root / condition
             sources = path.with_suffix(".sources")

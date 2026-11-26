@@ -1,5 +1,5 @@
 {
-  "coctra_sha256": "1571a4b8d036d124c643997d605d0e0fc551226370647f60ad9724e65f5d2eea",
+  "mizume_sha256": "1571a4b8d036d124c643997d605d0e0fc551226370647f60ad9724e65f5d2eea",
   "fixtures": [
     [
       0,
@@ -62,7 +62,7 @@
       "variant": "unsupported"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "baseline_result": 20,
       "candidate_result": 9,
       "inputs": [
@@ -117,7 +117,7 @@
       "variant": "regression"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "node": 50,
       "reason": "unsupported_statement",
       "repetition": 1,
@@ -129,7 +129,7 @@
       "variant": "unsupported"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "repetition": 1,
       "review_arguments_bytes": 107,
       "saved_examples": 4,
@@ -156,7 +156,7 @@
       "variant": "equivalent"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "node": 50,
       "reason": "unsupported_statement",
       "repetition": 2,
@@ -168,7 +168,7 @@
       "variant": "unsupported"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "repetition": 2,
       "review_arguments_bytes": 107,
       "saved_examples": 4,
@@ -204,7 +204,7 @@
       "variant": "equivalent"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "baseline_result": 20,
       "candidate_result": 9,
       "inputs": [
@@ -282,7 +282,7 @@
       "variant": "regression"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "node": 50,
       "reason": "unsupported_statement",
       "repetition": 3,
@@ -294,7 +294,7 @@
       "variant": "unsupported"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "repetition": 3,
       "review_arguments_bytes": 107,
       "saved_examples": 4,
@@ -385,7 +385,7 @@
       "variant": "regression"
     },
     {
-      "arm": "coctra",
+      "arm": "mizume",
       "baseline_result": 20,
       "candidate_result": 9,
       "inputs": [

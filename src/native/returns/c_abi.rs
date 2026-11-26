@@ -12,11 +12,11 @@ pub(super) fn loader<'a>(
 ) {
     emit_string(
         ir,
-        "coctra.test.library_path",
+        "mizume.test.library_path",
         path.as_os_str().as_encoded_bytes(),
     );
     for (id, symbol) in boundaries {
-        emit_string(ir, &format!("coctra.test.name.{id}"), symbol.as_bytes());
+        emit_string(ir, &format!("mizume.test.name.{id}"), symbol.as_bytes());
     }
     // Darwin's RTLD_NOW | RTLD_LOCAL | RTLD_FIRST. Resolve symbols in the
     // requested library, even when an equally named symbol is already loaded.
@@ -24,18 +24,18 @@ pub(super) fn loader<'a>(
         r#"
 declare ptr @dlopen(ptr, i32)
 declare ptr @dlsym(ptr, ptr)
-@coctra.test.library = internal global ptr null
-define internal ptr @coctra.test.symbol(ptr %name) {
+@mizume.test.library = internal global ptr null
+define internal ptr @mizume.test.symbol(ptr %name) {
 entry:
-  %handle = load ptr, ptr @coctra.test.library
+  %handle = load ptr, ptr @mizume.test.library
   %loaded = icmp ne ptr %handle, null
   br i1 %loaded, label %lookup, label %load
 load:
-  %opened = call ptr @dlopen(ptr @coctra.test.library_path, i32 262)
+  %opened = call ptr @dlopen(ptr @mizume.test.library_path, i32 262)
   %ok = icmp ne ptr %opened, null
   br i1 %ok, label %ready, label %failure
 ready:
-  store ptr %opened, ptr @coctra.test.library
+  store ptr %opened, ptr @mizume.test.library
   br label %lookup
 lookup:
   %library = phi ptr [ %handle, %entry ], [ %opened, %ready ]
@@ -64,7 +64,7 @@ fn emit_string(ir: &mut String, name: &str, bytes: &[u8]) {
 pub(super) fn lookup(ir: &mut String, case: usize, id: Id) -> String {
     writeln!(
         ir,
-        r#"  %cfn{case} = call ptr @coctra.test.symbol(ptr @coctra.test.name.{id})
+        r#"  %cfn{case} = call ptr @mizume.test.symbol(ptr @mizume.test.name.{id})
   %present{case} = icmp ne ptr %cfn{case}, null
   br i1 %present{case}, label %c_boundary{case}, label %invalid
 c_boundary{case}:"#

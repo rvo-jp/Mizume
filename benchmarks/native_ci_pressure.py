@@ -161,7 +161,6 @@ def measure(binary, graph, executable, source, jobs, counts, repetitions, deadli
                 before = monotonic()
                 with patch.dict(os.environ):
                     os.environ.pop("MIZUME_NATIVE_TIMEOUT_MS", None)
-                    os.environ.pop("COCTRA_NATIVE_TIMEOUT_MS", None)
                     if maximum is not None:
                         os.environ["MIZUME_NATIVE_TIMEOUT_MS"] = str(maximum)
                     report = checked(binary,graph,"verify",{})
@@ -171,7 +170,7 @@ def measure(binary, graph, executable, source, jobs, counts, repetitions, deadli
                     raise ValueError(checks)
                 if any(row["execution"]["status"] == "exited" and not row["passed"] for row in checks):
                     raise ValueError(checks)
-                rows.append(dict(repetition=repetition+1,workers=job_count,policy="coctra",checks=checks,
+                rows.append(dict(repetition=repetition+1,workers=job_count,policy="mizume",checks=checks,
                                  native_timeout_ms=maximum or 2000,
                                  wall_seconds=round(monotonic()-before,6)))
         rows[-1]["concurrent_compilations"] = sum(completed)
@@ -186,7 +185,7 @@ def main():
     parser.add_argument("--jobs",type=int,default=os.cpu_count())
     parser.add_argument("--repetitions",type=int,default=3)
     parser.add_argument("--iterations",nargs="+",type=int,default=[125,800])
-    parser.add_argument("--mizume-timeout-ms","--coctra-timeout-ms",nargs="+",type=int,default=[])
+    parser.add_argument("--mizume-timeout-ms",nargs="+",type=int,default=[])
     args = parser.parse_args()
     counts = sorted(set(args.iterations))
     if min(counts) < 1 or args.jobs < 1 or args.repetitions < 1:
@@ -201,7 +200,7 @@ def main():
         with patch.dict(os.environ,{"MIZUME_NATIVE_ARCHIVES":str(assets)}):
             observations = measure(binary,graph,executable,source,args.jobs,counts,args.repetitions,deadlines)
         data = dict(platform=sys.platform,machine=platform.machine(),logical_cpus=os.cpu_count(),
-                    zstandard=RELEASES["v1.5.7"],coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
+                    zstandard=RELEASES["v1.5.7"],mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
                     compiler=command(["clang","--version"],root).decode().splitlines()[0],rows=observations)
         print(json.dumps(data,indent=2,sort_keys=True))
 

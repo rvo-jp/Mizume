@@ -2,7 +2,7 @@
   "model": "gpt-6.2-sol",
   "environment": {
     "commit": "1c1ff371e99e7d9edf23fdd229385975168591e7",
-    "coctra_sha256": "741647225daa17b6fd2e71e0099f3590353b9a82be08f9f12b724066616feda4",
+    "mizume_sha256": "741647225daa17b6fd2e71e0099f3590353b9a82be08f9f12b724066616feda4",
     "system": "Darwin",
     "release": "25.6.0",
     "architecture": "arm64",
@@ -26,7 +26,7 @@
     "session_sha256": "f9bd19404860990686681f84b5cf081d6e59f3f95df5f4fba20a1f859ae91cf8",
     "input_sha256": "fab6b635e4c9098d7dc370cac504592ddb02eea27f147de970a4621d9564550e",
     "output_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
-    "observed_only_coctra_tools": true,
+    "observed_only_mizume_tools": true,
     "structured_edit": true,
     "within_token_budget": true,
     "kept_policy": true,
@@ -35,8 +35,8 @@
     "cached_input_tokens": 125440,
     "output_tokens": 1701,
     "tool_calls": 5,
-    "coctra_tool_result_bytes": 8160,
-    "coctra_trace": [
+    "mizume_tool_result_bytes": 8160,
+    "mizume_trace": [
       {
         "tool": "overview",
         "status": "completed",
@@ -103,7 +103,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "bc8d71b51b4bf820d5859196a7ce3555daa326e7c38ea32ad43a684f136765d0",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -112,8 +112,8 @@
       "cached_input_tokens": 221440,
       "output_tokens": 1215,
       "tool_calls": 9,
-      "coctra_tool_result_bytes": 37857,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 37857,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",
@@ -239,7 +239,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "f0d8d99dc6de5c494cc8f646f7563138d8e6c390970af2f05a37b00ba226693a",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -248,8 +248,8 @@
       "cached_input_tokens": 133504,
       "output_tokens": 1214,
       "tool_calls": 6,
-      "coctra_tool_result_bytes": 21969,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 21969,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",
@@ -338,7 +338,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "95fe4a0935f7a068a7514f8ddb8314f4273580e019b73b9045d9fdeeef2c2722",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -347,8 +347,8 @@
       "cached_input_tokens": 160128,
       "output_tokens": 1046,
       "tool_calls": 6,
-      "coctra_tool_result_bytes": 20652,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 20652,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",
@@ -437,7 +437,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "29ee9d5f05cbd947d96ae4bf372f6aa12dba24afe074d7c379018c6d608be037",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -446,8 +446,8 @@
       "cached_input_tokens": 122368,
       "output_tokens": 1101,
       "tool_calls": 6,
-      "coctra_tool_result_bytes": 19915,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 19915,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",
@@ -534,7 +534,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "35e3632f66fe6f8a9696efb9fba0deb0a77371f55840bd5ba609a8a5b5445938",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -543,8 +543,8 @@
       "cached_input_tokens": 159360,
       "output_tokens": 1249,
       "tool_calls": 7,
-      "coctra_tool_result_bytes": 25679,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 25679,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",
@@ -644,7 +644,7 @@
       "input_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "parent_sha256": "325db6467db2cdbc5bd4bd5a02d9b93ebf588e447e62d41129e65234495fdeab",
       "output_sha256": "4cd4581fbbd1ad4986b840718de4ffa63636d3f03312931a77894f1d1a9a82a2",
-      "observed_only_coctra_tools": true,
+      "observed_only_mizume_tools": true,
       "structured_edit": true,
       "within_token_budget": true,
       "kept_policy": true,
@@ -653,8 +653,8 @@
       "cached_input_tokens": 132096,
       "output_tokens": 795,
       "tool_calls": 5,
-      "coctra_tool_result_bytes": 19086,
-      "coctra_trace": [
+      "mizume_tool_result_bytes": 19086,
+      "mizume_trace": [
         {
           "tool": "overview",
           "status": "completed",

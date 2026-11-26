@@ -120,7 +120,7 @@ def main():
                 run = root/str(i)
                 run.mkdir()
                 trials.append(run_case(binary,run,oracle))
-    report = dict(libpng=version,coctra_sha256=sha256(binary.read_bytes()).hexdigest(),trials=trials,
+    report = dict(libpng=version,mizume_sha256=sha256(binary.read_bytes()).hexdigest(),trials=trials,
                   median_seconds={key:round(median(row[key] for row in trials),6)
                                   for key in ("question_seconds","publish_seconds")})
     print(json.dumps(report,indent=2,sort_keys=True))

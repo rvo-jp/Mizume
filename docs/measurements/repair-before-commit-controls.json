@@ -1,7 +1,7 @@
 {
   "binary_sha256": "6f1391eb4950e962e1e485b57c84103db0f04e80624173edbc9e701242fbe74b",
   "baseline_sha256": "69a6daec6d0fa055dadb521d6e54ecbfb7861dbf143ea127148548ecc34fa350",
-  "coctra": {
+  "mizume": {
     "before_candidates": 48,
     "seconds": 3.430386,
     "baseline_diagnostic": {

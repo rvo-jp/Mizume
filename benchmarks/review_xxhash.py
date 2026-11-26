@@ -87,7 +87,7 @@ def rename_c_symbol(binary, graph, root, baseline_count):
                     {"id":int(id_text), "status":"removed_symbol", "symbol":export["symbol"]},
                 ] or declared["checked"]["external_clients"] != "not_checked"):
             raise ValueError("declared ABI check missed or misclassified the old name")
-        outside = abi_grade("coctra", graph.parent, root / "coctra-renamed", binary)
+        outside = abi_grade("mizume", graph.parent, root / "mizume-renamed", binary)
         if outside["failed"] != {"XXH32_unseeded": 120}:
             raise ValueError("independent clients should detect the removed name only")
         gate, gate_size = graph_query(binary, graph, "review", {"base_commit":"HEAD", "section":"preservation"})
@@ -105,15 +105,15 @@ def rename_c_symbol(binary, graph, root, baseline_count):
 
 
 def inspect_graph(binary, root, oracle):
-    project = root / "coctra"
+    project = root / "mizume"
     graph, expected = workload(project, binary, len(oracle))
     initial = graph_checks(binary, graph)
     if [row["actual"] for row in initial[-len(expected):]] != expected or not all(row["passed"] for row in initial):
         raise ValueError("invalid prepared XXH32 examples")
     git(project, "init", "--quiet")
-    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    (project / ".git/info/exclude").write_text(".mizume.lock\n")
     commit(project, "Preserve approved XXH32 and its examples")
-    previous = abi_grade("coctra", project, root / "coctra-before", binary)
+    previous = abi_grade("mizume", project, root / "mizume-before", binary)
     renamed_c = rename_c_symbol(binary, graph, root, len(initial))
     _, location, _ = example_edits(graph, oracle)
     inject_graph_fault(binary, graph, location)
@@ -135,7 +135,7 @@ def inspect_graph(binary, root, oracle):
     failed = {row["requirement"]: row for row in corrupted if not row["passed"]}
     if not failed or scope["impact"]["requirements"] != len(initial):
         raise ValueError("scope omitted affected retained examples")
-    abi = abi_grade("coctra", project, root / "coctra-candidate", binary)
+    abi = abi_grade("mizume", project, root / "mizume-candidate", binary)
     if not abi["failed"] or previous["failed"]:
         raise ValueError("independent C ABI grading did not distinguish the block round fault")
     declared, _ = graph_query(binary, graph, "review", {"base_commit":"HEAD", "section":"prior_c_abi"})
@@ -208,7 +208,7 @@ def inspect_graph(binary, root, oracle):
             or any(case["status"] != "failed" for case in gate["items"] if case["category"] == "old_example")
             or graph.read_bytes() != recorded):
         raise ValueError("combined review missed regressions or replayed an unbounded response")
-    return {"arm": "coctra", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
+    return {"arm": "mizume", "baseline_saved": len(initial), "base_abi": previous, "candidate_abi": abi,
             "renamed_c_symbol": renamed_c, "candidate_declared_c_abi": declared["prior_c_abi"], "impact_paths":paths,
             "projected_impact": scope["impact"], "changed_boundary_ids": [row["id"] for row in scope["items"]],
             "historical_failures": len(failed), "historical_XXH32_failures": sum(
@@ -277,10 +277,10 @@ def inspect_text(arm, binary, root, oracle):
 
 def inspect_selection(binary, root, oracle):
     symbol = "XXH32_unseeded"
-    graph, _ = workload(root / "coctra", binary, len(oracle))
+    graph, _ = workload(root / "mizume", binary, len(oracle))
     project = graph.parent
     git(project, "init", "--quiet")
-    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    (project / ".git/info/exclude").write_text(".mizume.lock\n")
     baseline = commit(project, "Preserve approved XXH32 and its examples")
     initial = graph_checks(binary, graph)
     if not all(row["passed"] for row in initial):
@@ -304,7 +304,7 @@ def inspect_selection(binary, root, oracle):
     failed = {row["requirement"] for row in full if not row["passed"]}
     if failed != fixture_ids or len(full) != len(initial):
         raise ValueError("the full internal check disagrees about the isolated default edit")
-    external = abi_grade("coctra", project, root / "coctra-client", binary)
+    external = abi_grade("mizume", project, root / "mizume-client", binary)
     if external["failed"] != {symbol:120}:
         raise ValueError("independent clients found a different public regression")
 
@@ -330,7 +330,7 @@ def inspect_selection(binary, root, oracle):
     assert latest is not None
     if latest["example_scope"]["outside_impact"] != len(full) - len(fixture_cases):
         raise ValueError("the response did not account for unselected old examples")
-    report = {"arm":"coctra", "public_failures":external["failed"], "saved_total":len(full),
+    report = {"arm":"mizume", "public_failures":external["failed"], "saved_total":len(full),
               "affected_examples":latest["example_scope"], "seconds":timings, "response_bytes":response_sizes}
     yield report
 
@@ -356,7 +356,7 @@ def inspect_selection(binary, root, oracle):
 
 
 def inspect_c_boundary(binary, root, oracle):
-    project = root / "coctra"
+    project = root / "mizume"
     graph, _ = workload(project,binary,len(oracle))
     snapshot = json.loads(graph.read_bytes())
     exports = {node["symbol"]:(int(identifier),node) for identifier,node in snapshot["nodes"].items()
@@ -373,7 +373,7 @@ def inspect_c_boundary(binary, root, oracle):
            for index,case in enumerate(cases)}
     additions.commit(binary,graph)
     git(project,"init","--quiet")
-    (project/".git/info/exclude").write_text(".coctra.lock\n")
+    (project/".git/info/exclude").write_text(".mizume.lock\n")
     base = commit(project,"Approve the public C boundary examples")
     old = graph.read_bytes()
     prior = graph_checks(binary,graph)
@@ -414,7 +414,7 @@ def inspect_c_boundary(binary, root, oracle):
     if (review["status"] != "failed" or review["c_abi"]["preserved"] != len(exports)
             or review["baseline_comparison"]["regression"] != len(ids) or review["old_examples"]["total"] != len(ids)):
         raise ValueError("the old C examples must detect the redirection with the complete ABI preserved")
-    outside = abi_grade("coctra",project,root/"redirected",binary)
+    outside = abi_grade("mizume",project,root/"redirected",binary)
     if outside["failed"] != {symbol:len(ids)}:
         raise ValueError("an independent C client did not match the Kernel's boundary results")
     state = semantic_snapshot(graph)["nodes"]
@@ -455,7 +455,7 @@ def measure_inherited_wrapper(binary, root, oracle):
     if {fixture:node["expected_result"] for fixture,(_,node) in references.items()} != expected:
         raise ValueError("examples for seed zero did not match the independent fixture set")
     git(project,"init","--quiet")
-    (project/".git/info/exclude").write_text(".coctra.lock\n")
+    (project/".git/info/exclude").write_text(".mizume.lock\n")
     baseline = commit(project,"Approve the examples of the seeded hash")
     manual = root / "manual"
     shutil.copytree(project,manual)
@@ -544,7 +544,7 @@ def measure_inherited_wrapper(binary, root, oracle):
 
 
 def measure_review_reuse(binary, root, oracle):
-    project = root / "coctra"
+    project = root / "mizume"
     graph, _ = workload(project, binary, len(oracle))
     initial = graph_checks(binary, graph)
     if not all(row["passed"] for row in initial):
@@ -593,7 +593,7 @@ def measure_review_reuse(binary, root, oracle):
 
 
 def measure_paired_replay(binary, previous, root, oracle):
-    graph, _ = workload(root / "coctra", binary, len(oracle))
+    graph, _ = workload(root / "mizume", binary, len(oracle))
     project = graph.parent
     snapshot = semantic_snapshot(graph)
     nodes = snapshot["nodes"]
@@ -619,7 +619,7 @@ def measure_paired_replay(binary, previous, root, oracle):
     if not all(check["passed"] for check in initial):
         raise ValueError("paired replay needs an approved starting graph")
     git(project, "init", "--quiet")
-    (project / ".git/info/exclude").write_text(".coctra.lock\n")
+    (project / ".git/info/exclude").write_text(".mizume.lock\n")
     manifest = None
     if previous is None:
         started = monotonic()
@@ -685,7 +685,7 @@ def measure_paired_replay(binary, previous, root, oracle):
         comparison = reports["shared"]["baseline_comparison"]
         if comparison["regression"] != regressions or comparison["passes_in_both"] != len(unchanged):
             raise ValueError("the paired comparisons must distinguish equivalence and regressions")
-        client = abi_grade("coctra", project, root / label, binary)
+        client = abi_grade("mizume", project, root / label, binary)
         if client["failed"] != failures:
             raise ValueError("the independent client did not match the expected output changes")
         scenarios[label] = {

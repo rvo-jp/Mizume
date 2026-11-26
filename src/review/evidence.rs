@@ -15,7 +15,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const MAX_EXAMPLES: usize = 65_536;
 pub(crate) const MAX_BYTES: usize = 1_048_576;
 
@@ -32,7 +32,7 @@ pub(crate) struct Evidence {
 #[serde(deny_unknown_fields)]
 struct Compiler {
     target: String,
-    #[serde(rename = "coctra_sha256")]
+    #[serde(rename = "mizume_sha256")]
     executable_sha256: String,
     clang_version_sha256: String,
 }

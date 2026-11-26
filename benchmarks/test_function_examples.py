@@ -15,7 +15,7 @@ class FunctionExampleTests(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
-        self.source = self.root / ARTIFACTS["coctra"]
+        self.source = self.root / ARTIFACTS["mizume"]
 
     def tool(self, name, **args):
         code, out, err, _ = run([self.binary, "call", self.source, name, json.dumps(args)], self.root, 15)
@@ -30,7 +30,7 @@ class FunctionExampleTests(unittest.TestCase):
         return [json.loads(row["result"]["content"][0]["text"]) for row in replies[1:]]
 
     def test_library_examples_and_atomic_validation(self):
-        names = make_public("coctra", self.root, self.binary, 200, 200, False)
+        names = make_public("mizume", self.root, self.binary, 200, 200, False)
         graph, _ = inspect_solution(self.binary, self.source)
         fee = names["rates", "fee"]
         probes = ((fee, 2**31 - 1, -2**31 + 2), (names["routes", "route_0199"], 2, 204),

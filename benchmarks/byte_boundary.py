@@ -59,9 +59,9 @@ def measure(checkout, log, direct_binary=None, word_read=False):
             if "@rpath/" + LIB not in output("otool", "-L", exe):
                 raise ValueError("client must link to the upstream library")
             commands = {"upstream": (exe, "reference")}
-            details = {"coctra_sha256": sha(direct_binary), "client_sha256": sha(exe),
+            details = {"mizume_sha256": sha(direct_binary), "client_sha256": sha(exe),
                        "upstream_library_sha256": loaded_library(exe, lib)}
-            for mode in (("coctra", "word") if word_read else ("coctra",)):
+            for mode in (("mizume", "word") if word_read else ("mizume",)):
                 directory = root / mode
                 directory.mkdir()
                 build = core(directory, direct_binary, "migrated", direct=True, word_read=(mode == "word"))
@@ -69,7 +69,7 @@ def measure(checkout, log, direct_binary=None, word_read=False):
                 copied = Path(shutil.copy2(exe, directory / exe.name))
                 if sha(copied) != sha(exe) or prototype != details.get("prototype", prototype):
                     raise ValueError("expected identical clients and compatible signatures")
-                name = "direct" if mode == "coctra" else mode
+                name = "direct" if mode == "mizume" else mode
                 details.update({name + "_build": build, "prototype":prototype,
                                 "loaded_" + name + "_sha256":loaded_library(copied, directory / LIB)})
                 commands[mode] = (copied, "reference")
@@ -103,14 +103,14 @@ def summary(log):
     if (config["seed"] != 0 or config["commit"] != CASES["xxHash"][0] or set(expected) != set(SIZES)
             or any(type(v) is not int or not 0 <= v < 2**32 for v in expected.values())):
         raise ValueError("invalid reference or schedule")
-    modes = ("upstream", "coctra") if "direct_build" in config else MODES
+    modes = ("upstream", "mizume") if "direct_build" in config else MODES
     if "direct_build" in config:
         baseline = DRIVER.parent.parent / "docs/measurements/upstream-byte-boundary-9765039.jsonl"
         with baseline.open() as source:
             oracle = json.loads(next(source))["config"]
         if any(config[key] != oracle[key] for key in ("commit", "driver_sha256", "expected")):
             raise ValueError("upstream reference differs from the previously measured driver")
-        hashes = [config[key] for key in ("coctra_sha256", "client_sha256", "upstream_library_sha256")]
+        hashes = [config[key] for key in ("mizume_sha256", "client_sha256", "upstream_library_sha256")]
         hashes.extend(config["direct_build"][key] for key in ("graph_sha256", "library_sha256"))
         if (any(len(h) != 64 or any(c not in "0123456789abcdef" for c in h) for h in hashes)
                 or config["loaded_direct_sha256"] != config["direct_build"]["library_sha256"]
@@ -118,7 +118,7 @@ def summary(log):
                 or config["prototype"] != "uint32_t (*)(const void *, size_t, uint32_t)"):
             raise ValueError("invalid comparison artifacts")
     if "word_build" in config:
-        modes = ("upstream", "coctra", "word")
+        modes = ("upstream", "mizume", "word")
         old, new = config["direct_build"], config["word_build"]
         if (config["loaded_word_sha256"] != new["library_sha256"]
                 or new["graph_sha256"] == old["graph_sha256"]):
@@ -140,13 +140,13 @@ def summary(log):
             row["copy_over_borrow_time"] = medians["copy"]["loop_ns"] / medians["borrow"]["loop_ns"]
         else:
             for field in ("loop_ns", "max_rss_bytes"):
-                row["coctra_over_upstream_" + field] = medians["coctra"][field] / medians["upstream"][field]
-            row["within_margin"] = (row["coctra_over_upstream_loop_ns"] <= 1.10
-                                    and row["coctra_over_upstream_max_rss_bytes"] <= 1.25)
+                row["mizume_over_upstream_" + field] = medians["mizume"][field] / medians["upstream"][field]
+            row["within_margin"] = (row["mizume_over_upstream_loop_ns"] <= 1.10
+                                    and row["mizume_over_upstream_max_rss_bytes"] <= 1.25)
             if "word" in medians:
                 for field in ("loop_ns", "max_rss_bytes"):
                     row["word_over_upstream_" + field] = medians["word"][field] / medians["upstream"][field]
-                row["word_over_coctra_loop_ns"] = medians["word"]["loop_ns"] / medians["coctra"]["loop_ns"]
+                row["word_over_mizume_loop_ns"] = medians["word"]["loop_ns"] / medians["mizume"]["loop_ns"]
                 row["word_within_margin"] = (row["word_over_upstream_loop_ns"] <= 1.10
                                              and row["word_over_upstream_max_rss_bytes"] <= 1.25)
         result.append(row)

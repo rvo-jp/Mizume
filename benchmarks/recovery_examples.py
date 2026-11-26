@@ -15,11 +15,11 @@ from public_migration import cpp_library_units, make_public, wrap
 
 ORIGIN = ROOT / "docs/measurements/public-migration-comparison-codex-24beab7.jsonl"
 SOURCE_DIR = ORIGIN.parent / "migration-sources"
-ORIGIN_SHA256 = "2b4be5d949a6fe287c1ca04e238ca6269fab03c4fde79f5726bf7e1f718063b3"
+ORIGIN_SHA256 = "404cad9c964a2eb2faafafd37cdf68502e3b2d5b50e44065ceee8da8d9e16f2f"
 
 
 HINT = {
-    "coctra": "Run the saved public examples with verify.",
+    "mizume": "Run the saved public examples with verify.",
     "rust": "Run the supplied public examples with cargo test --offline --test public_examples.",
     "cpp": "Run the supplied public examples with clang++ -std=c++20 -O2 -fwrapv -I. solution.cpp legacy.cpp "
            "adjustable.cpp tests/public_examples.cpp -o public-examples && ./public-examples.",
@@ -31,14 +31,14 @@ def fixture_path(arm):
 
 
 def fixture_contents(arm, files, identities):
-    if arm != "coctra":
+    if arm != "mizume":
         return files.get(str(fixture_path(arm)))
     graph = json.loads(files[ARTIFACTS[arm]])
     return json.dumps([graph["nodes"].get(str(i)) for i, _ in identities], sort_keys=True)
 
 
 def install(arm, root, binary, cases):
-    if arm == "coctra":
+    if arm == "mizume":
         return install_graph_examples(root / ARTIFACTS[arm], binary, cases)
     write_text_examples(root / fixture_path(arm), arm, cases)
 
@@ -77,7 +77,7 @@ def replay_example_start(row, config, directory, binary, cases):
         initial = Path(temp) / "initial"
         restore(directory, row["input_sha256"], initial)
         if "starting_examples" in row:
-            if arm == "coctra" and json.loads((initial / ARTIFACTS[arm]).read_bytes())["revision"] != row["starting_revision"]:
+            if arm == "mizume" and json.loads((initial / ARTIFACTS[arm]).read_bytes())["revision"] != row["starting_revision"]:
                 raise ValueError("incorrect archived starting revision")
             observed = observe(arm, initial, binary, cases, identities)
             if observed != row["starting_examples"] or fixture_contents(arm, sources(initial, arm), identities) != original:
@@ -112,7 +112,7 @@ def write_text_examples(test, arm, cases):
 
 
 def observe(arm, root, binary, cases, identities):
-    if arm == "coctra":
+    if arm == "mizume":
         result, = submit(binary, root / ARTIFACTS[arm], [{"op": "verify"}])
         checks = {c["requirement"]: c for c in result["function_checks"]}
         actual = []

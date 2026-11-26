@@ -14,7 +14,7 @@ class ByteViewTests(unittest.TestCase):
     def test_owned_buffer_views_cannot_escape_and_checked_truncation_precedes_save(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             out = e.node("parameter",name="out",ty="byte_output")
             written = e.node("view_write_byte",view=e.read(out),index=e.node("size",value=0),value=e.integer(65))
@@ -63,7 +63,7 @@ class ByteViewTests(unittest.TestCase):
     def test_checked_reads_and_persisted_signature(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             view = e.node("parameter", name="bytes", ty="byte_view")
             index = e.node("parameter", name="at", ty="size")
@@ -169,7 +169,7 @@ int main(void) {
 
     def test_reopened_native_examples_and_dependency_substitution(self):
         with tempfile.TemporaryDirectory() as tmp:
-            graph = Path(tmp).resolve() / ARTIFACTS["coctra"]
+            graph = Path(tmp).resolve() / ARTIFACTS["mizume"]
             e = GraphEdits()
             def reader(name, adjustment):
                 data = e.node("parameter", name="bytes", ty="byte_view")
@@ -217,7 +217,7 @@ int main(void) {
     def test_writable_view_respects_the_c_capacity_and_uses_full_width_indices(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
 
             def write_result(name, params, destination, offset, value):
@@ -305,7 +305,7 @@ int main(void) {
     def test_return_and_writable_outputs_are_verified_in_the_same_call(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             payload = e.node("parameter", name="payload", ty="byte_output")
             metadata = e.node("parameter", name="metadata", ty="byte_output")
@@ -389,7 +389,7 @@ int main(void) {
     def test_native_object_calls_a_typed_foreign_symbol(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             signature = dict(params=["const_bytes","mutable_bytes","u32"],returns="size")
             binding = e.node("c_import",symbol="host_transform",signature=signature)
@@ -430,7 +430,7 @@ int main(void) {
             self.assertEqual(invalid["diagnostics"][0]["code"],"type_mismatch")
             self.assertEqual(graph.read_bytes(),original)
 
-            reply, built = call(self.binary,graph,"build",dict(artifact="object",output="coctra.o"))
+            reply, built = call(self.binary,graph,"build",dict(artifact="object",output="mizume.o"))
             self.assertFalse(reply["isError"],built)
             for artifact, name in (("c_header","api.h"),("c_import_header","shim.h")):
                 reply, header = call(self.binary,graph,"build",dict(artifact=artifact,output=name))
@@ -454,9 +454,9 @@ int main(void) {
            output[2] != 127 || output[3] != 0 || output[4] != 42 || convert(NULL,0,NULL,0,0) != 0;
 }
 """)
-            for command in (["clang", "-std=c17", "-O2", "-Wall", "-Werror", "host.c", "coctra.o", "-o", "client"],
+            for command in (["clang", "-std=c17", "-O2", "-Wall", "-Werror", "host.c", "mizume.o", "-o", "client"],
                             ["clang++", "-std=c++17", "-O2", "-Wall", "-Werror", "-x", "c++", "host.c", "-x", "none",
-                             "coctra.o", "-o", "cpp-client"],
+                             "mizume.o", "-o", "cpp-client"],
                             [root / "cpp-client"],
                             [root / "client"]):
                 code, _, error, _ = run(command,root,30)

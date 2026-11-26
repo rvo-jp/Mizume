@@ -87,10 +87,10 @@ class ReleasePlanTests(unittest.TestCase):
         toolchain.mkdir()
         clang = toolchain / "clang"
         trace = self.project / "compiler-touched"
-        clang.write_text('#!/bin/sh\nprintf "called\\n" > "$COCTRA_COMPILER_TRACE"\nexit 88\n')
+        clang.write_text('#!/bin/sh\nprintf "called\\n" > "$MIZUME_COMPILER_TRACE"\nexit 88\n')
         clang.chmod(0o755)
         with patch.dict(os.environ, {"PATH": str(toolchain) + os.pathsep + os.environ["PATH"],
-                                     "COCTRA_COMPILER_TRACE": str(trace)}):
+                                     "MIZUME_COMPILER_TRACE": str(trace)}):
             removed = self.refuse(approval, missing, "absent", "missing", new_example, preserve_from=baseline)
             report = self.refuse(approval, rewritten, "changed", "revised", new_example, preserve_from=baseline)
         self.assertEqual((removed["required"], removed["matched"], removed["satisfied"], removed["manual"]), (2, 1, 0, 1))

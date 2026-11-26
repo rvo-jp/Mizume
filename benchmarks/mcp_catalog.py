@@ -108,13 +108,13 @@ def agent_experiment(args, work):
         directory = work/f"{profile}-{condition}-{trial}"
         project = directory/"solution.spg.json"
         seed(args.binary,project)
-        raw = agent_run(args,"coctra",directory,ANSWER_ONLY if condition=="startup" else READ_ONLY,
+        raw = agent_run(args,"mizume",directory,ANSWER_ONLY if condition=="startup" else READ_ONLY,
                         catalog=None if profile=="standard" else profile)
         summary = codex_metrics(raw,args.token_budget)
-        usage = {key:summary[key] for key in ("input_tokens","cached_input_tokens","output_tokens","tool_calls","coctra_calls")}
+        usage = {key:summary[key] for key in ("input_tokens","cached_input_tokens","output_tokens","tool_calls","mizume_calls")}
         replies = observed_reply(raw)
         goal = "OK" if condition=="startup" else "REVISION=1"
-        tools = [step["tool"] for step in summary["coctra_trace"]]
+        tools = [step["tool"] for step in summary["mizume_trace"]]
         expected_calls = 0 if condition=="startup" else 1
         goal_met = bool(replies) and replies[-1]==goal
         is_valid = (raw[0]==0 and goal_met and summary["within_token_budget"]

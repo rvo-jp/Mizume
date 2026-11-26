@@ -13,7 +13,7 @@ class LiteralRepairTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.graph = Path(tmp.name) / ARTIFACTS["coctra"]
+        self.graph = Path(tmp.name) / ARTIFACTS["mizume"]
         self.edit = GraphEdits()
 
     def save(self, functions, checks):

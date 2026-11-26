@@ -38,7 +38,7 @@ def read_trials(path):
             fields = ("reference_queries","historical_offers","matched_historical_applies")
             if (any(type(metrics.get(k)) is not int or metrics[k]<0 for k in fields)
                     or metrics["historical_offers"]>metrics["reference_queries"]
-                    or metrics["matched_historical_applies"]>sum("committed_revision" in s and s["tool"]=="apply" for s in row["coctra_trace"])
+                    or metrics["matched_historical_applies"]>sum("committed_revision" in s and s["tool"]=="apply" for s in row["mizume_trace"])
                     or (row["condition"]!="after" and metrics["historical_offers"])):
                 raise ValueError("invalid historical offer counts")
         if row["input_sha256"]!=calibration[row["condition"]]["input_sha256"]:
@@ -46,7 +46,7 @@ def read_trials(path):
         incoming,out = row["input_tokens"],row["output_tokens"]
         if any(v is not None and (type(v) is not int or v<0) for v in (incoming,out,row["cached_input_tokens"])):
             raise ValueError("invalid recorded token counts")
-        if row["passed"] and arm_for(row["condition"])=="coctra" and not row.get("structural_edits_replayed"):
+        if row["passed"] and arm_for(row["condition"])=="mizume" and not row.get("structural_edits_replayed"):
             raise ValueError("accepted graph lacks replayed structural edits")
         within = None if incoming is None or out is None else incoming+out<=config["token_limit"]
         if within!=row["within_token_budget"] or row["passed"]!=bool(
@@ -94,7 +94,7 @@ def regrade(row, archives, binaries, client, root):
     submitted = root/"output"
     restore(archives,row["output_sha256"],submitted)
     try:
-        if arm=="coctra":
+        if arm=="mizume":
             edits_dir = root/"operations"
             if not row.get("edits_sha256"):
                 raise ValueError("missing recorded MCP operations")

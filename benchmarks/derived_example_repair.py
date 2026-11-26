@@ -279,7 +279,7 @@ def investigate(binary, baseline, work, symbols, compare_text, preserve_referenc
                 or saved["byte_fixtures"]["requirements"][id] != [ref]):
             raise ValueError("the new example should preserve the input buffer and vary only the seed")
 
-    image = build_library("coctra", path.parent, work/"native", binary)
+    image = build_library("mizume", path.parent, work/"native", binary)
     result = dict(buffer_bytes=len(data), buffer_sha256=ref["sha256"], **comparison,
                   question=question, answer=answer, question_bytes=json_bytes(question),
                   answer_bytes=json_bytes(answer), repair=repair, verified=len(receipt["verified_requirements"]),

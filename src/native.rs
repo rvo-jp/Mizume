@@ -209,16 +209,16 @@ impl StagedBinary {
             "mkstemp",
             "rename",
             "snprintf",
-            "coctra_bytes_new",
-            "coctra_bytes_drop",
-            "coctra_bytes_len",
-            "coctra_bytes_data",
-            "coctra_bytes_truncate",
-            "coctra_bytes_at",
-            "coctra_bytes_append",
-            "coctra_bytes_repeat",
-            "coctra_bytes_append_i32",
-            "coctra_bytes_save",
+            "mizume_bytes_new",
+            "mizume_bytes_drop",
+            "mizume_bytes_len",
+            "mizume_bytes_data",
+            "mizume_bytes_truncate",
+            "mizume_bytes_at",
+            "mizume_bytes_append",
+            "mizume_bytes_repeat",
+            "mizume_bytes_append_i32",
+            "mizume_bytes_save",
         ];
         let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(
@@ -688,7 +688,7 @@ fn generate(
         fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
         command
             .args(["-x", "c"])
-            .arg(format!("-DCOCTRA_BYTE_LIMIT={BYTE_LIMIT}"))
+            .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
     }
     if !archives.is_empty() {

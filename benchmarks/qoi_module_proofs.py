@@ -150,7 +150,7 @@ def main():
         oracle, header = prepare_upstream_index(args.qoi.resolve(),root)
         with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             result = run_case(binary,root/"qoi.spg.json",oracle,args.callers)
-        evidence = dict(qoi=QOI_COMMIT,header_sha256=header,coctra_sha256=sha256(binary.read_bytes()).hexdigest(),**result)
+        evidence = dict(qoi=QOI_COMMIT,header_sha256=header,mizume_sha256=sha256(binary.read_bytes()).hexdigest(),**result)
         print(json.dumps(evidence,indent=2,sort_keys=True))
 
 

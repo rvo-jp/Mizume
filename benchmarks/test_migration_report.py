@@ -20,10 +20,10 @@ def fixture(mode="pilot"):
                 marker = hashlib.sha256(f"{arm}-{phase}-{r}".encode()).hexdigest()
                 rows.append({"arm": arm, "repetition": r, "phase": phase, "input_sha256": "a"*64 if phase=="uniform"
                              else rows[-1]["output_sha256"], "output_sha256": marker, "session_sha256": marker,
-                             "input_tokens": 30 if arm=="coctra" else 100, "output_tokens": 13,
+                             "input_tokens": 30 if arm=="mizume" else 100, "output_tokens": 13,
                              "within_token_budget": True, "agent_status": 0, "failure": None, "seconds": 0.1, "tool_calls": 1,
-                             "coctra_trace": [{"committed_revision": 4}] if arm=="coctra" else [],
-                             "observed_only_coctra_tools": arm=="coctra",
+                             "mizume_trace": [{"committed_revision": 4}] if arm=="mizume" else [],
+                             "observed_only_mizume_tools": arm=="mizume",
                              "checks": {"ordinary": [True]*5, "substituted": [True]*5}, "passed": True})
     return config, rows
 
@@ -108,7 +108,7 @@ class HandshakeMaintenanceTests(unittest.TestCase):
         from public_migration import wrap
         from copy import deepcopy
         config, _ = fixture("comparison")
-        config.update(scenario="public", handshake_binaries=BINARIES, environment={"coctra_sha256": BINARIES["after"]})
+        config.update(scenario="public", handshake_binaries=BINARIES, environment={"mizume_sha256": BINARIES["after"]})
         cases = starting_examples(200, 200)
         expected = [case[-1] for case in cases]
         fault = [wrap(args[0] - 3) if name == "fee" else wanted for _, name, args, wanted in cases]
@@ -120,7 +120,7 @@ class HandshakeMaintenanceTests(unittest.TestCase):
             conditions = ["before", "after", "rust", "cpp"]
             rng.shuffle(conditions)
             for condition in conditions:
-                arm = "coctra" if condition in BINARIES else condition
+                arm = "mizume" if condition in BINARIES else condition
                 for phase in ("migration", "recovery"):
                     key = hashlib.sha256(f"{condition}/{rep}/{phase}".encode()).hexdigest()
                     row = dict(arm=arm, phase=phase, repetition=rep, condition=condition, input_sha256="a"*64,
@@ -128,8 +128,8 @@ class HandshakeMaintenanceTests(unittest.TestCase):
                                tool_calls=1, agent_status=0, failure=None, within_token_budget=True, passed=True,
                                checks=checks, examples_preserved=True, example_results=expected, starting_examples=expected,
                                binary_sha256=BINARIES["before" if condition == "before" else "after"])
-                    if arm == "coctra":
-                        row.update(observed_only_coctra_tools=True, starting_revision=3, coctra_trace=[{
+                    if arm == "mizume":
+                        row.update(observed_only_mizume_tools=True, starting_revision=3, mizume_trace=[{
                             "tool":"apply","diagnostics":[],"requested_revision":3,"committed_revision":4}])
                     if phase == "recovery":
                         row.update(handoff_sha256=rows[-1]["output_sha256"], starting_examples=fault,

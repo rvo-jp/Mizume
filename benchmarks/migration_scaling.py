@@ -47,7 +47,7 @@ def summarize_scales(reports, binary):
         versions = config["environment"]
         keys = ("commit", "system", "release", "architecture", "codex", "rustc", "clang", "clangxx",
                 "rust_analyzer", "clangd")
-        if versions.get("coctra_sha256") != binary_hash or any(not versions.get(k) for k in keys):
+        if versions.get("mizume_sha256") != binary_hash or any(not versions.get(k) for k in keys):
             raise ValueError("scale lacks the required toolchain provenance or matching binary")
         if environment is not None and shared != environment:
             raise ValueError("toolchain, scenario or trial settings differ across scales")

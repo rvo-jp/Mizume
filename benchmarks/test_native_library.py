@@ -41,8 +41,8 @@ class NativeLibraryTests(unittest.TestCase):
             v1, v2 = root / "v1", root / "v2"
             v1.mkdir()
             v2.mkdir()
-            names = make_public("coctra", v1, self.binary, 2, 0, False)
-            graph = v1 / ARTIFACTS["coctra"]
+            names = make_public("mizume", v1, self.binary, 2, 0, False)
+            graph = v1 / ARTIFACTS["mizume"]
             edits = self.working_edits(graph)
             edits.node("c_export", symbol="billing_fee", function=names["rates", "fee"], arity=1)
             edits.commit(self.binary, graph)
@@ -94,8 +94,8 @@ class NativeLibraryTests(unittest.TestCase):
     def test_invalid_bindings_and_transitive_effects(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            names = make_public("coctra", root, self.binary, 2, 0, False)
-            graph = root / ARTIFACTS["coctra"]
+            names = make_public("mizume", root, self.binary, 2, 0, False)
+            graph = root / ARTIFACTS["mizume"]
             state, _ = inspect_solution(self.binary, graph)
             fee = names["rates", "fee"]
             route = names["routes", "route_0000"]
@@ -124,7 +124,7 @@ class NativeLibraryTests(unittest.TestCase):
     def test_persisted_signature_and_reachable_holes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             edits = GraphEdits()
             literal = edits.integer(7)
             price = edits.function("price", [], literal)
@@ -165,9 +165,9 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertFalse((root/"invalid.h").exists())
 
     def test_c_examples_replay_by_symbol_on_a_separate_library(self):
-        with tempfile.TemporaryDirectory(prefix="coctra ABI examples ") as temp:
+        with tempfile.TemporaryDirectory(prefix="mizume ABI examples ") as temp:
             root = Path(temp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             source = e.node("parameter",name="source",ty="byte_view")
             destination = e.node("parameter",name="destination",ty="byte_output")
@@ -223,7 +223,7 @@ class NativeLibraryTests(unittest.TestCase):
     def test_counted_c_results_preserve_old_physical_output_slots(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
-            graph = root / ARTIFACTS["coctra"]
+            graph = root / ARTIFACTS["mizume"]
             e = GraphEdits()
             status = e.node("record_field", name="status", ty="i32")
             consumed = e.node("record_field", name="consumed", ty="size")
@@ -358,7 +358,7 @@ class NativeLibraryTests(unittest.TestCase):
 
     def test_inherit_c_examples_copies_only_relevant_retained_observations(self):
         with tempfile.TemporaryDirectory() as temp:
-            graph = Path(temp) / ARTIFACTS["coctra"]
+            graph = Path(temp) / ARTIFACTS["mizume"]
             e = GraphEdits()
             original = e.function("fixed", [], e.integer(1))
             replacement = e.function("replacement", [], e.integer(7))
@@ -399,7 +399,7 @@ class WordOperationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp)
             binary = ROOT / "target/release/mizume"
-            graph = project / ARTIFACTS["coctra"]
+            graph = project / ARTIFACTS["mizume"]
             edits = GraphEdits()
             values = [-2147483648, -1, 0, 0x13579bdf]
             counts = [-2147483648, -33, -1, 0, 1, 31, 32, 33, 2147483647]

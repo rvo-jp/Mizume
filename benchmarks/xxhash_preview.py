@@ -49,7 +49,7 @@ def replay(binary, checkout):
             raise ValueError("healthy state was modified or offered a repair")
         # The independent native grade uses its own disposable sources for the word substitution.
         client = upstream_client(checkout,root)
-        native = grade("coctra",project,binary,client,initial)
+        native = grade("mizume",project,binary,client,initial)
         if any(native[k]!=control["observations"]["restored"][k] for k in ("ordinary","word_probe")):
             raise ValueError("external observations disagree")
         return {"binary_sha256":sha(binary),"input_sha256":digest(initial),"output_sha256":digest(fixed),

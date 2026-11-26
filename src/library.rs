@@ -280,7 +280,7 @@ fn emit_c_export(
     let ty = lower::llvm_type(signature.returns().graph_type());
     let graph_ty = lower::llvm_type(signature.graph_returns());
     writeln!(module,
-        "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {graph_ty} @coctra.fn.{function}({})",
+        "define {ty} @{symbol}({}) {{\nentry:\n{setup}  %r = call {graph_ty} @mizume.fn.{function}({})",
         params.join(", "), args.join(", ")
     ).unwrap();
     if let Some(result) = signature.result() {
@@ -388,7 +388,7 @@ pub(crate) fn emit_library_functions(
                 .join(", ");
             writeln!(
                 module,
-                "@coctra.fn.{id} = internal alias {} ({types}), ptr @coctra.fn.{replacement}",
+                "@mizume.fn.{id} = internal alias {} ({types}), ptr @mizume.fn.{replacement}",
                 lower::llvm_type(*returns)
             )
             .unwrap();

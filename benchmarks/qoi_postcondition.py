@@ -115,7 +115,7 @@ def main():
         oracle,header = decoder(args.qoi.resolve(),root)
         with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             result = run_case(binary,root/"qoi.spg.json",oracle)
-        print(json.dumps(dict(qoi=QOI_COMMIT,header_sha256=header,coctra_sha256=sha256(binary.read_bytes()).hexdigest(),
+        print(json.dumps(dict(qoi=QOI_COMMIT,header_sha256=header,mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
                               **result),indent=2,sort_keys=True))
 
 

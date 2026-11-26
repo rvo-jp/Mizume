@@ -109,7 +109,7 @@ def main():
         upstream, header = prepare_upstream_index(args.qoi.resolve(),root)
         with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             evidence = run_case(binary,root/"qoi.spg.json",upstream)
-        print(json.dumps(dict(coctra_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
+        print(json.dumps(dict(mizume_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
                               header_sha256=header,**evidence),indent=2,sort_keys=True))
 
 

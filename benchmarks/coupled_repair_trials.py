@@ -35,7 +35,7 @@ extern "C" XXH32_hash_t {SYMBOL}(const void *data, size_t size) {{
 '''
 
 
-def coctra(binary, baseline, work):
+def mizume(binary, baseline, work):
     path,changed,*_ = prepare(binary,work/"project",both_required=True)
     git(path.parent,"init","-b","main","--quiet")
     parent = commit(path.parent,"Known good before both changes",PROJECT)
@@ -67,7 +67,7 @@ def coctra(binary, baseline, work):
     nodes = [int(id) for id,node in prior["nodes"].items() if after["nodes"].get(id)!=node]
     if nodes!=list(changed):
         raise ValueError("recover altered the release note or a node outside the selected pair")
-    outcome = grade("coctra",path.parent,work/"native",binary,{SYMBOL:1})
+    outcome = grade("mizume",path.parent,work/"native",binary,{SYMBOL:1})
     if outcome["failures"]:
         raise ValueError(outcome)
     return dict(baseline=baseline_result["diagnostics"][0],pair=plan,passed=outcome["passes"],
@@ -124,7 +124,7 @@ def main():
         root = Path(temp)
         result = dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(),
                       baseline_sha256=sha256(baseline.read_bytes()).hexdigest(),
-                      coctra=coctra(binary,baseline,root),
+                      mizume=mizume(binary,baseline,root),
                       controls={arm:control(binary,arm,root/arm) for arm in ("rust","cpp")})
         print(json.dumps(result,indent=2))
 

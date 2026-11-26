@@ -31,14 +31,14 @@ def evaluate(binary, assets, repo, root, unassigned_other, layout):
         oldest = root / RELEASES[0][0]
         if client is None:
             client = build_client(root, oldest)
-        candidate = root / ("coctra-" + ucd)
+        candidate = root / ("mizume-" + ucd)
         candidate.mkdir()
         spec = Specification(assets, ucd, unassigned_other=unassigned_other)
         path, so = build_bridge(binary, candidate, spec, oldest, layout)
         native = ctypes.CDLL(str(so))
         rules = NativeRules(native, spec.classes)
         native.utf8proc_version.restype = ctypes.c_char_p
-        if native.utf8proc_version() != b"coctra-rules":
+        if native.utf8proc_version() != b"mizume-rules":
             raise ValueError("candidate bridge did not load")
         classify = ctypes.CDLL(str(path)).grapheme_class
         classify.argtypes, classify.restype = [I32], I32
@@ -51,7 +51,7 @@ def evaluate(binary, assets, repo, root, unassigned_other, layout):
         tests, freq = corpus(assets / f"GraphemeBreakTest-{ucd}.txt", digest)
         samples = sorted(tests.keys() | {tuple(w["codepoints"])
                                         for w in report["shortest_witnesses"].values()})
-        answers = run_client(client, candidate, "coctra-rules", ucd, samples)
+        answers = run_client(client, candidate, "mizume-rules", ucd, samples)
         for witness in report["shortest_witnesses"].values():
             seq = tuple(witness["codepoints"])
             if answers[seq] != "".join(map(str, witness["new"])):

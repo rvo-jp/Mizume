@@ -3,7 +3,7 @@
 import hashlib
 import json
 
-from compare import ARTIFACTS, DELIVERY, MCP_SERVER, MCP_SERVER_NAMES, coctra_call, record_coctra_result, run
+from compare import ARTIFACTS, DELIVERY, MCP_SERVER, mizume_call, record_mizume_result, run
 
 
 def metrics(execution, token_budget):
@@ -30,11 +30,11 @@ def metrics(execution, token_budget):
     for identifier, call in calls.items():
         name = call.get("name", "")
         parts = name.split("__", 2)
-        if len(parts) != 3 or parts[0] != "mcp" or parts[1] not in MCP_SERVER_NAMES:
+        if len(parts) != 3 or parts[0] != "mcp" or parts[1] != MCP_SERVER:
             continue
         reply = replies.get(identifier, {})
         status_name = "completed" if reply and not reply.get("is_error") else "failed"
-        step = coctra_call(parts[2], status_name, call.get("input"))
+        step = mizume_call(parts[2], status_name, call.get("input"))
         content = reply.get("content") or []
         texts = ([content] if isinstance(content, str) else
                  [item.get("text", "") for item in content if item.get("type") == "text"])
@@ -47,7 +47,7 @@ def metrics(execution, token_budget):
             except json.JSONDecodeError:
                 continue
             if isinstance(payload, dict):
-                record_coctra_result(step, call.get("input"), payload, seen_reads, last_commit)
+                record_mizume_result(step, call.get("input"), payload, seen_reads, last_commit)
         trace.append(step)
     usage = final.get("usage", {})
     direct, output = usage.get("input_tokens"), usage.get("output_tokens")
@@ -68,9 +68,9 @@ def metrics(execution, token_budget):
         "session_sha256": hashlib.sha256(session.encode()).hexdigest() if session else None,
         "input_tokens": total, "output_tokens": output, "cached_input_tokens": cached,
         "within_token_budget": total + output <= token_budget if total is not None and isinstance(output, int) else None,
-        "tool_calls": len(calls), "coctra_calls": len(trace),
-        "observed_only_coctra_tools": bool(calls) and len(calls) == len(trace),
-        "coctra_tool_result_bytes": sum(step["result_bytes"] for step in trace), "coctra_trace": trace,
+        "tool_calls": len(calls), "mizume_calls": len(trace),
+        "observed_only_mizume_tools": bool(calls) and len(calls) == len(trace),
+        "mizume_tool_result_bytes": sum(step["result_bytes"] for step in trace), "mizume_trace": trace,
     }
 
 
@@ -79,7 +79,7 @@ def launch(args, arm, workspace, prompt):
         args.claude, "--print", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
         "--setting-sources", "", "--strict-mcp-config", "--model", args.model,
     ]
-    if arm == "coctra":
+    if arm == "mizume":
         config = {"mcpServers": {MCP_SERVER: {"command": str(args.binary),
                     "args": ["mcp", str(workspace / ARTIFACTS[arm])]}}}
         command += ["--mcp-config", json.dumps(config), "--tools", "",

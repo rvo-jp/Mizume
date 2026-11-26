@@ -116,7 +116,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         arities = {arity for _, _, symbols, _ in CASES.values() for arity in symbols.values()}
-        print(json.dumps({"coctra_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+        print(json.dumps({"mizume_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                           "clang": output("clang", "--version").splitlines()[0],
                           "scalar_control_arities": sorted(arities),
                           "scalar_control_exits": scalar_control(root, binary, arities)}))

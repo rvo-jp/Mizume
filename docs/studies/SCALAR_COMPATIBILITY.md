@@ -125,9 +125,9 @@ python3 benchmarks/qoi_module_controls.py /path/to/qoi --callers 200 \
 python3 benchmarks/qoi_field_repair.py /path/to/qoi --z3 /path/to/z3 --callers 200 --faults 8
 python3 benchmarks/qoi_public_record_proof.py /path/to/qoi --z3 /path/to/z3
 MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi
-COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi \
-  --exact-slice-only --binary /path/to/coctra-at-1dbf16a
-COCTRA_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py \
-  --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/coctra-at-9b4a21a
+MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 20 200 1000 --qoi /path/to/qoi \
+  --exact-slice-only --binary /path/to/mizume-at-1dbf16a
+MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py \
+  --consumers 10000 --repetitions 1 --qoi /path/to/qoi --binary /path/to/mizume-at-9b4a21a
 MIZUME_Z3=/path/to/z3 python3 benchmarks/qoi_proof_reuse.py --consumers 10000 --repetitions 1 --qoi /path/to/qoi
 ```

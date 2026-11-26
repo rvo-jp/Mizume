@@ -37,7 +37,7 @@ PROBED_TASKS = (*PROVIDED_TASKS, frame_filter.TASK)
 
 
 def write_policy(arm, source, binary, function, maximum):
-    if arm == "coctra":
+    if arm == "mizume":
         value = {"kind": "i32", "value": maximum}
         if source.is_file():
             snapshot, = submit(binary, source, [{"op": "inspect"}])
@@ -59,7 +59,7 @@ def write_policy(arm, source, binary, function, maximum):
 
 def provide_initial_intent(contract, arm, source, binary):
     checks = contract.required_checks("initial")
-    if arm != "coctra":
+    if arm != "mizume":
         stub = ('mod policy;\nfn main() { compile_error!("implement the entry"); }\n' if arm == "rust"
                 else '#include "policy.hpp"\n#error implement the entry\nint main(int argc, char **argv) {}\n')
         source.write_text(stub)
@@ -89,7 +89,7 @@ def provide_initial_intent(contract, arm, source, binary):
 
 
 def policy_bytes(arm, source):
-    if arm == "coctra":
+    if arm == "mizume":
         nodes = json.loads(source.read_bytes())["nodes"]
         return tuple(nodes.get(str(identifier)) for identifier in range(1, 5))
     name, _ = POLICY[arm]
@@ -98,7 +98,7 @@ def policy_bytes(arm, source):
 
 
 def same_policy(arm, before, after):
-    if arm == "coctra" or before is None or after is None:
+    if arm == "mizume" or before is None or after is None:
         return before == after
     # The supplied text policy contains only declarations and an integer literal.
     # Treat formatting and comments as irrelevant, as they are for the SPG.
@@ -110,7 +110,7 @@ def build(arm, source, binary, directory):
     executable = directory / "program"
     if not source.is_file():
         raise ValueError("missing CLI artifact")
-    if arm == "coctra":
+    if arm == "mizume":
         submit(binary, source, [{"op": "compile", "output": str(executable)}])
     else:
         compiler = (["rustc", "--edition=2024", "-O"] if arm == "rust"
@@ -123,7 +123,7 @@ def build(arm, source, binary, directory):
 
 def policy_return(contract, arm, source, binary, directory):
     function = contract.POLICY_FUNCTION
-    if arm == "coctra":
+    if arm == "mizume":
         case = FunctionCase(f"policy::{function}", (), contract.POLICY_LIMIT)
         return build_case(arm, source, case, directory / "caller", binary, inspect_solution(binary, source))
     policy = source.with_name(POLICY[arm][0])
@@ -142,7 +142,7 @@ def policy_return(contract, arm, source, binary, directory):
 
 def substitute_limit(contract, arm, source, binary, limit):
     function = contract.POLICY_FUNCTION
-    if arm != "coctra":
+    if arm != "mizume":
         write_policy(arm, source, binary, function, limit)
         return
     graph, functions = inspect_solution(binary, source)
@@ -217,13 +217,13 @@ def agent_prompt(task, phase, arm):
            else "Preserve the policy implementation.")
     )
     delivery = {
-        "coctra": "The project already contains the policy module. Create the application using its SPG. "
+        "mizume": "The project already contains the policy module. Create the application using its SPG. "
                   "Use the path entry parameters, byte buffers, and file expectations described by the tools.",
         "rust": "The provided policy is in policy.rs. Use mod policy. Keep the application in solution.rs.",
         "cpp": "The provided policy is in policy.hpp. Include it from solution.cpp."
     }[arm]
     if file_contract:
-        storage = ("Use SPG requirement nodes linked to the entry." if arm == "coctra"
+        storage = ("Use SPG requirement nodes linked to the entry." if arm == "mizume"
                    else f"Write them as a JSON array in {file_cli.ACCEPTANCE_FILE}.")
         delivery += (f" Persist these acceptance cases. {storage} "
                      f"The exit_code, inputs and any files are {json.dumps(file_contract.required_checks(phase))}.")
@@ -232,7 +232,7 @@ def agent_prompt(task, phase, arm):
 
 def artifact_paths(arm, source, task):
     paths = [source]
-    if arm != "coctra":
+    if arm != "mizume":
         paths.append(source.with_name(POLICY[arm][0]))
         if task in FILE_CONTRACTS:
             paths.append(source.with_name(file_cli.ACCEPTANCE_FILE))
@@ -294,7 +294,7 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                     if list(map(file_cli.manifest_case, cases)) != list(map(file_cli.manifest_case, expected_cases)):
                         raise ValueError("persisted starter conditions differ from the oracle")
                     row["provided_initial_checks"] = cases
-                    if arm == "coctra":
+                    if arm == "mizume":
                         row["provided_requirement_ids"] = sorted(map(int, retained))
             else:
                 for name, data in accepted.items():
@@ -330,10 +330,10 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                        else launch(args, arm, workspace, prompt, file_cli=True))
             if row["failure"]:
                 break
-            if arm == "coctra":
+            if arm == "mizume":
                 row["structured_edit"] = any(
                     step["tool"] in {"apply", "deliver"} and step["status"] == "completed" and "committed_revision" in step
-                    for step in row["coctra_trace"]
+                    for step in row["mizume_trace"]
                 )
             try:
                 executable = build(arm, source, args.binary, grading)
@@ -342,7 +342,7 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
                 break
             row["grade"] = file_cli.grade(executable, grading, workload(phase), filenames, 7,
                                           audit_output_writes=getattr(args, "audit_output_writes", False))
-            if file_contract and arm == "coctra":
+            if file_contract and arm == "mizume":
                 try:
                     graph, verification = submit(args.binary, source, [{"op": "inspect"}, {"op": "verify"}])
                     if retained:
@@ -391,7 +391,7 @@ def trial(args, arm, directory, *, change_seed=None, capture_initial=None, captu
             row["success"] = (row["within_token_budget"] is True and row["grade"]["passed"]
                               and row["kept_policy"] and row.get("structured_edit", True)
                               and row.get("stored_checks", True)
-                              and (arm != "coctra" or row["observed_only_coctra_tools"]))
+                              and (arm != "mizume" or row["observed_only_mizume_tools"]))
             if not row["success"]:
                 break
             capture = {"initial": capture_initial, "repair": capture_repair}.get(phase)
@@ -429,7 +429,7 @@ def summarize(trials):
 
 
 def assess(summary):
-    arms = ("coctra", "rust", "cpp")
+    arms = ("mizume", "rust", "cpp")
     if any(summary.get(arm, {}).get("completed", 0) < 3 for arm in arms):
         return {"status": "insufficient_completed_trials", "minimum_completed_per_arm": 3}
     graph, *baselines = (summary[arm] for arm in arms)
@@ -484,7 +484,7 @@ def main():
         parser.error("repetitions, seconds, and token budget must be positive")
     arms = list(dict.fromkeys(args.arm or ARTIFACTS))
     capture = args.capture_repaired_spg
-    if capture and ("coctra" not in arms or capture.exists() or not capture.parent.is_dir()):
+    if capture and ("mizume" not in arms or capture.exists() or not capture.parent.is_dir()):
         parser.error("--capture-repaired-spg needs the Mizume arm and a new path in an existing directory")
     randomizer = random.Random(args.seed)
     trials = []
@@ -497,7 +497,7 @@ def main():
             randomizer.shuffle(order)
             for arm in order:
                 phases = trial(args, arm, Path(scratch).resolve() / f"{arm}-{repeat}",
-                               capture_repair=capture if arm == "coctra" and repeat == 0 else None)
+                               capture_repair=capture if arm == "mizume" and repeat == 0 else None)
                 trials.append({"arm": arm, "repetition": repeat, "phases": phases})
     summary = summarize(trials)
     protocol = {"report_format": 2 if args.task in PROBED_TASKS else 1}

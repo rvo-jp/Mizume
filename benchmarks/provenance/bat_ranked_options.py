@@ -21,7 +21,7 @@ def count_presence(project, source, keys, env):
     anchor = "        let style_components = self.style_components()?;"
     if source.count(anchor) != 1:
         raise ValueError("ambiguous probe location")
-    probe = ('        std::fs::write(std::env::var_os("COCTRA_COUNTS").unwrap(), format!("'
+    probe = ('        std::fs::write(std::env::var_os("MIZUME_COUNTS").unwrap(), format!("'
              + ",".join(["{}"]*len(keys)) + '", ' + ", ".join(exprs.values()) + ')).unwrap();\n')
     path = project / APP
     path.write_text(source.replace(anchor, probe + anchor))
@@ -31,7 +31,7 @@ def count_presence(project, source, keys, env):
         binary = build(project)
         for word in [(), *((flag,) for flag in FLAGS)]:
             side.unlink(missing_ok=True)
-            observe(binary, dict(env, COCTRA_COUNTS=str(side)), project, (word, 0, False))
+            observe(binary, dict(env, MIZUME_COUNTS=str(side)), project, (word, 0, False))
             expected = argument_ids(project, word) if word else []
             observed = side.read_text().split(",")
             if observed != [str(k in expected).lower() for k in keys]:

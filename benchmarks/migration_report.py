@@ -32,7 +32,7 @@ def public_edit_observation(trace):
 
 
 def first_edit(row):
-    trace = row.get("coctra_trace", [])
+    trace = row.get("mizume_trace", [])
     for index, step in enumerate(trace):
         if step["tool"] in ("apply", "deliver"):
             return {"preceding_tools": [s["tool"] for s in trace[:index]],
@@ -62,7 +62,7 @@ def summarize(config, rows):
         from handshake_calibration import BINARIES
         from recovery_examples import starting_examples, starting_values
         if ((scenario, pilot, config["callers"], config["unrelated"]) != ("public", False, 200, 200)
-                or config["handshake_binaries"] != BINARIES or config["environment"]["coctra_sha256"] != BINARIES["after"]):
+                or config["handshake_binaries"] != BINARIES or config["environment"]["mizume_sha256"] != BINARIES["after"]):
             raise ValueError("unexpected initialization comparison settings")
         conditions = ["before", "after", "rust", "cpp"]
         cases = starting_examples(config["callers"], config["unrelated"])
@@ -82,7 +82,7 @@ def summarize(config, rows):
         order = conditions.copy()
         rng.shuffle(order)
         for condition in order:
-            arm = "coctra" if condition in ("before", "after") else condition
+            arm = "mizume" if condition in ("before", "after") else condition
             prior = None
             costs = {"input_tokens": 0, "output_tokens": 0, "seconds": 0, "tool_calls": 0}
             summary = summaries[condition]
@@ -96,8 +96,8 @@ def summarize(config, rows):
                 if handshake and (row["condition"] != condition or row["binary_sha256"] !=
                                   BINARIES["before" if condition == "before" else "after"]):
                     raise ValueError("unexpected condition or executable")
-                if public and arm == "coctra" and phase == "migration":
-                    observed = public_edit_observation(row.get("coctra_trace", []))
+                if public and arm == "mizume" and phase == "migration":
+                    observed = public_edit_observation(row.get("mizume_trace", []))
                     summary.setdefault("first_public_edits", []).append({"repetition": repetition, "observation": observed})
                 seed = row["input_sha256"]
                 original = row.get("handoff_sha256") if phase == "recovery" else seed
@@ -141,14 +141,14 @@ def summarize(config, rows):
                     raise ValueError("incomplete native observations")
                 passed = bool(checks and all(all(group) for group in checks.values()) and session and row["agent_status"] == 0
                               and row["within_token_budget"] and not row["failure"] and not row.get("grading_failure")
-                              and (arm != "coctra" or (row["observed_only_coctra_tools"]
-                                   and any("committed_revision" in step for step in row["coctra_trace"]))))
+                              and (arm != "mizume" or (row["observed_only_mizume_tools"]
+                                   and any("committed_revision" in step for step in row["mizume_trace"]))))
                 if handshake:
                     if row["failure"] not in ("fault_check_failed", "injection_unavailable"):
                         start = row["starting_examples"]
                         if start != starting_values(cases, phase) or any(type(v) is not int for v in start):
                             raise ValueError("starting examples disagree with the registered task")
-                        if arm == "coctra":
+                        if arm == "mizume":
                             if type(row["starting_revision"]) is not int or not 0 <= row["starting_revision"] < 2**32:
                                 raise ValueError("invalid starting revision")
                             summary.setdefault("first_edits", []).append({"phase": phase, "repetition": repetition,
@@ -202,7 +202,7 @@ def summarize(config, rows):
     elif config["callers"] != 200:
         verdict = {"status": "scaling_observation"}
     else:
-        graph_tokens = summaries["after" if handshake else "coctra"]["median_complete"]["input_tokens"]
+        graph_tokens = summaries["after" if handshake else "mizume"]["median_complete"]["input_tokens"]
         targets = {arm: graph_tokens <= .30 * summaries[arm]["median_complete"]["input_tokens"]
                    for arm in ("rust", "cpp")}
         verdict = {"status": "evaluated_input_cost", "within_input_target_by_baseline": targets}

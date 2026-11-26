@@ -2,7 +2,7 @@
   "cohorts": [
     {
       "all_callers": 14,
-      "coctra": {
+      "mizume": {
         "apply_seconds": 0.618925,
         "mcp_request_bytes": 615,
         "native_requirements": 42,
@@ -58,7 +58,7 @@
     },
     {
       "all_callers": 83,
-      "coctra": {
+      "mizume": {
         "apply_seconds": 0.648806,
         "mcp_request_bytes": 616,
         "native_requirements": 42,
@@ -114,7 +114,7 @@
     },
     {
       "all_callers": 253,
-      "coctra": {
+      "mizume": {
         "apply_seconds": 0.725285,
         "mcp_request_bytes": 616,
         "native_requirements": 42,

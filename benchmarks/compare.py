@@ -28,16 +28,15 @@ ROOT = Path(__file__).resolve().parent.parent
 MATCH_EXIT = 42
 MISMATCH_EXIT = 13
 MCP_SERVER = "mizume"
-MCP_SERVER_NAMES = (MCP_SERVER, "coctra")
 DELIVERY = {
-    "coctra": "Work only through the configured Mizume MCP tools. Commit your solution to the project graph.",
+    "mizume": "Work only through the configured Mizume MCP tools. Commit your solution to the project graph.",
     "rust": "Use the local file and command tools. Put the solution in solution.rs using the Rust standard library.",
     "cpp": (
         "Use the local file and command tools. Put the solution in solution.cpp using the C++20 standard library. "
         "Use std::int32_t for the exact contract types. The evaluator compiles with -fwrapv."
     ),
 }
-ARTIFACTS = {"coctra": "solution.spg.json", "rust": "solution.rs", "cpp": "solution.cpp"}
+ARTIFACTS = {"mizume": "solution.spg.json", "rust": "solution.rs", "cpp": "solution.cpp"}
 
 
 class BuildError(ValueError):
@@ -221,7 +220,7 @@ def build_case(arm, source, case, directory, binary, solution):
 
 def build_and_grade(arm, source, directory, binary, cases):
     try:
-        solution = inspect_solution(binary, source) if arm == "coctra" else None
+        solution = inspect_solution(binary, source) if arm == "mizume" else None
     except ValueError as error:
         return {"cases": [], "passed": False, "build_error": str(error), "native_median_seconds": None}
 
@@ -252,7 +251,7 @@ def build_and_grade(arm, source, directory, binary, cases):
     }
 
 
-def coctra_call(tool, status, arguments):
+def mizume_call(tool, status, arguments):
     step = {"tool": tool, "status": status, "diagnostics": []}
     if isinstance(arguments, dict):
         # Canonical ASCII-escaped JSON gives the same count in both client transports.
@@ -312,7 +311,7 @@ def coctra_call(tool, status, arguments):
     return step
 
 
-def record_coctra_result(step, arguments, payload, seen, last_commit):
+def record_mizume_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
     if tool == "verify" and isinstance(payload.get("function_checks"), list):
@@ -423,8 +422,8 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
     status, stdout, stderr, elapsed = result
     command_mentions = Counter()
     calls = set()
-    coctra_calls = set()
-    coctra_trace = []
+    mizume_calls = set()
+    mizume_trace = []
     seen_reads = set()
     last_commit = {}
     tool_result_bytes = 0
@@ -459,11 +458,11 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
                     command_mentions[name] += 1
         if item.get("type") in {"command_execution", "file_change", "mcp_tool_call", "web_search"}:
             calls.add(item.get("id"))
-        if item.get("type") == "mcp_tool_call" and item.get("server") in MCP_SERVER_NAMES:
-            coctra_calls.add(item.get("id"))
+        if item.get("type") == "mcp_tool_call" and item.get("server") == MCP_SERVER:
+            mizume_calls.add(item.get("id"))
             response = item.get("result")
             arguments = item.get("arguments")
-            step = coctra_call(item.get("tool"), item.get("status"), arguments)
+            step = mizume_call(item.get("tool"), item.get("status"), arguments)
             if isinstance(response, dict):
                 step["result_bytes"] = len(json.dumps(response, ensure_ascii=False).encode())
                 tool_result_bytes += step["result_bytes"]
@@ -477,10 +476,10 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
                         except (KeyError, json.JSONDecodeError):
                             continue
                         if isinstance(payload, dict):
-                            record_coctra_result(step, arguments, payload, seen_reads, last_commit)
+                            record_mizume_result(step, arguments, payload, seen_reads, last_commit)
             if isinstance(item.get("error"), dict):
                 step["tool_error"] = str(item["error"].get("message", ""))[:1024]
-            coctra_trace.append(step)
+            mizume_trace.append(step)
     if status is None:
         failure = "timeout"
     elif status != 0 and failure is None:
@@ -498,28 +497,28 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
         "cached_input_tokens": usage.get("cached_input_tokens") if usage else None,
         "within_token_budget": input_tokens + output_tokens <= token_budget
             if input_tokens is not None and output_tokens is not None else None,
-        "tool_calls": len(calls), "coctra_calls": len(coctra_calls),
-        "observed_only_coctra_tools": bool(calls) and calls == coctra_calls,
-        "coctra_tool_result_bytes": tool_result_bytes,
-        "coctra_trace": coctra_trace,
+        "tool_calls": len(calls), "mizume_calls": len(mizume_calls),
+        "observed_only_mizume_tools": bool(calls) and calls == mizume_calls,
+        "mizume_tool_result_bytes": tool_result_bytes,
+        "mizume_trace": mizume_trace,
     }
 
 
 def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False,
-              persist_session=False, allow_recover=False, catalog=None, server_name=MCP_SERVER):
+              persist_session=False, allow_recover=False, catalog=None):
     command = [
         args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
     ]
     if not persist_session:
         command.append("--ephemeral")
-    if arm == "coctra":
+    if arm == "mizume":
         project = workspace / "solution.spg.json"
         mcp_args = ["mcp"]
         if catalog is not None:
             mcp_args.append(f"--{catalog}")
         mcp_args.append(str(project))
-        server = f"mcp_servers.{server_name}"
+        server = f"mcp_servers.{MCP_SERVER}"
         command += [
             "-c", f"{server}.command=" + json.dumps(str(args.binary)),
             "-c", f"{server}.args=" + json.dumps(mcp_args),
@@ -556,16 +555,16 @@ def write_seed(arm, source, binary, unrelated, changed=False, incomplete=False, 
 
 def write_fixture(arm, source, binary, fixture):
     text, requests = fixture
-    if arm == "coctra":
+    if arm == "mizume":
         submit(binary, source, requests)
     else:
         source.write_text(text[arm])
 
 
 def probe_incomplete(arm, source, binary, directory, modular=False):
-    expected = [{"coctra": "unfilled_hole", "rust": "E0061", "cpp": "cpp_argument_count"}[arm]]
+    expected = [{"mizume": "unfilled_hole", "rust": "E0061", "cpp": "cpp_argument_count"}[arm]]
     try:
-        solution = inspect_solution(binary, source) if arm == "coctra" else None
+        solution = inspect_solution(binary, source) if arm == "mizume" else None
         name = "clients::secondary" if modular else "secondary"
         build_case(arm, source, Case(name, (0,), -3), directory, binary, solution)
     except BuildError as error:
@@ -577,7 +576,7 @@ def probe_incomplete(arm, source, binary, directory, modular=False):
 
 
 def edit_size(arm, before, after):
-    if arm == "coctra":
+    if arm == "mizume":
         old = json.loads(before)["nodes"]
         new = json.loads(after)["nodes"]
         return {
@@ -601,7 +600,7 @@ def prepare_handoff(arm, binary, accepted, source, grading):
     faulty_text, faulty_graph = arrays.seed(slot_bias=0)
     source.parent.mkdir()
     source.write_bytes(accepted)
-    if arm == "coctra":
+    if arm == "mizume":
         (identifier, clean, faulty), = (
             (identifier, old["node"], new["node"])
             for identifier, (old, new) in enumerate(zip(original_graph, faulty_graph)) if old != new
@@ -712,14 +711,14 @@ def trial(args, arm, workspace, grades):
         metrics["success"] = False
         if metrics["failure"] or metrics["agent_status"] != 0:
             break
-        if arm == "coctra":
+        if arm == "mizume":
             applied = any(
                 step["tool"] in {"apply", "deliver"} and step["status"] == "completed" and "committed_revision" in step
-                for step in metrics["coctra_trace"]
+                for step in metrics["mizume_trace"]
             )
             metrics["structured_edit"] = applied
             if not applied and any(
-                "requires approval" in step.get("tool_error", "") for step in metrics["coctra_trace"]
+                "requires approval" in step.get("tool_error", "") for step in metrics["mizume_trace"]
             ):
                 metrics["failure"] = "mcp_edit_approval_required"
                 break
@@ -728,7 +727,7 @@ def trial(args, arm, workspace, grades):
         metrics["grade"] = build_and_grade(arm, source, grades_for_phase, args.binary, phase_cases)
         metrics["success"] = (metrics["within_token_budget"] is True and metrics["grade"]["passed"]
                               and metrics.get("structured_edit", True)
-                              and (arm != "coctra" or metrics["observed_only_coctra_tools"]))
+                              and (arm != "mizume" or metrics["observed_only_mizume_tools"]))
         previous = (phases["change"] if repairing else phases.get("baseline", phases.get("initial", {})))
         if phase != "initial" and "grade" in previous:
             metrics["regression_cases"] = regressions(
@@ -802,7 +801,7 @@ def version(command):
 def provenance(args):
     return {
         "commit": version(["git", "rev-parse", "HEAD"]),
-        "coctra_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+        "mizume_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
         "system": platform.system(),
         "release": platform.release(),
         "architecture": platform.machine(),
@@ -821,7 +820,7 @@ def reference_array(binary, directory, arms, seed, repetitions):
         working.mkdir()
         source = working / ARTIFACTS[arm]
         write_fixture(arm, source, binary, arrays.seed(True))
-        solution = inspect_solution(binary, source) if arm == "coctra" else None
+        solution = inspect_solution(binary, source) if arm == "mizume" else None
         executables[arm] = build_case(arm, source, timed, working / "grade", binary, solution)
 
     randomizer = random.Random(seed)
@@ -865,7 +864,7 @@ def smoke(binary, directory):
     valid = smoke_timeout_capture(directory)
     cpp = directory / "solution.cpp"
     cpp.write_text("#include <cstdint>\nstd::int32_t compute(std::int32_t n) { return n; }\n")
-    for arm, program in (("coctra", source), ("rust", rust), ("cpp", cpp)):
+    for arm, program in (("mizume", source), ("rust", rust), ("cpp", cpp)):
         good = directory / (arm + "-pass")
         bad = directory / (arm + "-fail")
         good.mkdir()
@@ -936,7 +935,7 @@ def smoke(binary, directory):
         original = (before / ARTIFACTS[arm]).read_bytes()
         edited = (after / ARTIFACTS[arm]).read_bytes()
         valid &= arrays.local_edit(arm, original, edited)
-        if arm == "coctra":
+        if arm == "mizume":
             altered = json.loads(edited)
             altered["entry"] = 4
             nonlocal_edit = json.dumps(altered).encode()
@@ -972,14 +971,14 @@ def smoke(binary, directory):
 def smoke_timeout_capture(directory):
     command = [sys.executable, "-c", (
         "import json, os, time\n"
-        "tool = {'id':'read', 'type':'mcp_tool_call', 'status':'completed', 'server':'coctra', 'tool':'nodes'}\n"
+        "tool = {'id':'read', 'type':'mcp_tool_call', 'status':'completed', 'server':'mizume', 'tool':'nodes'}\n"
         "print(json.dumps({'type':'item.completed', 'item':tool}), flush=True)\n"
         "os.write(1, b'{\\xe3')\n"
         "time.sleep(30)\n"
     )]
     metrics = codex_metrics(run(command, directory, 2), 350_000)
     valid = (metrics["failure"] == "timeout" and metrics["tool_calls"] == 1
-             and metrics["coctra_calls"] == 1 and metrics["coctra_trace"][0]["tool"] == "nodes"
+             and metrics["mizume_calls"] == 1 and metrics["mizume_trace"][0]["tool"] == "nodes"
              and metrics["input_tokens"] is None and metrics["within_token_budget"] is None)
     if not valid:
         print(f"timeout capture: {metrics}", file=sys.stderr)
@@ -1027,14 +1026,14 @@ def main():
             print(json.dumps({"grader_smoke_passed": ok}))
             return 0 if ok else 1
         if args.reference_array:
-            report = reference_array(args.binary, directory, ["coctra", *baselines], args.seed, args.repetitions)
+            report = reference_array(args.binary, directory, ["mizume", *baselines], args.seed, args.repetitions)
             report["environment"] = provenance(args)
             print(json.dumps(report, indent=2))
             return 0
         randomizer = random.Random(args.seed)
         trials = []
         for repetition in range(args.repetitions):
-            arms = ["coctra", *baselines]
+            arms = ["mizume", *baselines]
             randomizer.shuffle(arms)
             for arm in arms:
                 key = f"{arm}-{repetition}"

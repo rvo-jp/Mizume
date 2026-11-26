@@ -40,7 +40,7 @@ def replay(row, stage, key, config, directory, binary):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         restore(directory, key, root)
-        source = root / ARTIFACTS["coctra"]
+        source = root / ARTIFACTS["mizume"]
         original_size = source.stat().st_size
         selected = examples(config["callers"], config["unrelated"])
         identities = install_graph_examples(source, binary, selected)
@@ -70,13 +70,13 @@ def main():
     config = header["config"]
     summary = summarize(config, rows)
     if (config.get("scenario") != "public" or config["callers"] != 200 or config["unrelated"] != 200
-            or summary["summary"]["coctra"]["completed"] != 5):
+            or summary["summary"]["mizume"]["completed"] != 5):
         raise ValueError("expected the registered full-scale comparison with five complete Mizume handoffs")
     binary = args.binary.resolve()
     print(json.dumps({"binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
                       "report_sha256": hashlib.sha256(data).hexdigest()}))
     for row in rows:
-        if row["arm"] != "coctra":
+        if row["arm"] != "mizume":
             continue
         if row["phase"] == "recovery":
             print(json.dumps(replay(row, "fault", row["input_sha256"], config, args.sources, binary)), flush=True)

@@ -100,7 +100,7 @@ def preflight(args, root, client, start, expected):
         restore(FIXTURE.with_suffix(".sources"), start, project)
         graph = project / "solution.spg.json"
         before = files(project)
-        audit(project, "coctra", "fault", args.binary, client, before)
+        audit(project, "mizume", "fault", args.binary, client, before)
         revision = json.loads(graph.read_bytes())["revision"]
         if name == "atomic":
             step = {"revision": revision, "edits": [{"op":"repair_from_snapshot","reference":"passing.spg.json"}]}
@@ -117,7 +117,7 @@ def preflight(args, root, client, start, expected):
         result_hashes[name] = digest(files(project))
         if result_hashes[name] != expected:
             raise ValueError("repair changed more than the archived verified solution")
-        audit(project, "coctra", "recovery", args.binary, client, before)
+        audit(project, "mizume", "recovery", args.binary, client, before)
     return result_hashes
 
 
@@ -125,10 +125,10 @@ def trial(args, root, client, arm, repetition, start, expected):
     project = root / "project"
     restore(FIXTURE.with_suffix(".sources"), start, project)
     before = files(project)
-    result = agent_run(args, "coctra", project, args.common_prompt + "\n\n" + args.routes[arm],
+    result = agent_run(args, "mizume", project, args.common_prompt + "\n\n" + args.routes[arm],
                        allow_build=True, persist_session=True)
     row = codex_metrics(result, args.token_budget, observe_commands=True)
-    for step in row["coctra_trace"]:
+    for step in row["mizume_trace"]:
         step.pop("tool_error", None)
     edits, _ = observations(result[1])
     row.update(condition=arm, repetition=repetition,
@@ -147,7 +147,7 @@ def trial(args, root, client, arm, repetition, start, expected):
         row["kernel_replay"] = prove_mcp(before, after, edits, args.binary, root / "replay")
         submitted = root / "submitted"
         restore(args.sources, row["output_sha256"], submitted)
-        row["checks"] = audit(submitted, "coctra", "recovery", args.binary, client, before)
+        row["checks"] = audit(submitted, "mizume", "recovery", args.binary, client, before)
         row["passed"] = bool(row["failure"] is None and row["within_token_budget"]
                              and row["same_as_reference"])
     except (ValueError, OSError, KeyError) as error:

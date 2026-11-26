@@ -31,8 +31,7 @@ impl Store {
             ));
         };
         let directory = parent(path).canonicalize()?;
-        // Share the directory lock with binaries from before the rename.
-        let lock_path = directory.join(".coctra.lock");
+        let lock_path = directory.join(".mizume.lock");
         require_regular_file_if_present(&lock_path)?;
         let lock = OpenOptions::new()
             .write(true)

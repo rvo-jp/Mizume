@@ -74,7 +74,7 @@ def run(binary, work, template, groups, covered, expected, oracle, native_count)
         if (not node["retained"] or node["inputs"]!=[1] or node["expected_result"]!=expected
                 or after["byte_fixtures"]["requirements"][str(id)]!=fixture):
             raise ValueError(node)
-    native = build_library("coctra",work,work/"native",binary)
+    native = build_library("mizume",work,work/"native",binary)
     return dict(covered_functions=covered,questions=remaining,question_bytes=json_bytes(questions) if remaining else 0,
                 answer_bytes=answer_bytes,recover_operations=2 if remaining else 1,
                 reference_policy=policy_id,verified=len(result["verified_requirements"]),

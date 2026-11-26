@@ -17,7 +17,7 @@ GRADES = EXAMPLE_TRIALS.with_name(EXAMPLE_TRIALS.stem + "-contract-regrade.jsonl
 
 
 def test_counts(arm, root, binary):
-    if arm == "coctra":
+    if arm == "mizume":
         report, = submit(binary, root / ARTIFACTS[arm], [{"op":"verify"}])
         checks = report.get("function_checks", []) + report["checks"]
         return {"executed":len(checks), "failed":sum(not c["passed"] for c in checks)}
@@ -37,7 +37,7 @@ def test_counts(arm, root, binary):
 
 def release_guard(project, binary):
     """In a disposable control, remove only the wrapper's delegation obligation."""
-    path = project / ARTIFACTS["coctra"]
+    path = project / ARTIFACTS["mizume"]
     graph, names = inspect_solution(binary, path)
     wrapper, variant = (function(names, "rates", n) for n in ("fee", "fee_with_delta"))
     nodes = graph["nodes"].copy()
@@ -82,7 +82,7 @@ def exercise(arm, key, binary):
                 raise ValueError("unavailable injection changed the submission")
             return {**result, "outcome":"injection_unavailable", "unchanged_sha256":key}
         except BuildError as error:
-            if arm != "coctra" or error.codes != ["delegation_mismatch"] or digest(sources(project, arm)) != key:
+            if arm != "mizume" or error.codes != ["delegation_mismatch"] or digest(sources(project, arm)) != key:
                 raise
             control = root / "control"
             restore(SOURCE_DIR, key, control)
@@ -108,7 +108,7 @@ def main():
     raw, replay = EXAMPLE_TRIALS.read_bytes(), GRADES.read_bytes()
     config, *rows = map(json.loads, raw.splitlines())
     binary_hash = hashlib.sha256(binary.read_bytes()).hexdigest()
-    if config["config"]["environment"]["coctra_sha256"] != binary_hash:
+    if config["config"]["environment"]["mizume_sha256"] != binary_hash:
         raise ValueError("use the executable from the original recovery comparison")
     summarize(EXAMPLE_TRIALS, GRADES)
     print(json.dumps({"report_sha256":hashlib.sha256(raw).hexdigest(), "regrade_sha256":hashlib.sha256(replay).hexdigest(),

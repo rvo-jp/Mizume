@@ -43,10 +43,10 @@ def measure(binary, folder, sources):
         grading = folder / arm
         grading.mkdir()
         graph, verification = submit(binary, path, [{"op": "inspect"}, {"op": "verify"}])
-        exe = build("coctra", path, binary, grading)
+        exe = build("mizume", path, binary, grading)
         executables[arm] = exe
         grade = file_cli.grade(exe, grading, workload, rle_decode.FILENAMES, 0)
-        policy = repair_policy_probe(rle_decode, "coctra", path, binary, exe, grading)
+        policy = repair_policy_probe(rle_decode, "mizume", path, binary, exe, grading)
         requirements = {k: n for k, n in graph["nodes"].items() if n["kind"] == "requirement"}
         if arm == "baseline":
             old_requirements, initial_entry = requirements, graph["entry"]
@@ -59,7 +59,7 @@ def measure(binary, folder, sources):
                             node_count=len(graph["nodes"]), repeat_operations=repeated,
                             native=grade, policy_probe=policy, stored_checks=verification["checks"],
                             requirement_failures=failures)
-    result = {"programs": results, "edit_size": edit_size("coctra", *(p.read_bytes() for p in sources.values())),
+    result = {"programs": results, "edit_size": edit_size("mizume", *(p.read_bytes() for p in sources.values())),
               "meets_threshold": False}
     if all(arm["passed"] for arm in results.values()):
         times = timed_executables(folder, executables, rle_decode.FILENAMES, workload)
@@ -90,7 +90,7 @@ def main():
         folder = Path(tmp)
         workspace = folder / "workspace"
         workspace.mkdir()
-        after = workspace / ARTIFACTS["coctra"]
+        after = workspace / ARTIFACTS["mizume"]
         before = folder / "initial.spg.json"
         if args.initial_spg:
             before.write_bytes(args.initial_spg.read_bytes())
@@ -98,10 +98,10 @@ def main():
                 after.write_bytes(args.updated_spg.read_bytes())
             else:
                 after.write_bytes(before.read_bytes())
-                row = launch(args, "coctra", workspace, PROMPT, file_cli=True)
+                row = launch(args, "mizume", workspace, PROMPT, file_cli=True)
                 report.update(agent=row, model=args.model, seconds_limit=args.seconds, token_budget=args.token_budget)
-                if (row["failure"] or not row["within_token_budget"] or not row["observed_only_coctra_tools"]
-                        or not any("committed_revision" in step for step in row["coctra_trace"])):
+                if (row["failure"] or not row["within_token_budget"] or not row["observed_only_mizume_tools"]
+                        or not any("committed_revision" in step for step in row["mizume_trace"])):
                     report["meets_threshold"] = False
                     print(json.dumps(report, indent=2))
                     return 1

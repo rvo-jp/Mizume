@@ -39,7 +39,7 @@ def changed_words(upstream, data):
 
 
 def change_word_read(arm, project, binary):
-    if arm == "coctra":
+    if arm == "mizume":
         graph = project/"solution.spg.json"
         state = json.loads(graph.read_bytes())
         helpers = [n for n in state["nodes"].values() if n.get("name")=="little_endian_word" and n["kind"]=="function"]
@@ -146,7 +146,7 @@ def grade_copy(arm, project, binary, upstream, approved=None):
     """project is a clean, disposable copy. The substitution changes that copy."""
     normal, _ = reference_data()
     checks = {}
-    if arm=="coctra":
+    if arm=="mizume":
         checks["verified_requirements"] = protect_graph(binary,project/"solution.spg.json",approved)
     with tempfile.TemporaryDirectory() as temp:
         for mode in ("ordinary","word_probe"):
@@ -154,7 +154,7 @@ def grade_copy(arm, project, binary, upstream, approved=None):
             directory.mkdir()
             if mode=="word_probe":
                 change_word_read(arm,project,binary)
-            if arm=="coctra":
+            if arm=="mizume":
                 submit(binary,project/"solution.spg.json",[{"op":"compile","artifact":"dylib","output":str(directory/LIB)}])
             else:
                 build(arm,project,directory)

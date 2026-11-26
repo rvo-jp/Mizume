@@ -69,7 +69,7 @@ fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
         ("@fmt", "i32")
     };
     if instrumented {
-        writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
+        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
     } else {
         writeln!(
             ir,
@@ -116,7 +116,7 @@ fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instru
         .unwrap();
     }
     if instrumented {
-        writeln!(ir, "  %coverage{index} = load i64, ptr @coctra.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %coverage{index})").unwrap();
+        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %coverage{index})").unwrap();
     }
 }
 
@@ -319,7 +319,7 @@ fn run_linked_batch(
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let path = directory.path().canonicalize().map_err(output_failure)?;
     let owned_library = (!boundaries.is_empty() && library.is_none())
-        .then(|| stage_library(graph, &path, Some("coctra-test.dylib")))
+        .then(|| stage_library(graph, &path, Some("mizume-test.dylib")))
         .transpose()?;
     let staged_library = if boundaries.is_empty() {
         None
@@ -381,7 +381,7 @@ fn run_linked_batch(
         .any(|case| matches!(case.ty, Type::Record(_)));
     let multipart = has_outputs || has_records;
     let cover = if probes.is_some() {
-        ir.push_str("@coctra.coverage = internal global i64 0\n");
+        ir.push_str("@mizume.coverage = internal global i64 0\n");
         " %llu"
     } else {
         ""
@@ -418,7 +418,7 @@ fn run_linked_batch(
         r#"
 declare i32 @printf(ptr, ...)
 declare i64 @strtol(ptr, ptr, i32)
-define internal i32 @coctra.test.case(i64 %case) {
+define internal i32 @mizume.test.case(i64 %case) {
 entry:
   switch i64 %case, label %invalid [
 "#,
@@ -436,10 +436,10 @@ entry:
         let call_target = if signature.is_some() {
             c_abi::lookup(&mut ir, index, *function)
         } else {
-            format!("@coctra.fn.{function}")
+            format!("@mizume.fn.{function}")
         };
         if probes.is_some() {
-            ir.push_str("  store i64 0, ptr @coctra.coverage\n");
+            ir.push_str("  store i64 0, ptr @mizume.coverage\n");
         }
         let mut args = Vec::new();
         for (argument, input) in inputs.iter().enumerate() {
@@ -512,7 +512,7 @@ single:
   %slot = getelementptr ptr, ptr %argv, i64 1
   %arg = load ptr, ptr %slot
   %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
-  %status = call i32 @coctra.test.case(i64 %case)
+  %status = call i32 @mizume.test.case(i64 %case)
   ret i32 %status
 batch:
   br label %loop
@@ -521,7 +521,7 @@ loop:
   %done = icmp eq i64 %index, {}
   br i1 %done, label %finish, label %run
 run:
-  %observed = call i32 @coctra.test.case(i64 %index)
+  %observed = call i32 @mizume.test.case(i64 %index)
   %ok = icmp eq i32 %observed, 0
   br i1 %ok, label %advance, label %unavailable
 advance:

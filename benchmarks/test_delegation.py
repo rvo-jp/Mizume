@@ -15,7 +15,7 @@ class DelegationTests(unittest.TestCase):
     def test_forwarding_and_explicit_contract_revision(self):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
-            graph = directory / ARTIFACTS["coctra"]
+            graph = directory / ARTIFACTS["mizume"]
             edits = GraphEdits()
             params = edits.parameters(("a", "b"))
             flag = edits.node("parameter", name="enabled", ty="bool")

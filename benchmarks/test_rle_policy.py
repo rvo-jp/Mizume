@@ -29,7 +29,7 @@ class RepairPolicyTests(unittest.TestCase):
     def test_spg_rewritten_policy_and_bypassed_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / ARTIFACTS["coctra"]
+            source = root / ARTIFACTS["mizume"]
             operations = map(json.loads, (ROOT / "examples/rle.jsonl").read_text().splitlines())
             submit(self.binary, source, [op for op in operations if op["op"] not in {"compile", "verify"}])
             graph = json.loads(source.read_bytes())
@@ -56,8 +56,8 @@ class RepairPolicyTests(unittest.TestCase):
                 before = source.read_bytes()
                 grading = root / str(bypass)
                 grading.mkdir()
-                exe = build("coctra", source, self.binary, grading)
-                result = repair_policy_probe(rle_decode, "coctra", source, self.binary, exe, grading)
+                exe = build("mizume", source, self.binary, grading)
+                result = repair_policy_probe(rle_decode, "mizume", source, self.binary, exe, grading)
                 self.assertEqual(result["return_exit"], MATCH_EXIT)
                 self.assertEqual([r["passed"] for r in result["cases"]], [True, True, True, not bypass])
                 self.assertEqual(file_cli.policy_passed(rle_decode, result, MATCH_EXIT), not bypass)

@@ -13,5 +13,5 @@ utf8proc_bool utf8proc_grapheme_break_stateful(int32_t previous, int32_t current
 }
 
 /* Identify the candidate rather than reporting an upstream library version. */
-const char *utf8proc_version(void) { return "coctra-rules"; }
+const char *utf8proc_version(void) { return "mizume-rules"; }
 const char *utf8proc_unicode_version(void) { return UNICODE_RELEASE; }

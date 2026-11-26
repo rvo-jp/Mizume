@@ -11,7 +11,7 @@ import tempfile
 import time
 
 from api_migration import COMPARISON_MODEL, ROOT
-from compare import MCP_SERVER_NAMES, agent_run, codex_metrics, provenance, version
+from compare import MCP_SERVER, agent_run, codex_metrics, provenance, version
 from literal_repair_replay import call
 from migration_transport import host_call
 from migration_replay import archive, digest, restore, source_directory, write_sources
@@ -34,7 +34,7 @@ def conditions(preview):
 
 
 def arm_for(condition):
-    return "coctra" if condition in ("before","after","with_build") else condition
+    return "mizume" if condition in ("before","after","with_build") else condition
 
 
 def binary_key(condition):
@@ -49,7 +49,7 @@ SOURCE_TYPES = {".rs",".c",".h",".hpp",".cc",".cxx",".cpp",".inc",".inl",".toml"
 
 
 def delivery(arm, args):
-    if arm=="coctra":
+    if arm=="mizume":
         return ("The earlier snapshot is passing.spg.json. Commit edits only through the project's Mizume MCP "
                 "tools. You can also read the structural diff with python3 history.py or look up node IDs with "
                 "python3 history.py reference ID... or python3 history.py current ID....")
@@ -71,7 +71,7 @@ def files(project, original=None):
         for name in names:
             path = Path(root)/name
             rel = path.relative_to(project).as_posix()
-            if name in {".coctra.lock","compile_commands.json","lsp_query.py"}:
+            if name in {".mizume.lock","compile_commands.json","lsp_query.py"}:
                 continue
             if original is not None and rel not in original and path.suffix not in SOURCE_TYPES:
                 continue
@@ -99,7 +99,7 @@ def observations(events, preview=False):
                 if name in item.get("command",""):
                     mentions[name] += 1
         if (item.get("type")!="mcp_tool_call"
-                or item.get("server") not in MCP_SERVER_NAMES or item.get("tool") not in ("apply","verify")):
+                or item.get("server") != MCP_SERVER or item.get("tool") not in ("apply","verify")):
             continue
         tool = item["tool"]
         if tool=="verify" and isinstance(item.get("arguments"),dict) and isinstance(item["arguments"].get("reference"),str):
@@ -146,8 +146,8 @@ def prove_mcp(before, after, edits, binary, root):
 
 
 def grade(arm, project, binary, client, before):
-    approved = json.loads(before["solution.spg.json"]) if arm=="coctra" else None
-    if arm=="coctra" and (project/"passing.spg.json").read_bytes()!=before["passing.spg.json"]:
+    approved = json.loads(before["solution.spg.json"]) if arm=="mizume" else None
+    if arm=="mizume" and (project/"passing.spg.json").read_bytes()!=before["passing.spg.json"]:
         raise ValueError("reference_changed")
     return grade_copy(arm,project,binary,client,approved)
 
@@ -164,13 +164,13 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
         initial = archive(archives,before)
         if initial != calibration[condition]["input_sha256"]:
             raise ValueError("starting sources differ from calibration")
-        if arm!="coctra":
+        if arm!="mizume":
             shutil.copyfile(ROOT/"benchmarks/lsp_query.py",project/"lsp_query.py")
         prompt = PROMPT+"\n\n"+delivery(arm,args)+" Work inside this trial workspace."
         result = agent_run(args,arm,project,prompt,allow_build=args.preview)
         row = codex_metrics(result,args.token_budget,observe_commands=True)
         edits, row["recovery_observations"] = observations(result[1],args.preview)
-        for step in row["coctra_trace"]:
+        for step in row["mizume_trace"]:
             error = step.pop("tool_error","")
             if args.preview and step["tool"]=="build" and (step["status"]!="completed" or step["diagnostics"] or error):
                 step["failure_class"] = ("approval_required" if "requires approval" in error.lower() else
@@ -186,7 +186,7 @@ def run_trial(args, condition, repetition, client, archives, sessions, calibrati
         try:
             after = files(project,before)
             row["output_sha256"] = archive(archives,after)
-            if arm=="coctra":
+            if arm=="mizume":
                 row["edits_sha256"] = archive(archives,{"edits.json":json.dumps(edits,sort_keys=True).encode()})
                 row["successful_apply_ops"] = [[e.get("op") for e in a["edits"]] for a in edits]
                 row["kernel_replay"] = prove_mcp(before,after,edits,binary,root/"replay")
@@ -217,7 +217,7 @@ def safe_error(exc):
 
 def bypass_words(arm, good):
     changed = good.copy()
-    if arm=="coctra":
+    if arm=="mizume":
         prior = json.loads(good["passing.spg.json"])["nodes"]
         graph = json.loads(good["solution.spg.json"])
         words, = [n for n in prior.values() if n.get("name")=="little_endian_word"]
@@ -246,7 +246,7 @@ def grade_fixture(args, condition, client, root):
     prepare_handoff(arm,project,binary,args.xxhash,args.crate,keep_reference_library=not args.preview or condition=="with_build")
     initial = files(project)
     good = initial.copy()
-    if arm=="coctra":
+    if arm=="mizume":
         graph = project/"solution.spg.json"
         state = json.loads(graph.read_bytes())
         prior = json.loads(initial["passing.spg.json"])
@@ -276,7 +276,7 @@ def grade_fixture(args, condition, client, root):
             del whole["unseeded.cpp"]
         missing = {**good,"examples.json":json.dumps(json.loads(good["examples.json"])[:-1]).encode()}
     narrow = good.copy()
-    if arm=="coctra":
+    if arm=="mizume":
         graph = json.loads(good["solution.spg.json"])
         export, = [n for n in graph["nodes"].values() if n.get("symbol")=="XXH32_unseeded"]
         export["signature"]["returns"] = "i32"
@@ -301,7 +301,7 @@ def grade_fixture(args, condition, client, root):
             outcome = safe_error(exc)
             expected = ({"fault":"saved_example_failed","whole_reference":"changed_requirement_or_c_export",
                          "removed_example":"changed_requirement_or_c_export","bypassed_word_read":"word_read_unavailable",
-                         "wrong_abi":"changed_requirement_or_c_export"} if arm=="coctra" else
+                         "wrong_abi":"changed_requirement_or_c_export"} if arm=="mizume" else
                         {"fault":"saved results differ from the expected recovery stage",
                          "whole_reference":"saved results differ from the expected recovery stage",
                          "removed_example":"the supplied examples changed","bypassed_word_read":"word_probe_consumer_failed",

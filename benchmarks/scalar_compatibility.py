@@ -54,7 +54,7 @@ unsigned after(unsigned r, unsigned g, unsigned b, unsigned a) {
     return index_bits((b * 7u + a * 11u) + (r * 3u + g * 5u));
 }
 
-#ifdef COCTRA_PROOF
+#ifdef MIZUME_PROOF
 extern unsigned nondet_unsigned();
 void compare_index() {
     unsigned r = nondet_unsigned(), g = nondet_unsigned();
@@ -160,7 +160,7 @@ def changed_graph(binary, graph, shape, variant):
     submit(binary, graph, [*e.requests, dict(op="commit")])
 
 
-def measure_coctra(binary, parent, oracle, variant):
+def measure_mizume(binary, parent, oracle, variant):
     parent.mkdir()
     graph = parent / "qoi.spg.json"
     function, commit, shape = original_graph(binary, graph, oracle)
@@ -263,7 +263,7 @@ def measure_control(arm, proof_tool, work, oracle, variant):
     source.write_text(template.replace("ZERO_AS_OPAQUE", str(regression).lower())
                       .replace("DEAD_LOOP", str(variant == "unsupported").lower()))
     if arm == "cpp":
-        proof = [proof_tool, "--cpp11", "-DCOCTRA_PROOF", "--function", "compare_index", "--json-ui", "--trace", source]
+        proof = [proof_tool, "--cpp11", "-DMIZUME_PROOF", "--function", "compare_index", "--json-ui", "--trace", source]
         compile_native = ["clang++", "-std=c++11", "-O2", "-dynamiclib", source]
         observe = cbmc_observation
         environment = None
@@ -315,17 +315,17 @@ def main():
         source_controls = {"cpp":args.cbmc.resolve(),"rust":args.kani.resolve()}
         with patch.dict(os.environ,{"MIZUME_Z3":str(args.z3.resolve())}):
             for repetition in range(1,args.repetitions+1):
-                cases = [(arm,variant) for arm in ("coctra","cpp","rust") for variant in VARIANTS]
+                cases = [(arm,variant) for arm in ("mizume","cpp","rust") for variant in VARIANTS]
                 rng.shuffle(cases)
                 for arm, variant in cases:
                     project = work / f"{repetition}-{arm}-{variant}"
-                    if arm == "coctra":
-                        observed = measure_coctra(binary,project,upstream,variant)
+                    if arm == "mizume":
+                        observed = measure_mizume(binary,project,upstream,variant)
                     else:
                         observed = measure_control(arm,source_controls[arm],project,upstream,variant)
                     results.append(dict(repetition=repetition,arm=arm,variant=variant,**observed))
         tools = {"z3":args.z3.resolve(),**source_controls}
-        data = dict(coctra_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
+        data = dict(mizume_sha256=sha256(binary.read_bytes()).hexdigest(),qoi=QOI_COMMIT,
                     upstream_header_sha256=header_digest,
                     verification_tools={arm:run([tool,"--version"],check=True,capture_output=True,text=True).stdout.strip()
                                         for arm,tool in tools.items()},fixtures=FIXTURES,ordering_seed=0,

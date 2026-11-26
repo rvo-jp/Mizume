@@ -18,7 +18,7 @@ from public_migration import compilation_database, grade_public
 from recovery_examples import HINT, ORIGIN, ORIGIN_SHA256, SOURCE_DIR, check_supplied, examples, fixture_contents, handoffs, install
 
 AUDIT = ORIGIN.parent / "public-recovery-examples-4407bb6.jsonl"
-AUDIT_SHA256 = "736f26882fb6d3ce15b661206c191dd855dec8dd93aeec88dc7c0069307efaee"
+AUDIT_SHA256 = "4761eb654aded87a263347ba4a20bbc3c0956f857a63bf5f1317aa9042ebac88"
 CASES = examples(200, 200)
 EXPECTED = [case[-1] for case in CASES]
 # Separate release builds of cf7610c and 19b79dc. Both must pass the same fixture/ABI checks.
@@ -46,7 +46,7 @@ def schedule(repair):
     rng = random.Random(0)
     for rep in range(1, 6):
         block = [((rep, arm, True), condition) for arm, condition in (
-            ("coctra", "before"), ("coctra", "after"), ("rust", "rust"), ("cpp", "cpp"))]
+            ("mizume", "before"), ("mizume", "after"), ("rust", "rust"), ("cpp", "cpp"))]
         rng.shuffle(block)
         yield from block
 
@@ -99,8 +99,8 @@ def passed(row):
                                                     for values in checks.values())
                 and (not row["supplied"] or (row.get("examples_preserved") is True
                      and row.get("example_results") == EXPECTED))
-                and (row["arm"] != "coctra" or (row["observed_only_coctra_tools"]
-                     and any("committed_revision" in step for step in row["coctra_trace"]))))
+                and (row["arm"] != "mizume" or (row["observed_only_mizume_tools"]
+                     and any("committed_revision" in step for step in row["mizume_trace"]))))
 
 
 def trial(args, key, inputs, tool, directory):
@@ -120,7 +120,7 @@ def trial(args, key, inputs, tool, directory):
         if supplied:
             delivery += " Preserve the six supplied public examples and their expected values. " + HINT[arm]
         row = launch(args, arm, project, public_prompt(arm, "recovery"), delivery=delivery, observe_commands=True)
-        for step in row["coctra_trace"]:
+        for step in row["mizume_trace"]:
             step.pop("tool_error", None)
         row.update(repetition=rep, arm=arm, supplied=supplied, input_sha256=initial,
                    origin_sha256=inputs[rep, arm, False], peak_context_tokens=None)
@@ -147,7 +147,7 @@ def run(args):
     for name, path in (("rust_analyzer", args.rust_analyzer), ("clangd", args.clangd)):
         environment[name] = version([path, "--version"])
     original_env = json.loads(ORIGIN.read_bytes().splitlines()[0])["config"]["environment"]
-    toolchain = [name for name in original_env if name not in ("commit", "coctra_sha256")]
+    toolchain = [name for name in original_env if name not in ("commit", "mizume_sha256")]
     if (not all(environment.values())
             or any(environment.get(name) != original_env[name] for name in toolchain)):
         raise ValueError("registered binary and both language servers are required")
@@ -173,7 +173,7 @@ def run(args):
 
 
 def repair_usage(row):
-    trace = row["coctra_trace"]
+    trace = row["mizume_trace"]
     receipts = [(i, step["literal_repair"]) for i, step in enumerate(trace) if "literal_repair" in step]
     return {
         "repetition": row["repetition"], "passed": row["passed"],
@@ -209,7 +209,7 @@ def summarize(report, grades=None):
             raise ValueError("repair study configuration differs from registration")
         binary_hash = REPAIR_BINARIES["after"]
     if (config["origin_sha256"], config["audit_sha256"], config["model"], config["seed"],
-        config["token_limit"], config["seconds_limit"], config["environment"]["coctra_sha256"]) != (
+        config["token_limit"], config["seconds_limit"], config["environment"]["mizume_sha256"]) != (
             ORIGIN_SHA256, AUDIT_SHA256, COMPARISON_MODEL, 0, 350_000, 180, binary_hash):
         raise ValueError("comparison configuration differs from the registered study")
     prior = [json.loads(line) for line in ORIGIN.read_bytes().splitlines()[1:]]
@@ -217,7 +217,7 @@ def summarize(report, grades=None):
         prior.extend(map(json.loads, EXAMPLE_TRIALS.read_bytes().splitlines()[1:]))
         reference = json.loads(EXAMPLE_TRIALS.read_bytes().splitlines()[0])["config"]["environment"]
         if any(config["environment"].get(k) != v for k, v in reference.items()
-               if k not in ("commit", "coctra_sha256")):
+               if k not in ("commit", "mizume_sha256")):
             raise ValueError("repair study toolchain changed")
     sessions = {r["session_sha256"] for r in prior}
     alternatives = iter(map(json.loads, grades.read_bytes().splitlines())) if grades else None
@@ -255,28 +255,28 @@ def summarize(report, grades=None):
             "median": {k: statistics.median(r[k] for r in ok) for k in METRICS} if len(ok) == 5 else None,
         }
     if repair:
-        before, after = (groups["coctra", c] for c in ("before", "after"))
+        before, after = (groups["mizume", c] for c in ("before", "after"))
         if all(row["passed"] for row in before + after):
-            deltas["coctra"] = [b["input_tokens"] - a["input_tokens"] for a, b in zip(before, after, strict=True)]
-        graph = results["coctra"]["after"]["median"]
+            deltas["mizume"] = [b["input_tokens"] - a["input_tokens"] for a, b in zip(before, after, strict=True)]
+        graph = results["mizume"]["after"]["median"]
         ratios = {arm: graph["input_tokens"] / baseline["input_tokens"] for arm in ("rust", "cpp")
                   if graph and (baseline := results[arm][arm]["median"])}
-        return {"conditions": results, "paired_input_change": deltas, "coctra_input_ratio": ratios,
+        return {"conditions": results, "paired_input_change": deltas, "mizume_input_ratio": ratios,
                 "usage": [repair_usage(row) for row in after]}
     for arm in ARTIFACTS:
         if all(results[arm][s]["completed"] == 5 for s in (False, True)):
             deltas[arm] = [b["input_tokens"] - a["input_tokens"]
                            for a, b in zip(groups[arm, False], groups[arm, True], strict=True)]
     for supplied in (False, True):
-        graph = results["coctra"][supplied]["median"]
+        graph = results["mizume"][supplied]["median"]
         ratios[supplied] = {arm: graph["input_tokens"] / other["input_tokens"]
                             for arm in ("rust", "cpp") if graph and (other := results[arm][supplied]["median"])}
-    return {"conditions": results, "paired_input_change": deltas, "coctra_input_ratio": ratios}
+    return {"conditions": results, "paired_input_change": deltas, "mizume_input_ratio": ratios}
 
 
 def check_repair_receipts(row, before, final):
     evidence = []
-    for step in row["coctra_trace"]:
+    for step in row["mizume_trace"]:
         if "literal_repair" not in step:
             continue
         receipt = step["literal_repair"]
@@ -303,7 +303,7 @@ def regrade(report, binary, directory, before_binary=None, compare_grader=False)
     config, *rows = map(json.loads, report.read_bytes().splitlines())
     if ("repair_binaries" in config["config"]) != (before_binary is not None):
         raise ValueError("supply both binaries only for the repair study")
-    paths = pinned_binaries(binary, before_binary, config["config"]["environment"]["coctra_sha256"])
+    paths = pinned_binaries(binary, before_binary, config["config"]["environment"]["mizume_sha256"])
     for row in rows:
         arm, supplied = row["arm"], row["supplied"]
         binary = paths["before" if row.get("condition") == "before" else "after"]
@@ -327,7 +327,7 @@ def regrade(report, binary, directory, before_binary=None, compare_grader=False)
                 except (OSError, ValueError, KeyError) as error:
                     evidence["grading_failure"] = type(error).__name__
                 if row.get("condition") == "after" and "grading_failure" not in evidence:
-                    artifact = ARTIFACTS["coctra"]
+                    artifact = ARTIFACTS["mizume"]
                     evidence["repair_receipts"] = check_repair_receipts(
                         row, json.loads(before[artifact]), json.loads((project / artifact).read_bytes()))
             else:

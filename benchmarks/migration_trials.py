@@ -34,7 +34,7 @@ def public_prompt(arm, phase):
             if phase == "migration" else
             "The previously accepted library has a regression. An existing external client calling rates::fee(0) "
             "expects 3 and the check fails. Restore its compatibility and keep the migrated API and all routes correct.")
-    layout = {"coctra":"Keep the rates and routes module boundaries.",
+    layout = {"mizume":"Keep the rates and routes module boundaries.",
               "rust":"Keep the legacy API implementation in legacy.rs and the adjustable API in adjustable.rs.",
               "cpp":"Keep the legacy API implementation in legacy.cpp and the adjustable API in adjustable.cpp."}
     return (f"{task} Keep wrapping signed 32-bit semantics, the public route and reserve interfaces, and all "
@@ -42,7 +42,7 @@ def public_prompt(arm, phase):
 
 
 def migration_delivery(args, arm, tool, public):
-    return "Use only the configured Mizume MCP tools and commit the graph." if arm == "coctra" else (
+    return "Use only the configured Mizume MCP tools and commit the graph." if arm == "mizume" else (
         f"Use any local editor, compiler, batch script or refactoring tool. A language server is available "
         f"at {args.rust_analyzer if arm == 'rust' else args.clangd}. The optional Python tool {tool} "
         "supports references, rename and codeAction. Use --help for its arguments. Preserve the public "
@@ -102,7 +102,7 @@ def trial(args, arm, repetition, tool, sessions, *, cases=()):
                 before = sources(workspace, arm)
             initial_hash = archive(args.sources, before)
             if cases:
-                if arm == "coctra":
+                if arm == "mizume":
                     preparation["starting_revision"] = json.loads(before[ARTIFACTS[arm]])["revision"]
                 with tempfile.TemporaryDirectory() as check_dir:
                     check_start = Path(check_dir)
@@ -118,7 +118,7 @@ def trial(args, arm, repetition, tool, sessions, *, cases=()):
             print(f"trial {repetition} {arm} {phase}", flush=True)
             row = launch(args, arm, workspace, prompt, delivery=delivery, observe_commands=True)
             # Raw error text may include workspace paths. Keep structured diagnostic codes.
-            for step in row["coctra_trace"]:
+            for step in row["mizume_trace"]:
                 step.pop("tool_error", None)
             row.update(handoff)
             row.update(preparation)
@@ -151,9 +151,9 @@ def trial(args, arm, repetition, tool, sessions, *, cases=()):
                                  and (not cases or (row.get("examples_preserved") is True
                                       and row.get("example_results") == [case[-1] for case in cases]))
                                  and row.get("checks") and all(all(v) for v in row["checks"].values())
-                                 and row["within_token_budget"] and (arm != "coctra" or
-                                 (row["observed_only_coctra_tools"] and
-                                  any("committed_revision" in call for call in row["coctra_trace"]))))
+                                 and row["within_token_budget"] and (arm != "mizume" or
+                                 (row["observed_only_mizume_tools"] and
+                                  any("committed_revision" in call for call in row["mizume_trace"]))))
             yield row
             if not row["passed"]:
                 return
@@ -208,7 +208,7 @@ def main():
             order = ["before", "after", "rust", "cpp"] if binaries else list(ARTIFACTS)
             rng.shuffle(order)
             for condition in order:
-                arm = "coctra" if condition in binaries else condition
+                arm = "mizume" if condition in binaries else condition
                 if binaries:
                     args.binary = binaries.get(condition, binaries["after"])
                 for row in trial(args, arm, repeat, tool, sessions, cases=cases):
