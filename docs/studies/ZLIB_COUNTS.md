@@ -54,6 +54,12 @@ python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib
 
 新版の Rust・C++ にも同型の二つの長さを入れ替えた候補を用意した。両方とも公開ヘッダーは同じで、旧版の契約から実行すると全117件の不一致を検出した。独立した C 利用側も全126件で誤りを確認した。準備済みの旧条件を持つ製品に、実装は既存方式のまま同じ互換検証を導入できる。初回に旧要求を選んで検査可能な形にする費用、依存を含む配布環境、複数回の正当な仕様改訂への適用は今後の測定対象。 [操作](../AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)・[三種類の旧実装の記録](../measurements/review-zlib-external-contract.json)
 
+### 先に C 契約を作り、承認後に実装する
+
+同じ公開ヘッダーと二つの長さの対応を渡すと、Kernel が型・関数・公開宣言を作り、関数本体に型付き Hole を置いた。11編集を個別に送った場合と SPG 全体が一致した。MCP 要求は1,398バイトから621バイト。ここで測ったのは公開境界の作成で、117件の入力と期待値は引き続き独立の利用側を使って準備した。
+
+この SPG で Rust・C++ の旧ライブラリをそれぞれ検証・承認した。新版では C インポートと二つの引数を作り、Hole を外部呼び出しに置換する4編集を発行時に確定した。承認済み117件と独立利用側126件を両方満たし、旧観測が欠ける場合と長さ位置の入れ替えは発行を拒否した。最初に公開契約を整備して発行に使い、実装を後から移行した一例。 [操作](../PROTOCOL.md#公開ヘッダーから実装前の契約を作る)・[二方式の実測](../measurements/review-zlib-header-contract.json)
+
 ## 再現
 
 macOS arm64、Apple Clang、Python 3 と、上記のタグを取得したローカルの zlib リポジトリを使う。古い Mac 環境向けの `fdopen` マクロを選ばないよう、現行 SDK の宣言に合わせるコンパイルオプションを渡す。
@@ -70,6 +76,7 @@ python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automati
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline cpp
+python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust --from-header
 ```
 
 長さを公開する例を個別登録する場合は `--public-counts derive` を使う。

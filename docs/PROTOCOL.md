@@ -93,6 +93,20 @@ SPG の引数順に、スカラーは C の引数一つ、バイトビューは 
 
 最大32宣言を一括で追加できる。`id` を指定すると、同じシンボルを持つ既存のスカラー `c_export` を同じ ID で更新する。型・名前と外部リンケージを元のヘッダーに照合し、グループ内で失敗したときは編集を適用しない。MCP の `refactorings[].declared_exports` にシンボルと ID が入る。どの SPG 関数が上流の意味を満たすかは利用側の契約と実行で確認する。 [CRC32C での照合](studies/C_HEADER_BINDINGS.md#crc32c-の公開宣言を生成する)
 
+### 公開ヘッダーから実装前の契約を作る
+
+```json
+{"op":"declare_c_contracts","header":"decode.h","module":"decoder","contracts":[
+  {"symbol":"decode_counts","arguments":[
+    {"kind":"bytes","address":0,"length":1},{"kind":"bytes","address":2,"length":3}
+  ],"returned_lengths":[{"parameter":0,"name":"written"},{"parameter":1,"name":"consumed"}]}
+]}
+```
+
+Kernel はヘッダーを読み、指定モジュールに型付きの関数と C 公開宣言を作る。引数の位置は0始まり。スカラーは `{"kind":"value","parameter":0}`、バイトビューはアドレスと直後の長さを指定する。元の C 宣言で `size_t *` として読み書きする長さは、論理引数の番号を `returned_lengths` に指定する。各長さとスカラー戻り値 `returned` を含むレコードが生成される。適用前に、生成宣言を同じヘッダーと Clang で照合する。
+
+応答の `declared_contracts` は C 公開 ID `export`、関数 ID、仮引数の ID、`result_hole`、長さに対応するフィールド ID を含む。契約用の保持例は公開 ID に結び付ける。同じヘッダーでビルドした外部ライブラリを先に検証し、実装が決まったら `result_hole` を差し替えて、同じ保持例で発行できる。 [既存の共有ライブラリの検査](AGENT_INTEGRATION.md#既存の共有ライブラリを承認済み契約で検査する)
+
 ### C ヘッダーからバイト処理の公開入口を作る
 
 `export_c_byte_pipelines` は、既存の `(状態型, byte_view) -> 状態型` の公開関数を使って、複数のバッファーを順に処理する公開入口を作る。`accumulator` はその関数の ID または公開関数の中で一意な名前。C の宣言はスカラーの初期値と、読み取り用ポインタ・直後の `size_t` の組を受け取り、同じ状態型に対応するスカラーを返す。

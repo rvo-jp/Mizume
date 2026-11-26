@@ -469,6 +469,44 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(missing, 1, rejected)
             self.assertNotIn("baseline_evidence", rejected)
 
+    def test_declare_c_contracts_builds_typed_holes_and_checks_physical_slots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph = root / "contract.spg.json"
+            header = root / "public.h"
+            header.write_text("#include <stddef.h>\n#include <stdint.h>\n"
+                              "int copy_bytes(uint8_t *, size_t *, const uint8_t *, size_t *);\n"
+                              "size_t live_count(void);\n")
+            arguments = [
+                dict(kind="bytes", address=0, length=1),
+                dict(kind="bytes", address=2, length=3),
+            ]
+            counted = dict(symbol="copy_bytes", arguments=arguments,
+                           returned_lengths=[dict(parameter=0, name="written"),
+                                             dict(parameter=1, name="consumed")])
+            scalar = dict(symbol="live_count", arguments=[])
+            edit = dict(op="declare_c_contracts", header=header.name, module="public_contract",
+                        contracts=[scalar, counted])
+            reversed_layout = dict(edit, contracts=[scalar, dict(counted, arguments=arguments[::-1])])
+            failed = self.call(graph, "apply", revision=0, edits=[reversed_layout])
+            self.assertEqual(failed["diagnostics"][0]["code"], "invalid_c_contract_layout")
+            self.assertFalse(graph.exists())
+            response = self.call(graph, "apply", revision=0, edits=[edit])
+            receipt, = response["refactorings"]
+            uncounted, boundary = receipt["declared_contracts"]
+            self.assertEqual((uncounted["symbol"], boundary["symbol"]), ("live_count", "copy_bytes"))
+            state = json.loads(graph.read_bytes())["nodes"]
+            self.assertEqual(state[str(uncounted["result_hole"])], {"kind": "hole", "ty": "size"})
+            result = boundary["result"]
+            self.assertEqual(state[str(boundary["result_hole"])],
+                             {"kind": "hole", "ty": {"record": result["record"]}})
+            self.assertEqual([state[str(id)]["ty"] for id in boundary["parameters"]],
+                             ["byte_output", "byte_view"])
+            self.assertEqual([(field["parameter"], state[str(field["field"])]["name"])
+                              for field in result["lengths"]], [(0, "written"), (1, "consumed")])
+            self.assertEqual(state[str(receipt["module"])]["exports"], [uncounted["function"], boundary["function"]])
+            self.assertEqual(state[str(boundary["export"])]["result"], result)
+
 class WordOperationsTests(unittest.TestCase):
     def test_full_width_results_with_variable_and_negative_counts(self):
         with tempfile.TemporaryDirectory() as temp:

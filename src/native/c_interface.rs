@@ -1,4 +1,5 @@
 //! Read external C prototypes with the same compiler used for native output.
+pub(crate) mod contract;
 use super::host::Host;
 use crate::{
     check::byte_chain::MAX_VIEWS,

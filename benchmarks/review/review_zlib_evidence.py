@@ -144,7 +144,47 @@ def check_external(binary, graph, header, root, release, cases, images):
     return results
 
 
-def collect(binary, repository, root, baseline_arm):
+def declared_contract(binary, graph, header):
+    bindings = [dict(kind="bytes", address=0, length=1), dict(kind="bytes", address=2, length=3)]
+    edit = dict(op="declare_c_contracts", header=header.name, module="decoder",
+                contracts=[dict(symbol=zlib.COUNTS, arguments=bindings,
+                                returned_lengths=[dict(parameter=0, name="written"),
+                                                  dict(parameter=1, name="consumed")])])
+    reply, body, wire = zlib.request(binary, graph, "apply", dict(revision=0, edits=[edit]))
+    if reply["isError"]:
+        raise ValueError("the public header should create a checked C boundary", body)
+    refactoring, = body["refactorings"]
+    export, = refactoring["declared_contracts"]
+    created = json.loads(graph.read_bytes())
+    if created["nodes"][str(export["result_hole"])]["kind"] != "hole":
+        raise ValueError("only the interface is approved before selecting a native implementation")
+
+    manual = GraphEdits()
+    returned = manual.node("record_field", name="returned", ty="i32")
+    written = manual.node("record_field", name="written", ty="size")
+    consumed = manual.node("record_field", name="consumed", ty="size")
+    record = manual.node("record_type", name=f"{zlib.COUNTS}_result", fields=[returned, written, consumed])
+    parameters = [manual.node("parameter", name=f"argument_{index}", ty=ty)
+                  for index, (_, ty) in enumerate(zlib.GRAPH_PARAMS)]
+    body = manual.node("block", statements=[])
+    hole = manual.node("hole", ty=dict(record=record))
+    function = manual.node("function", name=zlib.COUNTS, params=parameters,
+                           body=body, result=hole, returns=dict(record=record))
+    manual.node("c_export", symbol=zlib.COUNTS, function=function,
+                signature=dict(params=zlib.C_PARAMS, returns="i32"),
+                result=dict(record=record, returned=returned, lengths=[
+                    dict(parameter=0, field=written), dict(parameter=1, field=consumed)]))
+    manual.node("module", name="decoder", functions=[function], exports=[function])
+    manual_graph = graph.with_name("manual-contract.spg.json")
+    manual_edits = manual.requests[1:]
+    reply, report, manual_wire = zlib.request(binary, manual_graph, "apply", dict(revision=0, edits=manual_edits))
+    if reply["isError"] or json.loads(manual_graph.read_bytes()) != created:
+        raise ValueError("the header and explicit declarations must create the same contract", report)
+    return export, dict(automatic_edits=1, explicit_edits=len(manual_edits),
+                        automatic_request_bytes=wire, explicit_request_bytes=manual_wire)
+
+
+def collect(binary, repository, root, baseline_arm, from_header):
     assets = root / "archives"
     assets.mkdir()
     cases = list(oracle.fixtures())
@@ -160,33 +200,42 @@ def collect(binary, repository, root, baseline_arm):
     if old["observations"] != new["observations"]:
         raise ValueError("the two upstream releases must agree on the chosen physical slots and output")
 
-    edit = GraphEdits()
-    status = edit.node("record_field", name="status", ty="i32")
-    written = edit.node("record_field", name="written", ty="size")
-    consumed = edit.node("record_field", name="consumed", ty="size")
-    record = edit.node("record_type", name="DecodeResult", fields=[status, written, consumed])
-    binding = edit.node(**zlib.decode_import(old["symbol"], old["digest"], record, status, written, consumed))
-    params = zlib.parameters(edit)
-    output = edit.node("unsafe_c_call", **{"import": binding, "args": [edit.read(param) for param in params]})
-    function = edit.node("function", name="decode", params=params, returns=dict(record=record),
-                         body=edit.node("block", statements=[]), result=output)
-    edit.node("module", name="decoder", functions=[function], exports=[function])
-    lengths = [dict(parameter=0, field=written), dict(parameter=1, field=consumed)]
-    boundary = dict(kind="c_export", symbol=zlib.COUNTS, function=function,
-                    signature=dict(params=zlib.C_PARAMS, returns="i32"),
-                    result=dict(record=record, returned=status, lengths=lengths))
-    export = edit.node(**boundary)
-    for case, (code, count, used, _) in zip(cases, old["observations"], strict=True):
-        expected = {str(status): code, str(written): {"size": count}, str(consumed): {"size": used}}
-        edit.node("requirement", statement="Keep the C length slots and decoded bytes",
-                  targets=[export], retained=True, inputs=zlib.input_fixture(case),
-                  expected_result=dict(record=record, fields=expected))
-
     graph = root / "decoder.spg.json"
     manifest = root / "verified-library.json"
     header = root / "decode.h"
     header.write_text("#include <stddef.h>\n#include <stdint.h>\n"
                       f"int32_t {zlib.COUNTS}(uint8_t *, size_t *, const uint8_t *, size_t *);\n")
+    if from_header:
+        planned, declaration_cost = declared_contract(binary, graph, header)
+        snapshot = json.loads(graph.read_bytes())
+        export = planned["export"]
+        boundary = snapshot["nodes"][str(export)]
+        record = planned["result"]["record"]
+        status = planned["result"]["returned"]
+        written, consumed = (length["field"] for length in planned["result"]["lengths"])
+        edit = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    else:
+        edit = GraphEdits()
+        status = edit.node("record_field", name="status", ty="i32")
+        written = edit.node("record_field", name="written", ty="size")
+        consumed = edit.node("record_field", name="consumed", ty="size")
+        record = edit.node("record_type", name="DecodeResult", fields=[status, written, consumed])
+        binding = edit.node(**zlib.decode_import(old["symbol"], old["digest"], record, status, written, consumed))
+        params = zlib.parameters(edit)
+        output = edit.node("unsafe_c_call", **{"import": binding, "args": [edit.read(param) for param in params]})
+        function = edit.node("function", name="decode", params=params, returns=dict(record=record),
+                             body=edit.node("block", statements=[]), result=output)
+        edit.node("module", name="decoder", functions=[function], exports=[function])
+        lengths = [dict(parameter=0, field=written), dict(parameter=1, field=consumed)]
+        boundary = dict(kind="c_export", symbol=zlib.COUNTS, function=function,
+                        signature=dict(params=zlib.C_PARAMS, returns="i32"),
+                        result=dict(record=record, returned=status, lengths=lengths))
+        export = edit.node(**boundary)
+    for case, (code, count, used, _) in zip(cases, old["observations"], strict=True):
+        expected = {str(status): code, str(written): {"size": count}, str(consumed): {"size": used}}
+        edit.node("requirement", statement="Keep the C length slots and decoded bytes",
+                  targets=[export], retained=True, inputs=zlib.input_fixture(case),
+                  expected_result=dict(record=record, fields=expected))
     edit.commit(binary, graph)
     git(root, "init", "--quiet")
 
@@ -222,11 +271,20 @@ def collect(binary, repository, root, baseline_arm):
         (assets / f"{old['digest']}.a").rename(root / "unavailable.a")
         publish = dict(revision=publication["revision"], artifact="dylib", output=library_name("upgraded"),
                        preserve_from=approved, baseline_evidence=manifest.name)
-        update = dict(op="replace", id=binding, node=zlib.decode_import(
-            new["symbol"], new["digest"], record, status, written, consumed))
+        imported = zlib.decode_import(new["symbol"], new["digest"], record, status, written, consumed)
+        if from_header:
+            snapshot = json.loads(graph.read_bytes())
+            implementation = GraphEdits(snapshot["revision"], snapshot["next_id"])
+            binding = implementation.node(**imported)
+            args = [implementation.read(parameter) for parameter in planned["parameters"]]
+            update = [*implementation.requests[1:],
+                      dict(op="replace", id=planned["result_hole"],
+                           node={"kind": "unsafe_c_call", "import": binding, "args": args})]
+        else:
+            update = [dict(op="replace", id=binding, node=imported)]
         before_upgrade = graph.read_bytes()
         reply, rejected = raw_call(binary, graph, "deliver", dict(
-            publish, preserve_from=partial_approval, edits=[update]))
+            publish, preserve_from=partial_approval, edits=update))
         [partial_diagnostic] = rejected["diagnostics"]
         partial_comparison = partial_diagnostic["release_preservation"]["checks"]["baseline_comparison"]
         if (not reply["isError"] or partial_diagnostic["code"] != "release_preservation_needs_review"
@@ -234,7 +292,7 @@ def collect(binary, repository, root, baseline_arm):
                 or partial_comparison["passes_in_both"] != len(cases) - 1
                 or (root / publish["output"]).exists() or graph.read_bytes() != before_upgrade):
             raise ValueError("an omitted observation must block the publication", rejected)
-        upgraded = call("deliver", **publish, edits=[update])
+        upgraded = call("deliver", **publish, edits=update)
         current = zlib.grade_counts(root / publish["output"], cases, new["observations"])
         if (upgraded["artifact"]["status"] != "published" or original != current
                 or upgraded["preservation"]["baseline_evidence"]["used"] != len(cases)):
@@ -286,6 +344,7 @@ def collect(binary, repository, root, baseline_arm):
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
         external_contract_audit=external,
+        **({"header_declaration": dict(declaration_cost, implementation_edits=len(update))} if from_header else {}),
     )
 
 
@@ -294,9 +353,13 @@ def main():
     parser.add_argument("repository", type=Path, help="zlib Git repository with the approved release tags")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--baseline", choices=("mizume", "rust", "cpp"), default="mizume")
+    parser.add_argument("--from-header", action="store_true", help="approve a contract before implementing its body")
     args = parser.parse_args()
+    if args.from_header and args.baseline == "mizume":
+        parser.error("--from-header needs an already built Rust or C++ baseline")
     with TemporaryDirectory(prefix="mizume-zlib-evidence-") as temporary:
-        result = collect(args.binary.resolve(), args.repository.resolve(), Path(temporary).resolve(), args.baseline)
+        result = collect(args.binary.resolve(), args.repository.resolve(), Path(temporary).resolve(),
+                         args.baseline, args.from_header)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

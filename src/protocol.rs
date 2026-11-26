@@ -98,6 +98,11 @@ pub(crate) enum Request {
         header: String,
         exports: Vec<native::c_interface::ExportSpec>,
     },
+    DeclareCContracts {
+        header: String,
+        module: String,
+        contracts: Vec<native::c_interface::contract::ContractSpec>,
+    },
     ExportCBytePipelines(BytePipelines),
     PlanCBytePipeline(PipelinePlan),
     ChangeCallArgument(CallArgumentChange),
@@ -243,6 +248,14 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
                 .collect();
             return Ok(json!({"declared_exports":exports}));
+        }
+        Request::DeclareCContracts {
+            header,
+            module,
+            contracts,
+        } => {
+            let (module, contracts) = kernel.declare_c_contracts(&header, module, contracts)?;
+            return Ok(json!({"module":module,"declared_contracts":contracts}));
         }
         Request::ExportCBytePipelines(spec) => {
             return Ok(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}));

@@ -390,6 +390,43 @@ impl Kernel {
         Ok(declared)
     }
 
+    pub(crate) fn declare_c_contracts(
+        &mut self,
+        header: &str,
+        module: String,
+        contracts: Vec<native::c_interface::contract::ContractSpec>,
+    ) -> Outcome<(Id, Vec<native::c_interface::contract::DeclaredContract>)> {
+        let mut trial = self.draft()?.clone();
+        let symbols: Vec<_> = contracts.iter().map(|spec| spec.symbol.clone()).collect();
+        let prototypes = native::c_interface::inspect(self.directory(), header, &symbols)?;
+        let declared = prototypes
+            .iter()
+            .zip(contracts)
+            .map(|(prototype, spec)| {
+                native::c_interface::contract::declare(&mut trial, prototype, spec)
+            })
+            .collect::<Outcome<Vec<_>>>()?;
+        let functions: Vec<_> = declared.iter().map(|contract| contract.function).collect();
+        let module = insert_node(
+            &mut trial,
+            Node::Module {
+                name: module,
+                functions: functions.clone(),
+                exports: functions,
+            },
+        )?;
+        validate(&trial)?;
+        native::c_interface::confirm(
+            self.directory(),
+            header,
+            &trial,
+            false,
+            declared.iter().map(|contract| contract.export),
+        )?;
+        *self.draft_mut()? = trial;
+        Ok((module, declared))
+    }
+
     pub(crate) fn export_c_byte_pipelines(
         &mut self,
         pipelines: BytePipelines,

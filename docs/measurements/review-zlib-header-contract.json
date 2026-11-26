@@ -1,0 +1,70 @@
+[
+  {
+    "approved_commit": "9fbf135e11ebab88876e36771be945a0c0d31b04",
+    "approved_library_sha256": "7534dc1978159017c513c56537d9cf343bf101d213af4c2a6bd38f14bcdfc12c",
+    "baseline_arm": "rust",
+    "examples": 117,
+    "header_declaration": {
+      "automatic_edits": 1,
+      "automatic_request_bytes": 621,
+      "explicit_edits": 11,
+      "explicit_request_bytes": 1398,
+      "implementation_edits": 4
+    },
+    "independent_native_client": {
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "native_target": "Darwin arm64",
+    "old_observations_used": 117,
+    "partial_evidence": {
+      "comparison": {
+        "baseline_unchecked": 1,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 116,
+        "regression": 0,
+        "resolved": 0
+      },
+      "rejected": "release_preservation_needs_review"
+    },
+    "processor_sha256": "240b76d51ac6fae4aec6ac223c34c4451b96cafc8657db7d0964d09a06fc388d",
+    "wrong_release_rejected": "release_preservation_failed"
+  },
+  {
+    "approved_commit": "0ed6ee03302d429d9ae3fb5a64af309fd144d7a0",
+    "approved_library_sha256": "fb211e028136a6bd9d46f8c12669c7cfeaae67af17164949d565ae2f66a5e629",
+    "baseline_arm": "cpp",
+    "examples": 117,
+    "header_declaration": {
+      "automatic_edits": 1,
+      "automatic_request_bytes": 621,
+      "explicit_edits": 11,
+      "explicit_request_bytes": 1398,
+      "implementation_edits": 4
+    },
+    "independent_native_client": {
+      "decode_counts": {
+        "failed": 0,
+        "passed": 126
+      }
+    },
+    "native_target": "Darwin arm64",
+    "old_observations_used": 117,
+    "partial_evidence": {
+      "comparison": {
+        "baseline_unchecked": 1,
+        "candidate_unchecked": 0,
+        "fails_in_both": 0,
+        "passes_in_both": 116,
+        "regression": 0,
+        "resolved": 0
+      },
+      "rejected": "release_preservation_needs_review"
+    },
+    "processor_sha256": "240b76d51ac6fae4aec6ac223c34c4451b96cafc8657db7d0964d09a06fc388d",
+    "wrong_release_rejected": "release_preservation_failed"
+  }
+]
