@@ -141,6 +141,16 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
   --compare-before /path/to/mizume-at-de88ae0
 ```
 
+### Rust と C++ の最適化結果を照合する
+
+QOI の同じ32ビット演算、引数順、1,000件の公開利用側を Rust・C++ にも用意した。各方式で承認版と加算の引数順だけを入れ替えた版を別々にコンパイルすると、最適化済み LLVM IR はバイト単位で一致した。同じ箇所を減算にした故障の IR は両方式で異なった。上流 C の色インデックスを使い、各方式で1,000関数の計16,000観測を照合した。承認版と並べ替え版は全件一致し、故障版は12,000件が不一致だった。
+
+並べ替え版の IR を生成し、保存済み IR と照合した時間は3回の中央値で Rust 0.300秒、C++ 0.173秒だった。Mizume 内で計測した0.094秒は構造と式を照合する工程の値で、同じ範囲のビルドやエージェントの作業を測った値ではない。両対照も、この変更なら最適化結果の一致によってソルバーの再実行を省ける。IR が異なる場合の同値性や、対象境界の選定・承認・後続版での維持には別の検証が必要となる。 [IR と独立観測の記録](../measurements/qoi-llvm-controls.json)
+
+```sh
+python3 -m benchmarks.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 1000 --repetitions 3
+```
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。

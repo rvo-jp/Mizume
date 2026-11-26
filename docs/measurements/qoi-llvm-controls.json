@@ -1,0 +1,222 @@
+{
+  "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "rows": [
+    {
+      "arm": "rust",
+      "compiler": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "consumers": 1,
+      "ir_compile_seconds": {
+        "approved": [
+          0.481394,
+          0.030377,
+          0.030178
+        ],
+        "fault": [
+          0.031363,
+          0.030481,
+          0.030626
+        ],
+        "reordered": [
+          0.032602,
+          0.030826,
+          0.030657
+        ]
+      },
+      "matches_approved_ir": {
+        "approved": true,
+        "fault": false,
+        "reordered": true
+      },
+      "median_ir_compile_seconds": {
+        "approved": 0.030377,
+        "fault": 0.030626,
+        "reordered": 0.030826
+      },
+      "native": {
+        "approved": {
+          "cases": 16,
+          "dylib_sha256": "c1bbc730cb8ead098c84c7f09fb6ab2f7fbd63cc176ab674858586b462c65db5",
+          "mismatches": 0
+        },
+        "fault": {
+          "cases": 16,
+          "dylib_sha256": "8112759ae3924e16c373561d65136ba6adda8908afe7aa335d4bbfb565c5025e",
+          "mismatches": 12
+        },
+        "reordered": {
+          "cases": 16,
+          "dylib_sha256": "3b2de7a79ab87956ebfa4da918586d56d3112096381a80a71c64fe036c2aea3a",
+          "mismatches": 0
+        }
+      },
+      "optimized_ir_sha256": {
+        "approved": "bcd6a8a4742bdbd679e4ff45e626f0c945367076b90340dbbb55f060160758de",
+        "fault": "8352f065cb00494e217f30649f94d828e3c911920cb22f92e172266401e60b5b",
+        "reordered": "bcd6a8a4742bdbd679e4ff45e626f0c945367076b90340dbbb55f060160758de"
+      }
+    },
+    {
+      "arm": "cpp",
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "consumers": 1,
+      "ir_compile_seconds": {
+        "approved": [
+          0.049429,
+          0.024319,
+          0.024528
+        ],
+        "fault": [
+          0.024263,
+          0.024245,
+          0.02436
+        ],
+        "reordered": [
+          0.028212,
+          0.024023,
+          0.024132
+        ]
+      },
+      "matches_approved_ir": {
+        "approved": true,
+        "fault": false,
+        "reordered": true
+      },
+      "median_ir_compile_seconds": {
+        "approved": 0.024528,
+        "fault": 0.024263,
+        "reordered": 0.024132
+      },
+      "native": {
+        "approved": {
+          "cases": 16,
+          "dylib_sha256": "cadbc8f1bb755bc04b654d786a9d5971072cbf2ef802a7dbd217c241aae8b222",
+          "mismatches": 0
+        },
+        "fault": {
+          "cases": 16,
+          "dylib_sha256": "c3aa5a6ad1c75efad1245f9219885c105ff4445e8ca3c1f0f5c04948ac532d5c",
+          "mismatches": 12
+        },
+        "reordered": {
+          "cases": 16,
+          "dylib_sha256": "96eb1565c96f013e0cf810b0590a66d8290e9358edab15e03f86437610f7063c",
+          "mismatches": 0
+        }
+      },
+      "optimized_ir_sha256": {
+        "approved": "4c0a8593c3c8b0ee05696ea44a370d0ffecc4825bedc088c9c3bfaf016fd2eb7",
+        "fault": "3373736e589366f7a910ecb4fdf3d87069d08d14caab790b9ac749125d85a1d9",
+        "reordered": "4c0a8593c3c8b0ee05696ea44a370d0ffecc4825bedc088c9c3bfaf016fd2eb7"
+      }
+    },
+    {
+      "arm": "rust",
+      "compiler": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "consumers": 1000,
+      "ir_compile_seconds": {
+        "approved": [
+          0.321921,
+          0.300572,
+          0.301772
+        ],
+        "fault": [
+          0.309126,
+          0.310259,
+          0.314766
+        ],
+        "reordered": [
+          0.297328,
+          0.299836,
+          0.301016
+        ]
+      },
+      "matches_approved_ir": {
+        "approved": true,
+        "fault": false,
+        "reordered": true
+      },
+      "median_ir_compile_seconds": {
+        "approved": 0.301772,
+        "fault": 0.310259,
+        "reordered": 0.299836
+      },
+      "native": {
+        "approved": {
+          "cases": 16000,
+          "dylib_sha256": "d6bcebe572806d479bc2b419294dcf7dc967e6f12008786238fe157defedc80a",
+          "mismatches": 0
+        },
+        "fault": {
+          "cases": 16000,
+          "dylib_sha256": "7b1ff277c17189252bf45ad3aed3c5d9c0036951d60ec3769260bde67ab253a5",
+          "mismatches": 12000
+        },
+        "reordered": {
+          "cases": 16000,
+          "dylib_sha256": "0c07ee900a0f79a704da7da63064e4a9ca5f49b68cebaced0ccd71227bf17554",
+          "mismatches": 0
+        }
+      },
+      "optimized_ir_sha256": {
+        "approved": "473e4f03f76357976e250fabffb452e41e29e56571b4cc7ad134a743bfe77691",
+        "fault": "7b2ca3cdfc5f969be0ea2d7e38ba9d661766c4a136b4d94632719ae5bb4eaf50",
+        "reordered": "473e4f03f76357976e250fabffb452e41e29e56571b4cc7ad134a743bfe77691"
+      }
+    },
+    {
+      "arm": "cpp",
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "consumers": 1000,
+      "ir_compile_seconds": {
+        "approved": [
+          0.213567,
+          0.173423,
+          0.172098
+        ],
+        "fault": [
+          0.1728,
+          0.173031,
+          0.172992
+        ],
+        "reordered": [
+          0.172569,
+          0.173396,
+          0.172885
+        ]
+      },
+      "matches_approved_ir": {
+        "approved": true,
+        "fault": false,
+        "reordered": true
+      },
+      "median_ir_compile_seconds": {
+        "approved": 0.173423,
+        "fault": 0.172992,
+        "reordered": 0.172885
+      },
+      "native": {
+        "approved": {
+          "cases": 16000,
+          "dylib_sha256": "3182809b68bd724205cf7857e0b0309d9a316779a89c77cd33ccaa19cdb59eb5",
+          "mismatches": 0
+        },
+        "fault": {
+          "cases": 16000,
+          "dylib_sha256": "5f4115f000f0275ddc0f4e93d77a2bb1922080072a60a869b8de2ac817cbeab9",
+          "mismatches": 12000
+        },
+        "reordered": {
+          "cases": 16000,
+          "dylib_sha256": "bfecdd9f4c6607dcdccf0c069d1a28100fbf3562118cfd8f995ca427f2c57479",
+          "mismatches": 0
+        }
+      },
+      "optimized_ir_sha256": {
+        "approved": "e65c82f5e35d82b57b4e5b799b0d639f53e7760acd1769edbac49d0b0e5874c2",
+        "fault": "4dc9e8edc384ac79f73d8c024dac9d8f5a65a86b8cd75359c7c563d625085e29",
+        "reordered": "e65c82f5e35d82b57b4e5b799b0d639f53e7760acd1769edbac49d0b0e5874c2"
+      }
+    }
+  ]
+}
