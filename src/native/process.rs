@@ -10,6 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::os::unix::process::CommandExt;
+
 const DEADLINE: Duration = Duration::from_secs(2);
 const NATIVE_TIMEOUT_ENV: &str = "MIZUME_NATIVE_TIMEOUT_MS";
 
@@ -57,14 +60,17 @@ fn execute_with_limit(
     stdout: Stdio,
     limit: Duration,
 ) -> io::Result<Execution> {
-    let mut child = Command::new(binary)
+    let mut command = Command::new(binary);
+    command
         .current_dir(directory)
         .env_remove(NATIVE_TIMEOUT_ENV)
         .args(args)
         .stdin(Stdio::null())
         .stdout(stdout)
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    command.process_group(0);
+    let mut child = command.spawn()?;
     collect(&mut child, limit)
 }
 
@@ -75,9 +81,35 @@ fn collect(child: &mut Child, limit: Duration) -> io::Result<Execution> {
             None => Execution::Terminated,
         });
     }
-    child.kill()?;
+    stop_timed_out(child)?;
     child.wait()?;
     Ok(Execution::TimedOut)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn stop_timed_out(child: &mut Child) -> io::Result<()> {
+    use nix::{
+        errno::Errno,
+        sys::signal::{Signal, killpg},
+        unistd::Pid,
+    };
+
+    // The process has not been reaped, so its ID still identifies this group.
+    let group = Pid::from_raw(child.id().try_into().expect("OS process ID"));
+    match killpg(group, Signal::SIGKILL) {
+        Ok(()) | Err(Errno::ESRCH) => Ok(()),
+        Err(error) => {
+            if child.kill().is_ok() {
+                let _ = child.wait();
+            }
+            Err(io::Error::from_raw_os_error(error as i32))
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn stop_timed_out(child: &mut Child) -> io::Result<()> {
+    child.kill()
 }
 
 fn wait_for_exit(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitStatus>> {

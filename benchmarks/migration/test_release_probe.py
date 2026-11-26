@@ -7,6 +7,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
+from time import sleep
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
@@ -43,21 +44,35 @@ int main(int argc, char **argv) {
 """
 
 
+def initialized_executable(binary, root):
+    graph = root / "program.spg.json"
+    initial = GraphEdits()
+    function = initial.function("report", [], initial.integer(17))
+    initial.requests.append(dict(op="set_entry", entry=function))
+    initial.node("requirement", statement="Return the defined status", retained=True,
+                 targets=[function], inputs=[], exit_code=17)
+    initial.commit(binary, graph)
+    return graph
+
+
+def compile_probe(root, name, source):
+    path = root / f"{name}.c"
+    path.write_text(source)
+    executable = root / name
+    link = ["-ldl"] if LINUX else []
+    run(["clang", "-std=c17", path, *link, "-o", executable], cwd=root,
+        check=True, capture_output=True, timeout=10)
+    return dict(executable=str(executable), sha256=sha256(executable.read_bytes()).hexdigest())
+
+
 class NativeReleaseProbeTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
 
     def test_a_new_executable_can_have_a_native_probe_as_its_release_policy(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            graph = root / "program.spg.json"
-            initial = GraphEdits()
-            function = initial.function("report", [], initial.integer(17))
-            initial.requests.append(dict(op="set_entry", entry=function))
-            initial.node("requirement", statement="Return the defined status", retained=True,
-                         targets=[function], inputs=[], exit_code=17)
-            initial.commit(self.binary, graph)
-            source = root / "probe.c"
-            source.write_text("""
+            graph = initialized_executable(self.binary, root)
+            probe = compile_probe(root, "check-executable", """
 #include <spawn.h>
 #include <sys/wait.h>
 extern char **environ;
@@ -71,17 +86,56 @@ int main(int argc, char **argv) {
     return WIFEXITED(status) && WEXITSTATUS(status) == 17 ? 0 : 23;
 }
 """)
-            probe = root / "check-executable"
-            run(["clang", "-std=c17", source, "-o", probe], cwd=root,
-                check=True, capture_output=True, timeout=10)
             policy = root / "host.json"
-            policy.write_text(json.dumps(dict(format=1, artifact="executable", native_probe=dict(
-                executable=str(probe), sha256=sha256(probe.read_bytes()).hexdigest()))))
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", native_probe=probe)))
             with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
                 reply, result = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="report"))
             self.assertFalse(reply["isError"], result)
             self.assertEqual(result["artifact"]["status"], "published")
             self.assertEqual(result["native_probe"]["artifact_sha256"], sha256((root / "report").read_bytes()).hexdigest())
+
+    def test_a_timed_out_probe_also_stops_subprocesses_in_its_group(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = initialized_executable(self.binary, root)
+            saved = graph.read_bytes()
+            marker = root / "descendant-still-running"
+            started = root / "descendant-started"
+            probe = compile_probe(root, "probe-timeout", f"""
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <time.h>
+#include <unistd.h>
+
+int main(void) {{
+    pid_t child = fork();
+    if (child < 0) return 11;
+    if (!child) {{
+        const struct timespec delay = {{1, 250000000}};
+        nanosleep(&delay, 0);
+        FILE *file = fopen({json.dumps(str(marker))}, "wb");
+        if (file) fclose(file);
+        _exit(0);
+    }}
+    FILE *created = fopen({json.dumps(str(started))}, "wb");
+    if (!created || fclose(created)) return 12;
+    for (;;) pause();
+}}
+""")
+            policy = root / "host.json"
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", native_probe=probe)))
+            with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy),
+                                         "MIZUME_NATIVE_TIMEOUT_MS": "500"}):
+                reply, result = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="with-probe"))
+            self.assertTrue(reply["isError"], result)
+            [diagnostic] = result["diagnostics"]
+            self.assertEqual(diagnostic["code"], "release_probe_failed")
+            self.assertEqual(diagnostic["release_probe_execution"], {"status": "timed_out"})
+            self.assertTrue(started.exists())
+            self.assertEqual(graph.read_bytes(), saved)
+            self.assertFalse((root / "with-probe").exists())
+            sleep(1.5)
+            self.assertFalse(marker.exists())
 
     def test_release_policy_runs_the_probe_and_publishes_the_bytes_it_checked(self):
         with TemporaryDirectory() as directory:
@@ -110,17 +164,8 @@ int main(int argc, char **argv) {
             self.assertEqual(accepted["artifact"]["status"], "published")
             graph.write_bytes(saved)
 
-            def compile_probe(name, body):
-                source = root / f"{name}.c"
-                source.write_text(body)
-                image = root / name
-                link = ["-ldl"] if LINUX else []
-                run(["clang", "-std=c17", source, *link, "-o", image], cwd=root, check=True,
-                    capture_output=True, timeout=10)
-                return dict(executable=str(image), sha256=sha256(image.read_bytes()).hexdigest())
-
-            approved = compile_probe("inspect-value", CHECK_RESULT)
-            writer = compile_probe("modify-artifact", CHANGE_COPY)
+            approved = compile_probe(root, "inspect-value", CHECK_RESULT)
+            writer = compile_probe(root, "modify-artifact", CHANGE_COPY)
             policy = root / "trusted-release.json"
             metadata = dict(format=1, artifact="dylib", preserve_from=previous)
 

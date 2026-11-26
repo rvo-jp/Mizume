@@ -39,3 +39,7 @@ python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetit
 python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetitions 3 \
   --mizume-timeout-ms 4000 8000
 ```
+
+## 検査が起動した子プロセスも停止する
+
+発行時に実行する外部試験から子を起動し、500 ms の期限を超えて停止させた。以前の処理系では発行を拒否した後も子が動き、1.25秒の待機後に印を残した。更新版は親子が属するプロセスグループを止め、元の SPG を保持し、印も残らなかった。発行を受理する通常の子プロセス付き試験も合格した。確認したホストは macOS arm64。 [期限と発行の回帰試験](../../benchmarks/migration/test_release_probe.py)
