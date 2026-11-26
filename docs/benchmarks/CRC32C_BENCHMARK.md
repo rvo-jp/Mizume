@@ -77,6 +77,18 @@ cargo build --release --locked
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT --compare-exports
 ```
 
+### 一つの SPG で Linux と macOS の依存を指定する
+
+CRC32C として一つの依存ノードを作り、Mach-O と ELF の SHA-256 を `targets` に登録した。二つの C インポートはこのノードを参照する。両環境に現在のターゲットのアーカイブだけを登録して発行した結果、SPG の SHA-256 と、C 利用側の入力・出力がバイト単位で一致した。シードを固定した対照は両環境で発行前に拒否した。各アーカイブは同じ環境の別ビルドでも一致した。対応ターゲットの指定がないときは、別ターゲットの欄にリンク可能なアーカイブがあっても発行を拒否する。 [両環境の依存・SPG・外部観測](../measurements/crc32c-platform-archives.json)
+
+各環境で `--prepare-archive CRC32C.a` を使って対応するアーカイブを用意する。その二つのファイルを使い、macOS arm64 と Linux aarch64 の両方で次を実行すると、SPG のハッシュと外部観測を比較できる。
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_mizume --checkout CHECKOUT --compare-exports \
+  --target-archive aarch64-apple-darwin=CRC32C-MAC.a \
+  --target-archive aarch64-unknown-linux-gnu=CRC32C-LINUX.a
+```
+
 ## アルゴリズムと処理系の実行時間を区別する
 
 macOS arm64 で、上流 1.1.2、同じ上流実装を呼ぶ Mizume の公開層、SPG だけの参照表実装、同じ参照表を使う Rust・C++ を比較した。既存の C 利用側から、全方式の852件の結果を独立に照合した。計時では、一つの C 利用側を各ライブラリに差し替え、処理時間を呼び出しループ内で測った。基準結果を取得した後に各方式を一度暖機し、サイズごとに方式順を変えて9回実行した。各回で同じ最終 CRC を確認した。

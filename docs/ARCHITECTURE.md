@@ -27,7 +27,7 @@ SPG は Mizume プログラムの正本で、Kernel が `.spg.json` に保存す
 
 ### ネイティブ出力のアーキテクチャ
 
-macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、Linux aarch64（GNU）では `aarch64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
+macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、Linux aarch64（GNU）では `aarch64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
 
 同じ SPG と生成ヘッダーを三環境で照合した。実行ファイルは同じ終了コードを返した。既存の C 宣言でビルドした利用側は、動的ライブラリとオブジェクトの直接リンクの両方で4件の全幅結果を確認した。macOS x86_64 は Apple Silicon の Rosetta、Linux aarch64 は Debian 13 の仮想機を使った。 [実行結果・ハッシュ](measurements/portable-artifacts.json)
 

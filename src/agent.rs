@@ -4,7 +4,7 @@ use crate::{
     diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, failure},
-    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node, Type},
+    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, NativeTarget, Node, Type},
     native,
     protocol::{Request, execute},
     refactor::PublicMigration,
@@ -363,7 +363,9 @@ fn node_schema(id: &Value) -> Value {
     let digest = json!({"type":"string","pattern":"^[0-9a-f]{64}$"});
     fields["archive"] = json!({"oneOf":[digest,{"type":"object","required":["dependency"],
         "additionalProperties":false,"properties":{"dependency":id}}]});
-    fields["sha256"] = digest;
+    fields["sha256"] = digest.clone();
+    fields["targets"] = json!({"type":"object","minProperties":1,
+        "propertyNames":{"enum":NativeTarget::ALL},"additionalProperties":digest});
     for name in ["c_tag", "acquire", "release"] {
         fields[name] = fields["symbol"].clone();
     }
@@ -434,6 +436,8 @@ fn node_schema(id: &Value) -> Value {
         "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
         "required":["kind"],
         "properties":fields,
+        "allOf":[{"if":{"properties":{"kind":{"const":"native_archive"}}},
+                   "then":{"required":["name"],"oneOf":[{"required":["sha256"]},{"required":["targets"]}]}}],
         "additionalProperties":false
     })
 }

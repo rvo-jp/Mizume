@@ -930,7 +930,11 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             );
         }
         match node {
-            Node::NativeArchive { name, sha256 } => {
+            Node::NativeArchive {
+                name,
+                sha256,
+                targets,
+            } => {
                 seen.insert(id);
                 if name.trim().is_empty() {
                     analysis.error(
@@ -939,7 +943,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "provide a nonempty display name for the archive",
                     );
                 }
-                check_archive_digest(sha256, id, analysis);
+                match (sha256, targets) {
+                    (Some(digest), None) => check_archive_digest(digest, id, analysis),
+                    (None, Some(targets)) if !targets.is_empty() => {
+                        for digest in targets.values() {
+                            check_archive_digest(digest, id, analysis);
+                        }
+                    }
+                    _ => analysis.error(
+                        "invalid_native_archive_targets",
+                        id,
+                        "provide one sha256 or nonempty targets for a shared native archive",
+                    ),
+                }
             }
             Node::RecordType { name, fields } => {
                 pending.push((id, 1));

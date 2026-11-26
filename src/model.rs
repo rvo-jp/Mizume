@@ -199,6 +199,42 @@ pub struct CArgumentLayout {
     pub on_overflow: Option<Literal>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+pub enum NativeTarget {
+    #[serde(rename = "aarch64-apple-darwin")]
+    MacArm64,
+    #[serde(rename = "x86_64-apple-darwin")]
+    MacX86_64,
+    #[serde(rename = "aarch64-unknown-linux-gnu")]
+    LinuxAarch64Gnu,
+}
+
+impl NativeTarget {
+    pub const ALL: [Self; 3] = [Self::MacArm64, Self::MacX86_64, Self::LinuxAarch64Gnu];
+}
+
+type ArchiveTargets = BTreeMap<NativeTarget, String>;
+
+fn archive_targets<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<ArchiveTargets>, D::Error> {
+    deserialize_unique_keys(deserializer).map(Some)
+}
+
+pub(crate) enum ArchiveSource<'a> {
+    Single(&'a str),
+    Targets(&'a ArchiveTargets),
+}
+
+impl<'a> ArchiveSource<'a> {
+    pub fn digest(self, target: NativeTarget) -> Option<&'a str> {
+        match self {
+            Self::Single(digest) => Some(digest),
+            Self::Targets(targets) => targets.get(&target).map(String::as_str),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ArchivePin {
@@ -721,7 +757,14 @@ pub struct ApprovedPostcondition {
 pub enum Node {
     NativeArchive {
         name: String,
-        sha256: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sha256: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "archive_targets",
+            skip_serializing_if = "Option::is_none"
+        )]
+        targets: Option<ArchiveTargets>,
     },
     CResource {
         c_tag: String,
@@ -1522,7 +1565,7 @@ impl Graph {
             .any(|node| matches!(node, Node::CImport { .. } | Node::CResource { .. }))
     }
 
-    pub(crate) fn native_archive(&self, id: Id) -> Option<&str> {
+    pub(crate) fn native_archive(&self, id: Id) -> Option<ArchiveSource<'_>> {
         let declaration = match self.nodes.get(&id)? {
             Node::CImport {
                 borrow: Some(borrow),
@@ -1535,9 +1578,16 @@ impl Graph {
             _ => return None,
         };
         match pin {
-            ArchivePin::Digest(digest) => Some(digest),
+            ArchivePin::Digest(digest) => Some(ArchiveSource::Single(digest)),
             ArchivePin::Shared { dependency } => match self.nodes.get(dependency) {
-                Some(Node::NativeArchive { sha256, .. }) => Some(sha256),
+                Some(Node::NativeArchive {
+                    sha256: Some(sha256),
+                    ..
+                }) => Some(ArchiveSource::Single(sha256)),
+                Some(Node::NativeArchive {
+                    targets: Some(targets),
+                    ..
+                }) => Some(ArchiveSource::Targets(targets)),
                 _ => None,
             },
         }

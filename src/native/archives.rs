@@ -30,21 +30,31 @@ pub(super) fn stage(
     }
     let host = Host::required()?;
     let first = imports.first().copied();
-    let root = env::var_os(ARCHIVE_ROOT)
-        .map(PathBuf::from).filter(|path| path.is_absolute())
-        .ok_or_else(|| failure("native_archives_unavailable", first,
-            format!("set {ARCHIVE_ROOT} to the absolute directory containing the authorized static archives")))?;
     let mut archives = BTreeMap::<&str, Vec<(Id, &str)>>::new();
     let mut wanted: BTreeSet<_> = reserved_symbols.iter().copied().collect();
     for &id in imports {
-        let digest = graph
+        let source = graph
             .native_archive(id)
-            .expect("linked C imports have verified archives");
+            .expect("linked C imports have verified archive declarations");
+        let digest = source.digest(host).ok_or_else(|| {
+            failure(
+                "native_archive_target_unavailable",
+                id,
+                format!(
+                    "select an authorized static archive for {}",
+                    serde_json::json!(host)
+                ),
+            )
+        })?;
         for symbol in graph.nodes[&id].native_symbols() {
             archives.entry(digest).or_default().push((id, symbol));
             wanted.insert(symbol);
         }
     }
+    let root = env::var_os(ARCHIVE_ROOT)
+        .map(PathBuf::from).filter(|path| path.is_absolute())
+        .ok_or_else(|| failure("native_archives_unavailable", first,
+            format!("set {ARCHIVE_ROOT} to the absolute directory containing the authorized static archives")))?;
     let mut staged = Vec::new();
     let mut defined = BTreeMap::<&str, BTreeSet<&str>>::new();
     for (&digest, expected) in &archives {
@@ -166,7 +176,7 @@ fn copy_checked(source: &Path, destination: &Path, digest: &str, id: Id) -> Outc
 }
 
 fn archive_slice(universal: &Path, id: Id) -> Outcome<PathBuf> {
-    let Some(Host::MacOs(arch)) = Host::current() else {
+    let Some(arch) = Host::current().and_then(Host::macos_architecture) else {
         return Err(failure(
             "native_archive_target_unavailable",
             id,

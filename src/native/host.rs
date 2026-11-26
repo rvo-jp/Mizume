@@ -1,20 +1,31 @@
 use crate::kernel::{Outcome, failure};
 use std::{path::Path, process::Command};
 
-#[derive(Clone, Copy)]
-pub(super) enum Host {
-    MacOs(&'static str),
-    Linux,
-}
+pub(super) use crate::model::NativeTarget as Host;
 
 impl Host {
     pub(super) fn current() -> Option<Self> {
         match (std::env::consts::OS, std::env::consts::ARCH) {
-            ("macos", "aarch64") => Some(Self::MacOs("arm64")),
-            ("macos", "x86_64") => Some(Self::MacOs("x86_64")),
-            ("linux", "aarch64") if cfg!(target_env = "gnu") => Some(Self::Linux),
+            ("macos", "aarch64") => Some(Self::MacArm64),
+            ("macos", "x86_64") => Some(Self::MacX86_64),
+            ("linux", "aarch64") if cfg!(target_env = "gnu") => Some(Self::LinuxAarch64Gnu),
             _ => None,
         }
+    }
+
+    pub(super) fn macos_architecture(self) -> Option<&'static str> {
+        match self {
+            Self::MacArm64 => Some("arm64"),
+            Self::MacX86_64 => Some("x86_64"),
+            Self::LinuxAarch64Gnu => None,
+        }
+    }
+
+    pub(super) fn configure_clang(self, command: &mut Command) {
+        match self.macos_architecture() {
+            Some(arch) => command.args(["-arch", arch]),
+            None => command.arg("--target=aarch64-unknown-linux-gnu"),
+        };
     }
 
     pub(super) fn required() -> Outcome<Self> {
@@ -31,7 +42,7 @@ impl Host {
         if name.ends_with(self.library_suffix()) {
             return true;
         }
-        matches!(self, Self::Linux)
+        matches!(self, Self::LinuxAarch64Gnu)
             && name.rsplit_once(".so.").is_some_and(|(stem, version)| {
                 !stem.is_empty()
                     && version.split('.').all(|part| {
@@ -42,22 +53,24 @@ impl Host {
 
     pub(super) fn library_suffix(self) -> &'static str {
         match self {
-            Self::MacOs(_) => ".dylib",
-            Self::Linux => ".so",
+            Self::MacArm64 | Self::MacX86_64 => ".dylib",
+            Self::LinuxAarch64Gnu => ".so",
         }
     }
 
     pub(super) fn symbol_prefix(self) -> &'static str {
         match self {
-            Self::MacOs(_) => "_",
-            Self::Linux => "",
+            Self::MacArm64 | Self::MacX86_64 => "_",
+            Self::LinuxAarch64Gnu => "",
         }
     }
 
     pub(super) fn export_list<'a>(self, symbols: impl Iterator<Item = &'a str>) -> String {
         match self {
-            Self::MacOs(_) => symbols.map(|symbol| format!("_{symbol}\n")).collect(),
-            Self::Linux => {
+            Self::MacArm64 | Self::MacX86_64 => {
+                symbols.map(|symbol| format!("_{symbol}\n")).collect()
+            }
+            Self::LinuxAarch64Gnu => {
                 let public: String = symbols.map(|symbol| format!("    {symbol};\n")).collect();
                 format!("{{\n  global:\n{public}  local: *;\n}};\n")
             }
@@ -66,14 +79,14 @@ impl Host {
 
     pub(super) fn shared_library(self, command: &mut Command, filename: &str, exports: &Path) {
         match self {
-            Self::MacOs(_) => {
+            Self::MacArm64 | Self::MacX86_64 => {
                 command
                     .args(["-dynamiclib", "-Xlinker", "-install_name", "-Xlinker"])
                     .arg(format!("@rpath/{filename}"))
                     .args(["-Xlinker", "-exported_symbols_list", "-Xlinker"])
                     .arg(exports);
             }
-            Self::Linux => {
+            Self::LinuxAarch64Gnu => {
                 command
                     .args([
                         "-shared",
@@ -92,26 +105,27 @@ impl Host {
 
     pub(super) fn archive_nm(self) -> Command {
         let mut command = Command::new("nm");
-        match self {
-            Self::MacOs(arch) => command.args(["-arch", arch, "-gjU"]),
-            Self::Linux => command.args(["-gj", "--defined-only"]),
-        };
+        if let Some(arch) = self.macos_architecture() {
+            command.args(["-arch", arch, "-gjU"]);
+        } else {
+            command.args(["-gj", "--defined-only"]);
+        }
         command
     }
 
     pub(super) fn cxx_runtime(self) -> &'static str {
         match self {
-            Self::MacOs(_) => "-lc++",
-            Self::Linux => "-lstdc++",
+            Self::MacArm64 | Self::MacX86_64 => "-lc++",
+            Self::LinuxAarch64Gnu => "-lstdc++",
         }
     }
 
     pub(super) fn dlopen_flags(self) -> u32 {
         match self {
             // RTLD_NOW | RTLD_LOCAL | RTLD_FIRST
-            Self::MacOs(_) => 262,
+            Self::MacArm64 | Self::MacX86_64 => 262,
             // RTLD_NOW | RTLD_LOCAL
-            Self::Linux => 2,
+            Self::LinuxAarch64Gnu => 2,
         }
     }
 }

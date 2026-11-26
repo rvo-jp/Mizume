@@ -1,6 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
-    Acceptance, CheckRun, Run, StagedBinary, VerifiedExecutable, VerifiedFile, file_matches, run,
+    Acceptance, CheckRun, Run, StagedBinary, VerifiedExecutable, VerifiedFile, file_matches,
+    host::Host, run,
 };
 use crate::{
     check::Buildable,
@@ -25,10 +26,15 @@ pub(super) struct Code {
 
 impl Code {
     pub(super) fn new(program: &Buildable<'_>) -> Self {
+        let target = Host::current();
         let archive_pins = program
             .imports()
             .iter()
-            .map(|&id| program.graph().native_archive(id).map(str::to_owned))
+            .map(|&id| {
+                target
+                    .and_then(|target| program.graph().native_archive(id)?.digest(target))
+                    .map(str::to_owned)
+            })
             .collect();
         Self {
             llvm: lower::llvm(program),

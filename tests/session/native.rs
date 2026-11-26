@@ -1072,28 +1072,69 @@ fn shared_library_keeps_the_c_abi_and_links_the_pinned_archive() {
 
     let process = &mut Command::new(env!("CARGO_BIN_EXE_mizume"));
     process.env("MIZUME_NATIVE_ARCHIVES", root.canonicalize().unwrap());
-    let mut session = Session::start(process, "mcp", &root.join("library.spg.json"));
+    let graph = root.join("library.spg.json");
+    let mut session = Session::start(process, "mcp", &graph);
     initialize(&mut session, "2025-11-25");
-    let filename = if cfg!(target_os = "linux") {
-        "libanswer.so.1"
+    let (filename, target, other) = if cfg!(target_os = "linux") {
+        (
+            "libanswer.so.1",
+            "aarch64-unknown-linux-gnu",
+            "aarch64-apple-darwin",
+        )
     } else {
-        "libanswer.1.dylib"
+        let target = if cfg!(target_arch = "x86_64") {
+            "x86_64-apple-darwin"
+        } else {
+            "aarch64-apple-darwin"
+        };
+        ("libanswer.1.dylib", target, "aarch64-unknown-linux-gnu")
     };
+    let mut edits = [
+        insert(json!({"kind":"c_import","symbol":"provided",
+                      "signature":{"params":[],"returns":"u32"},"archive":{"dependency":8}})),
+        insert(json!({"kind":"unsafe_c_call","import":1,"args":[]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"answer","params":[],"body":3,"returns":"i32","result":2}),
+        ),
+        insert(json!({"kind":"module","name":"api","functions":[4],"exports":[4]})),
+        insert(json!({"kind":"c_export","symbol":"answer","function":4,
+                      "signature":{"params":[],"returns":"u32"}})),
+        insert(
+            json!({"kind":"requirement","statement":"Public answer","targets":[6],
+                      "inputs":[],"expected_result":42}),
+        ),
+        insert(json!({"kind":"native_archive","name":"Adapter","targets":{}})),
+    ];
+    let mut invalid = edits[7].clone();
+    invalid["node"]["sha256"] = json!(digest);
+    for node in [&edits[7], &invalid] {
+        let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":[node]}));
+        assert!(
+            failed && diagnostic(&result, "invalid_native_archive_targets"),
+            "{result}"
+        );
+    }
+
+    let before = fs::read(&graph).ok();
+    edits[7]["node"]["targets"] = json!({(other):digest});
     let (failed, result) = tool(
         &mut session,
         "deliver",
-        json!({"revision":0,"output":filename,"artifact":"dylib","edits":[
-            insert(json!({"kind":"c_import","symbol":"provided",
-                          "signature":{"params":[],"returns":"u32"},"archive":digest})),
-            insert(json!({"kind":"unsafe_c_call","import":1,"args":[]})),
-            insert(json!({"kind":"block","statements":[]})),
-            insert(json!({"kind":"function","name":"answer","params":[],"body":3,"returns":"i32","result":2})),
-            insert(json!({"kind":"module","name":"api","functions":[4],"exports":[4]})),
-            insert(json!({"kind":"c_export","symbol":"answer","function":4,
-                          "signature":{"params":[],"returns":"u32"}})),
-            insert(json!({"kind":"requirement","statement":"Public answer","targets":[6],
-                          "inputs":[],"expected_result":42}))
-        ]}),
+        json!({"revision":0,"output":filename,"artifact":"dylib","edits":edits}),
+    );
+    assert!(
+        failed && diagnostic(&result, "native_archive_target_unavailable"),
+        "{result}"
+    );
+    assert_eq!(fs::read(&graph).ok(), before);
+    assert!(!root.join(filename).exists());
+
+    edits[7]["node"]["targets"][target] = json!(digest);
+    let (failed, result) = tool(
+        &mut session,
+        "deliver",
+        json!({"revision":0,"output":filename,"artifact":"dylib","edits":edits}),
     );
     assert!(!failed, "{result}");
     assert_eq!(result["artifact"]["status"], "published");

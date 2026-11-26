@@ -6,6 +6,7 @@ from itertools import islice
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -78,11 +79,14 @@ def export_functions(edits, declarations, header, from_header):
     return ids, size
 
 
-def adopt(edits, digest, from_header):
+def adopt(edits, digest, from_header, *, target_archives=None):
+    archive = digest
+    if target_archives is not None:
+        archive = {"dependency": edits.node("native_archive", name="Google CRC32C 1.1.2", targets=target_archives)}
     declarations = {}
     for symbol, roles in ((EXTEND, (SEED, DATA)), (VALUE, (DATA,))):
         args, signature = parameters(edits, roles)
-        imported = edits.node("c_import", symbol=f"mizume_upstream_{symbol}", signature=signature, archive=digest)
+        imported = edits.node("c_import", symbol=f"mizume_upstream_{symbol}", signature=signature, archive=archive)
         result = edits.node("unsafe_c_call", **{"import":imported, "args":[edits.read(arg) for arg in args]})
         function = edits.function(symbol, args, result)
         declarations[symbol] = function, signature
@@ -188,7 +192,7 @@ def renamed_archive(checkout, build, *, architecture=None):
     return (build / "libcrc32c.a").read_bytes()
 
 
-def preflight(checkout, binary, root, archive, from_header=False):
+def preflight(checkout, binary, root, archive, from_header=False, *, target_archives=None):
     root.mkdir()
     digest = sha256(archive).hexdigest()
     assets = root / "archives"
@@ -202,7 +206,7 @@ def preflight(checkout, binary, root, archive, from_header=False):
     rows = []
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
         edits = GraphEdits()
-        public, module, size = adopt(edits, digest, from_header)
+        public, module, size = adopt(edits, digest, from_header, target_archives=target_archives)
         library, receipt = publish(binary, graph, "adoption", 0, edits.requests[1:])
         verify_declarations(checkout, binary, graph)
         rows.append(dict(stage="adoption", export_edit_bytes=size,
@@ -255,9 +259,10 @@ def preflight(checkout, binary, root, archive, from_header=False):
                 mizume_sha256=sha256(binary.read_bytes()).hexdigest(), rows=rows)
 
 
-def compare_exports(checkout, binary, root, archive):
-    manual = preflight(checkout, binary, root / "manual", archive)
-    generated = preflight(checkout, binary, root / "generated", archive, from_header=True)
+def compare_exports(checkout, binary, root, archive, *, target_archives=None):
+    manual = preflight(checkout, binary, root / "manual", archive, target_archives=target_archives)
+    generated = preflight(checkout, binary, root / "generated", archive, from_header=True,
+                          target_archives=target_archives)
     summary = {key:manual[key] for key in ("upstream","archive_sha256","graph_sha256","mizume_sha256")}
     if any(value != generated[key] for key, value in summary.items()):
         raise ValueError("the arms must use the same binaries and produce the same graph")
@@ -273,6 +278,25 @@ def compare_exports(checkout, binary, root, archive):
     return dict(summary, stages=stages)
 
 
+def read_target_archives(specifications):
+    targets = {("Darwin", "arm64"): "aarch64-apple-darwin", ("Darwin", "x86_64"): "x86_64-apple-darwin",
+               ("Linux", "aarch64"): "aarch64-unknown-linux-gnu"}
+    local = targets.get((platform.system(), platform.machine()))
+    selected = None
+    pins = {}
+    for entry in specifications:
+        target, separator, path = entry.partition("=")
+        if not separator or target not in targets.values() or target in pins:
+            raise ValueError(f"invalid or repeated target archive: {entry}")
+        asset = Path(path).read_bytes()
+        pins[target] = sha256(asset).hexdigest()
+        if target == local:
+            selected = asset
+    if selected is None:
+        raise ValueError(f"prepare a CRC32C archive for the current target: {local}")
+    return selected, pins
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
@@ -280,15 +304,33 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--from-header", action="store_true")
     mode.add_argument("--compare-exports", action="store_true")
+    mode.add_argument("--prepare-archive", type=Path, help="write this target's CRC32C archive")
+    parser.add_argument("--target-archive", action="append", metavar="TARGET=FILE", default=[],
+                        help="pin these archives in one SPG; only the current target's archive is installed")
     args = parser.parse_args()
+    if args.prepare_archive and args.target_archive:
+        parser.error("--prepare-archive builds from source")
     checkout, binary = args.checkout.resolve(), args.binary.resolve()
     with TemporaryDirectory(prefix="mizume-crc32c-preflight-") as work:
         root = Path(work).resolve()
-        archive = renamed_archive(checkout, root / "static")
-        if args.compare_exports:
-            result = compare_exports(checkout, binary, root, archive)
+        pins = None
+        if args.target_archive:
+            archive, pins = read_target_archives(args.target_archive)
         else:
-            result = preflight(checkout, binary, root / "single", archive, args.from_header)
+            architecture = platform.machine() if platform.system() == "Darwin" else None
+            with patch.dict(os.environ, {"ZERO_AR_DATE": "1"}):
+                archive = renamed_archive(checkout, root / "static", architecture=architecture)
+        if args.prepare_archive:
+            with args.prepare_archive.open("xb") as asset:
+                asset.write(archive)
+            result = dict(sha256=sha256(archive).hexdigest(), upstream=crc.UPSTREAM)
+        elif args.compare_exports:
+            result = compare_exports(checkout, binary, root, archive, target_archives=pins)
+        else:
+            result = preflight(checkout, binary, root / "single", archive,
+                               args.from_header, target_archives=pins)
+        if pins is not None:
+            result["archive_targets"] = pins
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

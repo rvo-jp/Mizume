@@ -66,14 +66,8 @@ enum BackendArtifact<'a> {
 
 pub(crate) fn clang_command() -> Command {
     let mut command = Command::new("clang");
-    match Host::current() {
-        Some(Host::MacOs(arch)) => {
-            command.args(["-arch", arch]);
-        }
-        Some(Host::Linux) => {
-            command.arg("--target=aarch64-unknown-linux-gnu");
-        }
-        None => {}
+    if let Some(host) = Host::current() {
+        host.configure_clang(&mut command);
     }
     command
 }
@@ -84,8 +78,8 @@ fn shared_library_name(name: &OsStr) -> Outcome<&str> {
         .filter(|name| host.accepts_library_name(name))
         .ok_or_else(|| {
             let allowed = match host {
-                Host::MacOs(_) => ".dylib",
-                Host::Linux => ".so or versioned .so",
+                Host::MacArm64 | Host::MacX86_64 => ".dylib",
+                Host::LinuxAarch64Gnu => ".so or versioned .so",
             };
             failure(
                 "invalid_output",
@@ -695,7 +689,7 @@ fn generate(
                     .args(["-Xlinker", "-u", "-Xlinker"])
                     .arg(format!("{}{symbol}", host.symbol_prefix()));
             }
-            if matches!(host, Host::Linux) {
+            if matches!(host, Host::LinuxAarch64Gnu) {
                 command.arg("-ldl");
             }
         }
