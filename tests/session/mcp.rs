@@ -1,0 +1,920 @@
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+use super::native_process_guard;
+use super::{Session, diagnostic, initialize, insert, rpc, tool};
+use serde_json::{Value, json};
+use std::{fs, io::Write, process::Command, process::Stdio};
+
+#[test]
+fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("project.spg.json");
+    for (revision, next_id) in [(0, 1), (2, 2)] {
+        let mut session = Session::open_as("mcp", &path);
+        let init = initialize(&mut session, "2025-11-25");
+        assert_eq!(init["result"]["serverInfo"]["name"], "mizume");
+        let instructions = init["result"]["instructions"].as_str().unwrap();
+        assert!(instructions.contains(&format!("revision {revision} with next_id {next_id}.")));
+        let edit = json!({"revision":revision, "edits":[insert(json!({
+            "kind":"module", "name":format!("module_{next_id}"),"functions":[],"exports":[]}))]});
+        let (error, receipt) = tool(&mut session, "apply", edit.clone());
+        assert!(!error, "{receipt}");
+        assert_eq!(receipt["revision"], revision + 1);
+        assert_eq!(receipt["inserted"][0]["id"], next_id);
+        let (failed, response) = tool(&mut session, "apply", edit);
+        assert!(failed && diagnostic(&response, "stale_revision"));
+        let conflict = &response["diagnostics"][0]["revision"];
+        assert_eq!(
+            conflict,
+            &json!({"requested":revision, "current":revision + 1})
+        );
+        let (failed, receipt) = tool(
+            &mut session,
+            "apply",
+            json!({
+                "revision":conflict["current"],
+                "edits":[{"op":"replace","id":next_id,"node":{
+                    "kind":"module","name":format!("updated_{next_id}"),"functions":[],"exports":[]}}]
+            }),
+        );
+        assert!(!failed, "{receipt}");
+        assert_eq!(receipt["revision"], revision + 2);
+        session.close();
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            saved["nodes"][next_id.to_string()]["name"],
+            format!("updated_{next_id}")
+        );
+    }
+}
+
+#[test]
+fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    assert_eq!(
+        rpc(&mut session, "tools/list", json!({}))["error"]["code"],
+        -32002
+    );
+    assert_eq!(session.raw(b"{")["error"]["code"], -32700);
+    assert_eq!(
+        initialize(&mut session, "2025-06-18")["result"]["protocolVersion"],
+        "2025-06-18"
+    );
+    let listed = rpc(&mut session, "tools/list", json!({}));
+    let tools = listed["result"]["tools"].as_array().unwrap();
+    let node = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"];
+    assert_eq!(node["required"], json!(["kind"]));
+    let fields = &node["properties"];
+    assert_eq!(
+        fields["result"]["oneOf"][1]["required"],
+        json!(["record", "returned", "lengths"])
+    );
+    assert!(
+        fields["signature"]["properties"]["params"]["items"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("mutable_u8_bytes"))
+    );
+    assert_eq!(fields["non_null_empty"]["uniqueItems"], true);
+    let files = &fields["files"]["properties"];
+    for (field, types) in [
+        ("setup", json!(["string", "array"])),
+        ("expect", json!(["string", "array", "null"])),
+    ] {
+        let options = &files[field]["additionalProperties"]["oneOf"];
+        assert_eq!(
+            options[1]["properties"]["count"]["maximum"],
+            8 * 1024 * 1024
+        );
+        let contents = &options[0];
+        assert_eq!(contents["type"], types);
+        assert_eq!(
+            contents["items"],
+            json!({"type":"integer","minimum":0,"maximum":255})
+        );
+        assert_eq!(contents["maxItems"], 8 * 1024 * 1024);
+    }
+    assert_eq!(
+        tools
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "overview",
+            "nodes",
+            "describe",
+            "apply",
+            "build",
+            "verify",
+            "deliver",
+            "recover",
+            "review",
+            "inspect_c_header"
+        ]
+    );
+    assert_eq!(
+        rpc(&mut session, "tools/call", json!({"name":"unknown"}))["error"]["code"],
+        -32602
+    );
+    assert!(
+        tool(&mut session, "describe", json!({})).1["nodes"]
+            .as_str()
+            .unwrap()
+            .contains("`function`")
+    );
+    let plain = tool(&mut session, "overview", json!({})).1;
+    let (failed, mut bundled) = tool(&mut session, "overview", json!({"include_node_guide":true}));
+    assert!(!failed);
+    let guide = bundled
+        .as_object_mut()
+        .unwrap()
+        .remove("node_guide")
+        .unwrap();
+    assert_eq!(guide, tool(&mut session, "describe", json!({})).1["nodes"]);
+    assert_eq!(bundled, plain);
+    let (failed, verification) = tool(&mut session, "verify", json!({}));
+    assert!(!failed, "{verification}");
+    assert_eq!(verification["revision"], 0);
+    assert_eq!(verification["execution"], Value::Null);
+    assert_eq!(verification["checks"], json!([]));
+
+    let setup = vec![
+        insert(
+            json!({"kind":"function","name":"main","params":[],"body":2,"returns":"i32","result":3}),
+        ),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"i32","value":5})),
+        insert(
+            json!({"kind":"requirement","statement":"The program returns five", "exit_code":5, "targets":[1,3]}),
+        ),
+        json!({"op":"set_entry","entry":1}),
+    ];
+    let result = tool(&mut session, "apply", json!({"revision":0,"edits":setup}));
+    assert!(!result.0);
+    assert_eq!(result.1["revision"], 1);
+    assert_eq!(result.1["inserted"][3], json!({"id":4,"edit":3}));
+    let snapshot = fs::read(&path).unwrap();
+
+    let failed = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            insert(json!({"kind":"bool","value":true})),
+            {"op":"remove","id":999}
+        ]}),
+    );
+    assert!(failed.0 && diagnostic(&failed.1, "missing_node"));
+    assert_eq!(failed.1["diagnostics"][0]["edit"], 1);
+    let failed = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":3,"node":{"kind":"bool","value":true}}
+        ]}),
+    );
+    assert!(failed.0 && diagnostic(&failed.1, "type_mismatch"));
+    assert_eq!(fs::read(&path).unwrap(), snapshot);
+    let stale = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[{"op":"remove","id":3}]}),
+    );
+    assert!(stale.0 && diagnostic(&stale.1, "stale_revision"));
+
+    let view = tool(&mut session, "overview", json!({})).1;
+    assert_eq!(view["next_id"], 5);
+    assert_eq!(view["revision"], 1);
+    let selected = tool(&mut session, "nodes", json!({"ids":[3],"incoming_to":3})).1;
+    assert_eq!(
+        selected["nodes"],
+        json!([{"id":3,"node":{"kind":"i32","value":5}}])
+    );
+    assert_eq!(
+        selected["incoming"]["sources"],
+        json!([{"id":1,"kind":"containment"},{"id":4,"kind":"requirement"}])
+    );
+    let (failed, contextual) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":3,"incoming_context":true}),
+    );
+    assert!(!failed, "{contextual}");
+    let sources = contextual["incoming"]["sources"].as_array().unwrap();
+    assert_eq!(sources[0]["node"]["kind"], "function");
+    assert_eq!(sources[0]["parent"], Value::Null);
+    assert_eq!(sources[1]["node"]["kind"], "requirement");
+    assert_eq!(sources[1]["parent"], Value::Null);
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"ids":[3],"incoming_context":true})
+        )
+        .0
+    );
+    let rejected = tool(&mut session, "build", json!({"output":"../outside"}));
+    assert!(rejected.0 && diagnostic(&rejected.1, "invalid_output"));
+
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        let _native = native_process_guard();
+        let compiled = tool(&mut session, "build", json!({"output":"output"}));
+        assert!(!compiled.0, "{compiled:?}");
+        assert_eq!(
+            Command::new(temp.path().join("output"))
+                .status()
+                .unwrap()
+                .code(),
+            Some(5)
+        );
+        assert_eq!(
+            tool(&mut session, "verify", json!({})).1["checks"][0]["passed"],
+            true
+        );
+        let edit = json!({"op":"replace","id":3,"node":{"kind":"i32","value":7}});
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[edit]}),
+        );
+        assert!(failed && diagnostic(&result, "acceptance_failed"));
+        assert_eq!(result["diagnostics"][0]["node"], 4);
+        assert_eq!(
+            result["diagnostics"][0]["acceptance"],
+            json!({"expected_exit_code":5,"actual":{"status":"exited","code":7}})
+        );
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[{"op":"remove","id":4}]}),
+        );
+        assert!(failed && diagnostic(&result, "no_executable_requirements"));
+        assert_eq!(fs::read(&path).unwrap(), snapshot);
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"verify":true,"edits":[edit,
+                {"op":"replace","id":4,"node":{"kind":"requirement","statement":"Return seven","targets":[1],"exit_code":7}}
+            ]}),
+        );
+        assert!(!failed, "{result}");
+        assert_eq!(result["revision"], 2);
+        assert_eq!(result["verified_requirements"], json!([4]));
+        assert_eq!(
+            tool(&mut session, "verify", json!({})).1["checks"][0]["passed"],
+            true
+        );
+    }
+    session.close();
+}
+
+fn create_paged_graph(session: &mut Session) -> Vec<usize> {
+    let mut edits = vec![
+        insert(
+            json!({"kind":"function","name":"callee","params":[],"body":2,"returns":"i32","result":3}),
+        ),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"i32","value":0})),
+    ];
+    for i in 0..21 {
+        let id = 4 + 3 * i;
+        edits.extend([
+            insert(json!({"kind":"function","name":format!("caller_{i}"),"params":[],"body":id+1,"returns":"i32","result":id+2})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"call","function":1,"args":[]})),
+        ]);
+    }
+    let mut statements = Vec::new();
+    for i in 0..33 {
+        let id = 67 + 2 * i;
+        statements.push(id);
+        edits.extend([
+            insert(json!({"kind":"let","name":format!("local_{i}"),"ty":"i32","value":id+1})),
+            insert(json!({"kind":"i32","value":i})),
+        ]);
+    }
+    edits.push(json!({"op":"replace","id":2,"node":{"kind":"block","statements":statements}}));
+    let built = tool(session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!built.0, "{built:?}");
+    statements
+}
+
+#[test]
+fn mcp_queries_use_stable_bounded_pages() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    create_paged_graph(&mut session);
+    let found = tool(
+        &mut session,
+        "overview",
+        json!({"names":["caller_20","caller_2","unavailable"]}),
+    )
+    .1;
+    let names: Vec<_> = found["roots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|root| root["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["caller_2", "caller_20"]);
+    assert_eq!(found["next_after"], Value::Null);
+    assert_eq!(found["revision"], 1);
+    let empty = tool(&mut session, "overview", json!({"names":["caller"]})).1;
+    assert_eq!(empty["roots"], json!([]));
+    for (name, args, scope, items, last_size) in [
+        ("overview", json!({}), None, "roots", 2),
+        (
+            "nodes",
+            json!({"incoming_to":1}),
+            Some("incoming"),
+            "sources",
+            1,
+        ),
+    ] {
+        let first = tool(&mut session, name, args.clone()).1;
+        let page = if let Some(scope) = scope {
+            &first[scope]
+        } else {
+            &first
+        };
+        assert_eq!(page[items].as_array().unwrap().len(), 20);
+        let mut continuation = args;
+        continuation["after"] = page["next_after"].clone();
+        let second = tool(&mut session, name, continuation).1;
+        let page = if let Some(scope) = scope {
+            &second[scope]
+        } else {
+            &second
+        };
+        assert_eq!(page[items].as_array().unwrap().len(), last_size);
+        assert_eq!(page["next_after"], Value::Null);
+    }
+    let first = tool(&mut session, "nodes", json!({"subtree":1})).1;
+    let first_page = &first["subtree"];
+    assert_eq!(first_page["nodes"].as_array().unwrap().len(), 64);
+    let second = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"after":first_page["next_after"]}),
+    )
+    .1;
+    assert_eq!(second["subtree"]["nodes"].as_array().unwrap().len(), 5);
+    assert_eq!(second["subtree"]["next_after"], Value::Null);
+    let (failed, full) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"subtree_limit":128}),
+    );
+    assert!(!failed, "{full}");
+    let mut expected = first_page["nodes"].as_array().unwrap().clone();
+    expected.extend_from_slice(second["subtree"]["nodes"].as_array().unwrap());
+    assert_eq!(full["subtree"]["nodes"], json!(expected));
+    assert_eq!(full["subtree"]["next_after"], Value::Null);
+    let (failed, preview) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"max_depth":1,"subtree_limit":2}),
+    );
+    assert!(!failed, "{preview}");
+    assert_eq!(preview["subtree"]["nodes"], json!(expected[..2]));
+    assert_eq!(preview["subtree"]["next_after"], 2);
+    let (failed, continuation) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtree":1,"max_depth":1,"subtree_limit":2,"after":2}),
+    );
+    assert!(!failed, "{continuation}");
+    assert_eq!(continuation["subtree"]["nodes"], json!(expected[2..3]));
+    assert_eq!(continuation["subtree"]["next_after"], Value::Null);
+    let (failed, scoped) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"max_depth":0},{"root":4,"max_depth":1}],"incoming_to":1}),
+    );
+    assert!(!failed, "{scoped}");
+    assert_eq!(scoped["subtrees"][0]["nodes"], json!(expected[..1]));
+    assert_eq!(scoped["subtrees"][0]["next_after"], Value::Null);
+    assert_eq!(scoped["subtrees"][1]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(scoped["incoming"]["target"], 1);
+    assert!(tool(&mut session, "nodes", json!({"ids":[1],"max_depth":0})).0);
+    let (failed, excessive) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"max_depth":129}]}),
+    );
+    assert!(failed && diagnostic(&excessive, "invalid_subtree_depth"));
+    let (failed, matching) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"matching":{"name":"local_32"}},
+            {"root":1,"matching":{"literal":0},"after":3},
+            {"root":1,"matching":{"literal":false}},
+            {"root":1,"matching":{"name":"callee"},"max_depth":0},
+            {"root":1,"matching":{"literal":0},"max_depth":1}]}),
+    );
+    assert!(!failed, "{matching}");
+    let pages = matching["subtrees"].as_array().unwrap();
+    let local = &pages[0]["nodes"][0];
+    assert_eq!(local["id"], 131);
+    assert_eq!(local["parent"]["id"], 2);
+    assert_eq!(local["parent"]["node"]["kind"], "block");
+    let literal = &pages[1]["nodes"][0];
+    assert_eq!(literal["id"], 68);
+    assert_eq!(literal["parent"]["id"], 67);
+    assert_eq!(pages[2]["nodes"], json!([]));
+    assert_eq!(pages[3]["nodes"][0]["id"], 1);
+    assert!(pages[3]["nodes"][0].get("parent").unwrap().is_null());
+    assert_eq!(pages[4]["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(pages[4]["nodes"][0]["id"], 3);
+    assert_eq!(pages[4]["nodes"][0]["parent"]["id"], 1);
+    let filter = json!({"subtree":1,"matching":{"literal":0},"subtree_limit":1});
+    let (failed, match_page) = tool(&mut session, "nodes", filter.clone());
+    assert!(!failed, "{match_page}");
+    assert_eq!(match_page["subtree"]["next_after"], 3);
+    let mut filter = filter;
+    filter["after"] = match_page["subtree"]["next_after"].clone();
+    let (failed, next) = tool(&mut session, "nodes", filter);
+    assert!(!failed, "{next}");
+    assert_eq!(next["subtree"]["nodes"], pages[1]["nodes"]);
+    assert!(next["subtree"]["next_after"].is_null());
+    for request in [
+        json!({"ids":[1],"matching":{"name":"callee"}}),
+        json!({"subtree":1,"matching":{}}),
+        json!({"subtree":1,"matching":{"name":"callee","literal":0}}),
+        json!({"subtree":1,"matching":{"literal":2147483648_i64}}),
+    ] {
+        let (failed, report) = tool(&mut session, "nodes", request);
+        assert!(
+            failed && diagnostic(&report, "invalid_arguments"),
+            "{report}"
+        );
+    }
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4},{"root":1}],"subtree_limit":4}),
+    );
+    assert!(!failed, "{batch}");
+    for page in batch["subtrees"].as_array().unwrap() {
+        assert_eq!(page["nodes"].as_array().unwrap().len(), 2);
+        assert_eq!(page["next_after"], page["nodes"][1]["id"]);
+    }
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1},{"root":4}],"subtree_limit":72}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["subtrees"][0], full["subtree"]);
+    assert_eq!(batch["subtrees"][1]["root"], 4);
+    assert_eq!(batch["subtrees"][1]["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(batch["subtrees"][1]["next_after"], Value::Null);
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4,"after":6},{"root":1}],"subtree_limit":2}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["subtrees"][0]["nodes"], json!([]));
+    assert_eq!(batch["subtrees"][0]["next_after"], Value::Null);
+    assert_eq!(batch["subtrees"][1]["nodes"].as_array().unwrap().len(), 2);
+    assert_eq!(batch["subtrees"][1]["next_after"], 2);
+    for request in [
+        json!({"subtree":1,"subtree_limit":0}),
+        json!({"subtree":1,"subtree_limit":129}),
+        json!({"subtrees":[{"root":4},{"root":1}],"subtree_limit":1}),
+    ] {
+        let (failed, report) = tool(&mut session, "nodes", request);
+        assert!(failed, "{report}");
+        assert_eq!(report["diagnostics"][0]["code"], "invalid_subtree_limit");
+    }
+    assert!(tool(&mut session, "nodes", json!({"ids":[1],"subtree_limit":4})).0);
+    let caller = tool(&mut session, "nodes", json!({"subtree":4})).1;
+    let ids: Vec<_> = caller["subtree"]["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, [4, 5, 6]);
+    assert!(tool(&mut session, "nodes", json!({"subtree":1,"incoming_to":1})).0);
+    let (failed, batch) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":4},{"root":1}],"incoming_to":1,"ids":[3]}),
+    );
+    assert!(!failed, "{batch}");
+    assert_eq!(batch["revision"], 1);
+    assert_eq!(batch["nodes"][0]["id"], 3);
+    let pieces = batch["subtrees"].as_array().unwrap();
+    assert_eq!(pieces[0], caller["subtree"]);
+    assert_eq!(pieces[1]["root"], 1);
+    assert_eq!(
+        pieces[1]["nodes"],
+        json!(first_page["nodes"].as_array().unwrap()[..32])
+    );
+    let (failed, continuation) = tool(
+        &mut session,
+        "nodes",
+        json!({"subtrees":[{"root":1,"after":pieces[1]["next_after"]}],
+            "incoming_to":1,"after":batch["incoming"]["next_after"]}),
+    );
+    assert!(!failed, "{continuation}");
+    assert_eq!(
+        continuation["subtrees"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        37
+    );
+    assert!(continuation["subtrees"][0]["next_after"].is_null());
+    assert_eq!(
+        continuation["incoming"]["sources"],
+        json!([{"id":66,"kind":"call"}])
+    );
+    assert!(continuation["incoming"]["next_after"].is_null());
+    let (failed, contextual) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":1,"after":63,"incoming_context":true}),
+    );
+    assert!(!failed, "{contextual}");
+    let source = &contextual["incoming"]["sources"][0];
+    assert_eq!(source["id"], 66);
+    assert_eq!(
+        source["node"],
+        json!({"kind":"call","function":1,"args":[]})
+    );
+    assert_eq!(source["parent"]["id"], 64);
+    assert_eq!(source["parent"]["node"]["result"], 66);
+    assert!(tool(&mut session, "nodes", json!({"subtrees":[] })).0);
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"subtrees":vec![json!({"root":1});9]})
+        )
+        .0
+    );
+    assert!(
+        tool(
+            &mut session,
+            "nodes",
+            json!({"subtrees":[{"root":4,"after":0}]})
+        )
+        .0
+    );
+    session.close();
+}
+
+#[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn mcp_binds_a_c_scalar_argument_without_changing_the_original_signature() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = [
+        insert(json!({"kind":"parameter","name":"data","ty":"byte_view"})),
+        insert(json!({"kind":"parameter","name":"seed","ty":"i32"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(
+            json!({"kind":"function","name":"seeded","params":[1,2],"body":3,"returns":"i32","result":4}),
+        ),
+        insert(json!({"kind":"module","name":"api","functions":[5],"exports":[5]})),
+        insert(
+            json!({"kind":"c_export","symbol":"seeded","function":5,"signature":{"params":["const_bytes","u32"],"returns":"u32"}}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Keep all seed bits","targets":[5],"inputs":[[], -1],"expected_result":-1}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Observe the same C bits",
+            "targets":[7],"inputs":[[], -1],"expected_result":-1}),
+        ),
+        insert(
+            json!({"kind":"requirement","retained":true,"statement":"Observe a different seed",
+            "targets":[5],"inputs":[[], 3],"expected_result":3}),
+        ),
+    ];
+    let initial = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"verify":true,"edits":edits}),
+    );
+    assert!(!initial.0, "{initial:?}");
+    let mut binding =
+        json!({"op":"bind_c_argument","symbol":"seeded","variant":"bound","argument":0,"value":-1});
+    let before = fs::read(&path).unwrap();
+    let rejected = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[binding]}),
+    );
+    assert!(
+        rejected.0 && diagnostic(&rejected.1, "invalid_bound_argument"),
+        "{rejected:?}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+
+    binding["argument"] = json!(1);
+    binding["inherit_examples"] = json!(true);
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[binding]}),
+    );
+    assert!(!failed, "{result}");
+    let export = result["inserted"][0]["id"].clone();
+    assert_eq!(result["refactorings"][0]["inherited_examples"], 1);
+    let read = tool(&mut session, "nodes", json!({"ids":[7,export]})).1;
+    assert_eq!(
+        read["nodes"][0]["node"]["signature"]["params"],
+        json!(["const_bytes", "u32"])
+    );
+    assert_eq!(
+        read["nodes"][1]["node"]["signature"]["params"],
+        json!(["const_bytes"])
+    );
+    let report = tool(&mut session, "verify", json!({"summary":true})).1;
+    assert_eq!(report["native_checks"], 4);
+    assert_eq!(report["failed"], 0);
+    assert!(report.get("function_checks").is_none());
+    let verified = tool(&mut session, "verify", json!({})).1;
+    let inherited = &verified["function_checks"][3];
+    assert_eq!(inherited["actual"], -1);
+    assert_eq!(inherited["c_export"], export);
+    session.close();
+}
+
+#[test]
+fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let long_name = "\"".repeat(1100);
+    let edits = [
+        insert(
+            json!({"kind":"function","name":"large","params":[2],"body":3,"returns":"bool","result":4}),
+        ),
+        insert(json!({"kind":"parameter","name":long_name,"ty":"bool"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"bool","value":true})),
+        insert(
+            json!({"kind":"function","name":"process_packet","params":[6,7],"body":8,"returns":"bool","result":9}),
+        ),
+        insert(json!({"kind":"parameter","name":"buffer","ty":"byte_view"})),
+        insert(json!({"kind":"parameter","name":"enabled","ty":"bool"})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"bool","value":true})),
+    ];
+    let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{committed}");
+
+    let query = json!({"names":["large","process_packet"]});
+    let summary = tool(&mut session, "overview", query.clone()).1;
+    assert_eq!(summary["revision"], 1);
+    assert_eq!(
+        summary["roots"],
+        json!([
+            {"id":1,"kind":"function","name":"large","returns":"bool","parameter_count":1},
+            {"id":5,"kind":"function","name":"process_packet","returns":"bool","parameter_count":2,
+             "parameters":[{"name":"buffer","type":"byte_view"},{"name":"enabled","type":"bool"}]}
+        ])
+    );
+    assert!(summary.get("nodes").is_none());
+    assert!(summary.get("partial").is_none());
+
+    let unfocused = tool(&mut session, "overview", json!({})).1;
+    assert!(unfocused["roots"][1].get("parameters").is_none());
+    let body = tool(&mut session, "nodes", json!({"subtree":1})).1;
+    assert_eq!(body["subtree"]["nodes"][1]["node"]["name"], long_name);
+
+    let mut explicit = query;
+    explicit["include_nodes"] = json!(true);
+    let expanded = tool(&mut session, "overview", explicit).1;
+    assert_eq!(expanded["nodes"]["2"]["name"], long_name);
+    assert!(expanded["roots"][1].get("parameters").is_none());
+    session.close();
+}
+
+#[test]
+fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut statements = create_paged_graph(&mut session);
+    let caller = tool(&mut session, "nodes", json!({"subtree":4})).1;
+    let filtered = tool(
+        &mut session,
+        "overview",
+        json!({"include_nodes":true,"names":["caller_0"]}),
+    )
+    .1;
+    let selected = filtered["nodes"].as_object().unwrap();
+    assert_eq!(selected.len(), 3);
+    for item in caller["subtree"]["nodes"].as_array().unwrap() {
+        assert_eq!(selected[&item["id"].to_string()], item["node"]);
+    }
+    let page = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+    assert_eq!(page["nodes"].as_object().unwrap().len(), 126);
+    let last = tool(
+        &mut session,
+        "overview",
+        json!({"include_nodes":true,"after":page["next_after"]}),
+    )
+    .1;
+    assert_eq!(last["nodes"].as_object().unwrap().len(), 6);
+
+    for offset in 0..2 {
+        let id = 133 + offset * 2;
+        statements.push(id);
+        let edits = json!([
+            {"op":"replace","id":2,"node":{"kind":"block","statements":statements}},
+            insert(json!({"kind":"let","name":format!("extra_{offset}"),"ty":"i32","value":id+1})),
+            insert(json!({"kind":"i32","value":0}))
+        ]);
+        assert!(
+            !tool(
+                &mut session,
+                "apply",
+                json!({"revision":1+offset,"edits":edits})
+            )
+            .0
+        );
+        let result = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+        let nodes = result["nodes"].as_object().unwrap();
+        assert_eq!(nodes.len(), 128 + offset * 2);
+        assert!(result.get("nodes_omitted").is_none());
+        assert_eq!(result["roots"], page["roots"]);
+        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for (id, node) in nodes {
+            assert_eq!(node, &saved["nodes"][id]);
+        }
+    }
+    let large_requirement =
+        insert(json!({"kind":"requirement","targets":[1],"statement":"x".repeat(12*1024)}));
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":3,"edits":[large_requirement]})
+        )
+        .0
+    );
+    let last = tool(
+        &mut session,
+        "overview",
+        json!({"after":66,"include_nodes":true}),
+    )
+    .1;
+    assert_eq!(last["roots"].as_array().unwrap().len(), 1);
+    assert_eq!(last["nodes_omitted"], "byte_limit");
+    assert!(last.get("nodes").is_none() && last.get("partial").is_none());
+    let small = json!({"kind":"requirement","statement":"small","targets":[1]});
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":4,"edits":[insert(small)]})
+        )
+        .0
+    );
+    let query = json!({"after":66,"include_nodes":true});
+    let overflow = tool(&mut session, "overview", query.clone()).1;
+    assert_eq!(overflow["nodes_omitted"], "byte_limit");
+    assert_eq!(overflow["partial"]["roots"], json!([138]));
+    let snapshot: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let small = &snapshot["nodes"]["138"];
+    assert_eq!(overflow["partial"]["nodes"], json!({"138":small}));
+    let mut big = snapshot["nodes"]["137"].clone();
+    big["statement"] = json!("x");
+    let extra = 12 * 1024
+        - serde_json::to_vec(&json!({"137":big, "138":small}))
+            .unwrap()
+            .len();
+    for offset in 0..2 {
+        big["statement"] = json!("x".repeat(1 + extra + offset));
+        assert!(
+            !tool(
+                &mut session,
+                "apply",
+                json!({"revision":5+offset,"edits":[
+                    {"op":"replace","id":137,"node":big}
+                ]})
+            )
+            .0
+        );
+        let result = tool(&mut session, "overview", query.clone()).1;
+        if offset == 0 {
+            assert_eq!(
+                serde_json::to_vec(&result["nodes"]).unwrap().len(),
+                12 * 1024
+            );
+            assert!(result.get("partial").is_none());
+        } else {
+            assert_eq!(result["nodes_omitted"], "byte_limit");
+            assert_eq!(result["partial"]["nodes"], json!({"137":big}));
+        }
+    }
+    let large_local = json!({"kind":"let","name":"x".repeat(12*1024),"ty":"i32","value":134});
+    assert!(
+        !tool(
+            &mut session,
+            "apply",
+            json!({"revision":7,"edits":[
+                {"op":"replace","id":133,"node":large_local}
+            ]})
+        )
+        .0
+    );
+    let overflow = tool(&mut session, "overview", json!({"include_nodes":true})).1;
+    assert_eq!(overflow["nodes_omitted"], "byte_limit");
+    let skipped = &overflow["partial"];
+    assert_eq!(skipped["roots"].as_array().unwrap().len(), 19);
+    assert!(!skipped["roots"].as_array().unwrap().contains(&json!(1)));
+    assert_eq!(skipped["nodes"].as_object().unwrap().len(), 57);
+    assert!(skipped["nodes"].get("133").is_none());
+    session.close();
+}
+
+#[test]
+fn shell_calls_share_mcp_bodies_revision_guards_and_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let left = temp.path().join("rpc.spg.json");
+    let right = temp.path().join("shell.spg.json");
+    let shell = |name: &str, args: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_mizume"))
+            .arg("call")
+            .arg(&right)
+            .args([name, args])
+            .output()
+            .unwrap();
+        (
+            output.status.success(),
+            serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        )
+    };
+    let edit = json!({"revision":0,"edits":[{"op":"insert","node":{"kind":"block","statements":[]}},
+        {"op":"insert","node":{"kind":"i32","value":7}},{"op":"insert","node":{
+            "kind":"function","name":"fee","params":[],"body":1,"result":2,"returns":"i32"}}]});
+    let mut rpc_project = Session::open_as("mcp", &left);
+    initialize(&mut rpc_project, "2025-06-18");
+    let catalog = rpc(&mut rpc_project, "tools/list", json!({}))["result"]["tools"].clone();
+    let cli_catalog = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("tools")
+        .output()
+        .unwrap();
+    assert_eq!(
+        catalog,
+        serde_json::from_slice::<Value>(&cli_catalog.stdout).unwrap()
+    );
+    // Sessions lock their parent directory. Release the server before each independent call.
+    rpc_project.close();
+    for (name, args, success) in [
+        ("apply", edit.clone(), true),
+        ("overview", json!({"names":["fee"]}), true),
+        ("apply", edit, false),
+    ] {
+        let mut mcp = Session::open_as("mcp", &left);
+        initialize(&mut mcp, "2025-06-18");
+        let (error, expected) = tool(&mut mcp, name, args.clone());
+        mcp.close();
+        assert_eq!(!error, success);
+        assert_eq!(shell(name, &args.to_string()), (success, expected));
+    }
+    assert_eq!(fs::read(&left).unwrap(), fs::read(&right).unwrap());
+    for args in ["[]", "{", "{} {}"] {
+        let (ok, body) = shell("overview", args);
+        assert!(!ok && diagnostic(&body, "invalid_arguments"));
+    }
+    let (ok, body) = shell("undefined_tool", "{}");
+    assert!(!ok && diagnostic(&body, "unknown_tool"));
+    let mut process = Command::new(env!("CARGO_BIN_EXE_mizume"))
+        .arg("call")
+        .arg(&right)
+        .args(["overview", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    process
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"names":["fee"]}"#)
+        .unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        shell("overview", r#"{"names":["fee"]}"#).1
+    );
+}

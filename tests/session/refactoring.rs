@@ -1,0 +1,782 @@
+use super::{Session, diagnostic, empty_block, entry, initialize, insert, tool};
+use serde_json::{Value, json};
+use std::fs;
+
+#[test]
+fn retained_c_forwarding_protects_the_binding_and_the_first_argument() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("binding.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits: Vec<_> = [
+        json!({"kind":"parameter","name":"left","ty":"i32"}),
+        json!({"kind":"parameter","name":"right","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"binary","op":"subtract","left":4,"right":5}),
+        json!({"kind":"function","name":"difference","params":[1,2],"body":3,"result":6,"returns":"i32"}),
+        json!({"kind":"parameter","name":"other","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":99}),
+        json!({"kind":"function","name":"unrelated","params":[8],"body":9,"result":10,"returns":"i32"}),
+        json!({"kind":"parameter","name":"pending","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"hole","ty":"i32"}),
+        json!({"kind":"function","name":"pending_wrapper","params":[12],"body":13,"result":14,"returns":"i32"}),
+        json!({"kind":"module","name":"api","functions":[7,11,15],"exports":[7,11,15]}),
+        json!({"kind":"c_export","symbol":"difference","function":7,"arity":2}),
+    ].into_iter().map(insert).collect();
+    let (error, initial) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!error, "{initial}");
+    let (error, bound) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"bind_c_argument","symbol":"difference","variant":"from_fixed_left","argument":0,"value":-4,
+             "retain_delegation":"Keep the first argument and forward the caller's second argument"}
+        ]}),
+    );
+    assert!(!error, "{bound}");
+    let boundary = bound["inserted"][0]["id"].clone();
+    let requirement = bound["refactorings"][0]["delegation_requirement"].clone();
+    let old_bytes = fs::read(&path).unwrap();
+    let state: Value = serde_json::from_slice(&old_bytes).unwrap();
+    let select = |id: &Value| &state["nodes"][id.as_u64().unwrap().to_string()];
+    let export = select(&boundary);
+    let wrapper = select(&export["function"]);
+    let call = select(&wrapper["result"]);
+    let fixed = &call["args"][0];
+    assert_eq!(select(fixed)["value"], -4);
+    let rule = select(&requirement);
+    assert_eq!(rule["targets"], json!([boundary]));
+    assert_eq!(
+        rule["delegation"],
+        json!({"function":7,"argument":0,"value":-4})
+    );
+    for (implementation, code) in [(11, "delegation_mismatch"), (15, "delegation_reopened")] {
+        let mut changed = export.clone();
+        changed["function"] = json!(implementation);
+        let (error, receipt) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":2,"edits":[
+                {"op":"replace","id":boundary,"node":changed}
+            ]}),
+        );
+        assert!(error && diagnostic(&receipt, code), "{receipt}");
+        assert_eq!(receipt["diagnostics"][0]["node"], requirement);
+        assert_eq!(fs::read(&path).unwrap(), old_bytes);
+    }
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[
+            {"op":"replace","id":fixed,"node":{"kind":"i32","value":-5}}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&receipt, "delegation_mismatch"),
+        "{receipt}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), old_bytes);
+
+    let first = state["next_id"].as_u64().unwrap();
+    let parameter = &wrapper["params"][0];
+    let computed = vec![
+        insert(json!({"kind":"i32","value":i32::MAX})),
+        insert(json!({"kind":"i32","value":i32::MAX - 2})),
+        insert(json!({"kind":"binary","op":"add","left":first,"right":first+1})),
+        insert(json!({"kind":"let","name":"preset","ty":"i32","value":first+2})),
+        insert(json!({"kind":"read","binding":parameter})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"binary","op":"subtract","left":first+4,"right":first+5})),
+        insert(json!({"kind":"let","name":"unchanged","ty":"i32","value":first+6})),
+        json!({"op":"replace","id":wrapper["body"],"node":{"kind":"block","statements":[first+3,first+7]}}),
+        json!({"op":"replace","id":fixed,"node":{"kind":"read","binding":first+3}}),
+        json!({"op":"replace","id":call["args"][1],"node":{"kind":"read","binding":first+7}}),
+    ];
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":computed}),
+    );
+    assert!(!error, "{receipt}");
+    let approved = fs::read(&path).unwrap();
+    for edit in [
+        json!({"op":"replace","id":first+1,"node":{"kind":"i32","value":i32::MAX-3}}),
+        json!({"op":"replace","id":first+5,"node":{"kind":"i32","value":1}}),
+    ] {
+        let (error, receipt) = tool(&mut session, "apply", json!({"revision":3,"edits":[edit]}));
+        assert!(
+            error && diagnostic(&receipt, "delegation_mismatch"),
+            "{receipt}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), approved);
+    }
+    let (error, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":3,"edits":[
+            insert(json!({"kind":"i32","value":-4})),
+            insert(json!({"kind":"set","binding":first+3,"value":first+8})),
+            {"op":"replace","id":wrapper["body"],"node":{"kind":"block","statements":[first+3,first+7,first+9]}}
+        ]}),
+    );
+    assert!(
+        error && diagnostic(&receipt, "delegation_mismatch"),
+        "{receipt}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), approved);
+}
+
+#[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn extract_parameter_updates_two_hundred_calls_in_one_verified_edit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("many.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let literal = seed.insert(json!({"kind":"i32","value":1}));
+    let empty = seed.insert(json!({"kind":"block","statements":[]}));
+    let function = seed.insert(json!({"kind":"function","name":"weight","params":[],"returns":"i32","body":empty,"result":literal}));
+    let calls: Vec<_> = (0..200)
+        .map(|_| seed.insert(json!({"kind":"call","function":function,"args":[]})))
+        .collect();
+    let mut values = calls.clone();
+    while values.len() > 1 {
+        values = values
+            .chunks(2)
+            .map(|pair| match pair {
+                [left, right] => {
+                    seed.insert(json!({"kind":"binary","op":"add","left":left,"right":right}))
+                }
+                [only] => only.clone(),
+                _ => unreachable!(),
+            })
+            .collect();
+    }
+    let body = seed.insert(json!({"kind":"block","statements":[]}));
+    let main = entry(&mut seed, body, values[0].clone());
+    seed.insert(json!({"kind":"requirement","statement":"sum every call","targets":[main],"retained":true,"exit_code":200}));
+    seed.ok(json!({"op":"commit"}));
+    let before = seed.ok(json!({"op":"inspect"}));
+    seed.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let edit =
+        json!({"op":"extract_parameter","function":function,"literal":literal,"name":"weight"});
+    for (bad, code) in [
+        (json!({ "function":main }), "external_signature"),
+        (json!({ "literal":calls[0] }), "expected_literal"),
+        (json!({ "name":" " }), "empty_name"),
+    ] {
+        let mut invalid = edit.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        let (failed, result) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[invalid]}));
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut mcp,
+        "deliver",
+        json!({"revision":1,"output":"invalid","call_policy":{"function":function,"argument":0,"value":2},"edits":[edit]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "call_policy_failed"),
+        "{result}"
+    );
+    assert_eq!(
+        result["diagnostics"][0]["call_policy"],
+        json!({"checked_calls":200,"failed_calls":200})
+    );
+    assert_eq!(result["diagnostics"].as_array().unwrap().len(), 9);
+    assert!(!dir.path().join("invalid").exists());
+    let (failed, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"call_policy":{"function":function,"argument":0,"value":1},"edits":[edit]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["checked_calls"], 200);
+    assert_eq!(result["revision"], 2);
+    assert_eq!(
+        result["refactorings"],
+        json!([{"edit":0,"parameter":before["next_id"],"updated_calls":200}])
+    );
+    mcp.close();
+    let mut opened = Session::open(&path);
+    let after = opened.ok(json!({"op":"inspect"}));
+    let nodes = &after["nodes"];
+    assert_eq!(
+        nodes[function.to_string()]["params"],
+        json!([before["next_id"]])
+    );
+    assert_eq!(
+        nodes[literal.to_string()],
+        json!({"kind":"read","binding":before["next_id"]})
+    );
+    let mut arguments = std::collections::BTreeSet::new();
+    for call in calls {
+        let arg = nodes[call.to_string()]["args"][0].as_u64().unwrap();
+        assert!(arguments.insert(arg));
+        assert_eq!(nodes[arg.to_string()], json!({"kind":"i32","value":1}));
+    }
+    assert_eq!(
+        after["next_id"].as_u64().unwrap() - before["next_id"].as_u64().unwrap(),
+        201
+    );
+    for id in before["nodes"].as_object().unwrap().keys() {
+        let n = &before["nodes"][id];
+        if n["kind"] != "call" && id != &function.to_string() && id != &literal.to_string() {
+            assert_eq!(&nodes[id], n);
+        }
+    }
+}
+
+#[test]
+fn signature_extraction_preserves_drafts_on_refusal_and_updates_recursive_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("recursive.spg.json");
+    let graph = json!({"format":1,"revision":0,"next_id":10,"entry":null,"nodes":{
+        "1":{"kind":"bool","value":true},
+        "2":{"kind":"block","statements":[]},
+        "3":{"kind":"function","name":"flag","params":[],"returns":"bool","body":2,"result":5},
+        "4":{"kind":"call","function":3,"args":[]},
+        "5":{"kind":"binary","op":"and","left":1,"right":4},
+        "6":{"kind":"bool","value":true},
+        "7":{"kind":"block","statements":[]},
+        "8":{"kind":"function","name":"other","params":[],"returns":"bool","body":7,"result":6},
+        "9":{"kind":"module","name":"api","functions":[3],"exports":[3]}
+    }});
+    let extract = json!({"op":"extract_parameter","function":3,"literal":1,"name":"flag"});
+    fs::write(&path, serde_json::to_vec(&graph).unwrap()).unwrap();
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    assert!(diagnostic(
+        &session.ask(extract.clone()),
+        "external_signature"
+    ));
+    session.ok(json!({"op":"replace","id":9,"node":{"kind":"module","name":"api","functions":[3],"exports":[]}}));
+    let snapshot = session.ok(json!({"op":"inspect","view":"draft"}));
+    let outside = json!({"op":"extract_parameter","function":3,"literal":6,"name":"flag"});
+    assert!(diagnostic(
+        &session.ask(outside),
+        "literal_outside_function"
+    ));
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    let mut by_value = extract.clone();
+    by_value["literal"] = json!({"value": 1});
+    assert!(diagnostic(
+        &session.ask(by_value.clone()),
+        "literal_not_found"
+    ));
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    by_value["literal"] = json!({"value": true});
+    assert_eq!(
+        session.ok(by_value),
+        json!({"parameter":10,"updated_calls":1})
+    );
+    assert_eq!(
+        session.ok(json!({"op":"commit","call_policy":{"function":3,"argument":0,"value":true}}))["checked_calls"],
+        1
+    );
+    let saved = session.ok(json!({"op":"inspect"}));
+    assert_eq!(saved["nodes"]["4"]["args"], json!([11]));
+    assert_eq!(saved["nodes"]["10"]["ty"], "bool");
+    assert_eq!(saved["nodes"]["11"], graph["nodes"]["1"]);
+    assert_eq!(saved["nodes"]["6"], graph["nodes"]["6"]);
+    session.close();
+
+    let mut full = snapshot;
+    full["next_id"] = json!(u32::MAX - 1);
+    fs::write(&path, serde_json::to_vec(&full).unwrap()).unwrap();
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":0}));
+    assert!(diagnostic(&session.ask(extract), "id_exhausted"));
+    assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), full);
+}
+
+#[test]
+fn library_call_policy_checks_all_call_sites_before_publishing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.spg.json");
+    let graph = json!({"format":1,"revision":0,"next_id":13,"entry":null,"nodes":{
+        "1":{"kind":"parameter","name":"delta","ty":"i32"},
+        "2":{"kind":"block","statements":[]},
+        "3":{"kind":"read","binding":1},
+        "4":{"kind":"function","name":"fee","params":[1],"returns":"i32","body":2,"result":3},
+        "5":{"kind":"i32","value":3},
+        "6":{"kind":"call","function":4,"args":[5]},
+        "7":{"kind":"block","statements":[]},
+        "8":{"kind":"function","name":"first","params":[],"returns":"i32","body":7,"result":6},
+        "9":{"kind":"i32","value":3},
+        "10":{"kind":"call","function":4,"args":[9]},
+        "11":{"kind":"block","statements":[]},
+        "12":{"kind":"function","name":"last","params":[],"returns":"i32","body":11,"result":10}
+    }});
+    fs::write(&path, serde_json::to_vec(&graph).unwrap()).unwrap();
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let edit = json!({"op":"replace","id":9,"node":{"kind":"i32","value":-2}});
+    let uniform = json!({"function":4,"argument":0,"value":3});
+    let mut policy = uniform.clone();
+    policy["exceptions"] = json!([{"caller":12,"value":-2}]);
+    let (failed, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"call_policy":uniform,"edits":[edit]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "call_literal_mismatch"),
+        "{result}"
+    );
+    assert_eq!(result["diagnostics"][1]["node"], 9);
+    assert_eq!(
+        result["diagnostics"][0]["call_policy"],
+        json!({"checked_calls":2,"failed_calls":1})
+    );
+    assert_eq!(
+        result["diagnostics"][1]["call_policy"],
+        json!({"call":10,"caller":12})
+    );
+    let (failed, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":0,"call_policy":policy,"edits":[edit]}),
+    );
+    assert!(!failed, "{result}");
+    assert_eq!(result["checked_calls"], 2);
+    mcp.close();
+
+    let mut session = Session::open(&path);
+    session.ok(json!({"op":"begin","revision":1}));
+    let snapshot = session.ok(json!({"op":"inspect","view":"draft"}));
+    for (fields, reason) in [
+        (json!({"function":9}), "expected_function"),
+        (json!({"argument":1}), "missing_argument"),
+        (json!({"value":true}), "policy_type_mismatch"),
+        (
+            json!({"exceptions":[{"caller":4,"value":-2}]}),
+            "missing_caller",
+        ),
+        (
+            json!({"exceptions":[{"caller":12,"value":-2},{"caller":12,"value":3}]}),
+            "duplicate_caller",
+        ),
+    ] {
+        let mut invalid = policy.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        assert!(diagnostic(
+            &session.ask(json!({"op":"commit","call_policy":invalid})),
+            reason
+        ));
+        assert_eq!(session.ok(json!({"op":"inspect","view":"draft"})), snapshot);
+    }
+    session.ok(json!({"op":"replace","id":9,"node":{"kind":"hole","ty":"i32"}}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":policy})),
+        "call_literal_unknown"
+    ));
+    session.ok(json!({"op":"replace","id":10,"node":{"kind":"i32","value":-2}}));
+    session.ok(json!({"op":"remove","id":9}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":uniform})),
+        "call_sites_changed"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    assert_eq!(session.ok(json!({"op":"inspect"})), snapshot);
+    session.ok(json!({"op":"begin","revision":1}));
+    for (function, call) in [(8, 10), (12, 6)] {
+        let mut moved = snapshot["nodes"][function.to_string()].clone();
+        moved["result"] = json!(call);
+        session.ok(json!({"op":"replace","id":function,"node":moved}));
+    }
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":policy})),
+        "call_sites_changed"
+    ));
+    session.ok(json!({"op":"rollback"}));
+    session.ok(json!({"op":"begin","revision":1}));
+    let mut no_callers = snapshot["nodes"]["8"].clone();
+    no_callers["params"] =
+        json!([session.insert(json!({"kind":"parameter","name":"unused","ty":"bool"}))]);
+    session.ok(json!({"op":"replace","id":8,"node":no_callers}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit","call_policy":{"function":8,"argument":0,"value":true}})),
+        "no_prior_calls"
+    ));
+}
+
+#[test]
+fn audited_public_recursion_uses_the_original_caller_module_and_typed_default() {
+    let temp = tempfile::tempdir().unwrap();
+    for selected in [false, true] {
+        let path = temp.path().join(format!("{selected}.spg.json"));
+        let mut session = Session::open(&path);
+        session.ok(json!({"op":"begin","revision":0}));
+        let flag = session.insert(json!({"kind":"bool","value":false}));
+        let recursion = session.insert(json!({"kind":"call","function":5,"args":[]}));
+        let expr =
+            session.insert(json!({"kind":"binary","op":"and","left":flag,"right":recursion}));
+        let block = empty_block(&mut session);
+        let old = session.insert(json!({"kind":"function","name":"loop","params":[],"body":block,"result":expr,"returns":"bool"}));
+        session.insert(json!({"kind":"module","name":"m","functions":[old],"exports":[old]}));
+        session.ok(json!({"op":"commit"}));
+        session.ok(json!({"op":"begin","revision":1}));
+        let mut policy = json!({"function":old,"literal":{"value":false},"name":"flag","variant":"with_flag",
+            "caller_modules":if selected {json!(["m"])} else {json!([])}});
+        let mut edit = policy.clone();
+        edit["op"] = json!("introduce_variant");
+        let new = session.ok(edit)["variant"].clone();
+        policy["function"] = json!({"module":"m","name":"loop"});
+        let receipt = session.ok(json!({"op":"commit","public_migration":policy}));
+        let checked = &receipt["verified_migration"];
+        assert_eq!(checked["migrated_calls"], usize::from(selected));
+        assert_eq!(checked["preserved_calls"], usize::from(!selected));
+        assert_eq!(checked["default"], false);
+        let graph = session.ok(json!({"op":"inspect"}));
+        assert_eq!(
+            graph["nodes"][recursion.to_string()]["function"],
+            if selected { new } else { old }
+        );
+    }
+}
+
+#[test]
+fn published_variant_preserves_public_bindings_and_migrates_only_selected_modules() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("public.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let param = seed.insert(json!({"kind":"parameter","ty":"i32","name":"n"}));
+    let read = seed.insert(json!({"kind":"read","binding":param}));
+    let literal = seed.insert(json!({"kind":"i32","value":3}));
+    let result = seed.insert(json!({"kind":"binary","op":"add","left":read,"right":literal}));
+    let body = empty_block(&mut seed);
+    let fee = seed.insert(json!({"kind":"function","name":"fee","params":[param],"returns":"i32","body":body,"result":result}));
+    let rates =
+        seed.insert(json!({"kind":"module","name":"rates","functions":[fee],"exports":[fee]}));
+    let mut calls = Vec::new();
+    let mut modules = Vec::new();
+    for name in ["managed", "independent", "top"] {
+        let n = seed.insert(json!({"kind":"i32","value":17}));
+        let call = seed.insert(json!({"kind":"call","function":fee,"args":[n]}));
+        let block = empty_block(&mut seed);
+        let caller = seed.insert(json!({"kind":"function","name":name,"params":[],"body":block,"result":call,"returns":"i32"}));
+        if name != "top" {
+            modules.push(seed.insert(
+                json!({"kind":"module","name":name,"functions":[caller],"exports":[caller]}),
+            ));
+        }
+        calls.push(call);
+    }
+    seed.ok(json!({"op":"set_entry","entry":fee}));
+    let requirement = seed.insert(json!({"kind":"requirement","statement":"old caller keeps its fee","targets":[fee,param,result],"retained":true,"inputs":[17],"exit_code":20}));
+    seed.ok(json!({"op":"commit"}));
+    seed.ok(json!({"op":"begin","revision":1}));
+    let edit = json!({"op":"introduce_variant","function":fee,"literal":literal,"name":"delta","variant":"adjustable","caller_modules":[modules[0]]});
+    let draft = seed.ok(json!({"op":"inspect","view":"draft"}));
+    for (field, value, code) in [
+        (
+            "caller_modules",
+            json!([modules[0], modules[0]]),
+            "invalid_caller_module",
+        ),
+        ("caller_modules", json!([fee]), "invalid_caller_module"),
+        ("variant", json!("fee"), "invalid_variant_name"),
+        ("name", json!("n"), "duplicate_parameter"),
+        (
+            "literal",
+            draft["nodes"][calls[0].to_string()]["args"][0].clone(),
+            "literal_outside_function",
+        ),
+    ] {
+        let mut invalid = edit.clone();
+        invalid[field] = value;
+        assert!(diagnostic(&seed.ask(invalid), code));
+        assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), draft);
+    }
+    let mut by_value = edit.clone();
+    by_value["literal"] = json!({"value":3});
+    by_value["function"] = json!({"module":"rates","name":"fee"});
+    by_value["caller_modules"] = json!(["managed"]);
+    for (field, value, code) in [
+        (
+            "function",
+            json!({"module":"missing","name":"fee"}),
+            "name_not_found",
+        ),
+        (
+            "function",
+            json!({"module":rates,"name":"missing"}),
+            "name_not_found",
+        ),
+        (
+            "function",
+            json!({"module":fee,"name":"fee"}),
+            "invalid_module",
+        ),
+        ("caller_modules", json!(["Managed"]), "name_not_found"),
+        (
+            "caller_modules",
+            json!([modules[0], "managed"]),
+            "invalid_caller_module",
+        ),
+    ] {
+        let mut invalid = by_value.clone();
+        invalid[field] = value;
+        assert!(diagnostic(&seed.ask(invalid), code));
+        assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), draft);
+    }
+    let shadow = seed.insert(json!({"kind":"module","name":"rates","functions":[],"exports":[]}));
+    let refused = seed.ask(by_value.clone());
+    assert!(diagnostic(&refused, "ambiguous_name"));
+    let candidates: Vec<_> = refused["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "name_candidate")
+        .map(|d| &d["node"])
+        .collect();
+    assert_eq!(candidates, [&rates, &shadow]);
+    let mut disambiguated = by_value.clone();
+    disambiguated["function"]["module"] = rates.clone();
+    seed.ok(disambiguated);
+    seed.ok(json!({"op":"rollback"}));
+    seed.ok(json!({"op":"begin","revision":1}));
+    let other = &draft["nodes"][modules[0].to_string()]["functions"][0];
+    let mut homonym = draft["nodes"][other.to_string()].clone();
+    homonym["name"] = json!("fee");
+    seed.ok(json!({"op":"replace","id":other,"node":homonym}));
+    seed.ok(json!({"op":"replace","id":modules[0],"node":{"kind":"module","name":"managed","functions":[],"exports":[]}}));
+    seed.ok(json!({"op":"replace","id":rates,"node":{"kind":"module","name":"rates","functions":[fee,other],"exports":[fee]}}));
+    assert!(diagnostic(&seed.ask(by_value.clone()), "ambiguous_name"));
+    seed.ok(json!({"op":"rollback"}));
+    seed.ok(json!({"op":"begin","revision":1}));
+    seed.ok(json!({"op":"replace","id":read,"node":{"kind":"i32","value":3}}));
+    let ambiguous = seed.ok(json!({"op":"inspect","view":"draft"}));
+    let refused = seed.ask(by_value.clone());
+    assert!(diagnostic(&refused, "ambiguous_literal"));
+    let mut candidates: Vec<_> = refused["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["code"] == "literal_candidate")
+        .map(|d| d["node"].as_u64().unwrap())
+        .collect();
+    candidates.sort_unstable();
+    assert_eq!(
+        candidates,
+        [read.as_u64().unwrap(), literal.as_u64().unwrap()]
+    );
+    assert_eq!(seed.ok(json!({"op":"inspect","view":"draft"})), ambiguous);
+    seed.ok(json!({"op":"replace","id":read,"node":draft["nodes"][read.to_string()]}));
+    seed.ok(edit.clone());
+    let reference = seed.ok(json!({"op":"inspect","view":"draft"}));
+    seed.ok(json!({"op":"rollback"}));
+    seed.close();
+
+    let full_path = directory.path().join("full.spg.json");
+    let repair_path = directory.path().join("repair.spg.json");
+    fs::copy(&path, &repair_path).unwrap();
+    let mut repair = Session::open(&repair_path);
+    repair.ok(json!({"op":"begin","revision":1}));
+    repair.ok(by_value.clone());
+    let delegate = &reference["nodes"][fee.to_string()]["result"];
+    let default_id = &reference["nodes"][delegate.to_string()]["args"][1];
+    let mut guard = by_value.clone();
+    guard.as_object_mut().unwrap().remove("op");
+    let guarded = json!({"op":"commit","public_migration":guard});
+    repair.ok(json!({"op":"replace","id":default_id,"node":{"kind":"i32","value":4}}));
+    let before_refusal = repair.ok(json!({"op":"inspect","view":"draft"}));
+    assert!(diagnostic(
+        &repair.ask(guarded.clone()),
+        "public_migration_mismatch"
+    ));
+    assert_eq!(
+        repair.ok(json!({"op":"inspect","view":"draft"})),
+        before_refusal
+    );
+    assert_eq!(repair.ok(json!({"op":"inspect"})), draft);
+    repair.ok(json!({"op":"replace","id":default_id,"node":{"kind":"i32","value":3}}));
+    assert_eq!(
+        repair.ok(guarded)["verified_migration"]["preserved_calls"],
+        2
+    );
+    repair.close();
+    let mut full = draft.clone();
+    full["next_id"] = json!(u32::MAX - 3);
+    fs::write(&full_path, serde_json::to_vec(&full).unwrap()).unwrap();
+    let mut exhausted = Session::open(&full_path);
+    exhausted.ok(json!({"op":"begin","revision":1}));
+    assert!(diagnostic(&exhausted.ask(edit.clone()), "id_exhausted"));
+    assert_eq!(exhausted.ok(json!({"op":"inspect","view":"draft"})), full);
+    exhausted.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let mut policy = by_value.clone();
+    policy.as_object_mut().unwrap().remove("op");
+    let node_at = |id: &Value| &reference["nodes"][id.to_string()];
+    let wrapper_call = node_at(&fee)["result"].clone();
+    let wrapper_default = &node_at(&wrapper_call)["args"][1];
+    let moved_default = &node_at(&calls[0])["args"][1];
+    let unchanged_arg = &node_at(&calls[1])["args"][0];
+    let original_arg = &node_at(&calls[0])["args"][0];
+    for id in [wrapper_default, moved_default, unchanged_arg, original_arg] {
+        let fault = json!({"op":"replace","id":id,"node":{"kind":"i32","value":4}});
+        let (failed, response) = tool(
+            &mut mcp,
+            "apply",
+            json!({"revision":1,"edits":[by_value, fault], "public_migration":policy}),
+        );
+        assert!(
+            failed && diagnostic(&response, "public_migration_mismatch"),
+            "{response}"
+        );
+        assert_eq!(response["diagnostics"][0]["node"], *id);
+    }
+    // Calling the old forwarder still computes the same value. The direct edge is part of the contract.
+    let restored = &draft["nodes"][calls[0].to_string()];
+    let bypass = json!({"op":"replace","id":calls[0],"node":restored});
+    let remove_extra = json!({"op":"remove","id":moved_default});
+    let (failed, response) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,
+        "edits":[by_value,bypass,remove_extra],"public_migration":policy}),
+    );
+    assert!(
+        failed && diagnostic(&response, "public_migration_mismatch"),
+        "{response}"
+    );
+    // An extra, type-correct root also violates the comparison against the base graph.
+    let (_, response) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[by_value,
+        {"op":"insert","node":{"kind":"module","name":"extra","functions":[],"exports":[]}}],"public_migration":policy}),
+    );
+    assert!(diagnostic(&response, "public_migration_mismatch"));
+    let (failed, response) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[by_value]}));
+    assert!(!failed, "{response}");
+    let migrated = &response["refactorings"][0];
+    assert_eq!(
+        response["verified_migration"],
+        json!({"base_revision":1,"legacy":fee,"variant":migrated["variant"],
+        "default":3,"migrated_calls":1,"preserved_calls":2,"checked_base_nodes":draft["nodes"].as_object().unwrap().len()})
+    );
+    assert_eq!(migrated["updated_calls"], 1);
+    let variant = &migrated["variant"];
+    mcp.close();
+    let mut after = Session::open(&path);
+    let saved = after.ok(json!({"op":"inspect"}));
+    assert_eq!(saved["nodes"], reference["nodes"]);
+    assert_eq!(saved["next_id"], reference["next_id"]);
+    let nodes = &saved["nodes"];
+    let node = |id: &Value| &nodes[id.to_string()];
+    let wrapper = node(&fee);
+    let new = node(variant);
+    assert_eq!(saved["entry"], fee);
+    assert_eq!(wrapper["params"], json!([param]));
+    assert_eq!(new["body"], body);
+    assert_eq!(new["result"], result);
+    assert_eq!(node(&read)["binding"], new["params"][0]);
+    assert_ne!(node(&read)["binding"], param);
+    assert_eq!(node(&literal)["binding"], migrated["parameter"]);
+    assert_eq!(node(&wrapper["result"])["function"], *variant);
+    assert_eq!(node(&node(&wrapper["result"])["args"][0])["binding"], param);
+    assert_eq!(node(&node(&wrapper["result"])["args"][1])["value"], 3);
+    assert_eq!(node(&calls[0])["function"], *variant);
+    assert_eq!(node(&node(&calls[0])["args"][1])["value"], 3);
+    for id in &calls[1..] {
+        assert_eq!(node(id), &draft["nodes"][id.to_string()]);
+    }
+    assert_eq!(node(&rates)["exports"], json!([fee, variant]));
+    assert_eq!(node(&requirement), &draft["nodes"][requirement.to_string()]);
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    assert_eq!(
+        after.ok(json!({"op":"verify"}))["checks"][0]["passed"],
+        true
+    );
+}
+
+#[test]
+fn public_migration_can_retain_a_checked_default_in_the_same_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("flags.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let value = seed.insert(json!({"kind":"bool","value":false}));
+    let body = empty_block(&mut seed);
+    let old = seed.insert(json!({"kind":"function","name":"enabled","params":[],"body":body,"returns":"bool","result":value}));
+    seed.insert(json!({"kind":"module","name":"flags","functions":[old],"exports":[old]}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let mut edit = json!({"op":"introduce_variant","function":{"module":"flags","name":"enabled"},
+        "literal":{"value":false},"name":"flag","variant":"choose","caller_modules":[]});
+    let statement = "Existing callers use the disabled default";
+    let mut guard = edit.clone();
+    guard.as_object_mut().unwrap().remove("op");
+    guard["retain_delegation"] = json!(statement);
+    // A valid wrapper alone does not satisfy an explicit persistence request.
+    let (_, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[edit],"public_migration":guard}),
+    );
+    assert!(diagnostic(&result, "public_migration_mismatch"));
+    edit["retain_delegation"] = json!("  ");
+    let (_, result) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[edit]}));
+    assert!(diagnostic(&result, "invalid_requirement"));
+    edit["retain_delegation"] = json!("A different contract statement");
+    let (_, result) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[edit],"public_migration":guard}),
+    );
+    assert!(diagnostic(&result, "public_migration_mismatch"));
+    edit["retain_delegation"] = json!(statement);
+    let (failed, result) = tool(&mut mcp, "apply", json!({"revision":1,"edits":[edit]}));
+    assert!(!failed, "{result}");
+    let receipt = &result["verified_migration"];
+    let requirement = receipt["retained_requirement"].as_u64().unwrap();
+    assert_eq!(receipt["default"], false);
+    assert_eq!(receipt["migrated_calls"], 0);
+    mcp.close();
+
+    let mut next = Session::open(&path);
+    let graph = next.ok(json!({"op":"inspect"}));
+    assert_eq!(
+        graph["nodes"][requirement.to_string()],
+        json!({"kind":"requirement","statement":statement,
+        "targets":[old],"retained":true,"delegation":{"function":receipt["variant"],"default":false},"exit_code":null})
+    );
+    assert_eq!(
+        next.ok(json!({"op":"verify"}))["structural"],
+        json!([requirement])
+    );
+    next.ok(json!({"op":"begin","revision":2}));
+    assert!(diagnostic(
+        &next.ask(json!({"op":"remove","id":requirement})),
+        "retained_requirement"
+    ));
+    let call = &graph["nodes"][old.to_string()]["result"];
+    let literal = &graph["nodes"][call.to_string()]["args"][0];
+    next.ok(json!({"op":"replace","id":literal,"node":{"kind":"bool","value":true}}));
+    assert!(diagnostic(
+        &next.ask(json!({"op":"commit"})),
+        "delegation_mismatch"
+    ));
+    assert_eq!(next.ok(json!({"op":"inspect"})), graph);
+}

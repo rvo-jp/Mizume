@@ -1,0 +1,1032 @@
+use super::{
+    Session, diagnostic, empty_block, entry, failure_codes, initialize, insert,
+    native_process_guard, replay, tool,
+};
+use serde_json::{Value, json};
+use std::{fs, process::Command};
+
+#[test]
+fn native_exit_reports_wrapping_and_preserves_existing_output() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("sample.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let left = session.insert(json!({"kind":"i32","value":i32::MAX}));
+    let right = session.insert(json!({"kind":"i32","value":3}));
+    let sum = session.insert(json!({"kind":"binary","op":"add","left":left,"right":right}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let overflowed =
+        session.insert(json!({"kind":"binary","op":"less_than","left":sum,"right":zero}));
+    let default_result = session.insert(json!({"kind":"i32","value":7}));
+    let outcome =
+        session.insert(json!({"kind":"let","name":"outcome","ty":"i32","value":default_result}));
+    let overflow_result = session.insert(json!({"kind":"i32","value":2}));
+    let update = session.insert(json!({"kind":"set","binding":outcome,"value":overflow_result}));
+    let then_block = session.insert(json!({"kind":"block","statements":[update]}));
+    let else_block = empty_block(&mut session);
+    let branch = session.insert(json!({
+        "kind":"if","condition":overflowed,"then_block":then_block,"else_block":else_block
+    }));
+    let body = session.insert(json!({"kind":"block","statements":[outcome,branch]}));
+    let result = session.insert(json!({"kind":"read","binding":outcome}));
+    let main = entry(&mut session, body, result);
+    let requirement = session.insert(json!({
+        "kind":"requirement","statement":"The wrapped sum is negative","targets":[main],"exit_code":2
+    }));
+    session.ok(json!({"op":"commit"}));
+    let binary = temp.path().join("program");
+    session.ok(json!({"op":"compile","output":binary}));
+    assert_eq!(Command::new(&binary).status().unwrap().code(), Some(2));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"compile","output":binary})),
+        "output_exists"
+    ));
+    assert_eq!(Command::new(&binary).status().unwrap().code(), Some(2));
+    let report = session.ok(json!({"op":"verify"}));
+    assert_eq!(
+        report["checks"],
+        json!([{"requirement":requirement,"expected":2,"passed":true}])
+    );
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":right,"node":{"kind":"i32","value":0}}));
+    session.ok(json!({"op":"commit"}));
+    let report = session.ok(json!({"op":"verify"}));
+    assert_eq!(report["revision"], 2);
+    assert_eq!(report["execution"], json!({"status":"exited","code":7}));
+    assert_eq!(report["checks"][0]["passed"], false);
+    session.close();
+}
+
+#[test]
+fn native_verification_bounds_nonterminating_programs() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("sample.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let condition = session.insert(json!({"kind":"bool","value":true}));
+    let loop_body = empty_block(&mut session);
+    let loop_stmt = session.insert(json!({"kind":"while","condition":condition,"body":loop_body}));
+    let body = session.insert(json!({"kind":"block","statements":[loop_stmt]}));
+    let result = session.insert(json!({"kind":"i32","value":0}));
+    let main = entry(&mut session, body, result);
+    session.insert(
+        json!({"kind":"requirement","statement":"Terminates","targets":[main],"exit_code":0}),
+    );
+    session.ok(json!({"op":"commit"}));
+    let report = session.ok(json!({"op":"verify"}));
+    assert_eq!(report["execution"], json!({"status":"timed_out"}));
+    assert_eq!(report["checks"][0]["passed"], false);
+    session.close();
+}
+
+#[test]
+fn llm_operations_replay_across_sessions() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("demo.spg.json");
+    let mut session = Session::open(&path);
+    let report = replay(&mut session, include_str!("../../examples/create.jsonl"));
+    assert_eq!(failure_codes(&report), ["type_mismatch", "unfilled_hole"]);
+    assert_eq!(
+        report.last().unwrap()["result"]["checks"][0]["passed"],
+        true,
+        "{:?}",
+        report.last()
+    );
+    session.close();
+    fs::copy(&path, temp.path().join("before.spg.json")).unwrap();
+
+    let mut session = Session::open(&path);
+    let report = replay(&mut session, include_str!("../../examples/update.jsonl"));
+    assert_eq!(
+        failure_codes(&report),
+        ["wrong_replacement_kind", "invalid_target", "missing_child"]
+    );
+    assert_eq!(
+        report.last().unwrap()["result"]["checks"][0]["passed"],
+        true,
+        "{:?}",
+        report.last()
+    );
+    let diff = session.ok(json!({"op":"diff","base":"before.spg.json"}));
+    assert_eq!(diff, json!({"added":[],"removed":[],"updated":[21,38]}));
+    assert_eq!(session.ok(json!({"op":"inspect"}))["revision"], 3);
+    session.close();
+
+    for (name, expected) in [("demo-v1", 30), ("demo-v2", 56)] {
+        let status = Command::new(temp.path().join(name)).status().unwrap();
+        assert_eq!(status.code(), Some(expected));
+    }
+}
+
+#[test]
+fn typed_entry_and_stored_inputs_use_the_native_argument_boundary() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("inputs.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = vec![
+        insert(json!({"kind":"parameter","name":"left","ty":"i32"})),
+        insert(json!({"kind":"parameter","name":"subtract","ty":"bool"})),
+        insert(json!({"kind":"parameter","name":"right","ty":"i32"})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"let","name":"result","ty":"i32","value":4})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"read","binding":3})),
+        insert(json!({"kind":"binary","op":"subtract","left":7,"right":8})),
+        insert(json!({"kind":"set","binding":5,"value":9})),
+        insert(json!({"kind":"block","statements":[10]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(json!({"kind":"if","condition":6,"then_block":11,"else_block":12})),
+        insert(json!({"kind":"block","statements":[5,13]})),
+        insert(json!({"kind":"read","binding":5})),
+        insert(
+            json!({"kind":"function","name":"entry","params":[1,2,3],"body":14,"returns":"i32","result":15}),
+        ),
+        json!({"op":"set_entry","entry":16}),
+        insert(
+            json!({"kind":"requirement","statement":"subtract","targets":[16],"exit_code":5,"inputs":[7,true,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"keep","targets":[16],"exit_code":7,"inputs":[7,false,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"same run","targets":[9],"exit_code":5,"inputs":[7,true,2]}),
+        ),
+        insert(
+            json!({"kind":"requirement","statement":"wrap","targets":[16],"exit_code":255,"inputs":[i32::MIN,true,1]}),
+        ),
+    ];
+    let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{result}");
+    assert_eq!(result["revision"], 1);
+    for (invalid, code) in [
+        (
+            json!({"kind":"requirement","statement":"short","targets":[16],"exit_code":0,"inputs":[7,true]}),
+            "requirement_input_mismatch",
+        ),
+        (
+            json!({"kind":"requirement","statement":"wrong type","targets":[16],"exit_code":0,"inputs":[7,1,2]}),
+            "requirement_input_mismatch",
+        ),
+        (
+            json!({"kind":"requirement","statement":"manual","targets":[16],"inputs":[7,true,2]}),
+            "unused_requirement_inputs",
+        ),
+    ] {
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[insert(invalid)]}),
+        );
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(&mut session, "build", json!({"output":"run"}));
+    assert!(!failed, "{result}");
+    let binary = temp.path().join("run");
+    for (args, expected) in [
+        (vec!["7", "true", "2"], 5),
+        (vec!["7", "false", "2"], 7),
+        (vec!["-2147483648", "true", "1"], 255),
+        (vec!["2147483647", "false", "0"], 255),
+        (vec!["+0007", "true", "-0"], 7),
+        (vec!["7", "true"], 64),
+        (vec!["7", "true", "2", "0"], 64),
+        (vec!["2147483648", "false", "0"], 64),
+        (vec!["-2147483649", "false", "0"], 64),
+        (vec!["999999999999999999999999", "false", "0"], 64),
+        (vec!["7", "true", "+"], 64),
+        (vec!["7", "false", "-"], 64),
+        (vec!["0x7", "true", "2"], 64),
+        (vec![" 7", "false", "2"], 64),
+        (vec!["7", "true", "2 "], 64),
+        (vec!["７", "true", "2"], 64),
+        (vec!["7", "False", "2"], 64),
+        (vec!["7", "truex", "2"], 64),
+        (vec!["7", "", "2"], 64),
+        (vec!["7", "true", ""], 64),
+    ] {
+        assert_eq!(
+            Command::new(&binary).args(&args).status().unwrap().code(),
+            Some(expected),
+            "{args:?}"
+        );
+    }
+    session.close();
+
+    let mut reopened = Session::open(&path);
+    let report = reopened.ok(json!({"op":"verify"}));
+    assert_eq!(report["revision"], 1);
+    assert!(report["execution"].is_null());
+    assert_eq!(
+        report["runs"],
+        json!([
+            {"inputs":[7,true,2],"execution":{"status":"exited","code":5}},
+            {"inputs":[7,false,2],"execution":{"status":"exited","code":7}},
+            {"inputs":[i32::MIN,true,1],"execution":{"status":"exited","code":255}}
+        ])
+    );
+    assert_eq!(
+        report["checks"],
+        json!([
+            {"requirement":17,"expected":5,"passed":true,"run":0},
+            {"requirement":18,"expected":7,"passed":true,"run":1},
+            {"requirement":19,"expected":5,"passed":true,"run":0},
+            {"requirement":20,"expected":255,"passed":true,"run":2}
+        ])
+    );
+    reopened.close();
+}
+
+#[test]
+fn native_file_checks_isolate_fixtures_and_preserve_output_on_failure() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("files.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        insert(json!({"kind":"parameter","name":"input","ty":"path"})),
+        insert(json!({"kind":"parameter","name":"output","ty":"path"})),
+        insert(json!({"kind":"read","binding":1})),
+        insert(json!({"kind":"byte_buffer","name":"payload","source":3})),
+        insert(json!({"kind":"byte_buffer","name":"report"})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"byte_at","buffer":4,"index":6})),
+        insert(json!({"kind":"append_byte","buffer":5,"value":7})),
+        insert(json!({"kind":"byte_len","buffer":4})),
+        insert(json!({"kind":"append_i32","buffer":5,"value":9})),
+        insert(json!({"kind":"read","binding":2})),
+        insert(json!({"kind":"save_bytes","buffer":5,"path":11})),
+        insert(json!({"kind":"block","statements":[4,5,8,10,12]})),
+        insert(json!({"kind":"i32","value":0})),
+        insert(
+            json!({"kind":"function","name":"report","params":[1,2],"body":13,"result":14,"returns":"i32"}),
+        ),
+        json!({"op":"set_entry","entry":15}),
+    ];
+    for (label, exit, setup, expect) in [
+        (
+            "success",
+            0,
+            json!({"in":"abc"}),
+            json!({"out":"a3","in":"abc"}),
+        ),
+        ("wrong bytes", 0, json!({"in":"abc"}), json!({"out":"a4"})),
+        ("other fixture", 0, json!({"in":"xy"}), json!({"out":"x2"})),
+        (
+            "bounds failure",
+            65,
+            json!({"in":[],"out":"previous"}),
+            json!({"in":[],"out":"previous"}),
+        ),
+        ("read failure", 74, json!({}), json!({"out":null})),
+    ] {
+        edits.push(insert(json!({
+            "kind":"requirement","statement":label,"targets":[15],"exit_code":exit,
+            "inputs":["in","out"],"files":{"setup":setup,"expect":expect}
+        })));
+    }
+    edits.extend([
+        insert(json!({"kind":"requirement","statement":"no arguments","targets":[15],"exit_code":64})),
+        insert(json!({"kind":"requirement","statement":"extra argument","targets":[15],"exit_code":64,
+            "inputs":["in","out","extra"],"files":{"setup":{"in":"abc","out":"previous"},"expect":{"out":"previous"}}})),
+    ]);
+    for (label, setup, expect) in [
+        ("binary report", json!([255, 0]), json!([255, 50])),
+        ("binary mismatch", json!([255, 0]), json!([254, 50])),
+        (
+            "equivalent text fixture",
+            json!([97, 98, 99]),
+            json!([97, 51]),
+        ),
+    ] {
+        edits.push(insert(json!({
+            "kind":"requirement","statement":label,"targets":[15],"exit_code":0,
+            "inputs":["in","out"],"files":{"setup":{"in":setup},"expect":{"out":expect}}
+        })));
+    }
+    let (failed, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{committed}");
+    let (failed, views) = tool(
+        &mut session,
+        "nodes",
+        json!({
+            "ids":[19,20,21,23],"subtrees":[{"root":23}],"incoming_to":15,"incoming_context":true,"file_sizes_only":true
+        }),
+    );
+    assert!(!failed, "{views}");
+    let selected = &views["nodes"];
+    assert_eq!(selected[0]["node"]["file_sizes"]["setup"]["in"], 0);
+    assert_eq!(
+        selected[1]["node"]["file_sizes"]["expect"],
+        json!({"out":null})
+    );
+    assert!(selected[2]["node"].get("file_sizes").is_none());
+    let binary_requirement = &selected[3]["node"];
+    assert!(binary_requirement.get("files").is_none());
+    assert_eq!(
+        binary_requirement["file_sizes"],
+        json!({"setup":{"in":2},"expect":{"out":2}})
+    );
+    assert_eq!(
+        views["subtrees"][0]["nodes"][0]["node"],
+        *binary_requirement
+    );
+    let source = views["incoming"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == 23)
+        .unwrap();
+    assert_eq!(source["node"], *binary_requirement);
+    let (failed, full) = tool(&mut session, "nodes", json!({"subtree":23}));
+    assert!(!failed, "{full}");
+    assert_eq!(
+        full["subtree"]["nodes"][0]["node"]["files"]["setup"]["in"],
+        json!([255, 0])
+    );
+    for (id, node, code) in [
+        (
+            7,
+            json!({"kind":"byte_at","buffer":1,"index":6}),
+            "expected_byte_buffer",
+        ),
+        (
+            16,
+            json!({"kind":"requirement","statement":"wrong type","targets":[15],"exit_code":64,"inputs":[1,"out"]}),
+            "requirement_input_mismatch",
+        ),
+    ] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"replace","id":id,"node":node}
+            ]}),
+        );
+        assert!(failed && diagnostic(&rejected, code), "{rejected}");
+    }
+    let mut requirement = json!({"kind":"requirement","statement":"fixture names","targets":[15],
+        "exit_code":0,"inputs":["ok","dir/out"],"files":{"setup":{"../in":"x"},"expect":{}}});
+    let long_name = "界".repeat(64);
+    requirement["files"]["expect"][&long_name] = json!(null);
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":16,"node":requirement}
+        ]}),
+    );
+    assert!(failed, "{rejected}");
+    let errors = rejected["diagnostics"].as_array().unwrap();
+    assert_eq!(errors.len(), 3);
+    let locations: Vec<_> = errors
+        .iter()
+        .map(|error| {
+            assert_eq!(error["code"], "invalid_fixture_name");
+            assert_eq!(error["node"], 16);
+            &error["fixture"]
+        })
+        .collect();
+    assert_eq!(
+        json!(locations),
+        json!([
+            {"field":"inputs","index":1,"name_prefix":"dir/out","byte_length":7},
+            {"field":"files.setup","name_prefix":"../in","byte_length":5},
+            {"field":"files.expect","name_prefix":"界".repeat(32),"byte_length":192}
+        ])
+    );
+    let (failed, report) = tool(&mut session, "verify", json!({}));
+    assert!(!failed, "{report}");
+    assert_eq!(report["revision"], 1);
+    assert_eq!(report["runs"].as_array().unwrap().len(), 7);
+    let checks = report["checks"].as_array().unwrap();
+    assert_eq!(
+        checks
+            .iter()
+            .map(|check| check["passed"].as_bool().unwrap())
+            .collect::<Vec<_>>(),
+        [true, false, true, true, true, true, true, true, false, true]
+    );
+    assert_eq!(checks[5]["run"], 4);
+    assert_eq!(report["runs"][4]["inputs"], json!([]));
+    assert_eq!(report["runs"][4]["execution"]["code"], 64);
+    assert_eq!(checks[0]["run"], checks[1]["run"]);
+    assert_ne!(checks[0]["run"], checks[2]["run"]);
+    assert_eq!(checks[1]["files"], json!([{"name":"out","passed":false}]));
+    assert_eq!(checks[7]["run"], checks[8]["run"]);
+    assert_eq!(checks[9]["run"], checks[0]["run"]);
+
+    for invalid in [json!([-1]), json!([256]), json!([1.5]), json!(null)] {
+        let (failed, rejected) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[
+                {"op":"replace","id":23,"node":{"kind":"requirement","statement":"invalid byte",
+                 "targets":[15],"exit_code":0,"inputs":["in","out"],"files":{"setup":{"in":invalid}}}}
+            ]}),
+        );
+        assert!(
+            failed && diagnostic(&rejected, "invalid_arguments"),
+            "{rejected}"
+        );
+    }
+    session.close();
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, reopened) = tool(&mut session, "verify", json!({}));
+    assert!(!failed && reopened == report, "{reopened}");
+
+    let fix = |id, source, expected| {
+        json!({"op":"replace","id":id,"node":{
+            "kind":"requirement","statement":"report first byte and length","targets":[15],"exit_code":0,
+            "inputs":["in","out"],"files":{"setup":{"in":source},"expect":{"out":expected}}
+        }})
+    };
+    let text_fix = fix(17, json!("abc"), json!("a3"));
+    let (failed, rejected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[text_fix]}),
+    );
+    assert!(
+        failed && diagnostic(&rejected, "acceptance_failed"),
+        "{rejected}"
+    );
+    assert_eq!(rejected["diagnostics"].as_array().unwrap().len(), 1);
+    let diagnostic = &rejected["diagnostics"][0];
+    assert_eq!(diagnostic["node"], 24);
+    assert_eq!(
+        diagnostic["acceptance"],
+        json!({
+            "expected_exit_code":0, "actual":{"status":"exited","code":0}, "failed_files":["out"]
+        })
+    );
+    let binary_fix = fix(24, json!([255, 0]), json!([255, 50]));
+    let (failed, corrected) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[text_fix,binary_fix]}),
+    );
+    assert!(!failed && corrected["revision"] == 2, "{corrected}");
+    assert_eq!(
+        corrected["verified_requirements"].as_array().unwrap().len(),
+        10
+    );
+
+    let (failed, built) = tool(&mut session, "build", json!({"output":"program"}));
+    assert!(!failed, "{built}");
+    let directory = temp.path().join("work");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("input with spaces"), "xy").unwrap();
+    fs::create_dir(directory.join("destination")).unwrap();
+    fs::write(directory.join("destination/sentinel"), "keep").unwrap();
+    for (input, output, code) in [
+        ("input with spaces", "output with spaces", 0),
+        ("input with spaces", "destination", 74),
+        ("destination", "output with spaces", 74),
+    ] {
+        assert_eq!(
+            Command::new(temp.path().join("program"))
+                .args([input, output])
+                .current_dir(&directory)
+                .status()
+                .unwrap()
+                .code(),
+            Some(code)
+        );
+    }
+    assert_eq!(
+        fs::read(directory.join("output with spaces")).unwrap(),
+        b"x2"
+    );
+    assert_eq!(
+        fs::read(directory.join("destination/sentinel")).unwrap(),
+        b"keep"
+    );
+    assert_eq!(fs::read_dir(&directory).unwrap().count(), 3);
+    session.close();
+}
+
+#[test]
+fn native_tally_initializes_arrays_and_checks_element_access() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tally.spg.json");
+    let mut session = Session::open(&path);
+    let report = replay(&mut session, include_str!("../../examples/tally.jsonl"));
+    assert!(failure_codes(&report).is_empty(), "{report:?}");
+    let verification = &report.last().unwrap()["result"];
+    let codes: Vec<_> = verification["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["execution"]["code"].as_i64())
+        .collect();
+    assert_eq!(codes, [15, 14, 21, 16, 65, 65].map(Some), "{verification}");
+    assert!(
+        verification["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|check| check["passed"] == true)
+    );
+
+    for (id, node, expected) in [
+        (4, json!({"kind":"bool","value":true}), "type_mismatch"),
+        (25, json!({"kind":"read","binding":3}), "type_mismatch"),
+        (
+            32,
+            json!({"kind":"read","binding":7}),
+            "expected_scalar_binding",
+        ),
+        (
+            32,
+            json!({"kind":"array_len","array":1}),
+            "expected_array_binding",
+        ),
+    ] {
+        session.ok(json!({"op":"begin","revision":1}));
+        session.ok(json!({"op":"replace","id":id,"node":node}));
+        let rejected = session.ask(json!({"op":"commit"}));
+        assert!(diagnostic(&rejected, expected), "{rejected}");
+        session.ok(json!({"op":"rollback"}));
+    }
+
+    let tally = temp.path().join("tally");
+    for index in [i32::MIN, i32::MAX] {
+        let status = Command::new(&tally)
+            .args([index.to_string().as_str(), "0", "false"])
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(65));
+    }
+
+    session.ok(json!({"op":"begin","revision":1}));
+    session.ok(json!({"op":"replace","id":7,"node":{
+        "kind":"array","name":"counts","ty":"i32","elements":[]
+    }}));
+    for id in [4, 5, 6] {
+        session.ok(json!({"op":"remove","id":id}));
+    }
+    session.ok(json!({"op":"commit"}));
+    session.ok(json!({"op":"compile","output":"empty"}));
+    assert_eq!(
+        Command::new(temp.path().join("empty"))
+            .args(["0", "7", "false"])
+            .status()
+            .unwrap()
+            .code(),
+        Some(65)
+    );
+    session.close();
+}
+
+#[test]
+fn repeated_byte_appends_check_the_value_count_and_remaining_capacity() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("repeat.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let nodes = [
+        json!({"kind":"parameter","name":"input","ty":"path"}),
+        json!({"kind":"parameter","name":"output","ty":"path"}),
+        json!({"kind":"parameter","name":"value","ty":"i32"}),
+        json!({"kind":"parameter","name":"count","ty":"i32"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"destination","source":5}),
+        json!({"kind":"read","binding":3}),
+        json!({"kind":"read","binding":4}),
+        json!({"kind":"append_repeated_byte","buffer":6,"value":7,"count":8}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"save_bytes","buffer":6,"path":10}),
+        json!({"kind":"block","statements":[6,9,11]}),
+        json!({"kind":"i32","value":0}),
+        json!({"kind":"function","name":"repeat","params":[1,2,3,4],"returns":"i32","body":12,"result":13}),
+    ];
+    let mut edits: Vec<_> = nodes
+        .into_iter()
+        .map(|node| json!({"op":"insert","node":node}))
+        .collect();
+    edits.push(json!({"op":"set_entry","entry":14}));
+    let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{result}");
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":8,"node":{"kind":"bool","value":true}}
+        ]}),
+    );
+    assert!(failed && diagnostic(&result, "type_mismatch"), "{result}");
+    let (failed, result) = tool(&mut session, "build", json!({"output":"program"}));
+    assert!(!failed, "{result}");
+    session.close();
+    let work = temp.path().join("work");
+    fs::create_dir(&work).unwrap();
+    let limit = 8 * 1024 * 1024;
+    for (prefix, value, count, success) in [
+        (&b""[..], 0, 0, true),
+        (&b"x"[..], 255, 3, true),
+        (b"x", 128, limit - 1, true),
+        (b"x", 128, limit, false),
+        (b"", 1, -1, false),
+        (b"", 1, i32::MAX, false),
+        (b"", 256, 0, false),
+        (b"", -1, 1, false),
+    ] {
+        fs::write(work.join("in"), prefix).unwrap();
+        fs::write(work.join("out"), b"prior output").unwrap();
+        let code = Command::new(temp.path().join("program"))
+            .current_dir(&work)
+            .args(["in", "out", &value.to_string(), &count.to_string()])
+            .status()
+            .unwrap()
+            .code();
+        assert_eq!(code, Some(if success { 0 } else { 65 }));
+        let bytes = fs::read(work.join("out")).unwrap();
+        if success {
+            assert_eq!(bytes.len(), prefix.len() + count as usize);
+            assert!(
+                bytes.starts_with(prefix)
+                    && bytes[prefix.len()..].iter().all(|&b| b == value as u8)
+            );
+        } else {
+            assert_eq!(bytes, b"prior output");
+        }
+        assert_eq!(fs::read(work.join("in")).unwrap(), prefix);
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 2);
+    }
+}
+
+#[test]
+fn repeated_array_initializers_execute_once_and_keep_index_bounds() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("repeat.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    // Each invocation of the initializer appends one marker to its fixture.
+    let nodes = [
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"byte_buffer","name":"log","source":2}),
+        json!({"kind":"i32","value":65}),
+        json!({"kind":"append_byte","buffer":3,"value":4}),
+        json!({"kind":"read","binding":1}),
+        json!({"kind":"save_bytes","buffer":3,"path":6}),
+        json!({"kind":"block","statements":[3,5,7]}),
+        json!({"kind":"i32","value":257}),
+        json!({"kind":"function","name":"initialize","params":[1],"body":8,"returns":"i32","result":9}),
+        json!({"kind":"parameter","name":"file","ty":"path"}),
+        json!({"kind":"read","binding":11}),
+        json!({"kind":"call","function":10,"args":[12]}),
+        json!({"kind":"array","name":"values","ty":"i32","elements":[13],"repeat":4}),
+        json!({"kind":"parameter","name":"index","ty":"i32"}),
+        json!({"kind":"read","binding":15}),
+        json!({"kind":"load_element","array":14,"index":16}),
+        json!({"kind":"i32","value":257}),
+        json!({"kind":"binary","op":"equal","left":17,"right":18}),
+        json!({"kind":"block","statements":[14,23,28]}),
+        json!({"kind":"function","name":"main","params":[11,15],"body":20,"returns":"i32","result":29}),
+        json!({"kind":"i32","value":2}),
+        json!({"kind":"let","name":"status","ty":"i32","value":22}),
+        json!({"kind":"i32","value":1}),
+        json!({"kind":"set","binding":23,"value":24}),
+        json!({"kind":"block","statements":[25]}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"if","condition":19,"then_block":26,"else_block":27}),
+        json!({"kind":"read","binding":23}),
+    ];
+    let mut edits: Vec<_> = nodes.into_iter().map(insert).collect();
+    edits.push(json!({"op":"set_entry","entry":21}));
+    let requirement = |index, code| {
+        json!({"kind":"requirement","statement":"Evaluate once and check index",
+        "targets":[21],"inputs":["log",index],"exit_code":code,"files":{"setup":{"log":""},"expect":{"log":"A"}}})
+    };
+    for (index, code) in [(0, 1), (3, 1), (4, 65), (-1, 65)] {
+        edits.push(insert(requirement(index, code)));
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{result}");
+    let array = |elements: Value, count: u32| json!({"kind":"array","name":"values","ty":"i32","elements":elements,"repeat":count});
+    for (bad, code) in [
+        (array(json!([13]), 2147483648), "array_too_long"),
+        (array(json!([]), 4), "invalid_repeat_initializer"),
+    ] {
+        let mut edits = vec![json!({"op":"replace","id":14,"node":bad})];
+        // Preserve containment integrity so the checker reaches the initializer arity check.
+        if bad["elements"] == json!([]) {
+            for id in [12, 13] {
+                edits.push(json!({"op":"remove","id":id}));
+            }
+        }
+        let (failed, result) = tool(&mut session, "apply", json!({"revision":1,"edits":edits}));
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"replace","id":14,"node":array(json!([13]),0)},
+            {"op":"replace","id":30,"node":requirement(0,65)},{"op":"replace","id":31,"node":requirement(3,65)}
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"replace","id":9,"node":{"kind":"bool","value":true}},
+            {"op":"replace","id":10,"node":{"kind":"function","name":"initialize","params":[1],"body":8,"returns":"bool","result":9}},
+            {"op":"replace","id":14,"node":{"kind":"array","name":"values","ty":"bool","elements":[13],"repeat":4}},
+            {"op":"replace","id":18,"node":{"kind":"bool","value":true}},
+            {"op":"replace","id":19,"node":{"kind":"binary","op":"and","left":17,"right":18}},
+            {"op":"replace","id":30,"node":requirement(0,1)},{"op":"replace","id":31,"node":requirement(3,1)}
+        ]}),
+    );
+    assert!(!failed, "{result}");
+    session.close();
+}
+
+#[test]
+fn repeated_file_fixtures_round_trip_and_share_native_runs_by_bytes() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("fixture.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let run = |byte: u8, count: u64| json!({"byte":byte,"count":count});
+    let fixture = |input: Value, expected: Value| {
+        json!({"kind":"requirement","statement":"keep the initial file","targets":[3],
+        "exit_code":0,"files":{"setup":{"a":input},"expect":{"a":expected}}})
+    };
+    let mut edits = vec![
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"main","params":[],"returns":"i32","body":2,"result":1}),
+        ),
+        json!({"op":"set_entry","entry":3}),
+    ];
+    for (input, expected) in [
+        (run(255, 2), json!([255, 255])),
+        (json!([255, 255]), run(255, 2)),
+        (run(5, 0), json!("")),
+        (json!(""), run(8, 0)),
+        (run(128, 8 * 1024 * 1024), run(128, 8 * 1024 * 1024)),
+    ] {
+        edits.push(insert(fixture(input, expected)));
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits,"verify":true}),
+    );
+    assert!(!failed, "{result}");
+    assert!(fs::metadata(&path).unwrap().len() < 5000);
+    session.close();
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, report) = tool(&mut session, "verify", json!({}));
+    assert!(
+        !failed && report["runs"].as_array().unwrap().len() == 3,
+        "{report}"
+    );
+    assert!(
+        report["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["passed"] == true)
+    );
+    let (failed, views) = tool(&mut session, "nodes", json!({"ids":[4,5]}));
+    assert!(!failed, "{views}");
+    assert_eq!(
+        views["nodes"][0]["node"]["files"]["setup"]["a"],
+        run(255, 2)
+    );
+    assert_eq!(
+        views["nodes"][1]["node"]["files"]["setup"]["a"],
+        json!([255, 255])
+    );
+    for (bad, code) in [
+        (run(0, 8388609), "fixture_too_large"),
+        (json!({"byte":0,"count":-1}), "invalid_arguments"),
+        (json!({"byte":256,"count":1}), "invalid_arguments"),
+        (json!({"byte":0,"count":1,"extra":1}), "invalid_arguments"),
+    ] {
+        let (failed, result) = tool(
+            &mut session,
+            "apply",
+            json!({"revision":1,"edits":[insert(fixture(bad,json!("")))]}),
+        );
+        assert!(failed && diagnostic(&result, code), "{result}");
+    }
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[insert(fixture(run(255,2),run(254,2)))]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "acceptance_failed"),
+        "{result}"
+    );
+    session.close();
+}
+
+#[test]
+fn immutable_table_reads_full_width_and_evaluates_index_even_when_empty() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("table.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let at = session.insert(json!({"kind":"parameter","name":"at","ty":"i32"}));
+    let shift = session.insert(json!({"kind":"parameter","name":"shift","ty":"i32"}));
+    let index = session.insert(json!({"kind":"bool","value":true}));
+    let table = session.insert(
+        json!({"kind":"i32_table","index":index,"values":[i32::MIN,i32::MAX],"default":-71}),
+    );
+    let bits = session.insert(json!({"kind":"read","binding":shift}));
+    let result = session
+        .insert(json!({"kind":"binary","op":"logical_shift_right","left":table,"right":bits}));
+    let body = empty_block(&mut session);
+    let main = session.insert(json!({"kind":"function","name":"probe","params":[at,shift],"body":body,"returns":"i32","result":result}));
+    session.ok(json!({"op":"set_entry","entry":main}));
+    assert!(diagnostic(
+        &session.ask(json!({"op":"commit"})),
+        "type_mismatch"
+    ));
+    session.ok(json!({"op":"replace","id":index,"node":{"kind":"read","binding":at}}));
+    session.ok(json!({"op":"commit"}));
+    let full = temp.path().join("full");
+    session.ok(json!({"op":"compile","output":full}));
+    for (at, value) in [
+        (i32::MIN, -71),
+        (-1, -71),
+        (0, i32::MIN),
+        (1, i32::MAX),
+        (2, -71),
+        (i32::MAX, -71),
+    ] {
+        for bits in [0, 8, 16, 24] {
+            assert_eq!(
+                Command::new(&full)
+                    .args([at.to_string(), bits.to_string()])
+                    .status()
+                    .unwrap()
+                    .code(),
+                Some((value >> bits) & 255)
+            );
+        }
+    }
+    session.ok(json!({"op":"begin","revision":1}));
+    let zero = session.insert(json!({"kind":"i32","value":0}));
+    let array = session.insert(json!({"kind":"array","name":"one","ty":"i32","elements":[zero]}));
+    session.ok(json!({"op":"replace","id":body,"node":{"kind":"block","statements":[array]}}));
+    let load = session.insert(json!({"kind":"load_element","array":array,"index":index}));
+    session.ok(json!({"op":"replace","id":table,"node":{"kind":"i32_table","index":load,"values":[],"default":31}}));
+    session.ok(json!({"op":"commit"}));
+    let empty = temp.path().join("empty");
+    session.ok(json!({"op":"compile","output":empty}));
+    for (at, status) in [("0", 31), ("1", 65)] {
+        assert_eq!(
+            Command::new(&empty)
+                .args([at, "0"])
+                .status()
+                .unwrap()
+                .code(),
+            Some(status)
+        );
+    }
+}
+
+#[test]
+fn native_size_examples_preserve_large_values_in_mixed_batches_and_review() {
+    let _native = native_process_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let maximal = "18446744073709551615";
+    let beyond_exact_json = "9007199254740993";
+    let body = empty_block(&mut seed);
+    let limit = seed.insert(json!({"kind":"size","value":maximal}));
+    let private = seed.insert(json!({"kind":"function","name":"limit","params":[],
+        "body":body,"result":limit,"returns":"size"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"call","function":private,"args":[]}));
+    let exported = seed.insert(
+        json!({"kind":"function","name":"published_limit","params":[],
+        "body":body,"result":result,"returns":"size"}),
+    );
+    let param = seed.insert(json!({"kind":"parameter","name":"count","ty":"size"}));
+    let body = empty_block(&mut seed);
+    let count = seed.insert(json!({"kind":"read","binding":param}));
+    let echo = seed.insert(
+        json!({"kind":"function","name":"echo_count","params":[param],
+        "body":body,"result":count,"returns":"size"}),
+    );
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"i32","value":i32::MIN}));
+    let signed = seed.insert(json!({"kind":"function","name":"signed","params":[],
+        "body":body,"result":result,"returns":"i32"}));
+    let body = empty_block(&mut seed);
+    let result = seed.insert(json!({"kind":"bool","value":true}));
+    let boolean = seed.insert(json!({"kind":"function","name":"boolean","params":[],
+        "body":body,"result":result,"returns":"bool"}));
+    seed.insert(
+        json!({"kind":"module","name":"test","functions":[private,exported,echo,signed,boolean],
+        "exports":[exported,echo,signed,boolean]}),
+    );
+    let oldest = json!({"kind":"requirement","statement":"Keep the full capacity",
+        "targets":[exported],"expected_result":{"size":maximal},"retained":true});
+    let requirement = seed.insert(oldest.clone());
+    for (target, input, expected) in [
+        (
+            echo,
+            json!([{"size":beyond_exact_json}]),
+            json!({"size":beyond_exact_json}),
+        ),
+        (signed, json!([]), json!(i32::MIN)),
+        (boolean, json!([]), json!(true)),
+    ] {
+        seed.insert(
+            json!({"kind":"requirement","statement":"Preserve the typed result",
+            "targets":[target],"inputs":input,"expected_result":expected,"retained":true}),
+        );
+    }
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    let baseline = dir.path().join("base.spg.json");
+    fs::copy(&path, &baseline).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, verified) = tool(&mut mcp, "verify", json!({}));
+    assert!(!error, "{verified}");
+    let results = verified["function_checks"].as_array().unwrap();
+    let observed: Vec<_> = results.iter().map(|row| row["actual"].clone()).collect();
+    assert_eq!(
+        observed,
+        vec![
+            json!({"size":maximal}),
+            json!({"size":beyond_exact_json}),
+            json!(i32::MIN),
+            json!(true)
+        ]
+    );
+    assert!(results.iter().all(|row| row["passed"] == true));
+
+    let (error, lifted) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"verify":true,"edits":[
+            {"op":"extract_parameter","function":private,"literal":limit,"name":"capacity"}
+        ]}),
+    );
+    assert!(!error, "{lifted}");
+    let mut new = oldest;
+    new["expected_result"] = json!({"size":12});
+    let (error, applied) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":2,"verify":true,"edits":[
+            {"op":"change_call_argument","caller":exported,"callee":private,"parameter":"capacity",
+                "from":{"size":maximal},"to":{"size":12}},
+            {"op":"set_requirement_retained","id":requirement,"retained":false},
+            {"op":"replace","id":requirement,"node":new}
+        ]}),
+    );
+    assert!(!error, "{applied}");
+    let (error, reviewed) = tool(
+        &mut mcp,
+        "review",
+        json!({"base":"base.spg.json",
+        "section":"prior_examples","compare_baseline":true}),
+    );
+    assert!(!error, "{reviewed}");
+    let case = &reviewed["items"][0];
+    assert_eq!(case["comparison"], "regression");
+    assert_eq!(
+        case["baseline"]["observation"]["actual"],
+        json!({"size":maximal})
+    );
+    assert_eq!(case["observation"]["actual"], json!({"size":12}));
+
+    let (error, invalid) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":3,"edits":[
+            {"op":"insert","node":{"kind":"size","value":"18446744073709551616"}}
+        ]}),
+    );
+    assert!(error && diagnostic(&invalid, "invalid_arguments"));
+}
