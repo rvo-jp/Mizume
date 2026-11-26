@@ -102,6 +102,14 @@ class RetainedEquivalenceTests(unittest.TestCase):
             [diagnostic] = json.loads(gate.stdout)["diagnostics"]
             self.assertEqual(diagnostic["code"],"result_equivalence_failed")
             desired = checkpoint("Approve zero as the sentinel")
+            unverified = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_Z3": str(root / "missing-recovery-solver")}):
+                reply, stopped = call(self.binary, graph, "recover", {"revision": 3})
+            self.assertTrue(reply["isError"], stopped)
+            [issue] = stopped["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_unresolved")
+            self.assertEqual(issue["result_equivalence"]["reason"], "solver_unavailable")
+            self.assertEqual(graph.read_bytes(), unverified)
             replacement = [
                 dict(op="set_requirement_retained",id=proof,retained=False),
                 dict(op="replace",id=proof,node=dict(rule,preserve_result_from=desired)),
