@@ -111,6 +111,21 @@ macOS arm64 で、上流 1.1.2、同じ上流実装を呼ぶ Mizume の公開層
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT
 ```
 
+### 状態更新の式をそろえた比較
+
+Debian 13 aarch64 と macOS arm64 で、同じ上流版と参照表を使い、Rust・C++ の更新式を二段階でそろえた。バイトごとに補数を取る形と、さらに上位ビットを入力バイトとの排他的論理和から独立に求める形を追加した。各環境で9方式の852結果が一致した。入力長ごとに順番を変えて9回計時し、同じ処理回数の中央値を比較した。
+
+| 1 MiB の連続更新 | 上流 | Mizume から上流を呼ぶ | Mizume の参照表 | Rust の上位ビット分離版 | C++ の上位ビット分離版 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GNU/Linux aarch64 | 5.530 ms | 5.490 ms | 300.318 ms | 300.520 ms | 300.106 ms |
+| macOS arm64 | 5.484 ms | 5.547 ms | 338.228 ms | 297.958 ms | 299.014 ms |
+
+GNU/Linux では補数を取る位置だけをそろえても差が残った。上位ビットを分けると、三方式すべてで `bfxil` を使って計算し、計時差は全入力長で0.8%以内になった。macOS では Mizume の出力で参照表の索引に `and` と二つの `eor` を使い、両対照は `eon` と `and` を使った。非空入力の中央値は Mizume が約13〜16%長かった。これらはホストの Clang・Rust と同じ参照表を使った比較。1 MiB では上流が Mizume の参照表より両環境で約54〜62倍速く、外部から同じ上流実装を呼ぶ経路はほぼ同じ時間だった。GNU/Linux の計時は aarch64 仮想機で行った。 [GNU/Linux の採点・全計時](../measurements/crc32c-runtime-linux.json)・[macOS の採点・全計時](../measurements/crc32c-runtime-mac-matched.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_runtime --checkout CHECKOUT --match-state
+```
+
 ## 受理済みの C API から引き継ぐ予備試験
 
 固定版 `37cae36` には公開 C ABI があり、現在の処理系にある静的アーカイブの C インポートはない。上で事前登録したゼロからの導入比較とは別に、上流を再利用できる現行処理系で継続保守の手順を校正する。Mizume の処理系は `9612baf` をビルドし、三方式で Google CRC32C の同じ静的アーカイブを使う。開始時点で旧利用側に合格した二つの API、C ヘッダー、同じ12組の旧 API の確認例を与える。Rust・C++ では提供されたビルドとそれぞれの言語サーバーも利用できる。Mizume は標準 MCP に接続し、構造操作で確定した SPG を提出する。

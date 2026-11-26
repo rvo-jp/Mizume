@@ -11,6 +11,7 @@ from time import monotonic
 from benchmarks.compatibility import crc32c_adoption as upstream
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.native.native_format import library_name
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -204,7 +205,7 @@ def blank_traversal(binary, graph, target):
 def trial(binary, checkout, original, graph, whole_buffer, select_update=False, construct_fold=False):
     (approved, public, call_id, invocation, table, definition,
      increment, library, alternatives) = setup(binary, graph, whole_buffer, select_update)
-    artifact = upstream.LIB if whole_buffer else "approved.dylib"
+    artifact = upstream.LIB if whole_buffer else library_name("approved")
     condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every CRC32C extension",
         retained=True, targets=[public], preserve_result_from=approved))
     if select_update:
@@ -249,13 +250,14 @@ def trial(binary, checkout, original, graph, whole_buffer, select_update=False, 
     broken = dict(definition, values=definition["values"].copy())
     broken["values"][BROKEN_INDEX] ^= 1
     change = dict(op="replace",id=table,node=broken)
+    faulty_output = library_name("fault")
     reply, refusal = call(binary, graph, "deliver", dict(revision=revision, edits=[change], artifact="dylib",
-                          output="fault.dylib", diagnostics="summary"))
+                          output=faulty_output, diagnostics="summary"))
     item, = refusal["diagnostics"]
     witness = item["result_equivalence"]
     if (not reply["isError"] or item["code"] != "result_equivalence_failed"
             or witness["status"] != "different" or graph.read_bytes() != before
-            or (graph.parent / "fault.dylib").exists()):
+            or (graph.parent / faulty_output).exists()):
         raise ValueError(("a one-entry regression must be rejected by the retained proof", refusal))
     seed, octet = witness["inputs"]
     if whole_buffer:
@@ -282,13 +284,14 @@ def trial(binary, checkout, original, graph, whole_buffer, select_update=False, 
         result["independent_observations"] = observed["records"] * len(upstream.FIELDS)
         result["consumer"] = observed
         skip = dict(op="replace", id=increment, node=dict(kind="size", value=2))
+        skipped_output = library_name("skipping")
         reply, refusal = call(binary, graph, "deliver", dict(revision=revision, edits=[skip], artifact="dylib",
-                              output="skipping.dylib", diagnostics="summary"))
+                              output=skipped_output, diagnostics="summary"))
         issue, = refusal["diagnostics"]
         if (not reply["isError"] or issue["code"] != "result_equivalence_unresolved"
                 or issue["result_equivalence"]["reason"] != "byte_traversal_not_supported"
                 or issue["result_equivalence"]["side"] != "candidate" or graph.read_bytes() != before
-                or (graph.parent / "skipping.dylib").exists()):
+                or (graph.parent / skipped_output).exists()):
             raise ValueError(("the proof must refuse changes to the traversal", refusal))
         result["changed_traversal"] = issue["result_equivalence"]
     else:

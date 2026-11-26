@@ -1,0 +1,2506 @@
+{
+  "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "correctness": {
+    "cpp_complemented": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "1531faae30e50fe711c69de06eba1d0d9d2334130ca3118e94c417bd3187ae31",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "cpp_explicit_high": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "7c7c5e972cf4db28694e7468bd094011f0f7d7fe880bfeab7378033514e3cd7e",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "cpp_table": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "4a9dd33fb89f43d583a0d6b0f5fab02b22c884812561b1529e460ab9eb994bfb",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "mz_forwarded": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "d3ae4d195283523f94e9ae94886b92739332761c1044532d1bf2e33ab76cde5d",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "mz_pure_table": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "efc42c7af0672601b27ad92db785bb8a8506d6e65593ab5414abcee72bc76324",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "rust_complemented": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "7803bfeb99f749b8477639a1aed25627a884bfd8a5d415ba43cee2d2edd81234",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "rust_explicit_high": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "c5575d55c8ebdbc7ad7c5e59c725426184e34e60598f812fcdbde0e2251a8b84",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "rust_table": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "75e3e399eda45dfb481e7eb058ed25c9330a854ad206269c860226798dfd6f16",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "upstream": {
+      "client_sha256": "8e6d33a842cda62dfb32a8d8c55692ec06fbbc59f87d5c65084a8b4406c23446",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "5babb42ec56f64dedf99577868708bbaa94330e8631ea6b4b4064aeda6db3fc7",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    }
+  },
+  "platform": "Darwin arm64",
+  "proof": {
+    "approved_table_entries": 256,
+    "artifact_sha256": "efc42c7af0672601b27ad92db785bb8a8506d6e65593ab5414abcee72bc76324",
+    "changed_traversal": {
+      "base_commit": "f48282cfe39c0302be1b4856d25b4fe4709e3810",
+      "base_function": 228,
+      "function": 228,
+      "node": 228,
+      "reason": "byte_traversal_not_supported",
+      "requirement": 242,
+      "side": "candidate",
+      "status": "unsupported"
+    },
+    "consumer": {
+      "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+      "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+      "library_sha256": "efc42c7af0672601b27ad92db785bb8a8506d6e65593ab5414abcee72bc76324",
+      "mismatches": {
+        "extend": 0,
+        "split": 0,
+        "value": 0
+      },
+      "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+      "records": 284
+    },
+    "independent_observations": 852,
+    "mizume_sha256": "72e514172c1e4da45fc0141351658f7e2acde37b8458f6af3a6894723048fbe1",
+    "mutated_index": 113,
+    "passing_examples_on_fault": 4,
+    "proof_and_delivery_seconds": 2.112665,
+    "rejection": "result_equivalence_failed",
+    "whole_buffer": true,
+    "witness": {
+      "base_commit": "f48282cfe39c0302be1b4856d25b4fe4709e3810",
+      "base_function": 228,
+      "baseline_result": 2096879566,
+      "candidate_result": 2096879567,
+      "function": 228,
+      "inputs": [
+        134267022,
+        [
+          0
+        ]
+      ],
+      "requirement": 242,
+      "status": "different"
+    }
+  },
+  "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+  "timings": [
+    {
+      "bytes": 0,
+      "count": 1000000,
+      "crc": 2557891634,
+      "medians": {
+        "cpp_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1654959
+        },
+        "cpp_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1598125
+        },
+        "cpp_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1639958
+        },
+        "mz_forwarded": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 2880167
+        },
+        "mz_pure_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1608583
+        },
+        "rust_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1593333
+        },
+        "rust_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1632584
+        },
+        "rust_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 1623708
+        },
+        "upstream": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 2603667
+        }
+      },
+      "samples": [
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1597416
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1592541
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1624166
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2876417
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1608583
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590667
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1894083
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1612209
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2596667
+            }
+          },
+          "order": [
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "cpp_table",
+            "rust_complemented",
+            "upstream",
+            "cpp_complemented",
+            "rust_table",
+            "mz_pure_table",
+            "rust_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1603500
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1594292
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1659042
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2945292
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1597458
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1593042
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1632584
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1623708
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2603667
+            }
+          },
+          "order": [
+            "cpp_table",
+            "mz_forwarded",
+            "rust_complemented",
+            "rust_explicit_high",
+            "rust_table",
+            "cpp_complemented",
+            "mz_pure_table",
+            "upstream",
+            "cpp_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1637000
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590500
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1618334
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2962208
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1716875
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1633458
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590541
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1761834
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2622833
+            }
+          },
+          "order": [
+            "upstream",
+            "mz_pure_table",
+            "cpp_explicit_high",
+            "rust_complemented",
+            "cpp_table",
+            "rust_table",
+            "rust_explicit_high",
+            "cpp_complemented",
+            "mz_forwarded"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1628459
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1614875
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590750
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2876041
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1705875
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1649583
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1597542
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1620417
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2582750
+            }
+          },
+          "order": [
+            "mz_pure_table",
+            "rust_explicit_high",
+            "rust_table",
+            "upstream",
+            "cpp_explicit_high",
+            "cpp_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "rust_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1844459
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1600917
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1667375
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2976292
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1706792
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1593333
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1695542
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1624459
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2704000
+            }
+          },
+          "order": [
+            "rust_table",
+            "cpp_explicit_high",
+            "rust_complemented",
+            "upstream",
+            "mz_pure_table",
+            "cpp_complemented",
+            "cpp_table",
+            "mz_forwarded",
+            "rust_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1673458
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1628958
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1651333
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 3476333
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1927709
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1630000
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1654333
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1617084
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 3167958
+            }
+          },
+          "order": [
+            "rust_complemented",
+            "upstream",
+            "rust_table",
+            "rust_explicit_high",
+            "cpp_table",
+            "mz_pure_table",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "cpp_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1675458
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1691625
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1639958
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2874042
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590625
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590500
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1593166
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1665666
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2669750
+            }
+          },
+          "order": [
+            "mz_pure_table",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "rust_complemented",
+            "rust_explicit_high",
+            "cpp_table",
+            "rust_table",
+            "cpp_complemented",
+            "upstream"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1686667
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590416
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1592584
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2877625
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590708
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590500
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1719542
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1590792
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2563417
+            }
+          },
+          "order": [
+            "rust_complemented",
+            "mz_pure_table",
+            "cpp_complemented",
+            "cpp_explicit_high",
+            "upstream",
+            "rust_explicit_high",
+            "rust_table",
+            "cpp_table",
+            "mz_forwarded"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1654959
+            },
+            "cpp_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1598125
+            },
+            "cpp_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1640625
+            },
+            "mz_forwarded": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2880167
+            },
+            "mz_pure_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1593291
+            },
+            "rust_complemented": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1611416
+            },
+            "rust_explicit_high": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1632041
+            },
+            "rust_table": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 1857250
+            },
+            "upstream": {
+              "crc": 2557891634,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2565459
+            }
+          },
+          "order": [
+            "cpp_explicit_high",
+            "mz_forwarded",
+            "rust_complemented",
+            "cpp_table",
+            "cpp_complemented",
+            "mz_pure_table",
+            "upstream",
+            "rust_explicit_high",
+            "rust_table"
+          ]
+        }
+      ]
+    },
+    {
+      "bytes": 32,
+      "count": 500000,
+      "crc": 2622414447,
+      "medians": {
+        "cpp_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 41350875
+        },
+        "cpp_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 36149834
+        },
+        "cpp_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 41598917
+        },
+        "mz_forwarded": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 2265791
+        },
+        "mz_pure_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 41104666
+        },
+        "rust_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 41745750
+        },
+        "rust_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 36033375
+        },
+        "rust_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 41471000
+        },
+        "upstream": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 2404250
+        }
+      },
+      "samples": [
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41389791
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36113833
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41701583
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2265791
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41104666
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41643917
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 35897291
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41777583
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2420709
+            }
+          },
+          "order": [
+            "upstream",
+            "rust_complemented",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "cpp_complemented",
+            "rust_explicit_high",
+            "rust_table",
+            "cpp_table",
+            "mz_pure_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41180917
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 35772625
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41265500
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2237416
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 40905334
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41706584
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36028125
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41170042
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2404250
+            }
+          },
+          "order": [
+            "upstream",
+            "rust_complemented",
+            "rust_explicit_high",
+            "cpp_table",
+            "mz_pure_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "rust_table",
+            "cpp_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41218875
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 35777541
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41260542
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2268375
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 40860375
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41349000
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 35805875
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41226667
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2395916
+            }
+          },
+          "order": [
+            "cpp_explicit_high",
+            "cpp_complemented",
+            "rust_table",
+            "rust_explicit_high",
+            "cpp_table",
+            "upstream",
+            "mz_pure_table",
+            "mz_forwarded",
+            "rust_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41860708
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36605709
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41961667
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2236791
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 40964083
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42040125
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 35995875
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41471000
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2395625
+            }
+          },
+          "order": [
+            "rust_explicit_high",
+            "mz_forwarded",
+            "mz_pure_table",
+            "rust_table",
+            "cpp_complemented",
+            "upstream",
+            "rust_complemented",
+            "cpp_table",
+            "cpp_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41933500
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36642792
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42329291
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2475625
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 44138625
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42529500
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36777084
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42397166
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2614416
+            }
+          },
+          "order": [
+            "cpp_complemented",
+            "rust_table",
+            "mz_pure_table",
+            "cpp_explicit_high",
+            "upstream",
+            "mz_forwarded",
+            "cpp_table",
+            "rust_explicit_high",
+            "rust_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41298292
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36502833
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41520958
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2286333
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42166083
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41745750
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36262792
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41375083
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2421917
+            }
+          },
+          "order": [
+            "mz_pure_table",
+            "cpp_explicit_high",
+            "cpp_table",
+            "rust_complemented",
+            "upstream",
+            "rust_explicit_high",
+            "mz_forwarded",
+            "rust_table",
+            "cpp_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41297834
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36984583
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41358250
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2531792
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42201583
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41441084
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36955250
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41387416
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2445167
+            }
+          },
+          "order": [
+            "rust_complemented",
+            "cpp_table",
+            "cpp_complemented",
+            "rust_table",
+            "mz_forwarded",
+            "upstream",
+            "mz_pure_table",
+            "cpp_explicit_high",
+            "rust_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42794625
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36149834
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42621959
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2238208
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41426083
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42721458
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36790833
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41650000
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2395333
+            }
+          },
+          "order": [
+            "cpp_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "rust_explicit_high",
+            "mz_pure_table",
+            "rust_complemented",
+            "upstream",
+            "rust_table",
+            "cpp_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41350875
+            },
+            "cpp_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36081375
+            },
+            "cpp_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41598917
+            },
+            "mz_forwarded": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2248375
+            },
+            "mz_pure_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41051667
+            },
+            "rust_complemented": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 42374542
+            },
+            "rust_explicit_high": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 36033375
+            },
+            "rust_table": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 41609791
+            },
+            "upstream": {
+              "crc": 2622414447,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 2403292
+            }
+          },
+          "order": [
+            "rust_explicit_high",
+            "rust_complemented",
+            "upstream",
+            "cpp_explicit_high",
+            "cpp_complemented",
+            "cpp_table",
+            "rust_table",
+            "mz_forwarded",
+            "mz_pure_table"
+          ]
+        }
+      ]
+    },
+    {
+      "bytes": 4096,
+      "count": 32768,
+      "crc": 1123254,
+      "medians": {
+        "cpp_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 347288750
+        },
+        "cpp_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 303528459
+        },
+        "cpp_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 344376667
+        },
+        "mz_forwarded": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 8085625
+        },
+        "mz_pure_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 349556292
+        },
+        "rust_complemented": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 352045667
+        },
+        "rust_explicit_high": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 301093334
+        },
+        "rust_table": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 345622834
+        },
+        "upstream": {
+          "max_rss_bytes": 1392640,
+          "nanoseconds": 7915708
+        }
+      },
+      "samples": [
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 349617834
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 300792917
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 357881208
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8683208
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 348143958
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 348613375
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 301058750
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 352735791
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7915708
+            }
+          },
+          "order": [
+            "cpp_table",
+            "cpp_complemented",
+            "mz_pure_table",
+            "upstream",
+            "mz_forwarded",
+            "rust_complemented",
+            "rust_explicit_high",
+            "cpp_explicit_high",
+            "rust_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 409384666
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 308992875
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 349292167
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7854458
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 341762542
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 350411792
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 300803667
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343446750
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7985291
+            }
+          },
+          "order": [
+            "cpp_complemented",
+            "rust_explicit_high",
+            "cpp_explicit_high",
+            "upstream",
+            "cpp_table",
+            "rust_table",
+            "mz_forwarded",
+            "rust_complemented",
+            "mz_pure_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 346949625
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 303528459
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343494333
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8116916
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 355746291
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 352045667
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 306728666
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 368837334
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7853792
+            }
+          },
+          "order": [
+            "mz_pure_table",
+            "rust_explicit_high",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "cpp_table",
+            "upstream",
+            "rust_table",
+            "rust_complemented",
+            "cpp_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343255334
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 303997625
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343133250
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8735875
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 468782125
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 360580041
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 301093334
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 344712917
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7875000
+            }
+          },
+          "order": [
+            "cpp_complemented",
+            "upstream",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "mz_pure_table",
+            "rust_complemented",
+            "rust_explicit_high",
+            "cpp_table",
+            "rust_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347288750
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 311108750
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 341883667
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7975167
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 349556292
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347886875
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 312697167
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 339900083
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7986375
+            }
+          },
+          "order": [
+            "cpp_table",
+            "rust_table",
+            "cpp_explicit_high",
+            "rust_explicit_high",
+            "upstream",
+            "mz_forwarded",
+            "mz_pure_table",
+            "cpp_complemented",
+            "rust_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 346212292
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 309661250
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 344376667
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8117792
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 356997875
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 352291167
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 308172500
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 384998792
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7849750
+            }
+          },
+          "order": [
+            "cpp_table",
+            "rust_explicit_high",
+            "cpp_explicit_high",
+            "rust_table",
+            "mz_pure_table",
+            "cpp_complemented",
+            "rust_complemented",
+            "mz_forwarded",
+            "upstream"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347388250
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 299404417
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347223583
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7851541
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 341529834
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 354026250
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 310016417
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 345622834
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8208208
+            }
+          },
+          "order": [
+            "rust_explicit_high",
+            "rust_table",
+            "cpp_explicit_high",
+            "mz_pure_table",
+            "cpp_table",
+            "cpp_complemented",
+            "mz_forwarded",
+            "upstream",
+            "rust_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347512083
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 298932041
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 352524125
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7949042
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 352260417
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 356464416
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 300690542
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 351306709
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8426708
+            }
+          },
+          "order": [
+            "rust_explicit_high",
+            "rust_complemented",
+            "upstream",
+            "cpp_table",
+            "mz_pure_table",
+            "mz_forwarded",
+            "rust_table",
+            "cpp_explicit_high",
+            "cpp_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 347053208
+            },
+            "cpp_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 297230083
+            },
+            "cpp_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 341612292
+            },
+            "mz_forwarded": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 8085625
+            },
+            "mz_pure_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 340810292
+            },
+            "rust_complemented": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343503083
+            },
+            "rust_explicit_high": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 300491000
+            },
+            "rust_table": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 343409542
+            },
+            "upstream": {
+              "crc": 1123254,
+              "max_rss_bytes": 1392640,
+              "nanoseconds": 7875583
+            }
+          },
+          "order": [
+            "rust_complemented",
+            "cpp_complemented",
+            "upstream",
+            "cpp_table",
+            "mz_pure_table",
+            "mz_forwarded",
+            "cpp_explicit_high",
+            "rust_table",
+            "rust_explicit_high"
+          ]
+        }
+      ]
+    },
+    {
+      "bytes": 1048576,
+      "count": 128,
+      "crc": 1700884453,
+      "medians": {
+        "cpp_complemented": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 343742250
+        },
+        "cpp_explicit_high": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 299014333
+        },
+        "cpp_table": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 341159000
+        },
+        "mz_forwarded": {
+          "max_rss_bytes": 2457600,
+          "nanoseconds": 5546708
+        },
+        "mz_pure_table": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 338228209
+        },
+        "rust_complemented": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 344084000
+        },
+        "rust_explicit_high": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 297958375
+        },
+        "rust_table": {
+          "max_rss_bytes": 2424832,
+          "nanoseconds": 340262584
+        },
+        "upstream": {
+          "max_rss_bytes": 2457600,
+          "nanoseconds": 5484292
+        }
+      },
+      "samples": [
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 351468459
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 297921000
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341910250
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5791958
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 336580333
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344084000
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 298080875
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 352918250
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5475209
+            }
+          },
+          "order": [
+            "rust_explicit_high",
+            "upstream",
+            "rust_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "cpp_table",
+            "cpp_explicit_high",
+            "rust_complemented",
+            "mz_pure_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341094583
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 295196459
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 343532833
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 6258000
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 338330084
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344600458
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 299391875
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 337363959
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5498291
+            }
+          },
+          "order": [
+            "rust_table",
+            "rust_complemented",
+            "mz_pure_table",
+            "upstream",
+            "rust_explicit_high",
+            "cpp_table",
+            "cpp_complemented",
+            "mz_forwarded",
+            "cpp_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341088666
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 295063292
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341159000
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5481292
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 337469916
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340223666
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 297435916
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 337193625
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5489000
+            }
+          },
+          "order": [
+            "mz_forwarded",
+            "upstream",
+            "mz_pure_table",
+            "rust_explicit_high",
+            "cpp_explicit_high",
+            "rust_complemented",
+            "rust_table",
+            "cpp_table",
+            "cpp_complemented"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 345420084
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 297573458
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 337028042
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5546708
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340229750
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340128500
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 294720417
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341811041
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5481875
+            }
+          },
+          "order": [
+            "cpp_complemented",
+            "mz_forwarded",
+            "rust_table",
+            "mz_pure_table",
+            "cpp_table",
+            "rust_complemented",
+            "cpp_explicit_high",
+            "upstream",
+            "rust_explicit_high"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340439958
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 306831792
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 336751750
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5731000
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 335776000
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344662250
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 294068208
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340262584
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5639375
+            }
+          },
+          "order": [
+            "rust_complemented",
+            "rust_table",
+            "rust_explicit_high",
+            "cpp_table",
+            "cpp_complemented",
+            "mz_pure_table",
+            "cpp_explicit_high",
+            "upstream",
+            "mz_forwarded"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 348414292
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 318266041
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344934000
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5475542
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 338228209
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344271750
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 297958375
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 379932500
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5479834
+            }
+          },
+          "order": [
+            "cpp_explicit_high",
+            "cpp_table",
+            "rust_complemented",
+            "rust_explicit_high",
+            "upstream",
+            "mz_pure_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "rust_table"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 343742250
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 317061333
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341595000
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5484334
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 348222875
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 345218916
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 298944000
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341737792
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5484292
+            }
+          },
+          "order": [
+            "mz_pure_table",
+            "rust_table",
+            "rust_explicit_high",
+            "rust_complemented",
+            "cpp_table",
+            "mz_forwarded",
+            "cpp_complemented",
+            "cpp_explicit_high",
+            "upstream"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 344526416
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 299246250
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 338760875
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5666417
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 341363375
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 340855667
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 299534666
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 339566000
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5376167
+            }
+          },
+          "order": [
+            "cpp_explicit_high",
+            "rust_table",
+            "rust_explicit_high",
+            "rust_complemented",
+            "cpp_table",
+            "upstream",
+            "cpp_complemented",
+            "mz_pure_table",
+            "mz_forwarded"
+          ]
+        },
+        {
+          "observed": {
+            "cpp_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 343538875
+            },
+            "cpp_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 299014333
+            },
+            "cpp_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 336880709
+            },
+            "mz_forwarded": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5500542
+            },
+            "mz_pure_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 335785166
+            },
+            "rust_complemented": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 339561041
+            },
+            "rust_explicit_high": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 295507459
+            },
+            "rust_table": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2424832,
+              "nanoseconds": 338307250
+            },
+            "upstream": {
+              "crc": 1700884453,
+              "max_rss_bytes": 2457600,
+              "nanoseconds": 5499834
+            }
+          },
+          "order": [
+            "cpp_explicit_high",
+            "rust_explicit_high",
+            "rust_complemented",
+            "mz_pure_table",
+            "rust_table",
+            "cpp_table",
+            "mz_forwarded",
+            "upstream",
+            "cpp_complemented"
+          ]
+        }
+      ]
+    }
+  ],
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126"
+}

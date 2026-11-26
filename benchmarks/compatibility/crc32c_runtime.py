@@ -12,6 +12,7 @@ from unittest.mock import patch
 from benchmarks.compatibility import crc32c_adoption as crc, crc32c_mizume as mizume
 from benchmarks.compatibility.crc32c_table_proof import bitwise_remainder, trial
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS
 from benchmarks.native.upstream_abi import output
 
 
@@ -56,11 +57,7 @@ CPP = """
 static const uint32_t table[256] = {VALUES};
 
 extern "C" uint32_t crc32c_extend(uint32_t seed, const uint8_t *data, size_t count) {
-    uint32_t state = ~seed;
-    for (size_t i = 0; i < count; ++i) {
-        state = table[(state ^ data[i]) & 255u] ^ (state >> 8);
-    }
-    return ~state;
+UPDATE_LOOP
 }
 
 extern "C" uint32_t crc32c_value(const uint8_t *data, size_t count) {
@@ -74,11 +71,7 @@ static TABLE: [u32; 256] = [VALUES];
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn crc32c_extend(seed: u32, data: *const u8, count: usize) -> u32 {
     let input = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(data, count) } };
-    let mut state = !seed;
-    for &byte in input {
-        state = TABLE[((state ^ u32::from(byte)) & 255) as usize] ^ (state >> 8);
-    }
-    !state
+UPDATE_LOOP
 }
 
 #[unsafe(no_mangle)]
@@ -88,14 +81,53 @@ pub unsafe extern "C" fn crc32c_value(data: *const u8, count: usize) -> u32 {
 """
 
 
-def source_libraries(checkout, root):
+CPP_LOOP = """    uint32_t state = ~seed;
+    for (size_t i = 0; i < count; ++i) {
+        state = table[(state ^ data[i]) & 255u] ^ (state >> 8);
+    }
+    return ~state;"""
+
+RUST_LOOP = """    let mut state = !seed;
+    for &byte in input {
+        state = TABLE[((state ^ u32::from(byte)) & 255) as usize] ^ (state >> 8);
+    }
+    !state"""
+
+CPP_COMPLEMENTED = """    for (size_t i = 0; i < count; ++i) {
+        const uint32_t mixed = ~seed ^ data[i];
+        seed = ~(table[mixed & 255u] ^ (mixed >> 8));
+    }
+    return seed;"""
+
+RUST_COMPLEMENTED = """    let mut crc = seed;
+    for &byte in input {
+        let mixed = !crc ^ u32::from(byte);
+        crc = !(TABLE[(mixed & 255) as usize] ^ (mixed >> 8));
+    }
+    crc"""
+
+
+def source_libraries(checkout, root, match_state):
     result = {}
     values = ",".join(str(bitwise_remainder(i)) for i in range(256))
-    install = "-Wl,-install_name,@rpath/" + crc.LIB
-    for name, suffix, source, compiler in (
-        ("cpp_table", ".cpp", CPP, ["clang++","-std=c++17","-O2","-dynamiclib","-I",checkout/"include",install]),
-        ("rust_table", ".rs", RUST, ["rustc","--edition=2024","--crate-type","cdylib","-C","opt-level=2","-C","link-arg="+install]),
-    ):
+    install = ("-Wl,-soname," if crc.LINUX else "-Wl,-install_name,@rpath/") + crc.LIB
+    cpp = ["clang++", "-std=c++17", "-O2", *SHARED_COMPILER_OPTIONS,
+           "-I", checkout / "include", install]
+    rust = ["rustc", "--edition=2024", "--crate-type", "cdylib", "-C", "opt-level=2", "-C", "link-arg=" + install]
+    programs = [
+        ("cpp_table", ".cpp", CPP.replace("UPDATE_LOOP", CPP_LOOP), cpp),
+        ("rust_table", ".rs", RUST.replace("UPDATE_LOOP", RUST_LOOP), rust),
+    ]
+    if match_state:
+        cpp_high = CPP_COMPLEMENTED.replace("(mixed >> 8)", "(~seed >> 8)")
+        rust_high = RUST_COMPLEMENTED.replace("(mixed >> 8)", "(!crc >> 8)")
+        programs += [
+            ("cpp_complemented", ".cpp", CPP.replace("UPDATE_LOOP", CPP_COMPLEMENTED), cpp),
+            ("rust_complemented", ".rs", RUST.replace("UPDATE_LOOP", RUST_COMPLEMENTED), rust),
+            ("cpp_explicit_high", ".cpp", CPP.replace("UPDATE_LOOP", cpp_high), cpp),
+            ("rust_explicit_high", ".rs", RUST.replace("UPDATE_LOOP", rust_high), rust),
+        ]
+    for name, suffix, source, compiler in programs:
         directory = root / name
         directory.mkdir()
         program = directory / ("table" + suffix)
@@ -127,7 +159,7 @@ def time_one(probe, library, size, count):
     elapsed, result, rss = map(int,run.stdout.split())
     if elapsed < 1 or rss < 1:
         raise ValueError("invalid measurement")
-    return dict(nanoseconds=elapsed, crc=result, max_rss_bytes=rss)
+    return dict(nanoseconds=elapsed, crc=result, max_rss_bytes=rss * (1024 if crc.LINUX else 1))
 
 
 def measure(probe, libraries, repetitions):
@@ -156,7 +188,7 @@ def measure(probe, libraries, repetitions):
     return data
 
 
-def exercise(checkout, root, binary, repetitions):
+def exercise(checkout, root, binary, repetitions, match_state=False):
     build = root / "original"
     crc.build_upstream(checkout,build)
     reference = build / crc.LIB
@@ -164,7 +196,7 @@ def exercise(checkout, root, binary, repetitions):
     pure.mkdir()
     proof = trial(binary,checkout,reference,pure/"crc32c.spg.json",True)
     libraries = {"upstream":reference, "mz_forwarded":forwarded_library(checkout,root,binary),
-                 "mz_pure_table":pure/crc.LIB, **source_libraries(checkout,root)}
+                 "mz_pure_table":pure/crc.LIB, **source_libraries(checkout,root,match_state)}
     cases = list(crc.corpus())
     client = crc.compile_client(checkout,reference,root/"client")
     checks = {name:crc.observe(client,library,cases) for name,library in libraries.items()}
@@ -173,8 +205,9 @@ def exercise(checkout, root, binary, repetitions):
     code = root / "time.c"
     code.write_text(PROBE)
     probe = root / "runtime"
-    output("clang","-std=c17","-D_DARWIN_C_SOURCE","-O2","-I",checkout/"include",code,reference,
-           "-Wl,-rpath,@loader_path","-o",probe)
+    feature = "-D_DEFAULT_SOURCE" if crc.LINUX else "-D_DARWIN_C_SOURCE"
+    output("clang","-std=c17",feature,"-O2","-I",checkout/"include",code,reference,
+           crc.RELATIVE_RPATH,"-o",probe)
     return dict(upstream=crc.UPSTREAM, platform=output("uname","-sm"),
                 clang=output("clang","--version").splitlines()[0], rustc=output("rustc","--version"),
                 proof=proof, correctness=checks, timings=measure(probe,libraries,repetitions))
@@ -185,11 +218,13 @@ def main():
     parser.add_argument("--checkout",type=Path,required=True)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--repetitions",type=int,default=9)
+    parser.add_argument("--match-state", action="store_true",
+                        help="also control for state representation and extraction of the high bits")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("choose a positive number of repetitions")
     with TemporaryDirectory(prefix="mizume-crc32c-runtime-") as temporary:
-        data = exercise(args.checkout.resolve(),Path(temporary).resolve(),args.binary.resolve(),args.repetitions)
+        data = exercise(args.checkout.resolve(),Path(temporary).resolve(),args.binary.resolve(),args.repetitions,args.match_state)
     print(json.dumps(data,indent=2,sort_keys=True))
 
 
