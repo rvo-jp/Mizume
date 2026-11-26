@@ -24,7 +24,7 @@ def protection(function, commit):
                                       targets=[function], retained=True, preserve_result_from=commit))
 
 
-def setup(binary, graph, oracle):
+def setup(binary, graph, oracle, clients):
     normalize, absolute, _, _ = approved_program(binary, graph)
     state = json.loads(graph.read_bytes())
     edit = GraphEdits(state["revision"], state["next_id"])
@@ -36,14 +36,30 @@ def setup(binary, graph, oracle):
         for scope in (function, abi):
             edit.node("requirement", statement="Keep the observed libpng result", targets=[scope],
                       retained=True, inputs=list(inputs), expected_result=expected)
+    wrappers = []
+    for offset in range(clients):
+        name = f"paeth_client_{offset:03d}"
+        params = edit.parameters(("left", "above", "upper_left"))
+        call_result = edit.node("call", function=function, args=[edit.read(p) for p in params])
+        adjustment = edit.integer(offset)
+        wrapper = edit.function(name, params, edit.binary("add", call_result, adjustment))
+        edit.node("c_export", symbol=name, function=wrapper, arity=3)
+        wrappers.append((name, wrapper, adjustment))
+    scope = None
+    if wrappers:
+        functions = [wrapper for _, wrapper, _ in wrappers]
+        scope = edit.node("module", name="clients", functions=functions, exports=functions)
     edit.commit(binary, graph)
-    approval = checkpoint(graph, "Approve the public Paeth implementation")
-    issue = protection(function, approval)
-    released = checked(binary, graph, "deliver", dict(revision=2, edits=[issue],
+    approval = checkpoint(graph, "Approve the public Paeth implementation"
+                          + (" and callers" if wrappers else ""))
+    conditions = [protection(function, approval)]
+    if scope is not None:
+        conditions.append(protection(scope, approval))
+    released = checked(binary, graph, "deliver", dict(revision=2, edits=conditions,
                        artifact="dylib", output="accepted.dylib", preserve_from=approval))
-    requirement = released["inserted"][0]["id"]
+    requirements = [item["id"] for item in released["inserted"]]
     accepted = checkpoint(graph, "Keep the public function result for all inputs")
-    return function, abi, requirement, released["revision"], approval, accepted
+    return function, abi, requirements, released["revision"], approval, accepted, wrappers
 
 
 def mutations(graph, function):
@@ -64,18 +80,20 @@ def mutations(graph, function):
     return issue, reorder
 
 
-def verify_restoration(binary, before, root):
+def verify_restoration(binary, before, root, clients):
     oracle, version = reference(root)
     graph = root / "paeth.spg.json"
-    function, abi, requirement, revision, approval, accepted = setup(binary, graph, oracle)
+    function, abi, requirements, revision, approval, accepted, wrappers = setup(binary, graph, oracle, clients)
+    requirement = requirements[0]
     issue, reorder = mutations(graph, function)
     initial = json.loads(graph.read_bytes())["nodes"]
     fault = checked(binary, graph, "apply", dict(revision=revision, edits=[issue, reorder]))
     broken = graph.read_bytes()
     anchor = checkpoint(graph, "Save a missed tie plus a valid reordering of the sum")
-    control = checked(binary, graph, "verify", {"summary": True})
-    if control["failed"] or control["result_equivalence_summary"]["different"] != 1:
-        raise ValueError(("fixtures must pass while the proof fails", control))
+    if not wrappers:
+        control = checked(binary, graph, "verify", {"summary": True})
+        if control["failed"] or control["result_equivalence_summary"]["different"] != 1:
+            raise ValueError(("fixtures must pass while the proof fails", control))
     checked(binary, graph, "build", dict(artifact="dylib", output="broken.dylib"))
     original = c_export(root / "accepted.dylib")
     faulty = c_export(root / "broken.dylib")
@@ -96,7 +114,7 @@ def verify_restoration(binary, before, root):
     if (repaired["anchor_commit"] != anchor or repaired["reference_commit"] != approval
             or repaired["restored_expression"] != dict(requirement=requirement, function=function,
                                                        node=issue["id"], candidates=1)
-            or repaired["verified_result_equivalence"] != [requirement]
+            or repaired["verified_result_equivalence"] != requirements
             or len(repaired["verified_requirements"]) != len(SAVED) * 2):
         raise ValueError(("unexpected recovery receipt", repaired))
     nodes = json.loads(graph.read_bytes())["nodes"]
@@ -119,12 +137,39 @@ def verify_restoration(binary, before, root):
     exhaustive_mismatches = domain(faulty)
     if not mismatches or not exhaustive_mismatches or domain(original) or domain(result):
         raise ValueError("the exhaustive native control did not single out the regression")
-    return dict(libpng=version, prior_processor=previous, approved_commit=approval,
-                restored_expression=repaired["restored_expression"], preserved_expression=reorder["id"],
-                saved_inputs=len(SAVED), native_requirements=len(repaired["verified_requirements"]),
-                external_observations=observed, faulty_mismatches=mismatches,
-                exhaustive_inputs=256**3, exhaustive_faulty_mismatches=exhaustive_mismatches,
-                recovery_seconds=round(elapsed, 6))
+    measured = dict(libpng=version, prior_processor=previous, approved_commit=approval,
+                    restored_expression=repaired["restored_expression"], preserved_expression=reorder["id"],
+                    saved_inputs=len(SAVED), native_requirements=len(repaired["verified_requirements"]),
+                    external_observations=observed, faulty_mismatches=mismatches,
+                    exhaustive_inputs=256**3, exhaustive_faulty_mismatches=exhaustive_mismatches,
+                    recovery_seconds=round(elapsed, 6))
+    if wrappers:
+        observations = 0
+        for offset, (name, _, _) in enumerate(wrappers):
+            maintained = c_export(root / "repaired.dylib", name)
+            unrepaired = c_export(root / "broken.dylib", name)
+            for inputs in (*SAVED, (0, 3, 1)):
+                expected = decode_predictor(oracle, *inputs) + offset
+                wrong = 1 + offset if inputs == (0, 3, 1) else expected
+                if maintained(*inputs) != expected or unrepaired(*inputs) != wrong:
+                    raise ValueError(("unexpected dependent C observation", name, inputs))
+                observations += 1
+        measured["clients"] = dict(public_count=len(wrappers), observations=observations,
+                                   wrong_at_tie=len(wrappers), proof_requirements=requirements)
+        _, last_function, last_adjustment = wrappers[-1]
+        changes = [issue, dict(op="replace", id=last_adjustment, node=dict(kind="i32", value=len(wrappers)))]
+        conflict = checked(binary, graph, "apply", dict(revision=report["revision"], edits=changes))
+        checkpoint(graph, "Add an independent client regression")
+        unchanged = graph.read_bytes()
+        reply, refused = call(binary, graph, "recover", dict(revision=conflict["revision"]))
+        reason = refused["diagnostics"][0]
+        if (not reply["isError"] or reason["code"] != "result_equivalence_failed"
+                or reason["result_equivalence"]["function"] != last_function
+                or reason["node"] != requirements[1] or graph.read_bytes() != unchanged):
+            raise ValueError(("a second client fault must prevent recovery", refused))
+        measured["rejected_independent_client_fault"] = dict(code=reason["code"],
+                function=last_function, requirement=requirements[1])
+    return measured
 
 
 def reject_unsafe_choice(binary, directory, conflict):
@@ -166,12 +211,15 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--before", type=Path)
+    parser.add_argument("--clients", type=int, default=0, help="also keep this many public consumers")
     args = parser.parse_args()
+    if not 0 <= args.clients <= 200 or (args.before and args.clients > 4):
+        parser.error("choose 0 to 200 clients, or up to 4 with the preceding processor")
     binary = args.binary.resolve()
     before = args.before.resolve() if args.before else None
     with TemporaryDirectory(prefix="mizume-png-paeth-recovery-") as temp:
         root = Path(temp)
-        report = verify_restoration(binary, before, root)
+        report = verify_restoration(binary, before, root, args.clients)
         report["rejected_ambiguity"] = reject_unsafe_choice(binary, root / "ambiguous", False)
         report["rejected_other_contract"] = reject_unsafe_choice(binary, root / "conflict", True)
     report["processor_sha256"] = sha256(binary.read_bytes()).hexdigest()

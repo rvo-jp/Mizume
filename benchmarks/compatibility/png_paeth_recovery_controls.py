@@ -91,21 +91,44 @@ def reverse_hunks(source, approved):
     return [header + b"\n@@ " + hunk.rstrip(b"\n") + b"\n" for hunk in hunks]
 
 
-def observe(root, arm, ext, program, options, expected, domain):
+def add_consumer_program(program, arm, clients):
+    functions = []
+    for offset in range(clients):
+        name = f"paeth_client_{offset:03d}"
+        if arm == "cpp":
+            functions.append(f'extern "C" int32_t {name}(int32_t a, int32_t b, int32_t c) '
+                             f'{{ return paeth(a, b, c) + {offset}; }}\n')
+        else:
+            functions.append(f'#[unsafe(no_mangle)]\npub extern "C" fn {name}(a: i32, b: i32, c: i32) -> i32 '
+                             f'{{ paeth(a, b, c) + {offset} }}\n')
+    return program + "".join(functions)
+
+
+def check_consumers(library, count, expected):
+    failures = set()
+    for offset in range(count):
+        predictor = c_export(library, f"paeth_client_{offset:03d}")
+        if any(predictor(*case) != expected[case] + offset for case in (*SAVED, (0, 3, 1))):
+            failures.add(offset)
+    return failures
+
+
+def observe(root, arm, ext, program, options, expected, retained, domain, clients):
     root.mkdir()
     source = root / ("predictor" + ext)
+    program = add_consumer_program(program, arm, clients)
     source.write_text(program)
     git(root, "init", "--quiet")
     approved = checkpoint(source, "Approve the Paeth tie rule")
     baseline = build(source, "baseline", options)
-    if domain(baseline) or any(baseline(*inputs) != output for inputs, output in expected.items()):
+    if domain(baseline) or any(baseline(*inputs) != output for inputs, output in (expected | retained).items()):
         raise ValueError((arm, "the initial program must agree with both independent controls"))
     independent = program.replace("left + above", "above + left")
     broken = independent.replace("b == c", "b < c")
     source.write_text(broken)
     current = build(source, "broken", options)
     exposed = domain(current)
-    if exposed == 0 or any(current(*inputs) != output for inputs, output in expected.items() if inputs in SAVED):
+    if exposed == 0 or any(current(*case) != retained[case] for case in SAVED):
         raise ValueError((arm, "the saved cases should pass on the broken program"))
     candidates = []
     selected = []
@@ -118,34 +141,52 @@ def observe(root, arm, ext, program, options, expected, domain):
         mismatches = domain(candidate)
         candidates.append(dict(hunk=index, patch_bytes=len(patch), exhaustive_mismatches=mismatches))
         if mismatches == 0:
-            selected.append((source.read_text(), candidate))
+            library = source.with_name(f"candidate-{index}.dylib")
+            if not check_consumers(library, clients, retained):
+                selected.append((source.read_text(), candidate))
     seconds = monotonic() - start
     if len(selected) != 1 or selected[0][0] != independent:
         raise ValueError((arm, "the unique correct repair must preserve the independent edit", candidates))
     restored_source, restored = selected[0]
-    if any(restored(*inputs) != output for inputs, output in expected.items()):
+    if any(restored(*inputs) != output for inputs, output in (expected | retained).items()):
         raise ValueError((arm, "the repair did not match independent libpng observations"))
+    dependent_tests = {}
+    if clients:
+        previous = check_consumers(source.with_name("broken.dylib"), clients, retained)
+        if previous != set(range(clients)):
+            raise ValueError((arm, "each dependent client should observe the seeded regression", previous))
+        source.write_text(restored_source.replace(f"paeth(a, b, c) + {clients - 1}", f"paeth(a, b, c) + {clients}"))
+        qualified = build(source, "wrong-client", options)
+        wrong_client = check_consumers(source.with_name("wrong-client.dylib"), clients, retained)
+        if domain(qualified) or wrong_client != {clients - 1}:
+            raise ValueError((arm, "the downstream acceptance gate must catch the extra fault", wrong_client))
+        dependent_tests = dict(clients=dict(public_count=clients, observations=clients * (len(SAVED) + 1),
+                                           wrong_at_tie=len(previous), rejected_independent_fault=clients - 1))
     source.write_text(restored_source)
     compiler = run([options[0], "--version"], check=True, capture_output=True, text=True, timeout=20)
     return dict(compiler=compiler.stdout.splitlines()[0], approved_commit=approved,
                 candidates=candidates, faulty_mismatches=exposed,
                 external_observations=len(expected), retained_inputs=len(SAVED),
+                restored_retained_example_results=[retained[case] for case in SAVED],
                 restored_sha256=sha256(restored_source.encode()).hexdigest(),
-                search_build_and_check_seconds=round(seconds, 6))
+                search_build_and_check_seconds=round(seconds, 6), **dependent_tests)
 
 
 def main():
-    ArgumentParser(description=__doc__).parse_args()
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--clients", type=int, default=0, choices=range(201), metavar="0..200")
+    args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-png-source-recovery-") as temporary:
         root = Path(temporary)
         decoder, libpng = reference(root)
         expected = {inputs: decode_predictor(decoder, *inputs) for inputs in product(VALUES, repeat=3)}
+        retained = {case: decode_predictor(decoder, *case) for case in (*SAVED, (0, 3, 1))}
         domain = full_domain(root)
         rows = {
             "cpp": observe(root / "cpp", "cpp", ".cpp", CPP,
-                           ["clang++", "-std=c++17", "-O2", "-dynamiclib"], expected, domain),
+                           ["clang++", "-std=c++17", "-O2", "-dynamiclib"], expected, retained, domain, args.clients),
             "rust": observe(root / "rust", "rust", ".rs", RUST,
-                            ["rustc", "--edition=2024", "--crate-type", "cdylib", "-O"], expected, domain),
+                            ["rustc", "--edition=2024", "--crate-type", "cdylib", "-O"], expected, retained, domain, args.clients),
         }
     print(json.dumps(dict(rows=rows, platform=f"{system()} {machine()}",
                           libpng=libpng, exhaustive_inputs=256**3,

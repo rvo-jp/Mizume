@@ -756,9 +756,17 @@ impl Kernel {
     }
 
     fn recover_from_proof(&mut self, no_failed_examples: Failure) -> Outcome<RecoveryReceipt> {
-        let checks = self.result_equivalence(false, false);
+        let checks = result_equivalence::check(
+            self.store.path(),
+            &self.committed,
+            result_equivalence::Selection::DirectFunctions,
+            None,
+        );
         let Err(failed) = result_equivalence::require(&checks) else {
-            return Err(no_failed_examples);
+            return match result_equivalence::require(&self.result_equivalence(false, false)) {
+                Err(diagnostics) => Err(diagnostics),
+                Ok(_) => Err(no_failed_examples),
+            };
         };
         let [problem] = failed.as_slice() else {
             return Err(failed);

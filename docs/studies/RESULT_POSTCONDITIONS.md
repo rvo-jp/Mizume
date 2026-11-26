@@ -72,3 +72,14 @@ cargo build --release --locked
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery
 python3 -m benchmarks.compatibility.png_paeth_recovery_controls
 ```
+
+### 共有関数の故障を200件の公開入口から取り除く
+
+Paeth を使う公開関数を同じモジュールに200件追加し、既存の Paeth 単体と利用側のモジュールに、同じ承認版を参照する保持条件を一つずつ付けた。比較演算の誤りは200件すべてに波及した。先行処理系は4件の利用側でも複数の証明失敗を返した。更新版は直接の条件から Paeth の復旧箇所を選び、二つの保持条件と八つの保存例を再確認して一度の `recover` で確定した。200件の公開 C 入口は、libpng に基づく各5件、計1,000件で一致した。別の入口にも独立した故障を加えると、その入口の証明が失敗して確定を拒否した。 [4件の比較](../measurements/png-paeth-dependent-small.json)・[200件の復旧](../measurements/png-paeth-dependent-200.json)
+
+Rust と C++ にも同じ200件の入口を追加した。各方式とも、共有関数を全入力で検査し、各入口を同じ1,000件で採点すると、正しい修復を選び、別の入口に残った故障を検出した。この比較の入口は同じ処理を利用する生成コード。Mizume の発行条件は公開関数すべての戻り値を全入力で検証する。対照では共有関数に全入力検査、各公開入口に保存例を使った。エージェントの探索・レビュー費用と、異なる更新を含む実プロジェクトでの繰り返しは今後の比較対象にする。 [200件の対照](../measurements/png-paeth-dependent-source-controls.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.png_paeth_recovery --clients 200
+python3 -m benchmarks.compatibility.png_paeth_recovery_controls --clients 200
+```

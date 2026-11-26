@@ -114,6 +114,7 @@ pub(crate) fn require_preserved(
 pub(crate) enum Selection {
     All,
     StopOnModuleFailure,
+    DirectFunctions,
     DirectFunction(Id),
     Requirement(Id),
 }
@@ -145,7 +146,8 @@ pub(crate) fn check(
             unreachable!("result equivalence refers to one validated scope");
         };
         let module = matches!(candidate.nodes[&scope], Node::Module { .. }).then_some(scope);
-        if matches!(selection, Selection::DirectFunction(wanted) if module.is_some() || scope != wanted)
+        if (module.is_some() && matches!(selection, Selection::DirectFunctions))
+            || matches!(selection, Selection::DirectFunction(wanted) if module.is_some() || scope != wanted)
         {
             continue;
         }

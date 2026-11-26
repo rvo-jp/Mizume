@@ -85,8 +85,8 @@ def reference(work):
     return decoder,pkg
 
 
-def c_export(path):
-    result = ctypes.CDLL(str(path)).paeth
+def c_export(path, name="paeth"):
+    result = getattr(ctypes.CDLL(str(path)), name)
     result.argtypes = [ctypes.c_int32]*3
     result.restype = ctypes.c_int32
     return result
