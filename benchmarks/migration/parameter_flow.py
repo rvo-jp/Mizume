@@ -106,7 +106,11 @@ def grade(binary, project, name, width, changed):
     directory = project.parent
     output = library_name(name)
     step(binary, project, "build", {"artifact":"dylib","output":output})
-    library = ctypes.CDLL(str(directory / output))
+    return check_native(directory / output, width, changed)
+
+
+def check_native(library_path, width, changed):
+    library = ctypes.CDLL(str(library_path))
     for symbol, arity in (("configured", 4), ("second", 4), ("legacy", 3), ("independent", 1)):
         function = getattr(library, symbol)
         function.argtypes = (ctypes.c_int32,) * arity

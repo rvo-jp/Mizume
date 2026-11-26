@@ -1,0 +1,119 @@
+{
+  "compilers": {
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  },
+  "cpp": {
+    "cases": [
+      {
+        "in_process_seconds": [
+          0.0014898329973220825,
+          0.0015046249609440565,
+          0.0016135829500854015,
+          0.0013510420685634017,
+          0.00086545804515481,
+          0.0004137080395594239,
+          0.0003891669912263751
+        ],
+        "prepared_receipt_bytes": 78,
+        "prepared_request_bytes": 219,
+        "results_after": 16,
+        "results_before": 16,
+        "target_calls": 1
+      },
+      {
+        "in_process_seconds": [
+          0.003293458023108542,
+          0.0027672499418258667,
+          0.002811125013977289,
+          0.004523708019405603,
+          0.0031547920079901814,
+          0.0029863329837098718,
+          0.002932374947704375
+        ],
+        "prepared_receipt_bytes": 81,
+        "prepared_request_bytes": 219,
+        "results_after": 320,
+        "results_before": 320,
+        "target_calls": 20
+      },
+      {
+        "in_process_seconds": [
+          0.04652445903047919,
+          0.03457450005225837,
+          0.027478500036522746,
+          0.025695874937810004,
+          0.025896333972923458,
+          0.026807291083969176,
+          0.03186737501528114
+        ],
+        "prepared_receipt_bytes": 84,
+        "prepared_request_bytes": 219,
+        "results_after": 3200,
+        "results_before": 3200,
+        "target_calls": 200
+      }
+    ],
+    "rejected": 4
+  },
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "python": "3.13.5",
+  "rust": {
+    "cases": [
+      {
+        "in_process_seconds": [
+          0.0006109579699113965,
+          0.0004144159611314535,
+          0.0003844579914584756,
+          0.00038962496910244226,
+          0.00039104092866182327,
+          0.00039854203350842,
+          0.000394499977119267
+        ],
+        "prepared_receipt_bytes": 78,
+        "prepared_request_bytes": 219,
+        "results_after": 16,
+        "results_before": 16,
+        "target_calls": 1
+      },
+      {
+        "in_process_seconds": [
+          0.00321274995803833,
+          0.0026707089273259044,
+          0.002555791987106204,
+          0.0025645410642027855,
+          0.004067874979227781,
+          0.004002499976195395,
+          0.003356333007104695
+        ],
+        "prepared_receipt_bytes": 81,
+        "prepared_request_bytes": 219,
+        "results_after": 320,
+        "results_before": 320,
+        "target_calls": 20
+      },
+      {
+        "in_process_seconds": [
+          0.04463062493596226,
+          0.032910500071011484,
+          0.025311917066574097,
+          0.04549241694621742,
+          0.030251124990172684,
+          0.024123959010466933,
+          0.02417954197153449
+        ],
+        "prepared_receipt_bytes": 84,
+        "prepared_request_bytes": 219,
+        "results_after": 3200,
+        "results_before": 3200,
+        "target_calls": 200
+      }
+    ],
+    "rejected": 4
+  },
+  "versions": {
+    "tree-sitter": "0.25.2",
+    "tree-sitter-cpp": "0.23.4",
+    "tree-sitter-rust": "0.24.2"
+  }
+}
