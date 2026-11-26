@@ -12,6 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.migration.concurrent_git import git
+from benchmarks.qoi.qoi_module_proofs import checkpoint
 from benchmarks.qoi.qoi_record_proof import checked
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -140,9 +142,105 @@ def evaluate(binary, root, page_size):
                 structural_edits_to_construct=1, rejected_inconsistent_examples=True)
 
 
+def reference_edits(root, graph, binary, page_size):
+    e = GraphEdits()
+    page, displacement = e.parameters(["page", "displacement"])
+    zero_based = e.binary("subtract", e.read(page), e.integer(1))
+    start = e.binary("multiply", zero_based, e.integer(page_size))
+    result = e.binary("add", start, e.read(displacement))
+    function = e.function("page_byte_offset", [page,displacement], result)
+    caller_page, = e.parameters(["page"])
+    delegation = e.node("call", function=function, args=[e.read(caller_page),e.integer(0)])
+    caller = e.function("page_start", [caller_page], delegation)
+    e.node("module", name="bytes", functions=[function,caller], exports=[function,caller])
+    boundary = e.node("c_export", symbol="page_byte_offset", function=function, arity=2)
+    e.node(**addition(caller, [3], 2*page_size)["node"])
+    e.node(**addition(boundary, [1,0], 0)["node"])
+    e.commit(binary, graph)
+    git(root, "init", "--quiet")
+    return function, displacement, boundary, result, checkpoint(graph, "Approve current page offsets")
+
+
+def reference_case(binary, root, page_size):
+    offsets, image = controls(root / "database.sqlite", page_size)
+    graph = root / "address.spg.json"
+    function, displacement, boundary, result, approved = reference_edits(root, graph, binary, page_size)
+    initial = json.loads(graph.read_bytes())
+    extension = ".so" if sys.platform == "linux" else ".dylib"
+    filename = "offset" + extension
+    complete = dict(op="complete_affine", function=function, reference_commit=approved)
+    release = checked(binary, graph, "deliver", dict(revision=1, output=filename, artifact="dylib",
+                                                     edits=[complete], preserve_from=approved))
+    completion = release["completed_affine"]
+    receipt = completion["reference"]
+    if (release["artifact"]["status"] != "published" or receipt["commit"] != approved
+            or receipt["generated_examples"] != 3 or completion["coefficients"] != [page_size,1]
+            or completion["constant"] != -page_size
+            or release["verified_result_equivalence"] != [receipt["requirement"]]):
+        raise ValueError(("the approved implementation was not verified for all inputs", release))
+    saved = graph.read_bytes()
+    state = json.loads(saved)
+    for key, node in initial["nodes"].items():
+        if (node["kind"] in {"function","parameter","module","c_export","requirement"}
+                and state["nodes"][key] != node):
+            raise ValueError(("the replacement modified a declaration or existing condition", key))
+    native = offset_export(root / filename)
+    observations = 0
+    for page, start in offsets.items():
+        for delta in (0,1,page_size//2,page_size-1):
+            actual = native(page, delta)
+            if actual != start + delta or not 0 <= actual < len(image):
+                raise ValueError((page, delta, actual))
+            observations += 1
+
+    # This proposed term is zero at the retained basis displacements 0 and 1.
+    e = GraphEdits(state["revision"], state["next_id"])
+    old_result = e.node(**state["nodes"][str(result)])
+    adjust = e.binary("multiply", e.read(displacement),
+                      e.binary("subtract", e.read(displacement), e.integer(1)))
+    change = dict(op="replace", id=result, node=dict(kind="binary",op="add",left=old_result,right=adjust))
+    name = "unproved" + extension
+    reply, blocked = call(binary, graph, "deliver", dict(revision=release["revision"], output=name,
+                          artifact="dylib", edits=[*e.requests[1:],change]))
+    if not reply["isError"] or graph.read_bytes() != saved or (root / name).exists():
+        raise ValueError(("a change that only preserves basis samples was published", blocked))
+    proof = next(item for item in blocked["diagnostics"] if "result_equivalence" in item)
+    return dict(page_size=page_size, prior_commit=approved, completion=completion, c_export=boundary,
+                native_conditions=len(release["verified_requirements"]),
+                external_observations=observations, rejected_later_change=proof["code"],
+                counterexample=proof["result_equivalence"])
+
+
+def nonlinear_reference(binary, root):
+    graph = root / "nonlinear.spg.json"
+    e = GraphEdits()
+    arg, = e.parameters(["value"])
+    function = e.function("squared", [arg], e.binary("multiply",e.read(arg),e.read(arg)))
+    e.node("module", name="api", functions=[function], exports=[function])
+    e.node("c_export", symbol="squared", function=function, arity=1)
+    e.node(**addition(function, [1], 1)["node"])
+    e.commit(binary,graph)
+    git(root, "init", "--quiet")
+    approved = checkpoint(graph, "Keep the square")
+    state = graph.read_bytes()
+    extension = ".so" if sys.platform == "linux" else ".dylib"
+    filename = "square" + extension
+    reply, blocked = call(binary, graph, "deliver", dict(revision=1, output=filename,
+        artifact="dylib", edits=[dict(op="complete_affine", function=function, reference_commit=approved)]))
+    [diagnostic] = blocked["diagnostics"]
+    if (not reply["isError"] or diagnostic["code"] != "affine_reference_unproved"
+            or graph.read_bytes() != state or (root / filename).exists()):
+        raise ValueError(("a nonlinear reference must not be replaced", blocked))
+    proof = diagnostic["result_equivalence"]
+    if proof["status"] != "different":
+        raise ValueError(("expected a concrete difference for the nonlinear reference", proof))
+    return proof
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--reference", action="store_true", help="synthesize and prove from an approved implementation")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-sqlite-affine-") as temporary:
         root = Path(temporary)
@@ -150,10 +248,15 @@ def main():
         for size in (1024,4096):
             project = root / str(size)
             project.mkdir()
-            sizes.append(evaluate(args.binary.resolve(), project, size))
-    print(json.dumps(dict(sqlite=sqlite3.sqlite_version,
-                          processor_sha256=sha256(args.binary.read_bytes()).hexdigest(),
-                          cases=sizes), indent=2, sort_keys=True))
+            measure = reference_case if args.reference else evaluate
+            sizes.append(measure(args.binary.resolve(), project, size))
+        report = dict(sqlite=sqlite3.sqlite_version,
+                      processor_sha256=sha256(args.binary.read_bytes()).hexdigest(), cases=sizes)
+        if args.reference:
+            failed = root / "nonlinear"
+            failed.mkdir()
+            report["rejected_nonlinear_reference"] = nonlinear_reference(args.binary.resolve(), failed)
+    print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

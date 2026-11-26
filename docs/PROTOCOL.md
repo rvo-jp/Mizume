@@ -320,6 +320,8 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 `postcondition` を保持した場合は、各候補の結果を承認した条件関数と組み合わせ、反例を確認できた候補を除く。候補ごとの判定数は `postcondition_trials`、除いた件数は `eliminated_by_postcondition` に入る。保存例、同値性、事後条件が併存する場合はすべて成立する候補に限って確定する。事後条件だけで選択できる場合もあり、合格が複数または判断不能が残る場合は選択を保留する。 [PNG の同点規則での検証](studies/RESULT_POSTCONDITIONS.md#png-の同点規則から実装を選ぶ)
 
+`complete_affine` に完全な Git ID の `reference_commit` を指定すると、承認済みの同じ公開関数を原点と各単位ベクトルで実行し、必要な保持例を Kernel が取得する。候補の関数は既に純粋な実装を持つ場合にも置換できる。関数・引数・C 宣言の ID を維持し、生成した式が承認版と全入力で同じ結果を返すことを検証する。結果が違う場合や証明できない場合は `affine_reference_unproved` で拒否する。合格時は同値性の要求を保存し、`completed_affine.reference` に参照コミット・要求 ID・追加した例数を返す。
+
 ### 互換性を保つバイト更新を選ぶ
 
 既に実装済みのバイト走査に直接の `preserve_result_from` がある場合は、`complete_call {function,library}` で1バイト更新だけを置き換えられる。 `function` は走査全体の公開関数。 `library` は同じ更新署名の純粋な候補を公開するモジュールで、最大8関数が対象になる。Kernel が現在の走査から呼び出し位置と引数を取得する。全入力に対する承認済みの結果と、そのほかの検証を満たす候補が一つの場合に確定する。結果の `completed_call.call` は同じ ID で更新したノード。複数候補や確認できない候補があると確定を保留する。 [CRC32C の候補選択](studies/SCALAR_COMPATIBILITY.md#複数の更新候補から互換なものだけを選ぶ)

@@ -1,5 +1,5 @@
 //! Prepare a scoped contract change without publishing an implementation.
-use super::{pipeline_examples::Source, validate};
+use super::{clear_function_body, pipeline_examples::Source, validate};
 use crate::{
     check::byte_chain,
     kernel::{Outcome, failure},
@@ -114,38 +114,7 @@ impl PipelinePlan {
         }
 
         let mut trial = graph.clone();
-        let Node::Function {
-            body,
-            result,
-            returns,
-            ..
-        } = trial.nodes[&function]
-        else {
-            unreachable!("the validated C boundary references a function");
-        };
-        let original_body = trial
-            .nodes
-            .insert(
-                body,
-                Node::Block {
-                    statements: Vec::new(),
-                },
-            )
-            .unwrap();
-        let original_result = trial
-            .nodes
-            .insert(result, Node::Hole { ty: returns })
-            .unwrap();
-        let mut remove = Vec::new();
-        original_body.children(|child, _| remove.push(child));
-        original_result.children(|child, _| remove.push(child));
-        while let Some(id) = remove.pop() {
-            trial
-                .nodes
-                .remove(&id)
-                .expect("validated containment")
-                .children(|child, _| remove.push(child));
-        }
+        clear_function_body(&mut trial, function);
         let Node::Requirement {
             delegation: Some(Delegation::BytePipeline { views, .. }),
             statement,

@@ -21,3 +21,13 @@ python3 -m benchmarks.compatibility.sqlite_affine_offsets
 ```
 
 Python の SQLite に DBSTAT が組み込まれていることを要する。
+
+## 承認した実装から観測を取得し、全入力で検証する
+
+SQLite の二つのページサイズについて、旧 SPG では先にページ番号から1を引き、それからサイズを掛けていた。その版を Git で固定し、関数 ID と参照コミットを指定した。Kernel が各3件の基底観測を取得し、同じ関数・引数・C 宣言の ID を保ったまま新しい式へ置き換えた。利用側の SPG 関数と既存条件も維持した。承認版との結果同値を保存し、公開した C 関数は SQLite の計1,688件に合格した。 [参照コミットと観測](../measurements/sqlite-affine-reference.json)
+
+基底観測をすべて通る後続の非線形な加算を試すと、保存した同値条件が具体的な差を示して発行を拒否した。元の実装が二乗である対照でも、0と1で一致するアフィン式を作れたが、全入力の検証で反例が出て確定しなかった。これらはエージェントの入力や時間の比較を含まない。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite_affine_offsets --reference
+```

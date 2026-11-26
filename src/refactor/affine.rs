@@ -1,12 +1,14 @@
 //! Construct a wrapping i32 affine expression from retained examples.
-use super::{retained_examples, validate};
+use super::{clear_function_body, inherited_example, retained_examples, validate};
 use crate::{
     diagnostic::{AffineSynthesisEvidence, AffineWitness},
+    effects::EffectIndex,
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Input, Literal, Node, Operator, Type},
-    native::{self, invert_odd_u32},
+    model::{Graph, Id, Input, Literal, Node, Operator, ReturnValue, Type},
+    native::{self, equivalence, invert_odd_u32},
 };
 use serde::Serialize;
+use serde_json::json;
 
 const MAX_PARAMETERS: usize = 16;
 const MAX_EXAMPLES: usize = 128;
@@ -18,6 +20,165 @@ pub(crate) struct Completion {
     constant: i32,
     coefficients: Vec<i32>,
     examples: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<Reference>,
+}
+
+#[derive(Serialize)]
+struct Reference {
+    commit: String,
+    requirement: Id,
+    generated_examples: usize,
+}
+
+fn signature(graph: &Graph, function: Id) -> Option<(&[Id], Id, Id)> {
+    let Node::Function {
+        params,
+        body,
+        returns: Type::I32,
+        result,
+        ..
+    } = graph.nodes.get(&function)?
+    else {
+        return None;
+    };
+    (params.len() <= MAX_PARAMETERS
+        && params
+            .iter()
+            .all(|id| graph.nodes[id].declared_type() == Some(Type::I32))
+        && graph
+            .function_memberships()
+            .get(&function)
+            .is_some_and(|member| member.exported))
+    .then_some((params, *body, *result))
+}
+
+fn is_stub(graph: &Graph, body: Id, result: Id) -> bool {
+    matches!(&graph.nodes[&body], Node::Block { statements } if statements.is_empty())
+        && matches!(&graph.nodes[&result], Node::Hole { ty: Type::I32 })
+}
+
+pub(crate) fn from_reference(
+    graph: &mut Graph,
+    function: Id,
+    approved: &Graph,
+    commit: String,
+) -> Outcome<(Completion, Vec<Id>)> {
+    validate(graph)?;
+    validate(approved)?;
+    let invalid = || {
+        failure(
+            "invalid_affine_reference",
+            function,
+            "select the same public i32 function in both versions, with a pure reference and a pure or empty draft",
+        )
+    };
+    let (parameters, body, result) = signature(graph, function).ok_or_else(invalid)?;
+    let (original, _, _) = signature(approved, function).ok_or_else(invalid)?;
+    if parameters.len() != original.len()
+        || !EffectIndex::build(approved, false).is_pure(function)
+        || (!is_stub(graph, body, result) && !EffectIndex::build(graph, false).is_pure(function))
+    {
+        return Err(invalid());
+    }
+    let zero = vec![Input::I32(0); parameters.len()];
+    let inputs = std::iter::once(zero.clone())
+        .chain((0..parameters.len()).map(|index| {
+            let mut basis = zero.clone();
+            basis[index] = Input::I32(1);
+            basis
+        }))
+        .collect::<Vec<_>>();
+    let targets = [function];
+    let sample_type = ReturnValue::from(Literal::Integer(0));
+    let cases: Vec<_> = inputs
+        .iter()
+        .map(|point| (function, targets.as_slice(), point.as_slice(), &sample_type))
+        .collect();
+    let unavailable = || {
+        failure(
+            "affine_reference_observation_failed",
+            function,
+            "the approved implementation did not return its basis observations",
+        )
+    };
+    let observed = native::probe_return_examples(approved, &cases)?.ok_or_else(unavailable)?;
+    if observed.len() != inputs.len() {
+        return Err(unavailable());
+    }
+    let mut trial = graph.clone();
+    clear_function_body(&mut trial, function);
+    let saved: Vec<_> = retained_examples(graph)
+        .filter(|example| example.target == function)
+        .collect();
+    let mut generated_examples = 0;
+    for (input, row) in inputs.into_iter().zip(observed) {
+        let actual = row.result.actual.ok_or_else(unavailable)?;
+        if !saved
+            .iter()
+            .any(|example| example.inputs == input && *example.expected == actual)
+        {
+            insert_node(
+                &mut trial,
+                inherited_example(
+                    function,
+                    format!("Keep an affine basis observation from {commit}"),
+                    input,
+                    actual,
+                ),
+            )?;
+            generated_examples += 1;
+        }
+    }
+    let (mut completed, verified) = complete(&mut trial, function)?;
+    let evidence = equivalence::compare(approved, &trial, function)?;
+    if !matches!(evidence, equivalence::Equivalence::Equivalent) {
+        let mut issues = failure(
+            "affine_reference_unproved",
+            function,
+            "the fitted expression must preserve every return of the approved implementation",
+        );
+        issues[0].result_equivalence = Some(Box::new(json!(evidence)));
+        return Err(issues);
+    }
+
+    let existing = trial.nodes.iter().find_map(|(&id, node)| {
+        matches!(node, Node::Requirement { targets, retained: true,
+            preserve_result_from: Some(source), .. } if targets.as_slice() == [function] && *source == commit)
+            .then_some(id)
+    });
+    let requirement = if let Some(id) = existing {
+        id
+    } else {
+        insert_node(
+            &mut trial,
+            Node::Requirement {
+                retained: true,
+                preserve_reference: false,
+                preserve_result_from: Some(commit.clone()),
+                postcondition: None,
+                delegation: None,
+                allowed_file_effects: None,
+                file_read_limits: None,
+                forbid_calls: None,
+                statement: "Preserve every return of the approved implementation".into(),
+                targets: vec![function],
+                expected_result: None,
+                substitute: None,
+                exit_code: None,
+                inputs: Vec::new(),
+                files: None,
+            },
+        )?
+    };
+    validate(&trial)?;
+    completed.reference = Some(Reference {
+        commit,
+        requirement,
+        generated_examples,
+    });
+    *graph = trial;
+    Ok((completed, verified))
 }
 
 pub(crate) fn complete(graph: &mut Graph, function: Id) -> Outcome<(Completion, Vec<Id>)> {
@@ -29,27 +190,8 @@ pub(crate) fn complete(graph: &mut Graph, function: Id) -> Outcome<(Completion, 
             "select an empty public function with an i32 result Hole and at most 16 i32 parameters",
         )
     };
-    let Some(Node::Function {
-        params,
-        body,
-        returns: Type::I32,
-        result,
-        ..
-    }) = graph.nodes.get(&function)
-    else {
-        return Err(invalid());
-    };
-    if params.len() > MAX_PARAMETERS
-        || params
-            .iter()
-            .any(|id| graph.nodes[id].declared_type() != Some(Type::I32))
-        || !matches!(&graph.nodes[body], Node::Block { statements } if statements.is_empty())
-        || !matches!(&graph.nodes[result], Node::Hole { ty: Type::I32 })
-        || !graph
-            .function_memberships()
-            .get(&function)
-            .is_some_and(|member| member.exported)
-    {
+    let (params, body, result) = signature(graph, function).ok_or_else(invalid)?;
+    if !is_stub(graph, body, result) {
         return Err(invalid());
     }
 
@@ -117,15 +259,16 @@ pub(crate) fn complete(graph: &mut Graph, function: Id) -> Outcome<(Completion, 
 
     let mut trial = graph.clone();
     let expression = expression(&mut trial, params, &coefficients)?;
-    trial.nodes.insert(*result, expression);
+    trial.nodes.insert(result, expression);
     validate(&trial)?;
     let verified = native::verify(&trial)?.passed_requirements()?;
     let completion = Completion {
         function,
-        hole: *result,
+        hole: result,
         constant: coefficients[0] as i32,
         coefficients: coefficients[1..].iter().map(|&bits| bits as i32).collect(),
         examples,
+        reference: None,
     };
     *graph = trial;
     Ok((completion, verified))

@@ -332,6 +332,42 @@ struct SavedExample<'a> {
     expected: &'a ReturnValue,
 }
 
+/// Clear only the owned body of an already validated function.
+fn clear_function_body(graph: &mut Graph, function: Id) {
+    let Node::Function {
+        body,
+        result,
+        returns,
+        ..
+    } = graph.nodes[&function]
+    else {
+        unreachable!("select a validated function");
+    };
+    let original_body = graph
+        .nodes
+        .insert(
+            body,
+            Node::Block {
+                statements: Vec::new(),
+            },
+        )
+        .unwrap();
+    let original_result = graph
+        .nodes
+        .insert(result, Node::Hole { ty: returns })
+        .unwrap();
+    let mut remove = Vec::new();
+    original_body.children(|child, _| remove.push(child));
+    original_result.children(|child, _| remove.push(child));
+    while let Some(id) = remove.pop() {
+        graph
+            .nodes
+            .remove(&id)
+            .expect("validated containment")
+            .children(|child, _| remove.push(child));
+    }
+}
+
 fn retained_examples(graph: &Graph) -> impl Iterator<Item = SavedExample<'_>> {
     graph.nodes.iter().filter_map(|(&id, node)| {
         let Node::Requirement {

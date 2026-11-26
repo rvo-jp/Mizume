@@ -59,6 +59,7 @@ pub(crate) enum Request {
     },
     CompleteAffine {
         function: Id,
+        reference_commit: Option<String>,
     },
     CompleteDispatch {
         function: Id,
@@ -262,8 +263,12 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             let (completion, verified) = kernel.complete_call(function, library, byte_fold)?;
             return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
         }
-        Request::CompleteAffine { function } => {
-            let (completion, verified) = kernel.complete_affine(function)?;
+        Request::CompleteAffine {
+            function,
+            reference_commit,
+        } => {
+            let (completion, verified) =
+                kernel.complete_affine(function, reference_commit.as_deref())?;
             return Ok(json!({"completed_affine":completion,"verified_requirements":verified}));
         }
         Request::CompleteDispatch {

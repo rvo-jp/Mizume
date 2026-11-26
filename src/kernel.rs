@@ -414,8 +414,15 @@ impl Kernel {
     pub(crate) fn complete_affine(
         &mut self,
         function: Id,
+        reference: Option<&str>,
     ) -> Outcome<(crate::refactor::affine::Completion, Vec<Id>)> {
-        crate::refactor::affine::complete(self.draft_mut()?, function)
+        if let Some(reference) = reference {
+            self.draft()?;
+            let (commit, approved) = crate::history::snapshot_at(self.store.path(), reference)?;
+            crate::refactor::affine::from_reference(self.draft_mut()?, function, &approved, commit)
+        } else {
+            crate::refactor::affine::complete(self.draft_mut()?, function)
+        }
     }
 
     pub(crate) fn complete_dispatch(
