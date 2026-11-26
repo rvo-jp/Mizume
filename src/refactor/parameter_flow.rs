@@ -1,27 +1,23 @@
 //! Carry an existing scalar parameter through calls to a selected operation.
 use crate::{
-    check::validate,
+    check::{
+        parameter_flow::{CallIndex, parameters},
+        validate,
+    },
     kernel::{Outcome, failure, insert_node},
-    model::{Graph, Id, Literal, Node, Type},
+    model::{Graph, Id, Literal, Node, ParameterFlow, ParameterSource},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Propagation {
-    sources: Vec<Source>,
+    sources: Vec<ParameterSource>,
     target: Id,
     target_parameter: Id,
     name: String,
     previous: Literal,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Source {
-    function: Id,
-    parameter: Id,
+    retain_parameter_flow: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -33,58 +29,40 @@ pub(crate) struct Propagated {
     forwarded_calls: usize,
     fallback_calls: usize,
     target_calls: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requirement: Option<Id>,
 }
 
 impl Propagation {
     pub(crate) fn apply(self, graph: &mut Graph) -> Outcome<Propagated> {
         validate(graph)?;
         let ty = self.previous.ty();
-        let target_slot = parameter_position(graph, self.target, self.target_parameter, ty)?;
         let name = self.name.trim();
-        if name.is_empty() || self.sources.is_empty() {
+        if name.is_empty() {
             return Err(failure(
                 "invalid_parameter_propagation",
                 self.target,
-                "provide named scalar parameters at one or more source functions",
+                "provide a name for the forwarded parameter",
             ));
         }
-        let mut context = BTreeMap::new();
-        for source in &self.sources {
-            parameter_position(graph, source.function, source.parameter, ty)?;
-            if source.function == self.target
-                || context.insert(source.function, source.parameter).is_some()
-            {
-                return Err(failure(
-                    "invalid_parameter_source",
-                    source.function,
-                    "choose distinct source functions other than the target",
-                ));
-            }
-        }
-
-        let sites = graph.call_sites_matching(|_| true);
-        let upstream = upstream_of(&sites, self.target);
-        if let Some(&source) = context.keys().find(|source| !upstream.contains(source)) {
-            return Err(failure(
-                "no_parameter_path",
-                source,
-                format!("this source has no direct call path to {}", self.target),
-            ));
-        }
-        let affected = between(&sites, &upstream, &context, self.target);
-        let intermediate: Vec<_> = affected
+        let flow = ParameterFlow {
+            sources: self.sources,
+            target_parameter: self.target_parameter,
+            previous: self.previous,
+        };
+        let sources = flow.sources.len();
+        let index = CallIndex::new(graph);
+        let scope = index.scope(graph, self.target, &flow)?;
+        let mut context = scope.sources;
+        let intermediate: Vec<_> = scope
+            .affected
             .iter()
             .copied()
             .filter(|function| !context.contains_key(function))
             .collect();
 
-        let membership = graph.function_memberships();
         for &function in &intermediate {
-            if graph.entry == Some(function)
-                || membership
-                    .get(&function)
-                    .is_some_and(|member| member.exported)
-            {
+            if index.is_public(function) {
                 return Err(failure(
                     "parameter_crosses_public_boundary",
                     function,
@@ -103,14 +81,14 @@ impl Propagation {
         }
 
         let mut target_arguments = Vec::new();
-        for (&call, &caller) in &sites[&self.target] {
-            if !affected.contains(&caller) {
+        for (call, caller) in index.incoming(self.target) {
+            if !scope.affected.contains(&caller) {
                 continue;
             }
             let Node::Call { args, .. } = &graph.nodes[&call] else {
                 unreachable!("indexed calls are direct calls");
             };
-            let argument = args[target_slot];
+            let argument = args[scope.target_slot];
             if Literal::from_node(&graph.nodes[&argument]) != Some(self.previous) {
                 return Err(failure(
                     "parameter_previous_value_mismatch",
@@ -142,7 +120,7 @@ impl Propagation {
         let mut forwarded = 0;
         let mut fallbacks = 0;
         for &function in &intermediate {
-            for (&call, &caller) in &sites[&function] {
+            for (call, caller) in index.incoming(function) {
                 let value = if let Some(&binding) = context.get(&caller) {
                     forwarded += 1;
                     Node::Read { binding }
@@ -166,85 +144,43 @@ impl Propagation {
             );
         }
 
+        let requirement = self
+            .retain_parameter_flow
+            .map(|statement| {
+                insert_node(
+                    &mut candidate,
+                    Node::Requirement {
+                        retained: true,
+                        preserve_reference: false,
+                        preserve_result_from: None,
+                        postcondition: None,
+                        delegation: None,
+                        allowed_file_effects: None,
+                        file_read_limits: None,
+                        forbid_calls: None,
+                        parameter_flow: Some(flow),
+                        statement,
+                        targets: vec![self.target],
+                        expected_result: None,
+                        substitute: None,
+                        exit_code: None,
+                        inputs: Vec::new(),
+                        files: None,
+                    },
+                )
+            })
+            .transpose()?;
         validate(&candidate)?;
         *graph = candidate;
         Ok(Propagated {
             target: self.target,
             target_parameter: self.target_parameter,
-            sources: self.sources.len(),
+            sources,
             added_parameters: intermediate.len(),
             forwarded_calls: forwarded,
             fallback_calls: fallbacks,
             target_calls: target_arguments.len(),
+            requirement,
         })
     }
-}
-
-fn parameters(graph: &Graph, function: Id) -> Outcome<&[Id]> {
-    match graph.nodes.get(&function) {
-        Some(Node::Function { params, .. }) => Ok(params),
-        _ => Err(failure("expected_function", function, "select a function")),
-    }
-}
-
-fn parameter_position(graph: &Graph, function: Id, parameter: Id, ty: Type) -> Outcome<usize> {
-    let position = parameters(graph, function)?
-        .iter()
-        .position(|&id| id == parameter);
-    if let Some(position) = position
-        && matches!(graph.nodes.get(&parameter), Some(Node::Parameter {ty: actual, ..}) if *actual == ty)
-    {
-        return Ok(position);
-    }
-    Err(failure(
-        "invalid_parameter_binding",
-        parameter,
-        format!("select a parameter of function {function} with the previous literal's type"),
-    ))
-}
-
-fn upstream_of(sites: &BTreeMap<Id, BTreeMap<Id, Id>>, target: Id) -> BTreeSet<Id> {
-    let mut reached = BTreeSet::from([target]);
-    let mut pending = vec![target];
-    while let Some(callee) = pending.pop() {
-        if let Some(calls) = sites.get(&callee) {
-            for &caller in calls.values() {
-                if reached.insert(caller) {
-                    pending.push(caller);
-                }
-            }
-        }
-    }
-    reached
-}
-
-fn between(
-    sites: &BTreeMap<Id, BTreeMap<Id, Id>>,
-    upstream: &BTreeSet<Id>,
-    sources: &BTreeMap<Id, Id>,
-    target: Id,
-) -> BTreeSet<Id> {
-    let mut outgoing = BTreeMap::<Id, BTreeSet<Id>>::new();
-    for (&callee, calls) in sites {
-        if callee == target || !upstream.contains(&callee) {
-            continue;
-        }
-        for &caller in calls.values() {
-            if caller != target && upstream.contains(&caller) {
-                outgoing.entry(caller).or_default().insert(callee);
-            }
-        }
-    }
-    let mut reached: BTreeSet<_> = sources.keys().copied().collect();
-    let mut pending: Vec<_> = sources.keys().copied().collect();
-    while let Some(caller) = pending.pop() {
-        if let Some(callees) = outgoing.get(&caller) {
-            for &callee in callees {
-                if reached.insert(callee) {
-                    pending.push(callee);
-                }
-            }
-        }
-    }
-    reached
 }

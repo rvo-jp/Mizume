@@ -1,0 +1,288 @@
+//! Check parameter forwarding across direct calls without pinning intermediate signatures.
+use crate::{
+    diagnostic::Diagnostic,
+    kernel::{Outcome, failure},
+    model::{Graph, Id, Literal, Node, ParameterFlow, Type},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) struct CallIndex {
+    incoming: BTreeMap<Id, BTreeMap<Id, Id>>,
+    outgoing: BTreeMap<Id, BTreeSet<Id>>,
+    public: BTreeSet<Id>,
+}
+
+pub(crate) struct Scope {
+    pub(crate) sources: BTreeMap<Id, Id>,
+    pub(crate) affected: BTreeSet<Id>,
+    pub(crate) target_slot: usize,
+}
+
+impl CallIndex {
+    pub(crate) fn new(graph: &Graph) -> Self {
+        let incoming = graph.call_sites_matching(|_| true);
+        let mut outgoing = BTreeMap::<Id, BTreeSet<Id>>::new();
+        for (&target, sites) in &incoming {
+            for &caller in sites.values() {
+                outgoing.entry(caller).or_default().insert(target);
+            }
+        }
+        let mut public: BTreeSet<_> = graph
+            .function_memberships()
+            .into_iter()
+            .filter_map(|(function, member)| member.exported.then_some(function))
+            .collect();
+        public.extend(graph.entry);
+        Self {
+            incoming,
+            outgoing,
+            public,
+        }
+    }
+
+    pub(crate) fn incoming(&self, callee: Id) -> impl Iterator<Item = (Id, Id)> + '_ {
+        self.incoming
+            .get(&callee)
+            .into_iter()
+            .flatten()
+            .map(|(&call, &caller)| (call, caller))
+    }
+
+    pub(crate) fn is_public(&self, function: Id) -> bool {
+        self.public.contains(&function)
+    }
+
+    pub(crate) fn scope(&self, graph: &Graph, target: Id, flow: &ParameterFlow) -> Outcome<Scope> {
+        let ty = flow.previous.ty();
+        let target_slot = parameter_position(graph, target, flow.target_parameter, ty)?;
+        if flow.sources.is_empty() {
+            return Err(failure(
+                "invalid_parameter_propagation",
+                target,
+                "provide one or more typed source functions",
+            ));
+        }
+        let mut sources = BTreeMap::new();
+        for source in &flow.sources {
+            parameter_position(graph, source.function, source.parameter, ty)?;
+            if source.function == target
+                || sources.insert(source.function, source.parameter).is_some()
+            {
+                return Err(failure(
+                    "invalid_parameter_source",
+                    source.function,
+                    "choose distinct source functions other than the target",
+                ));
+            }
+        }
+
+        let mut upstream = BTreeSet::from([target]);
+        let mut pending = vec![target];
+        while let Some(callee) = pending.pop() {
+            for (_, caller) in self.incoming(callee) {
+                if upstream.insert(caller) {
+                    pending.push(caller);
+                }
+            }
+        }
+        if let Some(&source) = sources.keys().find(|source| !upstream.contains(source)) {
+            return Err(failure(
+                "no_parameter_path",
+                source,
+                format!("this source has no direct call path to {target}"),
+            ));
+        }
+        let mut affected: BTreeSet<_> = sources.keys().copied().collect();
+        let mut pending: Vec<_> = sources.keys().copied().collect();
+        while let Some(caller) = pending.pop() {
+            for &callee in self.outgoing.get(&caller).into_iter().flatten() {
+                if callee != target && upstream.contains(&callee) && affected.insert(callee) {
+                    pending.push(callee);
+                }
+            }
+        }
+        Ok(Scope {
+            sources,
+            affected,
+            target_slot,
+        })
+    }
+
+    pub(crate) fn check(
+        &self,
+        graph: &Graph,
+        requirement: Id,
+        targets: &[Id],
+        flow: &ParameterFlow,
+    ) -> Outcome<()> {
+        let [target] = *targets else {
+            return Err(failure(
+                "invalid_parameter_flow",
+                requirement,
+                "a retained parameter flow needs one target function",
+            ));
+        };
+        let scope = self.scope(graph, target, flow)?;
+        if let Some(&boundary) = scope
+            .affected
+            .iter()
+            .find(|id| self.is_public(**id) && !scope.sources.contains_key(id))
+        {
+            return Err(failure(
+                "parameter_flow_violation",
+                boundary,
+                format!(
+                    "requirement {requirement} needs an explicit source at this public boundary"
+                ),
+            ));
+        }
+        let contexts = self.infer(graph, &scope, flow.previous);
+        if let Some((&function, _)) = contexts.iter().find(|(_, slots)| slots.is_empty()) {
+            return Err(failure(
+                "parameter_flow_violation",
+                function,
+                format!(
+                    "requirement {requirement} needs a parameter with the selected value on each incoming path"
+                ),
+            ));
+        }
+        for (call, caller) in self.incoming(target) {
+            let Some(slots) = contexts.get(&caller) else {
+                continue;
+            };
+            let argument = call_argument(graph, call, scope.target_slot);
+            if !reads_candidate(&graph.nodes[&argument], slots) {
+                return Err(failure(
+                    "parameter_flow_violation",
+                    argument,
+                    format!("call {call} needs the forwarded value required by {requirement}"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn infer(
+        &self,
+        graph: &Graph,
+        scope: &Scope,
+        previous: Literal,
+    ) -> BTreeMap<Id, Vec<(usize, Id)>> {
+        let mut candidates = BTreeMap::new();
+        for &function in &scope.affected {
+            let slots = parameters(graph, function)
+                .expect("the direct call graph was checked")
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, &id)| {
+                    if let Some(&explicit) = scope.sources.get(&function) {
+                        return (id == explicit).then_some((slot, id));
+                    }
+                    matches!(&graph.nodes[&id], Node::Parameter { ty, .. } if *ty == previous.ty())
+                        .then_some((slot, id))
+                })
+                .collect::<Vec<_>>();
+            candidates.insert(function, slots);
+        }
+        // Eliminate any slot that an incoming edge cannot carry. Roots are the
+        // base cases, and the fixed point covers recursive relays by induction.
+        let mut pending: BTreeSet<_> = scope
+            .affected
+            .iter()
+            .copied()
+            .filter(|function| !scope.sources.contains_key(function))
+            .collect();
+        while let Some(function) = pending.pop_first() {
+            let before = &candidates[&function];
+            let supported = before
+                .iter()
+                .copied()
+                .filter(|&(slot, _)| {
+                    self.incoming(function).all(|(call, caller)| {
+                        let argument = &graph.nodes[&call_argument(graph, call, slot)];
+                        if let Some(forwarded) = candidates.get(&caller) {
+                            reads_candidate(argument, forwarded)
+                        } else {
+                            Literal::from_node(argument) == Some(previous)
+                        }
+                    })
+                })
+                .collect::<Vec<_>>();
+            if supported.len() != before.len() {
+                candidates.insert(function, supported);
+                pending.extend(
+                    self.outgoing
+                        .get(&function)
+                        .into_iter()
+                        .flatten()
+                        .copied()
+                        .filter(|callee| {
+                            scope.affected.contains(callee) && !scope.sources.contains_key(callee)
+                        }),
+                );
+            }
+        }
+        candidates
+    }
+}
+
+fn reads_candidate(node: &Node, slots: &[(usize, Id)]) -> bool {
+    matches!(node, Node::Read { binding } if slots.iter().any(|&(_, id)| id == *binding))
+}
+
+fn call_argument(graph: &Graph, call: Id, slot: usize) -> Id {
+    let Node::Call { args, .. } = &graph.nodes[&call] else {
+        unreachable!("indexed call sites are direct calls");
+    };
+    args[slot]
+}
+
+pub(crate) fn check_current(graph: &Graph, diagnostics: &mut Vec<Diagnostic>) {
+    let mut index = None;
+    for (&id, node) in &graph.nodes {
+        let Node::Requirement {
+            retained,
+            targets,
+            parameter_flow: Some(flow),
+            ..
+        } = node
+        else {
+            continue;
+        };
+        if !retained {
+            diagnostics.push(Diagnostic::new(
+                "invalid_parameter_flow",
+                id,
+                "retain the parameter flow requirement",
+            ));
+            continue;
+        }
+        let index = index.get_or_insert_with(|| CallIndex::new(graph));
+        if let Err(errors) = index.check(graph, id, targets, flow) {
+            diagnostics.extend(errors);
+        }
+    }
+}
+
+pub(crate) fn parameters(graph: &Graph, function: Id) -> Outcome<&[Id]> {
+    match graph.nodes.get(&function) {
+        Some(Node::Function { params, .. }) => Ok(params),
+        _ => Err(failure("expected_function", function, "select a function")),
+    }
+}
+
+fn parameter_position(graph: &Graph, function: Id, parameter: Id, ty: Type) -> Outcome<usize> {
+    let position = parameters(graph, function)?
+        .iter()
+        .position(|&id| id == parameter);
+    if let Some(position) = position
+        && matches!(graph.nodes.get(&parameter), Some(Node::Parameter {ty: actual, ..}) if *actual == ty)
+    {
+        return Ok(position);
+    }
+    Err(failure(
+        "invalid_parameter_binding",
+        parameter,
+        format!("select a parameter of function {function} with the previous literal's type"),
+    ))
+}

@@ -249,6 +249,7 @@ mod tests {
             allowed_file_effects: None,
             file_read_limits: None,
             forbid_calls: None,
+            parameter_flow: None,
             preserve_reference: false,
             preserve_result_from: None,
             postcondition: None,

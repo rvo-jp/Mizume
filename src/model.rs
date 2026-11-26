@@ -60,6 +60,21 @@ pub(crate) struct CallScope {
     pub(crate) except_callers: Vec<Id>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ParameterSource {
+    pub(crate) function: Id,
+    pub(crate) parameter: Id,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ParameterFlow {
+    pub(crate) sources: Vec<ParameterSource>,
+    pub(crate) target_parameter: Id,
+    pub(crate) previous: Literal,
+}
+
 impl ReadLimitScope {
     fn is_per_read(&self) -> bool {
         *self == Self::PerRead
@@ -1061,6 +1076,8 @@ pub enum Node {
         file_read_limits: Option<Vec<FileReadLimit>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         forbid_calls: Option<CallScope>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        parameter_flow: Option<ParameterFlow>,
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1365,6 +1382,7 @@ macro_rules! node_edges {
                 allowed_file_effects,
                 file_read_limits,
                 forbid_calls,
+                parameter_flow,
                 substitute,
                 expected_result,
                 inputs,
@@ -1439,6 +1457,22 @@ macro_rules! node_edges {
                         {
                             $reference!(parameter);
                         }
+                    }
+                }
+                if let Some(ParameterFlow {
+                    sources,
+                    target_parameter,
+                    ..
+                }) = parameter_flow
+                {
+                    $reference!(target_parameter);
+                    for ParameterSource {
+                        function,
+                        parameter,
+                    } in sources
+                    {
+                        $reference!(function);
+                        $reference!(parameter);
                     }
                 }
                 if let Some(CallScope {

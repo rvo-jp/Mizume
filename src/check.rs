@@ -1,6 +1,7 @@
 pub(crate) mod byte_chain;
 pub(crate) mod dispatch;
 pub(crate) mod forwarding;
+pub(crate) mod parameter_flow;
 
 use crate::call_policy::ScopeIndex;
 use crate::diagnostic::{DelegationEvidence, Diagnostic, FixtureName, TypeMismatch};
@@ -648,6 +649,7 @@ pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
         analysis = checker.analysis;
         if analysis.diagnostics.is_empty() {
             ScopeIndex::check_current(graph, &checker.memberships, &mut analysis.diagnostics);
+            parameter_flow::check_current(graph, &mut analysis.diagnostics);
             analysis.pending_file_effects =
                 check_file_effect_requirements(graph, &mut analysis.diagnostics);
         }

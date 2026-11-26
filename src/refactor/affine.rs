@@ -161,6 +161,7 @@ pub(crate) fn from_reference(
                 allowed_file_effects: None,
                 file_read_limits: None,
                 forbid_calls: None,
+                parameter_flow: None,
                 statement: "Preserve every return of the approved implementation".into(),
                 targets: vec![function],
                 expected_result: None,

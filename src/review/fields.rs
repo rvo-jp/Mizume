@@ -22,6 +22,7 @@ pub(super) fn changed(before: &Node, after: &Node) -> Vec<&'static str> {
         allowed_file_effects => new_effects,
         file_read_limits => new_limits,
         forbid_calls => new_call_scope,
+        parameter_flow => new_parameter_flow,
         statement => new_statement,
         targets => new_targets,
         expected_result => new_result,

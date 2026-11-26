@@ -537,6 +537,7 @@ pub(crate) fn retained_return_example(
         allowed_file_effects: None,
         file_read_limits: None,
         forbid_calls: None,
+        parameter_flow: None,
         statement,
         targets: vec![target],
         expected_result: Some(expected),

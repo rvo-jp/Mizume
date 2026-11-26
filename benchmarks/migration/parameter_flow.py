@@ -131,15 +131,24 @@ def grade(binary, project, name, width, changed):
     return compared
 
 
-def calibrated(binary, root, width):
+def calibrated(binary, root, width, retain=False):
     project = root / f"route-{width}.spg.json"
     edit, _, _ = graph(binary, project, width)
     initial = grade(binary, project, f"before-{width}", width, False)
+    if retain:
+        edit["retain_parameter_flow"] = "Forward the selected budget and preserve the shared fallback"
     result, wire = step(binary, project, "apply", dict(revision=1, edits=[edit], receipt="summary"))
     receipt = result["refactorings"][0]["propagated_parameter"]
-    assert receipt == dict(target=edit["target"], target_parameter=edit["target_parameter"], sources=2,
-                           added_parameters=2 * width, forwarded_calls=2 * width + 2,
-                           fallback_calls=1, target_calls=width), receipt
+    expected = dict(target=edit["target"], target_parameter=edit["target_parameter"], sources=2,
+                    added_parameters=2 * width, forwarded_calls=2 * width + 2,
+                    fallback_calls=1, target_calls=width)
+    if retain:
+        verified, _ = step(binary, project, "verify", {})
+        if verified["structural"] != [receipt["requirement"]]:
+            raise ValueError("the retained flow needs to be verified as a structural requirement")
+        expected["requirement"] = receipt["requirement"]
+    if receipt != expected:
+        raise ValueError("unexpected scope of parameter propagation", receipt)
     final = grade(binary, project, f"after-{width}", width, True)
     return dict(target_calls=width, results_before=initial, results_after=final, **wire, propagated=receipt)
 
@@ -148,14 +157,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--calls", type=int, nargs="+", default=(1, 20, 200))
+    parser.add_argument("--retain", action="store_true", help="also check and retain the flow requirement")
     args = parser.parse_args()
     if any(count < 1 for count in args.calls) or len(set(args.calls)) != len(args.calls):
         raise ValueError("select distinct positive call counts")
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="mizume-parameter-flow-") as directory:
-        results = [calibrated(binary, Path(directory).resolve(), count) for count in args.calls]
+        results = [calibrated(binary, Path(directory).resolve(), count, args.retain) for count in args.calls]
     print(json.dumps(dict(processor_sha256=sha256(binary.read_bytes()).hexdigest(),
-                          host=platform.platform(), cases=results), sort_keys=True, indent=2))
+                          host=platform.platform(), retained=args.retain, cases=results),
+                     sort_keys=True, indent=2))
 
 
 if __name__ == "__main__":

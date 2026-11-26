@@ -1,0 +1,61 @@
+{
+  "cases": [
+    {
+      "propagated": {
+        "added_parameters": 2,
+        "fallback_calls": 1,
+        "forwarded_calls": 4,
+        "requirement": 93,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 1,
+        "target_parameter": 2
+      },
+      "request_bytes": 601,
+      "response_bytes": 884,
+      "results_after": 16,
+      "results_before": 16,
+      "seconds": 0.01146512501873076,
+      "target_calls": 1
+    },
+    {
+      "propagated": {
+        "added_parameters": 40,
+        "fallback_calls": 1,
+        "forwarded_calls": 42,
+        "requirement": 739,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 20,
+        "target_parameter": 2
+      },
+      "request_bytes": 605,
+      "response_bytes": 889,
+      "results_after": 320,
+      "results_before": 320,
+      "seconds": 0.01664529205299914,
+      "target_calls": 20
+    },
+    {
+      "propagated": {
+        "added_parameters": 400,
+        "fallback_calls": 1,
+        "forwarded_calls": 402,
+        "requirement": 6859,
+        "sources": 2,
+        "target": 9,
+        "target_calls": 200,
+        "target_parameter": 2
+      },
+      "request_bytes": 609,
+      "response_bytes": 894,
+      "results_after": 3200,
+      "results_before": 3200,
+      "seconds": 0.04880129196681082,
+      "target_calls": 200
+    }
+  ],
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "processor_sha256": "b174d4a83c2158cd754e47a2a815a8e8c096f700e0b2e91859090bdbd080b06d",
+  "retained": true
+}

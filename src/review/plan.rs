@@ -35,6 +35,7 @@ struct Checks<'a> {
     file_effects: bool,
     read_limits: bool,
     call_scope: bool,
+    parameter_flow: bool,
     result_equivalence: bool,
     postcondition: bool,
 }
@@ -50,6 +51,7 @@ impl<'a> Checks<'a> {
             allowed_file_effects,
             file_read_limits,
             forbid_calls,
+            parameter_flow,
             preserve_result_from,
             postcondition,
             ..
@@ -65,6 +67,7 @@ impl<'a> Checks<'a> {
             file_effects: allowed_file_effects.is_some(),
             read_limits: file_read_limits.is_some(),
             call_scope: forbid_calls.is_some(),
+            parameter_flow: parameter_flow.is_some(),
             result_equivalence: preserve_result_from.is_some(),
             postcondition: postcondition.is_some(),
         })
@@ -75,7 +78,11 @@ impl<'a> Checks<'a> {
     }
 
     fn structural(&self) -> bool {
-        self.delegation || self.file_effects || self.read_limits || self.call_scope
+        self.delegation
+            || self.file_effects
+            || self.read_limits
+            || self.call_scope
+            || self.parameter_flow
     }
 }
 

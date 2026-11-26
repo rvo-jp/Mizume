@@ -1,7 +1,7 @@
 //! Check superseded structural contracts and effective runtime read budgets.
 use crate::{
     call_policy::ScopeIndex,
-    check::{Analysis, PendingDelegation, analyze_retired_rule},
+    check::{Analysis, PendingDelegation, analyze_retired_rule, parameter_flow::CallIndex},
     diagnostic::Diagnostic,
     effects::{EffectIndex, PendingFileEffects},
     entry::ReadBudgets,
@@ -186,28 +186,41 @@ pub(super) fn run(
         }),
     );
     let calls = ScopeIndex::for_requirements(candidate, requirements.iter().map(|(_, node)| *node));
-    requirements
-        .into_iter()
-        .map(|(id, node)| {
-            check_one(
-                candidate,
-                memberships,
-                effects.as_ref(),
-                calls.as_ref(),
-                entry.as_ref(),
-                id,
+    let flows = requirements
+        .iter()
+        .any(|(_, node)| {
+            matches!(
                 node,
+                Node::Requirement {
+                    parameter_flow: Some(_),
+                    ..
+                }
             )
         })
+        .then(|| CallIndex::new(candidate));
+    let indexes = RuleIndexes {
+        effects: effects.as_ref(),
+        calls: calls.as_ref(),
+        entry: entry.as_ref(),
+        flows: flows.as_ref(),
+    };
+    requirements
+        .into_iter()
+        .map(|(id, node)| check_one(candidate, memberships, &indexes, id, node))
         .collect()
+}
+
+struct RuleIndexes<'a> {
+    effects: Option<&'a EffectIndex>,
+    calls: Option<&'a ScopeIndex>,
+    entry: Option<&'a EntryPolicy>,
+    flows: Option<&'a CallIndex>,
 }
 
 fn check_one(
     candidate: &Graph,
     memberships: &BTreeMap<Id, Membership>,
-    effects: Option<&EffectIndex>,
-    calls: Option<&ScopeIndex>,
-    entry: Option<&EntryPolicy>,
+    indexes: &RuleIndexes<'_>,
     id: Id,
     rule: &Node,
 ) -> Row {
@@ -216,6 +229,7 @@ fn check_one(
         allowed_file_effects,
         file_read_limits,
         forbid_calls,
+        parameter_flow,
         targets,
         ..
     } = rule
@@ -243,14 +257,30 @@ fn check_one(
         ));
         return row;
     }
-    if delegation.is_some() || allowed_file_effects.is_some() || forbid_calls.is_some() {
-        record_structural(
-            analyze_retired_rule(candidate, memberships, effects, calls, id, rule),
-            &mut row,
-        );
+    let mut analysis =
+        if delegation.is_some() || allowed_file_effects.is_some() || forbid_calls.is_some() {
+            analyze_retired_rule(
+                candidate,
+                memberships,
+                indexes.effects,
+                indexes.calls,
+                id,
+                rule,
+            )
+        } else {
+            Analysis::default()
+        };
+    if let Some(flow) = parameter_flow
+        && let Err(errors) = indexes
+            .flows
+            .expect("indexed parameter flow")
+            .check(candidate, id, targets, flow)
+    {
+        analysis.diagnostics.extend(errors);
     }
+    record_structural(analysis, &mut row);
     if let Some(limits) = file_read_limits {
-        let observed = check_limits(entry, targets, limits);
+        let observed = check_limits(indexes.entry, targets, limits);
         if observed.widened != 0 {
             row.status = Status::Failed;
         } else if observed.unavailable != 0 {
@@ -269,6 +299,7 @@ fn record_structural(mut analysis: Analysis, row: &mut Row) {
                 | "file_effect_not_allowed"
                 | "file_path_not_allowed"
                 | "forbidden_call"
+                | "parameter_flow_violation"
         )
     }) {
         Status::Failed
