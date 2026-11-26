@@ -26,6 +26,21 @@
 
 この結果で「通常の訂正・日付変更・再開に、エージェントが三つの計算を別々に書く」という優位性の根拠を棄却する。SQLite の方法は一日分を再集計するので、注文が集中する日には費用が増える。厳しいレイテンシ要件が出れば、その入力分布を固定し、差分計算を備える既存方式と比較する。DBSP は集計を含む式から差分計算を導出し、Feldera は COUNT DISTINCT を提供する。ここで実行した対照は SQLite。 [DBSP 原論文](https://arxiv.org/abs/2203.16684)・[Feldera の集計仕様](https://docs.feldera.com/sql/aggregates/)
 
+### 保存形式を変えると同じ値の型でも意味が分かれる
+
+SQLite 3.45.0 は JSON の内部表現を JSONB に変更し、文字列 JSON を格納した従来の BLOB の一部が読めなくなった。3.45.1 は JSONB として解釈できない BLOB に対し、従来のテキスト解釈を復活させた。公式ソースの SHA3-256 を照合して三版をビルドし、3.44.2 が書いた同一のデータベースを順に開いて違いを調べた。 [3.44.2](https://sqlite.org/releaselog/3_44_2.html)・[3.45.0](https://sqlite.org/releaselog/3_45_0.html)・[3.45.1](https://sqlite.org/releaselog/3_45_1.html)・[JSON BLOB の互換性](https://sqlite.org/json1.html#the_json_blob_input_bug)
+
+| 検査 | 一致件数 |
+| --- | ---: |
+| 旧データ7件を 3.44.2・3.45.0・3.45.1 で `json` に渡す | 7/7・2/7・4/7 |
+| 新しい JSONB を加えた11件を、3.45.0・3.45.1 で一律に `TEXT` 化してから `json` に渡す | 両版で 7/11 |
+| 保存した生成元を使って旧 BLOB だけを `TEXT` 化してから `json` に渡す | 両版で 11/11 |
+| 3.45.1 で旧 BLOB を一括変換し、再接続して全件を `json` に渡す | 11/11 |
+
+実際の `jsonb('456')` と、旧版で整数 `3456` として読めた BLOB は、SQL の型もバイト列も一致した。同じ現象を `457` と `458` でも確認した。変換の判断に必要だった情報は、どの形式で値を作ったか。これを保存していたケースは既存の SQL で一括変換できた。混在した時点で型と値しか残っていない場合、二通りの意味を両立させる変換には、生成元を示す別の情報か製品方針が必要になる。計測は既知の入力の互換性を対象とし、性能、導入費、Mizume と既存言語のエージェント作業量は未測定。 [版別の計測](../measurements/sqlite-json-formats.json)
+
+再現には公式の `sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を同じディレクトリに置き、`python3 -m benchmarks.compatibility.sqlite_json_formats SQLITE_ARCHIVES` を実行する。計測には macOS arm64、Python 3、Apple Clang を用いた。
+
 ## 旧版委譲のネイティブ対照
 
 macOS で `python3 benchmarks/stateful/pricing.py` を実行する。Rust 1.96.1 と Apple clang 21.0.0 で、同じ旧ネイティブ関数を引数で受ける公開関数を別々にコンパイルした。要求は「市場 1 の日 16 以降だけ固定料金 21、他は従来どおり」。受け入れ領域は 32 日 × 4 市場 × 16 数量の全 2,048 入力。独立した通常の期待値に加え、旧版の関数ポインタを異なる結果を返す実装へ差し替え、変更範囲外の依存も検査した。

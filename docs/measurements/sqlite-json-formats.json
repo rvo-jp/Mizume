@@ -1,0 +1,174 @@
+{
+  "after_normalization": {
+    "checked": 11,
+    "differences": {}
+  },
+  "collisions": {
+    "456": {
+      "binary": "456",
+      "hex": "33343536",
+      "legacy": "3456"
+    },
+    "457": {
+      "binary": "457",
+      "hex": "33343537",
+      "legacy": "3457"
+    },
+    "458": {
+      "binary": "458",
+      "hex": "33343538",
+      "legacy": "3458"
+    }
+  },
+  "observations": {
+    "3.44.2": {
+      "unqualified": {
+        "checked": 7,
+        "differences": {}
+      }
+    },
+    "3.45.0": {
+      "cast_all": {
+        "checked": 11,
+        "differences": {
+          "binary_456": {
+            "actual": "3456",
+            "expected": "456"
+          },
+          "binary_457": {
+            "actual": "3457",
+            "expected": "457"
+          },
+          "binary_458": {
+            "actual": "3458",
+            "expected": "458"
+          },
+          "binary_object": {
+            "error": "malformed JSON",
+            "expected": "{\"id\":30,\"ok\":true}"
+          }
+        }
+      },
+      "mixed_database": {
+        "checked": 11,
+        "differences": {
+          "legacy_456": {
+            "actual": "456",
+            "expected": "3456"
+          },
+          "legacy_457": {
+            "actual": "457",
+            "expected": "3457"
+          },
+          "legacy_458": {
+            "actual": "458",
+            "expected": "3458"
+          },
+          "legacy_array": {
+            "error": "malformed JSON",
+            "expected": "[1,2]"
+          },
+          "legacy_object": {
+            "error": "malformed JSON",
+            "expected": "{\"id\":30,\"ok\":true}"
+          }
+        }
+      },
+      "old_database": {
+        "checked": 7,
+        "differences": {
+          "legacy_456": {
+            "actual": "456",
+            "expected": "3456"
+          },
+          "legacy_457": {
+            "actual": "457",
+            "expected": "3457"
+          },
+          "legacy_458": {
+            "actual": "458",
+            "expected": "3458"
+          },
+          "legacy_array": {
+            "error": "malformed JSON",
+            "expected": "[1,2]"
+          },
+          "legacy_object": {
+            "error": "malformed JSON",
+            "expected": "{\"id\":30,\"ok\":true}"
+          }
+        }
+      },
+      "use_origin": {
+        "checked": 11,
+        "differences": {}
+      }
+    },
+    "3.45.1": {
+      "cast_all": {
+        "checked": 11,
+        "differences": {
+          "binary_456": {
+            "actual": "3456",
+            "expected": "456"
+          },
+          "binary_457": {
+            "actual": "3457",
+            "expected": "457"
+          },
+          "binary_458": {
+            "actual": "3458",
+            "expected": "458"
+          },
+          "binary_object": {
+            "error": "malformed JSON",
+            "expected": "{\"id\":30,\"ok\":true}"
+          }
+        }
+      },
+      "mixed_database": {
+        "checked": 11,
+        "differences": {
+          "legacy_456": {
+            "actual": "456",
+            "expected": "3456"
+          },
+          "legacy_457": {
+            "actual": "457",
+            "expected": "3457"
+          },
+          "legacy_458": {
+            "actual": "458",
+            "expected": "3458"
+          }
+        }
+      },
+      "old_database": {
+        "checked": 7,
+        "differences": {
+          "legacy_456": {
+            "actual": "456",
+            "expected": "3456"
+          },
+          "legacy_457": {
+            "actual": "457",
+            "expected": "3457"
+          },
+          "legacy_458": {
+            "actual": "458",
+            "expected": "3458"
+          }
+        }
+      },
+      "use_origin": {
+        "checked": 11,
+        "differences": {}
+      }
+    }
+  },
+  "sqlite_source_sha3_256": {
+    "3.44.2": "bd70b012e2d1b3efa132d905224cd0ab476a69b892f8c6b21135756ec7ffbb13",
+    "3.45.0": "f56d8e5e8c61d87b957f1cc60b3042c134d7bc0ca3aba002e6999e8f0af310a3",
+    "3.45.1": "0474604df9e1b69a5544295dd046aad954749279780d557da80f44b958100295"
+  }
+}
