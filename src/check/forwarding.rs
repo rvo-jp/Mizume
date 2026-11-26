@@ -1,4 +1,4 @@
-use super::{MAX_DEPTH, bool_parameter_position};
+use super::{MAX_DEPTH, bool_parameter_position, byte_chain, byte_fold_state};
 use crate::model::{ArgumentPack, Delegation, Graph, Id, Literal, Node, Operator, Type};
 use std::collections::BTreeMap;
 
@@ -32,6 +32,16 @@ pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bo
             flag,
             [when_false, when_true],
         );
+    }
+    if let Delegation::BytePipeline { function, views } = expected {
+        return byte_fold_state(graph, *function) == Some(*returns)
+            && byte_chain::calls(graph, wrapper).is_some_and(|calls| {
+                calls.len() == views.len()
+                    && calls
+                        .iter()
+                        .zip(views)
+                        .all(|(call, view)| call.function == *function && call.view == *view)
+            });
     }
     let Some(bindings) = Forwarding::new(graph, *body) else {
         return false;

@@ -1,0 +1,82 @@
+{
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "dependency_sha256": "3f10ce584dc2ef73628f1bbc3f37b9618ad2aa547233622b07ebc70335bfa5a3",
+  "mizume_sha256": "97943741a204fc9e91f7b358234941ea630303e9332c4e11b1d067668f285eff",
+  "cases": {
+    "manual": {
+      "mode": "manual",
+      "edit_bytes": 2670,
+      "edits": 38,
+      "structural_requirements": [],
+      "saved_examples": 24,
+      "independent": {
+        "existing": {
+          "value": 0,
+          "extend": 0,
+          "split": 0
+        },
+        "existing_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+        "official_status": 0,
+        "accepted": true,
+        "records": {
+          "wire": 0,
+          "archive": 0
+        },
+        "records_sha256": "3acb4af6299be25fe26aae7ff8a7660dfa85ac7bed87144914db8295861ac1ce"
+      },
+      "changed_nodes": 39
+    },
+    "generated": {
+      "mode": "generated",
+      "edit_bytes": 189,
+      "edits": 1,
+      "structural_requirements": [
+        53,
+        65
+      ],
+      "saved_examples": 24,
+      "independent": {
+        "existing": {
+          "value": 0,
+          "extend": 0,
+          "split": 0
+        },
+        "existing_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+        "official_status": 0,
+        "accepted": true,
+        "records": {
+          "wire": 0,
+          "archive": 0
+        },
+        "records_sha256": "3acb4af6299be25fe26aae7ff8a7660dfa85ac7bed87144914db8295861ac1ce"
+      },
+      "changed_nodes": 25
+    },
+    "exception": {
+      "mode": "exception",
+      "edit_bytes": 201,
+      "edits": 1,
+      "structural_requirements": [
+        53,
+        63
+      ],
+      "saved_examples": 24,
+      "independent": {
+        "existing": {
+          "value": 0,
+          "extend": 0,
+          "split": 0
+        },
+        "existing_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+        "official_status": 0,
+        "accepted": true,
+        "records": {
+          "wire": 0,
+          "archive": 0
+        },
+        "records_sha256": "e12125f9bde0aad57081b89710a4a858d79278a2e12f5f7d11f13c8391182e3b"
+      },
+      "changed_nodes": 23
+    }
+  }
+}

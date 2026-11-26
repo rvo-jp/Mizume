@@ -123,10 +123,12 @@ Mizume の累積入力は Rust の2.35倍、C++ の2.69倍だった。呼び出�
 
 ```sh
 python3 -m benchmarks.compatibility.crc32c_binding_recovery REPORT.jsonl \
-    --before /path/to/mizume-at-64ec3ae --checkout CHECKOUT --z3 /path/to/z3
+    --before /path/to/mizume-at-64ec3ae --binary /path/to/mizume-at-4d3d2c8 \
+    --checkout CHECKOUT --z3 /path/to/z3
 # 同じ開始状態とモデルによる比較
 python3 -m benchmarks.compatibility.crc32c_binding_recovery AGENTS.jsonl \
-    --before /path/to/mizume-at-64ec3ae --checkout CHECKOUT --z3 /path/to/z3 --agents
+    --before /path/to/mizume-at-64ec3ae --binary /path/to/mizume-at-4d3d2c8 \
+    --checkout CHECKOUT --z3 /path/to/z3 --agents
 ```
 
 機械再生では、旧処理系は `no_snapshot_repair` を返した。新処理系は、同じ故障版の公開宣言一つで参照先だけを変更した。保存条件32件と外部利用側1,420件に合格した。別の統合テストでは、C 署名の符号まで変わったときは復旧を拒否し、対象外の実装変更と保持例を維持することを確認した。 [再現結果](../measurements/crc32c-binding-recovery.jsonl)・[回帰試験](../../benchmarks/recovery/test_history_recovery.py)
@@ -141,3 +143,14 @@ python3 -m benchmarks.compatibility.crc32c_binding_recovery AGENTS.jsonl \
 | C++ | 122,773 | 39.23秒 | 4 |
 
 入力の中央値は処理系の対照より13.3%減った。Rust より28.3%、C++ より37.9%多く、試行による変動もあった。確定後のエージェントは、全3回で `verify` と `review` を再度呼んだ。次は、修復が確定したリビジョン、変更した境界、維持した条件を応答で照合できるようにし、再調査の呼び出しと必要なレビューを観測する。
+
+## 公開入口の構築を引き受ける
+
+予備試験と同じ受理済みの旧 API から、通信用と保存用を追加する段階を再生する。Mizume の対照は `4d3d2c8`。候補は、ヘッダーと既存関数から宣言と処理順を構築する操作を加えた処理系。公開したツール説明に新操作を載せる。エージェントへの依頼文は対照と同じにし、ハッシュが一致する開始版・アーカイブを供給する。Rust・C++ でも予備試験の開始版と同じヘッダー、アーカイブ、言語サーバー、ビルドを使える。 [構造操作の対比較](../studies/C_HEADER_BINDINGS.md#バイト処理の公開入口を組み立てる)
+
+四方式を各3回、各段階300秒、入出力50万トークンで測る。順序はシード0で入れ替える。公開シンボル、上流の C API 試験、既存・下流の1,420結果を同じ独立採点で検査する。各方式の完了率と、ツール数、入力、時間を残す。新操作が見つかり、生成のための編集が実際に減ったかも集計する。下流 API を追加した後の仕様改訂や導入前の準備費用はこの比較に含まれない。
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
+    --before /path/to/mizume-at-4d3d2c8 --report PIPELINES.jsonl --z3 /path/to/z3
+```

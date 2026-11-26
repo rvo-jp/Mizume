@@ -28,6 +28,12 @@ Google CRC32C の公開 C 関数2件と下流レコード関数2件について�
 
 同じ上流アーカイブを使い、両手順の最終 SPG がバイト単位で一致した。C・C++ の利用側と公開シンボルを照合し、既存 API の852観測と下流 API 追加後の568観測で結果が一致した。アーカイブ側に挿入した故障の発行拒否も一致した。計測は公開宣言を作る編集部分の JSON に限る。ヘッダーの準備、関数 ID の決定、SPG の実装、意味上の役割の確認はこの計測に含めない。 [同一アーカイブでの対比較](../measurements/crc32c-header-exports.json)・[利用側の採点](../benchmarks/CRC32C_BENCHMARK.md#mizume-での導入と改訂の事前検証)
 
+## バイト処理の公開入口を組み立てる
+
+CRC32C の既存公開関数と下流ヘッダーを指定し、通信用と保存用の二つの実装、仮引数、公開宣言を生成した。各入口でヘッダーからペイロードへ更新状態を渡す構築を、38編集・2,670バイトの手組みと1編集・189バイトの生成で照合した。どちらも旧 API の保存例24件と、既存・下流の外部利用側1,420件に合格した。生成版では各入口の委譲先と入力順を保持し、同じ型のビューを二回使う改変を確定前に拒否した。 [使用方法](../PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)・[構築と採点の記録](../measurements/crc32c-pipelines.json)
+
+保存用だけヘッダーを対象外にする構築も、`views:[1]` を指定して同じ1編集で生成した。既存・下流の C 利用側の結果は、保存用だけを改訂する要求に一致した。ここで計測したのは構築操作の JSON 配列のバイト数。エージェントが操作を見つけ、適用し、確定を確認する費用は別の比較で調べる。 [エージェント比較](../benchmarks/CRC32C_BENCHMARK.md#公開入口の構築を引き受ける)
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。
@@ -38,4 +44,5 @@ python3 -m benchmarks.compatibility.lz4_c_workflow /opt/homebrew/opt/lz4 --from-
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout /path/to/crc32c --compare-exports
+python3 -m benchmarks.compatibility.crc32c_pipelines --checkout /path/to/crc32c
 ```

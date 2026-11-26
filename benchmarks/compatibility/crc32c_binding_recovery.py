@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import random
 import subprocess
 import tempfile
 from time import monotonic
@@ -15,30 +14,12 @@ from benchmarks.compatibility import crc32c_agent_trials as pilot
 from benchmarks.compatibility import crc32c_mizume as native
 from benchmarks.migration.api_migration import COMPARISON_MODEL, ROOT
 from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.migration_replay import digest, restore, source_directory
+from benchmarks.migration.migration_replay import digest
 from benchmarks.recovery.literal_repair_replay import call
-
-
-TREATMENTS = (("baseline", "mizume"), ("repair", "mizume"), ("rust", "rust"), ("cpp", "cpp"))
 
 
 def hash_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def starting_artifacts(report, directory):
-    config, *events = map(json.loads, report.read_bytes().splitlines())
-    rows = {row["arm"]: row for row in events if row["phase"] == "recovery"}
-    if (config["config"]["upstream"] != crc.UPSTREAM or len(rows) != 3
-            or not all(rows[arm]["accepted"] and rows[arm]["injected"]["records"] == {"wire": 0, "archive": 210}
-                       for arm in pilot.ARMS)):
-        raise ValueError("expected the three accepted pilot recovery rows")
-    values = {}
-    for arm in pilot.ARMS:
-        approved = directory / arm
-        restore(source_directory(report), rows[arm]["handoff_sha256"], approved)
-        values[arm] = ((approved / ARTIFACTS[arm]).read_bytes(), rows[arm]["input_sha256"])
-    return config["config"], values
 
 
 def replay(args, binary, client, initial, root, changed):
@@ -78,23 +59,6 @@ def replay(args, binary, client, initial, root, changed):
         return dict(input_sha256=captured, injected=injected, rejected="no_snapshot_repair", seconds=seconds)
 
 
-def measure_agents(args, client, starts, stream):
-    logs = source_directory(args.report)
-    logs.mkdir()
-    rng = random.Random(0)
-    sessions = set()
-    for repetition in range(1, args.repetitions + 1):
-        order = list(TREATMENTS)
-        rng.shuffle(order)
-        for treatment, arm in order:
-            binary = args.before if treatment == "baseline" else args.binary
-            local = argparse.Namespace(**dict(vars(args), binary=binary))
-            initial, regression = starts[arm]
-            [row] = pilot.trial(local, client, arm, repetition, initial, logs, sessions,
-                                phases=("recovery",), expected_input=regression)
-            print(json.dumps(dict(row, treatment=treatment)), file=stream, flush=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
@@ -116,7 +80,7 @@ def main():
         raise ValueError("the two Mizume processors must advertise the same tool catalog")
     with tempfile.TemporaryDirectory(prefix="mizume-crc32c-binding-") as folder, args.report.open("x") as stream:
         root = Path(folder).resolve()
-        recorded, starts = starting_artifacts(args.pilot, root / "accepted")
+        recorded, starts = pilot.recorded_stage(args.pilot, root / "accepted", "recovery")
         args.dependency = root / "upstream.a"
         args.dependency.write_bytes(pilot.reproducible_archive(
             args.checkout, root / "build", recorded.get("archive_timestamps")))
@@ -133,7 +97,7 @@ def main():
             result = replay(args, binary, client, starts["mizume"], root / name, changed)
             print(json.dumps(dict(treatment=name, machine_replay=result)), file=stream, flush=True)
         if args.agents:
-            measure_agents(args, client, starts, stream)
+            pilot.measure_agent_stage(args, client, starts, stream, "recovery", "repair")
 
 
 if __name__ == "__main__":

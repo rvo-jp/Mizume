@@ -5,8 +5,9 @@ use crate::{
     model::{Graph, Id, Node},
     native,
     refactor::{
-        BindCArgument, CallArgumentChange, CompatibilityPredicate, ExposeResultDetails,
-        LiteralSelection, PackParameters, PublicMigration, ReferenceRecordExamples,
+        BindCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
+        ExposeResultDetails, LiteralSelection, PackParameters, PublicMigration,
+        ReferenceRecordExamples,
     },
     review::verification::{self, Verify},
 };
@@ -92,6 +93,7 @@ pub(crate) enum Request {
         header: String,
         exports: Vec<native::c_interface::ExportSpec>,
     },
+    ExportCBytePipelines(BytePipelines),
     ChangeCallArgument(CallArgumentChange),
     RepairLiteral {},
     MergeLiterals {
@@ -233,6 +235,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
                 .collect();
             return Ok(json!({"declared_exports":exports}));
+        }
+        Request::ExportCBytePipelines(spec) => {
+            return Ok(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}));
         }
         Request::ImplementDelegation {
             requirement,

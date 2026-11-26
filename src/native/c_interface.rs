@@ -1,10 +1,11 @@
 //! Read external C prototypes with the same compiler used for native output.
 use crate::{
+    check::byte_chain::MAX_VIEWS,
     kernel::{Outcome, failure},
     library::valid_symbol,
     model::{
         ArchivePin, CAbiType, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
-        CResourceBorrow, CSignature, Graph, Id, Literal, Node,
+        CResourceBorrow, CSignature, Graph, Id, Literal, Node, Type,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,26 @@ pub(crate) struct Prototype {
     pub(crate) symbol: String,
     result: CType,
     parameters: Vec<CType>,
+}
+
+impl Prototype {
+    pub(crate) fn byte_view_count(&self, state: Type) -> Option<usize> {
+        let (seed, views) = self.parameters.split_first()?;
+        if seed.scalar()?.graph_type() != state || self.result.scalar()?.graph_type() != state {
+            return None;
+        }
+        let mut pairs = views.chunks_exact(2);
+        let count = pairs.len();
+        ((1..=MAX_VIEWS).contains(&count)
+            && pairs.remainder().is_empty()
+            && pairs.all(|pair| {
+                pair[0]
+                    .bytes()
+                    .is_some_and(|ty| ty.graph_type() == Type::ByteView)
+                    && pair[1].scalar() == Some(CAbiType::Size)
+            }))
+        .then_some(count)
+    }
 }
 
 #[derive(Serialize)]

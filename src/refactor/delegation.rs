@@ -108,6 +108,9 @@ pub(super) fn forwarding_result(
     params: &[Id],
     spec: &Delegation,
 ) -> Outcome<Node> {
+    if let Delegation::BytePipeline { function, views } = spec {
+        return byte_pipeline_result(graph, params, *function, views);
+    }
     let args = forwarding_reads(graph, params)?;
     forward_arguments(graph, args, spec)
 }
@@ -140,8 +143,34 @@ pub(super) fn forward_arguments(
             super::parameter_pack::pack_arguments(graph, pack, &mut args)?;
             Node::Call { function, args }
         }
+        Delegation::BytePipeline { .. } => {
+            unreachable!("byte pipelines use only selected arguments")
+        }
         Delegation::Dispatch { .. } => unreachable!("dispatch installs a complete function body"),
     })
+}
+
+fn byte_pipeline_result(
+    graph: &mut Graph,
+    params: &[Id],
+    function: Id,
+    views: &[usize],
+) -> Outcome<Node> {
+    let mut result = Node::Read { binding: params[0] };
+    for &view in views {
+        let seed = insert_node(graph, result)?;
+        let bytes = insert_node(
+            graph,
+            Node::Read {
+                binding: params[view + 1],
+            },
+        )?;
+        result = Node::Call {
+            function,
+            args: vec![seed, bytes],
+        };
+    }
+    Ok(result)
 }
 
 pub(super) fn forwarding_reads(graph: &mut Graph, params: &[Id]) -> Outcome<Vec<Id>> {

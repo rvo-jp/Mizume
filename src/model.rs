@@ -341,6 +341,10 @@ pub enum Delegation {
         function: Id,
         pack: ArgumentPack,
     },
+    BytePipeline {
+        function: Id,
+        views: Vec<usize>,
+    },
     Dispatch {
         flag: Id,
         when_false: Id,
@@ -355,7 +359,8 @@ impl Delegation {
             | Self::Bound { function, .. }
             | Self::Projection { function, .. }
             | Self::Field { function, .. }
-            | Self::Packed { function, .. } => (function, None),
+            | Self::Packed { function, .. }
+            | Self::BytePipeline { function, .. } => (function, None),
             Self::Dispatch {
                 when_false,
                 when_true,
@@ -1240,7 +1245,8 @@ macro_rules! node_edges {
                 if let Some(spec) = delegation {
                     match spec {
                         Delegation::Default { function, .. }
-                        | Delegation::Bound { function, .. } => {
+                        | Delegation::Bound { function, .. }
+                        | Delegation::BytePipeline { function, .. } => {
                             $reference!(function);
                         }
                         Delegation::Projection { function, project } => {

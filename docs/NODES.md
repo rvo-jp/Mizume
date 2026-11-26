@@ -59,4 +59,6 @@
 
 `delegation` の `{"function":ID,"argument":位置,"value":固定値}` は、指定位置に値を固定して残りの引数を順に転送する契約。C 公開宣言も委譲契約の対象にできる。 [C 入口を固定する操作](PROTOCOL.md#c-公開関数の固定引数付き入口)
 
+`delegation` の `{"function":ID,"views":[0,1]}` は、最初の状態を指定した公開関数へ渡し、バイトビューごとの戻り値を次の状態とする契約。`views` の位置はビューだけを 0 から数える。 [C のバイト処理を組み立てる](PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)
+
 `delegation` の `{"flag":ID,"when_false":ID,"when_true":ID}` は、指定の `bool` 仮引数に応じて公開関数を選び、残りの引数を順に転送する契約。 [条件分岐を生成する操作](PROTOCOL.md#保存例から条件分岐を組み立てる)

@@ -1,3 +1,4 @@
+pub(crate) mod byte_chain;
 pub(crate) mod dispatch;
 pub(crate) mod forwarding;
 
@@ -197,6 +198,14 @@ fn delegation_stub(
             types.splice(range, [Type::Record(pack.record)]);
             signature_matches(graph, function, *returns, types.into_iter())
         }
+        Delegation::BytePipeline {
+            function,
+            ref views,
+        } => {
+            byte_walk_state(graph, wrapper) == Some(*returns)
+                && byte_fold_state(graph, function) == Some(*returns)
+                && byte_chain::valid_views(views, params.len() - 1)
+        }
         Delegation::Dispatch {
             flag,
             when_false,
@@ -387,7 +396,7 @@ pub(crate) fn byte_walk_state(graph: &Graph, function: Id) -> Option<Type> {
     };
     let state = *returns;
     let types = (0..params.len()).map(|index| if index == 0 { state } else { Type::ByteView });
-    ((2..=16).contains(&params.len())
+    ((2..=byte_chain::MAX_VIEWS + 1).contains(&params.len())
         && (state.is_native_scalar() || matches!(state, Type::Record(_)))
         && signature_matches(graph, function, state, types))
     .then_some(state)

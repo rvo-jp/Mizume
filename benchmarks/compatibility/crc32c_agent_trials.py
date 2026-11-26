@@ -18,7 +18,7 @@ from benchmarks.compatibility import crc32c_adoption as crc
 from benchmarks.compatibility import crc32c_mizume as mizume
 from benchmarks.migration.api_migration import COMPARISON_MODEL, GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.migration_replay import archive, source_directory
+from benchmarks.migration.migration_replay import archive, restore, source_directory
 from benchmarks.native.upstream_abi import output
 
 
@@ -319,7 +319,10 @@ extern "C" uint32_t {name}(uint32_t seed, const uint8_t *header, size_t header_s
 
 
 def native_environment(args, workspace):
-    return {"MIZUME_NATIVE_ARCHIVES": str(workspace / "archives"), "MIZUME_Z3": str(args.z3)}
+    settings = {"MIZUME_NATIVE_ARCHIVES": str(workspace / "archives")}
+    if args.z3 is not None:
+        settings["MIZUME_Z3"] = str(args.z3)
+    return settings
 
 
 def environment(args, workspace):
@@ -483,6 +486,40 @@ def run_pilot(args, root, stream):
         for arm in order:
             for row in trial(args, client, arm, repetition, initial[arm], logs, sessions):
                 print(json.dumps(row), file=stream, flush=True)
+
+
+def recorded_stage(report, directory, phase):
+    header, *events = map(json.loads, report.read_bytes().splitlines())
+    config = header["config"]
+    matching = [row for row in events if row["phase"] == phase]
+    rows = {row["arm"]: row for row in matching}
+    if (config["upstream"] != crc.UPSTREAM or len(matching) != len(ARMS) or set(rows) != set(ARMS)
+            or not all(row["accepted"] for row in rows.values())):
+        raise ValueError("expected one accepted pilot row from each development approach")
+    values = {}
+    for arm, row in rows.items():
+        approved = directory / arm
+        restore(source_directory(report), row["handoff_sha256"], approved)
+        values[arm] = ((approved / ARTIFACTS[arm]).read_bytes(), row["input_sha256"])
+    return config, values
+
+
+def measure_agent_stage(args, client, starts, stream, phase, treatment):
+    combinations = (("baseline", "mizume"), (treatment, "mizume"), ("rust", "rust"), ("cpp", "cpp"))
+    logs = source_directory(args.report)
+    logs.mkdir()
+    rng = random.Random(0)
+    sessions = set()
+    for repetition in range(1, args.repetitions + 1):
+        order = list(combinations)
+        rng.shuffle(order)
+        for label, arm in order:
+            binary = args.before if label == "baseline" else args.binary
+            local = argparse.Namespace(**dict(vars(args), binary=binary))
+            initial, input_hash = starts[arm]
+            [row] = trial(local, client, arm, repetition, initial, logs, sessions,
+                          phases=(phase,), expected_input=input_hash)
+            print(json.dumps(dict(row, treatment=label)), file=stream, flush=True)
 
 
 def main():

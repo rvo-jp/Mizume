@@ -1,6 +1,6 @@
 //! Recognize a sequential byte fold whose only changing state is a value accumulator.
 use crate::{
-    check::{byte_fold_state, byte_walk_state},
+    check::{byte_chain, byte_fold_state, byte_walk_state},
     kernel::{Outcome, insert_node},
     model::{Graph, Id, Node, Operator, Type},
 };
@@ -28,77 +28,30 @@ pub(super) struct Composition {
 /// Each walk starts with the result of the preceding one.
 pub(super) fn composition(graph: &Graph, function: Id) -> Option<Composition> {
     let state = byte_walk_state(graph, function)?;
-    let Node::Function {
-        params,
-        body,
-        result,
-        ..
-    } = &graph.nodes[&function]
-    else {
+    let Node::Function { params, .. } = &graph.nodes[&function] else {
         unreachable!("the byte walk was validated")
     };
-    let (&seed, inputs) = params.split_first().expect("the byte walk has a seed");
-    let mut segments = Vec::new();
-    if let Some(walk) = byte_update(graph, function) {
-        segments.push(Segment {
+    let segments = if let Some(walk) = byte_update(graph, function) {
+        vec![Segment {
             input: 1,
             step: walk.step,
-        });
+        }]
     } else {
-        let Node::Block { statements } = &graph.nodes[body] else {
-            return None;
-        };
-        let mut binding = seed;
-        for &statement in statements {
-            let Node::Let { ty, value, .. } = graph.nodes[&statement] else {
-                return None;
-            };
-            if ty != state {
-                return None;
-            }
-            append_walks(graph, value, binding, inputs, &mut segments)?;
-            binding = statement;
-        }
-        append_walks(graph, *result, binding, inputs, &mut segments)?;
-    }
+        byte_chain::calls(graph, function)?
+            .into_iter()
+            .map(|call| {
+                Some(Segment {
+                    input: call.view + 1,
+                    step: byte_update(graph, call.function)?.step,
+                })
+            })
+            .collect::<Option<_>>()?
+    };
     Some(Composition {
         state,
         parameters: params.len(),
         segments,
     })
-}
-
-fn append_walks(
-    graph: &Graph,
-    mut expression: Id,
-    seed: Id,
-    inputs: &[Id],
-    segments: &mut Vec<Segment>,
-) -> Option<()> {
-    let start = segments.len();
-    loop {
-        match &graph.nodes[&expression] {
-            Node::Read { binding } if *binding == seed => break,
-            Node::Call { function, args } => {
-                let &[previous, bytes] = args.as_slice() else {
-                    return None;
-                };
-                let Node::Read { binding } = graph.nodes[&bytes] else {
-                    return None;
-                };
-                let input = 1 + inputs.iter().position(|&id| id == binding)?;
-                if segments.iter().any(|segment| segment.input == input) {
-                    return None;
-                }
-                let step = byte_update(graph, *function)?.step;
-                segments.push(Segment { input, step });
-                expression = previous;
-            }
-            _ => return None,
-        }
-    }
-    segments[start..].reverse();
-    Some(())
 }
 
 /// For a changed walk order use one byte in each of two inverted inputs.

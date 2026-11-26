@@ -278,6 +278,10 @@ def mizume_call(tool, status, arguments):
                     step["requested_snapshot_repair"] = True
                 if isinstance(edit, dict) and edit.get("op") == "change_call_argument":
                     step.setdefault("requested_call_argument_edits", []).append(index)
+                if isinstance(edit, dict) and edit.get("op") == "export_c_byte_pipelines":
+                    pipelines = edit.get("pipelines")
+                    if isinstance(pipelines, list):
+                        step.setdefault("requested_byte_pipelines", []).append(len(pipelines))
                 if not isinstance(edit, dict) or edit.get("op") != "introduce_variant":
                     continue
                 function = edit.get("function")

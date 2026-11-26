@@ -117,6 +117,85 @@ class NativeArchiveTests(unittest.TestCase):
             native.restype = ctypes.c_uint32
             self.assertEqual(native(0xffffffff,b"AB",2), 0xfffffffd)
 
+    def test_synthesizes_and_retains_ordered_c_byte_pipelines(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            header = root / "pipelines.h"
+            declaration = "uint32_t {}(uint32_t, const uint8_t *, size_t, const uint8_t *, size_t);\n"
+            header.write_text("#include <stdint.h>\n#include <stddef.h>\n"
+                              + "".join(declaration.format(name) for name in ("both", "second", "seed_only"))
+                              + "uint32_t mutable(uint32_t, uint8_t *, size_t);\n")
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            state, octet = e.parameters(["state", "octet"])
+            advance = e.binary("add", e.binary("multiply", e.read(state), e.integer(3)), e.read(octet))
+            step = e.function("step", [state, octet], advance)
+            extend, _, _, _ = e.byte_fold("extend", step)
+            e.node("module", name="api", functions=[extend, step], exports=[extend])
+            entry = e.node("c_export", symbol="extend", function=extend,
+                           signature=dict(params=["u32", "const_u8_bytes"], returns="u32"))
+            e.node("requirement", statement="Preserve the original C entry", retained=True,
+                   targets=[entry], inputs=[5, [1]], expected_result=16)
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+
+            operation = dict(op="export_c_byte_pipelines", header=header.name,
+                             accumulator="extend", retained=True)
+            for spec, code in ((dict(symbol="second", views=[1, 1]), "invalid_pipeline_view"),
+                               (dict(symbol="second", views=[2]), "invalid_pipeline_view"),
+                               (dict(symbol="mutable"), "invalid_c_byte_pipeline")):
+                edits = [dict(operation, pipelines=[dict(symbol="both"), spec])]
+                reply, result = call(self.binary, graph, "apply", dict(revision=1, edits=edits))
+                self.assertTrue(reply["isError"], result)
+                self.assertEqual(result["diagnostics"][0]["code"], code, result)
+                self.assertEqual(graph.read_bytes(), before)
+            edit = dict(operation, pipelines=[dict(symbol="both"), dict(symbol="second", views=[1]),
+                                             dict(symbol="seed_only", views=[])])
+            reply, result = call(self.binary, graph, "deliver", dict(revision=1, edits=[edit],
+                                 artifact="dylib", output="pipeline.dylib"))
+            self.assertFalse(reply["isError"], result)
+            exports = result["refactorings"][0]["declared_exports"]
+            lib = ctypes.CDLL(str(root / "pipeline.dylib"))
+            for name, expected in (("both", 57), ("second", 24), ("seed_only", 5)):
+                fn = getattr(lib, name)
+                fn.argtypes = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_size_t,
+                               ctypes.c_void_p, ctypes.c_size_t)
+                fn.restype = ctypes.c_uint32
+                self.assertEqual(fn(5, b"\x01", 1, b"\x09", 1), expected)
+            both = exports[0]
+            before = graph.read_bytes()
+            nodes = json.loads(before)["nodes"]
+            wrapper = nodes[str(both["function"])]
+            buffer_read = nodes[str(wrapper["result"])]["args"][1]
+            fault = dict(op="replace", id=buffer_read, node=dict(kind="read", binding=wrapper["params"][1]))
+            reply, result = call(self.binary, graph, "apply", dict(revision=2, edits=[fault]))
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "delegation_mismatch")
+            self.assertEqual(result["diagnostics"][0]["node"], both["requirement"])
+            self.assertEqual(graph.read_bytes(), before)
+
+            state = json.loads(graph.read_bytes())
+            caller = GraphEdits(revision=state["revision"], next_id=state["next_id"])
+            seed, = caller.parameters(["seed"])
+            views = [caller.node("parameter", name=name, ty="byte_view") for name in ("first", "second")]
+            args = [seed, *views]
+            invokes = caller.node("call", function=both["function"], args=[caller.read(arg) for arg in args])
+            function = caller.function("existing_caller", args, invokes)
+            module = caller.node("module", name="consumer", functions=[function], exports=[function])
+            reply, result = call(self.binary, graph, "apply", dict(revision=2, edits=caller.requests[1:]))
+            self.assertFalse(reply["isError"], result)
+            before = graph.read_bytes()
+            policy = json.loads(before)["next_id"]
+            edits = [
+                dict(op="insert", node=dict(kind="requirement", retained=True, statement="Avoid the old wrapper",
+                     targets=[both["function"]], forbid_calls=dict(modules=[module]))),
+                dict(op="enforce_call_scope", requirement=policy),
+            ]
+            reply, result = call(self.binary, graph, "apply", dict(revision=3, edits=edits))
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "no_equivalent_scope_repair")
+            self.assertEqual(graph.read_bytes(), before)
+
     def test_c_header_binding_resolves_typedefs_and_rolls_back_invalid_groups(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

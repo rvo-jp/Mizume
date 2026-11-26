@@ -1,5 +1,6 @@
 mod audit;
 pub(crate) mod branch_merge;
+mod byte_pipeline;
 mod call_argument;
 mod compatibility;
 pub(crate) mod delegation;
@@ -19,6 +20,7 @@ use crate::{
     },
 };
 pub(crate) use audit::MigrationReceipt;
+pub(crate) use byte_pipeline::{BytePipelines, ExportedPipeline};
 pub(crate) use call_argument::{CallArgumentChange, CallArgumentReceipt};
 pub(crate) use compatibility::CompatibilityPredicate;
 pub(crate) use parameter_pack::{PackParameters, PackedParameters};

@@ -101,8 +101,13 @@ fn forwarding_contracts<'a>(
         else {
             continue;
         };
-        // Dispatch needs to evaluate and retain all original call arguments before branching.
-        if matches!(spec, Delegation::Dispatch { .. }) || current.nodes.get(&id) != Some(node) {
+        // Branches and byte pipelines can omit or reorder arguments. Rewriting
+        // a call would first need to evaluate all its original arguments in order.
+        if matches!(
+            spec,
+            Delegation::Dispatch { .. } | Delegation::BytePipeline { .. }
+        ) || current.nodes.get(&id) != Some(node)
+        {
             continue;
         }
         for &wrapper in wrappers {

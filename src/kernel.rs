@@ -6,8 +6,8 @@ use crate::{
     model::{Graph, Id, Input, Node, ReturnValue, Substitution},
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
-        BindCArgument, BoundCArgument, CallArgumentChange, CallArgumentReceipt,
-        CompatibilityPredicate, ExposeResultDetails, ExposedResultDetails,
+        BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CallArgumentReceipt,
+        CompatibilityPredicate, ExportedPipeline, ExposeResultDetails, ExposedResultDetails,
         InheritedReferenceExamples, LiteralSelection, MigrationReceipt, PackParameters,
         PackedParameters, PublicMigration, ReferenceRecordExamples,
     },
@@ -371,6 +371,14 @@ impl Kernel {
         )?;
         *self.draft_mut()? = trial;
         Ok(declared)
+    }
+
+    pub(crate) fn export_c_byte_pipelines(
+        &mut self,
+        pipelines: BytePipelines,
+    ) -> Outcome<Vec<ExportedPipeline>> {
+        let directory = self.directory().to_path_buf();
+        pipelines.apply(self.draft_mut()?, &directory)
     }
 
     pub(crate) fn complete_call(
