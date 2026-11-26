@@ -73,6 +73,36 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertEqual(result["equivalence"],dict(status="unsupported",side="candidate",node=loop,
                                                         reason="unsupported_statement"))
 
+    def test_only_commutative_operand_swaps_have_identical_terms(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "program.spg.json"
+            e = GraphEdits()
+            functions = {}
+            edits = []
+            for operator in ("add", "subtract"):
+                a, b = e.parameters(("a", "b"))
+                left, right = e.read(a), e.read(b)
+                result = e.binary(operator, left, right)
+                functions[operator] = e.function(operator, [a, b], result)
+                edits.append(dict(op="replace", id=result,
+                                  node=dict(kind="binary", op=operator, left=right, right=left)))
+            roots = list(functions.values())
+            e.node("module", name="api", functions=roots, exports=roots)
+            approved = self.commit(graph, e)
+            reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=edits))
+            self.assertFalse(reply["isError"], applied)
+            request = dict(section="equivalence", base_commit=approved, revision=2)
+            with patch.dict(os.environ, {"MIZUME_Z3":str(graph.with_name("missing-z3"))}):
+                for operator, status in (("add", "equivalent"), ("subtract", "inconclusive")):
+                    reply, report = call(self.binary, graph, "review", dict(request, target=functions[operator]))
+                    self.assertFalse(reply["isError"], report)
+                    self.assertEqual(report["equivalence"]["status"], status)
+            if os.environ.get("MIZUME_Z3") or which("z3"):
+                reply, report = call(self.binary, graph, "review", dict(request, target=functions["subtract"]))
+                self.assertFalse(reply["isError"], report)
+                self.assertEqual(report["equivalence"]["status"], "different")
+                self.assertNotEqual(report["equivalence"]["baseline_result"], report["equivalence"]["candidate_result"])
+
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_counterexample_matches_shift_width_sign_and_native_branches(self):
         with TemporaryDirectory() as directory:

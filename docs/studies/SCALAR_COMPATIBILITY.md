@@ -129,6 +129,18 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
   --compare-before /path/to/mizume-at-bdbd04d
 ```
 
+### 可換な演算の引数順を揃える
+
+対応する純粋な計算に限り、加算・乗算・排他的論理和・等値比較・論理積・論理和で、二つのオペランドをノード ID 順に変換する。引数の順を入れ替えただけなら、生成時の一時変数の順も揃い、同じ式として扱える。減算の引数順を入れ替えた場合は式の差を保持し、ネイティブ実行で戻り値が異なる反例を確認した。
+
+QOI の公開利用側1,000件で、全件再検証する `shared_fresh` を変更前の `de88ae0` と各3回比較した。共有関数の加算順だけを変えた候補で、中央値は5.647秒から0.094秒になり、全件が合格した。局所・共有の故障から両版で得た12反例は上流 C 実装で照合した。新規ノードへの置換や、加算と減算の置換などで生成式が異なる場合には通常のソルバーに委ねる。 [対比較の記録](../measurements/qoi-commutative-proofs.json)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.qoi.qoi_proof_reuse \
+  --consumers 1000 --repetitions 3 --qoi /path/to/qoi \
+  --compare-before /path/to/mizume-at-de88ae0
+```
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。

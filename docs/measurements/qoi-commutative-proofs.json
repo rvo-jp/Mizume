@@ -1,0 +1,376 @@
+{
+  "mizume_sha256": {
+    "before": "d48603b01352bdde919dc3e7a31e2b970a5f48df5ed6d512ba4b8a754a4ba6ad",
+    "current": "c5aa3f831ae9ad13626895c709c13673ed663697a3c2d38b6599897bc33b5154"
+  },
+  "qoi": "ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+  "reference": {
+    "checked_witnesses": 12,
+    "header_sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a"
+  },
+  "results": [
+    {
+      "consumers": 1000,
+      "medians": {
+        "before": {
+          "approved_fresh": 0.092261,
+          "approved_reused": 0.074866,
+          "local_equivalent": 0.101306,
+          "local_fault": 0.64707,
+          "local_fresh": 0.098747,
+          "shared_equivalent": 0.125821,
+          "shared_fault": 0.645148,
+          "shared_fresh": 5.646799
+        },
+        "current": {
+          "approved_fresh": 0.095846,
+          "approved_reused": 0.077359,
+          "local_equivalent": 0.095173,
+          "local_fault": 0.525308,
+          "local_fresh": 0.094951,
+          "shared_equivalent": 0.11685,
+          "shared_fault": 0.66937,
+          "shared_fresh": 0.094061
+        }
+      },
+      "trials": [
+        {
+          "observations": {
+            "before": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.092261,
+                "approved_reused": 0.07307,
+                "local_equivalent": 0.103595,
+                "local_fault": 0.968269,
+                "local_fresh": 0.097559,
+                "shared_equivalent": 0.125821,
+                "shared_fault": 1.256008,
+                "shared_fresh": 5.651409
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            },
+            "current": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.096881,
+                "approved_reused": 0.078748,
+                "local_equivalent": 0.095173,
+                "local_fault": 0.521496,
+                "local_fresh": 0.095123,
+                "shared_equivalent": 0.114875,
+                "shared_fault": 0.697552,
+                "shared_fresh": 0.09428
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            }
+          },
+          "order": [
+            "before",
+            "current"
+          ]
+        },
+        {
+          "observations": {
+            "before": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.092722,
+                "approved_reused": 0.074866,
+                "local_equivalent": 0.098787,
+                "local_fault": 0.64707,
+                "local_fresh": 0.100238,
+                "shared_equivalent": 0.127459,
+                "shared_fault": 0.645148,
+                "shared_fresh": 5.610122
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            },
+            "current": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.095846,
+                "approved_reused": 0.077359,
+                "local_equivalent": 0.093614,
+                "local_fault": 0.525308,
+                "local_fresh": 0.094951,
+                "shared_equivalent": 0.121874,
+                "shared_fault": 0.66937,
+                "shared_fresh": 0.094061
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            }
+          },
+          "order": [
+            "current",
+            "before"
+          ]
+        },
+        {
+          "observations": {
+            "before": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.090739,
+                "approved_reused": 0.075165,
+                "local_equivalent": 0.101306,
+                "local_fault": 0.548447,
+                "local_fresh": 0.098747,
+                "shared_equivalent": 0.121559,
+                "shared_fault": 0.624467,
+                "shared_fresh": 5.646799
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            },
+            "current": {
+              "fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 6556,
+                "baseline_result": 500,
+                "candidate_result": 123456,
+                "function": 6556,
+                "inputs": [
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              },
+              "measured_seconds": {
+                "approved_fresh": 0.090391,
+                "approved_reused": 0.073793,
+                "local_equivalent": 0.09533,
+                "local_fault": 0.547824,
+                "local_fresh": 0.089916,
+                "shared_equivalent": 0.11685,
+                "shared_fault": 0.658502,
+                "shared_fresh": 0.091886
+              },
+              "reused": {
+                "approved_fresh": 0,
+                "approved_reused": 1000,
+                "local_equivalent": 999,
+                "local_fresh": 0,
+                "shared_equivalent": 1000,
+                "shared_fresh": 0
+              },
+              "shared_fault": {
+                "base_commit": "2f1f7adfd940c0be3dee80328608dde5c8aecf22",
+                "base_function": 56,
+                "baseline_result": 54,
+                "candidate_result": 10,
+                "function": 56,
+                "inputs": [
+                  -1431166608,
+                  107377774,
+                  913,
+                  1610614651
+                ],
+                "module": 13044,
+                "requirement": 13045,
+                "status": "different"
+              }
+            }
+          },
+          "order": [
+            "before",
+            "current"
+          ]
+        }
+      ]
+    }
+  ]
+}

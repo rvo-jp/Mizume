@@ -378,6 +378,23 @@ impl<'a> Lower<'a> {
                 self.packed_fields[field].extract(&term)
             }
             Node::Binary { op, left, right } => {
+                // Temporary names follow evaluation order. Sort stable nodes
+                // only for commutative operators in this total fragment.
+                let (left, right) = if right < left
+                    && matches!(
+                        op,
+                        Operator::Add
+                            | Operator::SizeAdd
+                            | Operator::Multiply
+                            | Operator::BitXor
+                            | Operator::Equal
+                            | Operator::And
+                            | Operator::Or
+                    ) {
+                    (right, left)
+                } else {
+                    (left, right)
+                };
                 let left = self.expression(*left, env, values, depth + 1)?;
                 let right = self.expression(*right, env, values, depth + 1)?;
                 binary(*op, &left, &right)
