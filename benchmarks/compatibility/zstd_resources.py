@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, library_name
 from benchmarks.recovery.literal_repair_replay import call
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint, publish
@@ -84,14 +85,21 @@ def build(repository, version, commit, source, assets):
     source.mkdir()
     tar = command(["git", "archive", commit], repository)
     command(["tar", "-x", "-f", "-"], source, stdin=tar)
-    command(["make", "-j2", "-C", "lib", "libzstd.a"], source)
+    flags = ["CFLAGS=-O3 -fPIC"] if LINUX else []
+    command(["make", "-j2", "-C", "lib", *flags, "libzstd.a"], source)
+    built = source / "lib/libzstd.a"
     archive = assets / f"{version}.a"
-    command(["libtool", "-static", "-D", "-o", archive, source / "lib/libzstd.a"], source)
+    if LINUX:
+        shutil.copyfile(built, archive)
+    else:
+        command(["libtool", "-static", "-D", "-o", archive, built], source)
     digest = sha256(archive.read_bytes()).hexdigest()
     pinned = assets / f"{digest}.a"
     archive.rename(pinned)
-    image = source / "reference.dylib"
-    command(["clang", "-dynamiclib", "-Xlinker", "-force_load", "-Xlinker", pinned, "-o", image], source)
+    image = source / library_name("reference")
+    force_archive = (["-Wl,--whole-archive", pinned, "-Wl,--no-whole-archive"] if LINUX
+                     else ["-Xlinker", "-force_load", "-Xlinker", pinned])
+    command(["clang", *SHARED_COMPILER_OPTIONS, *force_archive, "-o", image], source)
     reference = ctypes.CDLL(str(image))
     reference.ZSTD_versionString.restype = ctypes.c_char_p
     if reference.ZSTD_versionString() != version[1:].encode():
@@ -188,9 +196,9 @@ def grade_controls(source, archive, cases, expected):
     for name, text in (("cpp",CPP_CONTROL),("rust",RUST_CONTROL)):
         path = source / ("compare.cpp" if name == "cpp" else "compare.rs")
         path.write_text(text)
-        image = source / f"compare-{name}.dylib"
+        image = source / library_name(f"compare-{name}")
         if name == "cpp":
-            command(["clang++","-std=c++17","-O2","-dynamiclib","-I",source/"lib",
+            command(["clang++","-std=c++17","-O2",*SHARED_COMPILER_OPTIONS,"-I",source/"lib",
                      path,archive,"-o",image],source)
         else:
             command(["rustc","--edition=2024","--crate-type","cdylib","-O",path,
@@ -309,7 +317,7 @@ def run(binary, repository, root, shared_archive, from_header):
             else:
                 edits = [dict(op="replace",id=owner,node=dict(resource,archive=digest)),
                          dict(op="replace",id=error,node=dict(oracle,archive=digest))]
-            name = f"decoder-{index}.dylib"
+            name = library_name(f"decoder-{index}")
             result, wire = publish(binary,graph,revision,edits,name,reference)
             if len(result["verified_requirements"]) != 2 * len(cases):
                 raise ValueError("each fixture must pass through the direct and C entry points")
@@ -325,6 +333,7 @@ def run(binary, repository, root, shared_archive, from_header):
             revision = result["revision"]
             reference = checkpoint(graph, f"Approve {source.name} and the resource lifetime")
     result = {"mizume_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
+              "platform":command(["uname","-sm"],root).decode().strip(),
               "status_counts":{kind:observed[0].count(kind) for kind in sorted(set(observed[0]))},
               "publications":receipts}
     if binding:

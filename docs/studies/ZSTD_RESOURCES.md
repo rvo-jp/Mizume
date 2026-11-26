@@ -14,12 +14,17 @@ v1.5.5 と v1.5.7 を固定し、上流の通常の展開関数で独立に期�
 
 別の外部ライブラリで、二重に取得したハンドルを内側から解放する順序と、通常値・エラー値の両方を返す場合の解放を記録した。ヌルを返す取得には、解放もハンドルの貸し出しも発生しなかった。閉じた範囲の外で借用する編集、取得失敗のブロックで借用する編集、借用先だけ違うアーカイブに変える編集は確定前に拒否された。 [資源と解放順の回帰試験](../../benchmarks/native/test_native_archive.py)
 
+## GNU/Linux での再発行
+
+Debian 13 aarch64 で両版を ELF 用にビルドし、上流ヘッダーから C の利用宣言を作った。資源の取得・借用・解放とエラー判定は同じアーカイブを参照し、v1.5.7 への移行はその参照を一件更新して発行できた。各版で26件の保存条件を検証し、Mizume・Rust・C++ の公開入口は同じ13件に合格した。 [GNU/Linux の発行と採点](../measurements/zstd-resources-linux.json)
+
 ## 再現
 
-macOS arm64 で、上記のタグを取得したローカルの Zstandard リポジトリを指定する。
+macOS arm64 または GNU/Linux aarch64 で、上記のタグを取得したローカルの Zstandard リポジトリを指定する。
 
 ```sh
-cargo build --release --locked --offline
+cargo build --release --locked
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive
+python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
 ```

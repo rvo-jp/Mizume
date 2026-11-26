@@ -1,0 +1,41 @@
+{
+  "binding_edit_bytes": {
+    "from_header": 351,
+    "manual": 344
+  },
+  "cases": 13,
+  "mizume_sha256": "3ece2834bc418fbb9c5f05d907d71b33b808442a84ea466035e2aa0cae7bcc55",
+  "platform": "Linux aarch64",
+  "publications": [
+    {
+      "archive_sha256": "1b9c2d4b2805c98c99fae7028f1c50a105c37abe84e625a3726c59bbc48d089e",
+      "public_cases": 13,
+      "publication_edits": 1,
+      "publication_request_bytes": 411,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "verified_examples": 26,
+      "version": "v1.5.5"
+    },
+    {
+      "archive_sha256": "c6cecbc614d214e2cc1f8905bbe8e9f47aa9a3022f1f8cca385c6dbc77770805",
+      "public_cases": 13,
+      "publication_edits": 1,
+      "publication_request_bytes": 586,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "verified_examples": 26,
+      "version": "v1.5.7"
+    }
+  ],
+  "status_counts": {
+    "0": 6,
+    "1": 2,
+    "2": 3,
+    "3": 2
+  }
+}
