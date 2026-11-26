@@ -163,6 +163,18 @@ python3 -m benchmarks.qoi.qoi_llvm_controls /path/to/qoi --consumers 1 1000 --re
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c
 ```
 
+## CRC32C のバイト走査を全長で比較する
+
+CRC32C の `crc32c_extend` と `crc32c_value` を、外部ライブラリに依存せず SPG から生成した。ベース版と候補版は、初期状態にシードを入れ、同じ入力を0番目から長さの直前まで順に読み、毎回1バイト分の変換を適用する。走査の外側も含めて追加の処理がないことを Kernel が確認する。途中の状態が同じなら、現在の入力バイトに同値な更新を適用した後も状態は同じになる。空入力では両版で初期状態が返る。これにより、有限の入力長を一つずつ列挙せず、1回の更新がすべての状態とバイトで一致することから全長の同値性を確かめられる。
+
+ビット演算の更新を256要素の参照表に置き換える発行に成功した。上流 1.1.2 にリンク済みの C 利用側で、入力の分割、非整列、空入力などを含む284入力、合計852件の戻り値が一致した。故障として表の1要素を変えた版は保存例4件を通ったが、全長の条件は発行を拒否した。1バイトの反例を両版でネイティブ実行し、上流ライブラリでも承認版の結果を確認した。バイトを飛ばす走査へ変えた場合は、候補の走査が対応範囲外だと診断して発行を拒否した。
+
+証明は値を順に読み、一つの32ビット状態へ集約する形に限る。その形を保ちながら内部のアルゴリズムを置き換える場合、エージェントが入力長ごとの証明やハーネスを用意せずに発行条件を引き継げる。一般のループ、外部 C 実装、変更目的に対する正当性、上流の実行性能と同等かはこの結果の範囲外。 [全長の発行結果](../measurements/crc32c-buffer-proof.json)・[0から255の範囲に限定する回帰試験](../../benchmarks/compatibility/test_scalar_equivalence.py)
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.crc32c_table_proof --checkout /path/to/crc32c --whole-buffer
+```
+
 ## 再現
 
 macOS arm64、固定コミットの QOI、Z3 4.15.7、CBMC 6.11.0、スタンドアロンの Kani 0.68.0 と同梱ツールを使う。Kani には配布物が指定する Rust nightly を用意する。Mizume の通常ビルドには、検証を別途行う Z3 の導入は不要。

@@ -545,19 +545,24 @@ fn output_terms(
     Ok(())
 }
 
+pub(super) enum Domain {
+    All,
+    ByteStep,
+}
+
 pub(super) fn query(
-    prior: &Graph,
-    candidate: &Graph,
-    target: Id,
+    (prior, before_id): (&Graph, Id),
+    (candidate, after_id): (&Graph, Id),
     signature: &Boundary,
+    domain: Domain,
 ) -> Result<Option<(String, Strategy)>, (&'static str, Unsupported)> {
     let mut before = Lower::new(prior, "before");
     let mut after = Lower::new(candidate, "after");
     before
-        .function(target, 0)
+        .function(before_id, 0)
         .map_err(|failure| ("baseline", failure))?;
     after
-        .function(target, 0)
+        .function(after_id, 0)
         .map_err(|failure| ("candidate", failure))?;
 
     let args = arguments(signature);
@@ -567,7 +572,7 @@ pub(super) fn query(
         &mut before_outputs,
         BEFORE,
         &mut before,
-        target,
+        before_id,
         signature,
         &args,
     )
@@ -576,7 +581,7 @@ pub(super) fn query(
         &mut after_outputs,
         AFTER,
         &mut after,
-        target,
+        after_id,
         signature,
         &args,
     )
@@ -595,6 +600,10 @@ pub(super) fn query(
     }
 
     let mut query = preamble(signature, &args, &before, &after);
+    if matches!(domain, Domain::ByteStep) {
+        // An octet is zero-extended by the native view read.
+        writeln!(query, "(assert (bvult {} (_ bv256 32)))", args[1]).unwrap();
+    }
     query.push_str(&before_outputs);
     query.push_str(&after_outputs);
     let before_scalars = signature.returns.scalars(BEFORE);

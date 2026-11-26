@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.compatibility.crc32c_table_proof import byte_fold, low_byte
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.history_recovery_trials import git
 from benchmarks.recovery.literal_repair_replay import call
@@ -153,6 +154,35 @@ class ScalarEquivalenceTests(unittest.TestCase):
             self.assertFalse(reply["isError"], report)
             self.assertEqual(report["equivalence"], dict(status="unsupported", side="baseline", node=loop,
                                                          reason="unsupported_statement"))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_byte_traversal_only_assumes_reachable_octet_values(self):
+        with TemporaryDirectory() as directory:
+            graph = Path(directory).resolve() / "fold.spg.json"
+            e = GraphEdits()
+            position, value = e.parameters(("state","value"))
+            direct = e.function("direct", [position,value], e.binary("add", e.read(position), e.read(value)))
+            position, value = e.parameters(("state","value"))
+            narrowed = e.function("narrowed", [position,value],
+                                   e.binary("add", e.read(position), low_byte(e,e.read(value))))
+            public, invocation, call_node, increment = byte_fold(e, "accumulate", direct)
+            e.node("module", name="api", functions=[direct,narrowed,public], exports=[public])
+            approved = self.commit(graph, e)
+            condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every byte sequence",
+                             targets=[public], retained=True, preserve_result_from=approved))
+            change = dict(op="replace", id=invocation, node=dict(call_node, function=narrowed))
+            reply, result = call(self.binary, graph, "apply", dict(revision=1, verify=True, edits=[change,condition]))
+            self.assertFalse(reply["isError"], result)
+            self.assertEqual(len(result["verified_result_equivalence"]), 1)
+            before = graph.read_bytes()
+            skip = dict(op="replace", id=increment, node=dict(kind="size", value=2))
+            reply, result = call(self.binary, graph, "apply", dict(revision=2, verify=True, edits=[skip]))
+            self.assertTrue(reply["isError"], result)
+            issue, = result["diagnostics"]
+            self.assertEqual(issue["code"], "result_equivalence_unresolved")
+            self.assertEqual(issue["result_equivalence"]["side"], "candidate")
+            self.assertEqual(issue["result_equivalence"]["reason"], "byte_traversal_not_supported")
+            self.assertEqual(graph.read_bytes(), before)
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_counterexample_matches_shift_width_sign_and_native_branches(self):

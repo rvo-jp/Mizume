@@ -1101,12 +1101,15 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     if let Some(commit) = preserve_result_from {
                         let module = matches!(targets.as_slice(), [target]
                             if matches!(graph.nodes.get(target), Some(Node::Module { .. })));
+                        let public_byte_fold = matches!(targets.as_slice(), [target]
+                            if memberships.get(target).is_some_and(|member| member.exported)
+                            && signature_matches(graph, *target, Type::I32, [Type::I32, Type::ByteView].into_iter()));
                         if !*retained
                             || !crate::history::valid_oid(commit)
-                            || !(module || public_function)
+                            || !(module || public_function || public_byte_fold)
                         {
                             analysis.error("invalid_result_equivalence", id,
-                                "retain the exact approved Git commit and one module or public function with scalar or record values");
+                                "retain an exact approved Git commit and one module, a public function with scalar or record values, or a public i32/byte_view fold");
                         }
                     }
                     if let Some(condition) = postcondition

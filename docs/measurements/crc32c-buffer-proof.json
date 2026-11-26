@@ -1,0 +1,49 @@
+{
+  "approved_table_entries": 256,
+  "artifact_sha256": "efc42c7af0672601b27ad92db785bb8a8506d6e65593ab5414abcee72bc76324",
+  "changed_traversal": {
+    "base_commit": "f48282cfe39c0302be1b4856d25b4fe4709e3810",
+    "base_function": 228,
+    "function": 228,
+    "node": 228,
+    "reason": "byte_traversal_not_supported",
+    "requirement": 242,
+    "side": "candidate",
+    "status": "unsupported"
+  },
+  "consumer": {
+    "client_sha256": "14080d5bddf551a1fcfad42aef8ce4d3ffd7cf2f290c365de8c483a163f6d963",
+    "input_sha256": "d8da68fd9935168a0da8675d8e4917913e56ca68aed9b44386f8e3fcd8a985f0",
+    "library_sha256": "efc42c7af0672601b27ad92db785bb8a8506d6e65593ab5414abcee72bc76324",
+    "mismatches": {
+      "extend": 0,
+      "split": 0,
+      "value": 0
+    },
+    "output_sha256": "c9137b180f204cd55fcd40d5fc9832591622e82104a5cf706db1ace2bf635f21",
+    "records": 284
+  },
+  "independent_observations": 852,
+  "mizume_sha256": "7a8dceffda8ee08e07f14674779affa1196f49ae7c70c46beab0a6a691a62598",
+  "mutated_index": 113,
+  "passing_examples_on_fault": 4,
+  "proof_and_delivery_seconds": 1.68844,
+  "rejection": "result_equivalence_failed",
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "whole_buffer": true,
+  "witness": {
+    "base_commit": "f48282cfe39c0302be1b4856d25b4fe4709e3810",
+    "base_function": 228,
+    "baseline_result": 2096879566,
+    "candidate_result": 2096879567,
+    "function": 228,
+    "inputs": [
+      134267022,
+      [
+        0
+      ]
+    ],
+    "requirement": 242,
+    "status": "different"
+  }
+}

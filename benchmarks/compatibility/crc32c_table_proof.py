@@ -81,27 +81,62 @@ def lookup_step(edits):
     return function, table, lookup
 
 
-def setup(binary, graph):
+def byte_fold(edits, name, step):
+    seed, = edits.parameters(["seed"])
+    data = edits.node("parameter", name="data", ty="byte_view")
+    state = edits.node("let", name="state", ty="i32", value=edits.read(seed))
+    offset = edits.node("let", name="offset", ty="size", value=edits.node("size", value=0))
+    length = edits.node("view_len", view=edits.read(data))
+    condition = edits.binary("size_less_than", edits.read(offset), length)
+    byte = edits.node("view_byte", view=edits.read(data), index=edits.read(offset))
+    invocation = dict(kind="call", function=step, args=[edits.read(state), byte])
+    call_id = edits.node(**invocation)
+    update = edits.node("set", binding=state, value=call_id)
+    one = edits.node("size", value=1)
+    advance = edits.node("set", binding=offset, value=edits.binary("size_add", edits.read(offset), one))
+    repeat = edits.node("while", condition=condition, body=edits.node("block", statements=[update,advance]))
+    function = edits.node("function", name=name, params=[seed,data], returns="i32",
+                          body=edits.node("block", statements=[state,offset,repeat]), result=edits.read(state))
+    return function, call_id, invocation, one
+
+
+def c_entry(edits, function, symbol, params):
+    return edits.node("c_export", symbol=symbol, function=function,
+                      signature=dict(params=params, returns="u32"))
+
+
+def setup(binary, graph, whole_buffer):
     edits = GraphEdits()
     baseline = bitwise_step(edits)
     candidate, table, definition = lookup_step(edits)
-    params = edits.parameters(("seed", "octet"))
-    invocation = dict(kind="call", function=baseline, args=[edits.read(arg) for arg in params])
-    call_id = edits.node(**invocation)
-    public = edits.function("extend_byte", params, call_id)
-    export = edits.node("c_export", symbol="extend_byte", function=public,
-                        signature=dict(params=["u32","u32"], returns="u32"))
-    edits.node("module", name="crc32c", functions=[baseline,candidate,public], exports=[public])
+    if whole_buffer:
+        public, call_id, invocation, increment = byte_fold(edits, "crc32c_extend", baseline)
+        export = c_entry(edits, public, "crc32c_extend", ["u32","const_u8_bytes"])
+        data = edits.node("parameter", name="data", ty="byte_view")
+        value = edits.function("crc32c_value", [data],
+                               edits.node("call", function=public, args=[edits.integer(0),edits.read(data)]))
+        c_entry(edits, value, "crc32c_value", ["const_u8_bytes"])
+        api = [public,value]
+    else:
+        params = edits.parameters(("seed", "octet"))
+        invocation = dict(kind="call", function=baseline, args=[edits.read(arg) for arg in params])
+        call_id = edits.node(**invocation)
+        public = edits.function("extend_byte", params, call_id)
+        export = c_entry(edits, public, "extend_byte", ["u32","u32"])
+        increment = None
+        api = [public]
+    edits.node("module", name="crc32c", functions=[baseline,candidate,*api], exports=api)
     for seed, octet in ((0,0), (1,0xab), (0xffffffff,0xff), (0x80000000,0x51)):
+        fixture = [octet] if whole_buffer else octet
         edits.node("requirement", statement="The C entry preserves the Castagnoli checksum", retained=True,
-                   targets=[export], inputs=[signed(seed),octet],
+                   targets=[export], inputs=[signed(seed),fixture],
                    expected_result=signed(upstream.checksum(seed, bytes([octet]))))
     edits.commit(binary, graph)
     git(graph.parent,"init","--quiet")
     git(graph.parent,"add",graph.name)
     git(graph.parent,"commit","--quiet","-m","Approve the bitwise CRC32C step")
     approved = git(graph.parent,"rev-parse","HEAD").stdout.strip()
-    return approved, public, call_id, dict(invocation,function=candidate), table, definition
+    return approved, public, call_id, dict(invocation,function=candidate), table, definition, increment
 
 
 def crc32c_call(library):
@@ -134,14 +169,36 @@ def independent_observations(candidate, original, witness):
     return count
 
 
-def trial(binary, original, graph):
-    approved, public, call_id, invocation, table, definition = setup(binary, graph)
-    condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every CRC32C byte extension",
+def buffer_observations(checkout, candidate, original, witness):
+    consumer = upstream.compile_client(checkout, original, original.parent / "consumer")
+    cases = list(upstream.corpus())
+    approved = upstream.observe(consumer, original, cases)
+    observed = upstream.observe(consumer, candidate, cases)
+    if (any(approved["mismatches"].values()) or any(observed["mismatches"].values())
+            or approved["output_sha256"] != observed["output_sha256"]):
+        raise ValueError(("C consumer rejected the table implementation", observed))
+    seed, octets = witness["inputs"]
+    payload = bytes(octets)
+    reference = crc32c_call(original)
+    accepted = crc32c_call(candidate)
+    expected = reference(seed & WORD_MASK, payload, len(payload))
+    if ((witness["baseline_result"] & WORD_MASK) != expected
+            or accepted(seed & WORD_MASK, payload, len(payload)) != expected
+            or (witness["candidate_result"] & WORD_MASK) == expected
+            or len(payload) != 1):
+        raise ValueError(("the original library did not corroborate the whole-buffer witness", witness))
+    return observed
+
+
+def trial(binary, checkout, original, graph, whole_buffer):
+    approved, public, call_id, invocation, table, definition, increment = setup(binary, graph, whole_buffer)
+    artifact = upstream.LIB if whole_buffer else "approved.dylib"
+    condition = dict(op="insert", node=dict(kind="requirement", statement="Preserve every CRC32C extension",
         retained=True, targets=[public], preserve_result_from=approved))
     edits = [dict(op="replace",id=call_id,node=invocation), condition]
     started = monotonic()
     accepted = ok(binary, graph, "deliver", dict(revision=1, edits=edits, artifact="dylib",
-                  output="approved.dylib", preserve_from=approved, receipt="summary"))
+                  output=artifact, preserve_from=approved, receipt="summary"))
     seconds = monotonic() - started
     if accepted["verified_result_equivalence_count"] != 1 or accepted["artifact"]["status"] != "published":
         raise ValueError(("table replacement was not proved and published", accepted))
@@ -158,6 +215,8 @@ def trial(binary, original, graph):
             or (graph.parent / "fault.dylib").exists()):
         raise ValueError(("a one-entry regression must be rejected by the retained proof", refusal))
     seed, octet = witness["inputs"]
+    if whole_buffer:
+        octet, = octet
     if (((seed ^ -1) ^ octet) & 255) != BROKEN_INDEX:
         raise ValueError(("counterexample did not touch the modified entry", witness))
     shadow = graph.parent / "independent-fault"
@@ -169,24 +228,45 @@ def trial(binary, original, graph):
     if len(saved_examples) != 4 or not all(case["passed"] for case in saved_examples):
         raise ValueError("the retained examples should miss this deliberately uncovered cell")
 
-    count = independent_observations(graph.parent / "approved.dylib", original, witness)
-    return dict(approved_table_entries=256, independent_observations=count,
-                passing_examples_on_fault=len(saved_examples), proof_and_delivery_seconds=round(seconds,6),
-                artifact_sha256=sha256((graph.parent / "approved.dylib").read_bytes()).hexdigest(),
-                mizume_sha256=sha256(binary.read_bytes()).hexdigest(), mutated_index=BROKEN_INDEX,
-                rejection=item["code"], witness=witness)
+    library = graph.parent / artifact
+    result = dict(approved_table_entries=256, whole_buffer=whole_buffer,
+                  passing_examples_on_fault=len(saved_examples), proof_and_delivery_seconds=round(seconds,6),
+                  artifact_sha256=sha256(library.read_bytes()).hexdigest(),
+                  mizume_sha256=sha256(binary.read_bytes()).hexdigest(), mutated_index=BROKEN_INDEX,
+                  rejection=item["code"], witness=witness)
+    if whole_buffer:
+        observed = buffer_observations(checkout, library, original, witness)
+        result["independent_observations"] = observed["records"] * len(upstream.FIELDS)
+        result["consumer"] = observed
+        skip = dict(op="replace", id=increment, node=dict(kind="size", value=2))
+        reply, refusal = call(binary, graph, "deliver", dict(revision=2, edits=[skip], artifact="dylib",
+                              output="skipping.dylib", diagnostics="summary"))
+        issue, = refusal["diagnostics"]
+        if (not reply["isError"] or issue["code"] != "result_equivalence_unresolved"
+                or issue["result_equivalence"]["reason"] != "byte_traversal_not_supported"
+                or issue["result_equivalence"]["side"] != "candidate" or graph.read_bytes() != before
+                or (graph.parent / "skipping.dylib").exists()):
+            raise ValueError(("the proof must refuse changes to the traversal", refusal))
+        result["changed_traversal"] = issue["result_equivalence"]
+    else:
+        result["independent_observations"] = independent_observations(library, original, witness)
+    return result
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--whole-buffer", action="store_true",
+                        help="also prove the read-only sequential loop around the byte update")
     args = parser.parse_args()
+    checkout = args.checkout.resolve()
     with TemporaryDirectory(prefix="mizume-crc32c-table-proof-") as temporary:
         root = Path(temporary).resolve()
         build = root / "upstream"
-        upstream.build_upstream(args.checkout.resolve(),build)
-        result = trial(args.binary.resolve(), build / upstream.LIB, root / "crc32c.spg.json")
+        upstream.build_upstream(checkout,build)
+        result = trial(args.binary.resolve(), checkout, build / upstream.LIB,
+                       root / "crc32c.spg.json", args.whole_buffer)
         print(json.dumps(dict(upstream=upstream.UPSTREAM, **result),indent=2,sort_keys=True))
 
 
