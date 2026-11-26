@@ -488,12 +488,19 @@ impl Comparison {
         self.baseline.historical()
     }
 
-    pub(crate) fn validate_revisions(
+    pub(crate) fn select_revisions(
         &self,
         plan: Option<&plan::PreparedPlan>,
-        revisions: &BTreeSet<Id>,
-    ) -> Outcome<()> {
-        plan::validate_revisions(&self.baseline.graph, &self.candidate, plan, revisions)
+        explicit: &BTreeSet<Id>,
+        target: Option<Id>,
+    ) -> Outcome<BTreeSet<Id>> {
+        plan::select_revisions(
+            &self.baseline.graph,
+            &self.candidate,
+            plan,
+            explicit,
+            target,
+        )
     }
 
     pub(crate) fn require_preservation(
@@ -501,11 +508,16 @@ impl Comparison {
         commit: String,
         verified: &VerifiedArtifact,
         revisions: &BTreeSet<Id>,
+        revision_target: Option<Id>,
     ) -> Outcome<Value> {
         let (assessment, mut items, _) =
             preservation::summarize(self, Some(verified), false, revisions);
         let mut receipt = json!({"base_commit":commit,"checks":assessment});
-        if !revisions.is_empty() {
+        if let Some(target) = revision_target {
+            let samples: Vec<_> = revisions.iter().take(4).collect();
+            receipt["approved_revision_scope"] =
+                json!({"target":target,"count":revisions.len(),"sample_ids":samples});
+        } else if !revisions.is_empty() {
             receipt["approved_revisions"] = json!(revisions);
         }
         if assessment.status == preservation::Status::Passed {

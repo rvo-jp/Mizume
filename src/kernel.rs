@@ -83,13 +83,15 @@ pub(crate) struct ReleaseChecks<'a> {
     pub(crate) baseline: Option<&'a str>,
     pub(crate) plan: Option<&'a str>,
     pub(crate) revise_requirements: &'a BTreeSet<Id>,
+    pub(crate) revise_requirements_for: Option<Id>,
 }
 
-pub(crate) struct PreparedRelease<'a> {
+pub(crate) struct PreparedRelease {
     commit: PreparedCommit,
     comparison: Option<(String, Comparison)>,
     plan: Option<plan::PreparedPlan>,
-    revisions: &'a BTreeSet<Id>,
+    revisions: BTreeSet<Id>,
+    revision_target: Option<Id>,
 }
 
 struct PreparedCommit {
@@ -732,48 +734,55 @@ impl Kernel {
         self.save_commit(prepared)
     }
 
-    pub(crate) fn prepare_release<'a>(
+    pub(crate) fn prepare_release(
         &self,
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
-        release: ReleaseChecks<'a>,
-    ) -> Outcome<PreparedRelease<'a>> {
+        release: ReleaseChecks<'_>,
+    ) -> Outcome<PreparedRelease> {
         let commit = self.prepare_commit(policy, migration)?;
         let draft = self.draft()?;
-        proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
         let check_results = proofs::has_checks(draft);
+        let proposed = (release.plan.is_some() || release.baseline.is_some() || check_results)
+            .then(|| {
+                let mut proposed = draft.clone();
+                proposed.tracked_ids = commit.tracked_ids.clone();
+                proposed.revision = commit.receipt.revision;
+                Arc::new(proposed)
+            });
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
             plan: None,
-            revisions: release.revise_requirements,
+            revisions: BTreeSet::new(),
+            revision_target: release.revise_requirements_for,
         };
-        if release.plan.is_some() || release.baseline.is_some() || check_results {
-            let mut proposed = draft.clone();
-            proposed.tracked_ids = prepared.commit.tracked_ids.clone();
-            proposed.revision = prepared.commit.receipt.revision;
-            let proposed = Arc::new(proposed);
+        if let Some(proposed) = &proposed {
             if let Some(reference) = release.plan {
                 let (commit, plan) = crate::history::snapshot_at(self.store.path(), reference)?;
-                prepared.plan = Some(plan::prepare(commit, plan, &proposed)?);
+                prepared.plan = Some(plan::prepare(commit, plan, proposed)?);
             }
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
-                let comparison = Comparison::prepare(baseline, Arc::clone(&proposed))?;
-                comparison.validate_revisions(prepared.plan.as_ref(), prepared.revisions)?;
+                let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
+                prepared.revisions = comparison.select_revisions(
+                    prepared.plan.as_ref(),
+                    release.revise_requirements,
+                    prepared.revision_target,
+                )?;
                 prepared.comparison = Some((commit, comparison));
             }
-            if check_results {
-                prepared.commit.receipt.proofs =
-                    proofs::verify(self.store.path(), &proposed, None)?;
-            }
+        }
+        proofs::require_preserved(&self.committed, draft, &prepared.revisions)?;
+        if let Some(proposed) = proposed.filter(|_| check_results) {
+            prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
         }
         Ok(prepared)
     }
 
     pub(crate) fn commit_release(
         &mut self,
-        mut prepared: PreparedRelease<'_>,
+        mut prepared: PreparedRelease,
         artifact: &native::VerifiedArtifact,
         verified: &native::VerifiedRequirements,
     ) -> Outcome<Commit> {
@@ -782,8 +791,12 @@ impl Kernel {
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
         }
         if let Some((commit, comparison)) = prepared.comparison {
-            prepared.commit.receipt.preservation =
-                Some(comparison.require_preservation(commit, artifact, prepared.revisions)?);
+            prepared.commit.receipt.preservation = Some(comparison.require_preservation(
+                commit,
+                artifact,
+                &prepared.revisions,
+                prepared.revision_target,
+            )?);
         }
         self.save_commit(prepared.commit)
     }

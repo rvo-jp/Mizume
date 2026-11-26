@@ -441,7 +441,7 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 `verify` は `result_equivalence` に要求 ID、比較先、判定を返す。モジュールを指定した条件では、モジュールと比較した関数の ID も返す。`summary:true` の場合は `result_equivalence_summary` に関数ごとの同値、相違、判断不能の件数と、同値以外の先頭 4 件を返す。基準版のモジュールから対象を取得できない場合は、条件について一件の判断不能を返す。CI では `verify` の `strict:true` を使うと、保存例の失敗、同値性の不合格・判断不能、未確定の構造条件をエラーとして返す。少なくとも一件の保存例または保持した同値性が必要になる。`apply` の `verify:true` と `deliver` は条件を再実行し、相違や判断不能があれば確定を拒否する。モジュールを照合中に見つけた最初の拒否理由で打ち切る。成功時の `verified_result_equivalence` は条件の ID。`receipt:"summary"` では `verified_result_equivalence_count` を返す。発行ではこの条件に加え、成果物の種類に対応するネイティブ試験にも合格する必要がある。
 
-`deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と `revise_requirements` によって改訂対象を指定する。比較対象として指定した関数またはモジュールと条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。モジュールの基準を改訂すると、新たに承認した版の公開範囲を使う。
+`deliver` は確定済みの作業版にあるこの条件を、同じ発行操作で外したり別の参照へ付け替えたりする編集を拒否する。承認済みの過去の発行版の条件も守るには、完全なそのコミットを `preserve_from` に指定する。意図した仕様改訂では、変更後の要求を含む `plan_from` と [改訂対象の指定](AGENT_INTEGRATION.md#検証した成果物を発行する)を使う。比較対象として指定した関数またはモジュールと条件の種類を保ち、新しく承認した参照に候補が合うことを確認して発行する。モジュールの基準を改訂すると、新たに承認した版の公開範囲を使う。
 
 ### 承認した出力条件を確定に使う
 
@@ -453,7 +453,7 @@ MCP とシェルの `verify`、JSON Lines の `{"op":"verify","reuse":true}`、M
 
 検証付きの `apply`、`deliver`、Git の構造統合、履歴修復の確定前にも検査する。`verify` の `postconditions` は条件ごとの判定、`postconditions_summary` は成立・違反・判断不能の件数と先頭の例を返す。`strict:true` は違反と判断不能をエラーとして返す。成功した確定操作では `verified_postconditions` が要求 ID を返し、短い受領結果では `verified_postconditions_count` を返す。違反の診断 `postcondition_failed` には、両関数で確認した反例が入る。
 
-発行時の条件の取り外しや付け替えは拒否する。条件を意図して改訂する場合は `plan_from` と `revise_requirements` を使い、明示した承認版の条件が成立することを検査する。 [出力条件の検証](studies/RESULT_POSTCONDITIONS.md)
+発行時の条件の取り外しや付け替えは拒否する。条件を意図して改訂する場合は `plan_from` と [改訂対象の指定](AGENT_INTEGRATION.md#検証した成果物を発行する)を使い、明示した承認版の条件が成立することを検査する。 [出力条件の検証](studies/RESULT_POSTCONDITIONS.md)
 
 ### 承認済みのフィールド対応を復旧する
 

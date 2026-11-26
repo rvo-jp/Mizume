@@ -195,5 +195,80 @@ class ReleasePlanTests(unittest.TestCase):
             self.assertEqual(run([self.project / "report", str(value)], self.project, 5)[0], 7 + 2 * value)
 
 
+    def test_approved_target_revises_more_than_sixty_four_checks_without_authorizing_other_targets(self):
+        e = GraphEdits()
+        param, = e.parameters(["selection"])
+        selection = e.read(param)
+        entry = e.function("report", [param], selection)
+        other_value = e.integer(7)
+        other = e.function("other", [], other_value)
+        e.node("module", name="independent", functions=[other], exports=[other])
+        e.requests.append(dict(op="set_entry", entry=entry))
+        examples = [dict(kind="requirement", statement=f"Exit for input {value}", targets=[entry],
+                         inputs=[value], exit_code=value, retained=True) for value in range(1, 71)]
+        ids = [e.node(**example) for example in examples]
+        other_example = dict(kind="requirement", statement="Other still returns seven", targets=[other],
+                             expected_result=7, retained=True)
+        other_id = e.node(**other_example)
+        e.commit(self.binary, self.graph)
+        baseline = self.checkpoint("Approve the former entry and independent function")
+        start = self.graph.read_bytes()
+
+        def revised(identifier, replacement):
+            return [dict(op="set_requirement_retained", id=identifier, retained=False),
+                    dict(op="replace", id=identifier, node=replacement)]
+
+        plan = [edit for value, identifier, example in zip(range(1, 71), ids, examples, strict=True)
+                for edit in revised(identifier, dict(example, exit_code=2 * value))]
+
+        def approve(edits, title):
+            self.graph.write_bytes(start)
+            reply, receipt = call(self.binary, self.graph, "apply", dict(revision=1, edits=edits))
+            self.assertFalse(reply["isError"], receipt)
+            return self.checkpoint(title), self.graph.read_bytes()
+
+        approved, approved_bytes = approve(plan, "Approve the entry's new outputs")
+        wide, wide_bytes = approve([*plan, *revised(other_id, dict(other_example, statement="Other returns eight", expected_result=8))],
+                                   "Record a plan that also changes an independent function")
+
+        def implementation():
+            draft = GraphEdits(2, self.state()["next_id"])
+            left, right = draft.read(param), draft.read(param)
+            draft.requests.append(dict(op="replace", id=selection, node=dict(
+                kind="binary", op="add", left=left, right=right)))
+            return draft.requests[1:]
+
+        def rejected(plan, options, status, edits):
+            before = self.graph.read_bytes()
+            reply, result = self.deliver(plan, edits, "refused", **options)
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], status)
+            self.assertEqual(self.graph.read_bytes(), before)
+            self.assertFalse((self.project / "refused").exists())
+            return result["diagnostics"][0]
+
+        self.assertEqual(self.graph.read_bytes(), wide_bytes)
+        extra = dict(op="replace", id=other_value, node=dict(kind="i32", value=8))
+        scope = dict(preserve_from=baseline, revise_requirements_for=entry)
+        diagnostic = rejected(wide, scope, "release_preservation_failed", [*implementation(), extra])
+        self.assertEqual(diagnostic["release_preservation"]["checks"]["baseline_comparison"]["regression"], 1)
+        self.assertEqual(diagnostic["release_preservation"]["approved_revision_scope"]["count"], len(ids))
+
+        self.graph.write_bytes(approved_bytes)
+        edits = implementation()
+        rejected(approved, dict(preserve_from=baseline, revise_requirements=ids), "invalid_arguments", edits)
+        rejected(approved, dict(scope, revise_requirements=[ids[0]]), "invalid_arguments", edits)
+        rejected(approved, dict(revise_requirements_for=entry), "invalid_arguments", edits)
+        rejected(approved, dict(scope, revise_requirements_for=other), "invalid_requirement_revision", edits)
+        reply, result = self.deliver(approved, edits, "report", receipt="summary", **scope)
+        self.assertFalse(reply["isError"], result)
+        self.assertEqual(result["artifact"]["status"], "published")
+        self.assertEqual(result["preservation"]["approved_revision_scope"],
+                         {"target":entry, "count":len(ids), "sample_ids":ids[:4]})
+        self.assertEqual(result["verified_requirements_count"], len(ids) + 1)
+        self.assertEqual(result["preservation"]["checks"]["status"], "passed")
+        for value in (1, 70):
+            self.assertEqual(run([self.project / "report", str(value)], self.project, 5)[0], 2 * value)
+
 if __name__ == "__main__":
     unittest.main()

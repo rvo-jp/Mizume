@@ -222,11 +222,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements names the specific old requirements superseded by verified conditions in the plan. If publication fails after commit, retry build on that revision with a new name.",
+            "Apply ordered edits, verify native conditions, commit and publish the tested artifact to a new filename. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. If publication fails after commit, retry build on that revision with a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},
                 "preserve_from":git_commit,"plan_from":git_commit,
-                "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true}}),
+                "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
+                "revise_requirements_for":id}),
             &["revision", "edits", "output"],
             false
         ),
@@ -566,6 +567,7 @@ struct Deliver {
     plan_from: Option<String>,
     #[serde(default)]
     revise_requirements: Vec<Id>,
+    revise_requirements_for: Option<Id>,
     #[serde(default)]
     artifact: native::DeliveryArtifact,
     #[serde(default)]
@@ -579,6 +581,7 @@ struct Publication<'a> {
     preserve_from: Option<&'a str>,
     plan_from: Option<&'a str>,
     revise_requirements: &'a BTreeSet<Id>,
+    revise_requirements_for: Option<Id>,
     artifact: native::DeliveryArtifact,
 }
 
@@ -638,14 +641,15 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             let revisions = BTreeSet::from_iter(args.revise_requirements.iter().copied());
             if revisions.len() != args.revise_requirements.len()
                 || revisions.len() > MAX_REQUIREMENT_REVISIONS
-                || (!revisions.is_empty()
+                || (!revisions.is_empty() && args.revise_requirements_for.is_some())
+                || ((!revisions.is_empty() || args.revise_requirements_for.is_some())
                     && (args.preserve_from.is_none() || args.plan_from.is_none()))
             {
                 return Err(failure(
                     "invalid_arguments",
                     None,
                     format!(
-                        "revise_requirements needs preserve_from and plan_from and up to {MAX_REQUIREMENT_REVISIONS} distinct requirement IDs"
+                        "with preserve_from and plan_from, choose up to {MAX_REQUIREMENT_REVISIONS} distinct revise_requirements IDs or one revise_requirements_for target"
                     ),
                 ));
             }
@@ -682,6 +686,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     preserve_from: args.preserve_from.as_deref(),
                     plan_from: args.plan_from.as_deref(),
                     revise_requirements: &revisions,
+                    revise_requirements_for: args.revise_requirements_for,
                     artifact: args.artifact,
                 }),
             )
@@ -1504,6 +1509,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     baseline: publication.preserve_from,
                     plan: publication.plan_from,
                     revise_requirements: publication.revise_requirements,
+                    revise_requirements_for: publication.revise_requirements_for,
                 },
             )?;
             let (verified, binary) =

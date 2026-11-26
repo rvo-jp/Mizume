@@ -1,0 +1,36 @@
+{
+  "after_length": 32,
+  "approved_conditions": 13,
+  "before_length": 64,
+  "independent_native": {
+    "decode_head": {
+      "failed": 0,
+      "passed": 12
+    },
+    "decode_prefix": {
+      "failed": 0,
+      "passed": 48
+    }
+  },
+  "mizume_sha256": "66628858aec85453abedfa8436932a9f22afa99556cf07168c0646b94b070990",
+  "pinned_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f",
+  "preserved_public_symbols": 2,
+  "release": "v1.10.0",
+  "scoped_approval": {
+    "receipt": {
+      "count": 13,
+      "sample_ids": [
+        104,
+        105,
+        106,
+        107
+      ],
+      "target": 103
+    },
+    "selection_bytes": {
+      "explicit": 77,
+      "scope": 31
+    }
+  },
+  "upstream_archive_sha256": "4a1ce7dec412701f69eff86a71725f79e98307eae698a9b4cde7e0722f4b447f"
+}

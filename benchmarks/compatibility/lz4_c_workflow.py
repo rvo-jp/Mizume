@@ -375,8 +375,22 @@ def check_approved_revision(binary, project, graph, legacy, fixed, constant, blo
             or len(revisions) != len(blocks) + 1 or preservation["checks"]["c_abi"]["preserved"] != 2
             or native != {API:{"passed":len(blocks)*len(SIZES),"failed":0},FIXED:{"passed":len(blocks),"failed":0}}):
         raise ValueError("the approved revision should preserve both C declarations and the other behavior")
+    accepted_snapshot = semantic_snapshot(graph)
+    graph.write_bytes(before)
+    scoped_release = "fixed-32-scoped.dylib"
+    scoped, _ = graph_query(binary, graph, "deliver", dict(args, output=scoped_release,
+                            revise_requirements_for=fixed, receipt="summary"))
+    scope = scoped["preservation"]["approved_revision_scope"]
+    if (scope != {"target":fixed, "count":len(revisions), "sample_ids":sorted(revisions)[:4]}
+            or scoped["artifact"]["status"] != "published" or semantic_snapshot(graph) != accepted_snapshot
+            or observe(project / scoped_release, blocks, True, fixed_length=new_length) != native):
+        raise ValueError("target-scoped approval must produce the same release")
+    selectors = {"explicit": {"revise_requirements": revisions}, "scope": {"revise_requirements_for": fixed}}
+    selection_bytes = {mode:len(json.dumps(selector, separators=(",", ":")).encode())
+                       for mode, selector in selectors.items()}
     return {"before_length":PREFIX,"after_length":new_length,"approved_conditions":len(revisions),
             "preserved_public_symbols":2,"independent_native":native,
+            "scoped_approval":{"selection_bytes":selection_bytes,"receipt":scope},
             "decisions":{
                 "unapproved":dict(accepted=False, stage="preservation", old_fixed_failures=len(blocks)),
                 "approved":dict(accepted=True, stage="release", independent_native=native),

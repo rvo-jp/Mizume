@@ -204,13 +204,35 @@ fn rejected(mut report: Value, items: Vec<Value>, empty: bool) -> crate::kernel:
     diagnostics
 }
 
-pub(super) fn validate_revisions(
+pub(super) fn select_revisions(
     previous: &Graph,
     candidate: &Graph,
     plan: Option<&PreparedPlan>,
-    revisions: &BTreeSet<Id>,
-) -> Outcome<()> {
-    for &id in revisions {
+    explicit: &BTreeSet<Id>,
+    target: Option<Id>,
+) -> Outcome<BTreeSet<Id>> {
+    let revisions = if let Some(target) = target {
+        let selected: BTreeSet<_> = previous
+            .nodes
+            .iter()
+            .filter_map(|(&id, node)| {
+                let prior = Checks::retained(node)?;
+                (prior.targets == [target] && Some(node) != candidate.nodes.get(&id)).then_some(id)
+            })
+            .collect();
+        if selected.is_empty() {
+            return Err(failure(
+                "invalid_requirement_revision",
+                target,
+                "the approved plan has no changed retained requirements for this target",
+            ));
+        }
+        selected
+    } else {
+        explicit.clone()
+    };
+
+    for &id in &revisions {
         let old = previous.nodes.get(&id);
         let new = candidate.nodes.get(&id);
         let prior = old.and_then(Checks::retained);
@@ -229,5 +251,5 @@ pub(super) fn validate_revisions(
             ));
         }
     }
-    Ok(())
+    Ok(revisions)
 }
