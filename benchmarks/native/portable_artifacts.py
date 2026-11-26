@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.native.native_format import DYNAMIC_RPATH, library_name
 
 HEADER = """#include <stddef.h>
 #include <stdint.h>
@@ -94,7 +95,7 @@ def exercise(binary, graph, arch):
     before = graph.read_bytes()
     requirements = {}
     linux = sys.platform == "linux"
-    library = "libprobe.so.1" if linux else "probe.dylib"
+    library = "libprobe.so.1" if linux else library_name("probe")
     for kind, name in (("executable", "program"), ("dylib", library)):
         report = request(binary, graph, "deliver", dict(revision=1, edits=[], artifact=kind, output=name))
         if (report["revision"] != 1 or report["artifact"]["status"] != "published"
@@ -108,11 +109,10 @@ def exercise(binary, graph, arch):
     request(binary, graph, "build", dict(artifact="c_header", output="generated.h"))
     (root / "client.c").write_text(CLIENT)
     target = (f"--target={arch}-unknown-linux-gnu",) if linux else ("-arch", arch)
-    rpath = "-Wl,-rpath,$ORIGIN" if linux else "-Wl,-rpath,@loader_path"
     for kind, package in (("dynamic", library), ("static", "probe.o")):
         name = f"client-{kind}"
         execute("clang", *target, "-std=c17", "-Werror", "-include", "original.h",
-                "client.c", package, rpath, "-o", name, cwd=root)
+                "client.c", package, DYNAMIC_RPATH, "-o", name, cwd=root)
         execute(root / name, cwd=root)
     return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), revision=1,
                 checked_requirements=requirements, executable_exit=42, native_cases_per_c_client=4,

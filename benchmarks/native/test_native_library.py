@@ -10,6 +10,9 @@ import unittest
 from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, inspect_solution, run, submit
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.public_migration import make_public
+from benchmarks.native.native_format import (
+    DYNAMIC_RPATH, exported_symbols, library_dependencies, library_name, loader_name,
+)
 
 
 class NativeLibraryTests(unittest.TestCase):
@@ -27,7 +30,7 @@ class NativeLibraryTests(unittest.TestCase):
         exe = directory / name
         code, _, error, _ = run(
             ["clang", "-std=c17", "-Wall", "-Werror", c, "-L", directory, "-lbilling",
-             "-Wl,-rpath,@loader_path", "-o", exe], directory, 30)
+             DYNAMIC_RPATH, "-o", exe], directory, 30)
         self.assertEqual(code, 0, error)
         return exe
 
@@ -46,7 +49,7 @@ class NativeLibraryTests(unittest.TestCase):
             edits = self.working_edits(graph)
             edits.node("c_export", symbol="billing_fee", function=names["rates", "fee"], arity=1)
             edits.commit(self.binary, graph)
-            output = "libbilling.dylib"
+            output = library_name("libbilling")
             build = {"artifact": "dylib", "output": output}
             header = {"artifact":"c_header", "output":"billing.h"}
             self.assertNotIn("diagnostics", self.call(graph, "build", **build))
@@ -58,7 +61,7 @@ class NativeLibraryTests(unittest.TestCase):
                     return !(billing_fee(0) == 3 && billing_fee(INT32_MAX) == INT32_MIN + 2);
                 }""")
             self.assertEqual(run([old], v1, 3)[0], 0)
-            self.assertIn("@rpath/libbilling.dylib", run(["otool", "-L", old], v1, 3)[1])
+            self.assertIn(loader_name(output), library_dependencies(old))
             old_hash = hashlib.sha256(old.read_bytes()).digest()
             graph = Path(shutil.copyfile(graph, v2 / graph.name))
             state, _ = inspect_solution(self.binary, graph)
@@ -84,12 +87,10 @@ class NativeLibraryTests(unittest.TestCase):
                 }""")
             copied = Path(shutil.copy2(old, v2 / old.name))
             self.assertEqual(hashlib.sha256(copied.read_bytes()).digest(), old_hash)
-            (v1 / output).rename(v1 / "unused.dylib")
+            (v1 / output).rename(v1 / library_name("unused"))
             for exe in (new, copied):
                 self.assertEqual(run([exe], v2, 3)[0], 0)
-            code, symbols, error, _ = run(["nm", "-gjU", v2 / output], v2, 3)
-            self.assertEqual(code, 0, error)
-            self.assertEqual(set(symbols.splitlines()), {"_billing_fee", "_billing_adjustable"})
+            self.assertEqual(exported_symbols(v2 / output), {"billing_fee", "billing_adjustable"})
 
     def test_invalid_bindings_and_transitive_effects(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -117,9 +118,9 @@ class NativeLibraryTests(unittest.TestCase):
             edits.requests.append({"op": "replace", "id": block,
                                    "node": {"kind": "block", "statements": [array]}})
             edits.commit(self.binary, graph)
-            result = self.call(graph, "build", artifact="dylib", output="libeffects.dylib")
+            result = self.call(graph, "build", artifact="dylib", output=library_name("libeffects"))
             self.assertEqual(result["diagnostics"][0]["code"], "unsupported_library_effect")
-            self.assertFalse((root / "libeffects.dylib").exists())
+            self.assertFalse((root / library_name("libeffects")).exists())
 
     def test_persisted_signature_and_reachable_holes(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -133,7 +134,7 @@ class NativeLibraryTests(unittest.TestCase):
             edits.node("module", name="rates", functions=[price], exports=[price])
             binding = edits.node("c_export", symbol="price", arity=0, function=price)
             edits.commit(self.binary, graph)
-            self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output="first.dylib"))
+            self.assertNotIn("diagnostics", self.call(graph, "build", artifact="dylib", output=library_name("first")))
 
             state, _ = inspect_solution(self.binary, graph)
             price_node = state["nodes"][str(price)]
@@ -150,9 +151,9 @@ class NativeLibraryTests(unittest.TestCase):
             changed = self.call(graph, "apply", revision=state["revision"], edits=[
                 {"op": "replace", "id": literal, "node": {"kind": "hole", "ty": "i32"}}])
             self.assertNotIn("diagnostics", changed)
-            failure = self.call(graph, "build", artifact="dylib", output="next.dylib")
+            failure = self.call(graph, "build", artifact="dylib", output=library_name("next"))
             self.assertEqual(failure["diagnostics"][0]["code"], "unfilled_hole")
-            self.assertFalse((root / "next.dylib").exists())
+            self.assertFalse((root / library_name("next")).exists())
             self.assertNotIn("diagnostics",self.call(graph,"build",artifact="c_header",output="price.h"))
             self.assertIn("int32_t price(void);",(root/"price.h").read_text())
             state, _ = inspect_solution(self.binary, graph)
@@ -279,7 +280,7 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertNotIn("diagnostics", self.call(graph,"build",artifact="c_header",output="billing.h"))
             self.assertIn("int32_t inspect(const uint8_t *, size_t *, int32_t, uint8_t *, size_t *);",
                           (root / "billing.h").read_text())
-            build = {"artifact":"dylib","output":"libbilling.dylib"}
+            build = {"artifact":"dylib","output":library_name("libbilling")}
             self.assertNotIn("diagnostics", self.call(graph,"build",**build))
             executable = self.link(root, "client", """
                 #include "billing.h"
@@ -292,15 +293,15 @@ class NativeLibraryTests(unittest.TestCase):
                         && output[0] == 33 && output[1] == 97 && output[2] == 7 && output[3] == 44);
                 }""")
             self.assertEqual(run([executable], root, 3)[0], 0)
-            (root / build["output"]).rename(root / "original.dylib")
+            (root / build["output"]).rename(root / library_name("original"))
 
             swapped = dict(result_binding, lengths=[{"parameter":0,"field":written},{"parameter":2,"field":consumed}])
             edits = [dict(op="replace",id=boundary,node=dict(declaration,result=swapped))]
-            refused = self.call(graph,"deliver",revision=1,edits=edits,artifact="dylib",output="wrong.dylib",
+            refused = self.call(graph,"deliver",revision=1,edits=edits,artifact="dylib",output=library_name("wrong"),
                                 preserve_from=approval)
             self.assertEqual(refused["diagnostics"][0]["code"], "release_preservation_failed", refused)
             self.assertEqual(graph.read_bytes(), base.read_bytes())
-            self.assertFalse((root / "wrong.dylib").exists())
+            self.assertFalse((root / library_name("wrong")).exists())
             receipt = self.call(graph,"apply",revision=1,verify=True,edits=edits)
             self.assertEqual(receipt.get("verified_requirements"), [example], receipt)
             compare = dict(base=base.name,section="prior_summary",example_scope="affected",compare_baseline=True)

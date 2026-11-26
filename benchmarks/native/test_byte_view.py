@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from benchmarks.migration.api_migration import ARTIFACTS, GraphEdits, ROOT, run, submit
+from benchmarks.native.native_format import DYNAMIC_RPATH, MMAP_OPTIONS, library_name
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -94,11 +95,12 @@ class ByteViewTests(unittest.TestCase):
             result, payload = call(self.binary, mcp_graph, "apply", {"revision": 0, "edits": e.requests[1:]})
             self.assertFalse(result["isError"], payload)
             self.assertEqual(mcp_graph.read_bytes(), original)
-            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / library_name("libbytes"))}])
             submit(self.binary, graph, [{"op":"compile","artifact":"c_header","output":str(root / "bytes.h")}])
             client = root / "client.c"
             client.write_text("""#include "bytes.h"
 #include <sys/mman.h>
+#include <stdio.h>
 int main(void) {
     unsigned char bytes[] = {0, 128, 255};
     if (next(SIZE_MAX) != 0 || next(UINT32_MAX) != (size_t)UINT32_MAX+1 ||
@@ -112,16 +114,16 @@ int main(void) {
         if (word(raw,n,0)!=(uint32_t)-31 || word(raw,5,5-n)!=(uint32_t)-31) return 4;
     if (word(NULL,0,SIZE_MAX)!=(uint32_t)-31 || word(raw,5,SIZE_MAX-1)!=(uint32_t)-31) return 5;
     size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
-    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
-    if (p == MAP_FAILED) return 2;
+    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MIZUME_TEST_MAP_FLAGS,-1,0);
+    if (p == MAP_FAILED) { perror("map full-width input"); return 2; }
     p[0]=42; p[high]=231;
     int ok = word(p,n,high-3)==UINT32_C(0xe7000000) && word(p,n,high-2)==(uint32_t)-31 &&
              length(p,n)==n && get_byte(p,n,high)==231 && get_byte(p,n,n)==-1;
     return munmap(p,n) || !ok;
 }
 """)
-            for command in (["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", client,
-                              "-L.", "-lbytes", "-Wl,-rpath,@loader_path", "-o", "client"], [root / "client"]):
+            for command in (["clang", "-std=c17", *MMAP_OPTIONS, "-O2", "-Wall", "-Werror", client,
+                              "-L.", "-lbytes", DYNAMIC_RPATH, "-o", "client"], [root / "client"]):
                 code, _, err, _ = run(command, root, 30)
                 self.assertEqual(code, 0, err)
 
@@ -129,7 +131,7 @@ int main(void) {
             reply, artifact = call(self.binary, graph, "build", output)
             self.assertFalse(reply["isError"], artifact)
             self.assertEqual(artifact["revision"],1)
-            code, _, err, _ = run(["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", client,
+            code, _, err, _ = run(["clang", "-std=c17", *MMAP_OPTIONS, "-O2", "-Wall", "-Werror", client,
                                    "exports.o", "-o", "object-client"], root, 30)
             self.assertEqual(code,0,err)
             self.assertEqual(run([root / "object-client"], root, 30)[0],0)
@@ -256,10 +258,11 @@ int main(void) {
             e.node("module", name="bytes", functions=apis, exports=apis)
             e.commit(self.binary, graph)
             original = graph.read_bytes()
-            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / "libbytes.dylib")}])
+            submit(self.binary, graph, [{"op":"compile","artifact":"dylib","output":str(root / library_name("libbytes"))}])
             (root / "client.c").write_text("""#include <stddef.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <stdio.h>
 extern int32_t put(void *, size_t, size_t, int32_t);
 extern size_t capacity(void *, size_t);
 extern int32_t copy_first(const void *, size_t, void *, size_t);
@@ -275,16 +278,16 @@ int main(void) {
         copy_first(NULL,0,bytes+2,2) || bytes[2] != 255 || bytes[3] != 10)
         return 2;
     size_t high = (size_t)UINT32_MAX + 1, n = high + 1;
-    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
-    if (p == MAP_FAILED) return 3;
+    unsigned char *p = mmap(NULL,n,PROT_READ|PROT_WRITE,MIZUME_TEST_MAP_FLAGS,-1,0);
+    if (p == MAP_FAILED) { perror("map full-width output"); return 3; }
     p[0] = 42;
     int ok = capacity(p,n) == n && put(p,n,high,231) && !put(p,n,n,1) &&
              p[0] == 42 && p[high] == 231;
     return munmap(p,n) || !ok;
 }
 """)
-            for command in (["clang", "-std=c17", "-D_DARWIN_C_SOURCE", "-O2", "-Wall", "-Werror", "client.c",
-                              "-L.", "-lbytes", "-Wl,-rpath,@loader_path", "-o", "client"], [root / "client"]):
+            for command in (["clang", "-std=c17", *MMAP_OPTIONS, "-O2", "-Wall", "-Werror", "client.c",
+                              "-L.", "-lbytes", DYNAMIC_RPATH, "-o", "client"], [root / "client"]):
                 code, _, err, _ = run(command, root, 30)
                 self.assertEqual(code, 0, err)
 
@@ -421,7 +424,7 @@ int main(void) {
             self.assertTrue(reply["isError"],refused)
             self.assertEqual(refused["diagnostics"][0]["code"],"external_link_required")
             self.assertEqual(graph.read_bytes(),original)
-            reply, unlinked = call(self.binary,graph,"build",dict(artifact="dylib",output="ffi.dylib"))
+            reply, unlinked = call(self.binary,graph,"build",dict(artifact="dylib",output=library_name("ffi")))
             self.assertTrue(reply["isError"],unlinked)
             self.assertEqual(unlinked["diagnostics"][0]["code"],"external_link_required")
             mismatch = dict(op="replace",id=arguments[0],node=dict(kind="read",binding=params[1]))

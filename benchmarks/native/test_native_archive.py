@@ -5,13 +5,15 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT, run
 from benchmarks.migration.concurrent_git import git
+from benchmarks.native.native_format import (
+    DYNAMIC_RPATH, LINUX, MMAP_OPTIONS, exported_symbols, installed_names, library_name, loader_name,
+)
 from benchmarks.recovery.draft_recovery import exchange
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -22,27 +24,31 @@ class NativeArchiveTests(unittest.TestCase):
     def make_archive(self, root, assets, name, contents):
         source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
         source.write_text(contents)
-        for command in (["clang","-std=c17","-O2","-c",source,"-o",obj],["ar","-rcs",archive,obj]):
+        for command in (["clang","-std=c17","-O2","-fPIC","-c",source,"-o",obj],["ar","-rcs",archive,obj]):
             code, _, error, _ = run(command,root,30)
             self.assertEqual(code,0,error)
         digest = sha256(archive.read_bytes()).hexdigest()
         archive.rename(assets / f"{digest}.a")
         return digest
 
-    def test_universal_file_must_contain_a_static_archive_for_the_current_target(self):
+    def test_a_relocatable_object_is_not_a_static_archive_for_the_current_target(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             source = root / "supplier.c"
             source.write_text("int supplier(void) { return 7; }\n")
-            objects = []
-            for arch in ("arm64", "x86_64"):
-                compiled = root / f"{arch}.o"
-                code, _, error, _ = run(["clang","-arch",arch,"-c",source,"-o",compiled],root,30)
-                self.assertEqual(code,0,error)
-                objects.append(compiled)
             provider = root / "supplier.a"
-            code, _, error, _ = run(["lipo","-create",*objects,"-output",provider],root,30)
-            self.assertEqual(code,0,error)
+            if LINUX:
+                code, _, error, _ = run(["clang", "-c", source, "-o", provider], root, 30)
+                self.assertEqual(code, 0, error)
+            else:
+                objects = []
+                for arch in ("arm64", "x86_64"):
+                    compiled = root / f"{arch}.o"
+                    code, _, error, _ = run(["clang", "-arch", arch, "-c", source, "-o", compiled], root, 30)
+                    self.assertEqual(code, 0, error)
+                    objects.append(compiled)
+                code, _, error, _ = run(["lipo", "-create", *objects, "-output", provider], root, 30)
+                self.assertEqual(code, 0, error)
             digest = sha256(provider.read_bytes()).hexdigest()
             provider.rename(root / f"{digest}.a")
             graph = root / "program.spg.json"
@@ -55,11 +61,11 @@ class NativeArchiveTests(unittest.TestCase):
             e.commit(self.binary, graph)
             before = graph.read_bytes()
             with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(root)}):
-                reply, result = call(self.binary, graph, "build", dict(artifact="dylib", output="out.dylib"))
+                reply, result = call(self.binary, graph, "build", dict(artifact="dylib", output=library_name("out")))
             self.assertTrue(reply["isError"], result)
             self.assertEqual(result["diagnostics"][0]["code"], "invalid_native_archive")
             self.assertEqual(graph.read_bytes(), before)
-            self.assertFalse((root / "out.dylib").exists())
+            self.assertFalse((root / library_name("out")).exists())
 
     def test_header_exports_preserve_exact_types_and_reject_wrong_pointer_roles(self):
         with TemporaryDirectory() as tmp:
@@ -109,11 +115,11 @@ class NativeArchiveTests(unittest.TestCase):
                            targets=[boundary], inputs=[-1,[32,17]], expected_result=-3, retained=True))
             refresh = dict(edit, exports=[dict(declaration,id=boundary)])
             reply, published = call(self.binary, graph, "deliver", dict(revision=2, edits=[refresh,example],
-                                    artifact="dylib", output="provider.dylib"))
+                                    artifact="dylib", output=library_name("provider")))
             self.assertFalse(reply["isError"], published)
             self.assertEqual(published["refactorings"][0]["declared_exports"],[{"symbol":"fingerprint","id":boundary}])
             self.assertEqual(published["artifact"]["status"],"published")
-            native = ctypes.CDLL(str(root / "provider.dylib")).fingerprint
+            native = ctypes.CDLL(str(root / library_name("provider"))).fingerprint
             native.argtypes = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_size_t)
             native.restype = ctypes.c_uint32
             self.assertEqual(native(0xffffffff,b"AB",2), 0xfffffffd)
@@ -164,14 +170,14 @@ class NativeArchiveTests(unittest.TestCase):
             edit = dict(operation, pipelines=[dict(symbol="both"), dict(symbol="second", views=[1]),
                                              dict(symbol="seed_only", views=[])])
             reply, result = call(self.binary, graph, "deliver", dict(revision=1, edits=[edit],
-                                 artifact="dylib", output="pipeline.dylib"))
+                                 artifact="dylib", output=library_name("pipeline")))
             self.assertFalse(reply["isError"], result)
             exports = result["refactorings"][0]["declared_exports"]
             reply, header_result = call(self.binary, graph, "inspect_c_header",
                                         dict(header=header.name, symbols=["both"]))
             self.assertFalse(reply["isError"], header_result)
             self.assertNotIn("byte_pipeline", header_result)
-            lib = ctypes.CDLL(str(root / "pipeline.dylib"))
+            lib = ctypes.CDLL(str(root / library_name("pipeline")))
             for name, expected in (("both", 57), ("second", 24), ("seed_only", 5)):
                 fn = getattr(lib, name)
                 fn.argtypes = (ctypes.c_uint32, ctypes.c_void_p, ctypes.c_size_t,
@@ -546,7 +552,7 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertFalse(reply["isError"],verified)
                 self.assertEqual([row["requirement"] for row in verified["function_checks"] if row["passed"]],
                                  [requirement,count_requirement])
-                for mode, filename in (("c_import_header","imports.h"),("c_header","client.h"),("dylib","libffi.dylib")):
+                for mode, filename in (("c_import_header","imports.h"),("c_header","client.h"),("dylib",library_name("libffi"))):
                     reply, built = call(self.binary,graph,"build",dict(artifact=mode,output=filename))
                     self.assertFalse(reply["isError"],built)
                 self.assertIn("int32_t layout_test(const char *, char *, int32_t, int32_t, int32_t);",
@@ -556,7 +562,7 @@ class NativeArchiveTests(unittest.TestCase):
                     #include "client.h"
                     int main(void) {
                         const size_t low = INT32_MAX, high = low + 1;
-                        char *memory = mmap(0, high, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANON, -1, 0);
+                        char *memory = mmap(0, high, PROT_READ|PROT_WRITE, MIZUME_TEST_MAP_FLAGS, -1, 0);
                         if (memory == MAP_FAILED) return 1;
                         memory[0] = 59;
                         size_t unchanged = 3;
@@ -570,8 +576,8 @@ class NativeArchiveTests(unittest.TestCase):
                         return munmap(memory, high) || !ok;
                     }
                 """)
-                for command in (["clang","-std=c17","-D_DARWIN_C_SOURCE","-Wall","-Werror","main.c",
-                                 "-L.","-lffi","-Wl,-rpath,@loader_path","-o","client"],[root/"client"]):
+                for command in (["clang","-std=c17",*MMAP_OPTIONS,"-Wall","-Werror","main.c",
+                                 "-L.","-lffi",DYNAMIC_RPATH,"-o","client"],[root/"client"]):
                     code, _, error, _ = run(command,root,30)
                     self.assertEqual(code,0,error)
                 for malformed in (
@@ -636,12 +642,11 @@ class NativeArchiveTests(unittest.TestCase):
                     checked = report["function_checks"]
                     self.assertTrue(all(row["passed"] for row in checked),report)
                     self.assertEqual([(r["requirement"],r["actual"]) for r in checked],expected)
-                reply, linked = call(self.binary,graph,"build",dict(artifact="dylib",output="linked.dylib"))
+                reply, linked = call(self.binary,graph,"build",dict(artifact="dylib",output=library_name("linked")))
                 self.assertFalse(reply["isError"],linked)
-                self.assertTrue((root/"linked.dylib").is_file())
-                code, exports, error, _ = run(["nm","-gjU",root/"linked.dylib"],root,30)
-                self.assertEqual(code,0,error)
-                self.assertEqual(exports.splitlines(),["_counter"])
+                self.assertTrue((root/library_name("linked")).is_file())
+                exports = exported_symbols(root / library_name("linked"))
+                self.assertEqual(exports, {"counter"})
 
                 for change, diagnostic in ((dict(symbol="missing_count"),"missing_native_symbol"),
                                            (dict(archive="../host.a"),"invalid_archive_digest")):
@@ -1148,6 +1153,7 @@ class NativeArchiveTests(unittest.TestCase):
             assets.mkdir()
             trace = root / "library-inode"
             archive = self.make_archive(root,assets,"identity",r"""
+#define _GNU_SOURCE
 #define _DARWIN_C_SOURCE
 #include <dlfcn.h>
 #include <stdint.h>
@@ -1181,7 +1187,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
             boundary = e.node("c_export",symbol="identity",function=function,signature=signature)
             e.commit(self.binary,graph)
             original = graph.read_bytes()
-            target = root / "libidentity.dylib"
+            target = root / library_name("libidentity")
             args = dict(revision=1,artifact="dylib",output=target.name)
             acceptance = dict(kind="requirement",statement="Native C identity",targets=[boundary],
                               inputs=[42, {"output": {"initial": [0, 0], "expected": [42, 0]}}],
@@ -1201,9 +1207,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
                 self.assertFalse(reply["isError"],receipt)
                 self.assertEqual(receipt["artifact"]["status"],"published")
                 self.assertEqual(target.stat().st_ino,int(trace.read_text()))
-                code, link_name, error, _ = run(["otool","-D",target],root,30)
-                self.assertEqual(code,0,error)
-                self.assertEqual(link_name.splitlines()[-1],"@rpath/libidentity.dylib")
+                self.assertEqual(installed_names(target), [loader_name(target.name)])
 
                 git(root, "init", "--quiet")
                 git(root, "add", "--", graph.name)
@@ -1211,7 +1215,7 @@ int32_t library_identity(int32_t value, uint8_t *output, size_t capacity) {
                 reference = git(root, "rev-parse", "HEAD").stdout.strip()
                 requirement = receipt["verified_requirements"][0]
                 original = graph.read_bytes()
-                args = dict(args, revision=2, preserve_from=reference, output="next.dylib")
+                args = dict(args, revision=2, preserve_from=reference, output=library_name("next"))
                 altered = dict(acceptance, inputs=[42, {"output": {"initial": [0, 0], "expected": [43, 0]}}])
                 edits = [dict(op="replace", id=offset, node=dict(kind="i32", value=1)),
                          dict(op="set_requirement_retained", id=requirement, retained=False),
@@ -1289,19 +1293,18 @@ int32_t write_result(uint8_t *output, size_t capacity) {
                 before = graph.read_bytes()
                 new_note = dict(op="insert", node=dict(kind="requirement", statement="Release note", targets=[boundary]))
                 reply, refusal = call(self.binary, graph, "deliver", dict(revision=1, artifact="dylib",
-                                      output="refused.dylib", edits=[new_note]))
+                                      output=library_name("refused"), edits=[new_note]))
                 self.assertTrue(reply["isError"], refusal)
                 self.assertEqual(refusal["diagnostics"][0]["node"], checks[1]["requirement"])
                 self.assertEqual(trace.read_text(), "x")
                 self.assertEqual(graph.read_bytes(), before)
-                self.assertFalse((root / "refused.dylib").exists())
+                self.assertFalse((root / library_name("refused")).exists())
 
     def test_derives_retained_pipeline_examples_from_the_approved_c_entry(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            suffix = ".so" if sys.platform == "linux" else ".dylib"
-            records = "records" + suffix
-            wrong_output = "wrong" + suffix
+            records = library_name("records")
+            wrong_output = library_name("wrong")
             assets = root / "archives"
             assets.mkdir()
             digest = self.make_archive(root, assets, "step", """

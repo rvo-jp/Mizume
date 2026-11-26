@@ -46,6 +46,13 @@ cargo build --release --locked
 python3 -m benchmarks.native.portable_artifacts --snapshot portable.spg.json
 ```
 
+C ABI の回帰テストは macOS と GNU/Linux で同じ公開シンボル、旧利用側での再ロード、4 GiB 境界の読み書き、外部アーカイブの初期化と出力を検証する。GNU/Linux の境界試験では、触れるページだけの実メモリで試せるよう、疎な仮想領域を確保する。
+
+```sh
+python3 -m unittest -v benchmarks.native.test_byte_view benchmarks.native.test_native_library \
+  benchmarks.native.test_native_archive
+```
+
 macOS のネイティブ検証では、個々の子プロセスの終了を OS のイベントで待つ。イベントを購読できない環境では、同じ期限で終了状態を確認する。Rust 側の OS 呼び出しには `nix` の安全な API を使う。 [LZ4 の終了待ちの比較](studies/LZ4_COMPATIBILITY.md#試験プロセスの終了を待つ時間)
 
 確定版は一つのスナップショットに保存し、構造・型・参照は全体を検査する。MCP は問い合わせの返却範囲を制限し、参照元の問い合わせはノード表を、包含部分木の問い合わせは指定された部分木を走査する。型チェックの増分化では、変更したノードの包含先と、変わったシグネチャを使う呼び出し元を再検査する設計を検討する。同じセッションではネイティブ観測と承認済みの証明を再利用できる。 [再利用条件](PROTOCOL.md#同じセッションで検証結果を再利用する)
