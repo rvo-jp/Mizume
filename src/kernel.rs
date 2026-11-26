@@ -1187,12 +1187,13 @@ impl Kernel {
         Ok(prepared)
     }
 
-    pub(crate) fn commit_release(
+    pub(crate) fn finish_release(
         &mut self,
         mut prepared: PreparedRelease,
         artifact: &native::VerifiedArtifact,
         verified: &native::VerifiedRequirements,
         probe: Option<&native::release_probe::Approval>,
+        dry_run: bool,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         if let Some(plan) = prepared.plan {
             prepared.commit.receipt.planned_requirements =
@@ -1215,7 +1216,7 @@ impl Kernel {
         let probe = probe
             .map(|approval| artifact.check_release_probe(approval))
             .transpose()?;
-        if prepared.commit.receipt.revision == self.committed.revision {
+        if dry_run || prepared.commit.receipt.revision == self.committed.revision {
             self.rollback()?;
             return Ok((prepared.commit.receipt, probe));
         }

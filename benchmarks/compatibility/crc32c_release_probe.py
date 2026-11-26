@@ -1,6 +1,7 @@
 """Require a native throughput check when publishing an independently checked CRC32C."""
 
 import argparse
+import ctypes
 from hashlib import sha256
 import json
 import os
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption as crc, crc32c_mizume
 from benchmarks.compatibility.crc32c_runtime import source_libraries
-from benchmarks.compatibility.crc32c_table_proof import setup
+from benchmarks.compatibility.crc32c_table_proof import crc32c_call, lookup_step, setup
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.native.native_format import LINUX, library_name
@@ -92,9 +93,12 @@ def measure(probe, library, passes):
                 compared_ratio=actual / reference, accepted=passes)
 
 
-def deliver(binary, graph, output_name, approval, *, policy=None, succeeds=True, revision=1, edits=()):
+def deliver(binary, graph, output_name, approval, *, policy=None, succeeds=True, revision=1,
+            edits=(), dry_run=False):
     args = dict(revision=revision, edits=list(edits), artifact="dylib", output=output_name,
                 preserve_from=approval, receipt="summary")
+    if dry_run:
+        args["dry_run"] = True
     environment = dict(os.environ)
     if policy is None:
         environment.pop("MIZUME_RELEASE_POLICY", None)
@@ -102,7 +106,8 @@ def deliver(binary, graph, output_name, approval, *, policy=None, succeeds=True,
         environment["MIZUME_RELEASE_POLICY"] = str(policy)
     result = run([binary, "call", graph, "deliver", json.dumps(args)], env=environment,
                  cwd=graph.parent, capture_output=True, timeout=60)
-    if result.returncode != (0 if succeeds else 1):
+    status = (0, 1) if succeeds is None else (0 if succeeds else 1,)
+    if result.returncode not in status:
         raise ValueError(result.returncode, result.stdout, result.stderr)
     return json.loads(result.stdout)
 
@@ -112,6 +117,77 @@ def policy_file(graph, approval, probe):
     path.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=approval,
                                    native_probe=dict(executable=str(probe), sha256=sha256(probe.read_bytes()).hexdigest()))))
     return path
+
+
+def alternatives(binary, root, archive, assets, probe):
+    root.mkdir()
+    graph = root / "options.spg.json"
+    edit = GraphEdits()
+    update, _, _ = lookup_step(edit)
+    table, _, _, _ = edit.byte_fold("table", update)
+    params, signature = crc32c_mizume.parameters(edit, (crc32c_mizume.SEED, crc32c_mizume.DATA))
+    imported = edit.node("c_import", symbol="mizume_upstream_crc32c_extend",
+                         signature=signature, archive=archive)
+    result = edit.node("unsafe_c_call", **{"import": imported, "args": [edit.read(arg) for arg in params]})
+    fast = edit.function("forwarded", params, result)
+
+    params, _ = crc32c_mizume.parameters(edit, (crc32c_mizume.SEED, crc32c_mizume.DATA))
+    wrapper = dict(kind="call", function=table, args=[edit.read(arg) for arg in params])
+    dispatch = edit.node(**wrapper)
+    entry = edit.function("extend", params, dispatch)
+    extend_export = edit.node("c_export", symbol="crc32c_extend", function=entry, signature=signature)
+    params, value_signature = crc32c_mizume.parameters(edit, (crc32c_mizume.DATA,))
+    value = edit.function("value", params, edit.node("call", function=entry,
+                          args=[edit.integer(0), edit.read(params[0])]))
+    value_export = edit.node("c_export", symbol="crc32c_value", function=value, signature=value_signature)
+    edit.node("module", name="checksums", functions=[update, table, fast, entry, value], exports=[entry, value])
+    for number, (seed, fixture) in enumerate(crc32c_mizume.observation_inputs()):
+        crc32c_mizume.example(edit, "extend", number, extend_export,
+                              [crc32c_mizume.signed_word(seed), list(fixture)], crc.checksum(seed, fixture))
+        crc32c_mizume.example(edit, "value", number, value_export, [list(fixture)], crc.checksum(0, fixture))
+    edit.commit(binary, graph)
+    git(root, "init", "--quiet")
+    approved = crc32c_mizume.checkpoint(graph, "Approve the checksum and allow either implementation")
+    policy = policy_file(graph, approved, probe)
+    stable = graph.read_bytes()
+    options = {
+        "table": [],
+        "forwarded": [dict(op="replace", id=dispatch, node=dict(wrapper, function=fast))],
+    }
+    previews = {}
+    with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
+        for name, edits in options.items():
+            result = deliver(binary, graph, crc.LIB, approved, policy=policy, succeeds=None,
+                             edits=edits, dry_run=True)
+            if graph.read_bytes() != stable or (root / crc.LIB).exists():
+                raise ValueError("a preview changed the committed program or output")
+            previews[name] = result
+        passing = [name for name, result in previews.items() if result.get("artifact", {}).get("status") == "verified"]
+        if passing != ["forwarded"]:
+            raise ValueError(f"expected a unique release candidate, found {passing}")
+        chosen, = passing
+        release = deliver(binary, graph, crc.LIB, approved, policy=policy, edits=options[chosen])
+
+    declined, = previews["table"]["diagnostics"]
+    if declined["code"] != "release_probe_failed" or release["revision"] != 2:
+        raise ValueError(previews, release)
+    path = root / crc.LIB
+    extend = crc32c_call(path)
+    initial = ctypes.CDLL(str(path)).crc32c_value
+    initial.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
+    initial.restype = ctypes.c_uint32
+    observed = 0
+    for seed, data, split, _ in crc.corpus():
+        head, tail = data[:split], data[split:]
+        if (initial(data, len(data)) != crc.checksum(0, data)
+                or extend(seed, data, len(data)) != crc.checksum(seed, data)
+                or extend(extend(seed, head, len(head)), tail, len(tail)) != crc.checksum(seed, data)):
+            raise ValueError("the chosen binary failed the independent checksum")
+        observed += 3
+    accepted = previews[chosen]
+    return dict(chosen=chosen, declined=declined["code"], base_revision=accepted["revision"],
+                candidate_revision=accepted["candidate_revision"], published_revision=release["revision"],
+                independent_observations=observed, native_probe=release["native_probe"])
 
 
 def experiment(binary, checkout, root):
@@ -172,10 +248,11 @@ def experiment(binary, checkout, root):
     measured = {name: measure(probe, library, False) for name, library in comparators.items()}
     measured.update(proved_mizume_table=measure(probe, pure, False),
                     forwarded_upstream=measure(probe, artifact, True))
+    choice = alternatives(binary, root / "alternatives", digest, assets, probe)
     return dict(host=platform.platform(), source_commit=crc.UPSTREAM, samples=7,
                 bytes_per_call=128 * 1024, repeats_per_sample=64, relative_limit=3,
                 proof_only_passed=normal["verified_result_equivalence_count"], gated_rejection=issue,
-                accepted_receipt=receipt, standalone_probe_results=measured)
+                accepted_receipt=receipt, standalone_probe_results=measured, choice=choice)
 
 
 def main():

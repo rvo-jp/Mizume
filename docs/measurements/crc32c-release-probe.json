@@ -4,6 +4,18 @@
     "probe_sha256": "ba85fccf2757e37d92e374c580d31f3aafe73432cfac3b9b89673ad85c47b094"
   },
   "bytes_per_call": 131072,
+  "choice": {
+    "base_revision": 1,
+    "candidate_revision": 2,
+    "chosen": "forwarded",
+    "declined": "release_probe_failed",
+    "independent_observations": 852,
+    "native_probe": {
+      "artifact_sha256": "793be7f1eb206397508a8c27ed97dde0657dfc0f125565c0360d54e68faca2b6",
+      "probe_sha256": "ba85fccf2757e37d92e374c580d31f3aafe73432cfac3b9b89673ad85c47b094"
+    },
+    "published_revision": 2
+  },
   "gated_rejection": {
     "code": "release_probe_failed",
     "message": "the approved acceptance executable rejected the staged artifact",
@@ -21,31 +33,31 @@
   "standalone_probe_results": {
     "cpp_table": {
       "accepted": false,
-      "actual_ns": 21346000,
-      "compared_ratio": 61.51585014409222,
+      "actual_ns": 21095000,
+      "compared_ratio": 61.6812865497076,
       "crc": 1547210911,
-      "reference_ns": 347000
+      "reference_ns": 342000
     },
     "forwarded_upstream": {
       "accepted": true,
-      "actual_ns": 388000,
+      "actual_ns": 360000,
       "compared_ratio": 1.0,
       "crc": 1547210911,
-      "reference_ns": 388000
+      "reference_ns": 360000
     },
     "proved_mizume_table": {
       "accepted": false,
-      "actual_ns": 21042000,
-      "compared_ratio": 62.25443786982248,
+      "actual_ns": 21013000,
+      "compared_ratio": 62.353115727002965,
       "crc": 1547210911,
-      "reference_ns": 338000
+      "reference_ns": 337000
     },
     "rust_table": {
       "accepted": false,
-      "actual_ns": 21092000,
-      "compared_ratio": 61.49271137026239,
+      "actual_ns": 21269000,
+      "compared_ratio": 63.30059523809524,
       "crc": 1547210911,
-      "reference_ns": 343000
+      "reference_ns": 336000
     }
   }
 }

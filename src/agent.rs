@@ -269,9 +269,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
-                "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},
+                "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
@@ -308,7 +308,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             || (name == "apply" && catalog == Catalog::Compact)
         {
             let description = if name == "deliver" {
-                "Commit and publish the tested executable or dylib using apply edits. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
+                "Commit and publish the tested executable or dylib using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
             } else {
                 "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
             };
@@ -628,6 +628,8 @@ struct Deliver {
     public_migration: Option<PublicMigration>,
     edits: Vec<Request>,
     output: String,
+    #[serde(default)]
+    dry_run: bool,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
     allow_toolchain_change: Option<bool>,
@@ -689,6 +691,7 @@ impl Deliver {
 
 struct Publication<'a> {
     path: &'a Path,
+    dry_run: bool,
     policy_sha256: Option<&'a str>,
     native_probe: Option<&'a native::release_probe::Approval>,
     preserve_from: Option<&'a str>,
@@ -901,6 +904,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 kernel,
                 Some(Publication {
                     path: &path,
+                    dry_run: args.dry_run,
                     policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
                     native_probe: release_policy
                         .as_ref()
@@ -1811,8 +1815,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 ResponseDetail::Full => response["changes"] = json!(diff),
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
-            let (commit, probe) =
-                kernel.commit_release(prepared, &binary, &verified, publication.native_probe)?;
+            let (commit, probe) = kernel.finish_release(
+                prepared,
+                &binary,
+                &verified,
+                publication.native_probe,
+                publication.dry_run,
+            )?;
             (commit, Some((publication, binary, library_evidence, probe)))
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
@@ -1832,7 +1841,13 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             }
             (commit, None)
         };
-        response["revision"] = json!(commit.revision);
+        let dry_run = publication.as_ref().is_some_and(|release| release.dry_run);
+        if dry_run {
+            response["revision"] = json!(args.revision);
+            response["candidate_revision"] = json!(commit.revision);
+        } else {
+            response["revision"] = json!(commit.revision);
+        }
         if let Some(count) = commit.checked_calls {
             response["checked_calls"] = json!(count);
         }
@@ -1865,7 +1880,12 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 response["release_policy_sha256"] = json!(digest);
             }
             // After the commit a publication race must leave the graph and existing file intact.
-            response["artifact"] = match binary.publish(path, probe.as_ref()) {
+            let publication_result = if publication.dry_run {
+                Ok(())
+            } else {
+                binary.publish(path, probe.as_ref())
+            };
+            response["artifact"] = match publication_result {
                 Ok(()) => {
                     if let Some(evidence) = library_evidence {
                         response["baseline_evidence"] = json!(evidence);
@@ -1873,7 +1893,12 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     if let Some(probe) = probe {
                         response["native_probe"] = json!(probe);
                     }
-                    json!({"status":"published","output":path})
+                    let status = if publication.dry_run {
+                        "verified"
+                    } else {
+                        "published"
+                    };
+                    json!({"status":status,"output":path})
                 }
                 Err(diagnostics) => {
                     json!({"status":"failed","output":path,"diagnostics":diagnostics})
