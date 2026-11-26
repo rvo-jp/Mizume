@@ -1,0 +1,748 @@
+{
+  "format": 1,
+  "revision": 2,
+  "next_id": 183,
+  "entry": null,
+  "nodes": {
+    "1": {
+      "kind": "parameter",
+      "name": "actual",
+      "ty": "byte_view"
+    },
+    "2": {
+      "kind": "parameter",
+      "name": "expected",
+      "ty": "byte_view"
+    },
+    "70": {
+      "kind": "block",
+      "statements": [
+        86,
+        89,
+        91,
+        93,
+        95,
+        97,
+        105,
+        113,
+        182
+      ]
+    },
+    "71": {
+      "kind": "read",
+      "binding": 93
+    },
+    "72": {
+      "kind": "function",
+      "name": "first_fixture_difference",
+      "params": [
+        1,
+        2
+      ],
+      "body": 70,
+      "returns": "size",
+      "result": 71
+    },
+    "73": {
+      "kind": "module",
+      "name": "fixture_checks",
+      "functions": [
+        72
+      ],
+      "exports": [
+        72
+      ]
+    },
+    "74": {
+      "kind": "c_export",
+      "symbol": "first_fixture_difference",
+      "function": 72,
+      "signature": {
+        "params": [
+          "const_u8_bytes",
+          "const_u8_bytes"
+        ],
+        "returns": "size"
+      }
+    },
+    "75": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": "18446744073709551615"
+      },
+      "exit_code": null,
+      "inputs": [
+        [],
+        []
+      ]
+    },
+    "76": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": "18446744073709551615"
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97
+        ],
+        [
+          97
+        ]
+      ]
+    },
+    "77": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 0
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97
+        ],
+        [
+          98
+        ]
+      ]
+    },
+    "78": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 1
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97,
+          99
+        ],
+        [
+          97,
+          98
+        ]
+      ]
+    },
+    "79": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 1
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          255,
+          0
+        ],
+        [
+          255,
+          255
+        ]
+      ]
+    },
+    "80": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 1
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97
+        ],
+        [
+          97,
+          98
+        ]
+      ]
+    },
+    "81": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 1
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97,
+          98
+        ],
+        [
+          97
+        ]
+      ]
+    },
+    "82": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": 0
+      },
+      "exit_code": null,
+      "inputs": [
+        [],
+        [
+          97
+        ]
+      ]
+    },
+    "83": {
+      "kind": "requirement",
+      "retained": true,
+      "statement": "Report the first differing byte or the length mismatch",
+      "targets": [
+        74
+      ],
+      "expected_result": {
+        "size": "18446744073709551615"
+      },
+      "exit_code": null,
+      "inputs": [
+        [
+          97,
+          98,
+          99
+        ],
+        [
+          97,
+          98,
+          99
+        ]
+      ]
+    },
+    "84": {
+      "kind": "read",
+      "binding": 1
+    },
+    "85": {
+      "kind": "view_len",
+      "view": 84
+    },
+    "86": {
+      "kind": "let",
+      "name": "left_length",
+      "ty": "size",
+      "value": 85
+    },
+    "87": {
+      "kind": "read",
+      "binding": 2
+    },
+    "88": {
+      "kind": "view_len",
+      "view": 87
+    },
+    "89": {
+      "kind": "let",
+      "name": "right_length",
+      "ty": "size",
+      "value": 88
+    },
+    "90": {
+      "kind": "size",
+      "value": "18446744073709551615"
+    },
+    "91": {
+      "kind": "let",
+      "name": "limit",
+      "ty": "size",
+      "value": 90
+    },
+    "92": {
+      "kind": "size",
+      "value": "18446744073709551615"
+    },
+    "93": {
+      "kind": "let",
+      "name": "result",
+      "ty": "size",
+      "value": 92
+    },
+    "94": {
+      "kind": "size",
+      "value": 0
+    },
+    "95": {
+      "kind": "let",
+      "name": "low",
+      "ty": "size",
+      "value": 94
+    },
+    "96": {
+      "kind": "read",
+      "binding": 91
+    },
+    "97": {
+      "kind": "let",
+      "name": "high",
+      "ty": "size",
+      "value": 96
+    },
+    "98": {
+      "kind": "read",
+      "binding": 86
+    },
+    "99": {
+      "kind": "read",
+      "binding": 97
+    },
+    "100": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 98,
+      "right": 99
+    },
+    "101": {
+      "kind": "read",
+      "binding": 86
+    },
+    "102": {
+      "kind": "set",
+      "binding": 97,
+      "value": 101
+    },
+    "103": {
+      "kind": "block",
+      "statements": [
+        102
+      ]
+    },
+    "104": {
+      "kind": "block",
+      "statements": []
+    },
+    "105": {
+      "kind": "if",
+      "condition": 100,
+      "then_block": 103,
+      "else_block": 104
+    },
+    "106": {
+      "kind": "read",
+      "binding": 89
+    },
+    "107": {
+      "kind": "read",
+      "binding": 97
+    },
+    "108": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 106,
+      "right": 107
+    },
+    "109": {
+      "kind": "read",
+      "binding": 89
+    },
+    "110": {
+      "kind": "set",
+      "binding": 97,
+      "value": 109
+    },
+    "111": {
+      "kind": "block",
+      "statements": [
+        110
+      ]
+    },
+    "112": {
+      "kind": "block",
+      "statements": []
+    },
+    "113": {
+      "kind": "if",
+      "condition": 108,
+      "then_block": 111,
+      "else_block": 112
+    },
+    "114": {
+      "kind": "read",
+      "binding": 97
+    },
+    "115": {
+      "kind": "read",
+      "binding": 95
+    },
+    "116": {
+      "kind": "binary",
+      "op": "size_subtract",
+      "left": 114,
+      "right": 115
+    },
+    "117": {
+      "kind": "size",
+      "value": 1
+    },
+    "118": {
+      "kind": "binary",
+      "op": "size_shift_right",
+      "left": 116,
+      "right": 117
+    },
+    "119": {
+      "kind": "let",
+      "name": "half",
+      "ty": "size",
+      "value": 118
+    },
+    "120": {
+      "kind": "read",
+      "binding": 95
+    },
+    "121": {
+      "kind": "read",
+      "binding": 119
+    },
+    "122": {
+      "kind": "binary",
+      "op": "size_add",
+      "left": 120,
+      "right": 121
+    },
+    "123": {
+      "kind": "let",
+      "name": "middle",
+      "ty": "size",
+      "value": 122
+    },
+    "124": {
+      "kind": "read",
+      "binding": 95
+    },
+    "125": {
+      "kind": "read",
+      "binding": 95
+    },
+    "126": {
+      "kind": "read",
+      "binding": 119
+    },
+    "127": {
+      "kind": "read",
+      "binding": 1
+    },
+    "128": {
+      "kind": "read",
+      "binding": 2
+    },
+    "129": {
+      "kind": "view_equal",
+      "left": 127,
+      "right": 128,
+      "range": {
+        "left_offset": 124,
+        "right_offset": 125,
+        "length": 126
+      }
+    },
+    "130": {
+      "kind": "read",
+      "binding": 123
+    },
+    "131": {
+      "kind": "set",
+      "binding": 95,
+      "value": 130
+    },
+    "132": {
+      "kind": "read",
+      "binding": 123
+    },
+    "133": {
+      "kind": "set",
+      "binding": 97,
+      "value": 132
+    },
+    "134": {
+      "kind": "block",
+      "statements": [
+        131
+      ]
+    },
+    "135": {
+      "kind": "block",
+      "statements": [
+        133
+      ]
+    },
+    "136": {
+      "kind": "if",
+      "condition": 129,
+      "then_block": 134,
+      "else_block": 135
+    },
+    "137": {
+      "kind": "read",
+      "binding": 97
+    },
+    "138": {
+      "kind": "read",
+      "binding": 95
+    },
+    "139": {
+      "kind": "binary",
+      "op": "size_subtract",
+      "left": 137,
+      "right": 138
+    },
+    "140": {
+      "kind": "size",
+      "value": 1
+    },
+    "141": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 140,
+      "right": 139
+    },
+    "142": {
+      "kind": "block",
+      "statements": [
+        119,
+        123,
+        136
+      ]
+    },
+    "143": {
+      "kind": "while",
+      "condition": 141,
+      "body": 142
+    },
+    "144": {
+      "kind": "read",
+      "binding": 1
+    },
+    "145": {
+      "kind": "size",
+      "value": 0
+    },
+    "146": {
+      "kind": "view_byte",
+      "view": 144,
+      "index": 145
+    },
+    "147": {
+      "kind": "read",
+      "binding": 2
+    },
+    "148": {
+      "kind": "size",
+      "value": 0
+    },
+    "149": {
+      "kind": "view_byte",
+      "view": 147,
+      "index": 148
+    },
+    "150": {
+      "kind": "binary",
+      "op": "equal",
+      "left": 146,
+      "right": 149
+    },
+    "151": {
+      "kind": "read",
+      "binding": 95
+    },
+    "152": {
+      "kind": "set",
+      "binding": 93,
+      "value": 151
+    },
+    "153": {
+      "kind": "size",
+      "value": 0
+    },
+    "154": {
+      "kind": "set",
+      "binding": 93,
+      "value": 153
+    },
+    "155": {
+      "kind": "block",
+      "statements": [
+        143,
+        152
+      ]
+    },
+    "156": {
+      "kind": "block",
+      "statements": [
+        154
+      ]
+    },
+    "157": {
+      "kind": "if",
+      "condition": 150,
+      "then_block": 155,
+      "else_block": 156
+    },
+    "158": {
+      "kind": "read",
+      "binding": 97
+    },
+    "159": {
+      "kind": "read",
+      "binding": 86
+    },
+    "160": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 158,
+      "right": 159
+    },
+    "161": {
+      "kind": "read",
+      "binding": 97
+    },
+    "162": {
+      "kind": "read",
+      "binding": 89
+    },
+    "163": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 161,
+      "right": 162
+    },
+    "164": {
+      "kind": "binary",
+      "op": "or",
+      "left": 160,
+      "right": 163
+    },
+    "165": {
+      "kind": "read",
+      "binding": 97
+    },
+    "166": {
+      "kind": "read",
+      "binding": 91
+    },
+    "167": {
+      "kind": "binary",
+      "op": "size_less_than",
+      "left": 165,
+      "right": 166
+    },
+    "168": {
+      "kind": "binary",
+      "op": "and",
+      "left": 167,
+      "right": 164
+    },
+    "169": {
+      "kind": "read",
+      "binding": 97
+    },
+    "170": {
+      "kind": "set",
+      "binding": 93,
+      "value": 169
+    },
+    "171": {
+      "kind": "block",
+      "statements": [
+        170
+      ]
+    },
+    "172": {
+      "kind": "block",
+      "statements": []
+    },
+    "173": {
+      "kind": "if",
+      "condition": 168,
+      "then_block": 171,
+      "else_block": 172
+    },
+    "174": {
+      "kind": "size",
+      "value": 0
+    },
+    "175": {
+      "kind": "size",
+      "value": 0
+    },
+    "176": {
+      "kind": "read",
+      "binding": 97
+    },
+    "177": {
+      "kind": "read",
+      "binding": 1
+    },
+    "178": {
+      "kind": "read",
+      "binding": 2
+    },
+    "179": {
+      "kind": "view_equal",
+      "left": 177,
+      "right": 178,
+      "range": {
+        "left_offset": 174,
+        "right_offset": 175,
+        "length": 176
+      }
+    },
+    "180": {
+      "kind": "block",
+      "statements": [
+        173
+      ]
+    },
+    "181": {
+      "kind": "block",
+      "statements": [
+        157
+      ]
+    },
+    "182": {
+      "kind": "if",
+      "condition": 179,
+      "then_block": 180,
+      "else_block": 181
+    }
+  }
+}

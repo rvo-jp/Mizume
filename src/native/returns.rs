@@ -12,7 +12,7 @@ use crate::{
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
-    lower::{MEMCMP_DECLARATION, llvm_type},
+    lower::llvm_type,
     model::{Graph, Id, Input, Literal, Node, ReturnValue, Substitution, Type},
 };
 use serde::Serialize;
@@ -429,10 +429,7 @@ fn run_linked_batch(
         .unwrap();
     }
     if has_outputs {
-        if !compares_views {
-            ir.push_str(MEMCMP_DECLARATION);
-        }
-        ir.push_str(output::RUNTIME);
+        output::append_runtime(&mut ir, compares_views);
     }
     if has_records {
         ir.push_str("@fmt.field = private constant [4 x i8] c\" %d\\00\"\n");

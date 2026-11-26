@@ -17,7 +17,7 @@ from benchmarks.qoi.qoi_parameter_migration import command
 from benchmarks.recovery.literal_repair_replay import call
 
 
-CANONICAL = Path(__file__).with_suffix(".spg.json")
+CANONICAL = ROOT / "src/native/returns/fixture_difference.spg.json"
 ENTRY = "first_fixture_difference"
 PREFIX = f"{ENTRY}_prefix"
 EQUAL = 2**64 - 1
@@ -376,36 +376,40 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--no-timing", action="store_true")
+    parser.add_argument("--seed", type=Path, help="also build the original loop and its intermediate variants")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with TemporaryDirectory(prefix="mizume-bootstrap-difference-") as directory:
         root = Path(directory).resolve()
         graph = root / CANONICAL.name
-        graph.write_bytes(CANONICAL.read_bytes())
-        original = build_mizume(binary, graph, "original")
-        source_arms = ("rust", "cpp", "rust_block", "cpp_block", "rust_bisection", "cpp_bisection")
-        controls = {arm: build_control(arm, root) for arm in source_arms}
-        seed = graph.read_bytes()
-        optimization = skip_equal_views(binary, graph)
-        optimized = build_mizume(binary, graph, "view-equality")
+        seed = (args.seed or CANONICAL).read_bytes()
         graph.write_bytes(seed)
-        blocks = skip_equal_views(binary, graph, blocks=True)
-        chunked = build_mizume(binary, graph, "view-blocks")
-        graph.write_bytes(seed)
-        bisection = bisect_difference(binary, graph)
-        bisected = build_mizume(binary, graph, "view-bisection")
+        libraries = {}
+        transformations = {}
+        source_arms = ["rust_bisection", "cpp_bisection"]
+        if args.seed:
+            libraries["mizume"] = build_mizume(binary, graph, "original")
+            source_arms += ["rust", "cpp", "rust_block", "cpp_block"]
+            for label, file, apply in (
+                ("optimization", "mizume_equal", skip_equal_views),
+                ("blocks", "mizume_block", lambda binary, graph: skip_equal_views(binary, graph, blocks=True)),
+                ("bisection", "mizume_bisection", bisect_difference),
+            ):
+                graph.write_bytes(seed)
+                transformations[label] = apply(binary, graph)
+                libraries[file] = build_mizume(binary, graph, file)
+        else:
+            libraries["mizume_bisection"] = build_mizume(binary, graph, "mizume_bisection")
+        libraries.update({arm: build_control(arm, root) for arm in source_arms})
         edit = update(binary, graph)
         updated = build_mizume(binary, graph, "updated")
         alphabet = (0, 97, 255)
         byte_strings = [bytes(items) for length in range(5) for items in product(alphabet, repeat=length)]
-        libraries = {"mizume": original, "mizume_equal": optimized, "mizume_block": chunked,
-                     "mizume_bisection": bisected, **controls}
         check_short = independent_checks(list(product(byte_strings, repeat=2)), libraries, updated)
         check_blocks = independent_checks(block_boundary_cases(), libraries, updated)
         result = dict(
             host=platform.platform(), processor_sha256=sha256(binary.read_bytes()).hexdigest(),
-            graph_sha256=sha256(CANONICAL.read_bytes()).hexdigest(),
-            edit=edit, optimization=optimization, blocks=blocks, bisection=bisection,
+            graph_sha256=sha256(seed).hexdigest(), edit=edit, **transformations,
             correctness=check_short, block_boundaries=check_blocks,
         )
         if not args.no_timing:

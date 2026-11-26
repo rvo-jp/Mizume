@@ -1,13 +1,17 @@
 //! Allocate and check independently owned writable fixtures in the native test driver.
 use crate::{
+    check::validate,
     diagnostic::{ByteDifference, OutputCheck},
-    model::{Input, OutputFixture},
+    library, lower,
+    model::{CAbiType, Input, Node, OutputFixture},
+    store::read_snapshot,
 };
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
     str::SplitWhitespace,
+    sync::LazyLock,
 };
 
 type Expectation<'a> = (usize, &'a [u8]);
@@ -33,7 +37,7 @@ pub(super) fn expected(inputs: &[Input]) -> impl Iterator<Item = Expectation<'_>
     })
 }
 
-pub(super) const RUNTIME: &str = r#"
+const RUNTIME: &str = r#"
 declare ptr @malloc(i64)
 declare void @free(ptr)
 declare void @_Exit(i32)
@@ -41,32 +45,63 @@ declare i32 @putchar(i32)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
 define internal i64 @mizume.test.first_difference(ptr %actual, ptr %expected, i64 %len) {
 entry:
-  %comparison = call i32 @memcmp(ptr %actual, ptr %expected, i64 %len)
-  %same = icmp eq i32 %comparison, 0
-  br i1 %same, label %equal, label %loop
-loop:
-  %at = phi i64 [ 0, %entry ], [ %next, %advance ]
-  %in_bounds = icmp ult i64 %at, %len
-  br i1 %in_bounds, label %compare, label %equal
-compare:
-  %actual_ptr = getelementptr i8, ptr %actual, i64 %at
-  %expected_ptr = getelementptr i8, ptr %expected, i64 %at
-  %a = load i8, ptr %actual_ptr, align 1
-  %b = load i8, ptr %expected_ptr, align 1
-  %matches = icmp eq i8 %a, %b
-  br i1 %matches, label %advance, label %different
-advance:
-  %next = add i64 %at, 1
-  br label %loop
+  %a_ptr = insertvalue { ptr, i64 } poison, ptr %actual, 0
+  %b_ptr = insertvalue { ptr, i64 } poison, ptr %expected, 0
+  %a_view = insertvalue { ptr, i64 } %a_ptr, i64 %len, 1
+  %b_view = insertvalue { ptr, i64 } %b_ptr, i64 %len, 1
+  %at = call i64 @mizume.test.fixture_difference({ ptr, i64 } %a_view, { ptr, i64 } %b_view)
+  %same = icmp eq i64 %at, -1
+  br i1 %same, label %equal, label %check_offset
+check_offset:
+  %valid = icmp ult i64 %at, %len
+  br i1 %valid, label %different, label %invalid
 different:
+  %actual_ptr = getelementptr i8, ptr %actual, i64 %at
+  %a = load i8, ptr %actual_ptr, align 1
   %scaled = shl i64 %at, 8
   %byte = zext i8 %a to i64
   %encoded = or i64 %scaled, %byte
   ret i64 %encoded
 equal:
   ret i64 -1
+invalid:
+  call void @_Exit(i32 126)
+  unreachable
 }
 "#;
+
+pub(super) fn append_runtime(ir: &mut String, compares_views: bool) {
+    static COMPARISON: LazyLock<String> = LazyLock::new(|| {
+        let graph = read_snapshot(&include_bytes!("fixture_difference.spg.json")[..])
+            .expect("read the bundled fixture comparison");
+        validate(&graph).expect("validate the bundled fixture comparison");
+        assert!(
+            !graph.nodes.values().any(|node| matches!(
+                node,
+                Node::Call { .. }
+                    | Node::UnsafeCCall { .. }
+                    | Node::WithCResource { .. }
+                    | Node::RecordType { .. }
+            )),
+            "the bundled comparator must be a closed function",
+        );
+        let (_, _, function, signature) = library::exports(&graph)
+            .find(|(_, symbol, ..)| *symbol == "first_fixture_difference")
+            .expect("the bundled fixture comparator must export its entry");
+        assert!(
+            signature.params().eq([CAbiType::ConstU8Bytes; 2])
+                && signature.returns() == CAbiType::Size
+                && signature.result().is_none(),
+            "the bundled comparator must accept two read-only byte views and return their first difference",
+        );
+        lower::fixture_comparison(&graph, function)
+    });
+    if !compares_views {
+        lower::view_comparison_runtime(ir);
+    }
+    ir.push_str(&COMPARISON);
+    ir.push_str(RUNTIME);
+}
 
 pub(super) const ALLOCATION_FAILURE: &str =
     "allocation_failed:\n  call void @_Exit(i32 125)\n  unreachable\n";

@@ -6,11 +6,14 @@ use crate::{
         Type,
     },
 };
-use std::{borrow::Cow, collections::BTreeMap, fmt::Write};
-
-pub(crate) const MEMCMP_DECLARATION: &str = "declare i32 @memcmp(ptr, ptr, i64)\n";
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    fmt::{Arguments, Write},
+};
 
 const VIEW_EQUAL: &str = r#"
+declare i32 @memcmp(ptr, ptr, i64)
 define internal i1 @mizume.view_equal({ ptr, i64 } %left, { ptr, i64 } %right) {
 entry:
   %length = extractvalue { ptr, i64 } %left, 1
@@ -77,55 +80,20 @@ pub(crate) fn functions<'a>(
     let mut uses_buffers = false;
     let mut compares_views = false;
     for (id, node) in nodes {
-        if let Node::Function {
-            params,
-            body,
-            returns,
-            result,
-            ..
-        } = node
-        {
-            let mut function = Function {
-                graph,
-                fields: &fields,
-                probes,
-                constants: String::new(),
-                allocas: String::new(),
-                body: String::new(),
-                arrays: Vec::new(),
-                buffers: Vec::new(),
-                checks_bounds: false,
-                compares_views: false,
-            };
-            function.block(*body);
-            let result = function.expression(*result);
-            function.finish(*returns, &result);
-            module.push_str(&function.constants);
-            uses_arrays |= !function.arrays.is_empty();
-            uses_buffers |= !function.buffers.is_empty();
-            compares_views |= function.compares_views;
-            write!(
-                module,
-                "define internal {} @mizume.fn.{id}(",
-                llvm_type(*returns)
-            )
-            .unwrap();
-            for (index, param) in params.iter().enumerate() {
-                if index > 0 {
-                    module.push_str(", ");
-                }
-                let Node::Parameter { ty, .. } = graph.nodes[param] else {
-                    unreachable!("parameters were validated")
-                };
-                write!(module, "{} %param_{param}", llvm_type(ty)).unwrap();
-            }
-            writeln!(
-                module,
-                ") {{\nentry:\n{}{}}}\n",
-                function.allocas, function.body,
-            )
-            .unwrap();
+        if !matches!(node, Node::Function { .. }) {
+            continue;
         }
+        let function = Function::emit(
+            graph,
+            &fields,
+            probes,
+            node,
+            format_args!("mizume.fn.{id}"),
+            module,
+        );
+        uses_arrays |= !function.arrays.is_empty();
+        uses_buffers |= !function.buffers.is_empty();
+        compares_views |= function.compares_views;
     }
     if uses_arrays {
         module.push_str(
@@ -147,10 +115,34 @@ pub(crate) fn functions<'a>(
         ));
     }
     if compares_views {
-        module.push_str(MEMCMP_DECLARATION);
-        module.push_str(VIEW_EQUAL);
+        view_comparison_runtime(module);
     }
     compares_views
+}
+
+pub(crate) fn view_comparison_runtime(module: &mut String) {
+    module.push_str(VIEW_EQUAL);
+}
+
+pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
+    let mut module = String::new();
+    let fields = BTreeMap::new();
+    let function = Function::emit(
+        graph,
+        &fields,
+        None,
+        &graph.nodes[&id],
+        format_args!("mizume.test.fixture_difference"),
+        &mut module,
+    );
+    assert!(
+        function.constants.is_empty()
+            && function.arrays.is_empty()
+            && function.buffers.is_empty()
+            && !function.checks_bounds,
+        "the bundled fixture comparison must lower without program-local runtime definitions",
+    );
+    module
 }
 
 pub(crate) fn llvm_type(ty: Type) -> Cow<'static, str> {
@@ -274,7 +266,60 @@ struct Function<'a> {
     compares_views: bool,
 }
 
-impl Function<'_> {
+impl<'a> Function<'a> {
+    fn emit(
+        graph: &'a Graph,
+        fields: &'a BTreeMap<Id, FieldLayout>,
+        probes: Option<&'a BTreeMap<Id, u64>>,
+        node: &Node,
+        symbol: Arguments<'_>,
+        module: &mut String,
+    ) -> Self {
+        let Node::Function {
+            params,
+            body,
+            returns,
+            result,
+            ..
+        } = node
+        else {
+            unreachable!("only functions can be emitted");
+        };
+        let mut function = Self {
+            graph,
+            fields,
+            probes,
+            constants: String::new(),
+            allocas: String::new(),
+            body: String::new(),
+            arrays: Vec::new(),
+            buffers: Vec::new(),
+            checks_bounds: false,
+            compares_views: false,
+        };
+        function.block(*body);
+        let result = function.expression(*result);
+        function.finish(*returns, &result);
+        module.push_str(&function.constants);
+        write!(module, "define internal {} @{symbol}(", llvm_type(*returns)).unwrap();
+        for (index, param) in params.iter().enumerate() {
+            if index > 0 {
+                module.push_str(", ");
+            }
+            let Node::Parameter { ty, .. } = graph.nodes[param] else {
+                unreachable!("parameters were validated");
+            };
+            write!(module, "{} %param_{param}", llvm_type(ty)).unwrap();
+        }
+        writeln!(
+            module,
+            ") {{\nentry:\n{}{}}}\n",
+            function.allocas, function.body
+        )
+        .unwrap();
+        function
+    }
+
     fn block(&mut self, id: Id) {
         let Node::Block { statements } = &self.graph.nodes[&id] else {
             unreachable!("containment was validated")

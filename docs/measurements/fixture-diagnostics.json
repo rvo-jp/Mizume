@@ -1,0 +1,57 @@
+{
+  "bytes_per_fixture": [
+    0,
+    1,
+    64,
+    4096,
+    8209
+  ],
+  "cases": 9,
+  "environment": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "median_seconds": {
+    "bundled_spg": 0.224612,
+    "previous": 0.224915
+  },
+  "observed_failures": {
+    "14": [
+      0,
+      33,
+      90
+    ],
+    "16": [
+      63,
+      33,
+      90
+    ],
+    "18": [
+      4095,
+      33,
+      90
+    ],
+    "20": [
+      8208,
+      33,
+      90
+    ]
+  },
+  "processors": {
+    "bundled_spg": "6bca89121f80f29248f460d07a3be4aadb44366a8f4134a877f205a2f6816175",
+    "previous": "e4f778f1ef81cca2c8fc4bdbb3984ec0b056b22ce39efdd9efdef727b0d18dfc"
+  },
+  "seconds": {
+    "bundled_spg": [
+      0.224612,
+      0.226179,
+      0.213866,
+      0.223212,
+      0.316078
+    ],
+    "previous": [
+      0.224915,
+      0.213577,
+      0.246082,
+      0.216061,
+      0.270092
+    ]
+  }
+}
