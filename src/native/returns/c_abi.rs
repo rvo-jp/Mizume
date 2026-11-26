@@ -1,4 +1,5 @@
 //! Load each tested C symbol from the separately generated native library.
+use super::emit_string;
 use crate::{
     lower::llvm_type,
     model::{BYTE_LIMIT, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Type},
@@ -54,19 +55,6 @@ failure:
 }
 "#,
     );
-}
-
-fn emit_string(ir: &mut String, name: &str, bytes: &[u8]) {
-    write!(
-        ir,
-        "@{name} = private constant [{} x i8] c\"",
-        bytes.len() + 1
-    )
-    .unwrap();
-    for byte in bytes {
-        write!(ir, "\\{byte:02X}").unwrap();
-    }
-    ir.push_str("\\00\"\n");
 }
 
 pub(super) fn lookup(ir: &mut String, case: usize, id: Id) -> String {

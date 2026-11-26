@@ -42,7 +42,6 @@ const RUNTIME: &str = r#"
 declare ptr @malloc(i64)
 declare void @free(ptr)
 declare void @_Exit(i32)
-declare i32 @putchar(i32)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)
 define internal i64 @mizume.test.first_difference(ptr %actual, ptr %expected, i64 %len) {
 entry:
@@ -108,10 +107,10 @@ pub(super) fn capture_runtime(ir: &mut String) {
     ir.push_str(
         r#"
 @mizume.test.hex = private constant [16 x i8] c"0123456789abcdef"
-define internal void @mizume.test.capture_bytes(ptr %source, i64 %length) {
+define internal void @mizume.test.capture_bytes(ptr %report, ptr %source, i64 %length) {
 entry:
-  call i32 @putchar(i32 32)
-  call i32 @putchar(i32 120)
+  call i32 @fputc(i32 32, ptr %report)
+  call i32 @fputc(i32 120, ptr %report)
   br label %loop
 loop:
   %index = phi i64 [ 0, %entry ], [ %next, %write ]
@@ -128,8 +127,8 @@ write:
   %lo_ascii = load i8, ptr %lo_address, align 1
   %hi_int = zext i8 %hi_ascii to i32
   %lo_int = zext i8 %lo_ascii to i32
-  call i32 @putchar(i32 %hi_int)
-  call i32 @putchar(i32 %lo_int)
+  call i32 @fputc(i32 %hi_int, ptr %report)
+  call i32 @fputc(i32 %lo_int, ptr %report)
   %next = add i64 %index, 1
   br label %loop
 done:
@@ -179,20 +178,24 @@ pub(super) fn observe(
     for (check, &(argument, bytes)) in expectations.iter().enumerate() {
         let length = bytes.len();
         if length == 0 {
-            ir.push_str("  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 -1)\n");
+            ir.push_str(
+                "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 -1)\n",
+            );
         } else {
             let expected = buffers[bytes];
             writeln!(ir, r#"  %diff{case}_{check} = call i64 @mizume.test.first_difference(ptr %out{case}_{argument}, ptr @fixture.{expected}, i64 {length})
-  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %diff{case}_{check})"#).unwrap();
+  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %diff{case}_{check})"#).unwrap();
         }
     }
     for (argument, fixture) in fixtures(inputs) {
         let length = fixture.initial.len();
         if capture {
             if length == 0 {
-                ir.push_str("  call void @mizume.test.capture_bytes(ptr null, i64 0)\n");
+                ir.push_str(
+                    "  call void @mizume.test.capture_bytes(ptr %report, ptr null, i64 0)\n",
+                );
             } else {
-                writeln!(ir, "  call void @mizume.test.capture_bytes(ptr %out{case}_{argument}, i64 {length})").unwrap();
+                writeln!(ir, "  call void @mizume.test.capture_bytes(ptr %report, ptr %out{case}_{argument}, i64 {length})").unwrap();
             }
         }
         if length != 0 {

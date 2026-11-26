@@ -645,10 +645,13 @@ class NativeLibraryTests(unittest.TestCase):
             export, result = declaration["export"], declaration["result"]
             before = graph.read_bytes()
             source = root / "library.c"
-            source.write_text("""
+            source.write_text(r"""
                 #include "observe.h"
+                #include <stdio.h>
                 #include <unistd.h>
                 int observed(const uint8_t *src, uint8_t *dst, size_t *seen, size_t *written) {
+                    fputs("legacy decoder writes progress\n", stdout);
+                    fputs("legacy decoder completes the operation\n", stderr);
                     size_t consumed = *seen > 1 ? 2 : *seen;
                     size_t produced = consumed != 0 && *written != 0;
                     if (produced) dst[0] = src[0];

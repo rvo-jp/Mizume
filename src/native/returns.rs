@@ -21,6 +21,7 @@ use std::{
     fmt::Write,
     fs,
     io::{self, Read},
+    process::Stdio,
 };
 
 pub(crate) type Example<'a> = (Id, &'a [Id], &'a [Input], &'a ReturnValue);
@@ -78,6 +79,19 @@ struct Observation<'a> {
     captured: output::Captured,
 }
 
+fn emit_string(ir: &mut String, name: &str, bytes: &[u8]) {
+    write!(
+        ir,
+        "@{name} = private constant [{} x i8] c\"",
+        bytes.len() + 1
+    )
+    .unwrap();
+    for byte in bytes {
+        write!(ir, "\\{byte:02X}").unwrap();
+    }
+    ir.push_str("\\00\"\n");
+}
+
 fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
     let value = if ty == Type::Bool {
         writeln!(ir, "  %b{index} = zext i1 %r{index} to i32").unwrap();
@@ -91,11 +105,11 @@ fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
         ("@fmt", "i32")
     };
     if instrumented {
-        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
+        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value}, i64 %coverage{index})").unwrap();
     } else {
         writeln!(
             ir,
-            "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
+            "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value})"
         )
         .unwrap();
     }
@@ -103,7 +117,7 @@ fn print_scalar(ir: &mut String, ty: Type, index: usize, instrumented: bool) {
 
 fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instrumented: bool) {
     let record_type = llvm_type(Type::Record(record));
-    ir.push_str("  call i32 @putchar(i32 114)\n"); // Mark the beginning of the record, even if it is empty.
+    ir.push_str("  call i32 @fputc(i32 114, ptr %report)\n"); // Mark the beginning of the record, even if it is empty.
     for (position, field) in graph
         .record_fields(record)
         .expect("record type was validated")
@@ -133,12 +147,12 @@ fn print_record(graph: &Graph, ir: &mut String, record: Id, index: usize, instru
         };
         writeln!(
             ir,
-            "  call i32 (ptr, ...) @printf(ptr {format}, {argument_type} {value})"
+            "  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr {format}, {argument_type} {value})"
         )
         .unwrap();
     }
     if instrumented {
-        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ...) @printf(ptr @fmt.output, i64 %coverage{index})").unwrap();
+        writeln!(ir, "  %coverage{index} = load i64, ptr @mizume.coverage\n  call i32 (ptr, ptr, ...) @fprintf(ptr %report, ptr @fmt.output, i64 %coverage{index})").unwrap();
     }
 }
 
@@ -458,18 +472,25 @@ fn run_linked_batch(
     }
     if has_records {
         ir.push_str("@fmt.field = private constant [4 x i8] c\" %d\\00\"\n");
-        if !has_outputs {
-            ir.push_str("declare i32 @putchar(i32)\n");
-        }
     }
     if multipart {
         ir.push_str("@fmt.output = private constant [6 x i8] c\" %llu\\00\"\n");
     }
+    let capture = path.join("result");
+    emit_string(
+        &mut ir,
+        "mizume.test.report_path",
+        capture.as_os_str().as_encoded_bytes(),
+    );
     ir.push_str(
         r#"
-declare i32 @printf(ptr, ...)
+@mizume.test.report_mode = private constant [3 x i8] c"wb\00"
+declare ptr @fopen(ptr, ptr)
+declare i32 @fclose(ptr)
+declare i32 @fprintf(ptr, ptr, ...)
+declare i32 @fputc(i32, ptr)
 declare i64 @strtol(ptr, ptr, i32)
-define internal i32 @mizume.test.case(i64 %case) {
+define internal i32 @mizume.test.case(i64 %case, ptr %report) {
 entry:
   switch i64 %case, label %invalid [
 "#,
@@ -541,7 +562,7 @@ entry:
             );
         }
         if multipart {
-            ir.push_str("  call i32 @putchar(i32 10)\n");
+            ir.push_str("  call i32 @fputc(i32 10, ptr %report)\n");
         }
         ir.push_str("  ret i32 0\n");
     }
@@ -551,6 +572,20 @@ entry:
         r#"
 define i32 @main(i32 %argc, ptr %argv) {{
 entry:
+  %report = call ptr @fopen(ptr @mizume.test.report_path, ptr @mizume.test.report_mode)
+  %opened = icmp ne ptr %report, null
+  br i1 %opened, label %invoke, label %report_failed
+invoke:
+  %status = call i32 @mizume.test.run(i32 %argc, ptr %argv, ptr %report)
+  %close = call i32 @fclose(ptr %report)
+  %saved = icmp eq i32 %close, 0
+  %result = select i1 %saved, i32 %status, i32 126
+  ret i32 %result
+report_failed:
+  ret i32 126
+}}
+define internal i32 @mizume.test.run(i32 %argc, ptr %argv, ptr %report) {{
+entry:
   switch i32 %argc, label %invalid [i32 1, label %batch i32 2, label %single]
 invalid:
   ret i32 1
@@ -558,7 +593,7 @@ single:
   %slot = getelementptr ptr, ptr %argv, i64 1
   %arg = load ptr, ptr %slot
   %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
-  %status = call i32 @mizume.test.case(i64 %case)
+  %status = call i32 @mizume.test.case(i64 %case, ptr %report)
   ret i32 %status
 batch:
   br label %loop
@@ -567,7 +602,7 @@ loop:
   %done = icmp eq i64 %index, {}
   br i1 %done, label %finish, label %run
 run:
-  %observed = call i32 @mizume.test.case(i64 %index)
+  %observed = call i32 @mizume.test.case(i64 %index, ptr %report)
   %ok = icmp eq i32 %observed, 0
   br i1 %ok, label %advance, label %unavailable
 advance:
@@ -583,7 +618,8 @@ finish:
     )
     .unwrap();
     let mut reserved = vec![
-        "main", "printf", "putchar", "malloc", "free", "memcmp", "_Exit", "strtol",
+        "main", "fopen", "fclose", "fprintf", "fputc", "malloc", "free", "memcmp", "_Exit",
+        "strtol",
     ];
     if !boundaries.is_empty() {
         reserved.extend(["dlopen", "dlsym"]);
@@ -602,15 +638,13 @@ finish:
         &path,
         &libraries,
     )?;
-    let capture = path.join("result");
     // Library functions have only local state and immutable inputs. A batch that
     // finishes within the normal per-case timeout meets every case's time limit.
     // Retry isolated cases if the batch times out or traps to identify the culprit.
     let mut batch = None;
     let success = Execution::Exited { code: 0 };
     if cases.len() > 1 && !has_external {
-        let output = fs::File::create(&capture).map_err(output_failure)?;
-        let execution = execute_native(&binary, [], &path, output.into())
+        let execution = execute_native(&binary, [], &path, Stdio::null())
             .map_err(|error| run_failure(None, error))?;
         if matches!(execution, Execution::Exited { code: 0 }) {
             let values = fs::read_to_string(&capture).map_err(output_failure)?;
@@ -653,12 +687,11 @@ finish:
                     let working_directory = isolated
                         .as_ref()
                         .map_or(path.as_path(), tempfile::TempDir::path);
-                    let output = fs::File::create(&capture).map_err(output_failure)?;
                     let execution = execute_native(
                         &binary,
                         [index.to_string()],
                         working_directory,
-                        output.into(),
+                        Stdio::null(),
                     )
                     .map_err(|error| run_failure(key.0, error))?;
                     if mode == CheckRun::Candidate
