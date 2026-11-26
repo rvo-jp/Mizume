@@ -148,7 +148,7 @@ class CallScopeTests(unittest.TestCase):
                            preserve_from=baseline)
             reply, refused = call(self.binary,graph,"deliver",release)
             self.assertTrue(reply["isError"],refused)
-            self.assertEqual(refused["diagnostics"][0]["code"],"release_preservation_failed")
+            self.assertEqual(refused["diagnostics"][0]["code"],"release_preservation_failed",refused)
             self.assertEqual(graph.read_bytes(),base)
             self.assertFalse((project/"updated.dylib").exists())
 
