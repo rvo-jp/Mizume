@@ -8,6 +8,53 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[derive(Serialize)]
+pub(crate) struct AccumulatorChoice<'a> {
+    pub(crate) id: Id,
+    name: &'a str,
+    module: Id,
+}
+
+pub(crate) fn compatible_accumulators<'a>(
+    graph: &'a Graph,
+    prototypes: &[c_interface::Prototype],
+) -> (Vec<AccumulatorChoice<'a>>, bool) {
+    const OFFER_LIMIT: usize = 4;
+    if prototypes.is_empty()
+        || crate::library::exports(graph).any(|(_, symbol, _, _)| {
+            prototypes
+                .iter()
+                .any(|prototype| prototype.symbol == symbol)
+        })
+    {
+        return (Vec::new(), false);
+    }
+    let memberships = graph.function_memberships();
+    let mut choices: Vec<_> = memberships
+        .iter()
+        .filter_map(|(&id, member)| {
+            let Node::Function { name, .. } = graph.nodes.get(&id)? else {
+                return None;
+            };
+            let state = byte_fold_state(graph, id)?;
+            (member.exported
+                && prototypes.iter().all(|prototype| {
+                    prototype.byte_view_count(state).is_some()
+                        && variant_owner(graph, &memberships, id, &prototype.symbol).is_ok()
+                }))
+            .then_some(AccumulatorChoice {
+                id,
+                name,
+                module: member.module,
+            })
+        })
+        .take(OFFER_LIMIT + 1)
+        .collect();
+    let more = choices.len() > OFFER_LIMIT;
+    choices.truncate(OFFER_LIMIT);
+    (choices, more)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BytePipelines {

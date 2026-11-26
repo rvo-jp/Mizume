@@ -260,7 +260,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         review,
         tool(
             "inspect_c_header",
-            "Read selected C prototypes in a project header. Use import_c_header for mapped imports or export_c_header to bind prototypes to SPG functions. To build public wrappers that pass a seed through byte views, apply export_c_byte_pipelines {header,accumulator,pipelines:[{symbol,views?}],retained?}. The accumulator is a public function ID or name. Without views it visits all buffers in declaration order.",
+            "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. If more typed choices exist, select the correct accumulator. Use import_c_header for mapped imports or export_c_header to bind other prototypes to existing functions.",
             json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
                 "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}}}),
             &["header", "symbols"],
@@ -653,7 +653,44 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         "inspect_c_header" => with_args(args, |args: InspectCHeader| {
             let prototypes =
                 native::c_interface::inspect(kernel.directory(), &args.header, &args.symbols)?;
-            Ok(json!({"prototypes":prototypes}))
+            let graph = kernel.committed();
+            let (choices, more) = crate::refactor::compatible_accumulators(graph, &prototypes);
+            let mut response = json!({"prototypes":prototypes});
+            if !choices.is_empty() {
+                let mut offer = json!({"accumulators":choices,"more":more});
+                if let [choice] = choices.as_slice() {
+                    let verify = graph.nodes.values().any(|node| {
+                        matches!(
+                            node,
+                            Node::Requirement {
+                                expected_result: Some(_),
+                                ..
+                            } | Node::Requirement {
+                                exit_code: Some(_),
+                                ..
+                            } | Node::Requirement {
+                                preserve_result_from: Some(_),
+                                ..
+                            } | Node::Requirement {
+                                postcondition: Some(_),
+                                ..
+                            }
+                        )
+                    });
+                    let pipelines: Vec<_> = args
+                        .symbols
+                        .into_iter()
+                        .map(|symbol| json!({"symbol":symbol}))
+                        .collect();
+                    offer["candidate_call"] = json!({"tool":"apply","arguments":{
+                        "revision":graph.revision,"verify":verify,"receipt":"summary",
+                        "edits":[{"op":"export_c_byte_pipelines","header":args.header,
+                            "accumulator":choice.id,"pipelines":pipelines,"retained":true}]
+                    }});
+                }
+                response["byte_pipeline"] = offer;
+            }
+            Ok(response)
         }),
         "apply" => with_args(args, |args| apply(args, kernel, None)),
         "deliver" => with_args(args, |args: Deliver| {

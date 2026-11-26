@@ -141,6 +141,17 @@ class NativeArchiveTests(unittest.TestCase):
 
             operation = dict(op="export_c_byte_pipelines", header=header.name,
                              accumulator="extend", retained=True)
+            reply, result = call(self.binary, graph, "inspect_c_header",
+                                 dict(header=header.name, symbols=["both", "second", "seed_only"]))
+            self.assertFalse(reply["isError"], result)
+            offer = result["byte_pipeline"]
+            self.assertEqual([item["id"] for item in offer["accumulators"]], [extend])
+            self.assertEqual(offer["candidate_call"], dict(tool="apply", arguments=dict(
+                revision=1, verify=True, receipt="summary", edits=[dict(
+                    operation, accumulator=extend,
+                    pipelines=[dict(symbol=name) for name in ("both", "second", "seed_only")],
+                )])))
+            self.assertEqual(graph.read_bytes(), before)
             for spec, code in ((dict(symbol="second", views=[1, 1]), "invalid_pipeline_view"),
                                (dict(symbol="second", views=[2]), "invalid_pipeline_view"),
                                (dict(symbol="mutable"), "invalid_c_byte_pipeline")):
@@ -155,6 +166,10 @@ class NativeArchiveTests(unittest.TestCase):
                                  artifact="dylib", output="pipeline.dylib"))
             self.assertFalse(reply["isError"], result)
             exports = result["refactorings"][0]["declared_exports"]
+            reply, header_result = call(self.binary, graph, "inspect_c_header",
+                                        dict(header=header.name, symbols=["both"]))
+            self.assertFalse(reply["isError"], header_result)
+            self.assertNotIn("byte_pipeline", header_result)
             lib = ctypes.CDLL(str(root / "pipeline.dylib"))
             for name, expected in (("both", 57), ("second", 24), ("seed_only", 5)):
                 fn = getattr(lib, name)

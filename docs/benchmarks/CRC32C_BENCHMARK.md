@@ -175,3 +175,12 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
 | C++ | 131,361 | 41.41秒 | 5 |
 
 生成ありの一試行では、編集後の確認に加え、同じ約35 KBの編集スキーマを二度取得した。入力削減の残る課題は、どの編集を使うかの探索、実装の選択、確定後の再確認。次は、既に照会する C ヘッダーからそのプロジェクトに適用できる構造操作を組み立てて返す。
+
+### ヘッダー照会から適用する操作を得る
+
+一括生成を共通に使える二つの Mizume を各3回比較する。対照は `8473e63`。候補は、ヘッダー照会で型が合い、新しいシンボルに使える公開関数を提示する。一つなら適用できる編集と基準リビジョンも組み立てる。要求文、開始状態、独立採点を揃え、照会した全スキーマの量、操作の選択、入力、時間、ツール数を記録する。前の Rust・C++ は同じ開始状態での参照値。 [照会仕様](../PROTOCOL.md#c-ヘッダーからバイト処理の公開入口を作る)
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT \
+    --before /path/to/mizume-at-8473e63 --report OFFERS.jsonl --z3 /path/to/z3 --offers
+```

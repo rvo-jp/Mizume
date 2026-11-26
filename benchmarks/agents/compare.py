@@ -327,6 +327,9 @@ def mizume_call(tool, status, arguments):
 def record_mizume_result(step, arguments, payload, seen, last_commit):
     tool = step["tool"]
     step["diagnostics"].extend(item["code"] for item in payload.get("diagnostics", []) if "code" in item)
+    offer = payload.get("byte_pipeline")
+    if tool == "inspect_c_header" and isinstance(offer, dict):
+        step["offered_byte_pipeline_call"] = isinstance(offer.get("candidate_call"), dict)
     if tool == "verify" and isinstance(payload.get("function_checks"), list):
         checks = payload["function_checks"]
         if all(isinstance(c, dict) and type(c.get("passed")) is bool for c in checks):

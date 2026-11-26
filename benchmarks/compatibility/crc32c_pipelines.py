@@ -65,13 +65,15 @@ def agent_comparison(args, root, stream):
     client = pilot.Client(args.checkout, root / "client")
     tool_catalogs = [crc.sha(subprocess.check_output([processor, "tools"], timeout=10))
                      for processor in (args.before, args.binary)]
+    treatment = "offer" if args.offers else "pipeline"
     config = dict(upstream=crc.UPSTREAM, archive_sha256=args.archive_sha256,
                   pilot_sha256=crc.sha(args.pilot.read_bytes()), baseline_sha256=crc.sha(args.before.read_bytes()),
-                  catalogs=dict(zip(("baseline", "pipeline"), tool_catalogs)), model=args.model,
+                  catalogs=dict(zip(("baseline", treatment), tool_catalogs)), model=args.model,
                   repetitions=args.repetitions, seconds_limit=args.seconds, token_limit=args.token_budget,
                   seed=0, environment=provenance(args))
     print(json.dumps(dict(config=config)), file=stream, flush=True)
-    pilot.measure_agent_stage(args, client, starts, stream, "addition", "pipeline")
+    pilot.measure_agent_stage(args, client, starts, stream, "addition", treatment,
+                              source_controls=not args.offers)
 
 
 def main():
@@ -83,6 +85,7 @@ def main():
     parser.add_argument("--z3", type=Path)
     parser.add_argument("--pilot", type=Path, default=ROOT / "docs/measurements/crc32c-agent-pilot.jsonl")
     parser.add_argument("--codex", default="codex")
+    parser.add_argument("--offers", action="store_true", help="compare two processors with the same pipeline edits")
     parser.add_argument("--repetitions", type=int, choices=range(1, 6), default=3)
     args = parser.parse_args()
     for key in ("binary", "checkout", "report", "before", "z3", "pilot"):
