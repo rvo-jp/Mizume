@@ -175,6 +175,16 @@ pub(super) fn verify(
     Ok((checks, reused))
 }
 
+pub(crate) fn verified_output_checks(inputs: &[Input]) -> Vec<crate::diagnostic::OutputCheck> {
+    output::expected(inputs)
+        .map(|(argument, bytes)| crate::diagnostic::OutputCheck {
+            argument,
+            bytes: bytes.len(),
+            first_difference: None,
+        })
+        .collect()
+}
+
 pub(crate) fn run_group(
     graph: &Graph,
     substitute: Option<Substitution>,

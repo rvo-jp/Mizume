@@ -1,0 +1,77 @@
+{
+  "approved_commit": "39254e95b2eac7ed6ce10ecf4eeec81220206e7a",
+  "archives": {
+    "v1.10.0": {
+      "archive_sha256": "c7172f725adc4c5eabac6e87abb1ae2e1963abd4386141c4a627c02a53f1a7dc",
+      "c_sha256": "9396f7de527bc8435de9c7569fb7998e56545a84b4f3c2d808c0235c01774539",
+      "header_sha256": "26b82efc53d1570f3b54eef02e9c4764c1ad374ff03cac04e2ced5ea4d4c552f"
+    },
+    "v1.9.4": {
+      "archive_sha256": "836bf9a6f9ada01191d73ed0961626c7ec564e77901565891b52fbb2f32039a4",
+      "c_sha256": "b6a85fd8f9be0fedb568abd1338719b23b999583ccda6f3404d5ae11e4ce7b8e",
+      "header_sha256": "c1614ecf7ada7b0be1acb560d4239595f96fbb7aa6a79a7c40cb358753830be6"
+    }
+  },
+  "example_output": {
+    "after": [
+      {
+        "argument": 2,
+        "bytes": 16,
+        "first_difference": {
+          "actual": 1,
+          "expected": 122,
+          "index": 0
+        }
+      }
+    ],
+    "before": [
+      {
+        "argument": 2,
+        "bytes": 16
+      }
+    ],
+    "return_value": 16
+  },
+  "examples": 48,
+  "independent_native_clients": {
+    "v1.10.0": {
+      "decode_prefix": {
+        "failed": 0,
+        "passed": 48
+      }
+    },
+    "v1.9.4": {
+      "decode_prefix": {
+        "failed": 0,
+        "passed": 48
+      }
+    }
+  },
+  "live_comparison": {
+    "baseline_unchecked": 48,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 0,
+    "regression": 0,
+    "resolved": 0
+  },
+  "processor_sha256": "33b3fa72d6c0d18cde6585f3e2f77c990b24ef446ccbf6be4dfdf931e3c90a53",
+  "published_library_sha256": "de8f46f4c9eea81c079cf77855a44c3b9c35e15366d1236223ab83ba786e5e22",
+  "record_bytes": 561,
+  "recorded_comparison": {
+    "baseline_unchecked": 0,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 48,
+    "regression": 0,
+    "resolved": 0
+  },
+  "regression_comparison": {
+    "baseline_unchecked": 0,
+    "candidate_unchecked": 0,
+    "fails_in_both": 0,
+    "passes_in_both": 0,
+    "regression": 48,
+    "resolved": 0
+  }
+}

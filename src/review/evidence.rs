@@ -78,7 +78,6 @@ impl Evidence {
                         && check.result.c_export.is_some()
                         && check.result.execution == (Execution::Exited { code: 0 })
                         && check.result.actual.as_ref() == Some(&check.result.expected)
-                        && check.result.outputs.is_empty()
                         && eligible_c(graph, check.requirement)
                 })
                 .map(|check| check.requirement)
@@ -90,7 +89,7 @@ impl Evidence {
             .is_some_and(|library| library.passed.is_empty())
         {
             return Err(invalid(
-                "library evidence needs passing retained scalar C export examples without outputs",
+                "library evidence needs passing retained C examples with a scalar result and explicit output assertions",
             ));
         }
         let format = if library.is_some() {
@@ -153,7 +152,7 @@ impl Evidence {
             .is_some_and(|library| !library.passed.iter().all(|&id| eligible_c(graph, id)))
         {
             return Err(invalid(
-                "library evidence may cover only retained scalar C export examples without outputs",
+                "library evidence may cover only retained C examples with a scalar result and explicit output assertions",
             ));
         }
         Ok(())
@@ -190,7 +189,7 @@ fn eligible_c(graph: &Graph, id: Id) -> bool {
     matches!(graph.nodes.get(export), Some(Node::CExport { .. }))
         && inputs
             .iter()
-            .all(|input| !matches!(input, Input::Output { .. }))
+            .all(|input| !matches!(input, Input::Output { output } if output.expected.is_none()))
 }
 
 fn eligible(graph: &Graph, id: Id, eligibility: &EffectIndex) -> bool {

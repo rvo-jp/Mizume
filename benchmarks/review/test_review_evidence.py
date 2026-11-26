@@ -265,3 +265,54 @@ class ReviewEvidenceTests(unittest.TestCase):
             [row] = comparison["items"]
             self.assertTrue(row["baseline_recorded"])
             self.assertEqual(row["comparison"], "regression")
+
+    def test_recorded_outputs_cover_only_explicit_byte_assertions(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "program.spg.json"
+            edit = GraphEdits()
+            buffer = edit.node("parameter", name="buffer", ty="byte_output")
+            initial = edit.integer(17)
+            store = edit.node("view_write_byte", view=edit.read(buffer),
+                              index=edit.node("size", value=0), value=initial)
+            assigned = edit.node("let", name="assigned", ty="bool", value=store)
+            body = edit.node("block", statements=[assigned])
+            function = edit.node("function", name="fill", params=[buffer], returns="i32",
+                                 body=body, result=edit.integer(1))
+            edit.node("module", name="api", functions=[function], exports=[function])
+            export = edit.node("c_export", function=function, symbol="fill",
+                               signature=dict(params=["mutable_bytes"], returns="i32"))
+            checked = edit.node("requirement", statement="The caller sees the approved byte", targets=[export],
+                                retained=True, inputs=[{"output": {"initial": [0], "expected": [17]}}],
+                                expected_result=1)
+            unobserved = edit.node("requirement", statement="Check only the returned count", targets=[export],
+                                   retained=True, inputs=[{"output": {"initial": [0]}}], expected_result=1)
+            edit.commit(self.binary, graph)
+            reply, result = call(self.binary, graph, "verify", dict(export_library_evidence=True))
+            self.assertFalse(reply["isError"], result)
+            manifest = result["baseline_evidence"]
+            self.assertEqual(manifest["library"]["passed"], [checked])
+            evidence = root / "approved.json"
+            evidence.write_text(json.dumps(manifest))
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name, evidence.name)
+            git(root, "commit", "--quiet", "-m", "Approve the observed output byte")
+            approved = git(root, "rev-parse", "HEAD").decode().strip()
+            reply, applied = call(self.binary, graph, "apply", dict(
+                revision=1, edits=[dict(op="replace", id=initial, node=dict(kind="i32", value=42))]))
+            self.assertFalse(reply["isError"], applied)
+            reply, reviewed = call(self.binary, graph, "review", dict(
+                base_commit=approved, section="prior_examples", compare_baseline=True,
+                example_scope="affected", baseline_evidence=evidence.name))
+            self.assertFalse(reply["isError"], reviewed)
+            rows = {row["id"]: row for row in reviewed["items"]}
+            case = rows[checked]
+            old = case["baseline"]["observation"]
+            self.assertEqual(case["comparison"], "regression")
+            self.assertTrue(case["baseline_recorded"])
+            self.assertEqual(old["actual"], case["observation"]["actual"])
+            self.assertEqual(old["outputs"], [{"argument": 0, "bytes": 1}])
+            self.assertEqual(case["observation"]["outputs"][0]["first_difference"],
+                             {"index": 0, "expected": 17, "actual": 42})
+            self.assertNotIn("baseline_recorded", rows[unobserved])
+            self.assertEqual(rows[unobserved]["comparison"], "passes_in_both")

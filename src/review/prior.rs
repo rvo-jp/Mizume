@@ -159,6 +159,7 @@ pub(super) struct ComparedRow {
 pub(super) fn recorded(id: Id, node: &Node, graph: &Graph) -> Row {
     let Node::Requirement {
         targets,
+        inputs,
         expected_result: Some(expected),
         ..
     } = node
@@ -185,7 +186,7 @@ pub(super) fn recorded(id: Id, node: &Node, graph: &Graph) -> Row {
                     expected: expected.clone(),
                     actual: Some(expected.clone()),
                     execution: Execution::Exited { code: 0 },
-                    outputs: Vec::new(),
+                    outputs: native::verified_output_checks(inputs),
                 },
             },
         },

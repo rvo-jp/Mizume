@@ -567,7 +567,7 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
 
 利用できた旧例の数を `baseline_evidence.used`、個別例を `baseline_recorded:true` で示す。その例で双方の関数とすべての依存が一致すると `baseline_shared:true` が付き、一方でも異なれば候補を実行する。有効な記録に含まれない例は通常どおり比較する。`deliver` は承認された基準と候補をネイティブで検査する。 [観測の検証](../benchmarks/review/test_review_evidence.py)
 
-C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export_library_evidence:true` を指定する。処理系が検証用の共有ライブラリを組み立て、その同じファイルの SHA-256 と合格した保持例の ID を `baseline_evidence.library` に返す。現行の対象は出力バッファを使わず、スカラー結果を照合する C 公開入口。旧版に固定した外部アーカイブが後の環境で使えない場合も、その検証時点の結果を比較に引用できる。 `review` は旧例に `baseline_recorded:true`、記録全体に `baseline_evidence.library_sha256` を返し、候補の C 入口を実行する。最新環境で旧版を再現できるかの確認には、記録を使わない通常の比較を使用する。発行する実ファイルは `deliver` で検証する。
+C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export_library_evidence:true` を指定する。処理系が検証用の共有ライブラリを組み立て、その同じファイルの SHA-256 と合格した保持例の ID を `baseline_evidence.library` に返す。対象はスカラー結果を照合し、出力バッファがある場合はすべてに期待するバイト列を指定した C 公開入口。記録の出力範囲は、各入力で指定された期待バイト列の長さ。旧版に固定した外部アーカイブが後の環境で使えない場合も、その検証時点の結果を比較に引用できる。 `review` は旧例に `baseline_recorded:true`、記録全体に `baseline_evidence.library_sha256` を返し、候補の C 入口を実行する。最新環境で旧版を再現できるかの確認には、記録を使わない通常の比較を使用する。発行する実ファイルは `deliver` で検証する。
 
 発行したファイルの記録が必要な場合は、`deliver` に `artifact:"dylib"` と `export_library_evidence:true` を指定する。発行に成功した応答に、実ファイルの SHA-256 と、発行後に保存されたリビジョンの SPG に対する `baseline_evidence` が含まれる。対象となる保持例がそろわなければ確定前に失敗する。承認側は SPG と記録を同じコミットに保存し、配布ファイルを別の場所から取得した際は `library.sha256` と照合する。
 
