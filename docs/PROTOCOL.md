@@ -709,6 +709,8 @@ C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export
 
 旧例で C 公開入口が返したレコードに値の差がある場合、`review` の `prior_examples`・`prior_summary`・`preservation` と発行拒否の `release_preservation.items` は `c_output_differences` を返す。`lengths` は差のある長さを C の引数順に最大4件表示する。`argument` は公開 C 宣言の0始まりの引数位置、`parameter` は Mizume 関数の0始まりの引数位置。`field` は候補がその位置に使うフィールド ID、`expected` は旧例がその位置に要求する値、`actual` は候補の実測値。C の戻り値にも差があれば、同じ三項目を `returned` に返す。出力バイトだけに差がある場合は既存の `observation.outputs` を参照する。
 
+C 公開宣言の差が同じ結果レコードの長さの割り当てに限られ、旧例の回帰をその割り当てだけで説明できる場合、発行拒否の `release_preservation.checks.c_output_slot_edits`、または `review` の `preservation.c_output_slot_edits` に最大4件の `replace` 編集を返す。変更対象ごとに、候補の実測値を承認版の引数位置に戻した場合の結果を、既に合格したものも含めて選択済みの旧例すべてと照合する。出力バイトの違い、未確認の旧例、承認された例外がある場合は候補を返さない。再試行では、候補の算出に使った同じリビジョンと編集列にこの編集を追加し、同じ承認情報を指定した `deliver` で発行物を再検証する。診断を返した操作では編集を適用しない。
+
 処理系を更新した場合は、同じネイティブターゲットで得た旧記録を `allow_toolchain_change:true` で明示的に使える。既定では、処理系または Clang の照合情報が異なる記録を拒否する。更新を許した場合も、承認した SPG、記録の形式、ネイティブターゲットを検査し、照会または発行が選んだ旧例を新版で実行する。純粋関数でも処理系が異なる場合は旧観測を新版の結果に流用しない。記録を用いた応答に `toolchain_changed:true` が付く。
 
 ### Git 履歴から参照版を選んで回帰を直す

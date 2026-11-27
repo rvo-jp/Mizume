@@ -18,7 +18,10 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
+};
 
 struct HistoricalExample<'a> {
     id: Id,
@@ -217,6 +220,109 @@ impl ComparedRow {
         }
         Some(differences)
     }
+
+    fn candidate_observation(&self) -> Option<&FunctionResult> {
+        match &self.candidate.result.evidence {
+            Evidence::Observation { observation } => Some(observation),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn c_output_slot_edits(
+    rows: &[ComparedRow],
+    base: &Graph,
+    candidate: &Graph,
+) -> Option<Vec<Value>> {
+    let mut repairs = BTreeMap::new();
+    for row in rows {
+        match row.comparison {
+            Some(Comparison::PassesInBoth) => continue,
+            Some(Comparison::Regression) => {}
+            _ => return None,
+        }
+        let export = row.candidate_observation()?.c_export?;
+        if let Entry::Vacant(entry) = repairs.entry(export) {
+            entry.insert(restore_length_slots(base, candidate, export)?);
+            if repairs.len() > 4 {
+                return None;
+            }
+        }
+    }
+    if repairs.is_empty() {
+        return None;
+    }
+    for row in rows {
+        let Some(observed) = row.candidate_observation() else {
+            continue;
+        };
+        let Some(export) = observed.c_export.filter(|id| repairs.contains_key(id)) else {
+            continue;
+        };
+        // The actual record uses the candidate's field IDs. The aligned old example
+        // uses those same IDs, without rebinding them to the candidate's C slots.
+        let Node::Requirement {
+            targets,
+            expected_result: Some(expected),
+            ..
+        } = base.nodes.get(&row.candidate.id)?
+        else {
+            return None;
+        };
+        if targets != &[export]
+            || observed.actual.as_ref() != Some(expected)
+            || !matches!(observed.execution, Execution::Exited { code: 0 })
+            || observed
+                .outputs
+                .iter()
+                .any(|check| check.first_difference.is_some())
+        {
+            return None;
+        }
+    }
+    Some(
+        repairs
+            .into_iter()
+            .map(|(id, node)| json!({"op":"replace","id":id,"node":node}))
+            .collect(),
+    )
+}
+
+fn restore_length_slots(base: &Graph, candidate: &Graph, export: Id) -> Option<Node> {
+    let before = base.nodes.get(&export)?;
+    let Node::CExport {
+        result: Some(old), ..
+    } = before
+    else {
+        return None;
+    };
+    let after = candidate.nodes.get(&export)?;
+    let mut restored = after.clone();
+    let Node::CExport {
+        result: Some(new), ..
+    } = &mut restored
+    else {
+        return None;
+    };
+    let fields = |binding: &crate::model::CBufferResult| {
+        binding
+            .lengths
+            .iter()
+            .map(|slot| slot.field)
+            .collect::<BTreeSet<_>>()
+    };
+    let old_fields = fields(old);
+    if old_fields != fields(new)
+        || old.lengths == new.lengths
+        || std::iter::once(old.record)
+            .chain(std::iter::once(old.returned))
+            .chain(old_fields)
+            .any(|id| base.nodes.get(&id) != candidate.nodes.get(&id))
+    {
+        return None;
+    }
+    new.lengths.clone_from(&old.lengths);
+    (restored == *before).then_some(restored)
 }
 
 pub(super) fn recorded(id: Id, node: &Node, graph: &Graph, share_pure: bool) -> Row {
@@ -676,4 +782,80 @@ pub(super) fn summarize(
         }
     }
     (counts, comparisons, examples)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restoring_slots_must_preserve_examples_that_already_pass() {
+        let expected: ReturnValue = serde_json::from_value(json!({
+            "record":1,"fields":{"2":0,"3":{"size":3},"4":{"size":7}},
+        }))
+        .unwrap();
+        let swapped: ReturnValue = serde_json::from_value(json!({
+            "record":1,"fields":{"2":0,"3":{"size":7},"4":{"size":3}},
+        }))
+        .unwrap();
+        let requirement = json!({"kind":"requirement","statement":"Keep physical slots","targets":[5],
+            "retained":true,"expected_result":expected});
+        let exported = json!({"kind":"c_export","symbol":"decode","function":6,
+            "signature":{"params":["const_bytes","mutable_bytes"],"returns":"i32"},
+            "result":{"record":1,"returned":2,"lengths":[{"parameter":0,"field":3},{"parameter":1,"field":4}]}});
+        let base: Graph =
+            serde_json::from_value(json!({"format":1,"revision":1,"next_id":9,"nodes":{
+                "1":{"kind":"record_type","name":"Counts","fields":[2,3,4]},
+                "2":{"kind":"record_field","name":"status","ty":"i32"},
+                "3":{"kind":"record_field","name":"consumed","ty":"size"},
+                "4":{"kind":"record_field","name":"written","ty":"size"},
+                "5":exported,"7":requirement,"8":requirement,
+            }}))
+            .unwrap();
+        let mut candidate = base.clone();
+        let Node::CExport {
+            result: Some(binding),
+            ..
+        } = candidate.nodes.get_mut(&Id(5)).unwrap()
+        else {
+            panic!("expected a counted C declaration");
+        };
+        binding.lengths[0].field = Id(4);
+        binding.lengths[1].field = Id(3);
+        let row = |id, comparison, actual| ComparedRow {
+            candidate: Row {
+                id: Id(id),
+                source: ObservationSource::Independent,
+                result: Observation {
+                    status: if comparison == Comparison::Regression {
+                        Status::Failed
+                    } else {
+                        Status::Passed
+                    },
+                    evidence: Evidence::Observation {
+                        observation: FunctionResult {
+                            substitute: None,
+                            function: Id(6),
+                            c_export: Some(Id(5)),
+                            expected: swapped.clone(),
+                            actual: Some(actual),
+                            execution: Execution::Exited { code: 0 },
+                            outputs: Vec::new(),
+                        },
+                    },
+                },
+            },
+            comparison: Some(comparison),
+            baseline: None,
+            baseline_shared: false,
+            baseline_recorded: true,
+        };
+        let mut rows = vec![row(7, Comparison::Regression, expected)];
+        assert_eq!(
+            c_output_slot_edits(&rows, &base, &candidate).unwrap().len(),
+            1
+        );
+        rows.push(row(8, Comparison::PassesInBoth, swapped.clone()));
+        assert!(c_output_slot_edits(&rows, &base, &candidate).is_none());
+    }
 }

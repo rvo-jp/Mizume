@@ -310,6 +310,12 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(sample["c_output_differences"], differences)
             self.assertEqual(graph.read_bytes(), base.read_bytes())
             self.assertFalse((root / library_name("wrong")).exists())
+            repair = diagnostic["release_preservation"]["checks"]["c_output_slot_edits"]
+            self.assertEqual(repair, [dict(op="replace", id=boundary, node=declaration)])
+            retried = self.call(graph, "deliver", revision=1, edits=[*edits, *repair], artifact="dylib",
+                                output=library_name("restored"), preserve_from=approval, dry_run=True)
+            self.assertEqual(retried["artifact"]["status"], "verified", retried)
+            self.assertEqual(graph.read_bytes(), base.read_bytes())
             receipt = self.call(graph,"apply",revision=1,verify=True,edits=edits)
             self.assertEqual(receipt.get("verified_requirements"), [example], receipt)
             compare = dict(base=base.name,section="prior_summary",example_scope="affected",compare_baseline=True)
@@ -322,7 +328,17 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(review["preservation"]["c_abi"]["preserved"], 1)
             self.assertEqual(review["preservation"]["status"], "failed")
             self.assertEqual(review["items"][0]["c_output_differences"], differences)
+            self.assertEqual(review["preservation"]["c_output_slot_edits"], repair)
             before = graph.read_bytes()
+            unrelated = graph.with_name("another-failure.spg.json")
+            unrelated.write_bytes(before)
+            extra = self.call(unrelated, "apply", revision=2, edits=[
+                dict(op="replace", id=written_value, node=dict(kind="size", value="4294967302")),
+            ])
+            self.assertEqual(extra["revision"], 3, extra)
+            mixed = self.call(unrelated, "review", base=base.name, section="preservation")
+            self.assertEqual(mixed["preservation"]["baseline_comparison"]["regression"], 1, mixed)
+            self.assertNotIn("c_output_slot_edits", mixed["preservation"])
             invalid = dict(result_binding, lengths=[lengths[0], {"parameter":1,"field":written}])
             refused = self.call(graph,"apply",revision=2,edits=[
                 dict(op="replace",id=boundary,node=dict(declaration,result=invalid)),

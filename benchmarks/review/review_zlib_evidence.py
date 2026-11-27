@@ -308,6 +308,7 @@ def collect(binary, repository, root, baseline_arm, from_header):
         approved_graph.write_bytes(command(["git", "show", f"{approved}:{graph.name}"], root))
         external = check_external(binary, approved_graph, header, root, new, cases, images)
 
+        healthy = json.loads(graph.read_bytes())
         swapped = dict(boundary, result=dict(boundary["result"], lengths=[
             dict(parameter=0, field=consumed), dict(parameter=1, field=written),
         ]))
@@ -350,6 +351,23 @@ def collect(binary, repository, root, baseline_arm, from_header):
         if external_swap[zlib.COUNTS]["failed"] < count:
             raise ValueError("the independent client must also detect the physical mismatch", external_swap)
 
+        repair_edits = diagnostic["release_preservation"]["checks"]["c_output_slot_edits"]
+        if repair_edits != [dict(op="replace", id=export, node=boundary)]:
+            raise ValueError("the kernel should propose restoring only the original slot mapping", repair_edits)
+        repaired_output = library_name("repaired")
+        reply, repaired, wire = zlib.request(binary, graph, "deliver", dict(
+            publish, revision=harmless_to_local_checks["revision"], output=repaired_output, edits=repair_edits,
+        ))
+        if reply["isError"] or repaired["artifact"]["status"] != "published":
+            raise ValueError("the proposed edit should pass normal publication", repaired)
+        if (json.loads(graph.read_bytes()) != dict(healthy, revision=repaired["revision"])
+                or len(repaired["verified_requirements"]) != len(cases)
+                or repaired["preservation"]["baseline_evidence"]["used"] != len(cases)):
+            raise ValueError("the repair must keep the real dependency upgrade and all old observations", repaired)
+        repaired_client = zlib.grade_counts(root / repaired_output, cases, old["observations"])
+        if repaired_client != current:
+            raise ValueError("the published repair must pass the independent client", repaired_client)
+
     return dict(
         approved_commit=approved, native_target=f"{system()} {machine()}", baseline_arm=baseline_arm,
         processor_sha256=sha256(binary.read_bytes()).hexdigest(),
@@ -360,6 +378,9 @@ def collect(binary, repository, root, baseline_arm, from_header):
         local_examples_passing_on_swap=len(harmless_to_local_checks["verified_requirements"]),
         physical_slot_comparison=comparison, wrong_release_rejected=diagnostic["code"],
         physical_slot_diagnostics=physical_slot_diagnostics,
+        slot_repair=dict(edits=len(repair_edits), request_bytes=wire, independent_client=repaired_client,
+                         verified_requirements=len(repaired["verified_requirements"]),
+                         old_observations_used=repaired["preservation"]["baseline_evidence"]["used"]),
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
         external_contract_audit=external,

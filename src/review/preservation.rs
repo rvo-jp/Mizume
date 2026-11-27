@@ -27,6 +27,8 @@ pub(super) struct Assessment {
     old_examples: prior::Counts,
     baseline_comparison: prior::ComparisonCounts,
     #[serde(skip_serializing_if = "Option::is_none")]
+    c_output_slot_edits: Option<Vec<Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     unchanged_dispatch_examples: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     shared_library_examples: Option<usize>,
@@ -55,6 +57,11 @@ pub(super) fn summarize(
         .map(|row| (row.id, &base.nodes[&row.id]))
         .collect();
     let (rows, reused) = comparison.replay(&examples, true, verified, reuse, evidence);
+    let c_output_slot_edits = if revisions.is_empty() {
+        prior::c_output_slot_edits(&rows, base, candidate)
+    } else {
+        None
+    };
     let (observations, paired, examples) = prior::summarize(rows, true);
     let paired = paired.expect("preservation compares both native observations");
     let superseded = requirements
@@ -125,6 +132,7 @@ pub(super) fn summarize(
             old_rules: structural,
             old_examples: observations,
             baseline_comparison: paired,
+            c_output_slot_edits,
             unchanged_dispatch_examples: (!toolchain_changed
                 && !comparison.unchanged_dispatch_examples.is_empty())
             .then_some(comparison.unchanged_dispatch_examples.len()),
