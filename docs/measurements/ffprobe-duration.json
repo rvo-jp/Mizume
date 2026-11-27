@@ -1,0 +1,118 @@
+{
+  "injected_candidate": {
+    "candidate_xml_valid": true,
+    "independent_wav_contract": {
+      "packet": {
+        "count": 2,
+        "first": {
+          "expected_seconds": "0.085333",
+          "pts": 0,
+          "seconds": "0.170667",
+          "stream_index": 0,
+          "ticks": 4096
+        }
+      }
+    },
+    "old_fate_rejected": true,
+    "prior_nut_observations": {
+      "packet": {
+        "count": 14,
+        "first_actual": {
+          "pts": 0,
+          "seconds": "0.046440",
+          "stream_index": 0,
+          "ticks": 1024
+        },
+        "first_expected": {
+          "pts": 0,
+          "seconds": "0.023220",
+          "stream_index": 0,
+          "ticks": 1024
+        }
+      }
+    },
+    "regenerated_fate_checks": 8,
+    "regenerated_references": [
+      "ffprobe_compact",
+      "ffprobe_csv",
+      "ffprobe_default",
+      "ffprobe_flat",
+      "ffprobe_ini",
+      "ffprobe_json",
+      "ffprobe_xml",
+      "ffprobe_xsd"
+    ]
+  },
+  "original_wav_partition_with_max_size": 4096,
+  "releases": {
+    "5.1.6": {
+      "fate_checks": 8,
+      "frame_fields": [
+        "pkt_duration",
+        "pkt_duration_time"
+      ],
+      "nut_observations": {
+        "frame": 14,
+        "packet": 14
+      },
+      "wav_ticks": {
+        "frame": [
+          2048,
+          2048,
+          905
+        ],
+        "packet": [
+          2048,
+          2048,
+          905
+        ]
+      }
+    },
+    "6.1.2": {
+      "fate_checks": 8,
+      "frame_fields": [
+        "pkt_duration",
+        "pkt_duration_time",
+        "duration",
+        "duration_time"
+      ],
+      "nut_observations": {
+        "frame": 14,
+        "packet": 14
+      },
+      "wav_ticks": {
+        "frame": [
+          2048,
+          2048,
+          905
+        ],
+        "packet": [
+          2048,
+          2048,
+          905
+        ]
+      }
+    },
+    "7.0.2": {
+      "fate_checks": 8,
+      "frame_fields": [
+        "duration",
+        "duration_time"
+      ],
+      "nut_observations": {
+        "frame": 14,
+        "packet": 14
+      },
+      "wav_ticks": {
+        "frame": [
+          4096,
+          905
+        ],
+        "packet": [
+          4096,
+          905
+        ]
+      }
+    }
+  }
+}
