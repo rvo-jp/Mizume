@@ -1,0 +1,98 @@
+{
+  "host": "macOS 26.6.2 arm64",
+  "clang": "Apple clang 21.0.0 (clang-2100.1.1.101)",
+  "mizume_commit": "ca902ec",
+  "mizume_sha256": "348df3a32b7891467477f794f66d059a30a0a03f3ebfd5d2ad7508a0c653065b",
+  "repetitions": 1,
+  "timing": "Calibration only. Source then SPG. Control preparation and indexing costs of an existing product are outside this fixture.",
+  "runs": [
+    {
+      "callers": 8,
+      "inputs": [
+        0,
+        3,
+        131,
+        257,
+        2147483648,
+        4294967295
+      ],
+      "source": {
+        "initial": {
+          "rewrites": 8,
+          "seconds": 1.306622,
+          "checks": 72
+        },
+        "renamed": {
+          "rewrites": 1,
+          "seconds": 0.842387,
+          "checks": 72
+        },
+        "name_after_rename": "ambiguous_identity",
+        "reused_name_after_scope_update": "delegation_mismatch",
+        "duplicate_marker": "ambiguous_identity",
+        "missing_scope_marker": "ambiguous_identity",
+        "stale": "stale_revision",
+        "policy_bytes": 124,
+        "source_markers": 4
+      },
+      "mizume": {
+        "initial": {
+          "rewrites": 8,
+          "seconds": 1.351664,
+          "checks": 72
+        },
+        "renamed": {
+          "rewrites": 1,
+          "seconds": 1.359349,
+          "checks": 72
+        },
+        "no_repair": "forbidden_call",
+        "stale": "stale_revision"
+      }
+    },
+    {
+      "callers": 200,
+      "inputs": [
+        0,
+        3,
+        131,
+        257,
+        2147483648,
+        4294967295
+      ],
+      "source": {
+        "initial": {
+          "rewrites": 200,
+          "seconds": 1.209889,
+          "checks": 1224
+        },
+        "renamed": {
+          "rewrites": 1,
+          "seconds": 1.142037,
+          "checks": 1224
+        },
+        "name_after_rename": "ambiguous_identity",
+        "reused_name_after_scope_update": "delegation_mismatch",
+        "duplicate_marker": "ambiguous_identity",
+        "missing_scope_marker": "ambiguous_identity",
+        "stale": "stale_revision",
+        "policy_bytes": 124,
+        "source_markers": 4
+      },
+      "mizume": {
+        "initial": {
+          "rewrites": 200,
+          "seconds": 1.210551,
+          "checks": 1224
+        },
+        "renamed": {
+          "rewrites": 1,
+          "seconds": 1.545902,
+          "checks": 1224
+        },
+        "no_repair": "forbidden_call",
+        "stale": "stale_revision"
+      }
+    }
+  ]
+}

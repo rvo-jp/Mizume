@@ -42,3 +42,20 @@ python3 -m venv "$work_dir/anchors-venv"
 "$work_dir/anchors-venv/bin/python" benchmarks/provenance/maintenance_anchors.py "$work_dir" > "$work_dir/anchors.json"
 cmp "$work_dir/anchors.json" docs/measurements/maintenance-anchors.json
 ```
+
+## 永続 ID を既存ソースに付ける対照
+
+改名後も承認済みの呼び出し制限を適用するには、版をまたいで対象の同一性を解決し、現行版でその宣言を参照する箇所を選ぶ必要がある。C++ の対照では、旧入口・新入口・例外の関数と対象名前空間に `clang::annotate` で四つの印を置き、124バイトの条件ファイルに対応と固定引数を保存した。Clang の AST が、その版の呼び出しを宣言へ解決する。Mizume は対応する関数とモジュールの ID を保持要求に保存し、同じ変換を `enforce_call_scope` で適用した。
+
+初回は8件または200件を移行した。次に旧入口と対象名前空間を改名し、旧入口の元の完全修飾名を、同じ署名で結果が異なる別の実装に再利用した。追加した一件の旧呼び出しを、両方式とも保存した条件だけで修復した。例外・対象外からの呼び出しは旧入口に残り、別実装を呼ぶ箇所も維持した。200件のケースでは、各方式の各発行で、各入口に境界値を含む6入力を送り、1,224件の独立採点に合格した。古い基準を使った要求は両方式とも保存先と出力を維持した。
+
+完全修飾名だけを保存した C++ の対照は、名前空間の改名で例外の対応を失った。例外と対象名前空間の名前だけを更新すると、再利用された旧入口名を拾ったが、承認済みの委譲条件と一致せず拒否した。印を使う対照も、印が重複したり対象名前空間の印が消えたりした場合は拒否した。識別子と構造上の検査を組み合わせる効果は、ソースを正本とする方式でも得られた。
+
+これは macOS arm64 の一翻訳単位で、既知の形の直接呼び出しと固定引数を扱う校正試験。C++ 側は宣言に付けた印、別ファイルの条件、解析・変換・検証を接続する処理が必要だった。Mizume 側は、これらに対応する役割を既存の言語操作で担った。実製品で条件を用意し、複数の翻訳単位やビルド構成で維持する費用、エージェントの総作業量はこの結果から判定できない。 [実行記録](../measurements/semantic-identity/results.json)
+
+`cargo build --release --locked` で処理系を作り、リポジトリのルートで次を実行する。Clang にパスを指定する場合は `--clang` を使う。
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.semantic_identity --callers 8
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.semantic_identity --callers 200
+```
