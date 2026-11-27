@@ -56,9 +56,9 @@ class Client:
         seeded = crc.build_control(checkout, record_root, "addition", record_api=True)
         self.records = crc.compile_client(checkout, seeded, record_root / "consumer", record_api=True)
 
-    def grade(self, library, phase):
+    def grade(self, library, phase, *, extra_exports=()):
         actual = {name.removeprefix("_") for name in output("nm", "-gjU", library).splitlines()}
-        expected = set(symbols(phase))
+        expected = {*symbols(phase), *extra_exports}
         if actual != expected:
             return dict(unexpected_symbols=sorted(actual - expected),
                         missing_symbols=sorted(expected - actual), accepted=False)
@@ -103,9 +103,9 @@ def reproducible_archive(checkout, build, timestamps=None):
     return bytes(contents)
 
 
-def build_command(arm, phase):
+def build_command(arm, phase, *, extra_exports=()):
     library = "@rpath/" + crc.LIB
-    wanted = [f"-Wl,-exported_symbol,_{symbol}" for symbol in symbols(phase)]
+    wanted = [f"-Wl,-exported_symbol,_{symbol}" for symbol in (*symbols(phase), *extra_exports)]
     if arm == "cpp":
         return ["clang++", "-std=c++20", "-O2", "-dynamiclib", "solution.cpp", "upstream.a",
                 "-Wl,-install_name," + library, *wanted, "-o", crc.LIB]

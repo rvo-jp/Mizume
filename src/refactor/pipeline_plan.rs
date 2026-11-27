@@ -1,7 +1,9 @@
 //! Prepare a scoped contract change without publishing an implementation.
-use super::{clear_function_body, pipeline_examples::Source, validate};
+use super::{
+    byte_pipeline, clear_function_body, pipeline_examples::Source, validate, variant_owner,
+};
 use crate::{
-    check::byte_chain,
+    check::{byte_chain, byte_walk_state},
     kernel::{Outcome, failure},
     library,
     model::{Delegation, Graph, Id, Node},
@@ -16,12 +18,15 @@ pub(crate) struct PipelinePlan {
     views: Vec<usize>,
     statement: String,
     example_source: Source,
+    isolate_as: Option<String>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct PlannedPipeline {
     boundary: Id,
     function: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    preserved_function: Option<Id>,
     requirement: Id,
     views: Vec<usize>,
     adjusted_examples: Vec<Id>,
@@ -72,17 +77,27 @@ impl PipelinePlan {
                 "start the revision from a completed byte pipeline",
             ));
         }
-        if !graph.call_sites(function).is_empty()
-            || library::exports(graph)
-                .any(|(id, _, target, _)| id != boundary && target == function)
+        let isolate = self
+            .isolate_as
+            .as_deref()
+            .map(|name| {
+                variant_owner(graph, &graph.function_memberships(), function, name)
+                    .map(|owner| (owner, name))
+            })
+            .transpose()?;
+        if isolate.is_none()
+            && (!graph.call_sites(function).is_empty()
+                || library::exports(graph)
+                    .any(|(id, _, target, _)| id != boundary && target == function))
         {
             return Err(failure(
                 "shared_byte_pipeline",
                 boundary,
-                "the selected implementation also serves another call site or C export",
+                "the implementation serves another call site or C export; set isolate_as to a new module function name",
             ));
         }
-        if !byte_chain::valid_views(&self.views, signature.params().len().saturating_sub(1)) {
+        let view_count = signature.params().len().saturating_sub(1);
+        if !byte_chain::valid_views(&self.views, view_count) {
             return Err(failure(
                 "invalid_pipeline_view",
                 boundary,
@@ -114,7 +129,26 @@ impl PipelinePlan {
         }
 
         let mut trial = graph.clone();
-        clear_function_body(&mut trial, function);
+        let (function, preserved_function) = match isolate {
+            Some((owner, name)) => {
+                let state = byte_walk_state(graph, function)
+                    .expect("the completed pipeline has a state type");
+                let wrapper =
+                    byte_pipeline::declare(&mut trial, owner, name, state, view_count, None)?;
+                let Some(Node::CExport {
+                    function: target, ..
+                }) = trial.nodes.get_mut(&boundary)
+                else {
+                    unreachable!("selected a validated C export");
+                };
+                *target = wrapper;
+                (wrapper, Some(function))
+            }
+            None => {
+                clear_function_body(&mut trial, function);
+                (function, None)
+            }
+        };
         let Node::Requirement {
             delegation: Some(Delegation::BytePipeline { views, .. }),
             statement,
@@ -142,6 +176,7 @@ impl PipelinePlan {
         Ok(PlannedPipeline {
             boundary,
             function,
+            preserved_function,
             requirement,
             views: self.views,
             adjusted_examples,

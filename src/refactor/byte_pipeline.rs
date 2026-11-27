@@ -149,7 +149,7 @@ impl BytePipelines {
                 ));
             }
             let spec = Delegation::BytePipeline { function, views };
-            let wrapper = synthesize(&mut trial, owner, &pipe.symbol, state, count, &spec)?;
+            let wrapper = declare(&mut trial, owner, &pipe.symbol, state, count, Some(&spec))?;
             let export = c_interface::bind_export(&trial, prototype, wrapper)?;
             let id = insert_node(&mut trial, export)?;
             if self.example_source.is_some() {
@@ -202,13 +202,13 @@ impl BytePipelines {
     }
 }
 
-fn synthesize(
+pub(super) fn declare(
     graph: &mut Graph,
     owner: Id,
     name: &str,
     state: Type,
     count: usize,
-    spec: &Delegation,
+    spec: Option<&Delegation>,
 ) -> Outcome<Id> {
     let seed = insert_node(
         graph,
@@ -228,7 +228,10 @@ fn synthesize(
         )?);
     }
     let body = insert_node(graph, Node::Block { statements: vec![] })?;
-    let expression = delegation::forwarding_result(graph, &params, spec)?;
+    let expression = match spec {
+        Some(spec) => delegation::forwarding_result(graph, &params, spec)?,
+        None => Node::Hole { ty: state },
+    };
     let result = insert_node(graph, expression)?;
     let wrapper = insert_node(
         graph,

@@ -295,3 +295,13 @@ python3 -m benchmarks.compatibility.crc32c_pipelines --checkout CHECKOUT --relea
 ```sh
 python3 -m benchmarks.compatibility.crc32c_pipeline_plan --checkout CHECKOUT
 ```
+
+#### 共有する公開入口の一方だけを改訂する
+
+CRC32C 1.1.2 を利用する評価用アダプターに、保存用の入口と同じ関数を使う互換シンボルを追加した。製品方針は、保存用の入口だけをペイロードに限定し、互換シンボルは従来どおりヘッダーとペイロードを処理すること。Mizume では `plan_c_byte_pipeline` に `isolate_as` を指定した。Kernel は一方の C 宣言だけを新しい関数へ結び直し、旧実装と互換シンボルを維持した。対象の保存例12件中8件と処理順の条件1件を、元の ID のまま改訂した。
+
+承認後に `implement_delegation` で新しい関数を完成させ、60件の保存例と、旧来の利用側の1,420件に合格した。追加した互換シンボルの284入力も、改訂前後とも旧結果と一致した。互換シンボルまで新実装へつなぐ提出は、保持した委譲条件の競合として構造検査で拒否された。Rust・C++ の対照は、共通の実装を参照する登録表の一項目を更新し、同じ独立検査に合格した。誤って両方を更新した対照では、互換シンボルの189入力が不一致となった。Mizume は C 境界への再結合、保持条件の更新、実装を一つの承認計画に結び付ける。この試験は上流を改変しない下流アダプターであり、既存の登録表を使う対照との総費用や、実エージェントの作業時間は測っていない。 [改訂と拒否の記録](../measurements/crc32c-pipeline-isolation.json)
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_pipeline_plan --checkout CHECKOUT --isolate-shared
+```
