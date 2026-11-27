@@ -1,0 +1,145 @@
+{
+  "3.26.0": {
+    "external_project": {
+      "missing_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 2,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "build/fixture-prefix/src/fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 2,
+        "verified_files": []
+      }
+    },
+    "fetch_content": {
+      "missing_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 1,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "build/_deps/fixture-src/fixture.tar",
+          "build/_deps/fixture-subbuild/fixture-populate-prefix/src/fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 1,
+        "verified_files": []
+      }
+    },
+    "file": {
+      "missing_once": {
+        "curl_status": 22,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": 0,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": 28,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": []
+      }
+    }
+  },
+  "3.27.0": {
+    "external_project": {
+      "missing_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 2,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "build/fixture-prefix/src/fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": null,
+        "requests": 2,
+        "returncode": 0,
+        "verified_files": [
+          "build/fixture-prefix/src/fixture.tar"
+        ]
+      }
+    },
+    "fetch_content": {
+      "missing_once": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 1,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": null,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "build/_deps/fixture-src/fixture.tar",
+          "build/_deps/fixture-subbuild/fixture-populate-prefix/src/fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": null,
+        "requests": 2,
+        "returncode": 0,
+        "verified_files": [
+          "build/_deps/fixture-src/fixture.tar",
+          "build/_deps/fixture-subbuild/fixture-populate-prefix/src/fixture.tar"
+        ]
+      }
+    },
+    "file": {
+      "missing_once": {
+        "curl_status": 22,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": []
+      },
+      "ready": {
+        "curl_status": 0,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": [
+          "fixture.tar"
+        ]
+      },
+      "timeout_once": {
+        "curl_status": 28,
+        "requests": 1,
+        "returncode": 0,
+        "verified_files": []
+      }
+    }
+  }
+}
