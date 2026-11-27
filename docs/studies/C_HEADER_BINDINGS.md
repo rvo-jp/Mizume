@@ -126,6 +126,24 @@ Mizume は所有権が残る戻り値と代替の解放を資源に宣言し、�
 
 Rust の `Drop` と C++ の `unique_ptr` を用いた対照も、実行結果と解放の回数は一致した。対照は成功時に自動解放を解除し、失敗時だけ代替処理へ引き継いだ。既存の rusqlite でも、接続の終了が失敗すると接続とエラーを返し、呼び出し側が再試行できる。今回の対照は C API を直接呼んでおり、成熟したラッパーの導入も含む開発費用は未計測。 [rusqlite の `Connection::close`](https://docs.rs/rusqlite/latest/rusqlite/struct.Connection.html#method.close)
 
+### 既存の SQLite ラッパーで再現する
+
+rusqlite 0.41.1 と SQLiteCpp 3.4.0 を、Mizume の対照と同じ SQLite 3.45.3 のソースとビルド設定で試した。macOS arm64 で Rust 1.96.1 と Apple Clang 21.0.0 を使い、SQLite は直列化モードを有効にしてビルドした。読取側がロックを保持したまま、書込側で `INSERT … RETURNING` を一行分受け取った。書き込みの結果は、両方の接続を閉じたあとに別の接続で読み直した。 [SQLite のリリース情報](https://sqlite.org/releaselog/3_45_3.html)・[rusqlite の固定版](https://crates.io/crates/rusqlite/0.41.1)・[SQLiteCpp の固定版](https://github.com/SRombauts/SQLiteCpp/tree/3.4.0)
+
+| 方式 | ロック中に最初の行を取得した直後 | ロック中に完了を確認 | ロックなしで完了 |
+| --- | --- | --- | --- |
+| rusqlite | `query_row` は ID 2 を成功として返した | `query_one` 一回で `SQLITE_BUSY` | `SQLITE_OK` |
+| SQLiteCpp | `executeStep` と列の取得で ID 2 を得た | `tryReset` は `SQLITE_BUSY` | `SQLITE_OK` |
+| Mizume | 資源の宣言で完了結果の受け取りを要求 | 生成された `finalize` の `SQLITE_BUSY` を公開 | `SQLITE_OK` |
+
+ロック中は三方式とも ID 1 のみ保存され、ロックなしでは ID 1 と 2 が保存された。一行を期待するこの例では、rusqlite は `query_row` を `query_one` に変えるだけで失敗を取得できる。SQLiteCpp も通常の API で完了時のエラーを取得できる。Mizume では、受け取り先のない構造を型検査が拒否し、受け取り義務ごと外して成功を返す変更を保存例が拒否した。利用側が受け取った結果をどのように扱うかは製品の契約に含める必要がある。
+
+接続の寿命は別に確認した。未終了の文を後で使う Rust コードから所有元の `Connection::close` を呼ぶと、借用検査が `E0505` で拒否した。対応する SQLiteCpp の文が接続のスコープを越えるコードは、Apple Clang の構文・型検査を通過した。このコードの実行は行っていない。外部の C 利用側が準備した文を残した場合、rusqlite の明示的な `close` は接続と `SQLITE_BUSY` を返した。SQLiteCpp でも下位の C API で `SQLITE_BUSY` を確認し、文を終了してから RAII で接続を解放できた。両方式ともその間に文から値 7 を取得した。Mizume の生成する回復ブロックと再試行でも同じ成功条件を確認した。 [rusqlite の接続 API](https://docs.rs/rusqlite/0.41.1/rusqlite/struct.Connection.html#method.close)・[SQLiteCpp の接続実装](https://github.com/SRombauts/SQLiteCpp/blob/3.4.0/src/Database.cpp)
+
+同じ種類のデータ欠落は EF Core の利用者から報告された。System.Data.SQLite の保守者は `ExecuteScalar` の修正案を出したあと、`ExecuteNonQuery` でも再現することを確認し、試験と修正を追加した。SQLite の JavaScript ラッパーでも `DB.exec` が完了時のエラーを通知するよう変更された。この履歴から、最初の公開入口を直しても他の入口の調査が残り、共通のラッパーで修正できる場合は利用製品ごとの編集が省けることが分かる。 [EF Core の報告](https://github.com/dotnet/efcore/issues/30851)・[SQLite 側の再現と修正の記録](https://sqlite.org/forum/forumpost/a72bab3dea)
+
+この試験で確かめたのは、既存ラッパーで表現できる保証と、Mizume で完了の確認を利用箇所に要求できる範囲。比較を進めるには、複数の公開入口と後続改訂を持つ既存製品を使い、通常のラッパーに共通関数と CI を加える場合も含め、契約を初めて登録する費用と適用し続ける費用を測る必要がある。 [再実行した観測値](../measurements/sqlite-wrapper-comparison.json)
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。
@@ -142,3 +160,10 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_close_r
 ```
 
 SQLite の比較では、`sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を指定先に置く。処理系は配布元が公開した `sqlite3.c` の SHA3-256 を照合してからビルドする。データベースと発行物は一時領域で作る。
+
+ラッパーの比較を再実行する場合は、`sqlite-amalgamation-3450300.zip` を同じ指定先に置き、SQLiteCpp のタグ `3.4.0` を取得する。Cargo の依存はロックファイルで固定し、実行時は取得済みの依存だけを使う。
+
+```sh
+cargo fetch --locked --manifest-path benchmarks/compatibility/sqlite_wrappers/rust/Cargo.toml
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_wrapper_comparison /path/to/sqlite-amalgamation-zips /path/to/SQLiteCpp
+```

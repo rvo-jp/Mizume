@@ -141,7 +141,7 @@ def check_mutations(binary, graph, resource, declaration, recover_scope, revisio
     return [code for _, _, code in invalid]
 
 
-def run(binary, archives, root):
+def run(binary, archives, root, *, releases=RELEASES, threadsafe=0):
     project, assets = root / "project", root / "archives"
     project.mkdir()
     assets.mkdir()
@@ -150,9 +150,10 @@ def run(binary, archives, root):
     baseline, revision, reports = None, 1, {}
     examples = sum(len(cases) for cases in CASES.values())
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
-        for version in RELEASES:
+        for version, release in releases.items():
             work = root / version
-            archive, reference = build(archives, work, assets, version, fixture_source=BASE / "sqlite_close_fixture.c")
+            archive, reference = build(archives, work, assets, version,
+                                       fixture_source=BASE / "sqlite_close_fixture.c", release=release, threadsafe=threadsafe)
             raw = observe_reference(reference, version)
             headers = project / version
             headers.mkdir()

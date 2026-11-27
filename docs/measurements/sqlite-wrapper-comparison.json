@@ -1,0 +1,160 @@
+{
+  "mizume": {
+    "close": {
+      "close_result": {
+        "0": {
+          "attempts": 1,
+          "fallbacks": 0,
+          "recovery_blocks": 0,
+          "status": 0
+        },
+        "1": {
+          "attempts": 2,
+          "fallbacks": 0,
+          "recovery_blocks": 1,
+          "status": 0
+        },
+        "2": {
+          "attempts": 2,
+          "fallbacks": 1,
+          "recovery_blocks": 1,
+          "status": 5
+        },
+        "3": {
+          "attempts": 0,
+          "fallbacks": 0,
+          "recovery_blocks": 0,
+          "status": -77
+        }
+      },
+      "defer_result": {
+        "0": {
+          "attempts": 1,
+          "fallbacks": 0,
+          "recovery_blocks": 0,
+          "status": 0
+        },
+        "1": {
+          "attempts": 1,
+          "fallbacks": 1,
+          "recovery_blocks": 0,
+          "status": 5
+        }
+      }
+    },
+    "close_errors": [
+      "invalid_c_release_retry",
+      "invalid_c_release_retry",
+      "c_header_binding_mismatch",
+      "function_example_failed",
+      "invalid_c_resource_scope"
+    ],
+    "missing_completion_errors": [
+      "missing_c_release_result",
+      "function_example_failed"
+    ],
+    "returning": {
+      "blocked_at_finish": {
+        "persisted_rows": [
+          1
+        ],
+        "result": 5
+      },
+      "unlocked": {
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "result": 0
+      }
+    },
+    "sha256": "458fd218e9535cabcef736ede0651e3b203e47aad4823a98e46f55927f80b0b4"
+  },
+  "rusqlite": {
+    "close": {
+      "final_status": 0,
+      "first_status": 5,
+      "pending_value": 7
+    },
+    "premature_close_errors": [
+      "E0505"
+    ],
+    "returning": {
+      "locked_complete": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1
+        ],
+        "status": 5
+      },
+      "locked_first_row": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1
+        ],
+        "status": 0
+      },
+      "unlocked_complete": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0
+      },
+      "unlocked_first_row": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0
+      }
+    },
+    "version": "0.41.1"
+  },
+  "sqlite_threadsafe": 1,
+  "sqlite_version": "3.45.3",
+  "sqlitecpp": {
+    "accepts_premature_close_syntax": true,
+    "close": {
+      "final_status": 0,
+      "first_status": 5,
+      "pending_value": 7
+    },
+    "commit": "df0a28ca9733f687ab7ce77f070c0df84368a45e",
+    "returning": {
+      "locked_complete": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1
+        ],
+        "status": 5
+      },
+      "locked_first_row": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1
+        ],
+        "status": 0
+      },
+      "unlocked_complete": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0
+      },
+      "unlocked_first_row": {
+        "decoded_id": 2,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0
+      }
+    },
+    "version": "3.4.0"
+  }
+}

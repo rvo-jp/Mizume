@@ -1,0 +1,8 @@
+[package]
+name = "mizume-sqlite-wrapper-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rusqlite = { version = "=0.41.1", default-features = false }

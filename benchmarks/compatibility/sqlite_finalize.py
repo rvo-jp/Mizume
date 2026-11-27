@@ -28,8 +28,9 @@ ROW = 100
 EXPECTED = ((0, [1, 2]), (5, [1]), (0, [1, 2]), (19, [1]), (-77, []))
 
 
-def build(archives, root, assets, version, *, fixture_source=BASE / "sqlite_finalize_fixture.c"):
-    distribution, checksum = RELEASES[version]
+def build(archives, root, assets, version, *, release, threadsafe,
+          fixture_source=BASE / "sqlite_finalize_fixture.c"):
+    distribution, checksum = release
     prefix = f"sqlite-amalgamation-{distribution}"
     root.mkdir()
     with ZipFile(archives / f"{prefix}.zip") as bundle:
@@ -39,7 +40,7 @@ def build(archives, root, assets, version, *, fixture_source=BASE / "sqlite_fina
         (root / "sqlite3.c").write_bytes(sqlite)
         (root / "sqlite3.h").write_bytes(bundle.read(f"{prefix}/sqlite3.h"))
     source, fixture = root / "sqlite3.o", root / "fixture.o"
-    command(["clang", "-std=c17", "-O1", "-fPIC", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION",
+    command(["clang", "-std=c17", "-O1", "-fPIC", f"-DSQLITE_THREADSAFE={threadsafe}", "-DSQLITE_OMIT_LOAD_EXTENSION",
              "-c", root / "sqlite3.c", "-o", source], root)
     command(["clang", "-std=c17", "-O2", "-fPIC", "-Wall", "-Wextra", "-Werror", "-I", root,
              "-c", fixture_source, "-o", fixture], root)
@@ -209,7 +210,7 @@ def verify_refusals(binary, graph, resource, scope, revision):
     return codes
 
 
-def run(binary, archives, root):
+def run(binary, archives, root, *, releases=RELEASES, threadsafe=0):
     project, assets = root / "project", root / "archives"
     project.mkdir()
     assets.mkdir()
@@ -217,9 +218,9 @@ def run(binary, archives, root):
     git(project, "init", "--quiet")
     baseline, revision, results = None, 1, {}
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
-        for version in RELEASES:
+        for version, release in releases.items():
             work = root / version
-            archive, reference = build(archives, work, assets, version)
+            archive, reference = build(archives, work, assets, version, release=release, threadsafe=threadsafe)
             raw = raw_results(reference, version)
             headers = project / version
             headers.mkdir()
