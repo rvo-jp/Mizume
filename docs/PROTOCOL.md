@@ -693,7 +693,9 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 #### 発行時に既存の結果列とビューを維持する
 
-発行担当が、承認版の SPG と同じディレクトリに16 KiB以内の JSON を Git で保存する。内容は承認済みの `{"events":{…},"c_exports_using":{…}}`。入口の選択を使わない契約では `c_exports_using` を省ける。後続の発行方針に同じコミットの `preserve_from` と `native_probe.events.baseline:{"file":"approved-events.json","revise_views":["fetch_v2"]}` を指定する。Kernel は指定コミットから承認ファイルを読む。
+発行担当が、承認版の SPG と同じディレクトリに16 KiB以内の JSON を Git で保存する。内容は承認済みの `{"events":{…},"c_exports_using":{…}}`。ここでの `events` は `cases` と `views` を含む完全な定義で、入口の選択を使わない契約では `c_exports_using` を省ける。後続の発行方針では同じコミットの `preserve_from` を指定し、`native_probe.events` に `{"baseline":{"file":"approved-events.json"}}` を設定すると、そのコミットに保存したケース・ビューと `follow_exports` の設定を使う。発行方針の `c_exports_using` は承認版の指定と同じにする。
+
+新しいケースは `events.add_cases`、追加・変更する明示ビューは `events.set_views` に該当分だけ設定する。`add_cases` で承認済みのケース名を再利用すると、値が同じでも拒否する。継承元が変わる場合も、既存ビューの意味を変えるには `baseline.revise_views` に該当する公開入口を記載する。たとえば `{"baseline":{"file":"approved-events.json","revise_views":["fetch_v2"]},"set_views":{"fetch_v2":{"mode":"collect","channel":"row"}}}` で一入口の取得方法を改訂できる。従来の完全な `cases`・`views` と `baseline` を併記する設定も使える。
 
 既存ケースの結果列と既存ビューを維持する。ケースとビューの追加は可能。承認済みの入口の選択条件を維持し、入口の自動選択とビューの継承を有効にしていた場合はその設定も維持する。ビューは継承を解決したうえでモードとチャネルを比較する。`revise_views` には両版にある実際の変更だけを名前で列挙する。省略時は改訂を承認しない。指定外の改訂、既存ビューの削除、既存ケースの変更、余分な承認名は `release_probe_contract_changed` で拒否する。承認ファイルを読めない場合、内容が不正な場合、入口の選択条件が異なる場合は `invalid_release_probe_baseline` となる。改訂を承認しても候補を実行して全組を検査する。合格時の `native_probe.revised_event_views` に改訂したビュー名が入る。
 

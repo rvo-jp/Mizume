@@ -94,12 +94,17 @@ def approve(root, project, graph):
     stored = json.loads(git(project, "show", f"{commit}:{contract.name}").stdout)["events"]
     assert stored == events
     policy = project / "host-policy.json"
+    pinned_events = dict(baseline=dict(file=contract.name))
     policy.write_text(json.dumps(dict(
         format=1, artifact="dylib", preserve_from=commit,
         native_probe=dict(executable=str(observer), sha256=digest(observer), metrics=True,
-                          events=dict(events, baseline=dict(file=contract.name))),
+                          events=pinned_events),
     )))
-    return policy, observer, stored
+    event_policy_bytes = {
+        name: len(json.dumps(settings, separators=(",", ":")).encode("utf-8"))
+        for name, settings in (("inline", dict(events, **pinned_events)), ("pinned", pinned_events))
+    }
+    return policy, observer, stored, event_policy_bytes
 
 
 def inspect(candidate, observer, work):
@@ -186,7 +191,7 @@ def measure(root, binary, archives):
     stages = (("initial", "59.0.0", 15), ("upgrade", "60.2.0", 13), ("rollback", "59.0.0", 15))
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(next(iter(archives.values())).parent)}):
         package, strategy = initial_graph(binary, graph, archives[stages[0][1]])
-        policy, observer, approval = approve(root, project, graph)
+        policy, observer, approval, event_policy_bytes = approve(root, project, graph)
         results = {}
         for phase, version, expected_reads in stages:
             work = root / phase
@@ -209,7 +214,7 @@ def measure(root, binary, archives):
             assert all(arm == dict(trials=trials, selected="ordered") for arm in controls.values())
             results[phase] = dict(version=version, mizume=dict(trials=trials, selected="ordered",
                                   rejected=reason["release_probe_events"]), **controls)
-    return dict(approved_cases=len(approval["cases"]), phases=results)
+    return dict(approved_cases=len(approval["cases"]), event_policy_bytes=event_policy_bytes, phases=results)
 
 
 def main():

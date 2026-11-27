@@ -17,6 +17,16 @@
   },
   "follow_exports": {
     "checked_event_cases": 28,
+    "event_policy_bytes": {
+      "detach_view": {
+        "inline": 870,
+        "pinned": 122
+      },
+      "revise_view": {
+        "inline": 834,
+        "pinned": 72
+      }
+    },
     "fixed_list_cases": 20,
     "inherited": {
       "fetch_alias": "fetch",

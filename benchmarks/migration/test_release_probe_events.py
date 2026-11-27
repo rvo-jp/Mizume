@@ -8,6 +8,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import ROOT
+from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.test_release_probe import compile_probe, initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -80,7 +81,63 @@ class ReleaseProbeEventsTests(TestCase):
                             view="rows", case="failed", index=2, expected=END, actual=None,
                         ))
 
-    def deliver(self, root, graph, output, events, contract, *, metrics=False):
+    def test_reuses_pinned_traces_and_validates_only_explicit_additions(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            contract = root / "approved-events.json"
+            contract.write_text(json.dumps(dict(events=EVENTS)))
+            git(root, "add", "--", graph.name, contract.name)
+            git(root, "commit", "--quiet", "-m", "Approve producer traces and public views")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            contract.write_text("The working copy is not the approved contract")
+            pinned = dict(baseline=dict(file=contract.name))
+            saved = graph.read_bytes()
+            changed = dict(pinned, set_views={"first": {"mode": "first", "channel": "changes"}})
+            materialized = dict(
+                OBSERVED, first=dict(empty=[], failed=[CHANGES]),
+                extra=dict(empty=[END], failed=[CHANGES, ROW, ERROR, END]),
+            )
+            for name, observed, policy, code in (
+                ("unknown_file", OBSERVED, dict(baseline=dict(file="missing.json")),
+                 "invalid_release_probe_baseline"),
+                ("duplicate_case", OBSERVED, dict(pinned, add_cases={"empty": [END]}),
+                 "release_probe_contract_changed"),
+                ("invalid_case", OBSERVED, dict(pinned, add_cases={"new": [ERROR, ROW, END]}),
+                 "invalid_release_policy"),
+                ("missing_new_case", OBSERVED, dict(pinned, add_cases={"new": [END]}),
+                 "invalid_release_probe_events"),
+                ("unapproved_view", OBSERVED, changed, "release_probe_contract_changed"),
+                ("surplus_approval", OBSERVED, dict(baseline=dict(file=contract.name, revise_views=["all"])),
+                 "release_probe_contract_changed"),
+                ("missing_new_view", OBSERVED, dict(pinned, set_views={"extra": {"mode": "stream"}}),
+                 "invalid_release_probe_events"),
+            ):
+                with self.subTest(name=name):
+                    response, report = self.deliver(root, graph, name, json.dumps(observed), policy,
+                                                    preserve_from=baseline)
+                    self.assertTrue(response["isError"], report)
+                    self.assertEqual([item["code"] for item in report["diagnostics"]], [code])
+                    self.assertEqual(graph.read_bytes(), saved)
+                    self.assertFalse((root / name).exists())
+            observed = {
+                name: dict(cases, new=[END] if name in {"all", "rows", "extra"} else [])
+                for name, cases in materialized.items()
+            }
+            amendment = dict(
+                baseline=dict(file=contract.name, revise_views=["first"]),
+                add_cases={"new": [END]},
+                set_views={**changed["set_views"], "extra": {"mode": "stream"}},
+            )
+            response, report = self.deliver(root, graph, "amended", json.dumps(observed), amendment,
+                                            preserve_from=baseline)
+            self.assertFalse(response["isError"], report)
+            self.assertEqual(report["artifact"]["status"], "published")
+            self.assertEqual(report["native_probe"]["checked_event_cases"], 15)
+            self.assertEqual(report["native_probe"]["revised_event_views"], ["first"])
+
+    def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None):
         metric_body = r'''
     FILE *metrics = fopen(argv[2], "wb");
     if (!metrics || fputs("{\"scenarios\":2}", metrics) == EOF || fclose(metrics)) return 11;
@@ -97,7 +154,9 @@ int main(int argc, char **argv) {{
 '''
         probe = compile_probe(root, f"{output}-observer", source)
         policy = root / "approved.json"
-        policy.write_text(json.dumps(dict(format=1, artifact="executable",
-                                          native_probe=dict(probe, events=contract, metrics=metrics))))
+        settings = dict(format=1, artifact="executable", native_probe=dict(probe, events=contract, metrics=metrics))
+        if preserve_from is not None:
+            settings["preserve_from"] = preserve_from
+        policy.write_text(json.dumps(settings))
         with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
             return call(self.binary, graph, "deliver", dict(revision=1, edits=[], output=output))

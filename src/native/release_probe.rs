@@ -31,7 +31,7 @@ pub(crate) struct Approval {
     metrics: bool,
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
-    events: Option<events::Contract>,
+    events: Option<events::Configuration>,
     partitions_from: Option<String>,
 }
 
@@ -62,6 +62,7 @@ struct ApprovedEvents {
 #[derive(Default)]
 pub(crate) struct Prepared {
     exports: Option<Vec<String>>,
+    events: Option<events::Contract>,
     inherited_views: BTreeMap<String, String>,
     revised_views: Vec<String>,
     partitions: Option<partitions::Approved>,
@@ -120,7 +121,9 @@ impl Approval {
     }
 
     pub(crate) fn valid_events(&self) -> bool {
-        self.events.as_ref().is_none_or(events::Contract::valid)
+        self.events
+            .as_ref()
+            .is_none_or(events::Configuration::valid)
     }
 
     pub(crate) fn uses_export_coverage(&self) -> bool {
@@ -131,10 +134,9 @@ impl Approval {
         self.c_exports_using
             .as_ref()
             .is_none_or(|rule| rule.anchor().is_some())
-            && self
-                .events
-                .as_ref()
-                .is_none_or(|events| !events.follow_exports() || self.c_exports_using.is_some())
+            && self.events.as_ref().is_none_or(|events| {
+                !events.follows_exports_inline() || self.c_exports_using.is_some()
+            })
     }
 
     pub(crate) fn preserves_events(&self) -> bool {
@@ -158,7 +160,7 @@ impl Approval {
         let events = self.events.as_ref();
         let graph = baseline.map(|(_, graph)| graph);
         let approved = events
-            .and_then(events::Contract::baseline)
+            .and_then(events::Configuration::baseline)
             .map(|approval| {
                 let (commit, _) = baseline.ok_or_else(|| {
                     failure(
@@ -170,12 +172,14 @@ impl Approval {
                 self.approved_events(directory, commit, &approval.file)
             })
             .transpose()?;
-        let retained = approved
+        let prior = approved.as_ref().map(|approval| &approval.events);
+        let events = events
+            .map(|configuration| configuration.resolve(prior))
+            .transpose()?;
+        let retained = prior.filter(|prior| prior.follow_exports());
+        let explicit_detached = events
             .as_ref()
-            .map(|prior| &prior.events)
-            .filter(|prior| prior.follow_exports());
-        let explicit_detached =
-            events.filter(|events| approved.is_some() && events.follow_exports());
+            .filter(|events| prior.is_some() && events.follow_exports());
         let exports = self.covered_exports(candidate, graph, retained, explicit_detached)?;
         let partitions = self
             .partitions_from
@@ -206,7 +210,7 @@ impl Approval {
         {
             prepared.inherited_views = events.inherit(candidate, symbols)?;
         }
-        if let Some(approved) = &approved {
+        if let Some(prior) = prior {
             let old_inherited = if let Some(retained) = retained {
                 let graph = graph.expect("release policy selected an event baseline");
                 let symbols = self
@@ -217,8 +221,9 @@ impl Approval {
                 BTreeMap::new()
             };
             prepared.revised_views =
-                events.preserve(&approved.events, &old_inherited, &prepared.inherited_views)?;
+                events.preserve(prior, &old_inherited, &prepared.inherited_views)?;
         }
+        prepared.events = Some(events);
         Ok(prepared)
     }
 
@@ -350,6 +355,7 @@ impl Approval {
     pub(super) fn check(&self, candidate: &Path, prepared: Prepared) -> Outcome<Receipt> {
         let Prepared {
             exports,
+            events,
             inherited_views,
             revised_views,
             partitions,
@@ -391,7 +397,7 @@ impl Approval {
             arguments.push(probe_argument(&manifest)?);
         }
         let events_path = work.path().join("events.json");
-        if self.events.is_some() {
+        if events.is_some() {
             arguments.push(probe_argument(&events_path)?);
         }
         let partitions_path = work.path().join("partitions.json");
@@ -413,9 +419,7 @@ impl Approval {
             return Err(vec![diagnostic]);
         }
         let metrics = report?;
-        let event_result = self
-            .events
-            .as_ref()
+        let event_result = events
             .map(|events| events.check(&events_path, &inherited_views))
             .transpose();
         let partition_result = partitions

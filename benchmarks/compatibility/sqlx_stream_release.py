@@ -182,8 +182,11 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     collect, = [node for node in nodes.values() if node.get("symbol") == "fetch_all"]
     redirect = dict(op="replace", id=id_, node=dict(view, function=collect["function"]))
 
+    def pinned(*revisions, **changes):
+        return dict(baseline=dict(file=approved.name, revise_views=revisions), **changes)
+
     def protected(*revisions, **overrides):
-        return dict(following, baseline=dict(file=approved.name, revise_views=revisions), **overrides)
+        return {**following, **pinned(*revisions), **overrides}
 
     def reject_revision(events, detail):
         settings(events)
@@ -197,13 +200,13 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     reply, unpinned = call(binary, graph, "deliver", dict(request, edits=[redirect], dry_run=True))
     assert not reply["isError"] and unpinned["native_probe"]["checked_event_cases"] == 28, unpinned
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
-    unapproved = reject_revision(protected(), "fetch_v2")
+    unapproved = reject_revision(pinned(), "fetch_v2")
     success = [dict(item, value=99) if i == 0 else item for i, item in enumerate(following["cases"]["success"])]
     altered_trace = reject_revision(protected("fetch_v2", cases=dict(following["cases"], success=success)), "success")
     other_view = dict(mode="first", channel="changes")
     unrelated = reject_revision(protected("fetch_v2", views=dict(following["views"], execute_many=other_view)),
                                 "execute_many")
-    extra = reject_revision(protected("fetch_v2", "fetch_alias"), "fetch_alias")
+    extra = reject_revision(pinned("fetch_v2", "fetch_alias"), "fetch_alias")
     approved_modes = dict(following["views"], fetch_v2=following["views"]["fetch_all"],
                           fetch_alias=following["views"]["fetch"])
     settings(protected("fetch_v2", views=approved_modes))
@@ -213,7 +216,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert mismatch["release_probe_events"]["view"] == "fetch_v2", mismatch
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
     approved.write_text("Unapproved working-tree content")
-    settings(protected("fetch_v2"))
+    settings(pinned("fetch_v2"))
     reply, result = call(binary, graph, "deliver", dict(request, edits=[redirect]))
     assert not reply["isError"] and result["artifact"]["status"] == "published", result
     revised = result["native_probe"]
@@ -229,8 +232,9 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     request = dict(revision=snapshot["revision"], output=library_name("alternate"))
     settings(protected())
     without_explicit = refused(detach_view(snapshot, import_id), "fetch_v2")
-    explicit = dict(following["views"], fetch_v2=following["views"]["fetch_all"])
-    settings(protected(views=explicit))
+    detached_view = {"fetch_v2": following["views"]["fetch_all"]}
+    explicit = dict(following["views"], **detached_view)
+    settings(pinned(set_views=detached_view))
     reply, result = call(binary, graph, "deliver", dict(request, edits=detach_view(snapshot, import_id)))
     assert not reply["isError"] and result["artifact"]["status"] == "published", result
     approved.write_text(json.dumps(dict(c_exports_using=coverage, events=dict(following, views=explicit))))
@@ -241,7 +245,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     request = dict(revision=snapshot["revision"], output=library_name("retained"))
     settings(protected())
     omitted = refused([], "fetch_v2")
-    settings(protected(views=explicit))
+    settings(pinned())
     reply, result = call(binary, graph, "deliver", dict(request, edits=[], dry_run=True))
     assert not reply["isError"] and result["artifact"]["status"] == "verified", result
     retained = result["native_probe"]
@@ -250,7 +254,16 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert "revised_event_views" not in retained
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
 
-    return dict(fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
+    event_policy_bytes = {
+        task: {name: len(json.dumps(policy, separators=(",", ":")).encode("utf-8"))
+               for name, policy in alternatives}
+        for task, alternatives in (
+            ("revise_view", (("inline", protected("fetch_v2")), ("pinned", pinned("fetch_v2")))),
+            ("detach_view", (("inline", protected(views=explicit)), ("pinned", pinned(set_views=detached_view)))),
+        )
+    }
+    return dict(event_policy_bytes=event_policy_bytes,
+                fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
                 inherited=observed["inherited_event_views"], checked_event_cases=observed["checked_event_cases"],
                 rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency),
                 reviewed_revision=dict(checked_event_cases=revised["checked_event_cases"],

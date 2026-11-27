@@ -33,7 +33,7 @@ impl Event {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(transparent)]
 struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<Event>>);
 
@@ -41,7 +41,7 @@ struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<Str
 #[serde(transparent)]
 struct Observation(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Cases>);
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Stream,
@@ -49,14 +49,14 @@ enum Mode {
     First,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct View {
     mode: Mode,
     channel: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Contract {
     cases: Cases,
@@ -68,6 +68,23 @@ pub(super) struct Contract {
 }
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum Configuration {
+    Inline(Contract),
+    Pinned(Changes),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Changes {
+    baseline: Baseline,
+    #[serde(default)]
+    add_cases: Cases,
+    #[serde(default, deserialize_with = "deserialize_unique_keys")]
+    set_views: BTreeMap<String, View>,
+}
+
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Baseline {
     pub(super) file: String,
@@ -92,37 +109,90 @@ pub(crate) struct Mismatch {
     actual: Option<Event>,
 }
 
+impl Configuration {
+    pub(super) fn valid(&self) -> bool {
+        match self {
+            Self::Inline(contract) => contract.valid(),
+            Self::Pinned(changes) => {
+                changes.baseline.valid()
+                    && changes.add_cases.valid()
+                    && valid_views(&changes.set_views)
+            }
+        }
+    }
+
+    pub(super) fn baseline(&self) -> Option<&Baseline> {
+        match self {
+            Self::Inline(contract) => contract.baseline.as_ref(),
+            Self::Pinned(changes) => Some(&changes.baseline),
+        }
+    }
+
+    pub(super) fn follows_exports_inline(&self) -> bool {
+        matches!(self, Self::Inline(contract) if contract.follow_exports())
+    }
+
+    pub(super) fn resolve(&self, approved: Option<&Contract>) -> Outcome<Contract> {
+        let changes = match self {
+            Self::Inline(contract) => return Ok(contract.clone()),
+            Self::Pinned(changes) => changes,
+        };
+        let mut contract = approved
+            .expect("a pinned configuration loads an approved contract")
+            .clone();
+        for (name, trace) in &changes.add_cases.0 {
+            if contract.cases.0.contains_key(name) {
+                return Err(failure(
+                    "release_probe_contract_changed",
+                    None,
+                    format!("case {name} already has an approved producer trace"),
+                ));
+            }
+            contract.cases.0.insert(name.clone(), trace.clone());
+        }
+        contract.views.extend(changes.set_views.clone());
+        contract.baseline = Some(changes.baseline.clone());
+        Ok(contract)
+    }
+}
+
+impl Cases {
+    fn valid(&self) -> bool {
+        self.0.iter().all(|(name, trace)| {
+            valid_metric_name(name)
+                && matches!(trace.last(), Some(Event::End))
+                && trace[..trace.len() - 1]
+                    .iter()
+                    .enumerate()
+                    .all(|(index, event)| {
+                        event.valid()
+                            && match event {
+                                Event::Value { .. } => true,
+                                Event::Error { .. } => index + 2 == trace.len(),
+                                Event::End => false,
+                            }
+                    })
+        })
+    }
+}
+
+fn valid_views(views: &BTreeMap<String, View>) -> bool {
+    views.iter().all(|(name, view)| {
+        valid_metric_name(name) && view.channel.as_deref().is_none_or(valid_metric_name)
+    })
+}
+
 impl Contract {
     pub(super) fn valid(&self) -> bool {
         !self.cases.0.is_empty()
             && !self.views.is_empty()
             && self.baseline.as_ref().is_none_or(Baseline::valid)
-            && self.cases.0.iter().all(|(name, trace)| {
-                valid_metric_name(name)
-                    && matches!(trace.last(), Some(Event::End))
-                    && trace[..trace.len() - 1]
-                        .iter()
-                        .enumerate()
-                        .all(|(index, event)| {
-                            event.valid()
-                                && match event {
-                                    Event::Value { .. } => true,
-                                    Event::Error { .. } => index + 2 == trace.len(),
-                                    Event::End => false,
-                                }
-                        })
-            })
-            && self.views.iter().all(|(name, view)| {
-                valid_metric_name(name) && view.channel.as_deref().is_none_or(valid_metric_name)
-            })
+            && self.cases.valid()
+            && valid_views(&self.views)
     }
 
     pub(super) fn follow_exports(&self) -> bool {
         self.follow_exports
-    }
-
-    pub(super) fn baseline(&self) -> Option<&Baseline> {
-        self.baseline.as_ref()
     }
 
     pub(super) fn preserve(

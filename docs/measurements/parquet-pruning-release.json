@@ -1,5 +1,9 @@
 {
   "approved_cases": 16,
+  "event_policy_bytes": {
+    "inline": 1395,
+    "pinned": 51
+  },
   "phases": {
     "initial": {
       "cpp": {
