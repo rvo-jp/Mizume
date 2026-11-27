@@ -1222,7 +1222,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             "draft node queries need an explicit list of IDs",
         ));
     }
-    let after = cursor(args.after)?;
+    cursor(args.after)?;
     let graph = if args.draft {
         kernel.draft()?
     } else {
@@ -1241,39 +1241,25 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
     let mut incoming = None;
     if let Some(target) = args.incoming_to {
         read(target)?;
-        let mut neighbors: Vec<_> = graph
-            .nodes
-            .range(after)
-            .filter_map(|(&id, node)| {
-                let edge = node.edge_kind(target)?;
-                args.incoming_kind
-                    .is_none_or(|kind| edge == kind)
-                    .then_some((id, edge))
-            })
+        let index = graph.incoming();
+        let edges = index.to(target);
+        let start = args.after.map_or(0, |after| {
+            edges.partition_point(|edge| edge.source <= after)
+        });
+        let mut neighbors: Vec<_> = edges[start..]
+            .iter()
+            .filter(|edge| args.incoming_kind.is_none_or(|kind| edge.kind == kind))
+            .map(|edge| (edge.source, edge.kind))
             .take(PAGE + 1)
             .collect();
         let next = page(&mut neighbors);
-        let parents = if args.incoming_context && !neighbors.is_empty() {
-            let sources: BTreeSet<_> = neighbors.iter().map(|(id, _)| *id).collect();
-            let mut parents = BTreeMap::new();
-            for (&id, node) in &graph.nodes {
-                node.children(|child, _| {
-                    if sources.contains(&child) {
-                        parents.insert(child, id);
-                    }
-                });
-            }
-            parents
-        } else {
-            BTreeMap::new()
-        };
         let sources: Vec<_> = neighbors
             .into_iter()
             .map(|(id, kind)| {
                 let mut source = json!({"id":id,"kind":kind});
                 if args.incoming_context {
                     source["node"] = node_view(&graph.nodes[&id], args.file_sizes_only);
-                    source["parent"] = json!(parents.get(&id).map(|&parent| {
+                    source["parent"] = json!(index.parent(id).map(|parent| {
                         node_row(parent, &graph.nodes[&parent], args.file_sizes_only)
                     }));
                 }

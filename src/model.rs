@@ -1,10 +1,12 @@
+mod incoming;
+
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet, btree_map},
     fmt,
     ops::{Deref, DerefMut},
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 pub const FORMAT: u32 = 1;
@@ -1845,16 +1847,6 @@ impl Node {
         self.edges(|id, _| visit(id));
     }
 
-    pub(crate) fn edge_kind(&self, target: Id) -> Option<EdgeKind> {
-        let mut kind = None;
-        self.edges(|id, edge| {
-            if id == target && kind.is_none_or(|current| edge < current) {
-                kind = Some(edge);
-            }
-        });
-        kind
-    }
-
     fn edges(&self, mut visit: impl FnMut(Id, EdgeKind)) {
         let ordinary = if matches!(self, Self::Requirement { .. }) {
             EdgeKind::Requirement
@@ -1944,13 +1936,28 @@ impl Node {
 }
 
 /// Immutable snapshots share their node table until an edit needs to change it.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 #[serde(transparent)]
-pub(crate) struct NodeTable(Arc<BTreeMap<Id, Node>>);
+pub(crate) struct NodeTable {
+    values: Arc<BTreeMap<Id, Node>>,
+    #[serde(skip)]
+    incoming: OnceLock<Arc<incoming::Incoming>>,
+}
+
+impl PartialEq for NodeTable {
+    fn eq(&self, other: &Self) -> bool {
+        self.values == other.values
+    }
+}
+
+impl Eq for NodeTable {}
 
 impl From<BTreeMap<Id, Node>> for NodeTable {
     fn from(nodes: BTreeMap<Id, Node>) -> Self {
-        Self(Arc::new(nodes))
+        Self {
+            values: Arc::new(nodes),
+            incoming: OnceLock::new(),
+        }
     }
 }
 
@@ -1964,13 +1971,14 @@ impl Deref for NodeTable {
     type Target = BTreeMap<Id, Node>;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.values
     }
 }
 
 impl DerefMut for NodeTable {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.0)
+        self.incoming.take();
+        Arc::make_mut(&mut self.values)
     }
 }
 
@@ -1996,6 +2004,12 @@ pub struct Graph {
 }
 
 impl Graph {
+    pub(crate) fn incoming(&self) -> &incoming::Incoming {
+        self.nodes
+            .incoming
+            .get_or_init(|| Arc::new(incoming::Incoming::new(&self.nodes)))
+    }
+
     pub(crate) fn shares_structure(&self, other: &Self) -> bool {
         // Revision and allocation identity are handled by the store and alignment.
         let Self {
@@ -2009,7 +2023,7 @@ impl Graph {
         *format == other.format
             && *next_id == other.next_id
             && *entry == other.entry
-            && Arc::ptr_eq(&nodes.0, &other.nodes.0)
+            && Arc::ptr_eq(&nodes.values, &other.nodes.values)
     }
 
     pub(crate) fn has_native_imports(&self) -> bool {

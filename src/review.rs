@@ -921,10 +921,7 @@ fn pending_requirements(analysis: &Analysis) -> BTreeSet<Id> {
 }
 
 fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
-    let mut consumers = BTreeMap::<Id, Vec<Id>>::new();
-    for (&id, node) in &graph.nodes {
-        node.dependencies(|dependency| consumers.entry(dependency).or_default().push(id));
-    }
+    let incoming = graph.incoming();
     let mut affected: BTreeSet<_> = seeds
         .iter()
         .copied()
@@ -932,7 +929,7 @@ fn affected(graph: &Graph, seeds: &BTreeSet<Id>) -> BTreeSet<Id> {
         .collect();
     let mut pending: Vec<_> = affected.iter().copied().collect();
     while let Some(id) = pending.pop() {
-        for &consumer in consumers.get(&id).into_iter().flatten() {
+        for consumer in incoming.to(id).iter().map(|edge| edge.source) {
             if affected.insert(consumer) {
                 pending.push(consumer);
             }
