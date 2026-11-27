@@ -1340,6 +1340,7 @@ impl Kernel {
             prepared.commit.receipt.planned_requirements =
                 Some(plan.verify(verified, &prepared.commit.receipt.proofs)?);
         }
+        verified.require_resolved()?;
         if let Some((commit, comparison)) = prepared.comparison {
             prepared.commit.receipt.preservation = Some(
                 comparison.require_preservation(

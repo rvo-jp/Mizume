@@ -537,6 +537,26 @@ pub(crate) enum VerifiedArtifact {
 pub(crate) struct VerifiedRequirements {
     pub(crate) native: Vec<Id>,
     pub(crate) structural: Vec<Id>,
+    pending_retained: Option<(Id, PendingCondition)>,
+}
+
+impl VerifiedRequirements {
+    pub(crate) fn require_resolved(&self) -> Outcome<()> {
+        require_resolved(self.pending_retained)
+    }
+}
+
+fn require_resolved(pending: Option<(Id, PendingCondition)>) -> Outcome<()> {
+    if let Some((requirement, reason)) = pending {
+        let mut diagnostic = Diagnostic::new(
+            "pending_verification_conditions",
+            requirement,
+            "a required structural condition is unresolved",
+        );
+        diagnostic.pending_condition = Some(reason);
+        return Err(vec![diagnostic]);
+    }
+    Ok(())
 }
 
 impl VerifiedArtifact {
@@ -1115,8 +1135,11 @@ impl Verification<'_> {
     }
 
     pub(crate) fn require_resolved(&self, applies: impl Fn(Id) -> bool) -> Outcome<()> {
-        let pending = self
-            .pending_file_effects
+        require_resolved(self.pending_condition(applies))
+    }
+
+    fn pending_condition(&self, applies: impl Fn(Id) -> bool) -> Option<(Id, PendingCondition)> {
+        self.pending_file_effects
             .iter()
             .find(|item| applies(item.requirement))
             .map(|item| {
@@ -1142,29 +1165,20 @@ impl Verification<'_> {
                             },
                         )
                     })
-            });
-        if let Some((requirement, reason)) = pending {
-            let mut diagnostic = Diagnostic::new(
-                "pending_verification_conditions",
-                requirement,
-                "a required structural condition is unresolved",
-            );
-            diagnostic.pending_condition = Some(reason);
-            return Err(vec![diagnostic]);
-        }
-        Ok(())
+            })
     }
 
     fn for_delivery(&mut self, graph: &Graph) -> Outcome<VerifiedRequirements> {
-        self.require_resolved(|id| {
+        let pending_retained = self.pending_condition(|id| {
             matches!(
                 graph.nodes.get(&id),
                 Some(Node::Requirement { retained: true, .. })
             )
-        })?;
+        });
         Ok(VerifiedRequirements {
             native: self.passed_requirements()?,
             structural: std::mem::take(&mut self.structural),
+            pending_retained,
         })
     }
 

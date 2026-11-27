@@ -282,7 +282,7 @@ pub(crate) struct FileEffectEvidence {
     pub parameter: Option<Id>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum PendingCondition {
     FileEffect {
