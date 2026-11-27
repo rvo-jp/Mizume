@@ -1,0 +1,294 @@
+{
+  "cpp-24.0.0": {
+    "int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": false,
+      "order": "UNDEFINED",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 0,
+        "scans": 4
+      }
+    },
+    "legacy_int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": true,
+      "order": "TYPE_DEFINED_ORDER",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 1,
+        "scans": 3
+      }
+    },
+    "legacy_nan": {
+      "full_scan_results": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "group_bounds": [
+        "1.0",
+        "NaN"
+      ],
+      "order": "TYPE_DEFINED_ORDER",
+      "side_aware": {
+        "lost_results": 0,
+        "scans": 3
+      },
+      "trust_both_bounds": {
+        "lost_results": 1,
+        "scans": 1
+      }
+    }
+  },
+  "cpp-26.0.1": {
+    "int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": false,
+      "order": "UNKNOWN",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 0,
+        "scans": 4
+      }
+    },
+    "legacy_int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": false,
+      "order": "TYPE_DEFINED_ORDER",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 1,
+        "scans": 3
+      }
+    },
+    "legacy_nan": {
+      "full_scan_results": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "group_bounds": [
+        "1.0",
+        "NaN"
+      ],
+      "order": "TYPE_DEFINED_ORDER",
+      "side_aware": {
+        "lost_results": 0,
+        "scans": 3
+      },
+      "trust_both_bounds": {
+        "lost_results": 1,
+        "scans": 1
+      }
+    }
+  },
+  "rust-59.0.0": {
+    "int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": true,
+      "order": "UNKNOWN",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 0,
+        "scans": 4
+      }
+    },
+    "legacy_int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": true,
+      "order": "TYPE_DEFINED_ORDER(UNDEFINED)",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 1,
+        "scans": 3
+      }
+    },
+    "legacy_nan": {
+      "full_scan_results": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "group_bounds": [
+        "1.0",
+        "NaN"
+      ],
+      "order": "TYPE_DEFINED_ORDER(SIGNED)",
+      "side_aware": {
+        "lost_results": 0,
+        "scans": 3
+      },
+      "trust_both_bounds": {
+        "lost_results": 1,
+        "scans": 1
+      }
+    }
+  },
+  "rust-60.2.0": {
+    "int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": true,
+      "order": "INT96_TIMESTAMP_ORDER",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 4
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 0,
+        "scans": 4
+      }
+    },
+    "legacy_int96": {
+      "compare_encoded_bytes": {
+        "lost_results": 4,
+        "scans": 0
+      },
+      "full_scan_results": [
+        1,
+        1,
+        1,
+        1,
+        0,
+        0
+      ],
+      "group_bounds": true,
+      "order": "TYPE_DEFINED_ORDER(UNDEFINED)",
+      "order_aware": {
+        "lost_results": 0,
+        "scans": 6
+      },
+      "page_bounds": 1,
+      "trust_bounds_without_order": {
+        "lost_results": 1,
+        "scans": 3
+      }
+    },
+    "legacy_nan": {
+      "full_scan_results": [
+        1,
+        0,
+        0,
+        1
+      ],
+      "group_bounds": [
+        "1.0",
+        "NaN"
+      ],
+      "order": "TYPE_DEFINED_ORDER(SIGNED)",
+      "side_aware": {
+        "lost_results": 0,
+        "scans": 3
+      },
+      "trust_both_bounds": {
+        "lost_results": 1,
+        "scans": 1
+      }
+    }
+  }
+}

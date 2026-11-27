@@ -1,0 +1,17 @@
+[package]
+name = "parquet-order-replay"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["legacy"]
+legacy = ["dep:parquet_legacy"]
+modern = ["dep:parquet_modern"]
+
+[dependencies]
+parquet_legacy = { package = "parquet", version = "=59.0.0", default-features = false, features = ["snap"], optional = true }
+parquet_modern = { package = "parquet", version = "=60.2.0", default-features = false, features = ["snap"], optional = true }
+
+[[bin]]
+name = "parquet-order-replay"
+path = "reader.rs"
