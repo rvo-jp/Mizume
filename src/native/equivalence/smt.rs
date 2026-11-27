@@ -129,6 +129,7 @@ impl Body {
 
 struct Lower<'a> {
     graph: &'a Graph,
+    integer_holes: &'a [Id],
     phase: &'static str,
     active: BTreeSet<Id>,
     defined: BTreeSet<Id>,
@@ -178,6 +179,7 @@ impl<'a> Lower<'a> {
     fn new(graph: &'a Graph, phase: &'static str) -> Self {
         Self {
             graph,
+            integer_holes: &[],
             phase,
             active: BTreeSet::new(),
             defined: BTreeSet::new(),
@@ -349,6 +351,12 @@ impl<'a> Lower<'a> {
             Node::I32 { value } => return Ok(literal(Literal::Integer(*value))),
             Node::Bool { value } => return Ok(literal(Literal::Boolean(*value))),
             Node::Size { value } => return Ok(literal(Literal::Size { size: *value })),
+            Node::Hole { ty: Type::I32 } => {
+                let Some(position) = self.integer_holes.iter().position(|&hole| hole == id) else {
+                    return Unsupported::at(id, "unsupported_expression");
+                };
+                return Ok(format!("arg{position}"));
+            }
             Node::Read { binding } => {
                 return env.get(binding).cloned().ok_or(Unsupported {
                     node: id,
@@ -891,4 +899,52 @@ fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> Stri
         }
     }
     query
+}
+
+pub(super) struct IntegerTemplate {
+    definition: String,
+    function: String,
+}
+
+impl IntegerTemplate {
+    pub(super) fn lower(graph: &Graph, target: Id, holes: &[Id]) -> Lowered<Self> {
+        let mut lower = Lower::new(graph, "template");
+        lower.integer_holes = holes;
+        lower.function(target, 0)?;
+        Ok(Self {
+            function: lower.symbol(target),
+            definition: lower.definitions,
+        })
+    }
+
+    pub(super) fn query(
+        &self,
+        values: &Boundary,
+        min: i32,
+        max: i32,
+        examples: &[(Vec<i32>, i32)],
+    ) -> String {
+        let slots = arguments(values);
+        let mut query = preamble(values, &slots, &[]);
+        query.push_str(&self.definition);
+        let lower = literal(Literal::Integer(min));
+        let upper = literal(Literal::Integer(max));
+        for slot in &slots {
+            writeln!(
+                query,
+                "(assert (and (bvsle {lower} {slot}) (bvsle {slot} {upper})))"
+            )
+            .unwrap();
+        }
+        for (inputs, expected) in examples {
+            let inputs: Vec<_> = inputs
+                .iter()
+                .map(|&input| literal(Literal::Integer(input)))
+                .collect();
+            let application = invoke(&self.function, &inputs);
+            let result = literal(Literal::Integer(*expected));
+            writeln!(query, "(assert (= {application} {result}))").unwrap();
+        }
+        query
+    }
 }

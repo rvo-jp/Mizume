@@ -1,10 +1,12 @@
 //! Compare exact return values of an explicitly selected pure public function.
 mod byte_fold;
 pub(crate) use byte_fold::byte_update;
+mod integer_holes;
 mod postcondition;
 pub(crate) mod proof_receipt;
 mod shape;
 
+pub(crate) use integer_holes::{Assignment, MAX_HOLES, fit_integer_holes};
 pub(crate) use postcondition::{Postcondition, verify_postcondition};
 mod smt;
 mod solver;

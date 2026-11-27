@@ -73,6 +73,7 @@ pub(crate) enum Request {
         #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
         reference_commit: Option<String>,
     },
+    CompleteIntegerHoles(crate::refactor::integer_holes::IntegerHoles),
     CompleteDispatch {
         function: Id,
         library: Id,
@@ -369,6 +370,12 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
                 kernel.complete_affine(function, reference_commit.as_deref())?;
             Reply::VerifiedEdit(
                 json!({"completed_affine":completion,"verified_requirements":verified}),
+            )
+        }
+        Request::CompleteIntegerHoles(spec) => {
+            let (completion, verified) = kernel.complete_integer_holes(spec)?;
+            Reply::VerifiedEdit(
+                json!({"completed_integer_holes":completion,"verified_requirements":verified}),
             )
         }
         Request::CompleteDispatch {

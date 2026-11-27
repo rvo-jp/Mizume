@@ -1,5 +1,8 @@
 //! Construct a wrapping i32 affine expression from retained examples.
-use super::{clear_function_body, retained_examples, retained_return_example, validate};
+use super::{
+    clear_function_body, retain_result_equivalence, retained_examples, retained_return_example,
+    validate,
+};
 use crate::{
     diagnostic::{AffineSynthesisEvidence, AffineWitness},
     effects::EffectIndex,
@@ -142,36 +145,7 @@ pub(crate) fn from_reference(
         return Err(issues);
     }
 
-    let existing = trial.nodes.iter().find_map(|(&id, node)| {
-        matches!(node, Node::Requirement { targets, retained: true,
-            preserve_result_from: Some(source), .. } if targets.as_slice() == [function] && *source == commit)
-            .then_some(id)
-    });
-    let requirement = if let Some(id) = existing {
-        id
-    } else {
-        insert_node(
-            &mut trial,
-            Node::Requirement {
-                retained: true,
-                preserve_reference: false,
-                preserve_result_from: Some(commit.clone()),
-                postcondition: None,
-                delegation: None,
-                allowed_file_effects: None,
-                file_read_limits: None,
-                forbid_calls: None,
-                parameter_flow: None,
-                statement: "Preserve every return of the approved implementation".into(),
-                targets: vec![function],
-                expected_result: None,
-                substitute: None,
-                exit_code: None,
-                inputs: Vec::new(),
-                files: None,
-            },
-        )?
-    };
+    let requirement = retain_result_equivalence(&mut trial, function, &commit)?;
     validate(&trial)?;
     completed.reference = Some(Reference {
         commit,

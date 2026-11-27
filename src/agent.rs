@@ -1498,7 +1498,8 @@ fn apply_checked(
             [Request::RepairLiteral {}
                 | Request::RepairFromSnapshot { .. }
                 | Request::MergeLiterals { .. }
-                | Request::CompleteDispatch { .. }]
+                | Request::CompleteDispatch { .. }
+                | Request::CompleteIntegerHoles(_)]
         );
     if verified_edit && mode != DraftMode::Atomic {
         return Err(failure(

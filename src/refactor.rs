@@ -7,6 +7,7 @@ mod compatibility;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;
 pub(crate) mod file_reductions;
+pub(crate) mod integer_holes;
 pub(crate) mod merge;
 pub(crate) mod parameter_flow;
 mod parameter_pack;
@@ -503,6 +504,36 @@ fn copy_retained_examples(
         }
     }
     Ok(count)
+}
+
+fn retain_result_equivalence(graph: &mut Graph, function: Id, commit: &str) -> Outcome<Id> {
+    if let Some((&id, _)) = graph.nodes.iter().find(|(_, node)| {
+        matches!(node, Node::Requirement { targets, retained: true, preserve_result_from: Some(source), .. }
+            if targets.as_slice() == [function] && source == commit)
+    }) {
+        return Ok(id);
+    }
+    insert_node(
+        graph,
+        Node::Requirement {
+            retained: true,
+            preserve_reference: false,
+            preserve_result_from: Some(commit.to_owned()),
+            postcondition: None,
+            delegation: None,
+            allowed_file_effects: None,
+            file_read_limits: None,
+            forbid_calls: None,
+            parameter_flow: None,
+            statement: "Preserve every return of the approved implementation".into(),
+            targets: vec![function],
+            expected_result: None,
+            substitute: None,
+            exit_code: None,
+            inputs: Vec::new(),
+            files: None,
+        },
+    )
 }
 
 pub(crate) fn retained_return_example(

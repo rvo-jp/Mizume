@@ -449,6 +449,14 @@ Kernel は元の本体を詳細関数へ移し、同じ順番で旧結果式を�
 
 `complete_affine` に完全な Git ID の `reference_commit` を指定すると、承認済みの同じ公開関数を原点と各単位ベクトルで実行し、必要な保持例を Kernel が取得する。候補の関数は既に純粋な実装を持つ場合にも置換できる。関数・引数・C 宣言の ID を維持し、生成した式が承認版と全入力で同じ結果を返すことを検証する。結果が違う場合や証明できない場合は `affine_reference_unproved` で拒否する。合格時は同値性の要求を保存し、`completed_affine.reference` に参照コミット・要求 ID・追加した例数を返す。
 
+### 承認版の結果を保ちながら整数の Hole を埋める
+
+`complete_integer_holes` を `apply` の単独編集として使う。`function` は承認版と現行版の同じ公開関数を指す。引数は0〜4個の `i32`、戻り値は `i32`。同じ関数の中にある `i32` の Hole を1〜6個 `holes` に列挙し、各値の許容範囲を包含端の `min` と `max`、承認版を完全な Git ID の `reference_commit` で指定する。
+
+Kernel は候補の演算と分岐を保ちながら、承認版と結果が異なる入力を求め、候補の値を絞る。全入力で同じ結果を返すと確認できた候補を、保存例と残りの証明を検査して確定する。`completed_integer_holes` に `assignments`、比較に使った `counterexamples` の件数、引き継いだ要求 ID と参照コミットを返す。同じ振る舞いを持つ複数の割当は、許容範囲と既存の要求の下で候補になりうる。
+
+指定の構造で扱えない場合は `integer_holes_unsupported`、許容値のどの組み合わせも反例を満たせない場合は `integer_holes_incompatible`、探索や全域検証を完了できなければ `integer_holes_unresolved` で確定を拒否する。探索回数とソルバーの実行時間には上限がある。 [試作と対照](studies/INTEGER_HOLE_SYNTHESIS.md)
+
 ### 互換性を保つバイト更新を選ぶ
 
 既に実装済みのバイト走査に直接の `preserve_result_from` がある場合は、`complete_call {function,library}` で1バイト更新だけを置き換えられる。 `function` は走査全体の公開関数。 `library` は同じ更新署名の純粋な候補を公開するモジュールで、最大8関数が対象になる。Kernel が現在の走査から呼び出し位置と引数を取得する。全入力に対する承認済みの結果と、そのほかの検証を満たす候補が一つの場合に確定する。結果の `completed_call.call` は同じ ID で更新したノード。複数候補や確認できない候補があると確定を保留する。 [CRC32C の候補選択](studies/SCALAR_COMPATIBILITY.md#複数の更新候補から互換なものだけを選ぶ)

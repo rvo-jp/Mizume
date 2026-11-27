@@ -7,6 +7,7 @@
 - [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
 - [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
 - [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)
+- [承認済みの振る舞いから複数の整数を決める](INTEGER_HOLE_SYNTHESIS.md)
 - [クロック API の移行で動作を保持する](CLOCK_DISPATCH.md)
 - [型からフォーマッターを選ぶ](FORMATTER_DISPATCH.md)
 - [公開関数の戻り値の全入力互換性](SCALAR_COMPATIBILITY.md)

@@ -1,0 +1,235 @@
+{
+  "host": "Darwin arm64",
+  "utf8proc": "8ca6144c85c165987cb1c5d8395c7314e13d4cd7",
+  "binary_sha256": "1b7f9ad84546ff9997fc16fca0124aacb42c322cb8547aa98b19e492e6d04d84",
+  "cases": {
+    "arithmetic": [
+      {
+        "tracked": false,
+        "elapsed_ms": 1261.9929159991443,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": true
+      },
+      {
+        "tracked": true,
+        "elapsed_ms": 1277.2600828902796,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 1284.3912079697475,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": true,
+        "elapsed_ms": 1263.097875053063,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 1347.6668329676613,
+        "counterexamples": 14,
+        "assignments": [
+          -14,
+          26,
+          -39,
+          4,
+          3,
+          1
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      }
+    ],
+    "utf8proc": [
+      {
+        "tracked": false,
+        "elapsed_ms": 1508.3527090027928,
+        "counterexamples": 22,
+        "assignments": [
+          128,
+          192,
+          224,
+          240,
+          248
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": true
+      },
+      {
+        "tracked": true,
+        "elapsed_ms": 1479.9672499066219,
+        "counterexamples": 22,
+        "assignments": [
+          128,
+          192,
+          224,
+          240,
+          248
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 1493.339166045189,
+        "counterexamples": 22,
+        "assignments": [
+          128,
+          192,
+          224,
+          240,
+          248
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": true,
+        "elapsed_ms": 1483.6515840142965,
+        "counterexamples": 22,
+        "assignments": [
+          128,
+          192,
+          224,
+          240,
+          248
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      },
+      {
+        "tracked": false,
+        "elapsed_ms": 1488.2065419806167,
+        "counterexamples": 22,
+        "assignments": [
+          128,
+          192,
+          224,
+          240,
+          248
+        ],
+        "native_cases": 12051,
+        "kept_future_contract": false
+      }
+    ]
+  },
+  "source_table_runs": [
+    [
+      1,
+      128
+    ],
+    [
+      0,
+      64
+    ],
+    [
+      2,
+      32
+    ],
+    [
+      3,
+      16
+    ],
+    [
+      4,
+      8
+    ],
+    [
+      0,
+      8
+    ]
+  ],
+  "source_controls": {
+    "rust": {
+      "runs": [
+        [
+          0,
+          128,
+          1
+        ],
+        [
+          192,
+          224,
+          2
+        ],
+        [
+          224,
+          240,
+          3
+        ],
+        [
+          240,
+          248,
+          4
+        ]
+      ],
+      "native_cases": 12051
+    },
+    "cpp": {
+      "runs": [
+        [
+          0,
+          128,
+          1
+        ],
+        [
+          192,
+          224,
+          2
+        ],
+        [
+          224,
+          240,
+          3
+        ],
+        [
+          240,
+          248,
+          4
+        ]
+      ],
+      "native_cases": 12051
+    }
+  },
+  "incompatible": "integer_holes_incompatible"
+}

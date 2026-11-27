@@ -581,6 +581,16 @@ impl Kernel {
         }
     }
 
+    pub(crate) fn complete_integer_holes(
+        &mut self,
+        spec: crate::refactor::integer_holes::IntegerHoles,
+    ) -> Outcome<(crate::refactor::integer_holes::Completion, Vec<Id>)> {
+        self.draft()?;
+        let (commit, approved) =
+            crate::history::snapshot_at(self.store.path(), &spec.reference_commit)?;
+        crate::refactor::integer_holes::complete(self.draft_mut()?, &approved, spec, commit)
+    }
+
     pub(crate) fn complete_dispatch(
         &mut self,
         function: Id,
