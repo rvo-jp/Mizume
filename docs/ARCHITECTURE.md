@@ -32,6 +32,15 @@ macOS arm64 で独立関数2,000件と1万件を用意し、成功条件ごと�
 
 再計測には、基準版 `9510591` と変更版を `cargo build --release --locked` で個別に作成し、リポジトリのルートで `python3 -m benchmarks.migration.release_analysis /path/to/baseline /path/to/candidate --functions 10000 --repetitions 7` を実行する。回数の照合では `check::analyze` に `#[track_caller]` を付け、呼び出し元・リビジョン・ノード件数を `MIZUME_ANALYSIS ` で始まる行として標準エラーに出力した。両版の計数用バイナリは `--trace` に渡せる。
 
+承認版との比較、共有ライブラリの観測、事前検証のハッシュは、候補に確定後のリビジョンと追跡 ID を設定した同じグラフを参照する。必要な場合にだけ作り、発行中に共有する。独立関数1万件の共有ライブラリでは、三つの処理を使う事前検証・正式発行で候補の複製がそれぞれ3回から1回になった。追跡 ID の有無を変え、既存ノードを編集した試験で、確定済み SPG、成果物と発行のハッシュ、観測の一致を確認した。時間は各3組で測り、明確な短縮は確認していない。 [実測](measurements/release-snapshot/results.json)
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.release_snapshot \
+  /path/to/baseline/mizume /path/to/mizume --functions 10000
+```
+
+複製数の測定では、計数用の両版で `prepared_graph` 中の `draft.clone()` の直前に `MIZUME_SAVED_GRAPH` を標準エラーへ出した。同じコマンドで、事前検証と正式発行を区別して数えられる。
+
 ### SPG のノードが占めるメモリ
 
 Rust の列挙型では、整数ノードも最大の変種と同じ大きさの領域を使う。保持要求にだけ入る呼び出し範囲、引数伝播、ファイル試験の三つを、実際に存在する場合だけ別に確保する。macOS arm64 の Rust 1.96.1 では、`Node` が432バイトから304バイトになった。

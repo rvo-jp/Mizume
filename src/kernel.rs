@@ -19,6 +19,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    cell::OnceCell,
     collections::{BTreeSet, btree_map::Entry},
     path::Path,
     sync::Arc,
@@ -109,6 +110,9 @@ pub(crate) struct VerifiedRelease {
 struct PreparedCommit {
     receipt: Commit,
     tracked_ids: Option<TrackedIds>,
+    // The prepared commit belongs to a single immutable release candidate.
+    // Once needed, use its saved form for all receipts and baseline checks.
+    saved_graph: OnceCell<Arc<Graph>>,
 }
 
 impl Kernel {
@@ -1227,13 +1231,15 @@ impl Kernel {
     }
 
     fn prepared_graph(&self, commit: &PreparedCommit, draft: &Graph) -> Arc<Graph> {
-        if commit.receipt.revision == self.committed.revision {
-            return Arc::clone(&self.committed);
-        }
-        let mut saved = draft.clone();
-        saved.tracked_ids = commit.tracked_ids.clone();
-        saved.revision = commit.receipt.revision;
-        Arc::new(saved)
+        Arc::clone(commit.saved_graph.get_or_init(|| {
+            if commit.receipt.revision == self.committed.revision {
+                return Arc::clone(&self.committed);
+            }
+            let mut saved = draft.clone();
+            saved.tracked_ids = commit.tracked_ids.clone();
+            saved.revision = commit.receipt.revision;
+            Arc::new(saved)
+        }))
     }
 
     pub(crate) fn release_library_evidence(
@@ -1484,6 +1490,7 @@ impl Kernel {
                 proofs: proofs::Verified::default(),
             },
             tracked_ids,
+            saved_graph: OnceCell::new(),
         };
         Ok((prepared, checked))
     }
