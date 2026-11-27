@@ -3,7 +3,7 @@ use crate::{
     history::valid_oid,
     kernel::{Outcome, failure},
     model::{Graph, Id},
-    native::{DeliveryArtifact, release_probe},
+    native::{DeliveryArtifact, c_interface::approval, release_probe},
     store::fingerprint,
 };
 use serde::Deserialize;
@@ -66,6 +66,8 @@ pub(crate) struct Policy {
     pub(crate) revise_requirements: Vec<Id>,
     pub(crate) revise_requirements_for: Option<Id>,
     pub(crate) native_probe: Option<release_probe::Approval>,
+    #[serde(default)]
+    pub(crate) native_headers: Vec<approval::Approval>,
 }
 
 pub(crate) fn load() -> Outcome<Option<Loaded>> {
@@ -99,10 +101,11 @@ impl Policy {
         if self.format != 1
             || (self.preserve_from.is_none()
                 && self.plan_from.is_none()
-                && self.native_probe.is_none())
+                && self.native_probe.is_none()
+                && self.native_headers.is_empty())
         {
             return Err(invalid(
-                "use format 1 with an approved baseline, plan or native probe",
+                "use format 1 with an approved baseline, plan, native probe, or header list",
             ));
         }
         if [&self.preserve_from, &self.plan_from]
@@ -126,6 +129,11 @@ impl Policy {
         {
             return Err(invalid(
                 "choose an absolute path and lowercase SHA-256 for the native probe",
+            ));
+        }
+        if !approval::valid(&self.native_headers) {
+            return Err(invalid(
+                "pin up to 16 distinct archives with a digest, exact Git commit and 1 to 64 relative header files each",
             ));
         }
         let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();

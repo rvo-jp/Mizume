@@ -22,6 +22,82 @@ from benchmarks.recovery.literal_repair_replay import call
 class NativeArchiveTests(unittest.TestCase):
     binary = ROOT / "target/release/mizume"
 
+    def test_release_checks_approved_native_headers_for_the_committed_candidate(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            project = root / "app"
+            headers = project / "include"
+            headers.mkdir(parents=True)
+            assets = root / "archives"
+            assets.mkdir()
+            source = "int approved_step(int value) { return value + 1; }"
+            digest = self.make_archive(root, assets, "provider", source)
+            graph = project / "program.spg.json"
+            e = GraphEdits()
+            pin = dict(kind="native_archive", name="provider", sha256=digest)
+            archive = e.node(**pin)
+            signature = dict(params=["i32"], returns="i32")
+            imported = e.node("c_import", symbol="approved_step", signature=signature, archive={"dependency":archive})
+            parameter, = e.parameters(["value"])
+            body = e.node("unsafe_c_call", args=[e.read(parameter)], **{"import":imported})
+            function = e.function("step", [parameter], body)
+            e.node("module", name="api", functions=[function], exports=[function])
+            boundary = e.node("c_export", symbol="step", function=function, signature=signature)
+            e.node("requirement", statement="Check the exported result", targets=[boundary],
+                   inputs=[40], expected_result=41, retained=True)
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            (headers / "provider.h").write_text('#include "types.h"\nVendorInt approved_step(VendorInt value);\n')
+            types = headers / "types.h"
+            types.write_text("typedef int VendorInt;\n")
+            git(root, "init", "--quiet")
+            git(root, "add", "--", "app/include")
+            git(root, "commit", "--quiet", "-m", "Approve the actual header files")
+            commit = git(root, "rev-parse", "HEAD").stdout.strip()
+            types.write_text("typedef long VendorInt;\n")
+            git(root, "add", "--", "app/include")
+            git(root, "commit", "--quiet", "-m", "Record an incompatible type")
+            wrong_commit = git(root, "rev-parse", "HEAD").stdout.strip()
+            policy = root / "policy.json"
+            approval = dict(archive=archive, sha256=digest, commit=commit,
+                            header="include/provider.h", files=["include/provider.h", "include/types.h"])
+
+            def pin_headers(**overrides):
+                policy.write_text(json.dumps(dict(format=1, artifact="dylib",
+                                                  native_headers=[dict(approval, **overrides)])))
+
+            update = dict(op="replace", id=archive, node=dict(pin, sha256="0" * 64))
+            unrelated = dict(op="insert", node=dict(kind="c_import", symbol="unapproved_step",
+                                                     signature=signature, archive=digest))
+            output = library_name("checked")
+            request = dict(revision=1, output=output, edits=[])
+            incidental = root / "unapproved-headers"
+            incidental.mkdir()
+            (incidental / "types.h").write_text("typedef int VendorInt;\n")
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets), "MIZUME_RELEASE_POLICY":str(policy),
+                                         "CPATH":str(incidental), "C_INCLUDE_PATH":str(incidental)}):
+                for overrides, edits, code in (
+                    ({"commit":wrong_commit}, [], "c_header_binding_mismatch"),
+                    ({"files":["include/provider.h"]}, [], "c_header_binding_mismatch"),
+                    ({"files":["include/provider.h", "include/absent.h"]}, [], "invalid_native_header_approval"),
+                    ({"files":["include/provider.h", "../types.h"]}, [], "invalid_release_policy"),
+                    ({}, [unrelated], "unapproved_native_import"),
+                    ({}, [update], "unapproved_native_archive"),
+                ):
+                    pin_headers(**overrides)
+                    reply, rejected = call(self.binary, graph, "deliver", dict(request, edits=edits))
+                    self.assertTrue(reply["isError"], rejected)
+                    self.assertEqual(rejected["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(), before)
+                    self.assertFalse((project / output).exists())
+
+                pin_headers()
+                reply, accepted = call(self.binary, graph, "deliver", request)
+                self.assertFalse(reply["isError"], accepted)
+                self.assertEqual(accepted["native_headers"], [dict(archive=archive, checked_import_symbols=1)])
+                self.assertEqual(graph.read_bytes(), before)
+                self.assertTrue((project / output).is_file())
+
     def make_archive(self, root, assets, name, contents):
         source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
         source.write_text(contents)

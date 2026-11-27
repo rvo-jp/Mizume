@@ -1,4 +1,5 @@
 //! Read external C prototypes with the same compiler used for native output.
+pub(crate) mod approval;
 pub(crate) mod contract;
 pub(crate) mod link;
 use super::host::Host;
@@ -238,7 +239,7 @@ pub(crate) fn confirm(
             })
             .collect()
     };
-    confirm_declarations(directory, header, &declaration, &exports)
+    confirm_declarations(directory, header, &declaration, &exports, false)
 }
 
 pub(crate) fn confirm_archive_imports(
@@ -246,6 +247,7 @@ pub(crate) fn confirm_archive_imports(
     header: &str,
     graph: &Graph,
     archive: Id,
+    pinned: bool,
 ) -> Outcome<usize> {
     let ids: Vec<_> = graph.nodes.keys().copied().filter(|&id| {
         matches!(graph.native_archive_pin(id), Some(ArchivePin::Shared { dependency }) if *dependency == archive)
@@ -263,7 +265,7 @@ pub(crate) fn confirm_archive_imports(
         .collect();
     let symbols: Vec<_> = symbols.into_iter().collect();
     let declaration = crate::library::selected_c_header(graph, true, ids)?;
-    confirm_declarations(directory, header, &declaration, &symbols)?;
+    confirm_declarations(directory, header, &declaration, &symbols, pinned)?;
     Ok(symbols.len())
 }
 
@@ -272,6 +274,7 @@ fn confirm_declarations(
     header: &str,
     declaration: &str,
     symbols: &[&str],
+    pinned: bool,
 ) -> Outcome<()> {
     let source = project_header(directory, header)?;
     let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
@@ -292,6 +295,9 @@ fn confirm_declarations(
         .map_err(probe_io)?;
     generated.flush().map_err(probe_io)?;
     let mut clang = super::clang_command();
+    if pinned {
+        clang.env_remove("CPATH").env_remove("C_INCLUDE_PATH");
+    }
     if !symbols.is_empty() {
         clang.args([
             "-Werror=undefined-internal",

@@ -707,6 +707,7 @@ struct Publication<'a> {
     expected_preflight_sha256: Option<&'a str>,
     policy_sha256: Option<&'a str>,
     native_probe: Option<&'a native::release_probe::Approval>,
+    native_headers: &'a [native::c_interface::approval::Approval],
     preserve_from: Option<&'a str>,
     baseline_evidence: Option<&'a str>,
     allow_toolchain_change: bool,
@@ -937,6 +938,9 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     native_probe: release_policy
                         .as_ref()
                         .and_then(|policy| policy.fields.native_probe.as_ref()),
+                    native_headers: release_policy
+                        .as_ref()
+                        .map_or(&[], |policy| policy.fields.native_headers.as_slice()),
                     preserve_from: args.preserve_from.as_deref(),
                     baseline_evidence: args.baseline_evidence.as_deref(),
                     allow_toolchain_change,
@@ -1820,6 +1824,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                 checks.policy.as_ref(),
                 checks.migration.as_ref(),
                 ReleaseChecks {
+                    native_headers: publication.native_headers,
                     baseline: publication.preserve_from,
                     baseline_evidence: publication.baseline_evidence,
                     allow_toolchain_change: publication.allow_toolchain_change,
@@ -1910,6 +1915,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         }
         if let Some(receipt) = commit.planned_requirements {
             response["planned_requirements"] = receipt;
+        }
+        if !commit.native_headers.is_empty() {
+            response["native_headers"] = json!(commit.native_headers);
         }
         if !commit.proofs.verified_result_equivalence.is_empty() {
             response["verified_result_equivalence"] =

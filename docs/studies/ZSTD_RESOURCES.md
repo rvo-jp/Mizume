@@ -12,6 +12,12 @@ v1.5.5 と v1.5.7 を固定し、上流の通常の展開関数で独立に期�
 
 macOS arm64 で `update_native_archive` に切り替えると、v1.5.7 の `zstd.h` とその付随ヘッダーから、取得・展開・解放・エラー判定の4シンボルを Kernel が一括照合した。同じ一編集で発行し、旧版の26件を再検証した。独立の13件は Mizume・Rust・C++ で一致した。新版のヘッダーを単独で置いた試行では、必要な `zstd_errors.h` が見つからず確定前に拒否された。 [検査付き発行の記録](../measurements/zstd-checked-archive-update.json)・[依存更新の操作](../PROTOCOL.md#外部アーカイブの版を固定する)
 
+### 承認した依存を確定後の発行に適用する
+
+発行側で v1.5.7 のアーカイブのハッシュと、`zstd.h`・`zstd_errors.h` を保存した Git コミットを固定した。エージェント側を模した提出では、従来の一編集で依存を更新して確定した。発行担当が編集を追加せずに発行すると、Kernel は承認版から両ヘッダーを復元し、4シンボルを照合した。作業ツリーから付随ヘッダーを外した状態でも、旧版の26条件と独立の13条件に合格した。
+
+同じ提出から依存だけを v1.5.5 に戻す候補も、保存した26件の発行試験に合格した。発行側で v1.5.7 を指定すると、この候補は `unapproved_native_archive` になり、確定版と発行先は維持された。保存した振る舞いに加え、採用した依存版を後続の発行にも適用できる。発行側がヘッダーとバイナリの対応を判断する費用や、既存のロックファイル・ビルド手順を持つ言語との保守費の差は未測定。 [固定承認の発行手順](../PROTOCOL.md#承認した依存とヘッダー一式を固定する)・[実行結果](../measurements/zstd-host-header-policy.json)
+
 ## 解放順と故障
 
 別の外部ライブラリで、二重に取得したハンドルを内側から解放する順序と、通常値・エラー値の両方を返す場合の解放を記録した。ヌルを返す取得には、解放もハンドルの貸し出しも発生しなかった。閉じた範囲の外で借用する編集、取得失敗のブロックで借用する編集、借用先だけ違うアーカイブに変える編集は確定前に拒否された。 [資源と解放順の回帰試験](../../benchmarks/native/test_native_archive.py)
@@ -30,4 +36,5 @@ python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header --check-update-header
+python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header --host-header-policy
 ```

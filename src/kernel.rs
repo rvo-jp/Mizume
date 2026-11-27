@@ -4,7 +4,7 @@ use crate::{
     diagnostic::{Diagnostic, RevisionConflict},
     identity::{self, TrackedIds},
     model::{ArchiveTargets, Graph, Id, Input, Node, ReturnValue, Substitution},
-    native::{self, Observations, SessionEvidence, Verification},
+    native::{self, Observations, SessionEvidence, Verification, c_interface::approval},
     refactor::{
         BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CallArgumentReceipt,
         CompatibilityPredicate, ExportedPipeline, ExposeResultDetails, ExposedResultDetails,
@@ -81,6 +81,7 @@ pub(crate) struct EditChecks {
 }
 
 pub(crate) struct ReleaseChecks<'a> {
+    pub(crate) native_headers: &'a [approval::Approval],
     pub(crate) baseline: Option<&'a str>,
     pub(crate) baseline_evidence: Option<&'a str>,
     pub(crate) allow_toolchain_change: bool,
@@ -394,8 +395,13 @@ impl Kernel {
             },
         );
         validate(&trial)?;
-        let checked =
-            native::c_interface::confirm_archive_imports(self.directory(), header, &trial, id)?;
+        let checked = native::c_interface::confirm_archive_imports(
+            self.directory(),
+            header,
+            &trial,
+            id,
+            false,
+        )?;
         *self.draft_mut()? = trial;
         Ok(checked)
     }
@@ -1163,8 +1169,10 @@ impl Kernel {
         release: ReleaseChecks<'_>,
         advance: bool,
     ) -> Outcome<PreparedRelease> {
-        let commit = self.prepare_commit(policy, migration, advance)?;
+        let mut commit = self.prepare_commit(policy, migration, advance)?;
         let draft = self.draft()?;
+        commit.receipt.native_headers =
+            approval::confirm(self.directory(), draft, release.native_headers)?;
         // Explicit selections are available before reading the approval
         // commits. A target selection must first be bound to the plan.
         if release.revise_requirements_for.is_none() {
@@ -1333,6 +1341,7 @@ impl Kernel {
                 verified_migration,
                 preservation: None,
                 planned_requirements: None,
+                native_headers: Vec::new(),
                 proofs: proofs::Verified::default(),
             },
             tracked_ids,
@@ -1369,6 +1378,8 @@ fn saved_snapshot_changed() -> Failure {
 
 #[derive(Serialize)]
 pub struct Commit {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) native_headers: Vec<approval::Receipt>,
     pub revision: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked_calls: Option<usize>,

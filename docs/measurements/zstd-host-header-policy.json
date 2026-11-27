@@ -1,0 +1,45 @@
+{
+  "binding_edit_bytes": {
+    "from_header": 351,
+    "manual": 344
+  },
+  "cases": 13,
+  "mizume_sha256": "59e9f5d843d62f70a47242bca7699760826c4bd7e1ecea90bbfbd21539502b7d",
+  "platform": "Darwin arm64",
+  "publications": [
+    {
+      "archive_sha256": "1f690a8fd8596c80534e0307ddeb90246fc42098e946669207d95d147f43b547",
+      "public_cases": 13,
+      "publication_edits": 1,
+      "publication_request_bytes": 414,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "verified_examples": 26,
+      "version": "v1.5.5"
+    },
+    {
+      "archive_sha256": "dbc5d29b119f4295a183cbbef3b1d85bff5fab0ac3f516814ed567a9482af2c3",
+      "checked_import_symbols": 4,
+      "previous_archive_verified_examples": 26,
+      "public_cases": 13,
+      "publication_edits": 0,
+      "publication_request_bytes": 438,
+      "sources": {
+        "cpp": 13,
+        "rust": 13
+      },
+      "submission_edits": 1,
+      "unapproved_archive": "unapproved_native_archive",
+      "verified_examples": 26,
+      "version": "v1.5.7"
+    }
+  ],
+  "status_counts": {
+    "0": 6,
+    "1": 2,
+    "2": 3,
+    "3": 2
+  }
+}

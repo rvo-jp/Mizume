@@ -79,7 +79,7 @@ pub(crate) fn snapshot_at(path: &Path, reference: &str) -> Outcome<(String, Grap
     Ok((commit, read_review_graph(directory, &blob)?))
 }
 
-fn resolve_commit(directory: &Path, reference: &str) -> Outcome<String> {
+pub(crate) fn resolve_commit(directory: &Path, reference: &str) -> Outcome<String> {
     if !valid_oid(reference) {
         return Err(failure(
             "invalid_review_base",
@@ -151,6 +151,20 @@ fn tracked_file_at(
         ));
     }
     let directory = path.parent().expect("store path is absolute");
+    tracked_file(directory, commit, name, max_bytes, code)
+}
+
+pub(crate) fn tracked_file(
+    directory: &Path,
+    commit: &str,
+    name: &str,
+    max_bytes: usize,
+    code: &'static str,
+) -> Outcome<Vec<u8>> {
+    let invalid = |message| failure(code, None, message);
+    if !valid_oid(commit) {
+        return Err(invalid("select a full Git commit ID"));
+    }
     // Without --full-tree, Git reports names relative to the project's directory.
     let tree = git(directory, &["ls-tree", "-l", "-z", commit, "--", name])
         .map_err(|_| invalid("could not locate the file in the approved Git snapshot"))?;

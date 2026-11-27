@@ -599,11 +599,26 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 ### 発行に使う承認を環境で固定する
 
-発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
+発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。開発用の `build` と `apply` は従来どおり使える。
 
 統合試験では、正しい実行ファイルを作りながら新しい例を一件削除する候補を用意した。方針を設定した発行では要求を引き継ぎ、エージェントが承認引数を送らなくても削除をコンパイル前に拒否する。例を保持した候補は同じ条件で発行できた。別工程を持つ Rust・C++ でも、同じ固定承認を使えば省略を検出できる。 [既存方式を含む発行条件の校正](studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)・[固定承認の統合試験](../benchmarks/migration/test_release_plan.py)
+
+#### 承認した依存とヘッダー一式を固定する
+
+発行担当は `native_headers` に、対象ターゲット用のアーカイブと、それに対応するヘッダー一式を固定できる。
+
+```json
+{"format":1,"artifact":"dylib","native_headers":[{"archive":12,
+  "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "commit":"0123456789abcdef0123456789abcdef01234567",
+  "header":"include/dependency.h","files":["include/dependency.h","include/types.h"]}]}
+```
+
+依存は16件まで。各項目は `native_archive` の ID、現在のネイティブターゲットで許可する SHA-256、完全な Git コミット ID、入口の `.h`、入口を含む1〜64件の付随ファイルを指定する。パスは SPG のディレクトリからの相対パス。指定コミットの通常ファイルを、各依存につき合計8 MiBまで、同じ相対配置で一時ディレクトリに復元する。Clang にはその配置とホストの標準ヘッダーを使い、`CPATH` と `C_INCLUDE_PATH` による追加探索を外す。
+
+設定がある場合、候補のすべての C インポートと C 資源は承認した共有依存を参照する。未承認の参照は `unapproved_native_import`、対象ターゲットのハッシュが承認と異なれば `unapproved_native_archive`、Git に承認ファイルがなければ `invalid_native_header_approval` となる。Kernel は発行する候補の C 宣言をビルド前に照合し、確定済みの提出を `edits:[]` で発行する場合も同じ条件を適用する。成功応答の `native_headers` に、検査した依存 ID `archive` と `checked_import_symbols` が入る。アーカイブとヘッダーの組み合わせの承認は発行担当が行い、発行時に実際のアーカイブと保存した振る舞いも検査する。 [共同で使う二つのヘッダーを固定した発行](studies/ZSTD_RESOURCES.md#承認した依存を確定後の発行に適用する)
 
 #### 既存のネイティブ試験を発行条件にする
 

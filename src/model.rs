@@ -1713,17 +1713,21 @@ impl Graph {
     pub(crate) fn native_archive(&self, id: Id) -> Option<ArchiveSource<'_>> {
         match self.native_archive_pin(id)? {
             ArchivePin::Digest(digest) => Some(ArchiveSource::Single(digest)),
-            ArchivePin::Shared { dependency } => match self.nodes.get(dependency) {
-                Some(Node::NativeArchive {
-                    sha256: Some(sha256),
-                    ..
-                }) => Some(ArchiveSource::Single(sha256)),
-                Some(Node::NativeArchive {
-                    targets: Some(targets),
-                    ..
-                }) => Some(ArchiveSource::Targets(targets)),
-                _ => None,
-            },
+            ArchivePin::Shared { dependency } => self.archive_dependency(*dependency),
+        }
+    }
+
+    pub(crate) fn archive_dependency(&self, id: Id) -> Option<ArchiveSource<'_>> {
+        match self.nodes.get(&id)? {
+            Node::NativeArchive {
+                sha256: Some(sha256),
+                ..
+            } => Some(ArchiveSource::Single(sha256)),
+            Node::NativeArchive {
+                targets: Some(targets),
+                ..
+            } => Some(ArchiveSource::Targets(targets)),
+            _ => None,
         }
     }
 

@@ -288,7 +288,52 @@ def check_header(binary, graph, source, name):
                  "-include",source/"lib/zstd.h","-include",graph.parent/name,os.devnull], graph.parent)
 
 
-def run(binary, repository, root, shared_archive, from_header, check_update_header=False):
+def publish_approved_update(binary, graph, revision, edit, old_digest, output, reference, headers):
+    project = graph.parent
+    git(project, "add", "--", *headers)
+    git(project, "commit", "--quiet", "-m", "Approve both upstream headers")
+    approval = git(project, "rev-parse", "HEAD").stdout.strip()
+    policy = project.parent / "release.json"
+    archive = edit["id"]
+    policy.write_text(json.dumps(dict(
+        format=1, artifact="dylib", preserve_from=reference, native_headers=[dict(
+            archive=archive, sha256=edit["node"]["sha256"], commit=approval, header=headers[0], files=headers,
+        )],
+    )))
+    (project / headers[1]).unlink()
+    reply, staged = call(binary, graph, "apply", dict(revision=revision, edits=[edit]))
+    if reply["isError"]:
+        raise ValueError(staged)
+    revision = staged["revision"]
+    submitted = graph.read_bytes()
+    downgrade = library_name("unexpected-old-archive")
+    earlier = dict(edit, node=dict(edit["node"], sha256=old_digest))
+    previous = dict(revision=revision, output=downgrade, edits=[earlier])
+    with patch.dict(os.environ):
+        os.environ.pop("MIZUME_RELEASE_POLICY", None)
+        reply, permitted = call(binary, graph, "deliver", dict(
+            previous, preserve_from=reference, artifact="dylib", dry_run=True,
+        ))
+    if (reply["isError"] or permitted["artifact"]["status"] != "verified"
+            or graph.read_bytes() != submitted or (project / downgrade).exists()):
+        raise ValueError("the old version should satisfy the saved functional cases", permitted)
+    with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+        reply, rejected = call(binary, graph, "deliver", previous)
+        [issue] = rejected["diagnostics"]
+        if (not reply["isError"] or issue["code"] != "unapproved_native_archive"
+                or (project / downgrade).exists() or graph.read_bytes() != submitted):
+            raise ValueError("the host must refuse the unapproved dependency", rejected)
+        result, wire = publish(binary, graph, revision, [], output, reference)
+    if graph.read_bytes() != submitted or result["native_headers"] != [dict(archive=archive, checked_import_symbols=4)]:
+        raise ValueError("publication must check the approved headers without editing the candidate", result)
+    previous_examples = len(permitted["verified_requirements"])
+    if previous_examples != len(result["verified_requirements"]) or permitted["preservation"]["checks"]["status"] != "passed":
+        raise ValueError("the previous archive should pass the same functional release checks", permitted)
+    return result, wire, dict(checked_import_symbols=4, submission_edits=1, unapproved_archive=issue["code"],
+                              previous_archive_verified_examples=previous_examples)
+
+
+def run(binary, repository, root, shared_archive, from_header, check_update_header=False, host_header_policy=False):
     assets = root / "archives"
     assets.mkdir()
     builds = [build(repository,version,commit,root/version,assets) for version,commit in RELEASES.items()]
@@ -310,20 +355,30 @@ def run(binary, repository, root, shared_archive, from_header, check_update_head
         reference = None
         revision = 1
         for index, (source,digest,archive,_) in enumerate(builds):
+            headers = None
             if reference is None:
                 edits = [dict(op="inherit_c_examples",id=boundary)]
-            elif check_update_header:
-                header = project / "update.h"
-                shutil.copyfile(source / "lib/zstd.h", header)
-                shutil.copyfile(source / "lib/zstd_errors.h", project / "zstd_errors.h")
-                edits = [dict(op="update_native_archive", id=dependency, header=header.name, sha256=digest)]
+            elif check_update_header or host_header_policy:
+                headers = ["update.h", "zstd_errors.h"]
+                shutil.copyfile(source / "lib/zstd.h", project / headers[0])
+                shutil.copyfile(source / "lib/zstd_errors.h", project / headers[1])
+                edits = [dict(op="update_native_archive", id=dependency, header=headers[0], sha256=digest)]
+                if host_header_policy:
+                    edits = [dict(op="replace", id=dependency,
+                                  node=dict(kind="native_archive", name="Zstandard", sha256=digest))]
             elif dependency is not None:
                 edits = [dict(op="replace",id=dependency,node=dict(kind="native_archive",name="Zstandard",sha256=digest))]
             else:
                 edits = [dict(op="replace",id=owner,node=dict(resource,archive=digest)),
                          dict(op="replace",id=error,node=dict(oracle,archive=digest))]
             name = library_name(f"decoder-{index}")
-            result, wire = publish(binary,graph,revision,edits,name,reference)
+            details = {}
+            if host_header_policy and headers:
+                result, wire, details = publish_approved_update(binary, graph, revision, edits[0], builds[0][1],
+                                                                name, reference, headers)
+                edits = []
+            else:
+                result, wire = publish(binary,graph,revision,edits,name,reference)
             if len(result["verified_requirements"]) != 2 * len(cases):
                 raise ValueError("each fixture must pass through the direct and C entry points")
             if reference and result["preservation"]["checks"]["old_examples"]["passed"] != 2 * len(cases):
@@ -333,8 +388,8 @@ def run(binary, repository, root, shared_archive, from_header, check_update_head
             check_header(binary,graph,source,f"imports-{index}.h")
             receipt = dict(version=source.name, archive_sha256=digest, public_cases=passed,
                            publication_edits=len(edits), publication_request_bytes=wire,
-                           verified_examples=len(result["verified_requirements"]), sources=controls)
-            if edits[0]["op"] == "update_native_archive":
+                           verified_examples=len(result["verified_requirements"]), sources=controls, **details)
+            if edits and edits[0]["op"] == "update_native_archive":
                 check, = result["refactorings"]
                 if check != dict(edit=0, native_archive=dependency, checked_import_symbols=4):
                     raise ValueError("confirm acquisition, release, borrowing, and the independent import", check)
@@ -357,13 +412,15 @@ def main():
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--shared-archive",action="store_true")
     parser.add_argument("--from-header",action="store_true")
-    parser.add_argument("--check-update-header", action="store_true")
+    header_mode = parser.add_mutually_exclusive_group()
+    header_mode.add_argument("--check-update-header", action="store_true")
+    header_mode.add_argument("--host-header-policy", action="store_true")
     args = parser.parse_args()
-    if args.check_update_header and not args.shared_archive:
-        parser.error("--check-update-header requires --shared-archive")
+    if (args.check_update_header or args.host_header_policy) and not args.shared_archive:
+        parser.error("header checks require --shared-archive")
     with TemporaryDirectory(prefix="mizume-zstd-resources-") as work:
         result = run(args.binary.resolve(),args.repository.resolve(),Path(work).resolve(),
-                     args.shared_archive,args.from_header,args.check_update_header)
+                     args.shared_archive,args.from_header,args.check_update_header,args.host_header_policy)
     print(json.dumps(result,indent=2,sort_keys=True))
 
 
