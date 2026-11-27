@@ -1,0 +1,180 @@
+{
+  "sdk": "7.0.101",
+  "sqlite_version": "3.45.3",
+  "wrappers": {
+    "7.0.10": {
+      "non_query_locked": {
+        "failed_at": "execute",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "non_query_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 1
+      },
+      "reader_locked": {
+        "failed_at": "dispose",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "reader_to_completion_locked": {
+        "failed_at": "read",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "reader_to_completion_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "reader_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "scalar_locked": {
+        "failed_at": "execute",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "scalar_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "scalar_with_transaction_locked": {
+        "failed_at": "commit",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "scalar_with_transaction_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      }
+    },
+    "7.0.9": {
+      "non_query_locked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1
+        ],
+        "status": 0,
+        "value": -1
+      },
+      "non_query_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": -1
+      },
+      "reader_locked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "reader_to_completion_locked": {
+        "failed_at": "read",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "reader_to_completion_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "reader_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "scalar_locked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "scalar_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      },
+      "scalar_with_transaction_locked": {
+        "failed_at": "commit",
+        "persisted_rows": [
+          1
+        ],
+        "status": 5,
+        "value": null
+      },
+      "scalar_with_transaction_unlocked": {
+        "failed_at": null,
+        "persisted_rows": [
+          1,
+          2
+        ],
+        "status": 0,
+        "value": 2
+      }
+    }
+  }
+}

@@ -144,6 +144,28 @@ rusqlite 0.41.1 と SQLiteCpp 3.4.0 を、Mizume の対照と同じ SQLite 3.45.
 
 この試験で確かめたのは、既存ラッパーで表現できる保証と、Mizume で完了の確認を利用箇所に要求できる範囲。比較を進めるには、複数の公開入口と後続改訂を持つ既存製品を使い、通常のラッパーに共通関数と CI を加える場合も含め、契約を初めて登録する費用と適用し続ける費用を測る必要がある。 [再実行した観測値](../measurements/sqlite-wrapper-comparison.json)
 
+### 同じデータ欠落を Microsoft.Data.Sqlite の配布版で追う
+
+EF Core で報告された `INSERT … RETURNING` のデータ欠落を、Microsoft.Data.Sqlite.Core の 7.0.9 と 7.0.10 で再現した。両版とも同じ SQLite 3.45.3 のビルドを読み込み、読取接続を開いたまま書き込む条件と、ロックなしの条件を各入口で試した。結果は両接続を閉じたあとの保存行で照合した。 [障害報告](https://github.com/dotnet/efcore/issues/30851)・[後方移植された修正と試験](https://github.com/dotnet/efcore/pull/31013)・[固定版の観測](../measurements/sqlite-ado-completion.json)
+
+| 操作 | 読取ロックあり、7.0.9 | 読取ロックあり、7.0.10 | ロックなしでの結果 |
+| --- | --- | --- | --- |
+| `ExecuteScalar` | ID 2 を返す | `SQLITE_BUSY` | 両版とも ID 2 を返す |
+| `ExecuteNonQuery` | `-1` を返す | `SQLITE_BUSY` | 7.0.9 は `-1`、7.0.10 は更新行数 `1` |
+| `ExecuteReader` で一行読み、閉じる | ID 2 を返す | 閉じるときに `SQLITE_BUSY` | 両版とも ID 2 を返す |
+| `ExecuteReader` で完了まで進める | `SQLITE_BUSY` | `SQLITE_BUSY` | 両版とも ID 2 を返す |
+| 明示的なトランザクション内の `ExecuteScalar` | コミットが `SQLITE_BUSY` | コミットが `SQLITE_BUSY` | 両版ともコミットが成功し ID 2 を返す |
+
+ロック中はどの条件でも ID 1 のみ、ロックなしでは ID 1 と 2 が保存された。7.0.9 でも読み取りを完了させるか、明示的にコミットすれば呼び出し側で失敗を確認できた。上流は共通のレコード終了処理で、文のリセットの失敗を通知し、書き込みの場合は更新行数を数えるようにした。ライブラリの更新だけで三つの公開操作に修正が届いた。更新行数も変わるため、完了の保証と互換性は別の確認になる。 [共通の終了処理と入口別の回帰試験](https://github.com/dotnet/efcore/commit/71fe707b0d40544e16ba548458d46487a978981b)
+
+### 保存結果を発行前に検査する
+
+完了時にエラーを通知しても、成功時に行が保存されたかは別に検査する必要がある。Mizume の事例では、ロックなしの分岐で文を実行せず成功を返す変更を構造操作で作った。解放結果を受け取る型制約は保持し、公開 API の戻り値を検査する現行5件・旧版5件も通過した。
+
+発行担当が固定したネイティブ検査は、公開 API の戻り値に加え、別の接続で読み直した保存行を検査する。この検査を追加すると、同じ候補を発行前に拒否し、確定済みの SPG と発行先を保持した。正常な Mizume・Rust・C++ の共有ライブラリには同じ検査を適用でき、三方式が合格した。 [発行の条件と結果](../measurements/sqlite-persistence-gate.json)
+
+このケースで比較すべき仕事は、失敗を通知するコードの各入口への反復追加よりも、**変更された公開入口に、成功時の保存結果と失敗時の通知の両方を検査する条件を引き継ぐ手間**にある。共通ライブラリと外部検査だけで済む改訂も分母に入れる。どの入口が書き込みを行い、何を観測すれば十分かは今回手で指定した。適用先の自動特定と、承認された観測を新しい入口に引き継ぐ効果は未検証。
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。
@@ -166,4 +188,11 @@ SQLite の比較では、`sqlite-amalgamation-3440200.zip`、`sqlite-amalgamatio
 ```sh
 cargo fetch --locked --manifest-path benchmarks/compatibility/sqlite_wrappers/rust/Cargo.toml
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_wrapper_comparison /path/to/sqlite-amalgamation-zips /path/to/SQLiteCpp
+```
+
+配布版の比較は .NET 7 SDK とロックファイルで固定した NuGet パッケージを使う。準備済みのパッケージディレクトリを使う場合は `--source` で指定できる。両試験の SQLite は `sqlite-amalgamation-3450300.zip` を使う。
+
+```sh
+python3 -m benchmarks.compatibility.sqlite_ado_completion /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips
 ```

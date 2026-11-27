@@ -1,0 +1,22 @@
+{
+  "mizume_sha256": "458fd218e9535cabcef736ede0651e3b203e47aad4823a98e46f55927f80b0b4",
+  "persistence": {
+    "agreeing_controls": [
+      "cpp",
+      "rust"
+    ],
+    "checked_scenarios": [
+      "unlocked",
+      "blocked_at_finish"
+    ],
+    "mutation": "release_probe_failed",
+    "probe_exit": 41,
+    "unchanged_implementation": "published"
+  },
+  "sqlite_version": "3.45.3",
+  "status_only": {
+    "candidate": "verified",
+    "current_examples": 5,
+    "old_examples": 5
+  }
+}
