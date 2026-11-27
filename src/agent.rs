@@ -235,8 +235,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api and a selector, get exported signatures and requirements targeting just that function, without implementation. Use nodes to inspect their IDs and conditions. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api"]},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures and requirements directly attached to each public entry. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -541,6 +541,7 @@ fn tool(
 #[serde(rename_all = "snake_case")]
 enum OverviewView {
     PublicApi,
+    PublicCApi,
 }
 
 #[derive(Deserialize)]
@@ -1090,7 +1091,8 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             format!("request at most {MAX_NAMES} names"),
         ));
     }
-    let public_api = args.view == Some(OverviewView::PublicApi);
+    let public_api = args.view.is_some();
+    let c_api = args.view == Some(OverviewView::PublicCApi);
     if public_api
         && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
             || args.include_nodes
@@ -1099,7 +1101,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         return Err(failure(
             "invalid_arguments",
             None,
-            "public_api needs names, a module, or a file effect filter and excludes bodies and node guides",
+            "API views need names, a module, or a file effect filter and exclude bodies and node guides",
         ));
     }
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
@@ -1130,43 +1132,53 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
             .then(|| EffectIndex::build(graph, args.include_file_paths));
     let roots_only = names.is_empty() && module.is_none() && args.file_effect.is_none();
+    let matches_scope = |function, name: &str| {
+        let member = memberships.get(&function);
+        (names.is_empty() || names.contains(name))
+            && (!roots_only || member.is_none())
+            && (!public_api || member.is_some_and(|m| m.exported))
+            && module.is_none_or(|module| member.is_some_and(|m| m.module == module))
+            && args.file_effect.is_none_or(|effect| {
+                effects
+                    .as_ref()
+                    .is_some_and(|index| index.effect(function, effect).is_some())
+            })
+    };
+    let add_effects = |function, summary: &mut Value| {
+        if let Some(index) = &effects {
+            summary["file_effects"] = json!(index.report(function));
+            if let Some(paths) = &index.paths {
+                summary["file_paths"] = json!({
+                    "read":paths.page(function, FileEffect::Read),
+                    "write":paths.page(function, FileEffect::Write),
+                });
+            }
+        }
+    };
     let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
         let summary = match node {
-            Node::Function { name, returns, params, .. } => {
-                let member = memberships.get(&id);
-                if (!names.is_empty() && !names.contains(name.as_str()))
-                    || (roots_only && member.is_some())
-                    || (public_api && member.is_none_or(|member| !member.exported))
-                    || module.is_some_and(|module| member.is_none_or(|m| m.module != module))
-                {
-                    return None;
-                }
+            Node::Function { name, returns, params, .. } if !c_api && matches_scope(id, name) => {
                 let mut value = json!({
                     "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
                 });
-                if let Some(index) = &effects {
-                    if args.file_effect.is_some_and(|effect| index.effect(id, effect).is_none()) {
-                        return None;
-                    }
-                    value["file_effects"] = json!(index.report(id));
-                    if let Some(paths) = &index.paths {
-                        value["file_paths"] = json!({
-                            "read":paths.page(id, FileEffect::Read),
-                            "write":paths.page(id, FileEffect::Write),
-                        });
-                    }
-                }
-                if let Some(member) = member {
+                add_effects(id, &mut value);
+                if let Some(member) = memberships.get(&id) {
                     value["module"] = json!(member.module);
                     value["exported"] = json!(member.exported);
                 }
+                value
+            }
+            Node::CExport { symbol, function, .. } if c_api && matches_scope(*function, symbol) => {
+                let mut value = json!(node);
+                value["id"] = json!(id);
+                add_effects(*function, &mut value);
                 value
             }
             Node::CExport { .. } | Node::CImport { .. } | Node::CResource { .. } | Node::NativeArchive { .. } if roots_only => {
                 let mut value = json!(node);
                 value["id"] = json!(id);
                 value
-            } ,
+            },
             Node::Module { name, functions, exports } if roots_only => json!({
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()
@@ -1187,7 +1199,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
     if public_api {
-        return Ok(api_usage::project(graph, &memberships, roots, next));
+        return Ok(api_usage::project(graph, &memberships, roots, next, c_api));
     }
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"next_after":next});

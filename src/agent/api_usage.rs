@@ -52,9 +52,11 @@ pub(super) fn project(
     memberships: &BTreeMap<Id, Membership>,
     roots: Vec<(Id, Value)>,
     next: Option<Id>,
+    c_api: bool,
 ) -> Value {
+    let key = if c_api { "exports" } else { "functions" };
     if roots.is_empty() {
-        return json!({"revision":graph.revision,"functions":[],"next_after":next});
+        return json!({"revision":graph.revision,(key):[],"next_after":next});
     }
     let mut selected: BTreeMap<_, Requirements<'_>> = roots
         .iter()
@@ -111,26 +113,31 @@ pub(super) fn project(
 
     let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
     let mut statement_budget = STATEMENT_BUDGET;
-    let functions: Vec<_> = roots
+    let entries: Vec<_> = roots
         .into_iter()
         .map(|(id, mut summary)| {
-            let Node::Function { params, .. } = &graph.nodes[&id] else {
-                unreachable!("public API includes only functions");
-            };
             let object = summary.as_object_mut().expect("summary is an object");
             object.remove("kind");
-            object.remove("exported");
-            let module = memberships[&id].module;
+            let function = match &graph.nodes[&id] {
+                Node::Function { params, .. } => {
+                    object.remove("exported");
+                    if let Some((parameters, bytes)) =
+                        overview_parameters(graph, params, parameter_budget)
+                    {
+                        object.remove("parameter_count");
+                        object.insert("parameters".into(), json!(parameters));
+                        parameter_budget -= bytes;
+                    }
+                    id
+                }
+                Node::CExport { function, .. } => *function,
+                _ => unreachable!("API views include only functions and C exports"),
+            };
+            let module = memberships[&function].module;
             let Node::Module { name, .. } = &graph.nodes[&module] else {
                 unreachable!("a function membership refers to a module");
             };
             object.insert("module".into(), json!({"id":module,"name":name}));
-            if let Some((parameters, bytes)) = overview_parameters(graph, params, parameter_budget)
-            {
-                object.remove("parameter_count");
-                object.insert("parameters".into(), json!(parameters));
-                parameter_budget -= bytes;
-            }
             let requirements = &selected[&id];
             if requirements.omitted {
                 object.insert("requirements_omitted".into(), json!(true));
@@ -160,5 +167,5 @@ pub(super) fn project(
             summary
         })
         .collect();
-    json!({"revision":graph.revision,"functions":functions,"next_after":next})
+    json!({"revision":graph.revision,(key):entries,"next_after":next})
 }

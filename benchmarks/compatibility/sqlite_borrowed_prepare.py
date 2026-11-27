@@ -126,7 +126,7 @@ def published_values(library):
     return values
 
 
-def test_mizume(root, binary, archive):
+def test_mizume(root, binary, archive, *, check_api_view=False):
     root.mkdir()
     graph = root / "sqlite.spg.json"
     roles, database, statement = graph_for(binary, graph, archive)
@@ -134,6 +134,17 @@ def test_mizume(root, binary, archive):
     approved = checkpoint(graph, "Approve both statement preparation roles")
     prior = graph.read_bytes()
     nodes = json.loads(prior)["nodes"]
+    if check_api_view:
+        reply, api = call(binary, graph, "overview", dict(view="public_c_api", module="SQLite"))
+        assert not reply["isError"] and api["revision"] == 1, api
+        assert {entry["symbol"] for entry in api["exports"]} == set(roles), api
+        for entry in api["exports"]:
+            name = entry["symbol"]
+            assert entry["function"] == roles[name][0] and entry["signature"] == SIGNATURE, entry
+            example, = entry["requirements"]
+            backed_by = nodes[str(example["id"])]
+            assert example["occurrences"] == 2 and example["evidence"] == "saved_example", entry
+            assert backed_by["targets"] == [entry["id"]] and backed_by["retained"], backed_by
     child = roles["prepare_once"][2]
     wrong_parent = roles["prepare_reused"][1]
 
@@ -294,11 +305,13 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--check-api-view", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-sqlite-borrowed-") as temporary:
         root = Path(temporary).resolve()
         archive = prepare(root, args.archives.resolve())
-        mizume = test_mizume(root / "mizume", args.binary.resolve(), archive)
+        mizume = test_mizume(root / "mizume", args.binary.resolve(), archive,
+                             check_api_view=args.check_api_view)
         conventional = controls(root, archive)
         assert mizume["values"] == conventional["cpp"]["values"]
         print(json.dumps(dict(sqlite=NEW, mizume=mizume, source_controls=conventional), indent=2, sort_keys=True))

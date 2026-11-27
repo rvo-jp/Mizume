@@ -842,6 +842,64 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
 }
 
 #[test]
+fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = [
+        json!({"kind":"function","name":"identity","params":[2],"body":3,"returns":"i32","result":4}),
+        json!({"kind":"parameter","name":"n","ty":"i32"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"module","name":"codec","functions":[1],"exports":[1]}),
+        json!({"kind":"c_export","symbol":"normalize","function":1,
+               "signature":{"params":["u32"],"returns":"u32"}}),
+        json!({"kind":"c_export","symbol":"normalize_legacy","function":1,"arity":1}),
+        json!({"kind":"requirement","targets":[6],"statement":"Unsigned C result","expected_result":-1,
+               "inputs":[-1],"retained":true}),
+        json!({"kind":"requirement","targets":[1],"statement":"Function-level requirement"}),
+        json!({"kind":"requirement","targets":[7],"statement":"Legacy signed result","expected_result":-1,
+               "inputs":[-1]}),
+    ]
+    .map(insert);
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+
+    let (_, selected) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_c_api","names":["normalize"]}),
+    );
+    assert_eq!(
+        selected,
+        json!({"revision":1,"next_after":null,"exports":[
+            {"id":6,"module":{"id":5,"name":"codec"},"symbol":"normalize","function":1,
+             "signature":{"params":["u32"],"returns":"u32"},"requirements":[
+                 {"id":8,"retained":true,"evidence":"saved_example","occurrences":1,
+                  "statement":"Unsigned C result"}
+             ]}
+        ]}),
+    );
+    let (_, all) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_c_api","module":"codec","include_file_effects":true}),
+    );
+    assert_eq!(all["exports"].as_array().unwrap().len(), 2);
+    assert_eq!(all["exports"][1]["requirements"][0]["id"], 10);
+    assert_eq!(all["exports"][1]["arity"], 1);
+    assert_eq!(all["exports"][1]["file_effects"], json!({}));
+    let (_, spg) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"codec"}),
+    );
+    assert_eq!(spg["functions"][0]["requirements"][0]["id"], 9);
+    session.close();
+}
+
+#[test]
 fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
