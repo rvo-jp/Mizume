@@ -67,17 +67,7 @@ pub(super) fn stage(
         } else {
             out
         };
-        let symbols =
-            host.archive_nm().arg(&out).output().map_err(|error| {
-                failure("native_archive_inspection_failed", id, error.to_string())
-            })?;
-        if !symbols.status.success() {
-            return Err(failure(
-                "native_archive_inspection_failed",
-                id,
-                "the native symbol table could not be read",
-            ));
-        }
+        let symbols = archive_symbols(host, &out, id)?;
         for symbol in String::from_utf8_lossy(&symbols.stdout)
             .lines()
             .filter_map(|line| line.strip_prefix(host.symbol_prefix()))
@@ -119,6 +109,32 @@ pub(super) fn stage(
         }
     }
     Ok(staged)
+}
+
+fn archive_symbols(host: Host, archive: &Path, id: Id) -> Outcome<std::process::Output> {
+    let inspect = |native_only| {
+        let mut command = host.archive_nm();
+        if native_only {
+            command.arg("--no-llvm-bc");
+        }
+        command
+            .arg(archive)
+            .output()
+            .map_err(|error| failure("native_archive_inspection_failed", id, error.to_string()))
+    };
+    let mut symbols = inspect(false)?;
+    // A Rust archive can contain native Mach-O and LLVM metadata newer than Apple's reader.
+    if !symbols.status.success() && host.macos_architecture().is_some() {
+        symbols = inspect(true)?;
+    }
+    if !symbols.status.success() {
+        return Err(failure(
+            "native_archive_inspection_failed",
+            id,
+            "the native symbol table could not be read",
+        ));
+    }
+    Ok(symbols)
 }
 
 // Return whether the pinned file has a Mach-O universal container.
