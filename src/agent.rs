@@ -85,6 +85,19 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                   "oneOf":[scalar_case,saved_case,{"type":"object","required":["all_of"],"additionalProperties":false,
                         "properties":{"all_of":{"type":"array","minItems":api_usage::MIN_CASES,
                             "maxItems":api_usage::MAX_CASES,"items":{"oneOf":[scalar_case,saved_case]}}}}]});
+    let for_call = json!({
+        "type":"object","additionalProperties":false,
+        "required":["parameters","returns","allowed_file_effects"],
+        "properties":{
+            "parameters":{"type":"array","maxItems":api_usage::MAX_CALL_PARAMETERS,"items":node["properties"]["returns"]},
+            "returns":node["properties"]["returns"],
+            "allowed_file_effects":{"type":"array","maxItems":api_usage::MAX_CALL_PERMISSIONS,"uniqueItems":true,"items":{"oneOf":[
+                {"enum":["read","write"]},
+                {"type":"object","additionalProperties":false,"required":["effect","argument"],
+                    "properties":{"effect":{"enum":["read","write"]},"argument":{"type":"integer","minimum":0,"maximum":api_usage::MAX_CALL_PARAMETERS - 1}}}
+            ]}}
+        }
+    });
     let matching = json!({"oneOf":[
         {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
         {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
@@ -253,8 +266,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use a positive next_after to continue; null ends pagination. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":page_cursor,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"case_decision":{"type":"boolean"},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. For a call with file constraints, use view:public_api and for_call:{parameters,returns,allowed_file_effects} to check all functions in the selector without bodies. A permission can name read/write or restrict it to a zero-based path argument. An empty list allows neither. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use a positive next_after to continue; null ends pagination. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":page_cursor,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"case_decision":{"type":"boolean"},"for_call":for_call,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -586,6 +599,7 @@ enum VerificationRequest {
 struct Overview {
     view: Option<OverviewView>,
     case: Option<api_usage::ExampleQuery>,
+    for_call: Option<api_usage::CallContext>,
     #[serde(default)]
     case_decision: bool,
     #[serde(default)]
@@ -1143,6 +1157,21 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             format!("request at most {MAX_NAMES} names"),
         ));
     }
+    if args.for_call.is_some()
+        && (args.view != Some(OverviewView::PublicApi)
+            || args.case.is_some()
+            || args.case_decision
+            || args.after.is_some()
+            || args.include_file_effects
+            || args.include_file_paths
+            || args.file_effect.is_some())
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "for_call requires public_api and evaluates the entire selector by signature and file policy",
+        ));
+    }
     let public_api = args.view.is_some();
     let c_api = args.view == Some(OverviewView::PublicCApi);
     if args.case.is_some() && !public_api {
@@ -1275,7 +1304,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         };
         Some((id, summary))
     };
-    if args.case_decision {
+    if args.case_decision || args.for_call.is_some() {
         let mut missing = names.clone();
         let candidates: Vec<_> = graph
             .nodes
@@ -1301,6 +1330,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 module,
                 format!("no public API matching {:.80} in the selected scope", name),
             ));
+        }
+        if let Some(context) = args.for_call {
+            return api_usage::call_compatibility(graph, &memberships, candidates, context);
         }
         return api_usage::decision(
             graph,

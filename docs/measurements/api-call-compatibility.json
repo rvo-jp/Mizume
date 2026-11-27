@@ -1,0 +1,92 @@
+{
+  "binary_sha256": "d03ade8df2666bbe69e647f7c496544234e58dfe6747ea3f6f44a39492a3ce78",
+  "base_fixture_sha256": "1abcbb83bd15bac22794d770ebf661fed095c48516075d9b725b19ec039fbdd7",
+  "measurements": [
+    {
+      "candidates": 20,
+      "state": "unique",
+      "pages": 1,
+      "paged_bytes": 10946,
+      "decision_bytes": 191,
+      "paged_milliseconds": 0.742583,
+      "decision_milliseconds": 0.181792
+    },
+    {
+      "candidates": 20,
+      "state": "ambiguous",
+      "pages": 1,
+      "paged_bytes": 10946,
+      "decision_bytes": 246,
+      "paged_milliseconds": 0.729417,
+      "decision_milliseconds": 0.16025
+    },
+    {
+      "candidates": 20,
+      "state": "unknown",
+      "pages": 1,
+      "paged_bytes": 10724,
+      "decision_bytes": 281,
+      "paged_milliseconds": 0.840625,
+      "decision_milliseconds": 0.226625
+    },
+    {
+      "candidates": 200,
+      "state": "unique",
+      "pages": 10,
+      "paged_bytes": 110425,
+      "decision_bytes": 194,
+      "paged_milliseconds": 12.32525,
+      "decision_milliseconds": 0.757958
+    },
+    {
+      "candidates": 200,
+      "state": "ambiguous",
+      "pages": 10,
+      "paged_bytes": 110425,
+      "decision_bytes": 250,
+      "paged_milliseconds": 12.209292,
+      "decision_milliseconds": 0.754166
+    },
+    {
+      "candidates": 200,
+      "state": "unknown",
+      "pages": 10,
+      "paged_bytes": 110202,
+      "decision_bytes": 284,
+      "paged_milliseconds": 12.327084,
+      "decision_milliseconds": 0.762292
+    },
+    {
+      "candidates": 2000,
+      "state": "unique",
+      "pages": 100,
+      "paged_bytes": 1116365,
+      "decision_bytes": 197,
+      "paged_milliseconds": 664.068334,
+      "decision_milliseconds": 7.100166
+    },
+    {
+      "candidates": 2000,
+      "state": "ambiguous",
+      "pages": 100,
+      "paged_bytes": 1116365,
+      "decision_bytes": 254,
+      "paged_milliseconds": 662.301583,
+      "decision_milliseconds": 6.974583
+    },
+    {
+      "candidates": 2000,
+      "state": "unknown",
+      "pages": 100,
+      "paged_bytes": 1116140,
+      "decision_bytes": 287,
+      "paged_milliseconds": 685.495167,
+      "decision_milliseconds": 7.589625
+    }
+  ],
+  "native": {
+    "verified_saved": 9,
+    "independent": 18,
+    "first_wrong_role_rejected_without_edit": true
+  }
+}

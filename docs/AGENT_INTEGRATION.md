@@ -106,6 +106,18 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返す。同じセッションで直近の実行結果を再利用する場合は `reuse: true` を加える。関数例と実行ファイルの再利用件数を、それぞれ `reused_function_checks` と `reused_executable_checks` に返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
 
+### 型とファイル作用で呼び出し先を探す
+
+利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。引数と戻り値の型を順番どおり指定する。次の照会では引数0からの読み取りと引数1への書き込みを許す。指定する位置は0始まりで、`path` 引数に限る。
+
+```sh
+mizume call project.spg.json overview '{"view":"public_api","module":"processing","for_call":{"parameters":["path","path"],"returns":"i32","allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}}'
+```
+
+全候補を一度に評価し、`coverage` に適合・署名の不一致・許可外の作用・未確認の件数を返す。一意なら `status:"unique"` と `entry`、複数の適合なら `ambiguous` と最大4件を返す。未確認候補があり適合が一意に確定しない場合は `unknown` と根拠を返す。候補が全件不適合なら `no_match` と、ファイル作用で除外した候補の根拠を最大4件返す。由来が引数なら、許可範囲から外れた引数の位置 `argument` も表示する。長い関数名は省略し、ID で照会できる。
+
+`allowed_file_effects:[]` は読み取りと書き込みの両方を許さない。`"read"`、`"write"` はその種類を任意のパスで許す。型と許可範囲の一致を調べる照会で、どの分岐が実際に動くか、実行結果、パス同士の実ファイルの同一性は別に確認する。解析は現行の確定リビジョンに対して行い、今後も守る条件は保持要求に保存する。外部 C 呼び出し・Hole・パスの由来が不明な場合に、候補を保証済みとして扱わない。現在は Mizume の公開関数が対象で、`case` やページ送りとは個別に使う。 [判定の実測](benchmarks/API_PRESENTATION.md#型とファイル作用をもとに公開入口を絞る)
+
 ### 保存例で C の別名を選んで確定する
 
 ```sh

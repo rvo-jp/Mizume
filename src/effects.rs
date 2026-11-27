@@ -212,6 +212,80 @@ pub(crate) fn check_requirements(
         .collect()
 }
 
+pub(crate) enum FilePolicyResult {
+    Satisfied,
+    Violated(FileEffectEvidence),
+    Unknown {
+        witness: EffectWitness,
+        effect: Option<FileEffect>,
+        reason: &'static str,
+    },
+}
+
+pub(crate) fn assess_file_policy(
+    index: &EffectIndex,
+    target: Id,
+    allowed: &BTreeSet<FilePermission>,
+) -> FilePolicyResult {
+    use FilePolicyResult::*;
+    let mut unresolved = None;
+    for effect in [FileEffect::Read, FileEffect::Write] {
+        let Some(witness) = index.effect(target, effect) else {
+            continue;
+        };
+        if allowed.contains(&FilePermission::Any(effect)) {
+            continue;
+        }
+        let scoped = allowed.iter().any(|permission| {
+            matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
+        });
+        if !scoped {
+            return Violated(FileEffectEvidence {
+                target,
+                effect,
+                witness,
+                parameter: None,
+            });
+        }
+        let paths = index
+            .paths
+            .as_ref()
+            .expect("some policy scopes an effect by path");
+        for site in paths.uses(target, effect) {
+            if let Some(parameter) = site.parameter {
+                if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
+                    return Violated(FileEffectEvidence {
+                        target,
+                        effect,
+                        witness: site.witness,
+                        parameter: Some(parameter),
+                    });
+                }
+            } else if unresolved.is_none() {
+                unresolved = Some(Unknown {
+                    witness: site.witness,
+                    effect: Some(effect),
+                    reason: "path_origin",
+                });
+            }
+        }
+    }
+    let report = index.report(target);
+    unresolved
+        .or_else(|| {
+            report
+                .external_call
+                .map(|witness| (witness, "external_call"))
+                .or_else(|| report.pending.map(|witness| (witness, "hole")))
+                .map(|(witness, reason)| Unknown {
+                    witness,
+                    effect: None,
+                    reason,
+                })
+        })
+        .unwrap_or(Satisfied)
+}
+
 pub(crate) fn check_requirement(
     index: &EffectIndex,
     requirement: Id,
@@ -220,83 +294,39 @@ pub(crate) fn check_requirement(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<PendingFileEffects> {
     let mut unresolved = None;
-    let mut violation = None;
-    'targets: for &target in targets {
-        for effect in [FileEffect::Read, FileEffect::Write] {
-            let Some(witness) = index.effect(target, effect) else {
-                continue;
-            };
-            if allowed.contains(&FilePermission::Any(effect)) {
-                continue;
-            }
-            let scoped = allowed.iter().any(|permission| {
-                    matches!(permission, FilePermission::Parameter { effect: kind, .. } if *kind == effect)
-                });
-            if !scoped {
-                violation = Some(FileEffectEvidence {
-                    target,
-                    effect,
-                    witness,
-                    parameter: None,
-                });
-                break 'targets;
-            }
-            let paths = index
-                .paths
-                .as_ref()
-                .expect("some policy scopes an effect by path");
-            for site in paths.uses(target, effect) {
-                if let Some(parameter) = site.parameter {
-                    if !allowed.contains(&FilePermission::Parameter { effect, parameter }) {
-                        violation = Some(FileEffectEvidence {
-                            target,
-                            effect,
-                            witness: site.witness,
-                            parameter: Some(parameter),
-                        });
-                        break 'targets;
-                    }
-                } else if unresolved.is_none() {
-                    unresolved = Some(PendingFileEffects {
-                        requirement,
-                        target,
-                        witness: site.witness,
-                        effect: Some(effect),
-                    });
-                }
-            }
-        }
-        if unresolved.is_none() {
-            let report = index.report(target);
-            if let Some(witness) = report.external_call.or(report.pending) {
-                unresolved = Some(PendingFileEffects {
+    for &target in targets {
+        match assess_file_policy(index, target, allowed) {
+            FilePolicyResult::Satisfied => {}
+            FilePolicyResult::Unknown {
+                witness, effect, ..
+            } => {
+                unresolved.get_or_insert(PendingFileEffects {
                     requirement,
                     target,
                     witness,
-                    effect: None,
+                    effect,
                 });
+            }
+            FilePolicyResult::Violated(evidence) => {
+                let (code, message) = if evidence.parameter.is_some() {
+                    (
+                        "file_path_not_allowed",
+                        "a file operation may use an argument outside its saved policy",
+                    )
+                } else {
+                    (
+                        "file_effect_not_allowed",
+                        "a function may reach a file operation outside its saved policy",
+                    )
+                };
+                let mut diagnostic = Diagnostic::new(code, requirement, message);
+                diagnostic.file_effect = Some(evidence);
+                diagnostics.push(diagnostic);
+                return None;
             }
         }
     }
-    if let Some(evidence) = violation {
-        let (code, message) = if evidence.parameter.is_some() {
-            (
-                "file_path_not_allowed",
-                "a file operation may use an argument outside its saved policy",
-            )
-        } else {
-            (
-                "file_effect_not_allowed",
-                "a function may reach a file operation outside its saved policy",
-            )
-        };
-        let mut diagnostic = Diagnostic::new(code, requirement, message);
-        diagnostic.file_effect = Some(evidence);
-        diagnostics.push(diagnostic);
-        None
-    } else {
-        unresolved
-    }
+    unresolved
 }
 
 fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {

@@ -467,6 +467,8 @@ Kernel は対象と到達先を一時試験バイナリにコンパイルする�
 
 ### ファイル効果を照会して保存条件にする
 
+公開関数の呼び出し先を探すときは、MCP または `mizume call` の `overview` で、`view:"public_api"` と `for_call` を使う。確定版で宣言と作用を照合し、保存上の変更は行わない。後続リビジョンへ同じ制約を引き継ぐには、保持要求の `allowed_file_effects` を使う。 [照会の入力・応答](AGENT_INTEGRATION.md#型とファイル作用で呼び出し先を探す)
+
 MCP またはシェルの `overview {"names":["facade"],"include_file_effects":true}` は、関数ごとに `file_effects` を返す。`read` と `write` は、それぞれ到達し得る読み取りと書き込みを示す。`pending` は到達する Hole の情報。どの項目も、操作のある `function`、`operation`、間接呼び出しの場合は最初の `first_call` を持つ。`file_effect:"write"` または `"read"` で該当する関数を絞り込める。名前・モジュール・`after` で範囲を絞る方法も使える。
 
 ```json

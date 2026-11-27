@@ -89,6 +89,74 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in reads], [reader,facade])
         self.assertEqual(reads[1]["file_effects"], overview[0]["file_effects"])
 
+    def test_call_compatibility_uses_path_roles_and_reports_unknowns(self):
+        e = GraphEdits()
+        source = e.node("parameter", name="source", ty="path")
+        destination = e.node("parameter", name="destination", ty="path")
+        data = e.node("byte_buffer", name="data", source=e.read(source))
+        save = e.node("save_bytes", buffer=data, path=e.read(destination))
+        publish = e.node("function", name="publish", returns="i32", params=[source, destination],
+                         body=e.node("block", statements=[data, save]), result=e.integer(0))
+
+        def wrapper(name, order, result=None):
+            params = [e.node("parameter", name=f"arg{i}", ty="path") for i in range(2)]
+            args = [e.read(params[i]) for i in order]
+            forwarded = e.node("call", function=publish, args=args)
+            if result is not None:
+                body = e.node("block", statements=[e.node("let", name="observed", ty="i32", value=forwarded)])
+                return e.node("function", name=name, returns="i32", params=params, body=body, result=result)
+            return e.function(name, params, forwarded)
+
+        compatible = wrapper("summarize", (0, 1))
+        swapped = wrapper("export_snapshot", (1, 0))
+        draft = wrapper("draft", (0, 1), e.node("hole", ty="i32"))
+        imported = e.node("c_import", symbol="external_status", signature={"params":[], "returns":"i32"})
+        external = wrapper("adapt", (0, 1), e.node("unsafe_c_call", args=[], **{"import":imported}))
+        violation_before_unknown = wrapper("invalid_draft", (1, 0), e.node("hole", ty="i32"))
+        different_signature = e.function("fixed", [], e.integer(42))
+        module = e.node("module", name="processing", functions=[
+            publish, compatible, swapped, draft, external, violation_before_unknown, different_signature,
+        ], exports=[compatible, swapped, draft, external, violation_before_unknown, different_signature])
+        e.commit(self.binary,self.graph)
+
+        context = dict(parameters=["path","path"], returns="i32", allowed_file_effects=[
+            {"effect":"read","argument":0}, {"effect":"write","argument":1},
+        ])
+        args = dict(view="public_api", module=module, for_call=context)
+        before = self.graph.read_bytes()
+        report = self.success("overview", **args)
+        self.assertEqual(report["status"], "unknown")
+        self.assertEqual(report["coverage"], dict(compatible=1, incompatible_signature=1,
+                                                  forbidden_file_effect=2, unknown_file_effect=2))
+        self.assertEqual([row["id"] for row in report["compatible"]], [compatible])
+        self.assertEqual([(row["id"], row["reason"]) for row in report["unknown"]],
+                         [(draft, "hole"), (external, "external_call")])
+        self.assertEqual(report["unknown"][0]["witness"]["function"], draft)
+        unique = self.success("overview", **args, names=["summarize","export_snapshot","fixed"])
+        self.assertEqual(unique["status"], "unique")
+        self.assertEqual(unique["entry"], dict(id=compatible, name="summarize", module=module))
+        refused = self.success("overview", **args, names=["export_snapshot","invalid_draft"])
+        self.assertEqual(refused["status"], "no_match")
+        self.assertEqual([item["target"] for item in refused["forbidden"]], [swapped, violation_before_unknown])
+        self.assertEqual(refused["forbidden"][0]["witness"]["function"], publish)
+        self.assertEqual(refused["forbidden"][0]["argument"], 1)
+        broad = dict(context, allowed_file_effects=["read","write"])
+        ambiguous = self.success("overview", **dict(args, for_call=broad), names=["summarize","export_snapshot"])
+        self.assertEqual(ambiguous["status"], "ambiguous")
+
+        failing_inputs = [
+            dict(args, for_call=dict(context, parameters=["i32","path"])),
+            dict(args, for_call=dict(context, allowed_file_effects=[dict(effect="write", argument=2)])),
+            dict(args, for_call=dict(context, allowed_file_effects=["read", "read"])),
+            dict(args, after=compatible),
+            dict(args, view="public_c_api"),
+        ]
+        for request in failing_inputs:
+            with self.subTest(request=request):
+                failed, response = self.tool("overview", **request)
+                self.assertTrue(failed, response)
+        self.assertEqual(self.graph.read_bytes(), before)
+
     def test_hole_status_propagates_and_resolves_without_weakening_policy(self):
         e = GraphEdits()
         hole = e.node("hole", ty="i32")
@@ -167,11 +235,19 @@ class FileEffectTests(unittest.TestCase):
         save = e.node("save_bytes", buffer=buffer, path=destination)
         function = e.node("function", name="write", returns="i32", params=[target],
                           body=e.node("block", statements=[buffer,save]), result=e.integer(0))
+        module = e.node("module", name="output", functions=[function], exports=[function])
         requirement = e.node("requirement", statement="Only the output can be written", retained=True,
                              targets=[function], allowed_file_effects=[{"effect":"write","parameter":target}])
         e.commit(self.binary,self.graph)
         checked = self.success("verify")
         self.assertNotIn("structural",checked)
+        usage = self.success("overview", view="public_api", module=module, for_call=dict(
+            parameters=["path"], returns="i32",
+            allowed_file_effects=[{"effect":"write","argument":0}],
+        ))
+        self.assertEqual(usage["status"], "unknown")
+        self.assertEqual(usage["unknown"], [dict(id=function, reason="path_origin", effect="write",
+                                               witness={"function":function,"operation":save})])
         self.assertEqual(checked["pending_file_effects"], [{
             "requirement":requirement, "target":function, "effect":"write",
             "witness":{"function":function,"operation":save},

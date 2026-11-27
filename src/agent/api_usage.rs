@@ -1,20 +1,193 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
     check::{example_target_matches, return_value_compatible},
-    effects::EffectIndex,
+    effects::{EffectIndex, FilePolicyResult, assess_file_policy},
     kernel::{Kernel, Outcome, failure},
-    model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue},
+    model::{
+        FileEffect, FilePermission, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Type,
+    },
     native,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const MAX_REQUIREMENTS: usize = 4;
 const STATEMENT_LIMIT: usize = 480;
 const STATEMENT_BUDGET: usize = 4 * 1024;
 pub(super) const MIN_CASES: usize = 2;
 pub(super) const MAX_CASES: usize = 8;
+
+pub(super) const MAX_CALL_PARAMETERS: usize = 32;
+pub(super) const MAX_CALL_PERMISSIONS: usize = MAX_CALL_PARAMETERS * 2 + 2;
+const CALL_SAMPLES: usize = 4;
+
+#[derive(Clone, Copy, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
+#[serde(untagged, deny_unknown_fields)]
+enum CallPermission {
+    Any(FileEffect),
+    Argument { effect: FileEffect, argument: usize },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CallContext {
+    parameters: Vec<Type>,
+    returns: Type,
+    allowed_file_effects: Vec<CallPermission>,
+}
+
+impl CallContext {
+    fn validate(&self) -> Outcome<()> {
+        if self.parameters.len() > MAX_CALL_PARAMETERS
+            || self.allowed_file_effects.len() > MAX_CALL_PERMISSIONS
+        {
+            return Err(failure(
+                "invalid_call_policy",
+                None,
+                format!(
+                    "select at most {MAX_CALL_PARAMETERS} parameters and {MAX_CALL_PERMISSIONS} permissions"
+                ),
+            ));
+        }
+        let mut distinct = BTreeSet::new();
+        for &permission in &self.allowed_file_effects {
+            if !distinct.insert(permission) {
+                return Err(failure(
+                    "invalid_call_policy",
+                    None,
+                    "select each file permission once",
+                ));
+            }
+            if let CallPermission::Argument { argument, .. } = permission
+                && self.parameters.get(argument) != Some(&Type::Path)
+            {
+                return Err(failure(
+                    "invalid_call_policy",
+                    None,
+                    format!("permission argument {argument} must index a path parameter"),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize)]
+struct CallCoverage {
+    compatible: usize,
+    incompatible_signature: usize,
+    forbidden_file_effect: usize,
+    unknown_file_effect: usize,
+}
+
+pub(super) fn call_compatibility(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    entries: Vec<Id>,
+    context: CallContext,
+) -> Outcome<Value> {
+    context.validate()?;
+    let needs_paths = context
+        .allowed_file_effects
+        .iter()
+        .any(|permission| matches!(permission, CallPermission::Argument { .. }));
+    let mut effects = None;
+    let mut coverage = CallCoverage::default();
+    let mut compatible = Vec::new();
+    let mut forbidden = Vec::new();
+    let mut unknown = Vec::new();
+    for id in entries {
+        let Node::Function {
+            name,
+            params,
+            returns,
+            ..
+        } = &graph.nodes[&id]
+        else {
+            unreachable!("call compatibility selects SPG functions");
+        };
+        if *returns != context.returns
+            || params
+                .iter()
+                .map(|param| {
+                    let Node::Parameter { ty, .. } = &graph.nodes[param] else {
+                        unreachable!("a committed function references typed parameters");
+                    };
+                    ty
+                })
+                .ne(&context.parameters)
+        {
+            coverage.incompatible_signature += 1;
+            continue;
+        }
+        let allowed = context
+            .allowed_file_effects
+            .iter()
+            .map(|permission| match *permission {
+                CallPermission::Any(effect) => FilePermission::Any(effect),
+                CallPermission::Argument { effect, argument } => FilePermission::Parameter {
+                    effect,
+                    parameter: params[argument],
+                },
+            })
+            .collect::<BTreeSet<_>>();
+        let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
+        match assess_file_policy(index, id, &allowed) {
+            FilePolicyResult::Satisfied => {
+                coverage.compatible += 1;
+                if compatible.len() < CALL_SAMPLES {
+                    let module = memberships[&id].module;
+                    let mut entry = json!({"id":id,"module":module});
+                    if name.len() <= 160 {
+                        entry["name"] = json!(name);
+                    } else {
+                        entry["name_omitted"] = json!(true);
+                    }
+                    compatible.push(entry);
+                }
+            }
+            FilePolicyResult::Violated(evidence) => {
+                coverage.forbidden_file_effect += 1;
+                if forbidden.len() < CALL_SAMPLES {
+                    let mut item = json!(evidence);
+                    if let Some(parameter) = evidence.parameter {
+                        let argument = params.iter().position(|&id| id == parameter).expect(
+                            "file policy origins refer to the selected function's parameters",
+                        );
+                        item["argument"] = json!(argument);
+                    }
+                    forbidden.push(item);
+                }
+            }
+            FilePolicyResult::Unknown {
+                witness,
+                effect,
+                reason,
+            } => {
+                coverage.unknown_file_effect += 1;
+                if unknown.len() < CALL_SAMPLES {
+                    let mut item = json!({"id":id,"reason":reason,"witness":witness});
+                    if let Some(effect) = effect {
+                        item["effect"] = json!(effect);
+                    }
+                    unknown.push(item);
+                }
+            }
+        }
+    }
+    let mut result = match (coverage.compatible, coverage.unknown_file_effect) {
+        (2.., _) => json!({"status":"ambiguous","compatible":compatible}),
+        (_, 1..) => json!({"status":"unknown","compatible":compatible,"unknown":unknown}),
+        (1, 0) => {
+            json!({"status":"unique","entry":compatible.pop().expect("one compatible entry")})
+        }
+        (0, 0) => json!({"status":"no_match","forbidden":forbidden}),
+    };
+    result["coverage"] = json!(coverage);
+    result["revision"] = json!(graph.revision);
+    Ok(result)
+}
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
