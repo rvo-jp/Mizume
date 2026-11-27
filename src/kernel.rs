@@ -1236,8 +1236,8 @@ impl Kernel {
             let baseline = prepared
                 .comparison
                 .as_ref()
-                .map(|(_, comparison)| comparison.historical());
-            prepared.probe = probe.prepare(draft, baseline)?;
+                .map(|(commit, comparison)| (commit.as_str(), comparison.historical()));
+            prepared.probe = probe.prepare(self.directory(), draft, baseline)?;
         }
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;

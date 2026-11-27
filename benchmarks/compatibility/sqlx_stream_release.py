@@ -111,13 +111,21 @@ def new_views(snapshot, *, change_argument=False):
     return [*edits.requests[1:], dict(op="replace", id=module_id, node=members)]
 
 
-def detach_view(snapshot):
+def detach_view(snapshot, alternate=None):
     nodes = graph_nodes(snapshot)
     id_, view = next((id_, node) for id_, node in nodes.items() if node.get("symbol") == "fetch_v2")
     module_id, module = next((id_, node) for id_, node in nodes.items() if node["kind"] == "module")
     edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
     case, = edits.parameters(["case"])
-    detached = edits.function("detached", [case], edits.integer(0))
+    if alternate is None:
+        result = edits.integer(0)
+    else:
+        archive = nodes[alternate]["archive"]
+        import_id = edits.node("c_import", symbol="sqlx_observe_alternate", archive=archive,
+                               signature=nodes[alternate]["signature"])
+        result = edits.node("unsafe_c_call", **{"import": import_id},
+                            args=[edits.integer(sqlx.APIS.index("fetch_all")), edits.read(case)])
+    detached = edits.function("detached", [case], result)
     members = dict(module, functions=[*module["functions"], detached], exports=[*module["exports"], detached])
     return [*edits.requests[1:], dict(op="replace", id=module_id, node=members),
             dict(op="replace", id=id_, node=dict(view, function=detached))]
@@ -142,7 +150,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
         reply, result = call(binary, graph, "deliver", dict(request, edits=edits))
         rejected, = result["diagnostics"]
         assert reply["isError"] and rejected["code"] == "missing_release_probe_view", result
-        assert rejected["message"].startswith(f"approve an event view for {view};")
+        assert f"event view for {view};" in rejected["message"], rejected
         assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
         return rejected["code"]
 
@@ -160,15 +168,101 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert observed["inherited_event_views"] == {"fetch_alias": "fetch", "fetch_v2": "fetch"}
     assert observed["checked_c_exports"] == sorted([*sqlx.APIS, "fetch_alias", "fetch_v2"])
 
-    base = checkpoint(graph, "Approve the expanded adapters")
+    approved = graph.with_name("approved-events.json")
+    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=following)))
+    git(graph.parent, "add", "--", approved.name)
+    base = checkpoint(graph, "Approve the expanded adapters and event contract")
     saved = graph.read_bytes()
     snapshot = json.loads(saved)
-    request = dict(revision=snapshot["revision"], output=library_name("detached"))
+    request = dict(revision=snapshot["revision"], output=library_name("revised"))
     settings(following)
     lost_dependency = refused(detach_view(snapshot), "fetch_v2")
+    nodes = graph_nodes(snapshot)
+    id_, view = next((id_, node) for id_, node in nodes.items() if node.get("symbol") == "fetch_v2")
+    collect, = [node for node in nodes.values() if node.get("symbol") == "fetch_all"]
+    redirect = dict(op="replace", id=id_, node=dict(view, function=collect["function"]))
+
+    def protected(*revisions, **overrides):
+        return dict(following, baseline=dict(file=approved.name, revise_views=revisions), **overrides)
+
+    def reject_revision(events, detail):
+        settings(events)
+        reply, result = call(binary, graph, "deliver", dict(request, edits=[redirect]))
+        rejected, = result["diagnostics"]
+        assert reply["isError"] and rejected["code"] == "release_probe_contract_changed", result
+        assert detail in rejected["message"], rejected
+        assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+        return rejected["code"]
+
+    reply, unpinned = call(binary, graph, "deliver", dict(request, edits=[redirect], dry_run=True))
+    assert not reply["isError"] and unpinned["native_probe"]["checked_event_cases"] == 28, unpinned
+    assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+    unapproved = reject_revision(protected(), "fetch_v2")
+    success = [dict(item, value=99) if i == 0 else item for i, item in enumerate(following["cases"]["success"])]
+    altered_trace = reject_revision(protected("fetch_v2", cases=dict(following["cases"], success=success)), "success")
+    other_view = dict(mode="first", channel="changes")
+    unrelated = reject_revision(protected("fetch_v2", views=dict(following["views"], execute_many=other_view)),
+                                "execute_many")
+    extra = reject_revision(protected("fetch_v2", "fetch_alias"), "fetch_alias")
+    approved_modes = dict(following["views"], fetch_v2=following["views"]["fetch_all"],
+                          fetch_alias=following["views"]["fetch"])
+    settings(protected("fetch_v2", views=approved_modes))
+    reply, result = call(binary, graph, "deliver", dict(request, edits=[]))
+    mismatch, = result["diagnostics"]
+    assert reply["isError"] and mismatch["code"] == "release_probe_event_mismatch", result
+    assert mismatch["release_probe_events"]["view"] == "fetch_v2", mismatch
+    assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+    approved.write_text("Unapproved working-tree content")
+    settings(protected("fetch_v2"))
+    reply, result = call(binary, graph, "deliver", dict(request, edits=[redirect]))
+    assert not reply["isError"] and result["artifact"]["status"] == "published", result
+    revised = result["native_probe"]
+    assert revised["checked_event_cases"] == 28
+    assert revised["revised_event_views"] == ["fetch_v2"]
+    assert revised["inherited_event_views"] == {"fetch_alias": "fetch", "fetch_v2": "fetch_all"}
+
+    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=following)))
+    git(graph.parent, "add", "--", approved.name)
+    base = checkpoint(graph, "Approve the revised row collection")
+    saved = graph.read_bytes()
+    snapshot = json.loads(saved)
+    request = dict(revision=snapshot["revision"], output=library_name("alternate"))
+    settings(protected())
+    without_explicit = refused(detach_view(snapshot, import_id), "fetch_v2")
+    explicit = dict(following["views"], fetch_v2=following["views"]["fetch_all"])
+    settings(protected(views=explicit))
+    reply, result = call(binary, graph, "deliver", dict(request, edits=detach_view(snapshot, import_id)))
+    assert not reply["isError"] and result["artifact"]["status"] == "published", result
+    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=dict(following, views=explicit))))
+    git(graph.parent, "add", "--", approved.name)
+    base = checkpoint(graph, "Keep the explicit view for the alternate implementation")
+    saved = graph.read_bytes()
+    snapshot = json.loads(saved)
+    request = dict(revision=snapshot["revision"], output=library_name("retained"))
+    settings(protected())
+    omitted = refused([], "fetch_v2")
+    settings(protected(views=explicit))
+    reply, result = call(binary, graph, "deliver", dict(request, edits=[], dry_run=True))
+    assert not reply["isError"] and result["artifact"]["status"] == "verified", result
+    retained = result["native_probe"]
+    assert retained["checked_event_cases"] == 28 and "fetch_v2" in retained["checked_c_exports"]
+    assert retained["inherited_event_views"] == {"fetch_alias": "fetch"}
+    assert "revised_event_views" not in retained
+    assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+
     return dict(fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
                 inherited=observed["inherited_event_views"], checked_event_cases=observed["checked_event_cases"],
-                rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency))
+                rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency),
+                reviewed_revision=dict(checked_event_cases=revised["checked_event_cases"],
+                                       inherited=revised["inherited_event_views"],
+                                       approved=revised["revised_event_views"],
+                                       unpinned_checked_event_cases=unpinned["native_probe"]["checked_event_cases"],
+                                       retained_after_anchor_change=dict(
+                                           checked_event_cases=retained["checked_event_cases"],
+                                           refused_before_publish=without_explicit, refused_next_release=omitted),
+                                       rejected=dict(unapproved=unapproved, altered_trace=altered_trace,
+                                                     unrelated=unrelated, extra=extra,
+                                                     old_implementation=mismatch["release_probe_events"])))
 
 
 def registry_source(arm, registry):
@@ -188,11 +282,22 @@ def registry_source(arm, registry):
 def registry_controls(root, archive, probe):
     results = {}
     registry = {name: name for name in sqlx.APIS}
+    expanded = dict(registry, fetch_alias="fetch", fetch_v2="fetch")
+    revised = dict(expanded, fetch_v2="fetch_all")
+
+    def approved_change(candidate, approved):
+        return expanded.keys() <= candidate.keys() and {
+            name for name, old_view in expanded.items() if old_view != candidate[name]
+        } == approved
+
+    assert approved_change(revised, {"fetch_v2"})
+    assert not approved_change(revised, set())
+    assert not approved_change(dict(revised, execute_many="fetch_all"), {"fetch_v2"})
     for arm in ("rust", "cpp"):
         work = root / arm
         work.mkdir()
         counts = {}
-        for label, entries in (("original", registry), ("expanded", dict(registry, fetch_alias="fetch", fetch_v2="fetch"))):
+        for label, entries in (("original", registry), ("expanded", expanded), ("revised", revised)):
             source = work / ("facade.rs" if arm == "rust" else "facade.cpp")
             image = work / library_name(label)
             source.write_text(registry_source(arm, entries))

@@ -38,3 +38,9 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
         Err(_) => 6,
     }
 }
+
+// A second implementation path for the same approved row-collection behavior.
+#[unsafe(no_mangle)]
+extern "C" fn sqlx_observe_alternate(view: i32, case: i32) -> i32 {
+    sqlx_observe_events(view, case)
+}

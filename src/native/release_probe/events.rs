@@ -9,7 +9,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Component, Path},
 };
 
 use super::{read_report, valid_metric_name};
@@ -63,6 +63,29 @@ pub(super) struct Contract {
     views: BTreeMap<String, View>,
     #[serde(default)]
     follow_exports: bool,
+    baseline: Option<Baseline>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Baseline {
+    pub(super) file: String,
+    #[serde(default)]
+    revise_views: Vec<String>,
+}
+
+impl Baseline {
+    fn valid(&self) -> bool {
+        let path = Path::new(&self.file);
+        let mut parts = path.components();
+        matches!(parts.next(), Some(Component::Normal(part)) if part == path.as_os_str())
+            && parts.next().is_none()
+            && path
+                .extension()
+                .is_some_and(|extension| extension == "json")
+            && self.revise_views.iter().all(|name| valid_metric_name(name))
+            && self.revise_views.iter().collect::<BTreeSet<_>>().len() == self.revise_views.len()
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +101,7 @@ impl Contract {
     pub(super) fn valid(&self) -> bool {
         !self.cases.0.is_empty()
             && !self.views.is_empty()
+            && self.baseline.as_ref().is_none_or(Baseline::valid)
             && self.cases.0.iter().all(|(name, trace)| {
                 valid_metric_name(name)
                     && matches!(trace.last(), Some(Event::End))
@@ -100,6 +124,83 @@ impl Contract {
 
     pub(super) fn follow_exports(&self) -> bool {
         self.follow_exports
+    }
+
+    pub(super) fn baseline(&self) -> Option<&Baseline> {
+        self.baseline.as_ref()
+    }
+
+    pub(super) fn preserve(
+        &self,
+        baseline: &Contract,
+        old_inherited: &BTreeMap<String, String>,
+        inherited: &BTreeMap<String, String>,
+    ) -> Outcome<Vec<String>> {
+        let approval = self
+            .baseline
+            .as_ref()
+            .expect("event preservation was requested");
+        let changed = |message| failure("release_probe_contract_changed", None, message);
+        if baseline.follow_exports && !self.follow_exports {
+            return Err(changed("keep following the covered C exports".to_owned()));
+        }
+        for (name, trace) in &baseline.cases.0 {
+            if self.cases.0.get(name) != Some(trace) {
+                return Err(changed(format!(
+                    "retain the approved producer trace for case {name}"
+                )));
+            }
+        }
+        let before = baseline.resolved_views(old_inherited);
+        let after = self.resolved_views(inherited);
+        let mut approved: BTreeSet<_> = approval.revise_views.iter().map(String::as_str).collect();
+        let mut revised = Vec::new();
+        for (name, prior) in before {
+            let Some(&view) = after.get(name) else {
+                return Err(changed(format!(
+                    "retain the approved event view for {name}"
+                )));
+            };
+            if prior != view {
+                if !approved.remove(name) {
+                    return Err(changed(format!(
+                        "approve the change to the event view for {name}"
+                    )));
+                }
+                revised.push(name.to_owned());
+            }
+        }
+        if let Some(name) = approved.first() {
+            return Err(changed(format!(
+                "{name} does not have an approved baseline event view that changed"
+            )));
+        }
+        Ok(revised)
+    }
+
+    fn resolved_views<'a>(
+        &'a self,
+        inherited: &'a BTreeMap<String, String>,
+    ) -> BTreeMap<&'a str, &'a View> {
+        let mut views: BTreeMap<_, _> = self
+            .views
+            .iter()
+            .map(|(name, view)| (name.as_str(), view))
+            .collect();
+        views.extend(
+            inherited
+                .iter()
+                .map(|(name, source)| (name.as_str(), &self.views[source])),
+        );
+        views
+    }
+
+    pub(super) fn explicit_views(&self) -> impl Iterator<Item = &str> {
+        self.views.keys().map(String::as_str)
+    }
+
+    pub(super) fn has_explicit_view(&self, symbol: &str) -> bool {
+        self.views.contains_key(symbol)
     }
 
     pub(super) fn inherit(
@@ -168,13 +269,13 @@ impl Contract {
         };
         let bytes = read_report(path, LIMIT).ok_or_else(invalid)?;
         let actual: Observation = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        let mut views: BTreeMap<_, _> = self.views.iter().collect();
-        views.extend(
-            inherited
-                .iter()
-                .map(|(name, source)| (name, &self.views[source])),
-        );
-        if actual.0.keys().ne(views.keys().copied()) {
+        let views = self.resolved_views(inherited);
+        if actual
+            .0
+            .keys()
+            .map(String::as_str)
+            .ne(views.keys().copied())
+        {
             return Err(invalid());
         }
         for (name, view) in views {
@@ -195,7 +296,7 @@ impl Contract {
                             "the observed events differ from the approved producer trace projected to this API",
                         );
                         diagnostic.release_probe_events = Some(Box::new(Mismatch {
-                            view: name.clone(),
+                            view: name.to_owned(),
                             case: case.clone(),
                             index,
                             expected: expected.cloned(),

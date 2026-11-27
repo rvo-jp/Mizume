@@ -26,16 +26,54 @@
       "ambiguous": "missing_release_probe_view",
       "changed_arguments": "missing_release_probe_view",
       "detached": "missing_release_probe_view"
+    },
+    "reviewed_revision": {
+      "approved": [
+        "fetch_v2"
+      ],
+      "checked_event_cases": 28,
+      "inherited": {
+        "fetch_alias": "fetch",
+        "fetch_v2": "fetch_all"
+      },
+      "rejected": {
+        "altered_trace": "release_probe_contract_changed",
+        "extra": "release_probe_contract_changed",
+        "old_implementation": {
+          "actual": {
+            "channel": "row",
+            "kind": "value",
+            "value": 1
+          },
+          "case": "error_after_row",
+          "expected": {
+            "code": "1555",
+            "kind": "error"
+          },
+          "index": 0,
+          "view": "fetch_v2"
+        },
+        "unapproved": "release_probe_contract_changed",
+        "unrelated": "release_probe_contract_changed"
+      },
+      "retained_after_anchor_change": {
+        "checked_event_cases": 28,
+        "refused_before_publish": "missing_release_probe_view",
+        "refused_next_release": "missing_release_probe_view"
+      },
+      "unpinned_checked_event_cases": 28
     }
   },
   "registry_controls": {
     "cpp": {
       "expanded": 28,
-      "original": 20
+      "original": 20,
+      "revised": 28
     },
     "rust": {
       "expanded": 28,
-      "original": 20
+      "original": 20,
+      "revised": 28
     }
   },
   "release": {

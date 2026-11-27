@@ -691,6 +691,14 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 継承先が決まらない場合は、コンパイル前に `missing_release_probe_view` が対象の入口を示す。候補側での依存の削除と、承認済みの入口を削除せずに別実装へ差し替える変更でも、承認版で選んだ入口は検査に残る。検査用実行ファイルは、第1引数の候補と `c-exports.txt` にある全シンボルを使って観測を作る。新しい入口に合わせた観測用実行ファイルの再ビルドは、同じ ABI を名前で処理できる場合に省ける。成功時の `native_probe.inherited_event_views` は、新しいシンボルと引き継いだ既存ビューを返す。今回の指定で選ぶのは、現在か承認版のどちらかで対象の資源やインポートへ到達する入口。初めて追加され、その依存が構造に無い場合は発行方針や製品の要求から補う。 [SQLx の公開入口追加の試験](studies/SQLX_STREAM_TERMINATION.md#公開入口の追加に検査を引き継ぐ)
 
+#### 発行時に既存の結果列とビューを維持する
+
+発行担当が、承認版の SPG と同じディレクトリに16 KiB以内の JSON を Git で保存する。内容は承認済みの `{"events":{…},"c_exports_using":{…}}`。入口の選択を使わない契約では `c_exports_using` を省ける。後続の発行方針に同じコミットの `preserve_from` と `native_probe.events.baseline:{"file":"approved-events.json","revise_views":["fetch_v2"]}` を指定する。Kernel は指定コミットから承認ファイルを読む。
+
+既存ケースの結果列と既存ビューを維持する。ケースとビューの追加は可能。承認済みの入口の選択条件を維持し、入口の自動選択とビューの継承を有効にしていた場合はその設定も維持する。ビューは継承を解決したうえでモードとチャネルを比較する。`revise_views` には両版にある実際の変更だけを名前で列挙する。省略時は改訂を承認しない。指定外の改訂、既存ビューの削除、既存ケースの変更、余分な承認名は `release_probe_contract_changed` で拒否する。承認ファイルを読めない場合、内容が不正な場合、入口の選択条件が異なる場合は `invalid_release_probe_baseline` となる。改訂を承認しても候補を実行して全組を検査する。合格時の `native_probe.revised_event_views` に改訂したビュー名が入る。
+
+選択条件への依存を取り除いた公開入口には、ビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。 [SQLx の改訂試験](studies/SQLX_STREAM_TERMINATION.md#一つの入口だけの振る舞いの改訂を承認する)
+
 #### 承認済みの例を異なる順番で実行する
 
 発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。

@@ -6,6 +6,7 @@ pub(crate) use events::Mismatch as EventMismatch;
 use super::{file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
+    history,
     kernel::{Outcome, failure},
     library,
     model::{ArchivePin, Graph, Id, Node, deserialize_unique_keys},
@@ -31,7 +32,7 @@ pub(crate) struct Approval {
     events: Option<events::Contract>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct ExportCoverage {
     resource: Option<Id>,
@@ -48,10 +49,18 @@ impl ExportCoverage {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApprovedEvents {
+    c_exports_using: Option<ExportCoverage>,
+    events: events::Contract,
+}
+
 #[derive(Default)]
 pub(crate) struct Prepared {
     exports: Option<Vec<String>>,
     inherited_views: BTreeMap<String, String>,
+    revised_views: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -72,6 +81,8 @@ pub(crate) struct Receipt {
     checked_event_cases: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     inherited_event_views: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    revised_event_views: Vec<String>,
 }
 
 pub(crate) fn valid_metric_name(name: &str) -> bool {
@@ -120,9 +131,103 @@ impl Approval {
                 .is_none_or(|events| !events.follow_exports() || self.c_exports_using.is_some())
     }
 
-    pub(crate) fn prepare(&self, candidate: &Graph, baseline: Option<&Graph>) -> Outcome<Prepared> {
+    pub(crate) fn preserves_events(&self) -> bool {
+        self.events
+            .as_ref()
+            .is_some_and(|events| events.baseline().is_some())
+    }
+
+    pub(crate) fn prepare(
+        &self,
+        directory: &Path,
+        candidate: &Graph,
+        baseline: Option<(&str, &Graph)>,
+    ) -> Outcome<Prepared> {
+        let events = self.events.as_ref();
+        let graph = baseline.map(|(_, graph)| graph);
+        let approved = events
+            .and_then(events::Contract::baseline)
+            .map(|approval| {
+                let (commit, _) = baseline.ok_or_else(|| {
+                    failure(
+                        "invalid_release_probe_baseline",
+                        None,
+                        "select an approved event baseline",
+                    )
+                })?;
+                self.approved_events(directory, commit, &approval.file)
+            })
+            .transpose()?;
+        let retained = approved
+            .as_ref()
+            .map(|prior| &prior.events)
+            .filter(|prior| prior.follow_exports());
+        let explicit_detached =
+            events.filter(|events| approved.is_some() && events.follow_exports());
+        let exports = self.covered_exports(candidate, graph, retained, explicit_detached)?;
+        let mut prepared = Prepared {
+            exports,
+            ..Prepared::default()
+        };
+        let Some(events) = events else {
+            return Ok(prepared);
+        };
+        if let Some(symbols) = prepared
+            .exports
+            .as_deref()
+            .filter(|_| events.follow_exports())
+        {
+            prepared.inherited_views = events.inherit(candidate, symbols)?;
+        }
+        if let Some(approved) = &approved {
+            let old_inherited = if let Some(retained) = retained {
+                let graph = graph.expect("release policy selected an event baseline");
+                let symbols = self
+                    .covered_exports(graph, Some(graph), Some(retained), None)?
+                    .expect("the validated baseline follows C exports");
+                retained.inherit(graph, &symbols)?
+            } else {
+                BTreeMap::new()
+            };
+            prepared.revised_views =
+                events.preserve(&approved.events, &old_inherited, &prepared.inherited_views)?;
+        }
+        Ok(prepared)
+    }
+
+    fn approved_events(
+        &self,
+        directory: &Path,
+        commit: &str,
+        name: &str,
+    ) -> Outcome<ApprovedEvents> {
+        const CODE: &str = "invalid_release_probe_baseline";
+        let invalid = |message| failure(CODE, None, message);
+        let bytes = history::tracked_file(directory, commit, name, 16 * 1024, CODE)?;
+        let approved: ApprovedEvents = serde_json::from_slice(&bytes)
+            .map_err(|_| invalid("read the approved event contract"))?;
+        if !approved.events.valid()
+            || (approved.events.follow_exports() && approved.c_exports_using.is_none())
+        {
+            return Err(invalid(
+                "the approved event contract has invalid cases or views",
+            ));
+        }
+        if approved.c_exports_using != self.c_exports_using {
+            return Err(invalid("retain the approved export coverage selection"));
+        }
+        Ok(approved)
+    }
+
+    fn covered_exports(
+        &self,
+        candidate: &Graph,
+        baseline: Option<&Graph>,
+        retained: Option<&events::Contract>,
+        explicit_detached: Option<&events::Contract>,
+    ) -> Outcome<Option<Vec<String>>> {
         let Some(rule) = &self.c_exports_using else {
-            return Ok(Prepared::default());
+            return Ok(None);
         };
         let anchor = rule
             .anchor()
@@ -173,6 +278,9 @@ impl Approval {
             .filter(|(id, _, _, _)| baseline_users.contains(id))
             .map(|(_, symbol, _, _)| symbol)
             .collect();
+        if let Some(retained) = retained {
+            needed.extend(retained.explicit_views());
+        }
         let current_users = dependent_nodes(candidate, anchor);
         let mut symbols = Vec::new();
         for (id, symbol, _, abi) in library::exports(candidate) {
@@ -188,6 +296,17 @@ impl Approval {
                         format!("the probe's approved C ABI does not match {symbol}"),
                     ));
                 }
+                if !current_users.contains(&id)
+                    && explicit_detached.is_some_and(|events| !events.has_explicit_view(symbol))
+                {
+                    return Err(failure(
+                        "missing_release_probe_view",
+                        id,
+                        format!(
+                            "approve an explicit event view for {symbol}; it no longer uses the coverage anchor"
+                        ),
+                    ));
+                }
                 symbols.push(symbol.to_owned());
             }
         }
@@ -198,20 +317,14 @@ impl Approval {
             ));
         }
         symbols.sort_unstable();
-        let inherited_views = match &self.events {
-            Some(events) if events.follow_exports() => events.inherit(candidate, &symbols)?,
-            _ => BTreeMap::new(),
-        };
-        Ok(Prepared {
-            exports: Some(symbols),
-            inherited_views,
-        })
+        Ok(Some(symbols))
     }
 
     pub(super) fn check(&self, candidate: &Path, prepared: Prepared) -> Outcome<Receipt> {
         let Prepared {
             exports,
             inherited_views,
+            revised_views,
         } = prepared;
         if !fs::metadata(&self.executable).map_err(probe_io)?.is_file() {
             return Err(failure(
@@ -280,6 +393,7 @@ impl Approval {
             checked_c_exports: exports,
             checked_event_cases,
             inherited_event_views: inherited_views,
+            revised_event_views: revised_views,
         })
     }
 }

@@ -161,6 +161,16 @@ impl Policy {
                 "C export probe coverage requires a shared library and an approved baseline",
             ));
         }
+        if self.preserve_from.is_none()
+            && self
+                .native_probe
+                .as_ref()
+                .is_some_and(|probe| probe.preserves_events())
+        {
+            return Err(invalid(
+                "preserving event views requires an approved Git baseline",
+            ));
+        }
         if !approval::valid(
             &self.native_headers,
             self.artifact == DeliveryArtifact::Dylib,

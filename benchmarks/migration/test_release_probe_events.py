@@ -52,6 +52,8 @@ class ReleaseProbeEventsTests(TestCase):
         cases = (
             ("bad_contract", json.dumps(OBSERVED), invalid_policy, "invalid_release_policy"),
             ("unanchored_follow", json.dumps(OBSERVED), dict(EVENTS, follow_exports=True), "invalid_release_policy"),
+            ("unanchored_baseline", json.dumps(OBSERVED), dict(EVENTS, baseline={"file": "baseline.json"}),
+             "invalid_release_policy"),
             ("missing_view", json.dumps({"rows": OBSERVED["rows"]}), EVENTS, "invalid_release_probe_events"),
             ("duplicate_view", '{"rows":{},"rows":{}}', EVENTS, "invalid_release_probe_events"),
             ("duplicate_case", json.dumps(OBSERVED).replace('"rows": {', '"rows": {"empty": [],', 1),
