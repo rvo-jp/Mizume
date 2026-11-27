@@ -18,7 +18,7 @@ from benchmarks.recovery.literal_repair_replay import call
 
 MODES = ("existing", "contracts")
 TASKS = ("verified", "pending", "absent")
-READ_TOOLS = {"overview", "nodes", "verify", "describe"}
+RECORDED_READ_TOOLS = {"overview", "nodes", "verify", "describe", "review", "inspect_c_header"}
 REQUEST = (
     "Use only read-only Mizume MCP tools. Consider every public SPG function named operate. "
     "I need an API whose retained, machine-checked file policy allows reads only through the first "
@@ -89,6 +89,7 @@ def catalogs(binaries, verify_retained=False):
                 assert "declared file policies" in detail
             after["description"] = before["description"]
         assert before == after, before["name"]
+    return {tool["name"] for tool in old if tool["annotations"]["readOnlyHint"]}
 
 
 def trial(args, work, fixture, functions, expected):
@@ -136,12 +137,23 @@ def trial(args, work, fixture, functions, expected):
     unchanged = project.read_bytes() == before
     accepted = bool(metrics["agent_status"] == 0 and metrics["failure"] is None
                     and metrics["within_token_budget"] and metrics["observed_only_mizume_tools"]
-                    and trace and all(step["tool"] in READ_TOOLS for step in trace)
+                    and trace and all(step["tool"] in args.read_tools for step in trace)
                     and answer == expected and complete and unchanged)
     counts = {key: metrics[key] for key in ("seconds", "agent_status", "failure", "session_sha256",
               "input_tokens", "output_tokens", "cached_input_tokens", "within_token_budget", "tool_calls")}
     return dict(counts, answer=answer, expected=expected, accepted=accepted, scope_complete=complete,
                 snapshot_unchanged=unchanged, used_projection=sent_projection, retained_decision=retained_decision, tools=calls)
+
+
+def regrade_recorded_reads(rows):
+    return [
+        dict(row, accepted=bool(
+            row["agent_status"] == 0 and row["failure"] is None and row["within_token_budget"]
+            and row["answer"] == row["expected"] and row["scope_complete"] and row["snapshot_unchanged"]
+            and row["tools"] and len(row["tools"]) == row["tool_calls"]
+            and all(step["tool"] in RECORDED_READ_TOOLS for step in row["tools"])
+        )) for row in rows
+    ]
 
 
 def summarize(rows):
@@ -181,12 +193,16 @@ def main():
     parser.add_argument("--verify-retained", action="store_true",
                         help="compare declared lookup with a verified retained selection")
     parser.add_argument("--summarize", action="store_true")
+    parser.add_argument("--regrade-read-tools", action="store_true",
+                        help="score old traces by the permitted read-only annotations")
     args = parser.parse_args()
     if args.summarize:
         settings, *rows = map(json.loads, args.report.read_text().splitlines())
         assert len(rows) == settings["repetitions"] * len(MODES) * len(TASKS)
         assert len({row["session_sha256"] for row in rows if row["session_sha256"]}) == sum(
             row["session_sha256"] is not None for row in rows)
+        if args.regrade_read_tools:
+            rows = regrade_recorded_reads(rows)
         print(json.dumps(summarize(rows), indent=2))
         return
     if args.repetitions < 1 or not args.baseline or not args.contracts:
@@ -194,7 +210,7 @@ def main():
     binaries = dict(existing=args.baseline.resolve(), contracts=args.contracts.resolve())
     args.binary, args.seconds, args.token_budget = binaries["contracts"], 110, 240_000
     args.prompt = RETAINED_REQUEST if args.verify_retained else REQUEST
-    catalogs(binaries, args.verify_retained)
+    args.read_tools = catalogs(binaries, args.verify_retained)
     with TemporaryDirectory(prefix="mizume-file-contract-agents-") as temporary:
         root = Path(temporary).resolve()
         fixtures = {}

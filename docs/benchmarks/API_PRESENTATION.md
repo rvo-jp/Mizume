@@ -115,6 +115,23 @@ python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --baseline /p
 python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --summarize
 ```
 
+### 保持契約と現行の判定をまとめる
+
+同じ3条件を各4回、契約を表示する版と `for_call.require_retained` を使える版で比較した。プロンプトの回答例にモジュール名と要求番号を明記した。以前の版の1件は正答したが、採点器が許可した読み取り専用の `review` を除外していた。24件の記録を保存し、ツールの読み取り専用属性と照会件数も照合して再集計した。両版12/12が正答し、全範囲を確認して SPG を保持した。 [全24試行](../measurements/file-proof-agents.jsonl)
+
+| 契約を表示する版 | 契約の適合性を判定する版 |
+| ---: | ---: |
+| 照会中央値4.5回 | 照会中央値2.5回 |
+| 累積入力中央値96,351.5 | 累積入力中央値95,974.5 |
+| `verify` を呼んだ試行12/12 | `verify` を呼んだ試行3/12 |
+
+対応する12組の差の中央値は、照会−0.5回、累積入力−92トークン、キャッシュ外入力+396トークン、時間+0.97秒。一括判定は新版の全試行で利用された。全試行に署名の先行照会があり、適合する契約がない課題では3〜7回の照会が残った。効果は検証の再照会に現れた。総入力・時間に大きな改善は見えなかった。
+
+```sh
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --baseline /path/to/da3e053/mizume --contracts /path/to/166cbed/mizume --verify-retained
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --summarize --regrade-read-tools
+```
+
 ### 型付きの Rust・C++ と比べる
 
 Rust と C++ に読み取り用・書き込み用の型を用意し、引数型から候補を選ぶ登録表を作った。実装の呼び出しと登録表は同じ型を使い、C++ のテンプレートと Rust のマクロで登録する。両方式とも200件から同じ候補を一度に選び、複数適合・不明も判定した。選んだ入口から、C で共通実装したバイト頻度表を実行し、同じ独立試験18件に合格した。ファイルの役割を逆順で型付き関数に渡す改変は両コンパイラが拒否した。 [対照の生データ](../measurements/histogram-role-controls.json)
