@@ -35,6 +35,8 @@ macOS arm64、Codex CLI 0.171.0-alpha.13.2、`gpt-6.2-sol` で48試行を完了�
 
 SQLite 3.20.0 の準備処理を使う既存の比較では、`prepare_once` と `prepare_reused` は同じ署名を持ち、保存した実行例は C 公開宣言を対象にしていた。このため、SPG 関数向けの `public_api` の要求一覧は両方とも空だった。 `public_c_api` では二つの宣言それぞれに保持した実行例2件をまとめて返す。既存の再現試験に `--check-api-view` を付けると、公開宣言、例のリンク、発行したバイナリの結果を照合する。例の説明文は両方で同じなので、意味を区別するには説明文より実行例の入力と期待値が必要になる。 [SQLite の比較](../studies/SQLITE_PREPARE_SCOPE.md#接続の範囲内で文を取得して解放する)・[照会の仕様](../AGENT_INTEGRATION.md#mcp-ツール)
 
+SQLite の実行例を保存したまま、入力を `[1]`、期待値を `84` とした `case` 照会を送ると、`prepare_once` は `differs`、`prepare_reused` は `matches` を返す。`[0] → -7` は両方に一致し、`[2] → 84` は両方とも未登録。異なる期待値を追加した統合テストでは `conflicting` を返す。Kernel は台帳の一致だけを扱い、この照会では関数を実行しない。
+
 ## 再現
 
 ```sh

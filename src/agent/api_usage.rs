@@ -1,12 +1,47 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
-use crate::model::{Graph, Id, Membership, Node};
-use serde::Serialize;
+use crate::model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const MAX_REQUIREMENTS: usize = 4;
 const STATEMENT_LIMIT: usize = 480;
 const STATEMENT_BUDGET: usize = 4 * 1024;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ExampleCase {
+    inputs: Vec<Literal>,
+    expected_result: Literal,
+}
+
+#[derive(Default)]
+struct ExampleEvidence {
+    matching: Option<Id>,
+    different: Option<Id>,
+}
+
+impl ExampleEvidence {
+    fn record(&mut self, id: Id, matches: bool) {
+        let first = if matches {
+            &mut self.matching
+        } else {
+            &mut self.different
+        };
+        first.get_or_insert(id);
+    }
+
+    fn view(&self) -> Value {
+        match (self.matching, self.different) {
+            (Some(matching), Some(different)) => {
+                json!({"status":"conflicting","matching":matching,"different":different})
+            }
+            (Some(id), None) => json!({"status":"matches","id":id}),
+            (None, Some(id)) => json!({"status":"differs","id":id}),
+            (None, None) => json!({"status":"unrecorded"}),
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,6 +63,7 @@ struct Requirement<'a> {
 struct Requirements<'a> {
     groups: Vec<Requirement<'a>>,
     omitted: bool,
+    example: ExampleEvidence,
 }
 
 impl<'a> Requirements<'a> {
@@ -53,11 +89,20 @@ pub(super) fn project(
     roots: Vec<(Id, Value)>,
     next: Option<Id>,
     c_api: bool,
+    case: Option<ExampleCase>,
 ) -> Value {
     let key = if c_api { "exports" } else { "functions" };
     if roots.is_empty() {
         return json!({"revision":graph.revision,(key):[],"next_after":next});
     }
+    let case = case.map(|case| {
+        let inputs: Vec<_> = case
+            .inputs
+            .into_iter()
+            .map(|value| Input::from(ReturnValue::Scalar(value)))
+            .collect();
+        (inputs, case.expected_result)
+    });
     let mut selected: BTreeMap<_, Requirements<'_>> = roots
         .iter()
         .map(|(id, _)| (*id, Requirements::default()))
@@ -65,6 +110,8 @@ pub(super) fn project(
     for (&id, node) in &graph.nodes {
         let Node::Requirement {
             expected_result,
+            inputs,
+            substitute,
             targets,
             statement,
             retained,
@@ -87,6 +134,15 @@ pub(super) fn project(
         let Some(requirements) = selected.get_mut(target) else {
             continue;
         };
+        if let Some((case_inputs, case_result)) = &case {
+            if substitute.is_none()
+                && inputs == case_inputs
+                && let Some(result) = expected_result.as_ref().and_then(ReturnValue::scalar)
+            {
+                requirements.example.record(id, result == *case_result);
+            }
+            continue;
+        }
         let evidence = if postcondition.is_some()
             || *preserve_reference
             || preserve_result_from.is_some()
@@ -139,6 +195,10 @@ pub(super) fn project(
             };
             object.insert("module".into(), json!({"id":module,"name":name}));
             let requirements = &selected[&id];
+            if case.is_some() {
+                object.insert("saved_example".into(), requirements.example.view());
+                return summary;
+            }
             if requirements.omitted {
                 object.insert("requirements_omitted".into(), json!(true));
             }

@@ -896,6 +896,51 @@ fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
         json!({"view":"public_api","module":"codec"}),
     );
     assert_eq!(spg["functions"][0]["requirements"][0]["id"], 9);
+    let lookup = |session: &mut Session, input: i32, result: i32| {
+        tool(
+            session,
+            "overview",
+            json!({"view":"public_c_api","module":"codec",
+                   "case":{"inputs":[input],"expected_result":result}}),
+        )
+        .1
+    };
+    let matched = lookup(&mut session, -1, -1);
+    assert_eq!(
+        matched["exports"][0]["saved_example"],
+        json!({"status":"matches","id":8})
+    );
+    assert_eq!(
+        matched["exports"][1]["saved_example"],
+        json!({"status":"matches","id":10})
+    );
+    assert!(matched["exports"][0].get("requirements").is_none());
+    assert_eq!(
+        lookup(&mut session, -1, 0)["exports"][0]["saved_example"],
+        json!({"status":"differs","id":8}),
+    );
+    assert_eq!(
+        lookup(&mut session, 0, 0)["exports"][0]["saved_example"],
+        json!({"status":"unrecorded"}),
+    );
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[insert(json!({
+            "kind":"requirement","targets":[6],"statement":"Conflicting saved example",
+            "expected_result":0,"inputs":[-1]
+        }))]}),
+    );
+    assert!(!failed, "{receipt}");
+    let conflicted = lookup(&mut session, -1, -1);
+    assert_eq!(
+        conflicted["exports"][0]["saved_example"],
+        json!({"status":"conflicting","matching":8,"different":11}),
+    );
+    assert_eq!(
+        conflicted["exports"][1]["saved_example"],
+        json!({"status":"matches","id":10})
+    );
     session.close();
 }
 

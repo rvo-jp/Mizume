@@ -235,8 +235,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures and requirements directly attached to each public entry. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures and requirements directly attached to each public entry. Use case:{inputs,expected_result} on an API view to compare a scalar example against saved examples. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":{"type":"object","required":["inputs","expected_result"],
+                   "additionalProperties":false,"properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -548,6 +549,7 @@ enum OverviewView {
 #[serde(deny_unknown_fields)]
 struct Overview {
     view: Option<OverviewView>,
+    case: Option<api_usage::ExampleCase>,
     #[serde(default)]
     include_node_guide: bool,
     #[serde(default)]
@@ -1093,6 +1095,13 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let public_api = args.view.is_some();
     let c_api = args.view == Some(OverviewView::PublicCApi);
+    if args.case.is_some() && !public_api {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "case requires a public API view",
+        ));
+    }
     if public_api
         && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
             || args.include_nodes
@@ -1199,7 +1208,14 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
     if public_api {
-        return Ok(api_usage::project(graph, &memberships, roots, next, c_api));
+        return Ok(api_usage::project(
+            graph,
+            &memberships,
+            roots,
+            next,
+            c_api,
+            args.case,
+        ));
     }
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"next_after":next});

@@ -145,6 +145,18 @@ def test_mizume(root, binary, archive, *, check_api_view=False):
             backed_by = nodes[str(example["id"])]
             assert example["occurrences"] == 2 and example["evidence"] == "saved_example", entry
             assert backed_by["targets"] == [entry["id"]] and backed_by["retained"], backed_by
+        for input_value, expected_result, statuses in (
+            (1, 84, {"prepare_once": "differs", "prepare_reused": "matches"}),
+            (0, -7, {name: "matches" for name in roles}),
+            (2, 84, {name: "unrecorded" for name in roles}),
+        ):
+            reply, comparison = call(binary, graph, "overview", dict(
+                view="public_c_api", module="SQLite",
+                case=dict(inputs=[input_value], expected_result=expected_result),
+            ))
+            assert not reply["isError"] and comparison["revision"] == api["revision"], comparison
+            assert {row["symbol"]: row["saved_example"]["status"]
+                    for row in comparison["exports"]} == statuses, comparison
     child = roles["prepare_once"][2]
     wrong_parent = roles["prepare_reused"][1]
 
