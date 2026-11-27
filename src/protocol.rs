@@ -5,13 +5,13 @@ use crate::{
     model::{ArchiveTargets, Graph, Id, Node, archive_targets},
     native,
     refactor::{
-        BindCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
+        BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
         ExposeResultDetails, LiteralSelection, PackParameters, PipelinePlan, PublicMigration,
         ReferenceRecordExamples,
     },
     review::verification::{self, Verify},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     io::{self, BufRead, Write},
@@ -216,7 +216,7 @@ pub fn session(path: &Path, mut input: impl BufRead, mut output: impl Write) -> 
     Ok(true)
 }
 
-fn write_response(output: &mut impl Write, response: Outcome<Value>) -> io::Result<()> {
+fn write_response(output: &mut impl Write, response: Outcome<Reply>) -> io::Result<()> {
     let body = match response {
         Ok(result) => json!({ "ok": true, "result": result }),
         Err(diagnostics) => json!({ "ok": false, "diagnostics": diagnostics }),
@@ -226,56 +226,86 @@ fn write_response(output: &mut impl Write, response: Outcome<Value>) -> io::Resu
     output.flush()
 }
 
-pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
-    match request {
+/// The JSON Lines session returns the payload directly. Batch calls also use
+/// its role to assemble an edit receipt with the correct edit index.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Reply {
+    Empty {},
+    Inserted { id: Id },
+    BoundArgument(BoundCArgument),
+    Refactoring(Value),
+    VerifiedEdit(Value),
+    Query(Value),
+}
+
+impl Reply {
+    fn refactoring(report: impl Serialize) -> Self {
+        Self::Refactoring(json!(report))
+    }
+}
+
+pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Reply> {
+    let reply = match request {
         Request::Inspect { view, node } => {
             let graph = view.graph(kernel)?;
-            return match node {
+            match node {
                 Some(id) => {
                     let node = graph
                         .nodes
                         .get(&id)
                         .ok_or_else(|| failure("missing_node", id, "node does not exist"))?;
-                    Ok(json!({ "revision": graph.revision, "id": id, "node": node }))
+                    Reply::Query(json!({ "revision": graph.revision, "id": id, "node": node }))
                 }
-                None => Ok(json!(graph)),
-            };
+                None => Reply::Query(json!(graph)),
+            }
         }
         Request::Check { view } => {
-            return Ok(json!(analyze(view.graph(kernel)?, CheckMode::Query)));
+            Reply::Query(json!(analyze(view.graph(kernel)?, CheckMode::Query)))
         }
-        Request::Begin { revision } => kernel.begin(revision)?,
-        Request::Insert { node } => return Ok(json!({ "id": kernel.insert(node)? })),
-        Request::Replace { id, node } => kernel.replace(id, node)?,
-        Request::Remove { id } => kernel.remove(id)?,
-        Request::DeriveExample(spec) => return Ok(json!({ "id": kernel.derive_example(spec)? })),
-        Request::DeriveCompatibilityPredicate(spec) => {
-            return Ok(json!({ "id": kernel.derive_compatibility_predicate(spec)? }));
+        Request::Begin { revision } => {
+            kernel.begin(revision)?;
+            Reply::Empty {}
         }
+        Request::Insert { node } => Reply::Inserted {
+            id: kernel.insert(node)?,
+        },
+        Request::Replace { id, node } => {
+            kernel.replace(id, node)?;
+            Reply::Empty {}
+        }
+        Request::Remove { id } => {
+            kernel.remove(id)?;
+            Reply::Empty {}
+        }
+        Request::DeriveExample(spec) => Reply::Inserted {
+            id: kernel.derive_example(spec)?,
+        },
+        Request::DeriveCompatibilityPredicate(spec) => Reply::Inserted {
+            id: kernel.derive_compatibility_predicate(spec)?,
+        },
         Request::InheritReferenceExamples(spec) => {
-            return Ok(json!(kernel.inherit_reference_examples(spec)?));
+            Reply::refactoring(kernel.inherit_reference_examples(spec)?)
         }
         Request::InheritCExamples { id, from_export } => {
-            return Ok(json!(kernel.inherit_c_examples(id, from_export)?));
+            Reply::refactoring(kernel.inherit_c_examples(id, from_export)?)
         }
         Request::EnforceCallScope { requirement } => {
-            return Ok(json!(kernel.enforce_call_scope(requirement)?));
+            Reply::refactoring(kernel.enforce_call_scope(requirement)?)
         }
-        Request::EnforceParameterFlow { requirement } => {
-            return Ok(
-                json!({"parameter_flow_repair":kernel.enforce_parameter_flow(requirement)?}),
-            );
-        }
+        Request::EnforceParameterFlow { requirement } => Reply::Refactoring(
+            json!({"parameter_flow_repair":kernel.enforce_parameter_flow(requirement)?}),
+        ),
         Request::RestoreResultFields {
             requirement,
             reference_commit,
         } => {
             let repair = kernel.restore_result_fields(requirement, &reference_commit)?;
-            return Ok(json!({"result_field_repair":repair}));
+            Reply::VerifiedEdit(json!({"result_field_repair":repair}))
         }
         Request::ImportCHeader { header, imports } => {
             let declared = kernel.import_c_header(&header, imports)?;
-            return Ok(json!({"declared_imports":declared}));
+            Reply::Refactoring(json!({"declared_imports":declared}))
         }
         Request::UpdateNativeArchive {
             id,
@@ -284,7 +314,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             targets,
         } => {
             let checked = kernel.update_native_archive(id, &header, sha256, targets)?;
-            return Ok(json!({"native_archive":id,"checked_import_symbols":checked}));
+            Reply::Refactoring(json!({"native_archive":id,"checked_import_symbols":checked}))
         }
         Request::ExportCHeader { header, exports } => {
             let exports: Vec<_> = kernel
@@ -292,7 +322,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 .into_iter()
                 .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
                 .collect();
-            return Ok(json!({"declared_exports":exports}));
+            Reply::Refactoring(json!({"declared_exports":exports}))
         }
         Request::DeclareCContracts {
             header,
@@ -300,31 +330,25 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             contracts,
         } => {
             let (module, contracts) = kernel.declare_c_contracts(&header, module, contracts)?;
-            return Ok(json!({"module":module,"declared_contracts":contracts}));
+            Reply::Refactoring(json!({"module":module,"declared_contracts":contracts}))
         }
         Request::RetainCObservations { observations } => {
             let retained = kernel.retain_c_observations(&observations)?;
-            return Ok(json!({"retained_c_observations":retained}));
+            Reply::Refactoring(json!({"retained_c_observations":retained}))
         }
         Request::ExportCBytePipelines(spec) => {
-            return Ok(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}));
+            Reply::Refactoring(json!({"declared_exports":kernel.export_c_byte_pipelines(spec)?}))
         }
         Request::PlanCBytePipeline(spec) => {
-            return Ok(json!({"pipeline_plan":kernel.plan_c_byte_pipeline(spec)?}));
+            Reply::Refactoring(json!({"pipeline_plan":kernel.plan_c_byte_pipeline(spec)?}))
         }
         Request::ImplementDelegation {
             requirement,
             inherit_examples,
-        } => {
-            return Ok(json!(
-                kernel.implement_delegation(requirement, inherit_examples)?
-            ));
-        }
-        Request::ImplementFileReductions(spec) => {
-            return Ok(
-                json!({"implemented_file_reductions":kernel.implement_file_reductions(spec)?}),
-            );
-        }
+        } => Reply::refactoring(kernel.implement_delegation(requirement, inherit_examples)?),
+        Request::ImplementFileReductions(spec) => Reply::Refactoring(
+            json!({"implemented_file_reductions":kernel.implement_file_reductions(spec)?}),
+        ),
         Request::CompleteCall {
             function,
             library,
@@ -333,7 +357,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (completion, verified) =
                 kernel.complete_call(function, library, byte_fold, native_oracle)?;
-            return Ok(json!({"completed_call":completion,"verified_requirements":verified}));
+            Reply::VerifiedEdit(
+                json!({"completed_call":completion,"verified_requirements":verified}),
+            )
         }
         Request::CompleteAffine {
             function,
@@ -341,7 +367,9 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (completion, verified) =
                 kernel.complete_affine(function, reference_commit.as_deref())?;
-            return Ok(json!({"completed_affine":completion,"verified_requirements":verified}));
+            Reply::VerifiedEdit(
+                json!({"completed_affine":completion,"verified_requirements":verified}),
+            )
         }
         Request::CompleteDispatch {
             function,
@@ -351,36 +379,39 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (completion, verified) =
                 kernel.complete_dispatch(function, library, flag, retain_delegation)?;
-            return Ok(json!({"completed_dispatch":completion,"verified_requirements":verified}));
+            Reply::VerifiedEdit(
+                json!({"completed_dispatch":completion,"verified_requirements":verified}),
+            )
         }
         Request::ExportFunction { module, function } => {
             kernel.export_function(module, function)?;
-            return Ok(json!({"exported_function":{"module":module,"function":function}}));
+            Reply::Refactoring(json!({"exported_function":{"module":module,"function":function}}))
         }
         Request::EnforceFilePolicy { requirement } => {
-            return Ok(json!(kernel.enforce_file_policy(requirement)?));
+            Reply::refactoring(kernel.enforce_file_policy(requirement)?)
         }
         Request::SetRequirementRetained { id, retained } => {
-            kernel.set_requirement_retained(id, retained)?
+            kernel.set_requirement_retained(id, retained)?;
+            Reply::Empty {}
         }
-        Request::PropagateParameter(propagation) => {
-            return Ok(json!({"propagated_parameter":kernel.propagate_parameter(propagation)?}));
-        }
+        Request::PropagateParameter(propagation) => Reply::Refactoring(
+            json!({"propagated_parameter":kernel.propagate_parameter(propagation)?}),
+        ),
         Request::ExtractParameter {
             function,
             literal,
             name,
         } => {
             let (parameter, updated_calls) = kernel.extract_parameter(function, literal, name)?;
-            return Ok(json!({ "parameter":parameter, "updated_calls":updated_calls }));
+            Reply::Refactoring(json!({ "parameter":parameter, "updated_calls":updated_calls }))
         }
         Request::RepairLiteral {} => {
             let (change, verified) = kernel.repair_literal()?;
-            return Ok(json!({"literal_repair":change, "verified_requirements":verified}));
+            Reply::VerifiedEdit(json!({"literal_repair":change, "verified_requirements":verified}))
         }
         Request::MergeLiterals { base, incoming } => {
             let (merged, verified) = kernel.merge_literals(&base, &incoming)?;
-            return Ok(json!({"merged_literals":merged, "verified_requirements":verified}));
+            Reply::VerifiedEdit(json!({"merged_literals":merged, "verified_requirements":verified}))
         }
         Request::RepairFromSnapshot {
             reference,
@@ -388,49 +419,47 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         } => {
             let (repair, verified) =
                 kernel.repair_from_snapshot(&reference, retain_example.as_ref())?;
-            return Ok(json!({"snapshot_repair":repair, "verified_requirements":verified}));
+            Reply::VerifiedEdit(json!({"snapshot_repair":repair, "verified_requirements":verified}))
         }
         Request::ChangeCallArgument(change) => {
-            return Ok(json!(kernel.change_call_argument(change)?));
+            Reply::refactoring(kernel.change_call_argument(change)?)
         }
         Request::IntroduceVariant(spec) => {
             let (variant, parameter, updated_calls) = kernel.introduce_variant(spec)?;
-            return Ok(
+            Reply::Refactoring(
                 json!({"variant":variant,"parameter":parameter,"updated_calls":updated_calls}),
-            );
+            )
         }
-        Request::PackParameters(spec) => {
-            return Ok(json!(kernel.pack_parameters(spec)?));
-        }
+        Request::PackParameters(spec) => Reply::refactoring(kernel.pack_parameters(spec)?),
         Request::ExposeReturnDetails(spec) => {
-            return Ok(json!(kernel.expose_return_details(spec)?));
+            Reply::refactoring(kernel.expose_return_details(spec)?)
         }
-        Request::BindCArgument(spec) => {
-            return Ok(json!(kernel.bind_c_argument(spec)?));
-        }
+        Request::BindCArgument(spec) => Reply::BoundArgument(kernel.bind_c_argument(spec)?),
         Request::SetEntry { entry } => {
             let entry = match entry {
                 EntrySelection::Function(id) => Some(id),
                 EntrySelection::Clear(()) => None,
             };
             kernel.set_entry(entry)?;
+            Reply::Empty {}
         }
-        Request::Diff { base } => return Ok(json!(kernel.diff(base.as_deref())?)),
+        Request::Diff { base } => Reply::Query(json!(kernel.diff(base.as_deref())?)),
         Request::Commit {
             call_policy,
             public_migration,
-        } => {
-            return Ok(json!(
-                kernel.commit(call_policy.as_ref(), public_migration.as_ref())?
-            ));
+        } => Reply::Query(json!(
+            kernel.commit(call_policy.as_ref(), public_migration.as_ref())?
+        )),
+        Request::Rollback {} => {
+            kernel.rollback()?;
+            Reply::Empty {}
         }
-        Request::Rollback {} => kernel.rollback()?,
         Request::Compile { output, artifact } => {
             let committed = kernel.committed();
             native::compile(committed, &output, artifact)?;
-            return Ok(json!({ "revision": committed.revision, "output": output }));
+            Reply::Query(json!({ "revision": committed.revision, "output": output }))
         }
-        Request::Verify(args) => return verification::verify(kernel, args),
-    }
-    Ok(json!({}))
+        Request::Verify(args) => Reply::Query(verification::verify(kernel, args)?),
+    };
+    Ok(reply)
 }

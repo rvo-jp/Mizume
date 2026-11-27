@@ -13,7 +13,7 @@ use crate::{
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
     model::{BYTE_LIMIT, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
     native,
-    protocol::{Request, execute},
+    protocol::{Reply, Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
@@ -1533,31 +1533,26 @@ fn apply_checked(
             match execute(edit, kernel) {
                 Ok(result) => {
                     applied += 1;
-                    if let Some(id) = result.get("id") {
-                        inserted.push(json!({"edit":index,"id":id}));
-                    }
-                    if verified_edit {
-                        response = result;
-                        continue;
-                    }
-                    if result.get("updated_calls").is_some()
-                        || result.get("routed_file_operations").is_some()
-                        || result.get("implemented_wrappers").is_some()
-                        || result.get("implemented_file_reductions").is_some()
-                        || result.get("legacy_field").is_some()
-                        || result.get("inherited_examples").is_some()
-                        || result.get("delegation_requirement").is_some()
-                        || result.get("declared_imports").is_some()
-                        || result.get("checked_import_symbols").is_some()
-                        || result.get("propagated_parameter").is_some()
-                        || result.get("parameter_flow_repair").is_some()
-                        || result.get("declared_exports").is_some()
-                        || result.get("exported_function").is_some()
-                        || result.get("declared_contracts").is_some()
-                        || result.get("retained_c_observations").is_some()
-                        || result.get("pipeline_plan").is_some()
-                    {
-                        let mut summary = result.clone();
+                    let summary = match result {
+                        Reply::Inserted { id } => {
+                            inserted.push(json!({"edit":index,"id":id}));
+                            None
+                        }
+                        Reply::BoundArgument(report) => {
+                            inserted.push(json!({"edit":index,"id":report.id}));
+                            (report.inherited_examples.is_some()
+                                || report.delegation_requirement.is_some())
+                            .then(|| json!(report))
+                        }
+                        Reply::Refactoring(report) => Some(report),
+                        Reply::VerifiedEdit(report) => {
+                            response = report;
+                            None
+                        }
+                        Reply::Empty {} => None,
+                        Reply::Query(_) => unreachable!("edit batch only executes edits"),
+                    };
+                    if let Some(mut summary) = summary {
                         summary["edit"] = json!(index);
                         refactorings.push(summary);
                     }
