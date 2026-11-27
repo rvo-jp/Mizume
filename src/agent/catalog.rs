@@ -2,13 +2,13 @@ mod wire;
 pub(super) use wire::node_guide;
 
 use super::{
-    IncomingKind, MAX_EDITS, MAX_NAMES, MAX_NODES, MAX_SUBTREE_PAGE, MAX_SUBTREES, api_usage,
+    MAX_EDITS, MAX_NAMES, MAX_NODES, MAX_SUBTREE_PAGE, MAX_SUBTREES, api_usage,
     release_selection::MAX_RELEASE_CANDIDATES,
 };
 use crate::{
     call_policy::MAX_EXCEPTIONS,
     check::MAX_DEPTH,
-    model::{BYTE_LIMIT, NativeTarget, ReadLimitScope},
+    model::{BYTE_LIMIT, EdgeKind, NativeTarget, ReadLimitScope},
     native,
     review::plan::MAX_REQUIREMENT_REVISIONS,
 };
@@ -241,7 +241,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":page_cursor,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":IncomingKind::ALL},"incoming_context":{"type":"boolean"},"after":page_cursor}),
+                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":schemars::schema_for!(EdgeKind).to_value()["enum"]},"incoming_context":{"type":"boolean"},"after":page_cursor}),
             &[],
             true
         ),

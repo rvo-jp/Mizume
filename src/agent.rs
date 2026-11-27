@@ -11,7 +11,7 @@ use crate::{
     diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
-    model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, Node, Type},
+    model::{BYTE_LIMIT, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
@@ -23,7 +23,7 @@ use crate::{
     },
 };
 use release_selection::{ReleaseSelection, select_release};
-use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
+use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -91,7 +91,7 @@ struct Nodes {
     subtrees: Option<Vec<Subtree>>,
     subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
-    incoming_kind: Option<IncomingKind>,
+    incoming_kind: Option<EdgeKind>,
     #[serde(default)]
     incoming_context: bool,
     #[serde(default)]
@@ -1169,7 +1169,7 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             .nodes
             .range(after)
             .filter_map(|(&id, node)| {
-                let edge = incoming_edge(target, node)?;
+                let edge = node.edge_kind(target)?;
                 args.incoming_kind
                     .is_none_or(|kind| edge == kind)
                     .then_some((id, edge))
@@ -1324,94 +1324,6 @@ fn subtree_page(
         })
         .collect();
     json!({"root":query.root,"nodes":nodes,"next_after":next})
-}
-
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum IncomingKind {
-    Binding,
-    AcquireBorrow,
-    AcquireScope,
-    ReleaseResult,
-    CExport,
-    Call,
-    Requirement,
-    Type,
-    Field,
-    Containment,
-}
-
-impl IncomingKind {
-    const ALL: [Self; 10] = [
-        Self::Binding,
-        Self::AcquireBorrow,
-        Self::AcquireScope,
-        Self::ReleaseResult,
-        Self::CExport,
-        Self::Call,
-        Self::Requirement,
-        Self::Type,
-        Self::Field,
-        Self::Containment,
-    ];
-}
-
-fn incoming_edge(target: Id, node: &Node) -> Option<IncomingKind> {
-    match node {
-        Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
-            return Some(IncomingKind::Binding);
-        }
-        Node::CResource {
-            acquire_borrow: Some(borrow),
-            ..
-        } if borrow.resource == target => return Some(IncomingKind::AcquireBorrow),
-        Node::WithCResource {
-            acquire_scope: Some(owner),
-            ..
-        } if *owner == target => return Some(IncomingKind::AcquireScope),
-        Node::WithCResource {
-            release_result: Some(binding),
-            ..
-        } if *binding == target => {
-            return Some(IncomingKind::ReleaseResult);
-        }
-        Node::LoadElement { array, .. }
-        | Node::StoreElement { array, .. }
-        | Node::ArrayLen { array }
-            if *array == target =>
-        {
-            return Some(IncomingKind::Binding);
-        }
-        Node::ByteAt { buffer, .. }
-        | Node::ByteLen { buffer }
-        | Node::AppendRepeatedByte { buffer, .. }
-        | Node::AppendByte { buffer, .. }
-        | Node::AppendI32 { buffer, .. }
-        | Node::SaveBytes { buffer, .. }
-            if *buffer == target =>
-        {
-            return Some(IncomingKind::Binding);
-        }
-        Node::CExport { function, .. } if *function == target => {
-            return Some(IncomingKind::CExport);
-        }
-        Node::Call { function, .. } if *function == target => return Some(IncomingKind::Call),
-        Node::Requirement { .. } => {
-            let mut referenced = false;
-            node.dependencies(|id| referenced |= id == target);
-            return referenced.then_some(IncomingKind::Requirement);
-        }
-        Node::RecordValue { record, .. } if *record == target => return Some(IncomingKind::Type),
-        Node::RecordValue { fields, .. } if fields.iter().any(|entry| entry.field == target) => {
-            return Some(IncomingKind::Field);
-        }
-        Node::RecordGet { field, .. } if *field == target => return Some(IncomingKind::Field),
-        _ if node.declared_type() == Some(Type::Record(target)) => return Some(IncomingKind::Type),
-        _ => {}
-    }
-    let mut matches = false;
-    node.children(|child, _| matches |= child == target);
-    matches.then_some(IncomingKind::Containment)
 }
 
 fn request_cursor<'de, D: serde::Deserializer<'de>>(

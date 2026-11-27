@@ -95,6 +95,10 @@ class ByteViewTests(unittest.TestCase):
             e.node("requirement",statement="Keep only the written prefix",targets=[entry],inputs=["out.bin"],
                    exit_code=0,files={"expect":{"out.bin":"AZ"}},retained=True)
             e.commit(self.binary,graph)
+            reply, incoming = call(self.binary, graph, "nodes", dict(incoming_to=data, incoming_kind="binding"))
+            self.assertFalse(reply["isError"], incoming)
+            self.assertEqual(incoming["incoming"]["sources"],
+                             [dict(id=source, kind="binding") for source in (initialize, view, shrink, save)])
             before = graph.read_bytes()
             reply, report = call(self.binary,graph,"verify",{})
             self.assertFalse(reply["isError"],report)

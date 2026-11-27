@@ -1292,12 +1292,32 @@ pub enum Role {
     Requirement,
 }
 
+// Incoming queries report one kind per source. Prefer specialized roles and
+// containment when the same source has several edges to the same target.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EdgeKind {
+    Binding,
+    AcquireBorrow,
+    AcquireScope,
+    ReleaseResult,
+    CExport,
+    Call,
+    Requirement,
+    Type,
+    Field,
+    Containment,
+    Reference,
+}
+
 // Keep containment traversal and ID translation on the same list of graph edges.
 // Bindings in these patterns can be either shared or mutable references.
 macro_rules! type_reference {
     ($ty:expr, $reference:ident) => {
         if let Type::Record(record) = $ty {
-            $reference!(record);
+            $reference!(record, Type);
         }
     };
 }
@@ -1310,10 +1330,10 @@ macro_rules! c_result_references {
             lengths,
         }) = $result
         {
-            $reference!(record);
-            $reference!(returned);
+            $reference!(record, Type);
+            $reference!(returned, Field);
             for CLengthResult { field, .. } in lengths {
-                $reference!(field);
+                $reference!(field, Field);
             }
         }
     };
@@ -1374,15 +1394,15 @@ macro_rules! node_edges {
                 $child!(value, Expression);
             }
             Node::RecordValue { record, fields } => {
-                $reference!(record);
+                $reference!(record, Type);
                 for FieldValue { field, value } in fields {
-                    $reference!(field);
+                    $reference!(field, Field);
                     $child!(value, Expression);
                 }
             }
             Node::RecordGet { value, field } => {
                 $child!(value, Expression);
-                $reference!(field);
+                $reference!(field, Field);
             }
             Node::ViewLen { view } => {
                 $child!(view, Expression);
@@ -1395,7 +1415,7 @@ macro_rules! node_edges {
                 type_reference!(ty, $reference);
             }
             Node::Set { binding, value } => {
-                $reference!(binding);
+                $reference!(binding, Binding);
                 $child!(value, Expression);
             }
             Node::Array { elements, ty, .. } => {
@@ -1410,7 +1430,7 @@ macro_rules! node_edges {
                 }
             }
             Node::AppendByte { buffer, value } | Node::AppendI32 { buffer, value } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
                 $child!(value, Expression);
             }
             Node::AppendRepeatedByte {
@@ -1418,16 +1438,16 @@ macro_rules! node_edges {
                 value,
                 count,
             } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
                 $child!(value, Expression);
                 $child!(count, Expression);
             }
             Node::TruncateBytes { buffer, length } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
                 $child!(length, Expression);
             }
             Node::SaveBytes { buffer, path } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
                 $child!(path, Expression);
             }
             Node::StoreElement {
@@ -1435,7 +1455,7 @@ macro_rules! node_edges {
                 index,
                 value,
             } => {
-                $reference!(array);
+                $reference!(array, Binding);
                 $child!(index, Expression);
                 $child!(value, Expression);
             }
@@ -1443,11 +1463,11 @@ macro_rules! node_edges {
                 $child!(index, Expression);
             }
             Node::LoadElement { array, index } => {
-                $reference!(array);
+                $reference!(array, Binding);
                 $child!(index, Expression);
             }
             Node::ByteAt { buffer, index } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
                 $child!(index, Expression);
             }
             Node::FoldFile {
@@ -1488,10 +1508,10 @@ macro_rules! node_edges {
             } => {
                 $reference!(resource);
                 if let Some(owner) = acquire_scope {
-                    $reference!(owner);
+                    $reference!(owner, AcquireScope);
                 }
                 if let Some(binding) = release_result {
-                    $reference!(binding);
+                    $reference!(binding, ReleaseResult);
                 }
                 for arg in args {
                     $child!(arg, Expression);
@@ -1521,7 +1541,7 @@ macro_rules! node_edges {
                 $child!(right, Expression);
             }
             Node::Call { function, args } => {
-                $reference!(function);
+                $reference!(function, Call);
                 for arg in args {
                     $child!(arg, Expression);
                 }
@@ -1540,18 +1560,18 @@ macro_rules! node_edges {
                 }
             }
             Node::Read { binding } => {
-                $reference!(binding);
+                $reference!(binding, Binding);
             }
             Node::ArrayLen { array } => {
-                $reference!(array);
+                $reference!(array, Binding);
             }
             Node::ByteLen { buffer } | Node::BufferView { buffer, .. } => {
-                $reference!(buffer);
+                $reference!(buffer, Binding);
             }
             Node::CExport {
                 function, result, ..
             } => {
-                $reference!(function);
+                $reference!(function, CExport);
                 c_result_references!(result, $reference);
             }
             Node::Requirement {
@@ -1697,7 +1717,7 @@ macro_rules! node_edges {
             } => {
                 archive_reference!(archive, $reference);
                 if let Some(CResourceBorrow { resource, .. }) = acquire_borrow {
-                    $reference!(resource);
+                    $reference!(resource, AcquireBorrow);
                 }
             }
             Node::NativeArchive { .. }
@@ -1799,7 +1819,7 @@ impl Node {
             };
         }
         macro_rules! ignore {
-            ($id:expr) => {
+            ($id:expr $(, $kind:ident)?) => {
                 let _ = $id;
             };
         }
@@ -1807,14 +1827,36 @@ impl Node {
     }
 
     pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
+        self.edges(|id, _| visit(id));
+    }
+
+    pub(crate) fn edge_kind(&self, target: Id) -> Option<EdgeKind> {
+        let mut kind = None;
+        self.edges(|id, edge| {
+            if id == target && kind.is_none_or(|current| edge < current) {
+                kind = Some(edge);
+            }
+        });
+        kind
+    }
+
+    fn edges(&self, mut visit: impl FnMut(Id, EdgeKind)) {
+        let ordinary = if matches!(self, Self::Requirement { .. }) {
+            EdgeKind::Requirement
+        } else {
+            EdgeKind::Reference
+        };
         macro_rules! reference {
             ($id:expr) => {
-                visit(*$id)
+                visit(*$id, ordinary)
+            };
+            ($id:expr, $kind:ident) => {
+                visit(*$id, EdgeKind::$kind)
             };
         }
         macro_rules! child {
             ($id:expr, $role:ident) => {
-                reference!($id)
+                reference!($id, Containment)
             };
         }
         macro_rules! permissions {
@@ -1838,7 +1880,7 @@ impl Node {
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
         macro_rules! reference {
-            ($id:expr) => {
+            ($id:expr $(, $kind:ident)?) => {
                 *$id = map(*$id)
             };
         }

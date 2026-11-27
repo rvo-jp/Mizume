@@ -526,6 +526,9 @@ class NativeArchiveTests(unittest.TestCase):
                 for function,expected in zip(functions,(1,10),strict=True)
             ]
             e.commit(self.binary,graph)
+            reply, incoming = call(self.binary, graph, "nodes", dict(incoming_to=dependency, incoming_kind="reference"))
+            self.assertFalse(reply["isError"], incoming)
+            self.assertEqual(incoming["incoming"]["sources"], [dict(id=binding, kind="reference") for binding in imports])
             before = graph.read_bytes()
             baseline = graph.with_name("base.spg.json")
             baseline.write_bytes(before)

@@ -300,11 +300,13 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         rpc(&mut session, "tools/call", json!({"name":"unknown"}))["error"]["code"],
         -32602
     );
+    let (failed, description) = tool(&mut session, "describe", json!({}));
     assert!(
-        tool(&mut session, "describe", json!({})).1["nodes"]
-            .as_str()
-            .unwrap()
-            .contains("`function`")
+        !failed
+            && description["nodes"]
+                .as_str()
+                .unwrap()
+                .contains("`function`")
     );
     let plain = tool(&mut session, "overview", json!({})).1;
     let (failed, mut bundled) = tool(&mut session, "overview", json!({"include_node_guide":true}));
@@ -314,7 +316,7 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
         .unwrap()
         .remove("node_guide")
         .unwrap();
-    assert_eq!(guide, tool(&mut session, "describe", json!({})).1["nodes"]);
+    assert_eq!(guide, description["nodes"]);
     assert_eq!(bundled, plain);
     let (failed, verification) = tool(&mut session, "verify", json!({}));
     assert!(!failed, "{verification}");

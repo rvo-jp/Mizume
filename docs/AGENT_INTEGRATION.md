@@ -54,7 +54,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `matching` に `{"name":"digits"}` または `{"literal":9}` を指定すると、部分木から宣言名またはリテラルが完全一致するノードを取得する。リテラルは `i32` と真偽値に対応し、初期化式などへの参照 ID は照合対象から外れる。各結果の `parent` には部分木内で直近の包含親の `{id, node}` が付き、ルート自身の親は `null` になる。`max_depth` と組み合わせられ、ページ送りでは同じルート、深さ、照合条件を使う。
 
-参照元を調べる場合に `incoming_kind:"requirement"` を加えると、要件への参照だけに絞ってからページを区切る。`call` や `c_export` など、同じ照会で返る参照の種類を指定できる。続きの取得では同じ種類と `next_after` を指定する。
+`incoming_kind:"requirement"` を加えると、要求からの参照に絞ってからページを区切る。`call` や `c_export` も指定できる。`binding` にはバッファの借用や切り詰めが含まれ、共有アーカイブへの参照などは `reference` で返る。一つの参照元から複数の辺がある場合は、専用の種類、包含、汎用の参照の順で優先する。続きの取得では同じ種類と `next_after` を指定する。
 
 `incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
 
