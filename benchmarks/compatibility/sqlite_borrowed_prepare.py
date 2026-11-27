@@ -114,15 +114,15 @@ def graph_for(binary, graph, archive):
     return roles, database, statement
 
 
-def published_values(library):
-    assert exported_symbols(library) == ROLES.keys()
+def published_values(library, symbols=tuple(ROLES), inputs=(0, 1)):
+    assert exported_symbols(library) == set(symbols)
     image = ctypes.CDLL(str(library))
     values = {}
-    for name in ROLES:
+    for name in symbols:
         entry = getattr(image, name)
         entry.argtypes = (ctypes.c_int32,)
         entry.restype = ctypes.c_int32
-        values[name] = [entry(0), entry(1)]
+        values[name] = [entry(value) for value in inputs]
     return values
 
 
@@ -281,7 +281,8 @@ def controls(root, archive):
     return out
 
 
-def build_control(directory, archive, arm, *, faulty):
+def build_control(directory, archive, arm, *, faulty, aliases=(), inputs=(0, 1)):
+    aliases = tuple(aliases)
     stem = "faulty" if faulty else "roles"
     extension = "cpp" if arm == "cpp" else "rs"
     source = directory / f"{stem}.{extension}"
@@ -299,6 +300,17 @@ pub extern "C" fn {name}(available: i32) -> i32 {{
     run::<{requested_flags}, {role.executions}>(available)
 }}'''
         wrappers.append(wrapper)
+    for name, target in aliases:
+        if arm == "cpp":
+            wrapper = f'''extern "C" __attribute__((visibility("default"))) int32_t {name}(int32_t available) {{
+    return {target}(available);
+}}'''
+        else:
+            wrapper = f'''#[unsafe(no_mangle)]
+pub extern "C" fn {name}(available: i32) -> i32 {{
+    {target}(available)
+}}'''
+        wrappers.append(wrapper)
     source.write_text((CPP if arm == "cpp" else RUST) + "\n".join(wrappers) + "\n")
     if arm == "cpp":
         flags = ["clang++", "-std=c++20", "-O2", "-fvisibility=hidden", *SHARED_COMPILER_OPTIONS,
@@ -310,7 +322,7 @@ pub extern "C" fn {name}(available: i32) -> i32 {{
         if LINUX:
             flags.extend(("-C", "link-arg=-lm", "-C", "link-arg=-pthread"))
     command([*flags, "-o", image], directory)
-    return published_values(image)
+    return published_values(image, [*ROLES, *(name for name, _ in aliases)], inputs)
 
 
 def main():
