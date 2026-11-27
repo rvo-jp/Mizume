@@ -1,0 +1,122 @@
+{
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "examples": 117,
+  "mizume_publications": {
+    "mizume": {
+      "approved_commit": "c3f0f2cc27f820d0e37600a05e84da66f388a9fb",
+      "archive_sha256": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a",
+      "called": "uncompress2_z",
+      "failed_regressions": 117,
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "rejected_request_bytes": 1100,
+      "repair_edits": 1,
+      "retry_request_bytes": 1401,
+      "verified": 117
+    },
+    "rust": {
+      "approved_commit": "75cbdac766f8b125616f79d7bb67c7a2fe07fe04",
+      "archive_sha256": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a",
+      "called": "uncompress2_z",
+      "failed_regressions": 117,
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "rejected_request_bytes": 1279,
+      "repair_edits": 1,
+      "retry_request_bytes": 1579,
+      "verified": 117
+    }
+  },
+  "native_target": "Darwin arm64",
+  "native_timeout_ms": 8000,
+  "processor_sha256": "a4d48f5ae40b78fae0ee6623587faa6397c24d80faeb8be44a811458f46c83f9",
+  "repeated_mizume_baseline_trials": 2,
+  "source_controls": {
+    "cpp": {
+      "fault": {
+        "called": "uncompress2_z",
+        "rejected": 117,
+        "verified": 0
+      },
+      "full_revert": {
+        "called": "uncompress2",
+        "rejected": 0,
+        "verified": 117
+      },
+      "git_hunks": [
+        {
+          "called": "uncompress2",
+          "rejected": 0,
+          "verified": 117
+        }
+      ],
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "token_pairs": [
+        {
+          "called": "uncompress2_z",
+          "rejected": 0,
+          "verified": 117
+        }
+      ]
+    },
+    "rust": {
+      "fault": {
+        "called": "uncompress2_z",
+        "rejected": 117,
+        "verified": 0
+      },
+      "full_revert": {
+        "called": "uncompress2",
+        "rejected": 0,
+        "verified": 117
+      },
+      "git_hunks": [
+        {
+          "called": "uncompress2_z",
+          "rejected": 117,
+          "verified": 0
+        },
+        {
+          "build": "failed"
+        },
+        {
+          "build": "failed"
+        }
+      ],
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "token_pairs": [
+        {
+          "called": "uncompress2_z",
+          "rejected": 0,
+          "verified": 117
+        }
+      ]
+    }
+  },
+  "toolchain": {
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "git": "git version 2.50.1 (Apple Git-155)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  }
+}

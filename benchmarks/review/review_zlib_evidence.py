@@ -184,7 +184,63 @@ def declared_contract(binary, graph, header):
                         automatic_request_bytes=wire, explicit_request_bytes=manual_wire)
 
 
-def collect(binary, repository, root, baseline_arm, from_header):
+def compare_mixed_upgrade(binary, graph, publish, header, old, new, cases, update, swap):
+    from benchmarks.review.zlib_source_repair import compare
+
+    parent = graph.parent
+    # Keep the same repository-relative graph and evidence paths for deliver.
+    before = graph.read_bytes()
+    export = str(swap["id"])
+    boundary = json.loads(before)["nodes"][export]
+    faulty = dict(publish, output=library_name("mixed-fault"), edits=[*update, swap])
+    reply, rejected, first_wire = zlib.request(binary, graph, "deliver", faulty)
+    if not reply["isError"] or graph.read_bytes() != before or graph.with_name(faulty["output"]).exists():
+        raise ValueError("the combined release must fail atomically", rejected)
+    [diagnostic] = rejected["diagnostics"]
+    if diagnostic["code"] != "release_preservation_failed":
+        raise ValueError("the combined release failed for a different reason", rejected)
+    checks = diagnostic["release_preservation"]["checks"]
+    repair = checks["c_output_slot_edits"]
+    if (checks["baseline_comparison"]["regression"] != len(cases)
+            or repair != [dict(op="replace", id=swap["id"], node=boundary)]):
+        raise ValueError("the mixed repair must only restore the physical outputs", rejected)
+    retry = dict(publish, output=library_name("mixed-repaired"), edits=[*faulty["edits"], *repair],
+                 export_library_evidence=True)
+    reply, delivered, retry_wire = zlib.request(binary, graph, "deliver", retry)
+    if (reply["isError"] or delivered["artifact"]["status"] != "published"
+            or delivered["preservation"]["baseline_evidence"]["used"] != len(cases)
+            or len(delivered["verified_requirements"]) != len(cases)):
+        raise ValueError("the combined release should preserve the dependency update", delivered)
+    state = json.loads(graph.read_bytes())
+    nodes = state["nodes"]
+    declaration = nodes[export]
+    function = nodes[str(declaration["function"])]
+    call = nodes[str(function["result"])]
+    imported = nodes[str(call["import"])]
+    if (declaration != boundary or call["kind"] != "unsafe_c_call"
+            or imported["symbol"] != new["symbol"] or imported["archive"] != new["digest"]):
+        raise ValueError("the fixed graph must still use the requested release and symbol")
+    image = graph.with_name(retry["output"])
+    evidence = delivered["baseline_evidence"]["library"]
+    if evidence["sha256"] != sha256(image.read_bytes()).hexdigest():
+        raise ValueError("the verified artifact must be the published file")
+    independent = zlib.grade_counts(image, cases, old["observations"])
+    graph.write_bytes(before)
+
+    contract = parent / "mixed-approved-contract.spg.json"
+    reference = publish["preserve_from"]
+    contract.write_bytes(command(["git", "show", f"{reference}:{graph.name}"], parent))
+    source = compare(binary, parent, contract, header, old, new, cases)
+    if any(entry["independent_client"] != independent for entry in source.values()):
+        raise ValueError("all three repairs must pass the same independent client")
+    return dict(mizume=dict(failed_regressions=len(cases), verified=len(cases), repair_edits=len(repair),
+                            rejected_request_bytes=first_wire, retry_request_bytes=retry_wire,
+                            archive_sha256=imported["archive"], called=imported["symbol"],
+                            independent_client=independent),
+                **source)
+
+
+def collect(binary, repository, root, baseline_arm, from_header, mixed_repair=False):
     assets = root / "archives"
     assets.mkdir()
     cases = list(oracle.fixtures())
@@ -284,6 +340,13 @@ def collect(binary, repository, root, baseline_arm, from_header):
                            node={"kind": "unsafe_c_call", "import": binding, "args": args})]
         else:
             update = [dict(op="replace", id=binding, node=imported)]
+        swapped = dict(boundary, result=dict(boundary["result"], lengths=[
+            dict(parameter=0, field=consumed), dict(parameter=1, field=written),
+        ]))
+        swap = dict(op="replace", id=export, node=swapped)
+        mixed = None
+        if mixed_repair:
+            mixed = compare_mixed_upgrade(binary, graph, publish, header, old, new, cases, update, swap)
         before_upgrade = graph.read_bytes()
         reply, rejected = raw_call(binary, graph, "deliver", dict(
             publish, preserve_from=partial_approval, edits=update))
@@ -309,10 +372,6 @@ def collect(binary, repository, root, baseline_arm, from_header):
         external = check_external(binary, approved_graph, header, root, new, cases, images)
 
         healthy = json.loads(graph.read_bytes())
-        swapped = dict(boundary, result=dict(boundary["result"], lengths=[
-            dict(parameter=0, field=consumed), dict(parameter=1, field=written),
-        ]))
-        swap = dict(op="replace", id=export, node=swapped)
         harmless_to_local_checks = call("apply", revision=upgraded["revision"], edits=[swap], verify=True)
         if len(harmless_to_local_checks["verified_requirements"]) != len(cases):
             raise ValueError("the local typed examples must pass with the swapped physical slots")
@@ -384,6 +443,7 @@ def collect(binary, repository, root, baseline_arm, from_header):
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
         external_contract_audit=external,
+        **({"mixed_repair": mixed} if mixed is not None else {}),
         **({"header_declaration": dict(declaration_cost, implementation_edits=len(update))} if from_header else {}),
     )
 
@@ -394,12 +454,13 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--baseline", choices=("mizume", "rust", "cpp"), default="mizume")
     parser.add_argument("--from-header", action="store_true", help="approve a contract before implementing its body")
+    parser.add_argument("--mixed-repair", action="store_true", help="compare mixed updates against Git and token repair")
     args = parser.parse_args()
     if args.from_header and args.baseline == "mizume":
         parser.error("--from-header needs an already built Rust or C++ baseline")
     with TemporaryDirectory(prefix="mizume-zlib-evidence-") as temporary:
         result = collect(args.binary.resolve(), args.repository.resolve(), Path(temporary).resolve(),
-                         args.baseline, args.from_header)
+                         args.baseline, args.from_header, args.mixed_repair)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

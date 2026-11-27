@@ -62,7 +62,15 @@ python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib
 
 Kernel が拒否とともに返した1件の編集を使い、通常の発行を再試行した。3通りとも旧例117件と新版内の117件を再検証し、発行物で独立した C 利用側の126件に合格した。修復後の SPG はリビジョンを除き、故障を注入する前の v1.3.2 版と一致した。再試行の MCP 要求は746〜747バイト。承認した対応と実測から特定できる修復箇所を Kernel が返したため、再試行の手順は C 宣言や関数本体を個別に読み取る必要がなかった。出力値にも別の変更がある場合や、対応を戻すと既に合格した旧例が失敗する場合には、候補を返さないことを個別に検査した。
 
-同じ旧契約と出力位置を記録するソース方式でも、この種類の復元は専用の変換で実装できる。今回の Rust・C++ の対照では同じ故障の検出を確認した。変換の用意・維持にかかる費用と、実エージェントによる修復費用の比較は未実施。 [修復編集の仕様](../PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)・[修復と発行の測定](../measurements/review-zlib-slot-repair.json)
+同じ旧契約と出力位置を記録するソース方式でも、この種類の復元は専用の変換で実装できる。この試験では Rust・C++ の対照にも同じ故障を検出する検査を適用した。変換の用意・維持にかかる費用と、実エージェントによる修復費用の比較は未実施。 [修復編集の仕様](../PROTOCOL.md#承認済みの旧実行結果を引き継ぐ)・[修復と発行の測定](../measurements/review-zlib-slot-repair.json)
+
+### 依存更新と回帰が同じ差分にある場合の比較
+
+zlib v1.2.9 の `uncompress2` から v1.3.2 の `uncompress2_z` への切り替えと、二つの長さの取り違えを一つの変更にまとめた。Rust・C++ のアダプターでは API の呼び出しと長さの書き戻しが同じ行にある。全方式で変更前の出力契約117件を使い、修復後も新版 API を呼ぶことを別に検査した。Mizume では確定した SPG の C 公開入口からハッシュ固定したインポートを辿り、発行の記録と配布ファイルの SHA-256 を照合した。Rust・C++ では同じ新版アーカイブをリンクし、リンク前のオブジェクトの参照を `nm -u` で検査した。
+
+C++ の行単位の逆パッチは117件を通過したが、呼び出しを旧 API に戻していた。Rust の3件の行単位の候補では2件がコンパイルに失敗し、残る1件も117件の出力契約に違反した。全体を旧ソースに戻して新版アーカイブにリンクすると、両方式とも117件の互換試験を通過した。新版アーカイブが提供する旧 API が互換性を保つため、API 更新を維持する条件を別に検査する必要がある。
+
+旧版との差分で交換された二つのトークンを戻すスクリプトは、Rust・C++ でそれぞれ候補を1件だけ作った。どちらも新版 API を維持し、旧例117件と独立利用側126件に合格した。Mizume も、同じ発行要求に Kernel の提示した編集を1件加えて同じ結果を得た。対照の変換は、短いアダプターで単一トークンの置換が対になる範囲を対象とする。この校正では全方式で手動の原因調査を省けた。Mizume で作った旧版を使う2回と、Rust で作った旧版を使う1回で合否が一致した。故障は注入したもので、モデル試行、変換規則の導入・維持費、総開発費は測っていない。この課題単独でエージェント比較を繰り返す根拠は得られなかった。 [三方式の結果](../measurements/review-zlib-mixed-repair.json)・[ソース側の比較コード](../../benchmarks/review/zlib_source_repair.py)
 
 ### 先に C 契約を作り、承認後に実装する
 
@@ -98,6 +106,8 @@ python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automati
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline cpp
 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust --from-header
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --mixed-repair
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.review.review_zlib_evidence /path/to/zlib --baseline rust --from-header --mixed-repair
 ```
 
 長さを公開する例を個別登録する場合は `--public-counts derive` を使う。
