@@ -115,13 +115,7 @@ pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
         json!(&report)
     };
     if args.strict {
-        if !report.pending_delegations.is_empty() || !report.pending_file_effects.is_empty() {
-            return Err(failure(
-                "pending_verification_conditions",
-                None,
-                "a saved structural condition is unresolved",
-            ));
-        }
+        report.require_resolved(|_| true)?;
         report
             .passed_requirements_with_proofs(has_proofs)
             .map_err(|mut diagnostics| {

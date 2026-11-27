@@ -3,6 +3,102 @@ use serde_json::{Value, json};
 use std::{fs, process::Command};
 
 #[test]
+fn library_delivery_refuses_an_unresolved_retained_boundary_outside_its_native_examples() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("project.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+
+    let seed = vec![
+        insert(
+            json!({"kind":"c_import","symbol":"external_probe","signature":{"params":[],"returns":"i32"}}),
+        ),
+        insert(json!({"kind":"unsafe_c_call","import":1,"args":[]})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"prepare","params":[],"body":3,"result":2,"returns":"i32"}),
+        ),
+        insert(json!({"kind":"module","name":"future","functions":[4],"exports":[4]})),
+        insert(
+            json!({"kind":"requirement","statement":"No file I/O in the future module",
+                     "retained":true,"targets":[5],"allowed_file_effects":[]}),
+        ),
+        insert(json!({"kind":"i32","value":0})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"run","params":[],"body":8,"result":7,"returns":"i32"}),
+        ),
+        insert(json!({"kind":"module","name":"public","functions":[9],"exports":[9]})),
+        insert(json!({"kind":"c_export","symbol":"run","arity":0,"function":9})),
+        insert(
+            json!({"kind":"requirement","statement":"The published symbol returns zero",
+                     "retained":true,"targets":[11],"expected_result":0}),
+        ),
+    ];
+    let (error, committed) = tool(&mut session, "apply", json!({"revision":0,"edits":seed}));
+    assert!(!error && committed["revision"] == 1, "{committed}");
+    let before = fs::read(&path).unwrap();
+    let expected = json!({"code":"pending_verification_conditions","node":6,
+        "message":"a required structural condition is unresolved",
+        "pending_condition":{"kind":"file_effect","target":4,"witness":{"function":4,"operation":2}}});
+    let (error, verified) = tool(&mut session, "verify", json!({"strict":true}));
+    assert!(
+        error && verified["diagnostics"] == json!([expected]),
+        "{verified}"
+    );
+    let ext = if cfg!(target_os = "macos") {
+        "dylib"
+    } else {
+        "so"
+    };
+    for dry_run in [false, true] {
+        let name = format!("blocked.{ext}");
+        let (error, blocked) = tool(
+            &mut session,
+            "deliver",
+            json!({"artifact":"dylib","revision":1,
+            "output":name,"edits":[],"dry_run":dry_run}),
+        );
+        assert!(
+            error && blocked["diagnostics"] == json!([expected]),
+            "{blocked}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(!temp.path().join(name).exists());
+    }
+
+    let (error, optional) = tool(
+        &mut session,
+        "deliver",
+        json!({"artifact":"dylib","revision":1,
+        "output":format!("optional.{ext}"),"edits":[{"op":"set_requirement_retained","id":6,"retained":false}]}),
+    );
+    assert!(
+        !error && optional["artifact"]["status"] == "published",
+        "{optional}"
+    );
+    assert_eq!(optional["verified_requirements"], json!([12]));
+
+    let (error, completed) = tool(
+        &mut session,
+        "deliver",
+        json!({"artifact":"dylib","revision":2,
+        "output":format!("complete.{ext}"),"edits":[
+            {"op":"replace","id":2,"node":{"kind":"i32","value":0}},
+            {"op":"set_requirement_retained","id":6,"retained":true}
+        ]}),
+    );
+    assert!(
+        !error && completed["artifact"]["status"] == "published",
+        "{completed}"
+    );
+    assert_eq!(completed["verified_requirements"], json!([12]));
+    let (error, verified) = tool(&mut session, "verify", json!({"strict":true}));
+    assert!(!error && verified["structural"] == json!([6]), "{verified}");
+}
+
+#[test]
 fn delivery_commits_tested_binary_once_and_reports_publication_conflicts() {
     use std::os::unix::fs::PermissionsExt;
 

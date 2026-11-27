@@ -34,6 +34,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file_effect: Option<FileEffectEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pending_condition: Option<PendingCondition>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub function_result: Option<FunctionResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) history_pair: Option<[Id; 2]>,
@@ -99,6 +101,7 @@ impl Diagnostic {
             parameter_flow_requirement: None,
             delegation: None,
             file_effect: None,
+            pending_condition: None,
             function_result: None,
             history_pair: None,
             distinguishing_example: None,
@@ -277,6 +280,21 @@ pub(crate) struct FileEffectEvidence {
     pub witness: EffectWitness,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parameter: Option<Id>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum PendingCondition {
+    FileEffect {
+        target: Id,
+        witness: EffectWitness,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        effect: Option<FileEffect>,
+    },
+    Delegation {
+        wrapper: Id,
+        hole: Id,
+    },
 }
 
 #[derive(Debug, Serialize)]

@@ -213,6 +213,12 @@ python3 -m benchmarks.review.review_lz4_evidence /path/to/lz4-sources /path/to/l
 python3 -m benchmarks.files.histogram_file_paths --binary target/release/mizume --review-only
 ```
 
+### 未確認の保持契約がある発行を防ぐ
+
+公開 C シンボルの保持例が通り、同じグラフに未確認のファイル契約が残るライブラリを用意した。未確認の原因は、その成果物の公開 C シンボルから直接到達しない、別の公開関数の外部呼び出し。従来は厳密な `verify` が拒否しても `deliver` が発行できた。
+
+現行版は、保持契約を確認できない場合、事前検証と発行の両方で要求 ID と外部呼び出しの根拠を返す。スナップショットと成果物の出力先は確定前のまま保持される。未確認部分を完了すると、同じ C の保持例に合格して発行できた。 [発行の統合試験](../../tests/session/delivery.rs)
+
 ## 再現
 
 macOS arm64 で `cargo build --release --locked --offline` を実行した後、リポジトリのルートから実行する。

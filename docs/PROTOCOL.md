@@ -489,7 +489,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 {"kind":"requirement","statement":"入力は第1引数から読み、出力は第2引数に書く","targets":[52],"retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}
 ```
 
-公開が追加された結果、許可外の作用やパス引数の不一致が生じる変更は確定前に拒否する。未完成や外部呼び出しのため確認できない条件は `pending_file_effects` に入り、厳密な検証や発行時は合格として扱わない。モジュールの公開関数が0件の間も要求を保持できる。 [200関数と後続の公開追加](benchmarks/API_PRESENTATION.md#新しい公開関数にも同じ作用の制約を適用する)
+公開が追加された結果、許可外の作用やパス引数の不一致が生じる変更は確定前に拒否する。未完成や外部呼び出しのため確認できない条件は `pending_file_effects` に入る。厳密な `verify` は未確認の条件を拒否する。`deliver` は、保持したファイル効果や委譲条件が未確認なら、要求 ID と `pending_condition` を返し、発行前に止める。モジュールの公開関数が0件の間も要求を保持できる。 [200関数と後続の公開追加](benchmarks/API_PRESENTATION.md#新しい公開関数にも同じ作用の制約を適用する)
 
 `overview` の `include_file_paths:true` は、`file_paths.read` と `file_paths.write` に仮引数ごとの証拠を追加する。各効果の `count` は全由来数、`origins` は最大 8 件。`parameter:null` は由来が未確定。実行時のファイルの同一性はこの照会の対象外。
 

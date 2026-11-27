@@ -22,7 +22,7 @@ pub(crate) use returns::{
 use self::{host::Host, process::execute_native};
 use crate::{
     check::{Buildable, CheckMode, PendingDelegation, analyze},
-    diagnostic::{AcceptanceFailure, Diagnostic, Execution},
+    diagnostic::{AcceptanceFailure, Diagnostic, Execution, PendingCondition},
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
     model::{BYTE_LIMIT, FileContents, Graph, Id, Input, Node},
@@ -744,12 +744,9 @@ pub(crate) fn verified_artifact(
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let filename = shared_library_name(name)?;
         let library = stage_library_with_examples(graph, directory, filename)?;
-        let (report, evidence_sha256) =
+        let (mut report, evidence_sha256) =
             run_staged_library(graph, &library, export_library_evidence)?;
-        let passed = VerifiedRequirements {
-            native: report.passed_requirements()?,
-            structural: report.structural,
-        };
+        let passed = report.for_delivery(graph)?;
         let checks = report
             .function_checks
             .into_iter()
@@ -765,7 +762,7 @@ pub(crate) fn verified_artifact(
             }),
         ));
     }
-    let (report, binary) = verify_native(
+    let (mut report, binary) = verify_native(
         graph,
         Some(directory),
         None,
@@ -774,10 +771,7 @@ pub(crate) fn verified_artifact(
         None,
         None,
     )?;
-    let passed = VerifiedRequirements {
-        native: report.passed_requirements()?,
-        structural: report.structural,
-    };
+    let passed = report.for_delivery(graph)?;
     let binary = binary.ok_or_else(|| {
         failure(
             "no_executable_requirements",
@@ -1118,6 +1112,60 @@ impl Verification<'_> {
 
     pub fn has_unique_literal_repair(&self) -> bool {
         !self.literal_repairs.is_empty() && literal_repair::select(self).is_ok()
+    }
+
+    pub(crate) fn require_resolved(&self, applies: impl Fn(Id) -> bool) -> Outcome<()> {
+        let pending = self
+            .pending_file_effects
+            .iter()
+            .find(|item| applies(item.requirement))
+            .map(|item| {
+                (
+                    item.requirement,
+                    PendingCondition::FileEffect {
+                        target: item.target,
+                        witness: item.witness,
+                        effect: item.effect,
+                    },
+                )
+            })
+            .or_else(|| {
+                self.pending_delegations
+                    .iter()
+                    .find(|item| applies(item.requirement))
+                    .map(|item| {
+                        (
+                            item.requirement,
+                            PendingCondition::Delegation {
+                                wrapper: item.wrapper,
+                                hole: item.hole,
+                            },
+                        )
+                    })
+            });
+        if let Some((requirement, reason)) = pending {
+            let mut diagnostic = Diagnostic::new(
+                "pending_verification_conditions",
+                requirement,
+                "a required structural condition is unresolved",
+            );
+            diagnostic.pending_condition = Some(reason);
+            return Err(vec![diagnostic]);
+        }
+        Ok(())
+    }
+
+    fn for_delivery(&mut self, graph: &Graph) -> Outcome<VerifiedRequirements> {
+        self.require_resolved(|id| {
+            matches!(
+                graph.nodes.get(&id),
+                Some(Node::Requirement { retained: true, .. })
+            )
+        })?;
+        Ok(VerifiedRequirements {
+            native: self.passed_requirements()?,
+            structural: std::mem::take(&mut self.structural),
+        })
     }
 
     pub fn passed_requirements(&self) -> Outcome<Vec<Id>> {
