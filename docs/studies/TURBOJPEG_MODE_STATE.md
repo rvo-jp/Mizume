@@ -88,7 +88,24 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 
 発行方針で寸法照会を `history_independent` に指定すると、Kernel は承認済みの8入力から64通りの順序付きペアを作った。再利用候補では、画像の後にテーブルだけを渡すと `-1` の代わりに直前の画像寸法が返った。Kernel は二つの保持例 ID を返し、確定版を保持して発行を拒否した。入力ごとにハンドルを取得する版は全64組に合格した。エージェントによるペアの列挙や追加の保持例の登録は不要だった。 [発行条件](../PROTOCOL.md#承認済みの例を異なる順番で実行する)・[実測](../measurements/turbojpeg-history-gate.json)
 
-観測した優位性は単発検査に対する回帰の検出。Rust・C++ の CI で既存の入力と期待値をデータとして引き継ぎ、同じ組を実行する対照との総費用は未計測。テーブルを読み込んだハンドルで後続の画像を復号する処理は、状態の引き継ぎを明示した別の契約を必要とする。
+テーブルを読み込んだハンドルで後続の画像を復号する処理は、状態の引き継ぎを明示した別の契約を必要とする。
+
+### 承認済みの例を再利用する CI と比べる
+
+Rust・C++ の対照には、寸法照会を実装したネイティブライブラリ、入力を指定して公開入口を呼ぶ共通の C 検査プログラム、8例の入力と期待値を固定した Git 版を用意した。既存の単発検査を使い、発行処理が同じ入力の全順序対を実行するようにした。Mizume は一つの公開入口を発行方針で指定した。三方式とも、順序対の列挙や期待値の二重登録は必要なかった。対照では、既存のデータ駆動テストに順序対を渡す処理を一度用意した。
+
+三方式共通で 3.0.0 の基準版と 3.1.0 に更新した二つの候補を用いた。再利用する候補も毎回取得する候補も単発8例に合格した。ペアを検査すると、三方式ともテーブルだけの入力が画像幅 `19` を返す回帰を同じ組で検出し、発行を拒否した。毎回取得する候補は三方式とも64組に合格して発行できた。Mizume は基準版を再実行する設定と、以前に発行した基準版の8観測を保存して再利用する設定を計測した。
+
+計測には候補のビルド、試験、候補の判定、合格時の配置を含む。Mizume は既存の SPG の互換性照合も行う。Rust・C++ の CI では共通の検査プログラムを最初にビルドして使い回した。基準版、入力、依存ライブラリの準備は各回の計時から外し、方式の順番を回転して直列に実行した。 [各回の記録](../measurements/turbojpeg-history-release-comparison.json)
+
+| 発行操作 | Mizume、基準版を再実行 | Mizume、観測を再利用 | Rust の CI | C++ の CI |
+| --- | ---: | ---: | ---: | ---: |
+| 再利用候補の単発事前検査 | 1.47秒 | 0.82秒 | 0.95秒 | 0.55秒 |
+| 毎回取得する候補の単発事前検査 | 1.41秒 | 0.81秒 | 0.31秒 | 0.45秒 |
+| 再利用候補を順序対で拒否 | 2.00秒 | 1.29秒 | 0.36秒 | 0.57秒 |
+| 毎回取得する候補を64組検査して発行 | 2.08秒 | 1.35秒 | 0.51秒 | 0.64秒 |
+
+表は macOS arm64 で4回実行した中央値。Mizume は基準版の観測8件を再利用すると、合格候補の発行時間が約35%短くなった。準備済みの両対照の発行時間がさらに短かった。観測の記録には基準版の発行を含めて1.47秒を要した。検査の設計や CI への初回導入にかかった作業時間、実エージェントの費用は未計測。この単一の公開入口では、順序対を自動生成する仕組みだけで採用を正当化する差は観測されなかった。
 
 ## 再現
 
@@ -103,4 +120,5 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_rele
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_header_state /path/to/libjpeg-turbo
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_history /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_history /path/to/libjpeg-turbo --compare-repetitions 4
 ```

@@ -27,6 +27,12 @@ BOUNDARY = "image_dimension"
 MISSING = -777
 
 
+def header_examples(fixtures):
+    for name, values in DIMENSIONS.items():
+        for axis, expected in enumerate(values):
+            yield f"Read axis {axis} of {name} without prior decoder state", fixtures[name], axis, expected
+
+
 def input_bytes(data):
     return (c.c_ubyte * len(data)).from_buffer_copy(data)
 
@@ -146,10 +152,9 @@ def setup_graph(binary, graph, header, digest, fixtures, parameters, *, acquire=
     output = e.node("c_export", symbol=BOUNDARY, function=entry,
                     signature=dict(params=["const_u8_bytes", "i32"], returns="i32"))
     e.node("module", name="images", functions=[entry], exports=[entry])
-    for name, values in DIMENSIONS.items():
-        for index, expected in enumerate(values):
-            e.node("requirement", statement=f"Read axis {index} of {name} without prior decoder state",
-                   targets=[output], retained=True, inputs=[list(fixtures[name]), index], expected_result=expected)
+    for description, data, axis, expected in header_examples(fixtures):
+        e.node("requirement", statement=description, targets=[output], retained=True,
+               inputs=[list(data), axis], expected_result=expected)
     e.commit(binary, graph)
     return archive, output
 

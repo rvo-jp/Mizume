@@ -1,0 +1,199 @@
+{
+  "approved_example_inputs": 8,
+  "cached_artifact_not_published": true,
+  "comparison": {
+    "baseline_commit": "6c87537f60941f3c265c339fe60d1e31d2a42ccf",
+    "baseline_release": "3.0.0",
+    "observations": {
+      "cached_guarded": {
+        "refusal": {
+          "actual": 19,
+          "expected": -1,
+          "ordered_examples": [
+            "Read axis 0 of abbreviated_b without prior decoder state",
+            "Read axis 0 of tables without prior decoder state"
+          ]
+        },
+        "status": "rejected_history"
+      },
+      "cached_isolated": {
+        "pairs": 0,
+        "single": 8,
+        "status": "verified"
+      },
+      "fresh_guarded": {
+        "pairs": 64,
+        "single": 8,
+        "status": "published"
+      },
+      "fresh_isolated": {
+        "pairs": 0,
+        "single": 8,
+        "status": "verified"
+      }
+    },
+    "platform": "Darwin arm64",
+    "setup_seconds": {
+      "mizume": 0.20152333297301084,
+      "mizume_baseline_publication_and_record": 1.4678678329801187,
+      "shared_source_suite": 0.16329137503635138
+    },
+    "toolchains": {
+      "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+    },
+    "trials": [
+      {
+        "order": [
+          "mizume",
+          "mizume_recorded",
+          "rust",
+          "cpp"
+        ],
+        "phase_seconds": {
+          "cpp": {
+            "cached_guarded": 0.5413563329493627,
+            "cached_isolated": 0.5504690000088885,
+            "fresh_guarded": 0.6174115829635412,
+            "fresh_isolated": 0.45786349999252707
+          },
+          "mizume": {
+            "cached_guarded": 1.8988736669998616,
+            "cached_isolated": 1.4759622499113902,
+            "fresh_guarded": 1.9770298750372604,
+            "fresh_isolated": 1.4148015000391752
+          },
+          "mizume_recorded": {
+            "cached_guarded": 1.2809871669160202,
+            "cached_isolated": 0.8233757499838248,
+            "fresh_guarded": 1.288567667012103,
+            "fresh_isolated": 0.7675407079514116
+          },
+          "rust": {
+            "cached_guarded": 0.3547038750257343,
+            "cached_isolated": 0.936791833024472,
+            "fresh_guarded": 0.43464037496596575,
+            "fresh_isolated": 0.2863582499558106
+          }
+        }
+      },
+      {
+        "order": [
+          "mizume_recorded",
+          "rust",
+          "cpp",
+          "mizume"
+        ],
+        "phase_seconds": {
+          "cpp": {
+            "cached_guarded": 0.5929601659299806,
+            "cached_isolated": 0.4682869999669492,
+            "fresh_guarded": 0.6355960830114782,
+            "fresh_isolated": 0.43398533400613815
+          },
+          "mizume": {
+            "cached_guarded": 2.108828166965395,
+            "cached_isolated": 1.5181396250845864,
+            "fresh_guarded": 2.0914962919196114,
+            "fresh_isolated": 2.0870450839865953
+          },
+          "mizume_recorded": {
+            "cached_guarded": 1.2058549580397084,
+            "cached_isolated": 0.8224180829711258,
+            "fresh_guarded": 1.3245906250085682,
+            "fresh_isolated": 0.7127039169427007
+          },
+          "rust": {
+            "cached_guarded": 0.3386094170855358,
+            "cached_isolated": 0.38111058296635747,
+            "fresh_guarded": 0.5212439999449998,
+            "fresh_isolated": 0.3051104999613017
+          }
+        }
+      },
+      {
+        "order": [
+          "rust",
+          "cpp",
+          "mizume",
+          "mizume_recorded"
+        ],
+        "phase_seconds": {
+          "cpp": {
+            "cached_guarded": 0.5008732080459595,
+            "cached_isolated": 0.7730395830003545,
+            "fresh_guarded": 0.6501926659839228,
+            "fresh_isolated": 0.43904479208867997
+          },
+          "mizume": {
+            "cached_guarded": 2.0926880829501897,
+            "cached_isolated": 1.466894792043604,
+            "fresh_guarded": 2.2682045419933274,
+            "fresh_isolated": 1.3969486249843612
+          },
+          "mizume_recorded": {
+            "cached_guarded": 1.321999708074145,
+            "cached_isolated": 0.8819081250112504,
+            "fresh_guarded": 1.5156223749509081,
+            "fresh_isolated": 0.8818495830055326
+          },
+          "rust": {
+            "cached_guarded": 0.5121562919812277,
+            "cached_isolated": 1.0328244580887258,
+            "fresh_guarded": 0.6020806250162423,
+            "fresh_isolated": 0.4560001250356436
+          }
+        }
+      },
+      {
+        "order": [
+          "cpp",
+          "mizume",
+          "mizume_recorded",
+          "rust"
+        ],
+        "phase_seconds": {
+          "cpp": {
+            "cached_guarded": 0.6108704169746488,
+            "cached_isolated": 0.5441000829450786,
+            "fresh_guarded": 1.1698161659296602,
+            "fresh_isolated": 0.4688612499739975
+          },
+          "mizume": {
+            "cached_guarded": 1.8210337499622256,
+            "cached_isolated": 1.3463060829089954,
+            "fresh_guarded": 2.0774688749806955,
+            "fresh_isolated": 1.3989592500729486
+          },
+          "mizume_recorded": {
+            "cached_guarded": 1.2960604999680072,
+            "cached_isolated": 0.7995646250201389,
+            "fresh_guarded": 1.3783502500737086,
+            "fresh_isolated": 0.8535693750018254
+          },
+          "rust": {
+            "cached_guarded": 0.3637977089965716,
+            "cached_isolated": 0.9630947920959443,
+            "fresh_guarded": 0.49280312506016344,
+            "fresh_isolated": 0.3061219999799505
+          }
+        }
+      }
+    ]
+  },
+  "confirmed_graph_unchanged": true,
+  "mizume_sha256": "7f7d11667501601ae6b9daac0aee8e54b4b3d29142669f8af4a7eb121909ac45",
+  "ordered_pairs_passed": 64,
+  "rejected_cache": {
+    "actual": 19,
+    "diagnostic": "native_history_failed",
+    "expected": -1,
+    "ordered_examples": [
+      "Read axis 0 of abbreviated_b without prior decoder state",
+      "Read axis 0 of tables without prior decoder state"
+    ]
+  },
+  "single_call_examples_passed": 8,
+  "upstream_commit": "20ade4dea9589515a69793e447a6c6220b464535",
+  "upstream_release": "3.1.0"
+}
