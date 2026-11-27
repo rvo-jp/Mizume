@@ -139,7 +139,7 @@ impl Policy {
             .is_some_and(|probe| !probe.valid_events())
         {
             return Err(invalid(
-                "define named probe views and producer traces ending once, immediately after any error",
+                "provide valid event traces and views before requesting an event contract export",
             ));
         }
         if self

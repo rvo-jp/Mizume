@@ -33,7 +33,7 @@ impl Event {
     }
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(transparent)]
 struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<Event>>);
 
@@ -41,7 +41,7 @@ struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<Str
 #[serde(transparent)]
 struct Observation(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Cases>);
 
-#[derive(Clone, Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Stream,
@@ -49,14 +49,15 @@ enum Mode {
     First,
 }
 
-#[derive(Clone, Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 struct View {
     mode: Mode,
+    #[serde(skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Contract {
     cases: Cases,
@@ -64,6 +65,7 @@ pub(super) struct Contract {
     views: BTreeMap<String, View>,
     #[serde(default)]
     follow_exports: bool,
+    #[serde(skip_serializing)]
     baseline: Option<Baseline>,
 }
 

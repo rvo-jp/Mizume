@@ -20,6 +20,11 @@ def loader_name(filename):
     return filename if LINUX else f"@rpath/{filename}"
 
 
+def library_identity_flag(filename):
+    flag = "-soname" if LINUX else "-install_name"
+    return f"-Wl,{flag},{loader_name(filename)}"
+
+
 def elf_dynamic_entries(path, tag):
     output = check_output(["readelf", "-Wd", path], text=True, timeout=10)
     return [line.partition("[")[2].partition("]")[0]

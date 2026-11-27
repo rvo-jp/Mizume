@@ -212,5 +212,9 @@
       },
       "version": "60.2.0"
     }
-  }
+  },
+  "reused_approval_after": [
+    "initial",
+    "upgrade"
+  ]
 }

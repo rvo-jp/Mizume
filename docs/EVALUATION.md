@@ -108,6 +108,8 @@ Rust・C++ の対照にも候補を登録するマニフェスト、同じ性能
 
 たとえば RocksDB は SST に圧縮方式を記録し、通常層と最下層の圧縮を設定で選べる。読み取り側に旧方式の対応があれば、方式を変えた後も旧ファイルを読める。設定一つで済む移行は既存方式の基準に含める。製品条件に応じて複数の公開サブシステムで選択を変え、互換な配布物と性能を一緒に保つ必要がある事例を優先する。 [RocksDB の圧縮設定](https://github.com/facebook/rocksdb/wiki/Compression)・[旧ファイルの読み取り](https://github.com/facebook/rocksdb/wiki/RocksDB-FAQ#q-can-i-open-rocksdb-with-a-different-compression-type-and-still-read-old-data)
 
+発行のたびに条件を更新する場合は、旧版の読み込み、改訂範囲の指定、検査、次版の承認をそれぞれ計測する。検査に合格した条件を次版へ引き継ぐ場合も、Rust・C++ に CI が使った条件や登録表の保存を認める。次版の製品判断、誤った版との組み合わせ、別セッションでの検査対象漏れを独立に確認する。
+
 ## 初回の実証
 
 このリポジトリを開発した LLM が、自然言語のタスクを読み、起動済みの Mizume に JSON Lines の操作を送って作成・変更した。プログラムの作成と更新には `insert`、`replace` などの構造操作を使った。Rust は処理系の開発に使い、LLVM IR は処理系が生成した。

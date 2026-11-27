@@ -699,7 +699,11 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 既存ケースの結果列と既存ビューを維持する。ケースとビューの追加は可能。承認済みの入口の選択条件を維持し、入口の自動選択とビューの継承を有効にしていた場合はその設定も維持する。ビューは継承を解決したうえでモードとチャネルを比較する。`revise_views` には両版にある実際の変更だけを名前で列挙する。省略時は改訂を承認しない。指定外の改訂、既存ビューの削除、既存ケースの変更、余分な承認名は `release_probe_contract_changed` で拒否する。承認ファイルを読めない場合、内容が不正な場合、入口の選択条件が異なる場合は `invalid_release_probe_baseline` となる。改訂を承認しても候補を実行して全組を検査する。合格時の `native_probe.revised_event_views` に改訂したビュー名が入る。
 
-選択条件への依存を取り除いた公開入口には、ビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。 [SQLx の改訂試験](studies/SQLX_STREAM_TERMINATION.md#一つの入口だけの振る舞いの改訂を承認する)
+選択条件への依存を取り除いた公開入口には、ビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。
+
+発行方針の `native_probe.export_event_contract:true` を指定すると、発行に成功した応答の `native_probe.event_contract` から、次の承認版へ保存する JSON を取得できる。含まれるのは検査に使った条件を展開した `events`、設定している場合の `c_exports_using`、確定した SPG の `graph_sha256`。候補の観測値は期待値へ取り込まない。明示ビューを保存し、継承ビューは次回も SPG から導出する。旧版への参照と今回限りの改訂指定は保存しない。事前検証や不成立の発行では返さない。16 KiBの承認ファイルに収まらなければ `invalid_release_event_contract_export` で発行を止める。
+
+発行担当は `event_contract` を空白を省いた JSON で保存し、対応する SPG と同じ Git コミットで承認する。ハッシュ付きの条件を別のグラフと組み合わせると、次回 `invalid_release_probe_baseline` で拒否する。 [SQLx の改訂試験](studies/SQLX_STREAM_TERMINATION.md#一つの入口だけの振る舞いの改訂を承認する)
 
 #### 分割を変更できる連続範囲を検査する
 

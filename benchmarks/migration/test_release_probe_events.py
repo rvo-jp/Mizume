@@ -47,6 +47,7 @@ class ReleaseProbeEventsTests(TestCase):
             self.assertEqual(report["artifact"]["status"], "published")
             self.assertEqual(report["native_probe"]["checked_event_cases"], 8)
             self.assertEqual(report["native_probe"]["metrics"], {"scenarios": 2})
+            self.assertNotIn("event_contract", report["native_probe"])
 
     def test_rejects_incomplete_duplicate_and_ill_formed_reports(self):
         invalid_policy = dict(EVENTS, cases={"failed": [ERROR, ROW, END]})
@@ -55,6 +56,7 @@ class ReleaseProbeEventsTests(TestCase):
             ("unanchored_follow", json.dumps(OBSERVED), dict(EVENTS, follow_exports=True), "invalid_release_policy"),
             ("unanchored_baseline", json.dumps(OBSERVED), dict(EVENTS, baseline={"file": "baseline.json"}),
              "invalid_release_policy"),
+            ("missing_contract_export", json.dumps(OBSERVED), None, "invalid_release_policy"),
             ("missing_view", json.dumps({"rows": OBSERVED["rows"]}), EVENTS, "invalid_release_probe_events"),
             ("duplicate_view", '{"rows":{},"rows":{}}', EVENTS, "invalid_release_probe_events"),
             ("duplicate_case", json.dumps(OBSERVED).replace('"rows": {', '"rows": {"empty": [],', 1),
@@ -70,7 +72,8 @@ class ReleaseProbeEventsTests(TestCase):
             saved = graph.read_bytes()
             for name, observations, contract, code in cases:
                 with self.subTest(name=name):
-                    response, report = self.deliver(root, graph, name, observations, contract)
+                    response, report = self.deliver(root, graph, name, observations, contract,
+                                                    export_contract=contract is None)
                     self.assertTrue(response["isError"], report)
                     diagnostic, = report["diagnostics"]
                     self.assertEqual(diagnostic["code"], code)
@@ -130,14 +133,80 @@ class ReleaseProbeEventsTests(TestCase):
                 add_cases={"new": [END]},
                 set_views={**changed["set_views"], "extra": {"mode": "stream"}},
             )
+            function, = ((int(key), node) for key, node in json.loads(saved)["nodes"].items()
+                         if node["kind"] == "function")
+            id_, node = function
+            edit = dict(op="replace", id=id_, node=dict(node, name="renamed_report"))
+            response, preview = self.deliver(root, graph, "preview", json.dumps(observed), amendment,
+                                             preserve_from=baseline, edits=[edit], dry_run=True, export_contract=True)
+            self.assertFalse(response["isError"], preview)
+            self.assertEqual(preview["artifact"]["status"], "verified")
+            self.assertNotIn("event_contract", preview["native_probe"])
+            self.assertEqual(graph.read_bytes(), saved)
+
             response, report = self.deliver(root, graph, "amended", json.dumps(observed), amendment,
-                                            preserve_from=baseline)
+                                            preserve_from=baseline, edits=[edit], export_contract=True)
             self.assertFalse(response["isError"], report)
             self.assertEqual(report["artifact"]["status"], "published")
             self.assertEqual(report["native_probe"]["checked_event_cases"], 15)
             self.assertEqual(report["native_probe"]["revised_event_views"], ["first"])
+            contract_export = report["native_probe"]["event_contract"]
+            self.assertEqual(set(contract_export), {"events", "graph_sha256"})
+            self.assertRegex(contract_export["graph_sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(contract_export["events"], dict(
+                cases=dict(EVENTS["cases"], **amendment["add_cases"]),
+                views={**EVENTS["views"], **amendment["set_views"]}, follow_exports=False,
+            ))
+            self.assertEqual(report["revision"], 2)
 
-    def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None):
+            def approve_files(message, *names):
+                git(root, "add", "--", *names)
+                git(root, "commit", "--quiet", "-m", message)
+                return git(root, "rev-parse", "HEAD").stdout.strip()
+
+            contract.write_text(json.dumps(contract_export, separators=(",", ":")))
+            mismatched = approve_files("Pair the new event contract with the old graph", contract.name)
+            response, report = self.deliver(root, graph, "wrong_graph", json.dumps(observed), pinned,
+                                            preserve_from=mismatched)
+            self.assertTrue(response["isError"], report)
+            diagnostic, = report["diagnostics"]
+            self.assertEqual(diagnostic["code"], "invalid_release_probe_baseline")
+            self.assertIn("different graph", diagnostic["message"])
+            self.assertFalse((root / "wrong_graph").exists())
+            self.assertNotIn("native_probe", report)
+            self.assertEqual(json.loads(graph.read_text())["revision"], 2)
+
+            approved = approve_files("Approve the graph verified with this event contract", graph.name)
+            response, report = self.deliver(root, graph, "replayed", json.dumps(observed), pinned,
+                                            preserve_from=approved, export_contract=True)
+            self.assertFalse(response["isError"], report)
+            self.assertEqual(report["native_probe"]["checked_event_cases"], 15)
+            self.assertEqual(report["native_probe"]["event_contract"], contract_export)
+
+    def test_contract_export_obeys_the_approval_size_limit(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            contract = root / "approved-events.json"
+            trace = [ROW, CHANGES, END]
+            old = dict(cases={f"old_{i}": trace for i in range(100)}, views={"all": {"mode": "stream"}})
+            contract.write_text(json.dumps(dict(events=old), separators=(",", ":")))
+            git(root, "add", "--", graph.name, contract.name)
+            git(root, "commit", "--quiet", "-m", "Approve the first set of cases")
+            baseline = git(root, "rev-parse", "HEAD").stdout.strip()
+            amendment = dict(baseline=dict(file=contract.name), add_cases={f"new_{i}": trace for i in range(100)})
+            saved = graph.read_bytes()
+            response, report = self.deliver(root, graph, "oversized", "{}", amendment,
+                                            preserve_from=baseline, export_contract=True)
+            self.assertTrue(response["isError"], report)
+            diagnostic, = report["diagnostics"]
+            self.assertEqual(diagnostic["code"], "invalid_release_event_contract_export")
+            self.assertEqual(graph.read_bytes(), saved)
+            self.assertFalse((root / "oversized").exists())
+
+    def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None,
+                export_contract=False, edits=(), dry_run=False):
         metric_body = r'''
     FILE *metrics = fopen(argv[2], "wb");
     if (!metrics || fputs("{\"scenarios\":2}", metrics) == EOF || fclose(metrics)) return 11;
@@ -154,9 +223,13 @@ int main(int argc, char **argv) {{
 '''
         probe = compile_probe(root, f"{output}-observer", source)
         policy = root / "approved.json"
-        settings = dict(format=1, artifact="executable", native_probe=dict(probe, events=contract, metrics=metrics))
+        settings = dict(format=1, artifact="executable", native_probe=dict(
+            probe, events=contract, metrics=metrics, export_event_contract=export_contract,
+        ))
         if preserve_from is not None:
             settings["preserve_from"] = preserve_from
         policy.write_text(json.dumps(settings))
         with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
-            return call(self.binary, graph, "deliver", dict(revision=1, edits=[], output=output))
+            revision = json.loads(graph.read_text())["revision"]
+            return call(self.binary, graph, "deliver", dict(revision=revision, edits=list(edits), output=output,
+                                                            dry_run=dry_run))

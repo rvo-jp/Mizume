@@ -12,8 +12,10 @@ use crate::{
     kernel::{Outcome, failure},
     library,
     model::{ArchivePin, Graph, Id, Node, deserialize_unique_keys},
+    store::fingerprint,
 };
 use serde::{Deserialize, Serialize};
+use serde_json::value::{RawValue, to_raw_value};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -21,6 +23,8 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
 };
+
+const MAX_APPROVED_EVENT_BYTES: usize = 16 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,13 +36,17 @@ pub(crate) struct Approval {
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
     events: Option<events::Configuration>,
+    #[serde(default)]
+    export_event_contract: bool,
     partitions_from: Option<String>,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ExportCoverage {
+    #[serde(skip_serializing_if = "Option::is_none")]
     resource: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     import: Option<Id>,
     abi_from: Id,
 }
@@ -52,17 +60,21 @@ impl ExportCoverage {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ApprovedEvents {
+    #[serde(skip_serializing_if = "Option::is_none")]
     c_exports_using: Option<ExportCoverage>,
     events: events::Contract,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    graph_sha256: Option<String>,
 }
 
 #[derive(Default)]
 pub(crate) struct Prepared {
     exports: Option<Vec<String>>,
     events: Option<events::Contract>,
+    event_contract: Option<Box<RawValue>>,
     inherited_views: BTreeMap<String, String>,
     revised_views: Vec<String>,
     partitions: Option<partitions::Approved>,
@@ -84,6 +96,8 @@ pub(crate) struct Receipt {
     checked_c_exports: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     checked_event_cases: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) event_contract: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     inherited_event_views: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -123,7 +137,11 @@ impl Approval {
     pub(crate) fn valid_events(&self) -> bool {
         self.events
             .as_ref()
-            .is_none_or(events::Configuration::valid)
+            .map_or(!self.export_event_contract, events::Configuration::valid)
+    }
+
+    pub(crate) fn exports_event_contract(&self) -> bool {
+        self.export_event_contract
     }
 
     pub(crate) fn uses_export_coverage(&self) -> bool {
@@ -162,14 +180,14 @@ impl Approval {
         let approved = events
             .and_then(events::Configuration::baseline)
             .map(|approval| {
-                let (commit, _) = baseline.ok_or_else(|| {
+                let (commit, graph) = baseline.ok_or_else(|| {
                     failure(
                         "invalid_release_probe_baseline",
                         None,
                         "select an approved event baseline",
                     )
                 })?;
-                self.approved_events(directory, commit, &approval.file)
+                self.approved_events(directory, commit, &approval.file, graph)
             })
             .transpose()?;
         let prior = approved.as_ref().map(|approval| &approval.events);
@@ -223,6 +241,9 @@ impl Approval {
             prepared.revised_views =
                 events.preserve(prior, &old_inherited, &prepared.inherited_views)?;
         }
+        if self.export_event_contract {
+            prepared.event_contract = Some(self.event_contract(candidate, &events)?);
+        }
         prepared.events = Some(events);
         Ok(prepared)
     }
@@ -232,10 +253,11 @@ impl Approval {
         directory: &Path,
         commit: &str,
         name: &str,
+        graph: &Graph,
     ) -> Outcome<ApprovedEvents> {
         const CODE: &str = "invalid_release_probe_baseline";
         let invalid = |message| failure(CODE, None, message);
-        let bytes = history::tracked_file(directory, commit, name, 16 * 1024, CODE)?;
+        let bytes = history::tracked_file(directory, commit, name, MAX_APPROVED_EVENT_BYTES, CODE)?;
         let approved: ApprovedEvents = serde_json::from_slice(&bytes)
             .map_err(|_| invalid("read the approved event contract"))?;
         if !approved.events.valid()
@@ -248,7 +270,36 @@ impl Approval {
         if approved.c_exports_using != self.c_exports_using {
             return Err(invalid("retain the approved export coverage selection"));
         }
+        if let Some(expected) = &approved.graph_sha256 {
+            let actual = fingerprint(graph)
+                .map_err(|_| invalid("could not fingerprint the approved graph"))?;
+            if actual != *expected {
+                return Err(invalid("the event contract belongs to a different graph"));
+            }
+        }
         Ok(approved)
+    }
+
+    fn event_contract(
+        &self,
+        candidate: &Graph,
+        events: &events::Contract,
+    ) -> Outcome<Box<RawValue>> {
+        let invalid = |message| failure("invalid_release_event_contract_export", None, message);
+        let graph_sha256 = fingerprint(candidate)
+            .map_err(|_| invalid("could not fingerprint the release graph"))?;
+        let snapshot = to_raw_value(&ApprovedEvents {
+            c_exports_using: self.c_exports_using.clone(),
+            events: events.clone(),
+            graph_sha256: Some(graph_sha256),
+        })
+        .map_err(|_| invalid("could not serialize the verified event contract"))?;
+        if snapshot.get().len() > MAX_APPROVED_EVENT_BYTES {
+            return Err(invalid(
+                "the event contract exceeds the 16 KiB approval limit",
+            ));
+        }
+        Ok(snapshot)
     }
 
     fn covered_exports(
@@ -356,6 +407,7 @@ impl Approval {
         let Prepared {
             exports,
             events,
+            event_contract,
             inherited_views,
             revised_views,
             partitions,
@@ -445,6 +497,7 @@ impl Approval {
             metrics,
             checked_c_exports: exports,
             checked_event_cases,
+            event_contract,
             inherited_event_views: inherited_views,
             revised_event_views: revised_views,
             partitions,

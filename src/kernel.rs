@@ -1185,8 +1185,13 @@ impl Kernel {
             proofs::require_preserved(&self.committed, draft, release.revise_requirements)?;
         }
         let check_results = proofs::has_checks(draft);
-        let proposed = (release.plan.is_some() || release.baseline.is_some() || check_results)
-            .then(|| self.prepared_graph(&commit, draft));
+        let proposed = (release.plan.is_some()
+            || release.baseline.is_some()
+            || check_results
+            || release
+                .native_probe
+                .is_some_and(native::release_probe::Approval::exports_event_contract))
+        .then(|| self.prepared_graph(&commit, draft));
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
@@ -1237,7 +1242,8 @@ impl Kernel {
                 .comparison
                 .as_ref()
                 .map(|(commit, comparison)| (commit.as_str(), comparison.historical()));
-            prepared.probe = probe.prepare(self.directory(), draft, baseline)?;
+            let candidate = proposed.as_deref().unwrap_or(draft);
+            prepared.probe = probe.prepare(self.directory(), candidate, baseline)?;
         }
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
@@ -1336,7 +1342,7 @@ impl Kernel {
 
     pub(crate) fn finish_release(
         &mut self,
-        release: VerifiedRelease,
+        mut release: VerifiedRelease,
         dry_run: bool,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
@@ -1348,6 +1354,9 @@ impl Kernel {
         } else {
             self.save_commit(release.commit)?
         };
+        if dry_run && let Some(probe) = &mut release.probe {
+            probe.event_contract = None;
+        }
         Ok((commit, release.probe))
     }
 

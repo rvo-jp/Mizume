@@ -15,6 +15,16 @@
     },
     "sqlx": "0.8.3"
   },
+  "control_registry_reuse": {
+    "cpp": [
+      "expanded",
+      "revised"
+    ],
+    "rust": [
+      "expanded",
+      "revised"
+    ]
+  },
   "follow_exports": {
     "checked_event_cases": 28,
     "event_policy_bytes": {
@@ -37,6 +47,11 @@
       "changed_arguments": "missing_release_probe_view",
       "detached": "missing_release_probe_view"
     },
+    "reused_approval_checked_cases": [
+      28,
+      28,
+      28
+    ],
     "reviewed_revision": {
       "approved": [
         "fetch_v2"

@@ -14,7 +14,9 @@ from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.test_release_probe import compile_probe
-from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, exported_symbols, library_name
+from benchmarks.native.native_format import (
+    SHARED_COMPILER_OPTIONS, exported_symbols, installed_names, library_identity_flag, library_name, loader_name,
+)
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -140,10 +142,10 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     following = dict(contract(), follow_exports=True)
     coverage = {"import": import_id, "abi_from": abi}
 
-    def settings(events):
+    def settings(events, *, export_contract=False):
         policy.write_text(json.dumps(dict(
             format=1, artifact="dylib", preserve_from=base,
-            native_probe=dict(probe, c_exports_using=coverage, events=events),
+            native_probe=dict(probe, c_exports_using=coverage, events=events, export_event_contract=export_contract),
         )))
 
     def refused(edits, view):
@@ -159,7 +161,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert not reply["isError"] and legacy["native_probe"]["checked_event_cases"] == 20, legacy
     settings(dict(following, views=dict(following["views"], fetch_alias=dict(mode="collect", channel="row"))))
     ambiguous = refused(new_views(snapshot), "fetch_v2")
-    settings(following)
+    settings(following, export_contract=True)
     changes_arguments = refused(new_views(snapshot, change_argument=True), "fetch_v2")
     reply, result = call(binary, graph, "deliver", dict(request, edits=new_views(snapshot)))
     assert not reply["isError"] and result["artifact"]["status"] == "published", result
@@ -169,9 +171,19 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert observed["checked_c_exports"] == sorted([*sqlx.APIS, "fetch_alias", "fetch_v2"])
 
     approved = graph.with_name("approved-events.json")
-    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=following)))
-    git(graph.parent, "add", "--", approved.name)
-    base = checkpoint(graph, "Approve the expanded adapters and event contract")
+    approval_rounds = []
+
+    def approve_contract(receipt, expected, message):
+        returned = receipt["event_contract"]
+        assert returned["events"] == expected and returned["c_exports_using"] == coverage, returned
+        assert len(returned["graph_sha256"]) == 64
+        approved.write_text(json.dumps(returned, separators=(",", ":")))
+        git(graph.parent, "add", "--", approved.name)
+        reference = checkpoint(graph, message)
+        approval_rounds.append(receipt["checked_event_cases"])
+        return reference
+
+    base = approve_contract(observed, following, "Approve the expanded adapters and event contract")
     saved = graph.read_bytes()
     snapshot = json.loads(saved)
     request = dict(revision=snapshot["revision"], output=library_name("revised"))
@@ -216,7 +228,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert mismatch["release_probe_events"]["view"] == "fetch_v2", mismatch
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
     approved.write_text("Unapproved working-tree content")
-    settings(pinned("fetch_v2"))
+    settings(pinned("fetch_v2"), export_contract=True)
     reply, result = call(binary, graph, "deliver", dict(request, edits=[redirect]))
     assert not reply["isError"] and result["artifact"]["status"] == "published", result
     revised = result["native_probe"]
@@ -224,9 +236,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert revised["revised_event_views"] == ["fetch_v2"]
     assert revised["inherited_event_views"] == {"fetch_alias": "fetch", "fetch_v2": "fetch_all"}
 
-    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=following)))
-    git(graph.parent, "add", "--", approved.name)
-    base = checkpoint(graph, "Approve the revised row collection")
+    base = approve_contract(revised, following, "Approve the revised row collection")
     saved = graph.read_bytes()
     snapshot = json.loads(saved)
     request = dict(revision=snapshot["revision"], output=library_name("alternate"))
@@ -234,12 +244,11 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     without_explicit = refused(detach_view(snapshot, import_id), "fetch_v2")
     detached_view = {"fetch_v2": following["views"]["fetch_all"]}
     explicit = dict(following["views"], **detached_view)
-    settings(pinned(set_views=detached_view))
+    settings(pinned(set_views=detached_view), export_contract=True)
     reply, result = call(binary, graph, "deliver", dict(request, edits=detach_view(snapshot, import_id)))
     assert not reply["isError"] and result["artifact"]["status"] == "published", result
-    approved.write_text(json.dumps(dict(c_exports_using=coverage, events=dict(following, views=explicit))))
-    git(graph.parent, "add", "--", approved.name)
-    base = checkpoint(graph, "Keep the explicit view for the alternate implementation")
+    base = approve_contract(result["native_probe"], dict(following, views=explicit),
+                            "Keep the explicit view for the alternate implementation")
     saved = graph.read_bytes()
     snapshot = json.loads(saved)
     request = dict(revision=snapshot["revision"], output=library_name("retained"))
@@ -262,7 +271,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
             ("detach_view", (("inline", protected(views=explicit)), ("pinned", pinned(set_views=detached_view)))),
         )
     }
-    return dict(event_policy_bytes=event_policy_bytes,
+    return dict(reused_approval_checked_cases=approval_rounds, event_policy_bytes=event_policy_bytes,
                 fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
                 inherited=observed["inherited_event_views"], checked_event_cases=observed["checked_event_cases"],
                 rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency),
@@ -293,44 +302,72 @@ def registry_source(arm, registry):
 
 
 def registry_controls(root, archive, probe):
-    results = {}
-    registry = {name: name for name in sqlx.APIS}
-    expanded = dict(registry, fetch_alias="fetch", fetch_v2="fetch")
-    revised = dict(expanded, fetch_v2="fetch_all")
-
-    def approved_change(candidate, approved):
-        return expanded.keys() <= candidate.keys() and {
-            name for name, old_view in expanded.items() if old_view != candidate[name]
-        } == approved
-
-    assert approved_change(revised, {"fetch_v2"})
-    assert not approved_change(revised, set())
-    assert not approved_change(dict(revised, execute_many="fetch_all"), {"fetch_v2"})
+    counts_by_arm = {}
+    stages = (
+        ("original", {name: name for name in sqlx.APIS}, set()),
+        ("expanded", {"fetch_alias": "fetch", "fetch_v2": "fetch"}, set()),
+        ("revised", {"fetch_v2": "fetch_all"}, {"fetch_v2"}),
+    )
+    reused_by_arm = {}
     for arm in ("rust", "cpp"):
         work = root / arm
         work.mkdir()
+        git(work, "init", "--quiet")
+        registry_file = work / "registry.json"
+        source = work / ("facade.rs" if arm == "rust" else "facade.cpp")
         counts = {}
-        for label, entries in (("original", registry), ("expanded", expanded), ("revised", revised)):
-            source = work / ("facade.rs" if arm == "rust" else "facade.cpp")
-            image = work / library_name(label)
+        approved = None
+        reused = []
+        for label, amendments, allowed in stages:
+            prior = {} if approved is None else json.loads(
+                git(work, "show", f"{approved}:{registry_file.name}").stdout
+            )
+            entries = {**prior, **amendments}
+
+            def permitted(candidate, approved_revisions):
+                return prior.keys() <= candidate.keys() and {
+                    name for name, old_view in prior.items() if old_view != candidate[name]
+                } == approved_revisions
+
+            assert permitted(entries, allowed)
+            if label == "revised":
+                assert not permitted(entries, set())
+                assert not permitted(dict(entries, execute_many="fetch_all"), allowed)
             source.write_text(registry_source(arm, entries))
-            if arm == "rust":
-                command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
-                         "-C", f"link-arg={archive}", "-o", image], work)
-            else:
-                command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
-                         source, archive, "-o", image], work)
-            assert entries.keys() <= exported_symbols(image), (arm, label)
-            manifest, observed = work / "exports.txt", work / "events.json"
-            manifest.write_text("\n".join(sorted(entries)) + "\n")
-            command([probe["executable"], image, manifest, observed], work)
-            expected = {symbol: {case: [event(item) for item in sqlx.expected_events(sqlx.FIXED, view, case)]
-                                 for case in sqlx.SCENARIOS}
-                        for symbol, view in entries.items()}
-            assert json.loads(observed.read_text()) == expected, (arm, label)
+            with TemporaryDirectory(prefix="candidate-", dir=work) as staging:
+                image = Path(staging) / library_name(label)
+                identity = library_identity_flag(image.name)
+                if arm == "rust":
+                    command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
+                             "-C", f"link-arg={archive}", "-C", f"link-arg={identity}", "-o", image], work)
+                else:
+                    command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
+                             identity, source, archive, "-o", image], work)
+                artifact_sha256 = sha256(image.read_bytes()).hexdigest()
+                assert entries.keys() <= exported_symbols(image), (arm, label)
+                manifest, observed = Path(staging) / "exports.txt", Path(staging) / "events.json"
+                manifest.write_text("\n".join(sorted(entries)) + "\n")
+                command([probe["executable"], image, manifest, observed], work)
+                expected = {symbol: {case: [event(item) for item in sqlx.expected_events(sqlx.FIXED, view, case)]
+                                     for case in sqlx.SCENARIOS}
+                            for symbol, view in entries.items()}
+                assert json.loads(observed.read_text()) == expected, (arm, label)
+                assert sha256(image.read_bytes()).hexdigest() == artifact_sha256
+                published = work / image.name
+                os.link(image, published)
+                assert sha256(published.read_bytes()).hexdigest() == artifact_sha256
+                assert installed_names(published) == [loader_name(published.name)]
             counts[label] = len(entries) * len(sqlx.SCENARIOS)
-        results[arm] = counts
-    return results
+            registry_file.write_text(json.dumps(entries, separators=(",", ":")))
+            git(work, "add", "--", registry_file.name, source.name)
+            git(work, "commit", "--quiet", "-m", f"Approve {label} source registry")
+            if approved is not None:
+                reused.append(label)
+            approved = git(work, "rev-parse", "HEAD").stdout.strip()
+            registry_file.write_text("Ignore this unapproved working-tree registry")
+        counts_by_arm[arm] = counts
+        reused_by_arm[arm] = reused
+    return counts_by_arm, reused_by_arm
 
 
 def run(root, binary, *, offline):
@@ -360,10 +397,10 @@ def run(root, binary, *, offline):
             assert count == len(sqlx.APIS) * len(sqlx.SCENARIOS), report
             assert report["native_probe"]["artifact_sha256"] == sha256(graph.with_name(request["output"]).read_bytes()).hexdigest()
             following = check_following(binary, graph, policy, probe, import_id, abi)
+    controls, reused = registry_controls(root, archives / f"{digests[sqlx.FIXED]}.a", probe)
     return dict(baseline=dict(sqlx=sqlx.OLD, code=rejected["code"], difference=details),
                 release=dict(sqlx=sqlx.FIXED, checked_event_cases=count, status=report["artifact"]["status"]),
-                follow_exports=following,
-                registry_controls=registry_controls(root, archives / f"{digests[sqlx.FIXED]}.a", probe))
+                follow_exports=following, registry_controls=controls, control_registry_reuse=reused)
 
 
 def main():
