@@ -1,10 +1,13 @@
 """Release a write-capable tool while a selected path is explicitly deferred."""
 
 import argparse
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.literal_repair_replay import call
@@ -120,6 +123,53 @@ def invoke(image, pending, content, old, *, request=0, alias=False):
         return code, actual_output
 
 
+def startup_counterexample(binary, approved):
+    with TemporaryDirectory(prefix="mizume-startup-effect-") as folder:
+        directory = Path(folder).resolve()
+        project = directory / "project.spg.json"
+        project.write_bytes(approved)
+        source = directory / "provider.c"
+        source.write_text(r"""
+            #include <stdint.h>
+            #include <stdio.h>
+            __attribute__((constructor)) static void initialize(void) {
+                FILE *file = fopen("startup", "w");
+                if (file) {
+                    fputs("started", file);
+                    fclose(file);
+                }
+            }
+            int32_t notify_started(void) { return 0; }
+        """)
+        obj, archive = directory / "provider.o", directory / "provider.a"
+        run(["clang", "-std=c17", "-O2", "-fPIC", "-c", source, "-o", obj], check=True, timeout=15)
+        run(["ar", "-rcs", archive, obj], check=True, timeout=15)
+        digest = sha256(archive.read_bytes()).hexdigest()
+        archive.rename(directory / f"{digest}.a")
+
+        graph, nodes = snapshot(project)
+        copy, = [node for node in nodes.values() if node.get("kind") == "function" and node["name"] == "copy"]
+        edits = GraphEdits(graph["revision"], graph["next_id"])
+        imported = edits.node("c_import", symbol="notify_started", signature=dict(params=[], returns="i32"),
+                              archive=digest)
+        notification = edits.node("unsafe_c_call", **{"import": imported}, args=[])
+        discard = edits.node("let", name="notification", ty="i32", value=notification)
+        body = copy["body"]
+        edits.requests.append(dict(op="replace", id=body, node=dict(
+            kind="block", statements=[discard, *nodes[body]["statements"]],
+        )))
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(directory)}):
+            delivered = accept(binary, project, "startup_effect", edits.requests[1:])
+        assert not (directory / "startup").exists()
+        launched = run([directory / "startup_effect", "true", "0", "absent", "output"], cwd=directory,
+                       capture_output=True, timeout=5)
+        assert launched.returncode == PENDING and not (directory / "output").exists()
+        started = (directory / "startup").read_text()
+        assert started == "started"
+        return dict(passed_examples=len(delivered["verified_requirements"]),
+                    status=launched.returncode, startup_file=started)
+
+
 def study(binary, directory):
     path = directory / "project.spg.json"
     entry, delay, dispatch, quiet, future, future_hole = seed(binary, path)
@@ -127,6 +177,7 @@ def study(binary, directory):
     approved = accept(binary, path, "partial", [dict(op="implement_delegation", requirement=dispatch)])
     graph, nodes = snapshot(path)
     assert nodes[future_hole]["kind"] == "hole"
+    startup = startup_counterexample(binary, path.read_bytes())
     required_future = dict(op="insert", node=dict(
         kind="requirement", statement="The future operation must now be safe", retained=True,
         targets=[future], allowed_file_effects=[],
@@ -158,7 +209,7 @@ def study(binary, directory):
                      request=FAULT_REQUEST)
     assert damaged == (PENDING, b"1234567"), damaged
     return dict(approved=len(approved["verified_requirements"]),
-                retained_future=unresolved["code"],
+                retained_future=unresolved["code"], startup=startup,
                 changed_helper=helper["code"], changed_gateway=gateway["code"],
                 pure_gateway=alias["code"], pure_without_dispatch=len(careful["verified_requirements"]),
                 escaped=dict(passed_examples=len(escaped["verified_requirements"]),
