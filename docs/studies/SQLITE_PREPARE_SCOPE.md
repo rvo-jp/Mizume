@@ -47,9 +47,28 @@ SQLite 3.20.0 をリンクし、接続のハンドルを借りて文を取得す
 
 Mizume は親スコープの欠落、別の関数や子自身のスコープの参照、不正な引数位置を拒否した。短期利用に誤って再利用フラグを適用すると、既存の4件の結果を使う発行検査が変更を拒否し、SPG と発行先を変更しなかった。Rust と C++ の対照でも、同じ誤りで短期利用の値が142から42に変わり、同じ検査ケースで検出できた。 [実測値と診断](../measurements/sqlite-borrowed-prepare.json)
 
+## 同じ文を再利用する利用側の修正を検証する
+
+PHP の PDO_SQLite では、実行に失敗した後に古い結果を返す問題を8.4.27で修正した。その変更で、以前は再利用できた挿入用の文が、成功した実行に続いて重複キーに遭遇すると再利用できなくなった。8.4.28では、SQLite ドライバーのステップ失敗後に共通で `sqlite3_reset` を呼ぶように修正した。PHP の三つの公式配布版をビルドし、同じ SQLite 3.50.1 にリンクして照合した。 [上流の報告と修正](https://github.com/php/php-src/issues/24990)・[8.4.28 の公開記録](https://www.php.net/ChangeLog-8.php#8.4.28)・[SQLite のリセットの仕様](https://www.sqlite.org/c3ref/reset.html)
+
+空の表または既存行1から始め、同じ準備済みの文に整数キーを順番に渡した。各操作の期待結果をキーの集合から計算し、書き込み側が終了した後に別の接続で保存行を確認した。4件の単発操作と、空の表での9件の二連続操作は PHP の三版すべてで合格した。以下の55件は3種類のキーの全三連続入力を二つの初期状態で試し、最初の失敗と成功後の失敗を含む四連続入力を一件加えた。PDO の古い結果は、最初の行を読んだ後に次の実行の引数変換を失敗させ、もう一度読み取って調べた。
+
+| 実装 | 操作結果の不一致 / 55 | 保存行の不一致 / 55 | 引数変換の失敗後に古い行を読めるか |
+| --- | ---: | ---: | --- |
+| PHP 8.4.26 | 10 | 9 | 読める |
+| PHP 8.4.27 | 31 | 19 | 読めない |
+| PHP 8.4.28 | 0 | 0 | 読めない |
+| rusqlite 0.41.1 の `Statement::execute` | 0 | 0 | 未比較 |
+| SQLiteCpp 3.4.0 の `exec` と `tryReset` | 0 | 0 | 未比較 |
+| SQLiteCpp から `tryReset` を省いた場合 | 55 | 43 | 未比較 |
+
+空の表に `1, 1, 2` を渡すと、8.4.27では成功、制約違反、`SQLITE_MISUSE` となり、2が保存されなかった。8.4.26と8.4.28はこの入力で2を保存した。あらかじめ1を登録して `1, 2, 2, 3` を渡すと、8.4.26にも回復漏れがあった。rusqlite は API 内でステップの直後にリセットする。SQLiteCpp の対照は同じ文で毎回 `tryReset` を呼び、実行時に失敗していればそのエラーを、実行に成功していればリセットの結果を返した。PHP 8.4.28 の上流テスト二件を三版のバイナリに適用しても、古い結果の検査は8.4.27から、再利用の検査は8.4.28から合格した。 [全測定値](../measurements/sqlite-pdo-recovery.json)・[rusqlite の実装](https://docs.rs/rusqlite/0.41.1/src/rusqlite/statement.rs.html)・[SQLiteCpp 3.4.0 の実装](https://github.com/SRombauts/SQLiteCpp/blob/3.4.0/src/Statement.cpp)
+
 ## Mizume の研究に反映する判断
 
 直接呼び出しの探索と、実際に通った経路の確認は、それぞれ成熟した Clang と LLVM の道具で実行できた。構造上の近さからは、長寿命の文だけに方針を適用するという要求や、旧入口のどのリソース使用を維持するかは決まらない。所有構造の分析は候補と保留理由を出すために使う。この実証では、アプリケーションが明示した役割表からフラグと実行回数を設定し、固定した期待値を検査に渡した。Mizume では親子の寿命とネイティブ発行検査を SPG にまとめられた。実際の再利用方針の決定は利用側が担い、文を所有構造に保存して後続の入口から使う場合は、その寿命と解放条件をさらに表現する必要がある。次の比較では、型・登録表・同じ動的検査を使う対照を用意し、役割の登録と後続の方針改訂にかかる作業量を測る。開発コストと実行性能は今回の実証では計測していない。 [現在の資源モデル](../PROTOCOL.md#c-の資源を範囲内で使う)
+
+PDO の結果からは、資源に付ける長寿命の印だけで決まることと、実行失敗後の状態をどう扱うかを区別できる。今回の回復処理は成熟した Rust・C++ のライブラリで短く表現できた。Kernel の次の検証候補は、失敗時の状態と回復後の観測を一度指定すると、同じ状態を共有する公開入口に必要な実行列を自動で適用できる場合に絞る。空の表で二操作だけを組み合わせると、成功・失敗・再開の三段階を見逃す。可否は、既存の CI に同じ保存条件と入力生成を与えたうえで、初回の登録と変更時の調査の両方を含めて判定する。PDO の試験はその採点の根拠で、Mizume による開発費用やランタイム性能の測定は含まない。
 
 ## 再現
 
@@ -65,4 +84,17 @@ python3 -m benchmarks.compatibility.sqlite_prepare_lifetime /path/to/sqlite-arch
 ```sh
 cargo build --release --locked
 python3 -m benchmarks.compatibility.sqlite_borrowed_prepare /path/to/sqlite-archives
+```
+
+PDO の比較には、PHP 8.4.26・8.4.27・8.4.28 の公式配布ソース、SQLite の開発用ファイル、SQLiteCpp 3.4.0 の Git リポジトリ、ロック済み rusqlite の依存が必要。実測は macOS arm64、SQLite 3.50.1。各 PHP を同じ SQLite の `pkg-config` 設定で構成し、次のように CLI をビルドする。スクリプトは CLI の版、全対象の SQLite の版、SQLiteCpp のタグのコミットを照合する。 [公式配布と SHA-256](https://www.php.net/releases/)・[SQLiteCpp 3.4.0](https://github.com/SRombauts/SQLiteCpp/tree/3.4.0)
+
+```sh
+export PKG_CONFIG_PATH="/path/to/sqlite/lib/pkgconfig"
+./configure --disable-all --enable-cli --disable-cgi --disable-phpdbg --enable-pdo --with-pdo-sqlite
+make -j4 sapi/cli/php
+```
+
+```sh
+python3 -m benchmarks.compatibility.sqlite_pdo_recovery /path/to/sqlite /path/to/SQLiteCpp \
+  /path/to/php-8.4.26/sapi/cli/php /path/to/php-8.4.27/sapi/cli/php /path/to/php-8.4.28/sapi/cli/php
 ```

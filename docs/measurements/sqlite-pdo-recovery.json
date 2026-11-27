@@ -1,0 +1,292 @@
+{
+  "controls": {
+    "rusqlite": {
+      "anchors": {
+        "failure_after_success": {
+          "rows": [
+            1,
+            2
+          ],
+          "statuses": [
+            0,
+            19,
+            0
+          ]
+        },
+        "first_failure": {
+          "rows": [
+            1,
+            2,
+            3
+          ],
+          "statuses": [
+            19,
+            0,
+            19,
+            0
+          ]
+        }
+      },
+      "isolated": {
+        "cases": 4,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      },
+      "sequences": {
+        "cases": 55,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      },
+      "unseeded_pairs": {
+        "cases": 9,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      }
+    },
+    "sqlitecpp_reset": {
+      "anchors": {
+        "failure_after_success": {
+          "rows": [
+            1,
+            2
+          ],
+          "statuses": [
+            0,
+            19,
+            0
+          ]
+        },
+        "first_failure": {
+          "rows": [
+            1,
+            2,
+            3
+          ],
+          "statuses": [
+            19,
+            0,
+            19,
+            0
+          ]
+        }
+      },
+      "isolated": {
+        "cases": 4,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      },
+      "sequences": {
+        "cases": 55,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      },
+      "unseeded_pairs": {
+        "cases": 9,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      }
+    },
+    "sqlitecpp_without_reset": {
+      "anchors": {
+        "failure_after_success": {
+          "rows": [
+            1
+          ],
+          "statuses": [
+            0,
+            21,
+            21
+          ]
+        },
+        "first_failure": {
+          "rows": [
+            1
+          ],
+          "statuses": [
+            19,
+            21,
+            21,
+            21
+          ]
+        }
+      },
+      "isolated": {
+        "cases": 4,
+        "status_mismatches": 0,
+        "stored_row_mismatches": 0
+      },
+      "sequences": {
+        "cases": 55,
+        "status_mismatches": 55,
+        "stored_row_mismatches": 43
+      },
+      "unseeded_pairs": {
+        "cases": 9,
+        "status_mismatches": 9,
+        "stored_row_mismatches": 6
+      }
+    }
+  },
+  "php": {
+    "8.4.26": {
+      "stale_cursor": {
+        "after": 2,
+        "first": "first",
+        "recovered": [
+          "fresh",
+          2
+        ],
+        "rejected": "conversion_error"
+      },
+      "write": {
+        "anchors": {
+          "failure_after_success": {
+            "rows": [
+              1,
+              2
+            ],
+            "statuses": [
+              0,
+              19,
+              0
+            ]
+          },
+          "first_failure": {
+            "rows": [
+              1
+            ],
+            "statuses": [
+              19,
+              21,
+              21,
+              21
+            ]
+          }
+        },
+        "isolated": {
+          "cases": 4,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        },
+        "sequences": {
+          "cases": 55,
+          "status_mismatches": 10,
+          "stored_row_mismatches": 9
+        },
+        "unseeded_pairs": {
+          "cases": 9,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        }
+      }
+    },
+    "8.4.27": {
+      "stale_cursor": {
+        "after": false,
+        "first": "first",
+        "recovered": [
+          "fresh",
+          2
+        ],
+        "rejected": "conversion_error"
+      },
+      "write": {
+        "anchors": {
+          "failure_after_success": {
+            "rows": [
+              1
+            ],
+            "statuses": [
+              0,
+              19,
+              21
+            ]
+          },
+          "first_failure": {
+            "rows": [
+              1
+            ],
+            "statuses": [
+              19,
+              21,
+              21,
+              21
+            ]
+          }
+        },
+        "isolated": {
+          "cases": 4,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        },
+        "sequences": {
+          "cases": 55,
+          "status_mismatches": 31,
+          "stored_row_mismatches": 19
+        },
+        "unseeded_pairs": {
+          "cases": 9,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        }
+      }
+    },
+    "8.4.28": {
+      "stale_cursor": {
+        "after": false,
+        "first": "first",
+        "recovered": [
+          "fresh",
+          2
+        ],
+        "rejected": "conversion_error"
+      },
+      "write": {
+        "anchors": {
+          "failure_after_success": {
+            "rows": [
+              1,
+              2
+            ],
+            "statuses": [
+              0,
+              19,
+              0
+            ]
+          },
+          "first_failure": {
+            "rows": [
+              1,
+              2,
+              3
+            ],
+            "statuses": [
+              19,
+              0,
+              19,
+              0
+            ]
+          }
+        },
+        "isolated": {
+          "cases": 4,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        },
+        "sequences": {
+          "cases": 55,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        },
+        "unseeded_pairs": {
+          "cases": 9,
+          "status_mismatches": 0,
+          "stored_row_mismatches": 0
+        }
+      }
+    }
+  },
+  "rusqlite": "0.41.1",
+  "sqlite": "3.50.1",
+  "sqlitecpp": "3.4.0"
+}
