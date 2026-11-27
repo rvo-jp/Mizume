@@ -1,0 +1,421 @@
+{
+  "callers_switched_to_v3": {
+    "fts3CursorSeekStmt": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts3FilterMethod": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts3SqlStmt": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts5DataDelete": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts5FindRankFunction": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts5IndexPrepareStmt": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts5PrepareStatement": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "fts5StorageGetStmt": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    },
+    "rtreeSqlInit": {
+      "new": "sqlite3_prepare_v3",
+      "old": [
+        "sqlite3_prepare_v2"
+      ]
+    }
+  },
+  "direct_public_paths": {
+    "3.19.3": {
+      "sqlite3_blob_open": [
+        "sqlite3_blob_open",
+        "blobSeekToRow",
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_blob_reopen": [
+        "sqlite3_blob_reopen",
+        "blobSeekToRow",
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_declare_vtab": [
+        "sqlite3_declare_vtab",
+        "sqlite3RunParser",
+        "sqlite3Parser",
+        "yy_reduce",
+        "sqlite3Analyze",
+        "sqlite3ReadSchema",
+        "sqlite3Init",
+        "sqlite3InitOne",
+        "sqlite3InitCallback",
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_exec": [
+        "sqlite3_exec",
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_get_table": [
+        "sqlite3_get_table",
+        "sqlite3_exec",
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare": [
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare16": [
+        "sqlite3_prepare16",
+        "sqlite3Prepare16",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare16_v2": [
+        "sqlite3_prepare16_v2",
+        "sqlite3Prepare16",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare_v2": [
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_step": [
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_table_column_metadata": [
+        "sqlite3_table_column_metadata",
+        "sqlite3Init",
+        "sqlite3InitOne",
+        "sqlite3InitCallback",
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ]
+    },
+    "3.20.0": {
+      "sqlite3_blob_open": [
+        "sqlite3_blob_open",
+        "blobSeekToRow",
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_blob_reopen": [
+        "sqlite3_blob_reopen",
+        "blobSeekToRow",
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_declare_vtab": [
+        "sqlite3_declare_vtab",
+        "sqlite3RunParser",
+        "sqlite3Parser",
+        "yy_reduce",
+        "sqlite3Analyze",
+        "sqlite3ReadSchema",
+        "sqlite3Init",
+        "sqlite3InitOne",
+        "sqlite3InitCallback",
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_exec": [
+        "sqlite3_exec",
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_get_table": [
+        "sqlite3_get_table",
+        "sqlite3_exec",
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare": [
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare16": [
+        "sqlite3_prepare16",
+        "sqlite3Prepare16",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare16_v2": [
+        "sqlite3_prepare16_v2",
+        "sqlite3Prepare16",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare16_v3": [
+        "sqlite3_prepare16_v3",
+        "sqlite3Prepare16",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare_v2": [
+        "sqlite3_prepare_v2",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_prepare_v3": [
+        "sqlite3_prepare_v3",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_step": [
+        "sqlite3_step",
+        "sqlite3Reprepare",
+        "sqlite3LockAndPrepare"
+      ],
+      "sqlite3_table_column_metadata": [
+        "sqlite3_table_column_metadata",
+        "sqlite3Init",
+        "sqlite3InitOne",
+        "sqlite3InitCallback",
+        "sqlite3_prepare",
+        "sqlite3LockAndPrepare"
+      ]
+    }
+  },
+  "internal_persistent_calls_cleared": {
+    "observables": {
+      "fts3": {
+        "peak_lookaside_slots": 64,
+        "value": 42
+      },
+      "fts5": {
+        "peak_lookaside_slots": 64,
+        "value": 42
+      },
+      "rtree": {
+        "peak_lookaside_slots": 57,
+        "value": 42
+      }
+    },
+    "sites": 9
+  },
+  "native": {
+    "3.19.3": {
+      "exec": {
+        "peak_lookaside_slots": 9,
+        "value": 42
+      },
+      "fts3": {
+        "peak_lookaside_slots": 64,
+        "value": 42
+      },
+      "fts5": {
+        "peak_lookaside_slots": 62,
+        "value": 42
+      },
+      "get_table": {
+        "peak_lookaside_slots": 9,
+        "value": 42
+      },
+      "legacy": {
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "rtree": {
+        "peak_lookaside_slots": 57,
+        "value": 42
+      },
+      "v2": {
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v2_wide": {
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      }
+    },
+    "3.20.0": {
+      "exec": {
+        "function_entries": {},
+        "peak_lookaside_slots": 10,
+        "value": 42
+      },
+      "fts3": {
+        "function_entries": {
+          "fts3FilterMethod": 1,
+          "fts3SqlStmt": 8,
+          "sqlite3_prepare_v3": 7
+        },
+        "peak_lookaside_slots": 46,
+        "value": 42
+      },
+      "fts3_column": {
+        "function_entries": {
+          "fts3CursorSeekStmt": 1,
+          "fts3FilterMethod": 1,
+          "fts3SqlStmt": 8,
+          "sqlite3_prepare_v3": 8
+        },
+        "peak_lookaside_slots": 46,
+        "value": 42
+      },
+      "fts5": {
+        "function_entries": {
+          "fts5IndexPrepareStmt": 4,
+          "fts5StorageGetStmt": 5,
+          "sqlite3_prepare_v3": 7
+        },
+        "peak_lookaside_slots": 44,
+        "value": 42
+      },
+      "fts5_merge": {
+        "function_entries": {
+          "fts5DataDelete": 2,
+          "fts5IndexPrepareStmt": 5,
+          "fts5StorageGetStmt": 7,
+          "sqlite3_prepare_v3": 9
+        },
+        "peak_lookaside_slots": 44,
+        "value": 42
+      },
+      "fts5_rank": {
+        "function_entries": {
+          "fts5FindRankFunction": 1,
+          "fts5IndexPrepareStmt": 4,
+          "fts5PrepareStatement": 1,
+          "fts5StorageGetStmt": 7,
+          "sqlite3_prepare_v3": 10
+        },
+        "peak_lookaside_slots": 44,
+        "value": 42
+      },
+      "get_table": {
+        "function_entries": {},
+        "peak_lookaside_slots": 10,
+        "value": 42
+      },
+      "legacy": {
+        "function_entries": {},
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "rtree": {
+        "function_entries": {
+          "rtreeSqlInit": 1,
+          "sqlite3_prepare_v3": 8
+        },
+        "peak_lookaside_slots": 44,
+        "value": 42
+      },
+      "v2": {
+        "function_entries": {},
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v2_wide": {
+        "function_entries": {},
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v3_default": {
+        "function_entries": {
+          "sqlite3_prepare_v3": 1
+        },
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v3_persistent": {
+        "function_entries": {
+          "sqlite3_prepare_v3": 1
+        },
+        "held_lookaside_slots": 0,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v3_wide_persistent": {
+        "function_entries": {},
+        "held_lookaside_slots": 0,
+        "kept_sql": 1,
+        "value": 42
+      }
+    },
+    "wrong_utf8_v2": {
+      "exec": {
+        "peak_lookaside_slots": 2,
+        "value": 42
+      },
+      "get_table": {
+        "peak_lookaside_slots": 2,
+        "value": 42
+      },
+      "legacy": {
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v2": {
+        "held_lookaside_slots": 0,
+        "kept_sql": 1,
+        "value": 42
+      },
+      "v2_wide": {
+        "held_lookaside_slots": 4,
+        "kept_sql": 1,
+        "value": 42
+      }
+    }
+  },
+  "observed_internal_callers": {
+    "expanded": [
+      "fts3CursorSeekStmt",
+      "fts3FilterMethod",
+      "fts3SqlStmt",
+      "fts5DataDelete",
+      "fts5FindRankFunction",
+      "fts5IndexPrepareStmt",
+      "fts5PrepareStatement",
+      "fts5StorageGetStmt",
+      "rtreeSqlInit"
+    ],
+    "initial": [
+      "fts3FilterMethod",
+      "fts3SqlStmt",
+      "fts5IndexPrepareStmt",
+      "fts5StorageGetStmt",
+      "rtreeSqlInit"
+    ]
+  }
+}
