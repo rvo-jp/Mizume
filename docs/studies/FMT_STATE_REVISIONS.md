@@ -34,6 +34,14 @@ fmt の入力には、正負の整数、二進の各指数と隣の表現、固�
 
 変わるケース名と新しい値を列挙する必要は、どちらの製品でもなくなった。規則の内容と適用する書式は依然として製品判断であり、既存方式でも同じ独立検査器をビルドや CI から呼べる。ここで使った短い変換のために Kernel 専用の規則言語を追加する根拠は得られなかった。処理系で改訂を導く次の候補は、仕様変更が公開入口の対応、実装の生成、保持条件の再検証に同時に伝播し、既存の登録表と独立検査器を使っても追跡作業が残る案件とする。
 
+## 生成した条件に同じ改訂を適用する
+
+既存の旧期待値と差分の計算から、候補の実行前に各版の検査データを作った。Mizume の承認にはそのハッシュを保存し、8.0.0 と10.0.0の改訂時に旧版と新版のデータをそれぞれ再生した。新たに承認するのはケース名と状態グループ。8.0.0で変更した3件は `padded`、10.0.0で変更した4件は `alternate` に限られた。同じ `alternate` を使う互換入口も検査した。正常発行ごとに30組を検査し、9.1.0 は8.0.0の条件を引き継いだ。 [生成結果の改訂の仕様](../PROTOCOL.md#承認した規則から結果列を生成する)
+
+生成結果から旧ケースを削除する変更、入力や結果列の差し替え、承認範囲外の状態差、変更のない項目への承認を拒否した。旧生成器を指定しない場合と、旧承認と異なる出力を再生する場合も拒否した。候補に注入した指数表記の故障と、10.0.0の承認から9.1.0への切り戻しも、実行検査で拒否した。いずれも確定済みの SPG と発行先の状態を比較した。
+
+新しい入力 `2.25` を生成集合へ追加し、11ケースを3入口で検査した。この追加を承認したあとの発行も33組を実行した。上流四版の発行と拒否は、同じ条件で評価した Rust と C++ の対照でも一致した。今回比較したのは判定と引き継ぐ条件で、生成器の作成・保管・更新にかかる総費用は未計測。 広域試験で変わった16,501件の名前を列挙する方式は、現行の発行方針の16 KiB上限に収まらない。広域試験と同じ規模で範囲を承認するには、名前の列挙を省ける承認形式と出力の分割を別途検証する。 [生成データでの判定](../measurements/fmt-generated-revisions.json)
+
 ## 再現
 
 四版の公式ソースアーカイブを取得し、`fmt-7.1.3.tar.gz`、`fmt-8.0.0.tar.gz`、`fmt-9.1.0.tar.gz`、`fmt-10.0.0.tar.gz` として同じディレクトリに置く。スクリプトは SHA-256 を照合し、一時ディレクトリでビルドする。Clang、Rust、Git、Python 3.11以降を使う。実測環境は macOS arm64。 [7.1.3](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/7.1.3)・[8.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/8.0.0)・[9.1.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/9.1.0)・[10.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/10.0.0)
@@ -41,6 +49,7 @@ fmt の入力には、正負の整数、二進の各指数と隣の表現、固�
 ```sh
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives --generated
 ```
 
 広域試験は、上記の fmt に加え、SQLite の公式アマルガメーションを取得して実行する。スクリプトは SQLite のアーカイブも SHA-256 で照合する。 [SQLite 3.50.4](https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip)・[SQLite 3.51.2](https://www.sqlite.org/2026/sqlite-amalgamation-3510200.zip)

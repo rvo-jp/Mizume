@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser
 from copy import deepcopy
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -125,7 +125,17 @@ def seed(binary, graph, archive):
     return dependency, dict(module=module, abi_from=abi)
 
 
-def mizume(root, binary, archives, probe, stages):
+def generator_for(root, cases):
+    output = json.dumps(cases, separators=(",", ":"), sort_keys=True)
+    identity = sha256(output.encode()).hexdigest()
+    path = root / f"generator-{identity}"
+    path.write_text("#!/usr/bin/env python3\nfrom pathlib import Path\nimport sys\n"
+                    + f"Path(sys.argv[1]).write_bytes({output.encode()!r})\n")
+    path.chmod(0o755)
+    return identity, dict(executable=str(path), sha256=digest(path))
+
+
+def mizume(root, binary, archives, probe, stages, *, generated=False):
     root.mkdir()
     graph, approval, policy = (root / name for name in ("fmt.spg.json", "events.json", "policy.json"))
     git(root, "init", "--quiet")
@@ -135,36 +145,114 @@ def mizume(root, binary, archives, probe, stages):
     initial = dict(cases=contract(), follow_exports=True,
                    views={name: dict(mode="stream", state=group) for name, group in ROOT_VIEWS.items()})
     rows = {}
-    for stage, version, _, revisions, expected in stages:
-        events = initial if stage == "initial" else dict(pinned, **({"revise_states": revisions} if revisions else {}))
-        native_probe = dict(probe, c_exports_using=coverage, events=events, export_event_contract=True)
-        policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=anchor, native_probe=native_probe)))
+    approved_cases = contract()
+    previous_generator = None
+
+    def ship(stage, version, events, **programs):
+        native_probe = dict(probe, c_exports_using=coverage, events=events,
+                            export_event_contract=True, **programs)
+        policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=anchor,
+                                          native_probe=native_probe)))
         previous = graph.read_bytes()
-        revision = json.loads(previous)["revision"]
-        edits = [] if stage == "initial" else [dict(op="replace", id=dependency, node=dict(
-            kind="native_archive", name="fmt", sha256=archives[version].stem,
-        ))]
+        snapshot = json.loads(previous)
+        archive = dict(kind="native_archive", name="fmt", sha256=archives[version].stem)
+        edits = [] if snapshot["nodes"][str(dependency)] == archive else [dict(
+            op="replace", id=dependency, node=archive,
+        )]
         image = root / library_name(stage)
         with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives[OLD].parent),
                                      "MIZUME_RELEASE_POLICY": str(policy)}):
-            reply, result = call(binary, graph, "deliver", dict(revision=revision, edits=edits, output=image.name))
-        if expected:
-            assert not reply["isError"] and result["artifact"]["status"] == "published", result
-            summary = result["native_probe"]
-            assert digest(image) == summary["artifact_sha256"]
-            assert summary["inherited_event_views"] == {"report_number_compat": "report_number"}
+            reply, result = call(binary, graph, "deliver",
+                                 dict(revision=snapshot["revision"], edits=edits, output=image.name))
+        if reply["isError"]:
+            assert graph.read_bytes() == previous and not image.exists(), result
+            issue, = result["diagnostics"]
+            return issue
+        assert result["artifact"]["status"] == "published", result
+        summary = result["native_probe"]
+        assert digest(image) == summary["artifact_sha256"]
+        assert summary["inherited_event_views"] == {"report_number_compat": "report_number"}
+        return summary
+
+    def retain(stage, summary):
+        approval.write_text(json.dumps(summary["event_contract"], separators=(",", ":")))
+        git(root, "add", "--", approval.name)
+        return checkpoint(graph, f"Approve {stage}")
+
+    def generated_policy(source, revisions):
+        case_hash, program = generator_for(root, source)
+        programs = dict(case_generator=program)
+        if previous_generator is None:
+            events = dict(initial, cases={}, generated_cases_sha256=case_hash)
+        elif program != previous_generator:
+            events = dict(baseline=dict(pinned["baseline"], revise_generated_states={
+                name: sorted(groups) for name, groups in revisions.items()
+            }), replace_generated_cases_sha256=case_hash)
+            programs["previous_case_generator"] = previous_generator
+        else:
+            events = pinned
+        return events, programs, case_hash
+
+    for stage, version, _, revisions, expected in stages:
+        programs = {}
+        if generated:
+            proposed = amend(approved_cases, revisions)
+            events, programs, case_hash = generated_policy(proposed, revisions)
+            if stage == "padding_approved":
+                mutations = {
+                    "unauthorized_state": (proposed, {}),
+                    "dropped_case": ({name: case for name, case in proposed.items() if name != "fractional"}, revisions),
+                    "changed_input": (dict(proposed, fractional=dict(proposed["fractional"], input={"value": "2.25"})), revisions),
+                    "changed_trace": (dict(proposed, fractional=dict(proposed["fractional"], trace=[
+                        dict(kind="value", channel="extra", value=1), dict(kind="end"),
+                    ])), revisions),
+                    "unused_approval": (proposed, dict(revisions, fractional={"padded": []})),
+                }
+                for label, (cases, scope) in mutations.items():
+                    altered, executables, _ = generated_policy(cases, scope)
+                    issue = ship(label, version, altered, **executables)
+                    assert issue["code"] == "release_probe_contract_changed", (label, issue)
+                    rows[label] = dict(published=False, diagnostic=issue["code"])
+                wrong = dict(programs, previous_case_generator=programs["case_generator"])
+                issue = ship("wrong_previous_corpus", version, events, **wrong)
+                assert issue["code"] == "release_probe_generated_cases_changed", issue
+                rows["wrong_previous_corpus"] = dict(published=False, diagnostic=issue["code"])
+                issue = ship("missing_previous_generator", version, events,
+                             case_generator=programs["case_generator"])
+                assert issue["code"] == "invalid_release_probe_case_generator", issue
+                rows["missing_previous_generator"] = dict(published=False, diagnostic=issue["code"])
+        else:
+            events = initial if stage == "initial" else dict(pinned, **({"revise_states": revisions} if revisions else {}))
+        summary = ship(stage, version, events, **programs)
+        if expected is not None:
             assert summary.get("revised_event_states", {}) == {case: sorted(groups) for case, groups in revisions.items()}
-            assert summary["event_contract"]["events"]["cases"] == expected
-            approval.write_text(json.dumps(summary["event_contract"]))
-            git(root, "add", "--", approval.name)
-            anchor = checkpoint(graph, f"Approve {stage}")
+            if generated:
+                data = summary["event_contract"]["events"]
+                assert data["cases"] == {} and data["generated_cases_sha256"] == case_hash
+                approved_cases = expected
+                previous_generator = programs["case_generator"]
+            else:
+                assert summary["event_contract"]["events"]["cases"] == expected
+            anchor = retain(stage, summary)
             rows[stage] = dict(published=True, checked=summary["checked_event_cases"],
                                revised_states=summary.get("revised_event_states", {}))
         else:
-            assert reply["isError"] and graph.read_bytes() == previous and not image.exists(), result
-            issue, = result["diagnostics"]
-            assert issue["code"] == "release_probe_event_mismatch", issue
-            rows[stage] = dict(published=False, mismatch=issue["release_probe_events"])
+            assert summary["code"] == "release_probe_event_mismatch", summary
+            rows[stage] = dict(published=False, mismatch=summary["release_probe_events"])
+
+    if generated:
+        extra = dict(input={"value": "2.25"}, trace=[dict(kind="end")],
+                     state={"alternate": list(b"2.25"), "padded": list(b"00002.25")})
+        events, programs, case_hash = generated_policy(dict(approved_cases, extra_fraction=extra), {})
+        summary = ship("generated_case_addition", ALTERNATE, events, **programs)
+        assert summary["checked_event_cases"] == (len(approved_cases) + 1) * len(ALL_VIEWS), summary
+        assert summary["event_contract"]["events"]["generated_cases_sha256"] == case_hash
+        assert "revised_event_states" not in summary
+        rows["generated_case_addition"] = dict(published=True, checked=summary["checked_event_cases"])
+        anchor = retain("generated_case_addition", summary)
+        following = ship("replay_added_case", ALTERNATE, pinned, case_generator=programs["case_generator"])
+        assert following["checked_event_cases"] == summary["checked_event_cases"]
+        rows["replay_added_case"] = dict(published=True, checked=following["checked_event_cases"])
     return rows
 
 
@@ -244,7 +332,7 @@ def controls(root, archives, stages):
     return results
 
 
-def run(root, binary, sources):
+def run(root, binary, sources, *, generated=False):
     archives = prepare(root, sources)
     probe = root / "fmt-probe"
     probe.write_text("#!/usr/bin/env python3\n" + (HERE / "fmt_state_probe.py").read_text())
@@ -266,10 +354,10 @@ def run(root, binary, sources):
         ("rollback", INTERMEDIATE, by_number, {}, None),
     )
     specification = dict(executable=str(probe), sha256=digest(probe))
-    kernel = mizume(root / "mizume", binary, archives, specification, stages)
+    kernel = mizume(root / "mizume", binary, archives, specification, stages, generated=generated)
     source = controls(root, archives, stages)
-    for name, applied in kernel.items():
-        expected = source["cpp"][name]
+    for name, expected in source["cpp"].items():
+        applied = kernel[name]
         assert applied["published"] == expected["published"]
         if "mismatch" in applied:
             mismatch = applied["mismatch"]
@@ -280,10 +368,11 @@ def run(root, binary, sources):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
+    parser.add_argument("--generated", action="store_true", help="carry a case generator across releases")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-fmt-state-") as path:
-        result = run(Path(path).resolve(), args.binary.resolve(), args.archives.resolve())
+        result = run(Path(path).resolve(), args.binary.resolve(), args.archives.resolve(), generated=args.generated)
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

@@ -38,6 +38,7 @@ pub(crate) struct Approval {
     c_exports_using: Option<ExportCoverage>,
     events: Option<events::Configuration>,
     case_generator: Option<CaseGenerator>,
+    previous_case_generator: Option<CaseGenerator>,
     #[serde(default)]
     export_event_contract: bool,
     partitions_from: Option<String>,
@@ -150,14 +151,21 @@ impl Approval {
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
             && valid_digest(&self.sha256)
-            && self.case_generator.as_ref().is_none_or(|generator| {
-                generator.executable.is_absolute() && valid_digest(&generator.sha256)
-            })
+            && self
+                .case_generator
+                .as_ref()
+                .into_iter()
+                .chain(&self.previous_case_generator)
+                .all(|generator| {
+                    generator.executable.is_absolute() && valid_digest(&generator.sha256)
+                })
     }
 
     pub(crate) fn valid_events(&self) -> bool {
         self.events.as_ref().map_or(
-            !self.export_event_contract && self.case_generator.is_none(),
+            !self.export_event_contract
+                && self.case_generator.is_none()
+                && self.previous_case_generator.is_none(),
             events::Configuration::valid,
         )
     }
@@ -265,10 +273,24 @@ impl Approval {
         if self.export_event_contract {
             prepared.event_contract = Some(self.event_contract(candidate, &events)?);
         }
+        let previous_digest = prior
+            .and_then(events::Contract::generated_cases_sha256)
+            .filter(|old| Some(*old) != events.generated_cases_sha256());
+        let previous_cases = match (&self.previous_case_generator, previous_digest) {
+            (Some(generator), Some(expected)) => Some(generator.generate(expected)?),
+            (None, None) => None,
+            _ => {
+                return Err(failure(
+                    "invalid_release_probe_case_generator",
+                    None,
+                    "select a previous generator exactly when replacing an approved generated source",
+                ));
+            }
+        };
         match (&self.case_generator, events.generated_cases_sha256()) {
             (Some(generator), Some(expected)) => {
                 let bytes = generator.generate(expected)?;
-                events.add_generated_cases(&bytes)?;
+                events.add_generated_cases(&bytes, prior.zip(previous_cases.as_deref()))?;
             }
             (None, None) => {}
             _ => {

@@ -731,7 +731,11 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 生成したケースの名前は手書きのケースと重複できない。従来の結果列・入力形式・状態グループの検査を、両方を合わせた集合に適用する。観測器には従来どおり入力だけを渡す。生成結果が承認値と異なる場合は `release_probe_generated_cases_changed`、構造やケースの組み合わせが不正な場合は `invalid_release_probe_generated_cases`。生成器の承認が欠ける場合、実行ファイルのハッシュが異なる場合、実行が正常終了しない場合、出力が所定のファイルでない場合は `invalid_release_probe_case_generator` で発行を止める。
 
-`export_event_contract` の承認ファイルは、明示したケースと生成結果のハッシュを保存する。後続の発行では承認済みハッシュを維持し、同じ結果を再生する。既存の追加・改訂操作は明示ケースに使える。生成したケースは現在、一つの変更不可の集合として扱う。 [SQLite の発行試験](studies/SQLITE_PREPARE_SCOPE.md#承認したケースを生成して引き継ぐ)
+`export_event_contract` の承認ファイルは、明示したケースと生成結果のハッシュを保存する。通常の後続発行では承認済みハッシュを維持し、同じ結果を再生する。既存の `add_cases` と `revise_states` は明示ケースに使える。 [SQLite の発行試験](studies/SQLITE_PREPARE_SCOPE.md#承認したケースを生成して引き継ぐ)
+
+生成結果の更新には、新しいハッシュを `events.replace_generated_cases_sha256` に指定し、`native_probe.previous_case_generator` で旧承認の結果を再生する実行ファイルを指定する。旧生成器の形式も `case_generator` と同じ。両生成器のファイルのハッシュと、各生成結果のハッシュを照合して比較する。既存のケース名・入力・結果列を保持したまま、新しい名前のケースを追加できる。
+
+既存ケースの状態を改訂する場合は、`events.baseline.revise_generated_states:{"nan":["padded"]}` のように、変更を承認するケース名と状態グループを指定する。指定した状態は両版で検査され、実際に変更されている必要がある。ケースの削除や入力・結果列の変更、承認外の状態差、余分な改訂指定は `release_probe_contract_changed`。候補は新しい条件の全ケースで検査し、成功時は `revised_event_states` に変更した状態を返す。次の承認ファイルには新しいハッシュを保存する。 [fmt の公開版による比較](studies/FMT_STATE_REVISIONS.md#生成した条件に同じ改訂を適用する)
 
 #### 分割を変更できる連続範囲を検査する
 

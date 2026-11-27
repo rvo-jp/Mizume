@@ -213,6 +213,7 @@ pub(super) struct Changes {
     #[serde(default)]
     add_cases: Cases,
     add_generated_cases_sha256: Option<String>,
+    replace_generated_cases_sha256: Option<String>,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
     add_states: BTreeMap<String, States>,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
@@ -227,6 +228,8 @@ pub(super) struct Baseline {
     pub(super) file: String,
     #[serde(default)]
     revise_views: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_unique_keys")]
+    revise_generated_states: BTreeMap<String, Vec<String>>,
 }
 
 impl Baseline {
@@ -234,6 +237,12 @@ impl Baseline {
         history::valid_snapshot_json_name(&self.file)
             && self.revise_views.iter().all(|name| valid_metric_name(name))
             && self.revise_views.iter().collect::<BTreeSet<_>>().len() == self.revise_views.len()
+            && self.revise_generated_states.iter().all(|(name, groups)| {
+                valid_metric_name(name)
+                    && !groups.is_empty()
+                    && groups.iter().all(|group| valid_metric_name(group))
+                    && groups.iter().collect::<BTreeSet<_>>().len() == groups.len()
+            })
     }
 }
 
@@ -274,6 +283,12 @@ impl Configuration {
                         .add_generated_cases_sha256
                         .as_deref()
                         .is_none_or(valid_digest)
+                    && changes
+                        .replace_generated_cases_sha256
+                        .as_deref()
+                        .is_none_or(valid_digest)
+                    && !(changes.add_generated_cases_sha256.is_some()
+                        && changes.replace_generated_cases_sha256.is_some())
                     && changes.add_states.iter().chain(&changes.revise_states).all(
                         |(case, states)| {
                             valid_metric_name(case) && !states.is_empty() && states.valid()
@@ -309,6 +324,20 @@ impl Configuration {
                     "release_probe_contract_changed",
                     None,
                     "retain the already approved generated cases",
+                ));
+            }
+            contract.generated_cases_sha256 = Some(digest.clone());
+        }
+        if let Some(digest) = &changes.replace_generated_cases_sha256 {
+            if !contract
+                .generated_cases_sha256
+                .as_ref()
+                .is_some_and(|previous| previous != digest)
+            {
+                return Err(failure(
+                    "release_probe_contract_changed",
+                    None,
+                    "replace an existing generated cases SHA-256 with a different one",
                 ));
             }
             contract.generated_cases_sha256 = Some(digest.clone());
@@ -419,6 +448,21 @@ impl Configuration {
 }
 
 impl Cases {
+    fn generated(bytes: &[u8]) -> Outcome<Self> {
+        let invalid = || {
+            failure(
+                "invalid_release_probe_generated_cases",
+                None,
+                "generate a nonempty JSON object of valid named event cases",
+            )
+        };
+        let cases: Self = serde_json::from_slice(bytes).map_err(|_| invalid())?;
+        if cases.0.is_empty() || !cases.valid() {
+            return Err(invalid());
+        }
+        Ok(cases)
+    }
+
     fn uses_inputs(&self) -> bool {
         self.0
             .first_key_value()
@@ -480,12 +524,15 @@ impl Contract {
         self.generated_cases_sha256.as_deref()
     }
 
-    pub(super) fn add_generated_cases(&mut self, bytes: &[u8]) -> Outcome<()> {
+    pub(super) fn add_generated_cases(
+        &mut self,
+        bytes: &[u8],
+        previous: Option<(&Self, &[u8])>,
+    ) -> Outcome<()> {
         let invalid = |message| failure("invalid_release_probe_generated_cases", None, message);
-        let generated: Cases = serde_json::from_slice(bytes)
-            .map_err(|_| invalid("generate a JSON object of named event cases"))?;
-        if generated.0.is_empty() {
-            return Err(invalid("generate at least one event case"));
+        let generated = Cases::generated(bytes)?;
+        if let Some((baseline, bytes)) = previous {
+            self.preserve_generated(baseline, &Cases::generated(bytes)?, &generated)?;
         }
         for (name, case) in generated.0 {
             use std::collections::btree_map::Entry;
@@ -504,6 +551,54 @@ impl Contract {
                 "generate valid cases with the approved input mode and state groups",
             ));
         }
+        Ok(())
+    }
+
+    fn preserve_generated(&mut self, baseline: &Self, old: &Cases, new: &Cases) -> Outcome<()> {
+        let approval = self
+            .baseline
+            .as_ref()
+            .expect("generated cases have a baseline");
+        let changed = |message| failure("release_probe_contract_changed", None, message);
+        let before = baseline
+            .views
+            .values()
+            .filter_map(|view| view.state.as_deref())
+            .collect::<BTreeSet<_>>();
+        let after = self
+            .views
+            .values()
+            .filter_map(|view| view.state.as_deref())
+            .collect::<BTreeSet<_>>();
+        let mut generated_revisions = BTreeMap::new();
+        for (name, groups) in &approval.revise_generated_states {
+            let mut revised = States::default();
+            for group in groups {
+                let previous = old.0.get(name).and_then(|case| case.state(group));
+                let proposed = new.0.get(name).and_then(|case| case.state(group));
+                let Some((_, new)) = previous.zip(proposed).filter(|(old, new)| {
+                    old != new && before.contains(group.as_str()) && after.contains(group.as_str())
+                }) else {
+                    return Err(changed(format!(
+                        "select a changed generated state group checked in both versions for {name}/{group}"
+                    )));
+                };
+                revised.0.insert(group.clone(), new.to_vec());
+            }
+            generated_revisions.insert(name.clone(), revised);
+        }
+        for (name, original) in &old.0 {
+            if !new
+                .0
+                .get(name)
+                .is_some_and(|case| case.preserves(original, &after, generated_revisions.get(name)))
+            {
+                return Err(changed(format!(
+                    "retain approved input, trace and unmodified state for generated case {name}"
+                )));
+            }
+        }
+        self.revised_states.extend(generated_revisions);
         Ok(())
     }
 
@@ -556,11 +651,17 @@ impl Contract {
             .as_ref()
             .expect("event preservation was requested");
         let changed = |message| failure("release_probe_contract_changed", None, message);
-        if baseline.generated_cases_sha256.is_some()
-            && self.generated_cases_sha256 != baseline.generated_cases_sha256
+        if baseline.generated_cases_sha256.is_some() && self.generated_cases_sha256.is_none() {
+            return Err(changed(
+                "retain an approved generated cases source".to_owned(),
+            ));
+        }
+        if !approval.revise_generated_states.is_empty()
+            && (baseline.generated_cases_sha256.is_none()
+                || self.generated_cases_sha256 == baseline.generated_cases_sha256)
         {
             return Err(changed(
-                "retain the approved generated cases SHA-256".to_owned(),
+                "change the approved generated source before revising its states".to_owned(),
             ));
         }
         if baseline.follow_exports && !self.follow_exports {
