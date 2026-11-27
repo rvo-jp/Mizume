@@ -1,0 +1,61 @@
+{
+  "arch": "arm64",
+  "connect_seconds": 1,
+  "python": "3.13.5",
+  "read_seconds": 4,
+  "system": "Darwin",
+  "trials": [
+    {
+      "0.10.0": {
+        "response_headers": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.087
+        },
+        "tls_handshake": {
+          "connect_error": true,
+          "exit_code": 2,
+          "seconds": 1.085
+        }
+      },
+      "0.9.30": {
+        "response_headers": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.119
+        },
+        "tls_handshake": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.091
+        }
+      }
+    },
+    {
+      "0.10.0": {
+        "response_headers": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.095
+        },
+        "tls_handshake": {
+          "connect_error": true,
+          "exit_code": 2,
+          "seconds": 1.087
+        }
+      },
+      "0.9.30": {
+        "response_headers": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.087
+        },
+        "tls_handshake": {
+          "connect_error": false,
+          "exit_code": 2,
+          "seconds": 4.082
+        }
+      }
+    }
+  ]
+}
