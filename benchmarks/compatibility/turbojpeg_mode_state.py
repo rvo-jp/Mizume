@@ -27,7 +27,7 @@ CMAKE_CONFIGURE = ["cmake", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=cl
 BYTE_POINTER = c.POINTER(c.c_ubyte)
 
 
-def build(repository, version, commit, root):
+def build(repository, version, commit, root, *, static=False):
     actual = command(["git", "rev-parse", f"{version}^{{commit}}"], repository).decode().strip()
     if actual != commit:
         raise ValueError(f"{version} must resolve to {commit}")
@@ -36,9 +36,12 @@ def build(repository, version, commit, root):
     command(["tar", "-xf", "-", "-C", root], root, stdin=archive)
     include = root / "src" if (root / "src" / "turbojpeg.h").is_file() else root
     output = root / "build"
-    command([*CMAKE_CONFIGURE, "-S", root, "-B", output], root)
-    command(["cmake", "--build", output, "--target", "turbojpeg", "-j", "4"], root)
-    return output / library_name("libturbojpeg"), include
+    options = ["-DENABLE_STATIC=ON", "-DENABLE_SHARED=OFF"] if static else []
+    command([*CMAKE_CONFIGURE, *options, "-S", root, "-B", output], root)
+    target = "turbojpeg-static" if static else "turbojpeg"
+    command(["cmake", "--build", output, "--target", target, "-j", "4"], root)
+    filename = "libturbojpeg.a" if static else library_name("libturbojpeg")
+    return output / filename, include
 
 
 def constants(include, build_dir, modern):

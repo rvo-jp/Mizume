@@ -26,10 +26,20 @@ libjpeg-turbo 2.1.5.1、3.0.0、3.1.0 を使い、圧縮器を使い回すとき
 
 今回は実際の C ABI を直接呼んで試験を校正した。Mizume の外部資源型は名前付き構造体へのポインタを扱う。TurboJPEG の `tjhandle` は `void *` で、圧縮 API はライブラリが確保した出力バッファも返すため、三方式の発行比較では境界の適応と出力所有権の準備を含める。Rust・C++ には同じ観測と取得方針を使う RAII と発行 CI を認める。 [資源の仕様](../PROTOCOL.md#c-の資源を範囲内で使う)・[TurboJPEG 3.1.0 の C ヘッダー](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.0/src/turbojpeg.h)
 
+## 発行工程で圧縮器の取得方針を選ぶ
+
+TurboJPEG 3.0.0 と 3.1.0 の静的ライブラリを使い、同じ `encode_series` を Mizume・Rust・C++ で構築した。最大4枚の圧縮を一回の呼び出しで要求できる。三方式で共通の C アダプターが、TurboJPEG のハンドルを包み、ライブラリが確保した出力を長さ付きで呼び出し側の領域にコピーし、元の領域を解放する。取得し直す位置の決定とハンドルの生存期間は各方式が担当する。Mizume は `with_c_resource`、Rust は `Drop`、C++ は `unique_ptr` を使った。
+
+同じ検査実行ファイルで三つの取得方針を採点した。42枚の JPEG のモードと寸法を確認し、可逆フレームは独立の復号器で全画素を比較した。空の系列、範囲外の枚数、容量不足でも、戻り値と書き込み範囲を確認した。3.0.0 の再利用候補は12件のモード違いで拒否され、三方式とも可逆から非可逆へ切り替えるときだけ取得し直す方針を選んだ。3.1.0 では三方式とも再利用を選んだ。合格した候補の中で取得回数が最も少ない方針を選ぶ手順は比較用ドライバーで共通にした。
+
+Mizume では承認済みの検査を `deliver` に組み込み、同じ確定版から三候補を検証した。選んだ候補のハッシュを別の合格候補に使うと、発行を拒否して確定版を保持した。正しい候補を発行し、事前検証と発行先の SHA-256 が一致することを確認した。依存を更新するときも旧版のバイナリを維持し、空の系列に関する旧条件を照合した。Rust・C++ の対照は同じ検査で候補を採点した。 別ディレクトリでの再ビルドでも、候補の判定、取得回数、Mizume の発行ファイルのハッシュが一致した。三方式の出力と取得方針が一致したため、この例だけでは採用費用の優位は判断できない。準備の総費用、実行時間、実エージェントの作業は未計測。 [発行結果と対照の記録](../measurements/turbojpeg-release.json)・[候補を確定前に検証する操作](../PROTOCOL.md#確定前に発行候補を比較する)
+
 ## 再現
 
 macOS arm64、Apple Clang、CMake、Python 3 を使用した。対象のタグとコミットを照合して共有ライブラリをビルドし、出力の検査に使う整数定数は各版の C ヘッダーから取得する。SIMD を有効にする構成を指定した。予備試行の SIMD 無効構成では 3.0.0 が生成した非可逆 JPEG の一部を復号器が拒否したため、モードの比較には復号が成立した構成を使った。 [3.0.1 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.1/ChangeLog.md)
 
 ```sh
 python3 -m benchmarks.compatibility.turbojpeg_mode_state /path/to/libjpeg-turbo
+cargo build --release --locked
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo
 ```

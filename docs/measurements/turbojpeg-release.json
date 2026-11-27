@@ -1,0 +1,180 @@
+{
+  "matching_trials": 2,
+  "native_timeout_ms": 8000,
+  "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191",
+  "processor_sha256": "1a3bb6e9bc6ec3a9a27e810c77cda2f98023a5f4ef94fe0c7ffe0980db8ecc13",
+  "releases": {
+    "3.0.0": {
+      "archive_sha256": "00dd9aa1194b24b8fc57792fef0c400056b1127a9b29e96f37c48126d9fd1942",
+      "different_candidate_refused": "release_preflight_changed",
+      "native_probe": {
+        "artifact_sha256": "75f348c9f1d5451ca862aa623b76a90027f999dc6e981241e393fcd0cc032c1c",
+        "metrics": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191"
+      },
+      "previous_examples": 0,
+      "revision": 2,
+      "selected": "recreate_on_disable",
+      "source_controls": {
+        "cpp": {
+          "selected": "recreate_on_disable",
+          "trials": {
+            "recreate_on_change": {
+              "artifact_sha256": "b25da97cde2ee59877c3998f9b3bf7cca989d928e2fdcf8244daad5d0f2ca6db",
+              "eligible": true
+            },
+            "recreate_on_disable": {
+              "artifact_sha256": "c381f9a1a04e918cd5f8f207834aecea7982b0a8af1dac06e16a912c6fd9df98",
+              "eligible": true
+            },
+            "reuse": {
+              "artifact_sha256": "73387728d7ea6a50d9274c6bcb000ac54553461199fea13df74c8cd848784938",
+              "eligible": false
+            }
+          }
+        },
+        "rust": {
+          "selected": "recreate_on_disable",
+          "trials": {
+            "recreate_on_change": {
+              "artifact_sha256": "b30a6645538f6bb9140d10a0c349b749a828c16121a1d261b5498dc697a59720",
+              "eligible": true
+            },
+            "recreate_on_disable": {
+              "artifact_sha256": "b1272a250f8e7570bb1ac738b5b50978aecb2d8bd3357297b350cd364be94fe3",
+              "eligible": true
+            },
+            "reuse": {
+              "artifact_sha256": "726803ba1ef274c0ddbd96df8304f4c9ead1e6544f7453a09eef2ccb3da01f9d",
+              "eligible": false
+            }
+          }
+        }
+      },
+      "trials": {
+        "recreate_on_change": {
+          "artifact_sha256": "baa023770c4b24079c4d603db5a42eafeeb7f1913a411e0b4ad2d41530cf10cc",
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 27.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          },
+          "preflight_sha256": "c771f77f3d4de53f4b6ddc7054aff8c7c9c5b6733d6af756366d21226599b66a"
+        },
+        "recreate_on_disable": {
+          "artifact_sha256": "75f348c9f1d5451ca862aa623b76a90027f999dc6e981241e393fcd0cc032c1c",
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 21.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          },
+          "preflight_sha256": "1a65f85918475bca50f753eacc8c6e1124862336129b75ac5c94c496645fe030"
+        },
+        "reuse": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 12.0,
+            "passed": 30.0,
+            "wrong_mode": 12.0
+          },
+          "rejected": "release_probe_failed"
+        }
+      },
+      "verified_examples": 1
+    },
+    "3.1.0": {
+      "archive_sha256": "f1ccf9666168a7089438d2b1cb9e0e5f76a3bf28de7ff34a9c18c24ed9bef93e",
+      "different_candidate_refused": "release_preflight_changed",
+      "native_probe": {
+        "artifact_sha256": "9fd25ac607ba738986b8d10cdbb5deb4456b209e9f5449d084727e2ed4dac545",
+        "metrics": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191"
+      },
+      "previous_examples": 1,
+      "revision": 3,
+      "selected": "reuse",
+      "source_controls": {
+        "cpp": {
+          "selected": "reuse",
+          "trials": {
+            "recreate_on_change": {
+              "artifact_sha256": "1e5fed832e69fa85bd511bb413909f23879aaf7025b3619fc84ec58c26928e48",
+              "eligible": true
+            },
+            "recreate_on_disable": {
+              "artifact_sha256": "333da2c290569794e1d7da055a51875f8d53716028cd819097af799610649a9d",
+              "eligible": true
+            },
+            "reuse": {
+              "artifact_sha256": "2eedb02494d756b03cbc7727a28e80dc042554d8019c8a3c2030af0b50b3f911",
+              "eligible": true
+            }
+          }
+        },
+        "rust": {
+          "selected": "reuse",
+          "trials": {
+            "recreate_on_change": {
+              "artifact_sha256": "fdd824f770de248d1296d1a22f68965c86ae59265ee63c1151b13750c57f260e",
+              "eligible": true
+            },
+            "recreate_on_disable": {
+              "artifact_sha256": "fcc21b69ead613c6dc314d92c0a3b90b22c28367dc4ee234ec1389da67fc4e94",
+              "eligible": true
+            },
+            "reuse": {
+              "artifact_sha256": "dee4dce62d079757c4605a075ed7a5cb1516d2548eff4c3b50f6a29f43e32ed0",
+              "eligible": true
+            }
+          }
+        }
+      },
+      "trials": {
+        "recreate_on_change": {
+          "artifact_sha256": "343fc4eaaf34eb754453706d3a2e1d43be4ead96e3a26128ded12d425a4752ca",
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 27.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          },
+          "preflight_sha256": "0b189b000c2133a23c25ad96a7bb322e18d49f60eea850ea1837644687766b5c"
+        },
+        "recreate_on_disable": {
+          "artifact_sha256": "bed09ddc2d920c932237ee56993ffd4c42ce07ebb145b3de438998433ab8ade6",
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 21.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          },
+          "preflight_sha256": "3f7abe50475bc70e7588b6518f0d7ec1ccc15d6066360c310001da124a3cecf6"
+        },
+        "reuse": {
+          "artifact_sha256": "9fd25ac607ba738986b8d10cdbb5deb4456b209e9f5449d084727e2ed4dac545",
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 12.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          },
+          "preflight_sha256": "c76ac93d0534d039a078e985d2986786f053e93ad0c1ea4a7a0f3f0152a011cc"
+        }
+      },
+      "verified_examples": 1
+    }
+  },
+  "target": "Darwin arm64"
+}
