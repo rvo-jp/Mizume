@@ -65,7 +65,7 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `requirements` の各行には根拠の種類 `evidence` が付く。`saved_example` は保存した実行例、`saved_condition` は結果互換性や呼び出し制約などの保存条件、`statement` は記述した要求。照会自体は例や条件を実行しない。同じ文と保持状態を持つ実行例は代表 ID と `occurrences` にまとめる。各関数は最大4行。追加の行がある場合は `requirements_omitted:true` を返し、長い文やページの文量上限を超える文には `statement_omitted:true` を返す。詳細は `nodes` に要求 ID、全参照元は関数 ID を `incoming_to` に指定する。空の配列は該当する直接要求が登録されていないことを示す。
 
-指定した入力・結果の組が保存されている入口を探す場合は、API 照会に `case:{"inputs":[1],"expected_result":84}` を加える。入力と期待値はいずれも `i32`・`bool`・`size` のリテラル。要求一覧の代わりに `saved_example` を返す。同じ型付き入力を持つ直接例が一致すれば `matches`、異なれば `differs`、両方あれば `conflicting`、なければ `unrecorded`。該当する例の ID を取得できる。関数を差し替える試験は対象外。保存済み期待値の照会なので、実測や未登録入力への一般化には別の検証が要る。
+指定した入力・結果の組が保存されている入口を探す場合は、API 照会に `case:{"inputs":[1],"expected_result":84}` を加える。入力と期待値はいずれも `i32`・`bool`・`size` のリテラル。要求一覧の代わりに `saved_example` を返す。同じ型付き入力を持つ直接例が一致すれば `matches`、異なれば `differs`、両方あれば `conflicting`、なければ `unrecorded`。署名と入力・結果の型が合わない入口には `incompatible` を返す。該当する例の ID を取得できる。関数を差し替える試験は対象外。保存済み期待値の照会なので、実測や未登録入力への一般化には別の検証が要る。
 
 `overview` に `include_nodes: true` を指定すると、現在のページのルートと包含子孫を ID ごとの `nodes` マップで一括取得できる。関数名やモジュールで絞り込むと表示された関数が起点になる。呼び出し先や要求から実装への参照はたどらない。マップの非整形 JSON が 12 KiB を超えると、ルート一覧に `nodes_omitted: "byte_limit"` を添える。残りのバイト数に収まる部分木があれば、`partial.roots` にそのルート ID を、`partial.nodes` に当該部分木の全ノードを返す。ページの ID 順に各ルートを試し、収まらない部分木を飛ばして後続を調べる。未収録の関数は名前で絞るか `nodes` の部分木照会で取得する。
 

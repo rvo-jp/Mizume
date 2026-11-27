@@ -1,5 +1,8 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
-use crate::model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue};
+use crate::{
+    check::example_target_matches,
+    model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -195,8 +198,14 @@ pub(super) fn project(
             };
             object.insert("module".into(), json!({"id":module,"name":name}));
             let requirements = &selected[&id];
-            if case.is_some() {
-                object.insert("saved_example".into(), requirements.example.view());
+            if let Some((inputs, result)) = &case {
+                let evidence =
+                    if example_target_matches(graph, memberships, id, result.ty(), inputs) {
+                        requirements.example.view()
+                    } else {
+                        json!({"status":"incompatible"})
+                    };
+                object.insert("saved_example".into(), evidence);
                 return summary;
             }
             if requirements.omitted {

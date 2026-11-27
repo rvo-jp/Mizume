@@ -941,6 +941,15 @@ fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
         conflicted["exports"][1]["saved_example"],
         json!({"status":"matches","id":10})
     );
+    let (_, wrong_type) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_c_api","module":"codec","case":{"inputs":[-1],"expected_result":true}}),
+    );
+    assert_eq!(
+        wrong_type["exports"][0]["saved_example"],
+        json!({"status":"incompatible"}),
+    );
     session.close();
 }
 
@@ -987,7 +996,7 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
         (
             json!([size, 1]),
             size.clone(),
-            json!({"status":"unrecorded"}),
+            json!({"status":"incompatible"}),
         ),
     ] {
         let (failed, view) = tool(
