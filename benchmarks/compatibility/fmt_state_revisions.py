@@ -274,6 +274,17 @@ def control_source(arm):
     return "\n".join(lines) + "\n"
 
 
+def link_control(arm, source, archive, output):
+    if arm == "rust":
+        runtime = "-lstdc++" if LINUX else "-lc++"
+        args = ["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
+                "-C", f"link-arg={archive}", "-C", f"link-arg={runtime}"]
+    else:
+        args = ["clang++", "-O2", "-fvisibility=hidden", *SHARED_COMPILER_OPTIONS, source, archive]
+    command([*args, "-o", output], source.parent)
+    assert exported_symbols(output) == ALL_VIEWS.keys(), (arm, output)
+
+
 def controls(root, archives, stages):
     results = {}
     for arm in ("cpp", "rust"):
@@ -289,14 +300,7 @@ def controls(root, archives, stages):
         binaries = {}
         for version, archive in archives.items():
             image = directory / library_name(version)
-            if arm == "rust":
-                runtime = "-lstdc++" if LINUX else "-lc++"
-                args = ["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
-                        "-C", f"link-arg={archive}", "-C", f"link-arg={runtime}"]
-            else:
-                args = ["clang++", "-O2", "-fvisibility=hidden", *SHARED_COMPILER_OPTIONS, source, archive]
-            command([*args, "-o", image], directory)
-            assert exported_symbols(image) == ALL_VIEWS.keys(), (arm, version, exported_symbols(image))
+            link_control(arm, source, archive, image)
             binaries[version] = image
         rows = {}
         for stage, version, expected_mismatches, revisions, expected in stages:

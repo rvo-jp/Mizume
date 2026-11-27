@@ -1,0 +1,61 @@
+{
+  "corpus_bytes": 14358737,
+  "inputs": {
+    "count": 61711,
+    "ieee754_bits_sha256": "f34a2a01f3d56e04435bd0d7c5a9c376f08a2036ba69911841340e77d51aa091"
+  },
+  "mizume": {
+    "accepted_receipt_bytes": 776,
+    "checked": 185133,
+    "derived_event_config_bytes": 230,
+    "fault": {
+      "actual": 50,
+      "case": "bits_44b52d02c7e14af6",
+      "expected": 49,
+      "index": 0,
+      "state": "alternate",
+      "view": "report_number"
+    },
+    "generated_revisions": 16501,
+    "incorrect_value": "release_probe_contract_changed",
+    "named_event_config_bytes": 627201,
+    "revision_policy_bytes": 1237,
+    "unpinned_rule": "release_probe_generated_cases_changed"
+  },
+  "source_controls": {
+    "cpp": {
+      "10.0.0": {
+        "checked": 185133,
+        "mismatches": {}
+      },
+      "10.0.0_fault": {
+        "checked": 185133,
+        "mismatches": {
+          "report_number": [
+            "bits_44b52d02c7e14af6"
+          ],
+          "report_number_compat": [
+            "bits_44b52d02c7e14af6"
+          ]
+        }
+      }
+    },
+    "rust": {
+      "10.0.0": {
+        "checked": 185133,
+        "mismatches": {}
+      },
+      "10.0.0_fault": {
+        "checked": 185133,
+        "mismatches": {
+          "report_number": [
+            "bits_44b52d02c7e14af6"
+          ],
+          "report_number_compat": [
+            "bits_44b52d02c7e14af6"
+          ]
+        }
+      }
+    }
+  }
+}

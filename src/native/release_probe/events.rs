@@ -13,7 +13,7 @@ use std::{
     path::Path,
 };
 
-use super::{read_report, valid_digest, valid_metric_name};
+use super::{MAX_GENERATED_JSON_BYTES, read_report, valid_digest, valid_metric_name};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -131,6 +131,12 @@ struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<Str
 
 #[derive(Deserialize)]
 #[serde(transparent)]
+struct GeneratedRevisions(
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, States>,
+);
+
+#[derive(Deserialize)]
+#[serde(transparent)]
 struct ObservedCases(
     #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, ObservedCase>,
 );
@@ -197,6 +203,8 @@ pub(super) struct Contract {
     baseline: Option<Baseline>,
     #[serde(skip)]
     revised_states: BTreeMap<String, States>,
+    #[serde(skip)]
+    generated_revised_states_count: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +238,7 @@ pub(super) struct Baseline {
     revise_views: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
     revise_generated_states: BTreeMap<String, Vec<String>>,
+    generated_revision_sha256: Option<String>,
 }
 
 impl Baseline {
@@ -237,6 +246,11 @@ impl Baseline {
         history::valid_snapshot_json_name(&self.file)
             && self.revise_views.iter().all(|name| valid_metric_name(name))
             && self.revise_views.iter().collect::<BTreeSet<_>>().len() == self.revise_views.len()
+            && self
+                .generated_revision_sha256
+                .as_deref()
+                .is_none_or(valid_digest)
+            && (self.generated_revision_sha256.is_none() || self.revise_generated_states.is_empty())
             && self.revise_generated_states.iter().all(|(name, groups)| {
                 valid_metric_name(name)
                     && !groups.is_empty()
@@ -524,15 +538,24 @@ impl Contract {
         self.generated_cases_sha256.as_deref()
     }
 
+    pub(super) fn generated_revision_sha256(&self) -> Option<&str> {
+        self.baseline.as_ref()?.generated_revision_sha256.as_deref()
+    }
+
+    pub(super) fn generated_revised_states_count(&self) -> Option<usize> {
+        self.generated_revised_states_count
+    }
+
     pub(super) fn add_generated_cases(
         &mut self,
         bytes: &[u8],
         previous: Option<(&Self, &[u8])>,
+        revisions: Option<&[u8]>,
     ) -> Outcome<()> {
         let invalid = |message| failure("invalid_release_probe_generated_cases", None, message);
         let generated = Cases::generated(bytes)?;
         if let Some((baseline, bytes)) = previous {
-            self.preserve_generated(baseline, &Cases::generated(bytes)?, &generated)?;
+            self.preserve_generated(baseline, &Cases::generated(bytes)?, &generated, revisions)?;
         }
         for (name, case) in generated.0 {
             use std::collections::btree_map::Entry;
@@ -554,7 +577,13 @@ impl Contract {
         Ok(())
     }
 
-    fn preserve_generated(&mut self, baseline: &Self, old: &Cases, new: &Cases) -> Outcome<()> {
+    fn preserve_generated(
+        &mut self,
+        baseline: &Self,
+        old: &Cases,
+        new: &Cases,
+        revisions: Option<&[u8]>,
+    ) -> Outcome<()> {
         let approval = self
             .baseline
             .as_ref()
@@ -570,23 +599,56 @@ impl Contract {
             .values()
             .filter_map(|view| view.state.as_deref())
             .collect::<BTreeSet<_>>();
-        let mut generated_revisions = BTreeMap::new();
-        for (name, groups) in &approval.revise_generated_states {
-            let mut revised = States::default();
-            for group in groups {
-                let previous = old.0.get(name).and_then(|case| case.state(group));
-                let proposed = new.0.get(name).and_then(|case| case.state(group));
-                let Some((_, new)) = previous.zip(proposed).filter(|(old, new)| {
-                    old != new && before.contains(group.as_str()) && after.contains(group.as_str())
-                }) else {
-                    return Err(changed(format!(
-                        "select a changed generated state group checked in both versions for {name}/{group}"
-                    )));
-                };
-                revised.0.insert(group.clone(), new.to_vec());
+        let changed_state = |name: &str, group: &str| -> Outcome<&[i64]> {
+            let previous = old.0.get(name).and_then(|case| case.state(group));
+            let proposed = new.0.get(name).and_then(|case| case.state(group));
+            let Some((_, value)) = previous
+                .zip(proposed)
+                .filter(|(old, new)| old != new && before.contains(group) && after.contains(group))
+            else {
+                return Err(changed(format!(
+                    "select a changed generated state group checked in both versions for {name}/{group}"
+                )));
+            };
+            Ok(value)
+        };
+
+        let generated_revisions = if let Some(bytes) = revisions {
+            let invalid = || {
+                failure(
+                    "invalid_release_probe_generated_cases",
+                    None,
+                    "generate a JSON object of named cases and nonempty state groups",
+                )
+            };
+            let GeneratedRevisions(derived) =
+                serde_json::from_slice(bytes).map_err(|_| invalid())?;
+            for (name, states) in &derived {
+                if !valid_metric_name(name) || states.is_empty() || !states.valid() {
+                    return Err(invalid());
+                }
+                for (group, expected) in &states.0 {
+                    if changed_state(name, group)? != expected {
+                        return Err(changed(format!(
+                            "use the approved derived state for generated case {name}/{group}"
+                        )));
+                    }
+                }
             }
-            generated_revisions.insert(name.clone(), revised);
-        }
+            derived
+        } else {
+            let mut specified = BTreeMap::new();
+            for (name, groups) in &approval.revise_generated_states {
+                let mut revised = States::default();
+                for group in groups {
+                    revised
+                        .0
+                        .insert(group.clone(), changed_state(name, group)?.to_vec());
+                }
+                specified.insert(name.clone(), revised);
+            }
+            specified
+        };
         for (name, original) in &old.0 {
             if !new
                 .0
@@ -598,7 +660,16 @@ impl Contract {
                 )));
             }
         }
-        self.revised_states.extend(generated_revisions);
+        if revisions.is_some() {
+            self.generated_revised_states_count = Some(
+                generated_revisions
+                    .values()
+                    .map(|states| states.0.len())
+                    .sum(),
+            );
+        } else {
+            self.revised_states.extend(generated_revisions);
+        }
         Ok(())
     }
 
@@ -656,7 +727,8 @@ impl Contract {
                 "retain an approved generated cases source".to_owned(),
             ));
         }
-        if !approval.revise_generated_states.is_empty()
+        if (!approval.revise_generated_states.is_empty()
+            || approval.generated_revision_sha256.is_some())
             && (baseline.generated_cases_sha256.is_none()
                 || self.generated_cases_sha256 == baseline.generated_cases_sha256)
         {
@@ -796,7 +868,12 @@ impl Contract {
                 "write a JSON observation of every approved view and case to the events file",
             )
         };
-        let bytes = read_report(path, LIMIT).ok_or_else(invalid)?;
+        let limit = if self.generated_cases_sha256.is_some() {
+            MAX_GENERATED_JSON_BYTES
+        } else {
+            LIMIT
+        };
+        let bytes = read_report(path, limit).ok_or_else(invalid)?;
         let actual: Observation = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
         let views = self.resolved_views(inherited);
         if actual

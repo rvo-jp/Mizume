@@ -26,6 +26,7 @@ use std::{
 };
 
 const MAX_APPROVED_EVENT_BYTES: usize = 16 * 1024;
+const MAX_GENERATED_JSON_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +40,7 @@ pub(crate) struct Approval {
     events: Option<events::Configuration>,
     case_generator: Option<CaseGenerator>,
     previous_case_generator: Option<CaseGenerator>,
+    revision_generator: Option<CaseGenerator>,
     #[serde(default)]
     export_event_contract: bool,
     partitions_from: Option<String>,
@@ -122,6 +124,8 @@ pub(crate) struct Receipt {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     revised_event_states: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    generated_revised_states_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     partitions: Option<partitions::Receipt>,
 }
 
@@ -156,6 +160,7 @@ impl Approval {
                 .as_ref()
                 .into_iter()
                 .chain(&self.previous_case_generator)
+                .chain(&self.revision_generator)
                 .all(|generator| {
                     generator.executable.is_absolute() && valid_digest(&generator.sha256)
                 })
@@ -165,7 +170,8 @@ impl Approval {
         self.events.as_ref().map_or(
             !self.export_event_contract
                 && self.case_generator.is_none()
-                && self.previous_case_generator.is_none(),
+                && self.previous_case_generator.is_none()
+                && self.revision_generator.is_none(),
             events::Configuration::valid,
         )
     }
@@ -277,7 +283,7 @@ impl Approval {
             .and_then(events::Contract::generated_cases_sha256)
             .filter(|old| Some(*old) != events.generated_cases_sha256());
         let previous_cases = match (&self.previous_case_generator, previous_digest) {
-            (Some(generator), Some(expected)) => Some(generator.generate(expected)?),
+            (Some(generator), Some(expected)) => Some(generator.generate(expected, None)?),
             (None, None) => None,
             _ => {
                 return Err(failure(
@@ -287,10 +293,31 @@ impl Approval {
                 ));
             }
         };
+        let revisions = match (
+            &self.revision_generator,
+            events.generated_revision_sha256(),
+            previous_cases.as_deref(),
+        ) {
+            (Some(generator), Some(expected), Some(previous)) => {
+                Some(generator.generate(expected, Some(previous))?)
+            }
+            (None, None, _) => None,
+            _ => {
+                return Err(failure(
+                    "invalid_release_probe_case_generator",
+                    None,
+                    "select a revision generator and approval SHA-256 when deriving changes from the previous cases",
+                ));
+            }
+        };
         match (&self.case_generator, events.generated_cases_sha256()) {
             (Some(generator), Some(expected)) => {
-                let bytes = generator.generate(expected)?;
-                events.add_generated_cases(&bytes, prior.zip(previous_cases.as_deref()))?;
+                let bytes = generator.generate(expected, None)?;
+                events.add_generated_cases(
+                    &bytes,
+                    prior.zip(previous_cases.as_deref()),
+                    revisions.as_deref(),
+                )?;
             }
             (None, None) => {}
             _ => {
@@ -517,6 +544,9 @@ impl Approval {
         let revised_event_states = events
             .as_ref()
             .map_or_else(BTreeMap::new, events::Contract::revised_states);
+        let generated_revised_states_count = events
+            .as_ref()
+            .and_then(events::Contract::generated_revised_states_count);
         let events_path = work.path().join("events.json");
         if events.is_some() {
             arguments.push(probe_argument(&events_path)?);
@@ -592,14 +622,14 @@ impl Approval {
             inherited_event_views: inherited_views,
             revised_event_views: revised_views,
             revised_event_states,
+            generated_revised_states_count,
             partitions,
         })
     }
 }
 
 impl CaseGenerator {
-    fn generate(&self, expected: &str) -> Outcome<Vec<u8>> {
-        const MAX_CASES_BYTES: u64 = 512 * 1024;
+    fn generate(&self, expected: &str, previous: Option<&[u8]>) -> Outcome<Vec<u8>> {
         let invalid = |message| failure("invalid_release_probe_case_generator", None, message);
         if !fs::metadata(&self.executable).is_ok_and(|metadata| metadata.is_file()) {
             return Err(invalid(
@@ -615,23 +645,24 @@ impl CaseGenerator {
             ));
         }
         let output = work.path().join("cases.json");
-        let executed = process::execute_native(
-            &program,
-            vec![probe_argument(&output)?],
-            work.path(),
-            Stdio::null(),
-        )
-        .map_err(probe_io)?;
+        let mut arguments = vec![probe_argument(&output)?];
+        if let Some(bytes) = previous {
+            let input = work.path().join("previous-cases.json");
+            fs::write(&input, bytes).map_err(probe_io)?;
+            arguments.push(probe_argument(&input)?);
+        }
+        let executed = process::execute_native(&program, arguments, work.path(), Stdio::null())
+            .map_err(probe_io)?;
         if !matches!(executed, Execution::Exited { code: 0 }) {
             return Err(invalid("the approved case generator did not complete"));
         }
-        let bytes = read_report(&output, MAX_CASES_BYTES)
-            .ok_or_else(|| invalid("generate a regular cases JSON file of at most 512 KiB"))?;
+        let bytes = read_report(&output, MAX_GENERATED_JSON_BYTES)
+            .ok_or_else(|| invalid("generate a regular JSON file of at most 32 MiB"))?;
         if format!("{:x}", Sha256::digest(&bytes)) != expected {
             return Err(failure(
                 "release_probe_generated_cases_changed",
                 None,
-                "the generated cases differ from the approved SHA-256",
+                "the generated JSON differs from the approved SHA-256",
             ));
         }
         Ok(bytes)

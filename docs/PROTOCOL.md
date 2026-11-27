@@ -695,7 +695,7 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 入力付きの契約では、Kernel がケース名と `input` の対応だけを一時 JSON ファイルに書き、その絶対パスを検査の最後の引数として渡す。検査用実行ファイルはこの入力を候補に適用して観測を返す。期待値の照合は Kernel が行い、終了後に入力ファイルの内容や種類が変わっていれば `release_probe_inputs_changed` で止める。
 
-承認済みの検査用実行ファイルには、従来の引数に続けて観測ファイルの絶対パスが渡る。候補を観測し、ビュー名からケース名、その観測結果の配列へ対応する JSON を書く。上の例では、`{"fetch_rows":{"conflict":[…]},"fetch_all":{"conflict":[…]},"fetch_first":{"conflict":[…]}}` の形になる。全ビューと全ケースを含め、観測ファイルは512 KiB以内とする。Kernel が期待値を導出して観測と照合し、合格時は `native_probe.checked_event_cases` に検査した組数を返す。不一致の場合は `release_probe_event_mismatch` が、最初の差を `release_probe_events` の `view`、`case`、0始まりの `index`、`expected`、`actual` で返す。結果がその位置まで無い場合は `null`。観測が欠けるか形式が不正なら `invalid_release_probe_events` となる。
+承認済みの検査用実行ファイルには、従来の引数に続けて観測ファイルの絶対パスが渡る。候補を観測し、ビュー名からケース名、その観測結果の配列へ対応する JSON を書く。上の例では、`{"fetch_rows":{"conflict":[…]},"fetch_all":{"conflict":[…]},"fetch_first":{"conflict":[…]}}` の形になる。全ビューと全ケースを含め、観測ファイルは通常512 KiB以内とする。Kernel が期待値を導出して観測と照合し、合格時は `native_probe.checked_event_cases` に検査した組数を返す。不一致の場合は `release_probe_event_mismatch` が、最初の差を `release_probe_events` の `view`、`case`、0始まりの `index`、`expected`、`actual` で返す。結果がその位置まで無い場合は `null`。観測が欠けるか形式が不正なら `invalid_release_probe_events` となる。
 
 入力付きのケースでは、`state:{"after_all":[1,3,4],"after_first":[1,3]}` のように、実行後の状態を名前付きの整数列で登録できる。状態を検査するビューの `state` にグループ名を指定し、全ケースにそのグループを用意する。観測器はそのビューの各ケースを `{"trace":[…],"state":[1,3,4]}` で報告する。引数の入力ファイルに期待する状態は含まれない。Kernel は結果列を投影して照合し、状態列も順序と値を照合する。状態が不一致なら `release_probe_event_mismatch` の `release_probe_events` に状態グループ名 `state` と、異なる位置の整数または `null` を返す。要求された状態の観測自体が欠けていれば `invalid_release_probe_events` となる。`state` を指定しないビューは結果列を照合する。観測器が同じ報告に状態も含めることはできる。 [SQLx の保存行の検査](studies/SQLX_STREAM_TERMINATION.md#入力と保存結果を一緒に引き継ぐ)
 
@@ -727,15 +727,23 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 発行環境で `native_probe.case_generator:{"executable":"/absolute/path/to/generator","sha256":"<実行ファイルの SHA-256>"}` を設定し、`events.generated_cases_sha256` に生成結果の SHA-256 を指定できる。新規の契約では `cases` と併用でき、生成したケースだけを使うなら `cases` を省略できる。既存の承認に初めて追加する場合は `events.add_generated_cases_sha256` を `baseline` とともに指定する。実行ファイルと生成結果のハッシュはいずれも64桁の小文字16進数。
 
-発行前に、Kernel は発行環境が指定した生成器を一時領域にコピーしてハッシュを照合し、出力先の絶対パス一つを渡して実行する。生成器には候補成果物のパスを渡さない。生成器は通常の `cases` と同じ形式の JSON オブジェクトを、512 KiB 以内の通常ファイルに書く。出力は空白も含むバイト列のハッシュで照合する。初回承認時は発行担当が同じ生成器で出力を確認してハッシュを記録する。
+発行前に、Kernel は発行環境が指定した生成器を一時領域にコピーしてハッシュを照合し、出力先の絶対パス一つを渡して実行する。生成器には候補成果物のパスを渡さない。生成器は通常の `cases` と同じ形式の JSON オブジェクトを、32 MiB 以内の通常ファイルに書く。出力は空白も含むバイト列のハッシュで照合する。初回承認時は発行担当が同じ生成器で出力を確認してハッシュを記録する。
 
-生成したケースの名前は手書きのケースと重複できない。従来の結果列・入力形式・状態グループの検査を、両方を合わせた集合に適用する。観測器には従来どおり入力だけを渡す。生成結果が承認値と異なる場合は `release_probe_generated_cases_changed`、構造やケースの組み合わせが不正な場合は `invalid_release_probe_generated_cases`。生成器の承認が欠ける場合、実行ファイルのハッシュが異なる場合、実行が正常終了しない場合、出力が所定のファイルでない場合は `invalid_release_probe_case_generator` で発行を止める。
+生成したケースの名前は手書きのケースと重複できない。従来の結果列・入力形式・状態グループの検査を、両方を合わせた集合に適用する。観測器には従来どおり入力だけを渡す。生成ケースを使う契約の観測ファイルの上限は32 MiB。生成結果が承認値と異なる場合は `release_probe_generated_cases_changed`、構造やケースの組み合わせが不正な場合は `invalid_release_probe_generated_cases`。生成器の承認が欠ける場合、実行ファイルのハッシュが異なる場合、実行が正常終了しない場合、出力が所定のファイルでない場合は `invalid_release_probe_case_generator` で発行を止める。
 
 `export_event_contract` の承認ファイルは、明示したケースと生成結果のハッシュを保存する。通常の後続発行では承認済みハッシュを維持し、同じ結果を再生する。既存の `add_cases` と `revise_states` は明示ケースに使える。 [SQLite の発行試験](studies/SQLITE_PREPARE_SCOPE.md#承認したケースを生成して引き継ぐ)
 
 生成結果の更新には、新しいハッシュを `events.replace_generated_cases_sha256` に指定し、`native_probe.previous_case_generator` で旧承認の結果を再生する実行ファイルを指定する。旧生成器の形式も `case_generator` と同じ。両生成器のファイルのハッシュと、各生成結果のハッシュを照合して比較する。既存のケース名・入力・結果列を保持したまま、新しい名前のケースを追加できる。
 
 既存ケースの状態を改訂する場合は、`events.baseline.revise_generated_states:{"nan":["padded"]}` のように、変更を承認するケース名と状態グループを指定する。指定した状態は両版で検査され、実際に変更されている必要がある。ケースの削除や入力・結果列の変更、承認外の状態差、余分な改訂指定は `release_probe_contract_changed`。候補は新しい条件の全ケースで検査し、成功時は `revised_event_states` に変更した状態を返す。次の承認ファイルには新しいハッシュを保存する。 [fmt の公開版による比較](studies/FMT_STATE_REVISIONS.md#生成した条件に同じ改訂を適用する)
+
+#### 旧期待値に規則を適用して改訂を承認する
+
+改訂するケースと新しい状態を旧期待値から導く場合は、`native_probe.revision_generator` に生成器の絶対パスと SHA-256 を指定し、`events.baseline.generated_revision_sha256` にその出力の SHA-256 を指定する。`replace_generated_cases_sha256` と旧・新版のケース生成器を使う更新で利用できる。この方式では `revise_generated_states` のケース名列挙を省く。
+
+Kernel は先に旧ケース生成器の出力を旧承認のハッシュと照合する。改訂の生成器には第1引数で出力先、第2引数でその旧ケースを置いた JSON ファイルの絶対パスを渡す。新しい期待値や候補バイナリのパスは渡さない。改訂の出力は `{"case":{"state_group":[1,2]}}` の形式で、32 MiB 以内の通常ファイル。事前承認した出力とバイト単位で照合する。
+
+Kernel は旧・新版で観測される変更済みの状態に限って、改訂の出力と新版の期待値が一致することを要求する。ここで指定された範囲以外では以前の入力・結果列・状態を維持する。成功時の `native_probe.generated_revised_states_count` は承認して照合したケースと状態グループの組数。指定した全ケースの実行検査も行い、次の承認には新版のケース生成結果のハッシュを保持する。 [fmt の広域発行試験](studies/FMT_STATE_REVISIONS.md#広域試験を発行条件にする)
 
 #### 分割を変更できる連続範囲を検査する
 

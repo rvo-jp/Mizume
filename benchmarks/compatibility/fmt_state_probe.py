@@ -19,7 +19,10 @@ def observe(artifact, symbols, inputs):
         render.restype = ctypes.c_int32
         observations[symbol] = {}
         for name, case in inputs.items():
-            data = struct.pack("=d", float(case["value"]))
+            if "bits" in case:
+                data = struct.pack("=Q", int(case["bits"], 16))
+            else:
+                data = struct.pack("=d", float(case["value"]))
             output = ctypes.create_string_buffer(CAPACITY)
             size = render(output, CAPACITY, data, len(data))
             if not 0 <= size <= CAPACITY or any(output.raw[size:]):
@@ -31,4 +34,4 @@ def observe(artifact, symbols, inputs):
 if __name__ == "__main__":
     artifact, manifest, output, inputs = map(Path, sys.argv[1:])
     views = observe(artifact, manifest.read_text().splitlines(), json.loads(inputs.read_text()))
-    output.write_text(json.dumps(views))
+    output.write_text(json.dumps(views, separators=(",", ":")))
