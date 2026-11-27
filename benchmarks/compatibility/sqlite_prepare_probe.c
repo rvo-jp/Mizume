@@ -102,6 +102,37 @@ static void workload(sqlite3 *db, const char *mode) {
     printf("{\"value\":42,\"peak_lookaside_slots\":%d}\n", peak - before);
 }
 
+static void held_cursor(sqlite3 *db, const char *mode) {
+    const char *query;
+    if (strcmp(mode, "pragma_cursor") == 0) {
+        exec(db, "CREATE TABLE example(id INTEGER)");
+        query = "SELECT 42 FROM pragma_table_info('example') WHERE name='id'";
+    } else {
+        assert(strcmp(mode, "vocab_cursor") == 0);
+        exec(db, "CREATE VIRTUAL TABLE docs USING fts5(title)");
+        exec(db, "INSERT INTO docs VALUES('sample')");
+        exec(db, "CREATE VIRTUAL TABLE vocab USING fts5vocab(docs, 'row')");
+        query = "SELECT 42 FROM vocab WHERE term='sample'";
+    }
+    sqlite3_stmt *statement = NULL;
+    int peak;
+    int before = lookaside(db, &peak, 1);
+    assert(sqlite3_prepare_v2(db, query, -1, &statement, NULL) == SQLITE_OK);
+    int outer = lookaside(db, &peak, 0);
+    sqlite3_int64 heap_before, heap_at_row, heap_peak;
+    assert(sqlite3_status64(SQLITE_STATUS_MALLOC_COUNT, &heap_before, &heap_peak, 0) == SQLITE_OK);
+    assert(sqlite3_step(statement) == SQLITE_ROW);
+    int value = sqlite3_column_int(statement, 0);
+    int inner = lookaside(db, &peak, 0) - outer;
+    assert(sqlite3_status64(SQLITE_STATUS_MALLOC_COUNT, &heap_at_row, &heap_peak, 0) == SQLITE_OK);
+    assert(sqlite3_step(statement) == SQLITE_DONE);
+    assert(sqlite3_finalize(statement) == SQLITE_OK);
+    int remaining = lookaside(db, &peak, 0) - before;
+    printf("{\"value\":%d,\"lookaside_slots_added_at_row\":%d,"
+           "\"heap_allocations_added_at_row\":%lld,\"lookaside_slots_remaining_after_finalize\":%d}\n",
+           value, inner, (long long)(heap_at_row - heap_before), remaining);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     sqlite3 *db = NULL;
@@ -110,7 +141,9 @@ int main(int argc, char **argv) {
     assert(sqlite3_db_config(db, SQLITE_DBCONFIG_LOOKASIDE, NULL, 512, 64) == SQLITE_OK);
     exec(db, "SELECT 0");
     const char *mode = argv[1];
-    if (strcmp(mode, "legacy") == 0 || mode[0] == 'v') {
+    if (strcmp(mode, "pragma_cursor") == 0 || strcmp(mode, "vocab_cursor") == 0) {
+        held_cursor(db, mode);
+    } else if (strcmp(mode, "legacy") == 0 || mode[0] == 'v') {
         prepare(db, mode);
     } else {
         workload(db, mode);
