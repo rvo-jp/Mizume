@@ -10,6 +10,7 @@ use crate::{
     check::MAX_DEPTH,
     diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
+    identity::{AllocationMode, Tag},
     kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
     model::{BYTE_LIMIT, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
     native,
@@ -200,6 +201,7 @@ struct Deliver {
     #[serde(default)]
     dry_run: bool,
     expected_preflight_sha256: Option<String>,
+    preflight_allocation_nonce: Option<Tag>,
     selection: Option<ReleaseSelection>,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
@@ -282,6 +284,7 @@ struct Publication<'a> {
     path: &'a Path,
     dry_run: bool,
     expected_preflight_sha256: Option<&'a str>,
+    preflight_allocation_nonce: Option<Tag>,
     policy_sha256: Option<&'a str>,
     native_probe: Option<&'a native::release_probe::Approval>,
     native_headers: &'a [native::c_interface::approval::Approval],
@@ -299,6 +302,16 @@ struct Publication<'a> {
 }
 
 impl Publication<'_> {
+    fn allocation_mode(&self) -> AllocationMode {
+        if self.expected_preflight_sha256.is_some() {
+            AllocationMode::Replay(self.preflight_allocation_nonce)
+        } else if self.dry_run && self.policy_sha256.is_some() {
+            AllocationMode::Preview
+        } else {
+            AllocationMode::Fresh
+        }
+    }
+
     fn require_current_policy(&self) -> Outcome<()> {
         if let Some(expected) = self.policy_sha256
             && !crate::review::release_policy::load()?
@@ -461,6 +474,14 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     "use a lowercase SHA-256 from a release preflight to publish under a host release policy",
                 ));
             }
+            if args.preflight_allocation_nonce.is_some() && args.expected_preflight_sha256.is_none()
+            {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "preflight_allocation_nonce requires expected_preflight_sha256",
+                ));
+            }
             let artifact = args.artifact.unwrap_or_default();
             if !artifact.valid_fold_buffer_cap(args.max_fold_buffer_bytes) {
                 return Err(failure(
@@ -557,6 +578,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 path: &path,
                 dry_run: args.dry_run,
                 expected_preflight_sha256: args.expected_preflight_sha256.as_deref(),
+                preflight_allocation_nonce: args.preflight_allocation_nonce,
                 policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
                 native_probe: release_policy
                     .as_ref()
@@ -1658,6 +1680,9 @@ fn apply_checked(
             ) && let Some(preflight) = preflight
             {
                 response["preflight_sha256"] = json!(preflight.sha256);
+                if let Some(nonce) = preflight.preflight_allocation_nonce {
+                    response["preflight_allocation_nonce"] = json!(nonce);
+                }
             }
         }
         if matches!(args.receipt, ResponseDetail::Summary) {
@@ -1771,6 +1796,7 @@ fn stage_release(
         checks.policy.as_ref(),
         checks.migration.as_ref(),
         ReleaseChecks {
+            allocation: publication.allocation_mode(),
             native_headers: publication.native_headers,
             native_probe: publication.native_probe,
             baseline: publication.preserve_from,

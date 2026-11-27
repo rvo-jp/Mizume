@@ -1,6 +1,7 @@
 //! Enforce publication conditions provided by the release environment.
 use crate::{
     history::valid_oid,
+    identity::Tag,
     kernel::{Outcome, failure},
     model::{BYTE_LIMIT, Graph, Id},
     native::{DeliveryArtifact, MAX_HISTORY_EXPORTS, c_interface::approval, release_probe},
@@ -25,6 +26,7 @@ pub(crate) struct Loaded {
 pub(crate) struct Preflight {
     pub(crate) sha256: String,
     pub(crate) artifact_sha256: String,
+    pub(crate) preflight_allocation_nonce: Option<Tag>,
 }
 
 impl Preflight {
@@ -33,6 +35,7 @@ impl Preflight {
         candidate: &Graph,
         approval_sha256: &str,
         artifact_sha256: String,
+        preflight_allocation_nonce: Option<Tag>,
     ) -> Outcome<Self> {
         let graph_sha256 = |graph| {
             fingerprint(graph)
@@ -48,6 +51,7 @@ impl Preflight {
         Ok(Self {
             sha256: format!("{:x}", digest.finalize()),
             artifact_sha256,
+            preflight_allocation_nonce,
         })
     }
 }

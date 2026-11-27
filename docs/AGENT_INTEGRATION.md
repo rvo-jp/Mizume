@@ -197,7 +197,7 @@ CI や発行担当が管理するプロセスに `MIZUME_RELEASE_POLICY` を設�
 
 すでに承認された結果列や区間の契約で候補を選ぶ場合は、`deliver` の `selection.candidates` に候補名と個別の編集を渡す。共通の編集は `edits` に一度記述する。Kernel が候補のビルド、診断、発行までを行う。計測値を指定しない場合は合格が一つに決まると発行する。複数の候補が合格した場合は、候補を選ぶ判断が利用側に残る。 [選択要求と判定の詳細](PROTOCOL.md#一回の要求で選択して発行する)
 
-合格した試行が `preflight_sha256` を返した場合は、通常発行に `expected_preflight_sha256` として渡せる。`release_preflight_changed` を受けた場合は、現在の基準・編集と承認で試行をやり直す。 [発行時に一致を要求する方法](PROTOCOL.md#確定前に発行候補を比較する)
+合格した試行が `preflight_sha256` を返した場合は、通常発行に `expected_preflight_sha256` として渡す。`preflight_allocation_nonce` も返った場合は、その値を同名の引数として併せて渡す。`release_preflight_changed` を受けた場合は、現在の基準・編集と承認で試行をやり直す。 [発行時に一致を要求する方法](PROTOCOL.md#確定前に発行候補を比較する)
 
 発行担当が検査の計測値を設定している場合は、合格時の `native_probe.metrics` または不合格時の `diagnostics[].release_probe_metrics` を使って、実測値と閾値を確認できる。 [計測値を受け取る条件](PROTOCOL.md#既存のネイティブ試験を発行条件にする)
 

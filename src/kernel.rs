@@ -82,6 +82,7 @@ pub(crate) struct EditChecks {
 }
 
 pub(crate) struct ReleaseChecks<'a> {
+    pub(crate) allocation: identity::AllocationMode,
     pub(crate) native_headers: &'a [approval::Approval],
     pub(crate) native_probe: Option<&'a native::release_probe::Approval>,
     pub(crate) baseline: Option<&'a str>,
@@ -109,6 +110,7 @@ pub(crate) struct VerifiedRelease {
 
 struct PreparedCommit {
     receipt: Commit,
+    preflight_allocation_nonce: Option<identity::Tag>,
     tracked_ids: Option<TrackedIds>,
     // The prepared commit belongs to a single immutable release candidate.
     // Once needed, use its saved form for all receipts and baseline checks.
@@ -1226,7 +1228,8 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        let (prepared, _) = self.prepare_commit(policy, migration, true)?;
+        let (prepared, _) =
+            self.prepare_commit(policy, migration, true, identity::AllocationMode::Fresh)?;
         self.save_commit(prepared)
     }
 
@@ -1265,7 +1268,8 @@ impl Kernel {
         release: ReleaseChecks<'_>,
         advance: bool,
     ) -> Outcome<(PreparedRelease, CheckedGraph<'_>)> {
-        let (mut commit, checked) = self.prepare_commit(policy, migration, advance)?;
+        let (mut commit, checked) =
+            self.prepare_commit(policy, migration, advance, release.allocation)?;
         let draft = checked.graph();
         commit.receipt.native_headers =
             approval::confirm(self.directory(), draft, release.native_headers)?;
@@ -1406,6 +1410,7 @@ impl Kernel {
             &candidate,
             approval_sha256,
             artifact_sha256,
+            release.commit.preflight_allocation_nonce,
         )
     }
 
@@ -1456,6 +1461,7 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
         advance: bool,
+        allocation: identity::AllocationMode,
     ) -> Outcome<(PreparedCommit, CheckedGraph<'_>)> {
         let draft = self.draft()?;
         let checked = validate_transition(&self.committed, draft)?;
@@ -1465,7 +1471,7 @@ impl Kernel {
         let verified_migration = migration
             .map(|m| m.check(&self.committed, draft))
             .transpose()?;
-        let (revision, tracked_ids) = if advance {
+        let (revision, tracked_ids, preflight_allocation_nonce) = if advance {
             let revision = self.committed.revision.checked_add(1).ok_or_else(|| {
                 failure(
                     "revision_exhausted",
@@ -1473,10 +1479,15 @@ impl Kernel {
                     "no more revisions are available",
                 )
             })?;
-            let tracked_ids = identity::after_edits(draft, Id(self.committed.next_id))?;
-            (revision, tracked_ids)
+            let (tracked_ids, nonce) =
+                identity::prepare_allocations(&self.committed, draft, allocation)?;
+            (revision, tracked_ids, nonce)
         } else {
-            (self.committed.revision, self.committed.tracked_ids.clone())
+            (
+                self.committed.revision,
+                self.committed.tracked_ids.clone(),
+                None,
+            )
         };
         let prepared = PreparedCommit {
             receipt: Commit {
@@ -1490,6 +1501,7 @@ impl Kernel {
                 proofs: proofs::Verified::default(),
             },
             tracked_ids,
+            preflight_allocation_nonce,
             saved_graph: OnceCell::new(),
         };
         Ok((prepared, checked))

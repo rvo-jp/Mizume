@@ -108,6 +108,70 @@ int main(int argc, char **argv) {
             self.assertEqual(report["preflight_sha256"], sha)
             self.assertEqual(run([output, "2"], cwd=root, timeout=10).returncode, 19)
 
+    def test_tracked_allocations_replay_the_reviewed_preview_across_processes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = initialized_executable(self.binary, root)
+            run([self.binary, "track-ids", graph], check=True, capture_output=True, timeout=20)
+            original = graph.read_bytes()
+            base_graph = json.loads(original)
+            git(root, "init", "--quiet")
+            git(root, "add", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve a tracked baseline")
+            base = git(root, "rev-parse", "HEAD").stdout.strip()
+            policy = root / "release.json"
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=base)))
+            destination = root / "product"
+
+            statement = "Retain the exit code for the new invocation"
+            requirement = dict(kind="requirement", statement=statement, retained=True,
+                               targets=[base_graph["entry"]], exit_code=17)
+            original_edits = [dict(op="insert", node=requirement)]
+
+            def deliver(**args):
+                request = dict(revision=base_graph["revision"], output=destination.name, edits=original_edits)
+                request.update(args)
+                return call(self.binary, graph, "deliver", request)
+
+            with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+                response, preview = deliver(dry_run=True)
+                self.assertFalse(response["isError"], preview)
+                response, independent = deliver(dry_run=True)
+                self.assertFalse(response["isError"], independent)
+                nonce = preview["preflight_allocation_nonce"]
+                self.assertNotEqual(nonce, independent["preflight_allocation_nonce"])
+                self.assertNotEqual(preview["preflight_sha256"], independent["preflight_sha256"])
+                self.assertEqual(preview["artifact"]["sha256"], independent["artifact"]["sha256"])
+
+                expected = dict(expected_preflight_sha256=preview["preflight_sha256"])
+                changed = dict(op="insert", node=dict(requirement, statement=statement + "."))
+                cases = [
+                    ("release_preflight_allocation_required", expected),
+                    ("release_preflight_changed", dict(expected,
+                        preflight_allocation_nonce=independent["preflight_allocation_nonce"])),
+                    ("release_preflight_changed", dict(expected,
+                        preflight_allocation_nonce=nonce, edits=[changed])),
+                    ("invalid_arguments", dict(preflight_allocation_nonce=nonce)),
+                ]
+                for code, arguments in cases:
+                    with self.subTest(code=code, arguments=arguments):
+                        failure, report = deliver(**arguments)
+                        self.assertTrue(failure["isError"], report)
+                        self.assertEqual(report["diagnostics"][0]["code"], code)
+                        self.assertEqual(graph.read_bytes(), original)
+                        self.assertFalse(destination.exists())
+
+                response, released = deliver(**expected, preflight_allocation_nonce=nonce)
+                self.assertFalse(response["isError"], released)
+            self.assertEqual(released["revision"], preview["candidate_revision"])
+            self.assertEqual(released["preflight_sha256"], preview["preflight_sha256"])
+            self.assertEqual(sha256(destination.read_bytes()).hexdigest(), preview["artifact"]["sha256"])
+            saved = json.loads(graph.read_bytes())
+            inserted = str(base_graph["next_id"])
+            self.assertEqual(saved["nodes"][inserted], requirement)
+            self.assertEqual(set(saved["tracked_ids"]["origins"]), {inserted})
+            self.assertEqual(run([destination], timeout=5).returncode, 17)
+
     def test_preflight_can_bind_an_existing_revision_using_only_a_pinned_baseline(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

@@ -887,6 +887,8 @@ Kernel は旧・新版で観測される変更済みの状態に限って、改�
 
 発行環境で `MIZUME_RELEASE_POLICY` を設定している場合、合格した試行は `preflight_sha256` と `artifact.sha256` を返す。正式発行で `expected_preflight_sha256` に前者を指定すると、基準と候補の SPG、発行方針ファイル、ビルドした成果物の内容が試行時と一致することを要求する。いずれかが変わった場合は確定前に `release_preflight_changed` を返す。`expected_preflight_sha256` は `dry_run:true` と併用できない。承認は発行担当が管理し、ハッシュは試行した候補と正式発行の一致を確かめるために使う。正式発行では通常の検証を実行し、発行直前に成果物のハッシュも再照合する。 [一致と不一致を確かめる試験](../benchmarks/migration/test_release_preflight.py)
 
+識別子追跡のある候補に新しいノードが残る場合、事前検証は `preflight_allocation_nonce` も返す。正式発行では `expected_preflight_sha256` とともに同名の引数として渡す。Kernel は乱数、基準版と候補を使って割当元を再現し、確定する SPG のハッシュを事前検証に照合する。独立に行った事前検証は別の乱数を使う。値の省略は `release_preflight_allocation_required`、別の値や別の候補では `release_preflight_changed` を返し、確定と発行を止める。 [別プロセスから確定する回帰試験](../benchmarks/migration/test_release_preflight.py)
+
 ハッシュを作るときも、開いたセッションの基準版と保存済みの SPG を照合する。この時点で版が異なる場合は `release_preflight_changed` となる。
 
 畳み込みの任意の最適化には Z3 の処理量制限と2秒のプロセス上限を適用する。事前検証と正式発行で証明の成否が異なり、成果物も変わった場合はハッシュの照合で拒否する。 [再検証中にソルバーを停止した対照](studies/FILE_FOLD_SCHEDULE.md#発行の再検証で同じ最適化を選ぶ)

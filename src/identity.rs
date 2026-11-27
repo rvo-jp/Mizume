@@ -4,10 +4,11 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct Tag([u8; 16]);
+pub(crate) struct Tag([u8; 16]);
 
 impl Tag {
     fn fresh() -> Outcome<Self> {
@@ -99,14 +100,71 @@ impl TrackedIds {
     }
 }
 
+pub(crate) enum AllocationMode {
+    Fresh,
+    Preview,
+    Replay(Option<Tag>),
+}
+
 pub(crate) fn after_edits(graph: &Graph, first_id: Id) -> Outcome<Option<TrackedIds>> {
+    stamp_allocations(graph, first_id, Tag::fresh)
+}
+
+pub(crate) fn prepare_allocations(
+    base: &Graph,
+    draft: &Graph,
+    mode: AllocationMode,
+) -> Outcome<(Option<TrackedIds>, Option<Tag>)> {
+    let mut preview_nonce = None;
+    let ids = stamp_allocations(draft, Id(base.next_id), || {
+        let nonce = match mode {
+            AllocationMode::Fresh => return Tag::fresh(),
+            AllocationMode::Preview => {
+                let nonce = Tag::fresh()?;
+                preview_nonce = Some(nonce);
+                nonce
+            }
+            AllocationMode::Replay(Some(nonce)) => nonce,
+            AllocationMode::Replay(None) => {
+                return Err(failure(
+                    "release_preflight_allocation_required",
+                    None,
+                    "include the preflight_allocation_nonce from the preflight receipt",
+                ));
+            }
+        };
+        release_allocation(base, draft, nonce)
+    })?;
+    Ok((ids, preview_nonce))
+}
+
+// Reusing a receipt at another base or on different edits must not assign
+// the same identities to otherwise independent allocations.
+fn release_allocation(base: &Graph, draft: &Graph, nonce: Tag) -> Outcome<Tag> {
+    let mut digest = Sha256::new();
+    digest.update(b"mizume-release-allocation-v1\n");
+    digest.update(nonce.0);
+    for graph in [base, draft] {
+        let key = crate::store::fingerprint(graph)
+            .map_err(|error| failure("allocation_identity_failed", None, error.to_string()))?;
+        digest.update(key);
+    }
+    let bytes = digest.finalize()[..16].try_into().expect("SHA-256 prefix");
+    Ok(Tag(bytes))
+}
+
+fn stamp_allocations(
+    graph: &Graph,
+    first_id: Id,
+    transaction: impl FnOnce() -> Outcome<Tag>,
+) -> Outcome<Option<TrackedIds>> {
     let Some(mut ids) = graph.tracked_ids.clone() else {
         return Ok(None);
     };
     ids.origins.retain(|id, _| graph.nodes.contains_key(id));
     let mut inserted = graph.nodes.range(first_id..);
     if let Some((&first, _)) = inserted.next() {
-        let transaction = Tag::fresh()?;
+        let transaction = transaction()?;
         for allocated_as in std::iter::once(first).chain(inserted.map(|(&id, _)| id)) {
             ids.origins.insert(
                 allocated_as,
