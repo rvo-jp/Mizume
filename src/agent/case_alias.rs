@@ -1,6 +1,6 @@
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
-    api_usage::{ExampleCase, ExampleVerdict, compare_cases},
+    api_usage::{ExampleQuery, ExampleVerdict, MatchingExamples, compare_cases},
     apply_checked, resolve_module,
 };
 use crate::{
@@ -20,7 +20,7 @@ pub(super) struct Alias {
     module: IdOrName,
     #[serde(default)]
     names: Vec<String>,
-    case: ExampleCase,
+    case: ExampleQuery,
     symbol: String,
     #[serde(default)]
     inherit_examples: bool,
@@ -56,27 +56,41 @@ fn candidates(graph: &Graph, module: Id, names: &[String]) -> Outcome<Vec<Id>> {
     Ok(selected)
 }
 
-fn selection(verdicts: &BTreeMap<Id, ExampleVerdict>, revision: u32) -> Result<(Id, Id), Value> {
+fn at_case(mut receipt: Value, case_index: Option<usize>) -> Value {
+    if let Some(index) = case_index {
+        receipt["case_index"] = json!(index);
+    }
+    receipt
+}
+
+fn selection(
+    verdicts: &BTreeMap<Id, ExampleVerdict>,
+    revision: u32,
+) -> Result<(Id, &MatchingExamples), Value> {
     for (id, verdict) in verdicts {
         if let ExampleVerdict::Conflicting {
             matching,
             different,
+            case_index,
         } = verdict
         {
-            return Err(
+            return Err(at_case(
                 json!({"status":"conflicting","revision":revision,"export":id,
-                              "matching":matching,"different":different}),
-            );
+                                      "matching":matching,"different":different}),
+                *case_index,
+            ));
         }
     }
-    if let Some((&id, _)) = verdicts
-        .iter()
-        .find(|(_, verdict)| matches!(verdict, ExampleVerdict::Unrecorded))
-    {
-        return Err(json!({"status":"unrecorded","revision":revision,"export":id}));
+    for (id, verdict) in verdicts {
+        if let ExampleVerdict::Unrecorded { case_index } = verdict {
+            return Err(at_case(
+                json!({"status":"unrecorded","revision":revision,"export":id}),
+                *case_index,
+            ));
+        }
     }
     let mut matched = verdicts.iter().filter_map(|(&id, verdict)| match verdict {
-        ExampleVerdict::Matches { id: example } => Some((id, *example)),
+        ExampleVerdict::Matches { examples } => Some((id, examples)),
         _ => None,
     });
     match (matched.next(), matched.next()) {
@@ -164,12 +178,14 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
             Ok(())
         },
     )?;
-    Ok(
-        json!({"status":"applied","revision":result["revision"],"export":id,
-              "source":source,"example":example,
-              "verified_change":result["verified_change"],
-              "verified_requirements_count":result["verified_requirements_count"]}),
-    )
+    let mut receipt = json!({"status":"applied","revision":result["revision"],"export":id,
+                            "source":source,"verified_change":result["verified_change"],
+                            "verified_requirements_count":result["verified_requirements_count"]});
+    match example {
+        MatchingExamples::Single { id } => receipt["example"] = json!(id),
+        MatchingExamples::All { ids } => receipt["examples"] = json!(ids),
+    }
+    Ok(receipt)
 }
 
 #[cfg(test)]

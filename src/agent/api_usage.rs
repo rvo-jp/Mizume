@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 const MAX_REQUIREMENTS: usize = 4;
 const STATEMENT_LIMIT: usize = 480;
 const STATEMENT_BUDGET: usize = 4 * 1024;
+pub(super) const MIN_CASES: usize = 2;
+pub(super) const MAX_CASES: usize = 8;
 
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -25,18 +27,18 @@ pub(super) enum ExampleCase {
 }
 
 impl ExampleCase {
-    fn resolve(self, graph: &Graph) -> Outcome<(Vec<Input>, ReturnValue)> {
+    fn resolve(self, graph: &Graph) -> Outcome<ResolvedCase> {
         match self {
             Self::Values {
                 inputs,
                 expected_result,
-            } => Ok((
-                inputs
+            } => Ok(ResolvedCase {
+                inputs: inputs
                     .into_iter()
                     .map(|value| Input::from(ReturnValue::Scalar(value)))
                     .collect(),
-                ReturnValue::Scalar(expected_result),
-            )),
+                expected: ReturnValue::Scalar(expected_result),
+            }),
             Self::Reference { from_requirement } => match graph.nodes.get(&from_requirement) {
                 Some(Node::Requirement {
                     targets,
@@ -47,7 +49,10 @@ impl ExampleCase {
                 }) if targets.len() == 1
                     && inputs.iter().all(|input| !matches!(input, Input::Path(_))) =>
                 {
-                    Ok((inputs.clone(), expected.clone()))
+                    Ok(ResolvedCase {
+                        inputs: inputs.clone(),
+                        expected: expected.clone(),
+                    })
                 }
                 _ => Err(failure(
                     "invalid_case_source",
@@ -59,17 +64,112 @@ impl ExampleCase {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum ExampleQuery {
+    Single(ExampleCase),
+    All { all_of: Vec<ExampleCase> },
+}
+
+struct ResolvedCase {
+    inputs: Vec<Input>,
+    expected: ReturnValue,
+}
+
+impl ResolvedCase {
+    fn compare(&self, inputs: &[Input], result: &ReturnValue) -> Option<bool> {
+        if !same_arguments(&self.inputs, inputs) {
+            return None;
+        }
+        compare_observations(
+            std::iter::once(compare_returns(&self.expected, result))
+                .chain(compare_outputs(&self.inputs, inputs)),
+        )
+    }
+}
+
+impl ExampleQuery {
+    fn resolve(self, graph: &Graph) -> Outcome<Vec<ResolvedCase>> {
+        let cases = match self {
+            Self::Single(case) => return Ok(vec![case.resolve(graph)?]),
+            Self::All { all_of } if (MIN_CASES..=MAX_CASES).contains(&all_of.len()) => all_of,
+            Self::All { .. } => {
+                return Err(failure(
+                    "invalid_case_count",
+                    None,
+                    format!("give {MIN_CASES} to {MAX_CASES} cases in all_of"),
+                ));
+            }
+        };
+        let cases: Vec<_> = cases
+            .into_iter()
+            .map(|case| case.resolve(graph))
+            .collect::<Outcome<_>>()?;
+        let first = &cases[0];
+        for (index, case) in cases.iter().enumerate().skip(1) {
+            if case.expected.ty() != first.expected.ty()
+                || case
+                    .inputs
+                    .iter()
+                    .map(Input::ty)
+                    .ne(first.inputs.iter().map(Input::ty))
+            {
+                return Err(failure(
+                    "inconsistent_case_types",
+                    None,
+                    format!("case {index} needs the same input and result types as case 0"),
+                ));
+            }
+            if let Some(duplicate) = cases[..index]
+                .iter()
+                .position(|other| same_arguments(&case.inputs, &other.inputs))
+            {
+                return Err(failure(
+                    "duplicate_case_inputs",
+                    None,
+                    format!(
+                        "cases {duplicate} and {index} have the same input; require their results in one saved example"
+                    ),
+                ));
+            }
+        }
+        Ok(cases)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(super) enum MatchingExamples {
+    Single { id: Id },
+    All { ids: Vec<Id> },
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case", tag = "status")]
 pub(super) enum ExampleVerdict {
-    Matches { id: Id },
-    Differs { id: Id },
-    Conflicting { matching: Id, different: Id },
-    Unrecorded,
+    Matches {
+        #[serde(flatten)]
+        examples: MatchingExamples,
+    },
+    Differs {
+        id: Id,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        case_index: Option<usize>,
+    },
+    Conflicting {
+        matching: Id,
+        different: Id,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        case_index: Option<usize>,
+    },
+    Unrecorded {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        case_index: Option<usize>,
+    },
     Incompatible,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ExampleEvidence {
     matching: Option<Id>,
     different: Option<Id>,
@@ -84,18 +184,41 @@ impl ExampleEvidence {
         };
         first.get_or_insert(id);
     }
+}
 
-    fn verdict(self) -> ExampleVerdict {
-        match (self.matching, self.different) {
-            (Some(matching), Some(different)) => ExampleVerdict::Conflicting {
-                matching,
-                different,
-            },
-            (Some(id), None) => ExampleVerdict::Matches { id },
-            (None, Some(id)) => ExampleVerdict::Differs { id },
-            (None, None) => ExampleVerdict::Unrecorded,
+fn verdict(evidence: Vec<ExampleEvidence>) -> ExampleVerdict {
+    let multiple = evidence.len() > 1;
+    let mut matches = Vec::with_capacity(evidence.len());
+    let mut different = None;
+    let mut unrecorded = None;
+    for (index, observation) in evidence.into_iter().enumerate() {
+        let case_index = multiple.then_some(index);
+        match (observation.matching, observation.different) {
+            (Some(matching), Some(different)) => {
+                return ExampleVerdict::Conflicting {
+                    matching,
+                    different,
+                    case_index,
+                };
+            }
+            (Some(id), None) => matches.push(id),
+            (None, Some(id)) => {
+                different.get_or_insert(ExampleVerdict::Differs { id, case_index });
+            }
+            (None, None) => {
+                unrecorded.get_or_insert(ExampleVerdict::Unrecorded { case_index });
+            }
         }
     }
+    if let Some(blocking) = different.or(unrecorded) {
+        return blocking;
+    }
+    let examples = if multiple {
+        MatchingExamples::All { ids: matches }
+    } else {
+        MatchingExamples::Single { id: matches[0] }
+    };
+    ExampleVerdict::Matches { examples }
 }
 
 fn same_arguments(requested: &[Input], recorded: &[Input]) -> bool {
@@ -158,14 +281,15 @@ pub(super) fn compare_cases(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
     entries: impl IntoIterator<Item = Id>,
-    case: ExampleCase,
+    case: ExampleQuery,
 ) -> Outcome<BTreeMap<Id, ExampleVerdict>> {
-    let (inputs, expected) = case.resolve(graph)?;
+    let cases = case.resolve(graph)?;
+    let first = &cases[0];
     let mut verdicts = BTreeMap::new();
-    let mut eligible = BTreeMap::<Id, ExampleEvidence>::new();
+    let mut eligible = BTreeMap::new();
     for id in entries {
-        if example_target_matches(graph, memberships, id, expected.ty(), &inputs) {
-            eligible.insert(id, ExampleEvidence::default());
+        if example_target_matches(graph, memberships, id, first.expected.ty(), &first.inputs) {
+            eligible.insert(id, vec![ExampleEvidence::default(); cases.len()]);
         } else {
             verdicts.insert(id, ExampleVerdict::Incompatible);
         }
@@ -185,20 +309,19 @@ pub(super) fn compare_cases(
             };
             if let [target] = targets.as_slice()
                 && let Some(evidence) = eligible.get_mut(target)
-                && same_arguments(&inputs, recorded)
-                && let Some(matches) = compare_observations(
-                    std::iter::once(compare_returns(&expected, result))
-                        .chain(compare_outputs(&inputs, recorded)),
-                )
             {
-                evidence.record(id, matches);
+                for (case, observed) in cases.iter().zip(evidence) {
+                    if let Some(matches) = case.compare(recorded, result) {
+                        observed.record(id, matches);
+                    }
+                }
             }
         }
     }
     verdicts.extend(
         eligible
             .into_iter()
-            .map(|(id, evidence)| (id, evidence.verdict())),
+            .map(|(id, evidence)| (id, verdict(evidence))),
     );
     Ok(verdicts)
 }
@@ -337,7 +460,7 @@ pub(super) fn project(
     roots: Vec<(Id, Value)>,
     next: Option<Id>,
     c_api: bool,
-    case: Option<ExampleCase>,
+    case: Option<ExampleQuery>,
 ) -> Outcome<Value> {
     let entries = || roots.iter().map(|(id, _)| *id);
     let comparisons = case

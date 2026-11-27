@@ -1,0 +1,84 @@
+{
+  "fmt": "10.0.0",
+  "input": {
+    "fraction": {
+      "value": "1.125"
+    },
+    "wide": {
+      "value": "123456789"
+    }
+  },
+  "observed": {
+    "alternate": {
+      "fraction": "1.125",
+      "wide": "123456789."
+    },
+    "both": {
+      "fraction": "0001.125",
+      "wide": "123456789."
+    },
+    "padded": {
+      "fraction": "0001.125",
+      "wide": "123456789"
+    },
+    "plain": {
+      "fraction": "1.125",
+      "wide": "123456789"
+    }
+  },
+  "partial": {
+    "case_index": 1,
+    "export": 43,
+    "revision": 1,
+    "status": "unrecorded"
+  },
+  "receipt": {
+    "examples": [
+      44,
+      45
+    ],
+    "export": 47,
+    "revision": 2,
+    "source": 43,
+    "status": "applied",
+    "verified_change": {
+      "entry_preserved": true,
+      "exact_c_alias": true,
+      "inherited_examples": 0,
+      "preserved_nodes": 46
+    },
+    "verified_requirements_count": 8
+  },
+  "request": {
+    "case": {
+      "all_of": [
+        {
+          "from_requirement": 33
+        },
+        {
+          "from_requirement": 23
+        }
+      ]
+    },
+    "module": "formatters",
+    "symbol": "format_selected"
+  },
+  "singles": [
+    {
+      "exports": [
+        32,
+        43
+      ],
+      "revision": 1,
+      "status": "ambiguous"
+    },
+    {
+      "exports": [
+        21,
+        43
+      ],
+      "revision": 1,
+      "status": "ambiguous"
+    }
+  ]
+}

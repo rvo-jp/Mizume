@@ -1295,6 +1295,112 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
     session.close();
 }
 
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+#[test]
+fn mcp_api_case_combines_saved_observations_before_an_alias() {
+    let _processes = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = Vec::new();
+    for (first, symbol, result) in [
+        (1, "low", json!({"kind":"i32","value":1})),
+        (6, "identity", json!({"kind":"read","binding":7})),
+        (11, "high", json!({"kind":"i32","value":2})),
+    ] {
+        edits.extend([
+            json!({"kind":"function","name":symbol,"params":[first+1],"body":first+2,
+                   "returns":"i32","result":first+3}),
+            json!({"kind":"parameter","name":"n","ty":"i32"}),
+            json!({"kind":"block","statements":[]}),
+            result,
+            json!({"kind":"c_export","symbol":symbol,"function":first,"arity":1}),
+        ]);
+    }
+    edits.push(json!({"kind":"module","name":"api","functions":[1,6,11],"exports":[1,6,11]}));
+    for (target, input, expected) in [(5, 1, 1), (5, 2, 1), (10, 1, 1), (10, 2, 2), (15, 1, 2)] {
+        edits.push(
+            json!({"kind":"requirement","statement":"Keep this result","retained":true,
+                          "targets":[target],"inputs":[input],"expected_result":expected}),
+        );
+    }
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,
+        "edits":edits.into_iter().map(insert).collect::<Vec<_>>() }),
+    );
+    assert!(!failed, "{receipt}");
+
+    let first = json!({"from_requirement":17});
+    let second = json!({"from_requirement":20});
+    let alias = |case| json!({"module":"api","symbol":"combined","case":case});
+    let combined = json!({"all_of":[first,second]});
+    let (failed, view) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_c_api","module":"api","case":combined}),
+    );
+    assert!(!failed, "{view}");
+    let observations: Vec<_> = view["exports"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|export| export["saved_example"].clone())
+        .collect();
+    assert_eq!(
+        observations,
+        [
+            json!({"status":"differs","id":18,"case_index":1}),
+            json!({"status":"matches","ids":[19,20]}),
+            json!({"status":"differs","id":21,"case_index":0}),
+        ]
+    );
+    let before = fs::read(&path).unwrap();
+    for (case, wanted) in [
+        (json!({"all_of":[]}), "invalid_case_count"),
+        (
+            json!({"all_of":vec![first.clone(); 9]}),
+            "invalid_case_count",
+        ),
+        (
+            json!({"all_of":[first,{"inputs":[true],"expected_result":1}]}),
+            "inconsistent_case_types",
+        ),
+        (
+            json!({"all_of":[first,{"from_requirement":21}]}),
+            "duplicate_case_inputs",
+        ),
+    ] {
+        let (failed, response) = tool(&mut session, "alias_c_export", alias(case));
+        assert!(failed && diagnostic(&response, wanted), "{response}");
+    }
+    let undecided = json!({"all_of":[{"from_requirement":21},second]});
+    assert_eq!(
+        tool(&mut session, "alias_c_export", alias(undecided)).1,
+        json!({"status":"unrecorded","revision":1,"export":15,"case_index":1})
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let (failed, response) = tool(&mut session, "alias_c_export", alias(combined));
+    assert!(!failed, "{response}");
+    assert_eq!(response["status"], "applied");
+    assert_eq!(response["source"], 10);
+    assert_eq!(response["examples"], json!([19, 20]));
+    assert_eq!(response["verified_requirements_count"], 5);
+    session.close();
+}
+
 #[test]
 fn mcp_api_case_reuses_bytes_from_a_saved_example_id() {
     let temp = tempfile::tempdir().unwrap();

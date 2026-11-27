@@ -72,12 +72,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let node = node_schema(&id);
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
     let literal = literal_schema();
+    let scalar_case = json!({"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
+                            "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}});
+    let saved_case = json!({"type":"object","required":["from_requirement"],"additionalProperties":false,
+                           "properties":{"from_requirement":id}});
     let api_case = json!({
-                  "description":"Compare direct saved examples at the exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. matches requires a complete agreeing example, differs a known difference, conflicting both, and unrecorded no decisive example. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
-                  "oneOf":[{"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
-                            "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},
-                           {"type":"object","required":["from_requirement"],"additionalProperties":false,
-                            "properties":{"from_requirement":id}}]});
+                  "description":"Compare direct saved examples at exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. Use all_of for several distinct inputs with the same signature. Each entry matches if every case has a complete agreeing example, differs if any case has a known difference, and is unrecorded when evidence is missing. Conflicting evidence takes precedence. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
+                  "oneOf":[scalar_case,saved_case,{"type":"object","required":["all_of"],"additionalProperties":false,
+                        "properties":{"all_of":{"type":"array","minItems":api_usage::MIN_CASES,
+                            "maxItems":api_usage::MAX_CASES,"items":{"oneOf":[scalar_case,saved_case]}}}}]});
     let matching = json!({"oneOf":[
         {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
         {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
@@ -564,7 +567,7 @@ enum OverviewView {
 #[serde(deny_unknown_fields)]
 struct Overview {
     view: Option<OverviewView>,
-    case: Option<api_usage::ExampleCase>,
+    case: Option<api_usage::ExampleQuery>,
     #[serde(default)]
     include_node_guide: bool,
     #[serde(default)]
