@@ -56,13 +56,15 @@ def observe(root, binary, operation, url_options, protocol, prefix):
                 with connection, connection.makefile("rb") as request:
                     connection.settimeout(2)
                     assert request.read(len(prefix)) == prefix
+                    ready = monotonic()
                     stdout, stderr = process.communicate(timeout=8)
-                    seconds = monotonic() - started
+                    finished = monotonic()
             finally:
                 if process.poll() is None:
                     process.kill()
     assert not stdout and "operation timed out" in stderr, (stdout, stderr)
-    return dict(seconds=round(seconds, 3), exit_code=process.returncode, connect_error="(Connect)" in stderr)
+    return dict(seconds=round(finished - started, 3), wait_seconds=round(finished - ready, 3),
+                exit_code=process.returncode, connect_error="(Connect)" in stderr)
 
 
 def make_wheel(root):
@@ -75,34 +77,51 @@ def make_wheel(root):
     return wheel
 
 
-def study(root, archives):
+def prepare_workflows(root):
     venv = root / "venv"
     run([sys.executable, "-m", "venv", "--without-pip", venv], check=True)
     install = ["pip", "install", "--python", venv / "bin/python", "--dry-run", "mizume-fixture"]
     publish = ["publish", "--trusted-publishing", "never", "--no-attestations",
                "--username", "local", "--password", "dummy", make_wheel(root)]
-    workflows = {
+    return {
         "index": (install, ("--index-url",), b"GET ", READ),
         "publish": (publish, ("--publish-url",), b"POST ", UPLOAD_READ),
         "publish_check": ([*publish, "--dry-run"], ("--publish-url", "--check-url"), b"GET ", UPLOAD_READ),
     }
+
+
+def observe_workflow(root, binary, workflow):
+    operation, url_options, method, _ = workflow
+    return dict(
+        tls_handshake=observe(root, binary, operation, url_options, "https", b"\x16"),
+        response_headers=observe(root, binary, operation, url_options, "http", method),
+    )
+
+
+def matches_deadline(observation, seconds):
+    return seconds - 0.1 <= observation["wait_seconds"] <= seconds + 0.9
+
+
+def study(root, archives):
+    workflows = prepare_workflows(root)
     results = {}
     for version, checksum in RELEASES.items():
         binary = unpack(root, archives, version, checksum)
         rows = {}
-        for workflow, (operation, url_options, method, read_timeout) in workflows.items():
-            handshake = observe(root, binary, operation, url_options, "https", b"\x16")
-            response = observe(root, binary, operation, url_options, "http", method)
+        for name, workflow in workflows.items():
+            observed = observe_workflow(root, binary, workflow)
+            read_timeout = workflow[-1]
             uses_connect_limit = version == "0.10.0"
             handshake_timeout = CONNECT if uses_connect_limit else read_timeout
-            expected_exit = 1 if workflow == "publish_check" else 2
-            for observation, seconds, connect_error in (
-                (handshake, handshake_timeout, uses_connect_limit), (response, read_timeout, False),
+            expected_exit = 1 if name == "publish_check" else 2
+            for phase, seconds, connect_error in (
+                ("tls_handshake", handshake_timeout, uses_connect_limit), ("response_headers", read_timeout, False),
             ):
+                observation = observed[phase]
                 assert observation["exit_code"] == expected_exit, observation
                 assert observation["connect_error"] == connect_error, observation
-                assert seconds - 0.1 <= observation["seconds"] <= seconds + 0.9, observation
-            rows[workflow] = dict(tls_handshake=handshake, response_headers=response)
+                assert matches_deadline(observation, seconds), observation
+            rows[name] = observed
         results[version] = rows
     return dict(system=platform.system(), arch=platform.machine(), python=platform.python_version(),
                 connect_seconds=CONNECT, read_seconds=READ, upload_read_seconds=UPLOAD_READ, results=results)

@@ -1,0 +1,567 @@
+{
+  "arch": "arm64",
+  "connect_seconds": 1,
+  "python": "3.13.5",
+  "read_seconds": 4,
+  "rustc": "1.96.1",
+  "system": "Darwin",
+  "trials": [
+    {
+      "reuse_oidc_for_duplicate_check": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.095,
+              "wait_seconds": 4.01
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.267,
+              "wait_seconds": 1.009
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.028,
+              "wait_seconds": 2.008
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.042,
+              "wait_seconds": 1.001
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 4.051,
+              "wait_seconds": 4.008
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.051,
+              "wait_seconds": 1.008
+            }
+          }
+        },
+        "regressions": {
+          "publish_check": [
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "swap_upload_durations": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.096,
+              "wait_seconds": 4.011
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.196,
+              "wait_seconds": 1.01
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.05,
+              "wait_seconds": 1.009
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.051,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.05,
+              "wait_seconds": 1.008
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.048,
+              "wait_seconds": 1.007
+            }
+          }
+        },
+        "regressions": {
+          "publish": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ],
+          "publish_check": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "typed": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.09,
+              "wait_seconds": 4.006
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.323,
+              "wait_seconds": 1.009
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.051,
+              "wait_seconds": 2.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.045,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 2.044,
+              "wait_seconds": 2.007
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.048,
+              "wait_seconds": 1.009
+            }
+          }
+        },
+        "regressions": {}
+      },
+      "typed_reuse_oidc_for_duplicate_check": {
+        "compiled": false,
+        "diagnostics": [
+          "expected `&UploadClient`",
+          "found `&BaseClient`"
+        ]
+      },
+      "typed_swap_upload_durations": {
+        "compiled": false,
+        "diagnostics": [
+          "expected `UploadReadTimeout`",
+          "expected `ConnectTimeout`"
+        ]
+      },
+      "typed_wrong_backend_mapping": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.097,
+              "wait_seconds": 4.01
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.27,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.047,
+              "wait_seconds": 1.005
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.051,
+              "wait_seconds": 1.006
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.048,
+              "wait_seconds": 1.008
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.043,
+              "wait_seconds": 1.008
+            }
+          }
+        },
+        "regressions": {
+          "publish": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ],
+          "publish_check": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "upstream": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.098,
+              "wait_seconds": 4.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.265,
+              "wait_seconds": 1.009
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.051,
+              "wait_seconds": 2.006
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.05,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 2.046,
+              "wait_seconds": 2.007
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.046,
+              "wait_seconds": 1.006
+            }
+          }
+        },
+        "regressions": {}
+      }
+    },
+    {
+      "reuse_oidc_for_duplicate_check": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.1,
+              "wait_seconds": 4.012
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.341,
+              "wait_seconds": 1.012
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.048,
+              "wait_seconds": 2.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.054,
+              "wait_seconds": 1.009
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 4.051,
+              "wait_seconds": 4.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.047,
+              "wait_seconds": 1.007
+            }
+          }
+        },
+        "regressions": {
+          "publish_check": [
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "swap_upload_durations": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.096,
+              "wait_seconds": 4.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.435,
+              "wait_seconds": 1.007
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.043,
+              "wait_seconds": 1.003
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.052,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.029,
+              "wait_seconds": 1.007
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.022,
+              "wait_seconds": 1.004
+            }
+          }
+        },
+        "regressions": {
+          "publish": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ],
+          "publish_check": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "typed": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.099,
+              "wait_seconds": 4.008
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.322,
+              "wait_seconds": 1.017
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.051,
+              "wait_seconds": 2.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.049,
+              "wait_seconds": 1.009
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 2.039,
+              "wait_seconds": 2.008
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.046,
+              "wait_seconds": 1.007
+            }
+          }
+        },
+        "regressions": {}
+      },
+      "typed_reuse_oidc_for_duplicate_check": {
+        "compiled": false,
+        "diagnostics": [
+          "expected `&UploadClient`",
+          "found `&BaseClient`"
+        ]
+      },
+      "typed_swap_upload_durations": {
+        "compiled": false,
+        "diagnostics": [
+          "expected `UploadReadTimeout`",
+          "expected `ConnectTimeout`"
+        ]
+      },
+      "typed_wrong_backend_mapping": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.098,
+              "wait_seconds": 4.01
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.788,
+              "wait_seconds": 1.01
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.026,
+              "wait_seconds": 1.009
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 1.048,
+              "wait_seconds": 1.003
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.05,
+              "wait_seconds": 1.009
+            },
+            "tls_handshake": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 1.048,
+              "wait_seconds": 1.008
+            }
+          }
+        },
+        "regressions": {
+          "publish": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ],
+          "publish_check": [
+            "tls_handshake:category",
+            "response_headers:deadline"
+          ]
+        }
+      },
+      "upstream": {
+        "compiled": true,
+        "observations": {
+          "index": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 4.1,
+              "wait_seconds": 4.012
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 3.32,
+              "wait_seconds": 1.01
+            }
+          },
+          "publish": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 2,
+              "seconds": 2.049,
+              "wait_seconds": 2.009
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 2,
+              "seconds": 1.054,
+              "wait_seconds": 1.008
+            }
+          },
+          "publish_check": {
+            "response_headers": {
+              "connect_error": false,
+              "exit_code": 1,
+              "seconds": 2.047,
+              "wait_seconds": 2.008
+            },
+            "tls_handshake": {
+              "connect_error": true,
+              "exit_code": 1,
+              "seconds": 1.048,
+              "wait_seconds": 1.007
+            }
+          }
+        },
+        "regressions": {}
+      }
+    }
+  ],
+  "upload_read_seconds": 2
+}

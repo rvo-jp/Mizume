@@ -11,36 +11,42 @@
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.062
+            "seconds": 4.091,
+            "wait_seconds": 4.009
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 2,
-            "seconds": 1.09
+            "seconds": 1.085,
+            "wait_seconds": 1.009
           }
         },
         "publish": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.037
+            "seconds": 2.04,
+            "wait_seconds": 2.006
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 2,
-            "seconds": 1.035
+            "seconds": 1.039,
+            "wait_seconds": 1.007
           }
         },
         "publish_check": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.034
+            "seconds": 2.037,
+            "wait_seconds": 2.006
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 1,
-            "seconds": 1.039
+            "seconds": 1.039,
+            "wait_seconds": 1.007
           }
         }
       },
@@ -49,36 +55,42 @@
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.086
+            "seconds": 4.091,
+            "wait_seconds": 4.009
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.099
+            "seconds": 4.076,
+            "wait_seconds": 4.009
           }
         },
         "publish": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.036
+            "seconds": 2.024,
+            "wait_seconds": 2.006
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.028
+            "seconds": 2.037,
+            "wait_seconds": 2.005
           }
         },
         "publish_check": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.037
+            "seconds": 2.037,
+            "wait_seconds": 2.007
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.041
+            "seconds": 2.038,
+            "wait_seconds": 2.006
           }
         }
       }
@@ -89,36 +101,42 @@
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.082
+            "seconds": 4.095,
+            "wait_seconds": 4.012
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 2,
-            "seconds": 1.097
+            "seconds": 1.093,
+            "wait_seconds": 1.008
           }
         },
         "publish": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.036
+            "seconds": 2.04,
+            "wait_seconds": 2.007
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 2,
-            "seconds": 1.036
+            "seconds": 1.042,
+            "wait_seconds": 1.009
           }
         },
         "publish_check": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.024
+            "seconds": 2.04,
+            "wait_seconds": 2.008
           },
           "tls_handshake": {
             "connect_error": true,
             "exit_code": 1,
-            "seconds": 1.034
+            "seconds": 1.038,
+            "wait_seconds": 1.004
           }
         }
       },
@@ -127,36 +145,42 @@
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.07
+            "seconds": 4.098,
+            "wait_seconds": 4.01
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 4.083
+            "seconds": 4.094,
+            "wait_seconds": 4.02
           }
         },
         "publish": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.038
+            "seconds": 2.039,
+            "wait_seconds": 2.006
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 2,
-            "seconds": 2.037
+            "seconds": 2.036,
+            "wait_seconds": 2.007
           }
         },
         "publish_check": {
           "response_headers": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.033
+            "seconds": 2.045,
+            "wait_seconds": 2.014
           },
           "tls_handshake": {
             "connect_error": false,
             "exit_code": 1,
-            "seconds": 2.037
+            "seconds": 2.037,
+            "wait_seconds": 2.005
           }
         }
       }
