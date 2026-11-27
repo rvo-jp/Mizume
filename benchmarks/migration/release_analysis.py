@@ -1,4 +1,4 @@
-"""Compare release latency, diagnostics, and artifacts before and after sharing graph analysis."""
+"""Compare release latency, peak memory, diagnostics, and artifacts before and after sharing graph analysis."""
 
 import argparse
 import hashlib
@@ -9,11 +9,11 @@ import shutil
 import statistics
 import subprocess
 import tempfile
-import time
 
 from benchmarks.migration.api_migration import GraphEdits
 from benchmarks.migration.migration_transport import rpc_request
 from benchmarks.native.native_format import library_name
+from benchmarks.native.native_process import measured
 
 
 def sha256(path):
@@ -68,11 +68,17 @@ def seed(binary, directory, artifact, functions):
 def publish(binary, seed_dir, directory, project_name, request, code):
     shutil.copytree(seed_dir, directory)
     project = directory / project_name
-    start = time.perf_counter()
-    process = subprocess.run([binary, "mcp", project], cwd=directory, input=rpc_request("deliver", request),
-                             capture_output=True, check=True, timeout=90)
-    seconds = time.perf_counter() - start
-    _, response = map(json.loads, process.stdout.splitlines())
+    with tempfile.TemporaryFile() as input_file, tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+        input_file.write(rpc_request("deliver", request))
+        input_file.seek(0)
+        status, metrics = measured([binary, "mcp", project], cwd=directory, timeout=90,
+                                   stdin=input_file, stdout=output, stderr=errors)
+        errors.seek(0)
+        stderr = errors.read().decode()
+        if status:
+            raise ValueError(f"Mizume exited with {status}: {stderr[:400]}")
+        output.seek(0)
+        _, response = map(json.loads, output)
     report = response["result"]
     body = json.loads(report["content"][0]["text"])
     artifact = directory / request["output"]
@@ -86,9 +92,9 @@ def publish(binary, seed_dir, directory, project_name, request, code):
         raise ValueError(body)
     outcome = dict(receipt=body, graph_sha256=sha256(project),
                    artifact_sha256=sha256(artifact) if artifact.exists() else None)
-    calls = [line.removeprefix("MIZUME_ANALYSIS ") for line in process.stderr.decode().splitlines()
+    calls = [line.removeprefix("MIZUME_ANALYSIS ") for line in stderr.splitlines()
              if line.startswith("MIZUME_ANALYSIS ")]
-    return outcome, seconds, calls
+    return outcome, metrics, calls
 
 
 def benchmark(root, binaries, trace, functions, repetitions):
@@ -97,17 +103,18 @@ def benchmark(root, binaries, trace, functions, repetitions):
         base = root / artifact
         cases, project = seed(binaries[0], base, artifact, functions)
         for name, (request, code) in cases.items():
-            durations, calls = [[], []], [[], []]
+            durations, memory, calls = [[], []], [[], []], [[], []]
             outcome = None
             for trial in range(repetitions if code is None else 1):
                 for arm in (range(2) if trial % 2 == 0 else reversed(range(2))):
                     location = root / f"{artifact}-{name}-{trial}-{arm}"
-                    result, seconds, _ = publish(binaries[arm], base, location, project, request, code)
+                    result, metrics, _ = publish(binaries[arm], base, location, project, request, code)
                     shutil.rmtree(location)
                     if outcome is not None and result != outcome:
                         raise ValueError((artifact, name, outcome, result))
                     outcome = result
-                    durations[arm].append(round(seconds, 6))
+                    durations[arm].append(round(metrics["wall_ns"] / 1e9, 6))
+                    memory[arm].append(metrics["max_rss_bytes"])
             if trace:
                 for arm, binary in enumerate(trace):
                     result, _, calls[arm] = publish(binary, base, root / f"{artifact}-{name}-trace-{arm}",
@@ -117,6 +124,7 @@ def benchmark(root, binaries, trace, functions, repetitions):
             rows.append(dict(artifact=artifact, scenario=name, diagnostic=code,
                              graph_sha256=outcome["graph_sha256"], artifact_sha256=outcome["artifact_sha256"],
                              seconds=durations, median_seconds=list(map(statistics.median, durations)),
+                             peak_rss_bytes=memory, median_peak_rss_bytes=list(map(statistics.median, memory)),
                              **({"analysis_calls": calls} if trace else {})))
     return rows
 

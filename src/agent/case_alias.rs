@@ -187,7 +187,8 @@ mod tests {
             nodes: (1..)
                 .map(Id)
                 .zip(nodes.map(|node| serde_json::from_value(node).unwrap()))
-                .collect(),
+                .collect::<std::collections::BTreeMap<_, _>>()
+                .into(),
             ..Graph::default()
         };
         let extra = RetargetedCExamples {

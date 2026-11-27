@@ -87,7 +87,7 @@ impl AlignedBase {
             revision: base.revision,
             next_id,
             entry: base.entry.map(key),
-            nodes,
+            nodes: nodes.into(),
             tracked_ids: None,
         };
         Ok(Self {

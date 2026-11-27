@@ -427,14 +427,12 @@ impl Kernel {
                 "select an existing native archive dependency",
             ));
         };
-        trial.nodes.insert(
-            id,
-            Node::NativeArchive {
-                name: name.clone(),
-                sha256,
-                targets,
-            },
-        );
+        let archive = Node::NativeArchive {
+            name: name.clone(),
+            sha256,
+            targets,
+        };
+        trial.nodes.insert(id, archive);
         validate(&trial)?;
         let checked = native::c_interface::confirm_archive_imports(
             self.directory(),

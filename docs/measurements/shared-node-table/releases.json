@@ -1,0 +1,573 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "functions": 20000,
+  "repetitions": 5,
+  "binary_sha256": [
+    "85a00bf59eb3d6153e811d4aa2b1e607854ef36cbd6396b19019e283ff290590",
+    "8401937967ae57ec57b183f0a5fbb0dd47db5024c2c0d88784a461262ebac11e"
+  ],
+  "rows": [
+    {
+      "artifact": "executable",
+      "scenario": "publish",
+      "diagnostic": null,
+      "graph_sha256": "675408ddf28aa56e4001fe8c33ecc1b6f9728095484fe711fd0d137f41b0160e",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.435194,
+          0.441241,
+          0.386504,
+          0.404258,
+          0.431234
+        ],
+        [
+          0.883815,
+          0.393494,
+          0.400267,
+          0.36783,
+          0.375573
+        ]
+      ],
+      "median_seconds": [
+        0.431234,
+        0.393494
+      ],
+      "peak_rss_bytes": [
+        [
+          88915968,
+          88866816,
+          88866816,
+          88899584,
+          88866816
+        ],
+        [
+          88850432,
+          88866816,
+          88817664,
+          88850432,
+          88850432
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88866816,
+        88850432
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "approved",
+      "diagnostic": null,
+      "graph_sha256": "675408ddf28aa56e4001fe8c33ecc1b6f9728095484fe711fd0d137f41b0160e",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.654352,
+          0.575087,
+          0.575581,
+          0.551583,
+          0.571249
+        ],
+        [
+          0.571201,
+          0.592729,
+          0.565924,
+          0.671095,
+          0.571266
+        ]
+      ],
+      "median_seconds": [
+        0.575087,
+        0.571266
+      ],
+      "peak_rss_bytes": [
+        [
+          175472640,
+          175456256,
+          175456256,
+          175456256,
+          175587328
+        ],
+        [
+          133971968,
+          134004736,
+          133988352,
+          133939200,
+          133988352
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        175456256,
+        133988352
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "approved_affected",
+      "diagnostic": null,
+      "graph_sha256": "eebe9d3da6d0fdf96a3e13aad4adccb000ed28b93dd6a644dde38e9991072ce9",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.826996,
+          0.858112,
+          0.970161,
+          0.899086,
+          0.829922
+        ],
+        [
+          0.860674,
+          0.939004,
+          0.820219,
+          0.842759,
+          0.945477
+        ]
+      ],
+      "median_seconds": [
+        0.858112,
+        0.860674
+      ],
+      "peak_rss_bytes": [
+        [
+          175652864,
+          175669248,
+          176029696,
+          175783936,
+          175620096
+        ],
+        [
+          134086656,
+          134529024,
+          134103040,
+          134103040,
+          134496256
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        175669248,
+        134103040
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "republish",
+      "diagnostic": null,
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.353631,
+          0.352872,
+          0.355894,
+          0.367817,
+          0.355979
+        ],
+        [
+          0.356964,
+          0.337598,
+          0.401108,
+          0.346084,
+          0.389285
+        ]
+      ],
+      "median_seconds": [
+        0.355894,
+        0.356964
+      ],
+      "peak_rss_bytes": [
+        [
+          88768512,
+          88768512,
+          88768512,
+          88719360,
+          88702976
+        ],
+        [
+          47136768,
+          47087616,
+          47104000,
+          47120384,
+          47136768
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88768512,
+        47120384
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "revision_conflict",
+      "diagnostic": "stale_revision",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.084454
+        ],
+        [
+          0.078072
+        ]
+      ],
+      "median_seconds": [
+        0.084454,
+        0.078072
+      ],
+      "peak_rss_bytes": [
+        [
+          46563328
+        ],
+        [
+          46481408
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        46563328,
+        46481408
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "invalid_type",
+      "diagnostic": "type_mismatch",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.099511
+        ],
+        [
+          0.101148
+        ]
+      ],
+      "median_seconds": [
+        0.099511,
+        0.101148
+      ],
+      "peak_rss_bytes": [
+        [
+          88211456
+        ],
+        [
+          88129536
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88211456,
+        88129536
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "rejected_example",
+      "diagnostic": "acceptance_failed",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.548843
+        ],
+        [
+          0.352241
+        ]
+      ],
+      "median_seconds": [
+        0.548843,
+        0.352241
+      ],
+      "peak_rss_bytes": [
+        [
+          88735744
+        ],
+        [
+          88702976
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88735744,
+        88702976
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "publish",
+      "diagnostic": null,
+      "graph_sha256": "97dbc4421e62df327c0e98de1ff8f05c9c549013e2df916fdc0c16210699ca0b",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          0.978919,
+          0.759504,
+          0.742375,
+          0.756197,
+          0.774622
+        ],
+        [
+          0.818968,
+          0.7509,
+          0.803663,
+          0.861278,
+          0.830991
+        ]
+      ],
+      "median_seconds": [
+        0.759504,
+        0.818968
+      ],
+      "peak_rss_bytes": [
+        [
+          89341952,
+          89276416,
+          89341952,
+          89292800,
+          89292800
+        ],
+        [
+          89276416,
+          89260032,
+          89276416,
+          89276416,
+          88719360
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        89292800,
+        89276416
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "approved",
+      "diagnostic": null,
+      "graph_sha256": "97dbc4421e62df327c0e98de1ff8f05c9c549013e2df916fdc0c16210699ca0b",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          0.957323,
+          1.034366,
+          1.018382,
+          1.008728,
+          0.925965
+        ],
+        [
+          0.935238,
+          1.01828,
+          0.910974,
+          0.992208,
+          0.970496
+        ]
+      ],
+      "median_seconds": [
+        1.008728,
+        0.970496
+      ],
+      "peak_rss_bytes": [
+        [
+          175947776,
+          175882240,
+          175865856,
+          175800320,
+          175849472
+        ],
+        [
+          134266880,
+          134316032,
+          134299648,
+          134299648,
+          134250496
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        175865856,
+        134299648
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "approved_affected",
+      "diagnostic": null,
+      "graph_sha256": "8f99cb0c84049f77debd42e610a62354e417ea6a7f00f3c837f36693a16400cc",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          1.930866,
+          1.700145,
+          1.7141,
+          1.553309,
+          1.550346
+        ],
+        [
+          1.695011,
+          1.599247,
+          1.546636,
+          1.72832,
+          1.530978
+        ]
+      ],
+      "median_seconds": [
+        1.700145,
+        1.599247
+      ],
+      "peak_rss_bytes": [
+        [
+          176439296,
+          176046080,
+          176095232,
+          176062464,
+          176029696
+        ],
+        [
+          134758400,
+          134365184,
+          134430720,
+          134430720,
+          134397952
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        176062464,
+        134430720
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "republish",
+      "diagnostic": null,
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          0.701477,
+          0.713193,
+          0.817312,
+          0.777332,
+          0.718813
+        ],
+        [
+          0.686301,
+          0.78851,
+          0.694282,
+          0.690897,
+          0.691895
+        ]
+      ],
+      "median_seconds": [
+        0.718813,
+        0.691895
+      ],
+      "peak_rss_bytes": [
+        [
+          89112576,
+          89145344,
+          89112576,
+          89178112,
+          89194496
+        ],
+        [
+          47546368,
+          47579136,
+          47579136,
+          47562752,
+          47546368
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        89145344,
+        47562752
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "revision_conflict",
+      "diagnostic": "stale_revision",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.080063
+        ],
+        [
+          0.073005
+        ]
+      ],
+      "median_seconds": [
+        0.080063,
+        0.073005
+      ],
+      "peak_rss_bytes": [
+        [
+          46743552
+        ],
+        [
+          46645248
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        46743552,
+        46645248
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "invalid_type",
+      "diagnostic": "type_mismatch",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.101499
+        ],
+        [
+          0.098279
+        ]
+      ],
+      "median_seconds": [
+        0.101499,
+        0.098279
+      ],
+      "peak_rss_bytes": [
+        [
+          88309760
+        ],
+        [
+          88260608
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88309760,
+        88260608
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "rejected_example",
+      "diagnostic": "function_example_failed",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.891025
+        ],
+        [
+          0.777264
+        ]
+      ],
+      "median_seconds": [
+        0.891025,
+        0.777264
+      ],
+      "peak_rss_bytes": [
+        [
+          89178112
+        ],
+        [
+          89079808
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        89178112,
+        89079808
+      ]
+    }
+  ]
+}

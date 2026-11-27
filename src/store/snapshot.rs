@@ -130,7 +130,7 @@ pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
         revision: disk.revision,
         next_id: disk.next_id,
         entry: disk.entry,
-        nodes: disk.nodes,
+        nodes: disk.nodes.into(),
         tracked_ids: disk.tracked_ids,
     };
     match (disk.format, disk.byte_fixtures) {
@@ -286,7 +286,8 @@ mod tests {
                     Id(2),
                     example(vec![Input::Size { size: 9 }, Input::Bytes(bytes)]),
                 ),
-            ]),
+            ])
+            .into(),
             ..Graph::default()
         }
     }

@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, btree_map},
     fmt,
+    ops::{Deref, DerefMut},
     sync::Arc,
 };
 
@@ -958,7 +959,7 @@ pub struct ViewComparisonRange {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Node {
+pub(crate) enum Node {
     NativeArchive {
         name: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1942,6 +1943,46 @@ impl Node {
     }
 }
 
+/// Immutable snapshots share their node table until an edit needs to change it.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+pub(crate) struct NodeTable(Arc<BTreeMap<Id, Node>>);
+
+impl From<BTreeMap<Id, Node>> for NodeTable {
+    fn from(nodes: BTreeMap<Id, Node>) -> Self {
+        Self(Arc::new(nodes))
+    }
+}
+
+impl<'de> Deserialize<'de> for NodeTable {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        deserialize_unique_keys(input).map(Self::from)
+    }
+}
+
+impl Deref for NodeTable {
+    type Target = BTreeMap<Id, Node>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for NodeTable {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl<'a> IntoIterator for &'a NodeTable {
+    type Item = (&'a Id, &'a Node);
+    type IntoIter = btree_map::Iter<'a, Id, Node>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Graph {
@@ -1949,8 +1990,7 @@ pub struct Graph {
     pub revision: u32,
     pub next_id: u32,
     pub entry: Option<Id>,
-    #[serde(deserialize_with = "deserialize_unique_keys")]
-    pub nodes: BTreeMap<Id, Node>,
+    pub(crate) nodes: NodeTable,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) tracked_ids: Option<crate::identity::TrackedIds>,
 }
@@ -2070,7 +2110,7 @@ impl Default for Graph {
             revision: 0,
             next_id: 1,
             entry: None,
-            nodes: BTreeMap::new(),
+            nodes: NodeTable::default(),
             tracked_ids: None,
         }
     }

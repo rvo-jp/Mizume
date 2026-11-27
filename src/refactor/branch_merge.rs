@@ -446,7 +446,7 @@ fn materialize(
         revision,
         next_id,
         entry: current.entry,
-        nodes: BTreeMap::new(),
+        nodes: Default::default(),
         tracked_ids: current.tracked_ids.clone(),
     };
     let tracked = candidate.tracked_ids.as_mut().expect("lineage was checked");

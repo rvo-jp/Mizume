@@ -51,6 +51,13 @@ MCP を開いて既存 SPG の整数ノードを一つ変更する操作を、�
 python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume
 ```
 
+ノード表は確定版、未編集の作業版、リビジョンと割当情報を設定した発行候補で共有する。最初にノードを編集すると作業版の表だけを複製する。約6万ノード、前後各5回の macOS arm64 試験で、実行ファイルの再発行は最大常駐メモリが84.7→44.9 MiB、承認済み基準版を照合する発行は167.3→127.8 MiBだった。動的ライブラリでも同程度減った。既存ノード一つを編集して確定する試験は84.3→84.2 MiBだった。応答・確定済み SPG・成果物のハッシュを照合し、型・保存例・リビジョン違反で同じ診断を確認した。測定した経過時間の変化は発行条件によって異なる。 [発行](measurements/shared-node-table/releases.json)・[編集](measurements/shared-node-table/edits.json)
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.release_analysis \
+  /path/to/baseline/mizume /path/to/mizume --functions 20000 --repetitions 5
+```
+
 ### 確定版への参照を条件付きで更新する試作
 
 外部操作が書き換えるファイルと、Kernel の確定版を分離する設計を試した。SPG を不変の版として格納し、編集を検証したときの版と現在の参照が一致する場合だけ参照先を進める。Git のオブジェクトと `update-ref`、SQLite の版テーブルと条件付き `UPDATE` を比較した。 [Git の参照更新](https://git-scm.com/docs/git-update-ref)・[SQLite のトランザクション](https://sqlite.org/lang_transaction.html)
