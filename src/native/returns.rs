@@ -1,6 +1,8 @@
 //! Native return examples for public library functions, independent of the executable entry.
 mod c_abi;
+pub(super) mod history;
 mod output;
+pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
     BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, StagedLibrary, archives,
@@ -8,7 +10,7 @@ use super::{
 };
 use crate::{
     check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
-    diagnostic::{Diagnostic, Execution, FunctionResult},
+    diagnostic::{Diagnostic, Execution, FunctionResult, OutputCheck},
     effects::EffectIndex,
     kernel::{Outcome, failure},
     library::{c_export, emit_library_functions, same_function_slice},
@@ -17,6 +19,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
+    borrow::Cow,
     collections::BTreeMap,
     fmt::Write,
     fs,
@@ -71,6 +74,8 @@ struct Case<'a> {
     captures: Vec<(usize, usize)>,
     first_example: Id,
 }
+
+type Cases<'a> = BTreeMap<(Id, Cow<'a, [Input]>), Case<'a>>;
 
 struct Observation<'a> {
     value: ReturnValue,
@@ -278,7 +283,7 @@ pub(super) fn run_group_with_mode(
     library: Option<&StagedLibrary>,
 ) -> Outcome<Vec<Check>> {
     if examples.len() < 2 || !graph.has_native_imports() {
-        return run_linked_batch(graph, substitute, examples, mode, probes, library);
+        return run_linked_batch(graph, substitute, examples, mode, probes, library, false);
     }
     let effects = EffectIndex::build(graph, false);
     let external = |id| effects.report(id).external_call.is_some();
@@ -299,7 +304,7 @@ pub(super) fn run_group_with_mode(
     }
     let mut checks = Vec::with_capacity(examples.len());
     for (positions, cases) in batches.into_values() {
-        let results = run_linked_batch(graph, substitute, &cases, mode, probes, library)?;
+        let results = run_linked_batch(graph, substitute, &cases, mode, probes, library, false)?;
         checks.extend(positions.into_iter().zip(results));
     }
     checks.sort_unstable_by_key(|(position, _)| *position);
@@ -313,6 +318,7 @@ fn run_linked_batch(
     mode: CheckRun,
     probes: Option<&BTreeMap<Id, u64>>,
     library: Option<&StagedLibrary>,
+    history: bool,
 ) -> Outcome<Vec<Check>> {
     if let Some((requirement, _, _, _)) = examples.iter().find(|(_, _, inputs, expected)| {
         !input_values_compatible(graph, inputs) || !return_value_compatible(graph, expected)
@@ -324,7 +330,7 @@ fn run_linked_batch(
         ));
     }
     let capture_bytes = mode == CheckRun::CaptureLibrary;
-    let mut cases = BTreeMap::new();
+    let mut cases = Cases::new();
     // Expected bytes are assertions about a call, so they cannot create new calls.
     for &(example, targets, inputs, expected) in examples {
         let case = cases
@@ -567,6 +573,11 @@ entry:
         ir.push_str("  ret i32 0\n");
     }
     ir.push_str("}\n");
+    let (pair_case, pair_runner) = if history {
+        (" i32 3, label %pair", history::PAIR_RUNNER)
+    } else {
+        ("", "")
+    };
     write!(
         ir,
         r#"
@@ -586,7 +597,7 @@ report_failed:
 }}
 define internal i32 @mizume.test.run(i32 %argc, ptr %argv, ptr %report) {{
 entry:
-  switch i32 %argc, label %invalid [i32 1, label %batch i32 2, label %single]
+  switch i32 %argc, label %invalid [i32 1, label %batch i32 2, label %single{pair_case}]
 invalid:
   ret i32 1
 single:
@@ -595,7 +606,7 @@ single:
   %case = call i64 @strtol(ptr %arg, ptr null, i32 10)
   %status = call i32 @mizume.test.case(i64 %case, ptr %report)
   ret i32 %status
-batch:
+{pair_runner}batch:
   br label %loop
 loop:
   %index = phi i64 [0, %batch], [%next, %advance]
@@ -638,6 +649,10 @@ finish:
         &path,
         &libraries,
     )?;
+    if history {
+        history::run(graph, &binary, &path, &capture, &cases, examples)?;
+        return Ok(Vec::new());
+    }
     // Library functions have only local state and immutable inputs. A batch that
     // finishes within the normal per-case timeout meets every case's time limit.
     // Retry isolated cases if the batch times out or traps to identify the culprit.
@@ -749,32 +764,7 @@ finish:
         .map(|&(requirement, targets, inputs, expected)| {
             let function = targets[0];
             let (returned, execution) = &results[&(function, output::arguments(inputs))];
-            let projected = returned
-                .as_ref()
-                .map(|observed| match (&observed.value, expected) {
-                    (
-                        ReturnValue::Record {
-                            record,
-                            fields: actual,
-                        },
-                        ReturnValue::Record { fields, .. },
-                    ) => ReturnValue::Record {
-                        record: *record,
-                        fields: fields
-                            .keys()
-                            .map(|&field| (field, actual[&field]))
-                            .collect(),
-                    },
-                    _ => observed.value.clone(),
-                });
-            let outputs: Vec<_> = returned
-                .as_ref()
-                .map(|observed| {
-                    output::expected(inputs)
-                        .map(|item| observed.outputs[&item].clone())
-                        .collect()
-                })
-                .unwrap_or_default();
+            let (projected, outputs) = compare_observation(returned.as_ref(), inputs, expected);
             let passed = projected.as_ref() == Some(expected)
                 && outputs
                     .iter()
@@ -810,6 +800,36 @@ finish:
             }
         })
         .collect())
+}
+
+fn compare_observation(
+    observed: Option<&Observation<'_>>,
+    inputs: &[Input],
+    expected: &ReturnValue,
+) -> (Option<ReturnValue>, Vec<OutputCheck>) {
+    let Some(observed) = observed else {
+        return (None, Vec::new());
+    };
+    let actual = match (&observed.value, expected) {
+        (
+            ReturnValue::Record {
+                record,
+                fields: actual,
+            },
+            ReturnValue::Record { fields, .. },
+        ) => ReturnValue::Record {
+            record: *record,
+            fields: fields
+                .keys()
+                .map(|&field| (field, actual[&field]))
+                .collect(),
+        },
+        _ => observed.value.clone(),
+    };
+    let outputs = output::expected(inputs)
+        .map(|item| observed.outputs[&item].clone())
+        .collect();
+    (Some(actual), outputs)
 }
 
 fn record_operand(graph: &Graph, record: Id, fields: &BTreeMap<Id, Literal>) -> String {

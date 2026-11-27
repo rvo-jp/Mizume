@@ -636,6 +636,14 @@ Kernel は関数の戻り式を辿り、内部関数への呼び出し、レコ�
 
 `native_probe` に `metrics:true` を指定すると、第2引数に計測値の出力ファイルのパスを渡す。`{"runtime_ratio":1.2,"maximum_ratio":3}` のように、名前と有限の数値の組を1〜16件、4 KiB以内の JSON で書く。名前は1〜48文字の ASCII 英数字とアンダースコア。成功時は `native_probe.metrics`、有効な計測値を伴う不合格時は `release_probe_metrics` で返す。合否は終了状態で決まり、合格時に有効な計測値がない場合は `invalid_release_probe_metrics` で止まる。 [計測値と実行ログの試験](../benchmarks/migration/test_release_probe_metrics.py)
 
+#### 承認済みの例を異なる順番で実行する
+
+発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。
+
+同じ入口の入力を全順序で二つずつ組み合わせる。同じ入力の連続呼び出しも含める。各ペアの二つは同じプロセスで、ペアごとに新しいプロセスで実行する。どちらの結果も承認版の期待値と照合し、出力バッファの期待も検査する。入力が同じ保持例は一回の呼び出しにまとめ、各保持例の期待値を検査する。成功応答の `history_independent` は入口 `export`、入力数 `inputs`、実行した `pairs` を返す。失敗時の `native_history_failed` は `history_pair` に承認版の二つの保持例 ID を返す。通常の単発検査も実行する。
+
+この設定は呼び出しごとの結果が独立する公開入口向け。指定した例の長さ2の系列を検査する。複数の入口をまたぐ状態共有や、状態を段階的に引き継ぐ処理には、別途対応する系列の検査が必要になる。 [TurboJPEG の発行試験](studies/TURBOJPEG_MODE_STATE.md#承認した例を並べ替えて回帰を拒否する)
+
 ### 確定前に発行候補を比較する
 
 `deliver` に `dry_run:true` を指定すると、一時領域で候補をビルドし、通常の発行と同じ承認・互換条件・ネイティブ試験を実行する。合格の `artifact.status` は `verified`。応答の `revision` は確定版、`candidate_revision` は候補に割り当てた版を示す。候補の比較は同じ基準版から行え、発行時は選んだ編集を通常の `deliver` に送る。 [同じ発行条件で候補を比較する試験](../benchmarks/migration/test_release_preflight.py)

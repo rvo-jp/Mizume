@@ -1241,6 +1241,7 @@ impl Kernel {
         artifact: &native::VerifiedArtifact,
         verified: &native::VerifiedRequirements,
         probe: Option<&native::release_probe::Approval>,
+        history_independent: &[Id],
     ) -> Outcome<VerifiedRelease> {
         if let Some(plan) = prepared.plan {
             prepared.commit.receipt.planned_requirements =
@@ -1259,6 +1260,13 @@ impl Kernel {
                         .map(|(file, evidence)| (file.as_str(), evidence)),
                 )?,
             );
+            if !history_independent.is_empty() {
+                prepared.commit.receipt.history_independent = artifact.check_call_history(
+                    self.draft()?,
+                    comparison.historical(),
+                    history_independent,
+                )?;
+            }
         }
         let probe = probe
             .map(|approval| artifact.check_release_probe(approval))
@@ -1368,6 +1376,7 @@ impl Kernel {
                 preservation: None,
                 planned_requirements: None,
                 native_headers: Vec::new(),
+                history_independent: Vec::new(),
                 proofs: proofs::Verified::default(),
             },
             tracked_ids,
@@ -1406,6 +1415,8 @@ fn saved_snapshot_changed() -> Failure {
 pub struct Commit {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) native_headers: Vec<approval::Receipt>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) history_independent: Vec<native::HistoryReceipt>,
     pub revision: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checked_calls: Option<usize>,

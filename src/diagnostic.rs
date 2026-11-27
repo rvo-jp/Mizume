@@ -36,6 +36,8 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub function_result: Option<FunctionResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) history_pair: Option<[Id; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub distinguishing_example: Option<Box<DistinguishingExample>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) recovery_reference: Option<String>,
@@ -89,6 +91,7 @@ impl Diagnostic {
             delegation: None,
             file_effect: None,
             function_result: None,
+            history_pair: None,
             distinguishing_example: None,
             recovery_reference: None,
             repair_group: None,

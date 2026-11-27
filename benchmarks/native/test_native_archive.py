@@ -98,6 +98,72 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(graph.read_bytes(), before)
                 self.assertTrue((project / output).is_file())
 
+    def test_release_replays_approved_input_pairs_and_checks_output_bytes(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            fresh, cached = (
+                self.make_archive(root, root, name, f"""
+                    #include <stddef.h>
+                    static int called;
+                    int observe(int value, unsigned char *out, size_t capacity) {{
+                        if (!capacity) return 4;
+                        out[0] = {reuses} && called && value == 2 ? 99 : value;
+                        called = 1;
+                        return 0;
+                    }}
+                """) for name, reuses in (("fresh", 0), ("cached", 1))
+            )
+            graph = root / "program.spg.json"
+            policy = root / "approval.json"
+            edits = GraphEdits()
+            pin = dict(kind="native_archive", name="provider", sha256=fresh)
+            dependency = edits.node(**pin)
+            signature = dict(params=["i32", "mutable_u8_bytes"], returns="i32")
+            imported = edits.node("c_import", symbol="observe", signature=signature, archive={"dependency": dependency})
+            value, = edits.parameters(["value"])
+            output = edits.node("parameter", name="output", ty="byte_output")
+            returned = edits.node("unsafe_c_call", args=[edits.read(value), edits.read(output)], **{"import": imported})
+            function = edits.function("call_observer", [value, output], returned)
+            edits.node("module", name="api", functions=[function], exports=[function])
+            export = edits.node("c_export", symbol="record_value", function=function, signature=signature)
+            examples = [
+                edits.node("requirement", statement="Keep the observed byte", targets=[export], retained=True,
+                           expected_result=0, inputs=[n, {"output": {"initial": [0], "expected": [n]}}])
+                for n in (1, 2, 1)
+            ]
+            edits.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            git(root, "add", "--", graph.name)
+            git(root, "commit", "--quiet", "-m", "Approve independent bytes")
+            approved = git(root, "rev-parse", "HEAD").stdout.strip()
+            before = graph.read_bytes()
+            output_name = library_name("accepted")
+            request = dict(revision=1, output=output_name, edits=[])
+
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(root), "MIZUME_RELEASE_POLICY": str(policy)}):
+                for config, code in ((dict(history_independent=[export, export]), "invalid_release_policy"),
+                                     (dict(history_independent=[function]), "invalid_history_export")):
+                    policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=approved, **config)))
+                    reply, rejected = call(self.binary, graph, "deliver", request)
+                    self.assertTrue(reply["isError"], rejected)
+                    self.assertEqual(rejected["diagnostics"][0]["code"], code)
+                policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=approved,
+                                                  history_independent=[export])))
+                change = [dict(op="replace", id=dependency, node=dict(pin, sha256=cached))]
+                reply, rejected = call(self.binary, graph, "deliver", dict(request, edits=change))
+                self.assertTrue(reply["isError"], rejected)
+                failure, = rejected["diagnostics"]
+                self.assertEqual(failure["code"], "native_history_failed")
+                self.assertEqual(failure["history_pair"], examples[:2])
+                result = failure["function_result"]
+                self.assertEqual(result["actual"], result["expected"])
+                self.assertIsNotNone(result["outputs"][0]["first_difference"])
+                self.assertFalse((root / output_name).exists())
+                self.assertEqual(graph.read_bytes(), before)
+                reply, accepted = call(self.binary, graph, "deliver", request)
+                self.assertFalse(reply["isError"], accepted)
+                self.assertEqual(accepted["history_independent"], [dict(export=export, inputs=2, pairs=4)])
+
     def make_archive(self, root, assets, name, contents):
         source, obj, archive = (root / f"{name}.{suffix}" for suffix in ("c","o","a"))
         source.write_text(contents)

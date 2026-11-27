@@ -15,8 +15,8 @@ pub(crate) use executable::Criterion as ExecutableExample;
 pub(crate) use external_library::{LibraryFingerprint, Source as ExternalLibrary};
 pub(crate) use literal_repair::{Applied, invert_odd_u32, repair_literal};
 pub(crate) use returns::{
-    Check as FunctionCheck, Example as FunctionExample, run_group as run_function_examples,
-    verified_output_checks,
+    Check as FunctionCheck, Example as FunctionExample, MAX_HISTORY_EXPORTS,
+    history::Receipt as HistoryReceipt, run_group as run_function_examples, verified_output_checks,
 };
 
 use self::{host::Host, process::execute_native};
@@ -482,6 +482,25 @@ pub(crate) struct VerifiedRequirements {
 }
 
 impl VerifiedArtifact {
+    pub(crate) fn check_call_history(
+        &self,
+        graph: &Graph,
+        approved: &Graph,
+        exports: &[Id],
+    ) -> Outcome<Vec<HistoryReceipt>> {
+        let Self::Dylib(artifact) = self else {
+            return Err(failure(
+                "invalid_release_policy",
+                None,
+                "call history requires a shared library",
+            ));
+        };
+        let digest = staged_library_digest(&artifact.library)?;
+        let receipts = returns::history::verify(graph, approved, exports, &artifact.library)?;
+        require_staged_library_digest(&artifact.library, &digest)?;
+        Ok(receipts)
+    }
+
     fn staged_path(&self) -> &Path {
         match self {
             Self::Executable(executable) => &executable.binary.binary,

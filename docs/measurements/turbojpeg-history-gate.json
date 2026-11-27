@@ -1,0 +1,19 @@
+{
+  "approved_example_inputs": 8,
+  "cached_artifact_not_published": true,
+  "confirmed_graph_unchanged": true,
+  "mizume_sha256": "7f7d11667501601ae6b9daac0aee8e54b4b3d29142669f8af4a7eb121909ac45",
+  "ordered_pairs_passed": 64,
+  "rejected_cache": {
+    "actual": 19,
+    "diagnostic": "native_history_failed",
+    "expected": -1,
+    "ordered_examples": [
+      "Read axis 0 of abbreviated_b without prior decoder state",
+      "Read axis 0 of tables without prior decoder state"
+    ]
+  },
+  "single_call_examples_passed": 8,
+  "upstream_commit": "20ade4dea9589515a69793e447a6c6220b464535",
+  "upstream_release": "3.1.0"
+}

@@ -110,11 +110,11 @@ def observe_order(api, fixtures):
     return report
 
 
-def setup_graph(binary, graph, header, digest, fixtures, parameters):
+def setup_graph(binary, graph, header, digest, fixtures, parameters, *, acquire="tj3Init", release="tj3Destroy"):
     e = GraphEdits()
     archive = e.node("native_archive", name="TurboJPEG", sha256=digest)
-    decoder = e.node("c_resource", c_tag="void", acquire="tj3Init", acquire_params=["i32"],
-                     release="tj3Destroy", archive={"dependency": archive})
+    decoder = e.node("c_resource", c_tag="void", acquire=acquire, acquire_params=["i32"],
+                     release=release, archive={"dependency": archive})
     parse, get = e.next_id, e.next_id + 1
     e.next_id += 2
     handle = dict(kind="resource", parameter=0, resource=decoder)
@@ -151,7 +151,7 @@ def setup_graph(binary, graph, header, digest, fixtures, parameters):
             e.node("requirement", statement=f"Read axis {index} of {name} without prior decoder state",
                    targets=[output], retained=True, inputs=[list(fixtures[name]), index], expected_result=expected)
     e.commit(binary, graph)
-    return archive
+    return archive, output
 
 
 def verify_publication(binary, root, assets, builds, fixtures, parameters):
@@ -172,7 +172,7 @@ def verify_publication(binary, root, assets, builds, fixtures, parameters):
             git(root, "commit", "--quiet", "-m", f"Approve the TurboJPEG {version} header")
             approval = git(root, "rev-parse", "HEAD").stdout.strip()
             if prior is None:
-                dependency = setup_graph(binary, graph, header, digest, fixtures, target)
+                dependency, _ = setup_graph(binary, graph, header, digest, fixtures, target)
                 edits = []
             else:
                 edits = [dict(op="update_native_archive", id=dependency, header=header, sha256=digest)]
@@ -203,15 +203,18 @@ def verify_publication(binary, root, assets, builds, fixtures, parameters):
     return releases
 
 
-def run(binary, repository, root):
-    builds = {version: build(repository, version, revision, root / version, static=True)
-              for version, revision in RELEASES.items()}
-    archive, include = builds["3.1.0"]
+def generate_fixtures(root, archive, include):
     generator = root / "make-fixtures"
     command(["clang", "-std=c17", "-Wall", "-Wextra", "-Werror", "-I", include, "-I", archive.parent,
              Path(__file__).with_name("turbojpeg_header_fixtures.c"), archive, "-o", generator], root)
     command([generator], root)
-    fixtures = {name: (root / f"{name}.jpg").read_bytes() for name in DIMENSIONS}
+    return {name: (root / f"{name}.jpg").read_bytes() for name in DIMENSIONS}
+
+
+def run(binary, repository, root):
+    builds = {version: build(repository, version, revision, root / version, static=True)
+              for version, revision in RELEASES.items()}
+    fixtures = generate_fixtures(root, *builds["3.1.0"])
     parameters = {}
     observations = {}
     for version, (archive, include) in builds.items():

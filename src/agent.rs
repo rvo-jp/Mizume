@@ -723,6 +723,7 @@ struct Publication<'a> {
     policy_sha256: Option<&'a str>,
     native_probe: Option<&'a native::release_probe::Approval>,
     native_headers: &'a [native::c_interface::approval::Approval],
+    history_independent: &'a [Id],
     preserve_from: Option<&'a str>,
     baseline_evidence: Option<&'a str>,
     allow_toolchain_change: bool,
@@ -954,6 +955,9 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 native_headers: release_policy
                     .as_ref()
                     .map_or(&[], |policy| policy.fields.native_headers.as_slice()),
+                history_independent: release_policy
+                    .as_ref()
+                    .map_or(&[], |policy| policy.fields.history_independent.as_slice()),
                 preserve_from: args.preserve_from.as_deref(),
                 baseline_evidence: args.baseline_evidence.as_deref(),
                 allow_toolchain_change,
@@ -1915,6 +1919,9 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         if !commit.native_headers.is_empty() {
             response["native_headers"] = json!(commit.native_headers);
         }
+        if !commit.history_independent.is_empty() {
+            response["history_independent"] = json!(commit.history_independent);
+        }
         if !commit.proofs.verified_result_equivalence.is_empty() {
             response["verified_result_equivalence"] =
                 json!(commit.proofs.verified_result_equivalence);
@@ -2049,7 +2056,13 @@ fn stage_release(
         .export_library_evidence
         .then(|| kernel.release_library_evidence(&prepared, &binary))
         .transpose()?;
-    let release = kernel.verify_release(prepared, &binary, &verified, publication.native_probe)?;
+    let release = kernel.verify_release(
+        prepared,
+        &binary,
+        &verified,
+        publication.native_probe,
+        publication.history_independent,
+    )?;
     Ok(StagedRelease {
         release,
         binary,

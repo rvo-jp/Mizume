@@ -82,6 +82,14 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 
 現行の資源検査は、ポインタの表現と寿命を扱う。外部 API が今回の入力の寸法を記録したことや、製品がテーブルの共有を必要とするかは、利用側の条件と複数入力の観測で確かめた。C++ と Rust も直接 `void *` の資源を管理できるため、この接続だけで採用費用の差は判断できない。
 
+### 承認した例を並べ替えて回帰を拒否する
+
+実際の TurboJPEG 3.1.0 を使い、寸法照会の依存を、一回ごとにハンドルを解放する版からプロセス内で再利用する試験用の版へ差し替えた。同じ SPG と承認済みの8例を使った。従来の発行検査では、各入力が別プロセスで実行されるため再利用候補も8例すべてに合格した。
+
+発行方針で寸法照会を `history_independent` に指定すると、Kernel は承認済みの8入力から64通りの順序付きペアを作った。再利用候補では、画像の後にテーブルだけを渡すと `-1` の代わりに直前の画像寸法が返った。Kernel は二つの保持例 ID を返し、確定版を保持して発行を拒否した。入力ごとにハンドルを取得する版は全64組に合格した。エージェントによるペアの列挙や追加の保持例の登録は不要だった。 [発行条件](../PROTOCOL.md#承認済みの例を異なる順番で実行する)・[実測](../measurements/turbojpeg-history-gate.json)
+
+観測した優位性は単発検査に対する回帰の検出。Rust・C++ の CI で既存の入力と期待値をデータとして引き継ぎ、同じ組を実行する対照との総費用は未計測。テーブルを読み込んだハンドルで後続の画像を復号する処理は、状態の引き継ぎを明示した別の契約を必要とする。
+
 ## 再現
 
 macOS arm64、Apple Clang、CMake、Python 3 を使用した。対象のタグとコミットを照合して共有ライブラリをビルドし、出力の検査に使う整数定数は各版の C ヘッダーから取得する。SIMD を有効にする構成を指定した。予備試行の SIMD 無効構成では 3.0.0 が生成した非可逆 JPEG の一部を復号器が拒否したため、モードの比較には復号が成立した構成を使った。 [3.0.1 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.1/ChangeLog.md)
@@ -94,4 +102,5 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_rele
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --maintenance
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_header_state /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_history /path/to/libjpeg-turbo
 ```

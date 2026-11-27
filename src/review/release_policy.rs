@@ -3,7 +3,7 @@ use crate::{
     history::valid_oid,
     kernel::{Outcome, failure},
     model::{Graph, Id},
-    native::{DeliveryArtifact, c_interface::approval, release_probe},
+    native::{DeliveryArtifact, MAX_HISTORY_EXPORTS, c_interface::approval, release_probe},
     store::fingerprint,
 };
 use serde::Deserialize;
@@ -68,6 +68,8 @@ pub(crate) struct Policy {
     pub(crate) native_probe: Option<release_probe::Approval>,
     #[serde(default)]
     pub(crate) native_headers: Vec<approval::Approval>,
+    #[serde(default)]
+    pub(crate) history_independent: Vec<Id>,
 }
 
 pub(crate) fn load() -> Outcome<Option<Loaded>> {
@@ -137,6 +139,18 @@ impl Policy {
         ) {
             return Err(invalid(
                 "pin distinct archives with approved header files and valid, unique result sources for shared-library exports",
+            ));
+        }
+        let histories = BTreeSet::from_iter(self.history_independent.iter().copied());
+        if !histories.is_empty()
+            && (self.artifact != DeliveryArtifact::Dylib
+                || self.preserve_from.is_none()
+                || histories.contains(&Id(0))
+                || histories.len() != self.history_independent.len()
+                || histories.len() > MAX_HISTORY_EXPORTS)
+        {
+            return Err(invalid(
+                "history_independent requires an approved baseline and up to eight distinct C export IDs",
             ));
         }
         let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();
