@@ -9,7 +9,7 @@ import re
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
-from benchmarks.compatibility.sqlite_prepare_scope import NEW, OLD, build, checkout, compiler_args, observe
+from benchmarks.compatibility.sqlite.sqlite_prepare_scope import NEW, OLD, build, checkout, compiler_args, observe
 from benchmarks.compatibility.zlib_count_contract import command
 
 

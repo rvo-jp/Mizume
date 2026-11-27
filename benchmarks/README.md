@@ -12,6 +12,7 @@
 | [files/](files/) | TSV や頻度表などの CLI、ファイル作用と入出力上限の検証 |
 | [file_folds/](file_folds/) | 畳み込みの構築、参照表と並列結合の導出、C++・Rust の対照 |
 | [compatibility/](compatibility/)、[qoi/](qoi/)、[xxhash/](xxhash/) | 互換性、ライブラリと公開 API の保守 |
+| [compatibility/sqlite/](compatibility/sqlite/README.md) | SQLite の実験、言語別の対照、検証用のソース |
 | [provenance/](provenance/)、[stateful/](stateful/)、[unicode/](unicode/) | 変更の来歴、状態の移行、Unicode の版更新 |
 | [bootstrap/](bootstrap/) | 検証器を Mizume で構築する実験 |
 | [fixtures/](fixtures/) | 採点や再現に使用する固定入力と対照実装 |
@@ -34,4 +35,4 @@ python3 -m unittest discover -s benchmarks -t . -p 'test_*.py'
 | `target/` | Cargo のビルド出力。通常は `debug/` と `release/`、クロスビルドはターゲット名の下に置かれます。 |
 | `.benchmarks/` | 研究用の Git ワークツリーと再利用するローカル入力。 |
 | 一時ディレクトリ | 一回の試行で使う SPG、入力、実行ファイル。 |
-| [`docs/measurements/`](../docs/measurements/README.md) | 報告に紐づく保存済みの観測や検証資料。 |
+| [`docs/measurements/`](../docs/measurements/README.md#新規実験の配置) | 報告に紐づく保存済みの観測や検証資料。新規の測定は実験ごとのディレクトリに保存します。 |

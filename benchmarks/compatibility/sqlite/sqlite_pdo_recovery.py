@@ -10,13 +10,13 @@ from shutil import copyfile, copytree
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility.sqlite_wrapper_comparison import (
+from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import (
     RUSQLITE_VERSION, SOURCES, SQLITE_CPP_COMMIT, SQLITE_CPP_TAG,
 )
 from benchmarks.compatibility.zlib_count_contract import command
 
 
-FIXTURES = Path(__file__).resolve().with_name("sqlite_pdo")
+FIXTURES = Path(__file__).resolve().with_name("pdo")
 PHP_VERSIONS = ("8.4.26", "8.4.27", "8.4.28")
 ISOLATED = [(seeded, (key,)) for seeded, key in product((False, True), (1, 2))]
 ANCHORS = dict(

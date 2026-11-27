@@ -39,7 +39,7 @@ SQLite 3.45.0 は JSON の内部表現を JSONB に変更し、文字列 JSON �
 
 実際の `jsonb('456')` と、旧版で整数 `3456` として読めた BLOB は、SQL の型もバイト列も一致した。同じ現象を `457` と `458` でも確認した。変換の判断に必要だった情報は、どの形式で値を作ったか。これを保存していたケースは既存の SQL で一括変換できた。混在した時点で型と値しか残っていない場合、二通りの意味を両立させる変換には、生成元を示す別の情報か製品方針が必要になる。計測は既知の入力の互換性を対象とし、性能、導入費、Mizume と既存言語のエージェント作業量は未測定。 [版別の計測](../measurements/sqlite-json-formats.json)
 
-再現には公式の `sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を同じディレクトリに置き、`python3 -m benchmarks.compatibility.sqlite_json_formats SQLITE_ARCHIVES` を実行する。計測には macOS arm64、Python 3、Apple Clang を用いた。
+再現には公式の `sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を同じディレクトリに置き、`python3 -m benchmarks.compatibility.sqlite.sqlite_json_formats SQLITE_ARCHIVES` を実行する。計測には macOS arm64、Python 3、Apple Clang を用いた。
 
 ## 旧版委譲のネイティブ対照
 

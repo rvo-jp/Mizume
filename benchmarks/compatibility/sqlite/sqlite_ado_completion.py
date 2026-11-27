@@ -10,12 +10,12 @@ from shutil import copytree
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility import sqlite_finalize
-from benchmarks.compatibility.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
+from benchmarks.compatibility.sqlite import sqlite_finalize
+from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
 
 
-SOURCES = Path(__file__).resolve().with_name("sqlite_ado")
+SOURCES = Path(__file__).resolve().with_name("ado")
 VERSIONS = ("7.0.9", "7.0.10")
 METHODS = ("scalar", "non_query", "reader", "reader_to_completion", "scalar_with_transaction")
 EXPLICIT_COMPLETION = {"reader_to_completion", "scalar_with_transaction"}

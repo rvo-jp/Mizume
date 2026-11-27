@@ -14,7 +14,7 @@ import os
 
 from benchmarks.agents.api_case_edit import ALIAS, MCP_ENV, TASKS, capture, grade, query, success
 from benchmarks.agents.compare import ROOT, agent_run, codex_metrics, provenance
-from benchmarks.compatibility.sqlite_borrowed_prepare import graph_for, prepare
+from benchmarks.compatibility.sqlite.sqlite_borrowed_prepare import graph_for, prepare
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.recovery.literal_repair_replay import call
 

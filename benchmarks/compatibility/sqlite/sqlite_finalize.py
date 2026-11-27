@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from benchmarks.compatibility.sqlite_json_formats import RELEASES
+from benchmarks.compatibility.sqlite.sqlite_json_formats import RELEASES
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT

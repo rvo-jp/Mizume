@@ -93,15 +93,15 @@ PDO の結果からは、資源に付ける長寿命の印だけで決まるこ�
 二つの公式アマルガメーションを取得し、`sqlite-amalgamation-3190300.zip`、`sqlite-amalgamation-3200000.zip` として同じディレクトリに置く。スクリプトは SHA-256 を照合して一時ディレクトリでビルドする。Python 3.10以降、Clang、llvm-profdata、llvm-cov が必要。実測環境は macOS arm64。 [3.19.3](https://www.sqlite.org/2017/sqlite-amalgamation-3190300.zip)・[3.20.0](https://www.sqlite.org/2017/sqlite-amalgamation-3200000.zip)
 
 ```sh
-python3 -m benchmarks.compatibility.sqlite_prepare_scope /path/to/sqlite-archives
-python3 -m benchmarks.compatibility.sqlite_prepare_lifetime /path/to/sqlite-archives
+python3 -m benchmarks.compatibility.sqlite.sqlite_prepare_scope /path/to/sqlite-archives
+python3 -m benchmarks.compatibility.sqlite.sqlite_prepare_lifetime /path/to/sqlite-archives
 ```
 
 上の二つに加え、接続と文の借用を再現するには、macOS または Linux 用の Mizume、Clang、C++20 コンパイラ、Rust Edition 2024 対応の `rustc`、Git が必要。比較には3.20.0のアーカイブを使う。
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.sqlite_borrowed_prepare /path/to/sqlite-archives
+python3 -m benchmarks.compatibility.sqlite.sqlite_borrowed_prepare /path/to/sqlite-archives
 ```
 
 PDO の比較には、PHP 8.4.26・8.4.27・8.4.28 の公式配布ソース、SQLite の開発用ファイル、SQLiteCpp 3.4.0 の Git リポジトリ、ロック済み rusqlite の依存が必要。実測は macOS arm64、SQLite 3.50.1。各 PHP を同じ SQLite の `pkg-config` 設定で構成し、次のように CLI をビルドする。スクリプトは CLI の版、全対象の SQLite の版、SQLiteCpp のタグのコミットを照合する。 [公式配布と SHA-256](https://www.php.net/releases/)・[SQLiteCpp 3.4.0](https://github.com/SRombauts/SQLiteCpp/tree/3.4.0)
@@ -113,7 +113,7 @@ make -j4 sapi/cli/php
 ```
 
 ```sh
-python3 -m benchmarks.compatibility.sqlite_pdo_recovery /path/to/sqlite /path/to/SQLiteCpp \
+python3 -m benchmarks.compatibility.sqlite.sqlite_pdo_recovery /path/to/sqlite /path/to/SQLiteCpp \
   /path/to/php-8.4.26/sapi/cli/php /path/to/php-8.4.27/sapi/cli/php /path/to/php-8.4.28/sapi/cli/php
 ```
 
@@ -121,5 +121,5 @@ python3 -m benchmarks.compatibility.sqlite_pdo_recovery /path/to/sqlite /path/to
 
 ```sh
 cargo build --release --locked
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_pdo_gate /path/to/sqlite-archives
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_pdo_gate /path/to/sqlite-archives
 ```

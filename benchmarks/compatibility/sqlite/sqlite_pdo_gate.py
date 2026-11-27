@@ -10,12 +10,12 @@ from sys import executable
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility.sqlite_finalize import build
-from benchmarks.compatibility.sqlite_pdo import gate_probe
-from benchmarks.compatibility.sqlite_pdo_recovery import (
+from benchmarks.compatibility.sqlite.sqlite_finalize import build
+from benchmarks.compatibility.sqlite.pdo import gate_probe
+from benchmarks.compatibility.sqlite.sqlite_pdo_recovery import (
     ANCHORS, FIXTURES, ISOLATED, SEQUENCES, UNSEEDED_PAIRS, expected, write_sequences,
 )
-from benchmarks.compatibility.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
+from benchmarks.compatibility.sqlite.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT

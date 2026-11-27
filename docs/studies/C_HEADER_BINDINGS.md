@@ -151,7 +151,7 @@ SQLite の `INSERT … RETURNING` では、`sqlite3_step` が行を返した時�
 
 Mizume は `require_release_result:true` を資源の宣言に置き、スコープの終了時に `sqlite3_finalize` の結果を型付きの局所変数へ代入する。利用側では、`step` が `SQLITE_ROW` のときに完了の結果を公開する。受け取り先を省いた変更は型検査で拒否した。受け取りの必須指定も外した候補は、ロックを保持した例で `SQLITE_BUSY` の代わりに成功を返し、保存例により拒否された。いずれも確定済みの版と発行先を保持した。
 
-三版とも、Mizume の発行で5シンボルと5件の公開条件を検査した。二回の依存更新は各一編集で、旧版の条件を維持した。Rust は明示的な `finish` と `Drop`、C++ は `unique_ptr` から所有権を取り出して `finalize` を一度呼ぶ方法を使った。三方式とも、取得不能を含む5条件で戻り値と保存状態が一致した。Mizume は解放の呼び出しと結果の受け取りを各スコープで検査できる。結果に応じた処理は利用側の仕様であり、修正・保守にかかる総費用は未計測。 [資源の宣言と捕捉](../PROTOCOL.md#c-の資源を範囲内で使う)・[比較コード](../../benchmarks/compatibility/sqlite_finalize.py)
+三版とも、Mizume の発行で5シンボルと5件の公開条件を検査した。二回の依存更新は各一編集で、旧版の条件を維持した。Rust は明示的な `finish` と `Drop`、C++ は `unique_ptr` から所有権を取り出して `finalize` を一度呼ぶ方法を使った。三方式とも、取得不能を含む5条件で戻り値と保存状態が一致した。Mizume は解放の呼び出しと結果の受け取りを各スコープで検査できる。結果に応じた処理は利用側の仕様であり、修正・保守にかかる総費用は未計測。 [資源の宣言と捕捉](../PROTOCOL.md#c-の資源を範囲内で使う)・[比較コード](../../benchmarks/compatibility/sqlite/sqlite_finalize.py)
 
 ### 接続が残る SQLite の `close` を再試行する
 
@@ -230,8 +230,8 @@ python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archiv
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout /path/to/crc32c --compare-exports
 python3 -m benchmarks.compatibility.crc32c_pipelines --checkout /path/to/crc32c
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_finalize /path/to/sqlite-amalgamation-zips
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_close_retry /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_finalize /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_close_retry /path/to/sqlite-amalgamation-zips
 ```
 
 SQLite の比較では、`sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を指定先に置く。処理系は配布元が公開した `sqlite3.c` の SHA3-256 を照合してからビルドする。データベースと発行物は一時領域で作る。
@@ -239,14 +239,14 @@ SQLite の比較では、`sqlite-amalgamation-3440200.zip`、`sqlite-amalgamatio
 ラッパーの比較を再実行する場合は、`sqlite-amalgamation-3450300.zip` を同じ指定先に置き、SQLiteCpp のタグ `3.4.0` を取得する。Cargo の依存はロックファイルで固定し、実行時は取得済みの依存だけを使う。
 
 ```sh
-cargo fetch --locked --manifest-path benchmarks/compatibility/sqlite_wrappers/rust/Cargo.toml
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_wrapper_comparison /path/to/sqlite-amalgamation-zips /path/to/SQLiteCpp
+cargo fetch --locked --manifest-path benchmarks/compatibility/sqlite/wrappers/rust/Cargo.toml
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_wrapper_comparison /path/to/sqlite-amalgamation-zips /path/to/SQLiteCpp
 ```
 
 配布版の比較は .NET 7 SDK とロックファイルで固定した NuGet パッケージを使う。準備済みのパッケージディレクトリを使う場合は `--source` で指定できる。両試験の SQLite は `sqlite-amalgamation-3450300.zip` を使う。
 
 ```sh
-python3 -m benchmarks.compatibility.sqlite_ado_completion /path/to/sqlite-amalgamation-zips
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips
-MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips --coverage
+python3 -m benchmarks.compatibility.sqlite.sqlite_ado_completion /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips --coverage
 ```

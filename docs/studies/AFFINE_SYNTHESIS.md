@@ -17,7 +17,7 @@ SQLite 3.50.1 が実際に作ったデータベースについて、DBSTAT が�
 
 ```sh
 cargo build --release --locked
-python3 -m benchmarks.compatibility.sqlite_affine_offsets
+python3 -m benchmarks.compatibility.sqlite.sqlite_affine_offsets
 ```
 
 Python の SQLite に DBSTAT が組み込まれていることを要する。
@@ -29,7 +29,7 @@ SQLite の二つのページサイズについて、旧 SPG では先にペー�
 基底観測をすべて通る後続の非線形な加算を試すと、保存した同値条件が具体的な差を示して発行を拒否した。元の実装が二乗である対照でも、0と1で一致するアフィン式を作れたが、全入力の検証で反例が出て確定しなかった。これらはエージェントの入力や時間の比較を含まない。
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite_affine_offsets --reference
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite.sqlite_affine_offsets --reference
 ```
 
 ## 保存例を通る回帰から復旧する
@@ -37,7 +37,7 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite_affine_offsets 
 二つの SQLite 用の関数に、基底観測ではゼロになる非線形な項を加え、独立の関数とその保持条件も追加した。改変を Git に記録してから既定の `recover` を一度実行すると、Kernel が全入力の同値条件から故障を見つけ、条件が指す承認版を使って式を復元した。各ケースで六つの実行条件と一つの全入力条件が通り、追加した関数・条件と C 入口、互換性条件の ID はそのまま保存された。再発行した C 入口は SQLite の1,688件と一致した。故障が Git HEAD に記録される前は拒否し、従来の `recover` は記録後も実行例が失敗していないため復旧しなかった。 [復旧記録](../measurements/sqlite-affine-recovery.json)
 
 ```sh
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite_affine_offsets --recovery
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.compatibility.sqlite.sqlite_affine_offsets --recovery
 ```
 
 この試験では、保持した全入力条件が復旧を起動し、復旧元と確定条件を決めた。対応範囲は直接指定された単一の同値条件とアフィン式。承認する版や式の範囲を決める費用、他の種類の式に広げた場合の正確さは別に評価する。

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 from unittest.mock import patch
 
-from benchmarks.compatibility.sqlite_prepare_scope import NEW, checkout, compiler_args
+from benchmarks.compatibility.sqlite.sqlite_prepare_scope import NEW, checkout, compiler_args
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT

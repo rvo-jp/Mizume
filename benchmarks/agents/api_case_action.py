@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from benchmarks.agents.api_case_edit import ALIAS, MCP_ENV, TASKS, capture, grade, success
 from benchmarks.agents.compare import ROOT, agent_run, codex_metrics, provenance
-from benchmarks.compatibility.sqlite_borrowed_prepare import EXPECTED, build_control, graph_for, prepare
+from benchmarks.compatibility.sqlite.sqlite_borrowed_prepare import EXPECTED, build_control, graph_for, prepare
 from benchmarks.migration.api_migration import COMPARISON_MODEL
 from benchmarks.native.native_format import exported_symbols
 from benchmarks.recovery.literal_repair_replay import call

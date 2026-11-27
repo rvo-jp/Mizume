@@ -10,12 +10,12 @@ import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 
-from benchmarks.compatibility import sqlite_close_retry, sqlite_finalize
+from benchmarks.compatibility.sqlite import sqlite_close_retry, sqlite_finalize
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.migration.api_migration import ROOT
 
 
-SOURCES = Path(__file__).resolve().with_name("sqlite_wrappers")
+SOURCES = Path(__file__).resolve().with_name("wrappers")
 SQLITE_VERSION = "3.45.3"
 SQLITE_RELEASE = ("3450300", "21dbe688a71b449d28e2a8ec6a43e7520e54df456e02b6d4f6a1d1c7a998c826")
 SQLITE_CPP_TAG = "3.4.0"

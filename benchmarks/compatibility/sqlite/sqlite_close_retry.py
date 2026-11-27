@@ -10,7 +10,7 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility.sqlite_finalize import BASE, RELEASES, bind, build, compare_sources
+from benchmarks.compatibility.sqlite.sqlite_finalize import BASE, RELEASES, bind, build, compare_sources
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
