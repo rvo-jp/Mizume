@@ -59,3 +59,15 @@ cmp "$work_dir/anchors.json" docs/measurements/maintenance-anchors.json
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.semantic_identity --callers 8
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.semantic_identity --callers 200
 ```
+
+### C++ のビルド構成で見える呼び出しが変わる場合
+
+CRC32C 1.1.2 のヘッダーには、C++17 で使える `std::string_view` 用の入口がある。バイト列の既定シードを 0 に保つ条件を考え、実装を `ExtendSeeded` に改名し、既存の `Extend` は互換委譲として残した。C++17 専用の入口を直接呼び出しに変えるときに、シードを 1 にする誤りを試験用に入れた。 [上流のヘッダー](https://raw.githubusercontent.com/google/crc32c/02e65f4fd3065d27b2e29324800ca6d04df16126/include/crc32c/crc32c.h)
+
+Clang は宣言の印から改名先を選べた。旧名による照会は既定シードを渡す箇所を一つも得られなかった。C++11 ではシード 0 の2箇所が見え、C++17 では誤ったシード 1 を渡す3箇所目も見えた。C++17 で同じヘッダーを含む二つの翻訳単位の結果から、変更すべきソース位置を一つにまとめ、シードを 0 に戻した。 [Clang の AST 照会](https://clang.llvm.org/docs/LibASTMatchers.html)
+
+上流のライブラリを使う独立した C、C++11、C++17 の利用側で計77件の結果を照合した。誤りを入れた版では C++17 専用入口の7件が不一致で、修復後は77件すべてが一致した。C と C++ の明示的なシード指定は、すべての版で従来どおりだった。既存言語でも、宣言の識別子とビルド構成を揃えれば機械的に修復できる。どの構成を検証するかを管理する費用と、Mizume で同じ構成を宣言して維持する費用は未比較。 [測定](../measurements/crc32c-seed-contract/results.json)
+
+```sh
+python3 -m benchmarks.compatibility.crc32c_seed_contract /path/to/crc32c
+```

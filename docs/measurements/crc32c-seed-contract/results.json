@@ -1,0 +1,78 @@
+{
+  "host": "Darwin arm64",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "upstream": "02e65f4fd3065d27b2e29324800ca6d04df16126",
+  "anchor": "ExtendSeeded",
+  "old_name_has_matches": false,
+  "seeds": {
+    "bytes_client.cc:c++11": {
+      "uint32_t (const uint8_t *, size_t)": 0,
+      "uint32_t (const char *, size_t)": 0
+    },
+    "bytes_client.cc:c++17": {
+      "uint32_t (const uint8_t *, size_t)": 0,
+      "uint32_t (const char *, size_t)": 0,
+      "uint32_t (const std::string_view &)": 1
+    },
+    "views_client.cc:c++17": {
+      "uint32_t (const uint8_t *, size_t)": 0,
+      "uint32_t (const char *, size_t)": 0,
+      "uint32_t (const std::string_view &)": 1
+    }
+  },
+  "unique_repairs": 1,
+  "baseline_checks": {
+    "bytes_client.cc:c++11": [
+      28,
+      28
+    ],
+    "bytes_client.cc:c++17": [
+      28,
+      28
+    ],
+    "views_client.cc:c++17": [
+      7,
+      7
+    ],
+    "c_client.c:c11": [
+      14,
+      14
+    ]
+  },
+  "faulty_checks": {
+    "bytes_client.cc:c++11": [
+      28,
+      28
+    ],
+    "bytes_client.cc:c++17": [
+      28,
+      28
+    ],
+    "views_client.cc:c++17": [
+      0,
+      7
+    ],
+    "c_client.c:c11": [
+      14,
+      14
+    ]
+  },
+  "repaired_checks": {
+    "bytes_client.cc:c++11": [
+      28,
+      28
+    ],
+    "bytes_client.cc:c++17": [
+      28,
+      28
+    ],
+    "views_client.cc:c++17": [
+      7,
+      7
+    ],
+    "c_client.c:c11": [
+      14,
+      14
+    ]
+  }
+}
