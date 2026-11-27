@@ -5,7 +5,10 @@ use crate::{
     check::{example_target_matches, return_value_compatible},
     effects::{EffectIndex, FilePolicyResult, assess_file_policy},
     kernel::{Kernel, Outcome, failure},
-    model::{FilePermission, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Type},
+    model::{
+        BooleanCondition, FileEffectPolicy, FilePermission, Graph, Id, Input, Literal, Membership,
+        Node, ReturnValue, Type,
+    },
     native,
 };
 use serde::{Deserialize, Serialize};
@@ -875,28 +878,30 @@ impl FileContractScope {
     }
 }
 #[derive(Default, Serialize)]
-struct FileContracts<'a> {
+struct FileContracts {
     count: usize,
-    items: Vec<FileContract<'a>>,
+    items: Vec<FileContract>,
 }
 
 #[derive(Serialize)]
-struct FileContract<'a> {
+struct FileContract {
     id: Id,
     retained: bool,
     selected_targets: Vec<Id>,
-    allowed_file_effects: Vec<&'a FilePermission>,
+    allowed_file_effects: Vec<FilePermission>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    when: Option<BooleanCondition>,
     permission_count: usize,
 }
 
-impl<'a> FileContracts<'a> {
+impl FileContracts {
     fn add(
         &mut self,
         id: Id,
         retained: bool,
         targets: &[Id],
         scope: &FileContractScope,
-        allowed: &'a BTreeSet<FilePermission>,
+        policy: &FileEffectPolicy,
     ) {
         let selected_targets: Vec<_> = targets
             .iter()
@@ -912,16 +917,38 @@ impl<'a> FileContracts<'a> {
         {
             return;
         }
-        let relevant = allowed.iter().filter(|permission| match permission {
-            FilePermission::Parameter { parameter, .. } => scope.parameters.contains(parameter),
-            _ => true,
-        });
+        let (allowed_file_effects, permission_count, when) = match policy {
+            FileEffectPolicy::Always(allowed) => {
+                let relevant = allowed.iter().filter(|permission| match permission {
+                    FilePermission::Parameter { parameter, .. } => {
+                        scope.parameters.contains(parameter)
+                    }
+                    _ => true,
+                });
+                let permissions = relevant
+                    .clone()
+                    .take(MAX_FILE_PERMISSIONS)
+                    .copied()
+                    .collect();
+                (permissions, relevant.count(), None)
+            }
+            FileEffectPolicy::Conditional(rule) => {
+                let permissions = rule
+                    .allow
+                    .iter()
+                    .copied()
+                    .map(FilePermission::Any)
+                    .collect();
+                (permissions, rule.allow.len(), Some(rule.when))
+            }
+        };
         self.items.push(FileContract {
             id,
             retained,
             selected_targets,
-            allowed_file_effects: relevant.clone().take(MAX_FILE_PERMISSIONS).collect(),
-            permission_count: relevant.count(),
+            allowed_file_effects,
+            permission_count,
+            when,
         });
         self.items.sort_by_key(|item| (!item.retained, item.id));
         self.items.truncate(MAX_FILE_CONTRACTS);
@@ -932,7 +959,7 @@ fn collect_requirements<'a>(
     graph: &'a Graph,
     entries: impl IntoIterator<Item = Id>,
     file_scope: Option<&FileContractScope>,
-) -> (BTreeMap<Id, Requirements<'a>>, FileContracts<'a>) {
+) -> (BTreeMap<Id, Requirements<'a>>, FileContracts) {
     let mut selected: BTreeMap<_, Requirements<'_>> = entries
         .into_iter()
         .map(|id| (id, Requirements::default()))

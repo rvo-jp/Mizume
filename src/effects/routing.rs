@@ -2,7 +2,7 @@ use super::{EffectIndex, PermissionSet, scoped_permissions};
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure},
-    model::{FileEffect, FilePermission, Graph, Id, Node, Type},
+    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +31,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     else {
         return Err(expected_policy(requirement));
     };
-    let Some(allowed) = allowed_file_effects.take() else {
+    let Some(FileEffectPolicy::Always(allowed)) = allowed_file_effects.take() else {
         return Err(expected_policy(requirement));
     };
     let targets = targets.clone();
@@ -73,7 +73,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
         unreachable!("routing preserves the requirement");
     };
     drop(permissions);
-    *allowed_file_effects = Some(allowed);
+    *allowed_file_effects = Some(FileEffectPolicy::Always(allowed));
     let result = analyze(&trial, CheckMode::Validate);
     if !result.diagnostics.is_empty() {
         return Err(result.diagnostics);
@@ -228,6 +228,6 @@ fn expected_policy(requirement: Id) -> crate::kernel::Failure {
     failure(
         "expected_file_policy",
         requirement,
-        "select a requirement with allowed_file_effects",
+        "select a requirement with unconditional allowed_file_effects",
     )
 }

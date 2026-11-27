@@ -427,6 +427,17 @@ fn node_schema(id: &Value) -> Value {
         {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
         {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
             "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}});
+    let file_effects = json!({"oneOf":[
+        {"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
+        {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
+            "required":["effect","parameter"],"additionalProperties":false},
+        {"type":"object","properties":{"effect":{"enum":["read","write"]},"argument":{"type":"integer","minimum":0,"maximum":u32::MAX}},
+            "required":["effect","argument"],"additionalProperties":false}]}},
+        {"type":"object","required":["when","allow"],"additionalProperties":false,"properties":{
+            "when":{"type":"object","required":["parameter","equals"],"additionalProperties":false,
+                "properties":{"parameter":id,"equals":{"type":"boolean"}}},
+            "allow":{"type":"array","uniqueItems":true,"items":{"enum":["read","write"]}}}}
+    ]});
     let mut fields = json!({
             "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "signature":{"type":"object","properties":{
@@ -446,11 +457,7 @@ fn node_schema(id: &Value) -> Value {
             "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
             "expected_result":{"oneOf":[literal_schema(),record_literal]},
             "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
-            "allowed_file_effects":{"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
-                {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
-                    "required":["effect","parameter"],"additionalProperties":false},
-                {"type":"object","properties":{"effect":{"enum":["read","write"]},"argument":{"type":"integer","minimum":0,"maximum":u32::MAX}},
-                    "required":["effect","argument"],"additionalProperties":false}]}},
+            "allowed_file_effects":file_effects,
             "file_read_limits":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
                 "required":["max_bytes"],"properties":{"parameter":id,
                     "scope":{"enum":["per_read","per_invocation"],"default":"per_read"},

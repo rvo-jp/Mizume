@@ -1,7 +1,7 @@
 use crate::{
     effects::{EffectIndex, PendingFileEffects, check_requirement},
     kernel::Outcome,
-    model::{FilePermission, Graph, Id, Node},
+    model::{FileEffectPolicy, FilePermission, Graph, Id, Node},
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
@@ -24,7 +24,7 @@ pub(super) struct PolicyEvidence {
 impl Scope {
     pub(super) fn evidence(self, graph: &Graph) -> PolicyEvidence {
         let Node::Requirement {
-            allowed_file_effects: Some(allowed),
+            allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
             ..
         } = &graph.nodes[&self.requirement]
         else {
@@ -66,7 +66,7 @@ impl Proofs {
             let Node::Requirement {
                 targets,
                 retained: true,
-                allowed_file_effects: Some(allowed),
+                allowed_file_effects: Some(FileEffectPolicy::Always(allowed)),
                 ..
             } = node
             else {
@@ -110,7 +110,7 @@ impl Proofs {
                 Entry::Vacant(proof) => {
                     let Node::Requirement {
                         targets,
-                        allowed_file_effects: Some(allowed),
+                        allowed_file_effects: Some(policy @ FileEffectPolicy::Always(_)),
                         ..
                     } = &graph.nodes[&id]
                     else {
@@ -118,7 +118,7 @@ impl Proofs {
                     };
                     let mut diagnostics = Vec::new();
                     let result =
-                        check_requirement(graph, index, id, targets, allowed, &mut diagnostics);
+                        check_requirement(graph, index, id, targets, policy, &mut diagnostics);
                     if !diagnostics.is_empty() {
                         return Err(diagnostics);
                     }

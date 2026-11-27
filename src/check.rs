@@ -10,8 +10,8 @@ use crate::effects::{
 };
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
-    CSignature, CSignatureRef, Delegation, FORMAT, FilePermission, FileReadLimit, Graph, Id, Input,
-    Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    CSignature, CSignatureRef, Delegation, FORMAT, FileEffectPolicy, FileReadLimit, Graph, Id,
+    Input, Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -720,10 +720,10 @@ fn check_file_effect_policy(
     graph: &Graph,
     id: Id,
     targets: &[Id],
-    allowed: &BTreeSet<FilePermission>,
+    policy: &FileEffectPolicy,
     analysis: &mut Analysis,
 ) {
-    if let Err(message) = effects::scoped_permissions(graph, targets, allowed) {
+    if let Err(message) = effects::validate_policy(graph, targets, policy) {
         analysis.error("invalid_file_effect_requirement", id, message);
     }
 }

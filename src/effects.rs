@@ -1,14 +1,16 @@
+mod conditional;
 mod paths;
 pub(crate) mod routing;
 
 use crate::{
     diagnostic::{Diagnostic, FileEffectEvidence},
-    model::{FileEffect, FilePermission, Graph, Id, Node, Type},
+    model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
 use paths::{Operation, PathIndex};
 use serde::Serialize;
 use std::{
     borrow::Cow,
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet, VecDeque, btree_map::Entry},
 };
 
@@ -44,19 +46,19 @@ pub(crate) struct EffectIndex {
     witnesses: BTreeMap<(Id, Signal), EffectWitness>,
     callers: BTreeMap<Id, Vec<(Id, Id)>>,
     pub(crate) paths: Option<PathIndex>,
+    assigned: OnceCell<BTreeSet<Id>>,
 }
 
 impl EffectIndex {
     pub(crate) fn for_policies<'a>(
         graph: &Graph,
-        policies: impl Iterator<Item = &'a BTreeSet<FilePermission>>,
+        policies: impl Iterator<Item = &'a FileEffectPolicy>,
     ) -> Option<Self> {
         let mut policies = policies.peekable();
         policies.peek()?;
-        let include_paths = policies.any(|allowed| {
-            allowed
-                .iter()
-                .any(|permission| !matches!(permission, FilePermission::Any(_)))
+        let include_paths = policies.any(|policy| {
+            matches!(policy, FileEffectPolicy::Always(allowed) if allowed.iter().any(|permission|
+                !matches!(permission, FilePermission::Any(_))))
         });
         Some(Self::build(graph, include_paths))
     }
@@ -123,6 +125,7 @@ impl EffectIndex {
             witnesses,
             callers,
             paths,
+            assigned: OnceCell::new(),
         }
     }
 
@@ -290,6 +293,22 @@ pub(crate) fn scoped_permissions<'a>(
         .collect()
 }
 
+pub(crate) fn validate_policy(
+    graph: &Graph,
+    targets: &[Id],
+    policy: &FileEffectPolicy,
+) -> Result<(), String> {
+    match policy {
+        FileEffectPolicy::Always(allowed) => scoped_permissions(graph, targets, allowed).map(|_| ()),
+        FileEffectPolicy::Conditional(rule) if conditional::valid_target(graph, targets, rule.when) => {
+            Ok(())
+        }
+        FileEffectPolicy::Conditional(_) => {
+            Err("a conditional file policy needs one function and one Boolean parameter of that function".into())
+        }
+    }
+}
+
 pub(crate) enum FilePolicyResult {
     Satisfied,
     Violated(FileEffectEvidence),
@@ -369,14 +388,28 @@ pub(crate) fn check_requirement(
     index: &EffectIndex,
     requirement: Id,
     targets: &[Id],
-    allowed: &BTreeSet<FilePermission>,
+    policy: &FileEffectPolicy,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<PendingFileEffects> {
+    let unconditional = match policy {
+        FileEffectPolicy::Always(allowed) => scoped_permissions(graph, targets, allowed)
+            .expect("file policy targets are checked before effect analysis"),
+        FileEffectPolicy::Conditional(_) => Vec::new(),
+    };
+    let conditional = match policy {
+        FileEffectPolicy::Conditional(rule) => {
+            let target = targets[0];
+            Some((target, conditional::assess(graph, index, target, rule)))
+        }
+        FileEffectPolicy::Always(_) => None,
+    };
+    let outcomes = unconditional
+        .into_iter()
+        .map(|(target, permissions)| (target, assess_file_policy(index, target, &permissions)))
+        .chain(conditional);
     let mut unresolved = None;
-    let targets = scoped_permissions(graph, targets, allowed)
-        .expect("file policy targets are checked before effect analysis");
-    for (target, permissions) in targets {
-        match assess_file_policy(index, target, &permissions) {
+    for (target, outcome) in outcomes {
+        match outcome {
             FilePolicyResult::Satisfied => {}
             FilePolicyResult::Unknown {
                 witness, effect, ..

@@ -123,6 +123,56 @@ def invoke(image, pending, content, old, *, request=0, alias=False):
         return code, actual_output
 
 
+def when_pending(path):
+    graph, nodes = snapshot(path)
+    entry = graph["entry"]
+    flag = nodes[entry]["params"][0]
+    return dict(op="insert", node=dict(
+        kind="requirement", statement="The executable performs no file I/O when deferred",
+        targets=[entry], retained=True,
+        allowed_file_effects=dict(when=dict(parameter=flag, equals=True), allow=[]),
+    ))
+
+
+def conditional_boundary(binary, directory, approved, dispatch):
+    path = directory / "conditional.spg.json"
+    path.write_bytes(approved)
+    graph, nodes = snapshot(path)
+    entry = graph["entry"]
+    body = nodes[entry]["body"]
+    initial, branch = nodes[body]["statements"]
+    condition = nodes[branch]["condition"]
+    edits = GraphEdits(graph["revision"], graph["next_id"])
+    flag = nodes[entry]["params"][0]
+    alias = edits.node("let", name="defer_requested", ty="bool", value=edits.read(flag))
+    retain = when_pending(path)
+    complete = accept(binary, path, "conditional", [
+        *edits.requests[1:],
+        dict(op="set_requirement_retained", id=dispatch, retained=False),
+        dict(op="remove", id=dispatch),
+        dict(op="replace", id=body, node=dict(kind="block", statements=[alias, initial, branch])),
+        dict(op="replace", id=condition, node=dict(kind="read", binding=alias)),
+        retain,
+    ])
+    assert invoke(path.with_name("conditional"), True, b"1234567", b"previous",
+                  request=FAULT_REQUEST) == (PENDING, b"previous")
+    assert invoke(path.with_name("conditional"), False, b"active", b"previous") == (0, b"active")
+    hidden = refuse(binary, path, "conditional_hidden_write", prelude(path, entry, "hidden_write"),
+                    "file_effect_not_allowed")
+    assert hidden["file_effect"]["target"] == entry
+    reply, public = call(binary, path, "overview", dict(view="public_api", names=["tool"]))
+    assert not reply["isError"], public
+    item, = public["file_contracts"]["items"]
+    assert item["when"] == dict(parameter=flag, equals=True) and item["allowed_file_effects"] == [], item
+    assert hidden["node"] == item["id"], hidden
+    response, decision = call(binary, path, "overview", dict(view="public_api", names=["tool"], for_call=dict(
+        allowed_file_effects=["read", "write"], require_retained=True,
+    )))
+    assert not response["isError"] and decision["coverage"]["missing_retained_file_policy"] == 1, decision
+    return dict(passed_examples=len(complete["verified_requirements"]),
+                hidden_effect=hidden["code"], unconditional_selection=decision["status"])
+
+
 def startup_counterexample(binary, approved):
     with TemporaryDirectory(prefix="mizume-startup-effect-") as folder:
         directory = Path(folder).resolve()
@@ -166,8 +216,13 @@ def startup_counterexample(binary, approved):
         assert launched.returncode == PENDING and not (directory / "output").exists()
         started = (directory / "startup").read_text()
         assert started == "started"
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(directory)}):
+            blocked = refuse(binary, project, "cannot_confirm_startup", [when_pending(project)],
+                             "pending_verification_conditions")
+        assert blocked["pending_condition"]["kind"] == "file_effect", blocked
+        assert blocked["pending_condition"]["witness"]["operation"] == notification, blocked
         return dict(passed_examples=len(delivered["verified_requirements"]),
-                    status=launched.returncode, startup_file=started)
+                    status=launched.returncode, startup_file=started, conditional=blocked["code"])
 
 
 def study(binary, directory):
@@ -178,6 +233,7 @@ def study(binary, directory):
     graph, nodes = snapshot(path)
     assert nodes[future_hole]["kind"] == "hole"
     startup = startup_counterexample(binary, path.read_bytes())
+    conditional = conditional_boundary(binary, directory, path.read_bytes(), dispatch)
     required_future = dict(op="insert", node=dict(
         kind="requirement", statement="The future operation must now be safe", retained=True,
         targets=[future], allowed_file_effects=[],
@@ -209,7 +265,7 @@ def study(binary, directory):
                      request=FAULT_REQUEST)
     assert damaged == (PENDING, b"1234567"), damaged
     return dict(approved=len(approved["verified_requirements"]),
-                retained_future=unresolved["code"], startup=startup,
+                retained_future=unresolved["code"], startup=startup, conditional=conditional,
                 changed_helper=helper["code"], changed_gateway=gateway["code"],
                 pure_gateway=alias["code"], pure_without_dispatch=len(careful["verified_requirements"]),
                 escaped=dict(passed_examples=len(escaped["verified_requirements"]),

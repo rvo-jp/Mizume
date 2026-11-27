@@ -47,6 +47,27 @@ impl FilePermission {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(untagged)]
+pub(crate) enum FileEffectPolicy {
+    Always(BTreeSet<FilePermission>),
+    Conditional(ConditionalFileEffects),
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ConditionalFileEffects {
+    pub when: BooleanCondition,
+    pub allow: BTreeSet<FileEffect>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BooleanCondition {
+    pub parameter: Id,
+    pub equals: bool,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileReadLimit {
@@ -1135,7 +1156,7 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         delegation: Option<Delegation>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        allowed_file_effects: Option<BTreeSet<FilePermission>>,
+        allowed_file_effects: Option<FileEffectPolicy>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_read_limits: Option<Vec<FileReadLimit>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1515,8 +1536,17 @@ macro_rules! node_edges {
                     $reference!(function);
                     $reference!(replacement);
                 }
-                if let Some(entries) = allowed_file_effects {
-                    $permissions!(entries);
+                match allowed_file_effects {
+                    Some(FileEffectPolicy::Always(entries)) => {
+                        $permissions!(entries);
+                    }
+                    Some(FileEffectPolicy::Conditional(ConditionalFileEffects {
+                        when: BooleanCondition { parameter, .. },
+                        ..
+                    })) => {
+                        $reference!(parameter);
+                    }
+                    None => {}
                 }
                 if let Some(ReturnValue::Record { record, fields }) = expected_result {
                     $reference!(record);

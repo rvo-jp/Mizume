@@ -89,6 +89,108 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in reads], [reader,facade])
         self.assertEqual(reads[1]["file_effects"], overview[0]["file_effects"])
 
+    def test_conditional_effect_follows_immutable_aliases_and_calls(self):
+        e = GraphEdits()
+        path = e.node("parameter", name="input", ty="path")
+        selected = e.node("parameter", name="check_only", ty="bool")
+        read = e.node("byte_buffer", name="data", source=e.read(path))
+        permitted = e.node("block", statements=[])
+        branch = e.node("if", condition=e.read(selected), then_block=permitted,
+                        else_block=e.node("block", statements=[read]))
+        inner = e.node("function", name="inner", params=[path, selected], returns="i32",
+                       body=e.node("block", statements=[branch]), result=e.integer(0))
+        outer_path = e.node("parameter", name="input", ty="path")
+        outer_flag = e.node("parameter", name="check_only", ty="bool")
+        alias = e.node("let", name="mode", ty="bool", value=e.read(outer_flag))
+        forwarded = e.read(alias)
+        delegate = e.node("call", function=inner, args=[e.read(outer_path), forwarded])
+        body = e.node("block", statements=[alias])
+        outer = e.node("function", name="outer", params=[outer_path, outer_flag], returns="i32",
+                       body=body, result=delegate)
+        policy = e.node("requirement", statement="Checks open no input file", retained=True,
+                        targets=[outer], allowed_file_effects=dict(when=dict(parameter=outer_flag, equals=True), allow=[]))
+        e.commit(self.binary, self.graph)
+        self.assertEqual(self.success("verify")["structural"], [policy])
+        before = self.graph.read_bytes()
+        rejected, result = self.tool("apply", revision=1, edits=[
+            dict(op="replace", id=forwarded, node=dict(kind="bool", value=False)),
+        ])
+        self.assertTrue(rejected, result)
+        diagnostic, = result["diagnostics"]
+        self.assertEqual(diagnostic["node"], policy)
+        self.assertEqual(diagnostic["file_effect"]["witness"],
+                         dict(function=inner, operation=read, first_call=delegate))
+        self.assertEqual(self.graph.read_bytes(), before)
+
+        recursion = GraphEdits(1, e.next_id)
+        next_call = recursion.node("call", function=inner, args=[
+            recursion.read(path), recursion.node("bool", value=False),
+        ])
+        local = recursion.node("let", name="recursive_result", ty="i32", value=next_call)
+        rejected, result = self.tool("apply", revision=1, edits=[
+            *recursion.requests[1:],
+            dict(op="replace", id=permitted, node=dict(kind="block", statements=[local])),
+        ])
+        self.assertTrue(rejected, result)
+        self.assertEqual(result["diagnostics"][0]["file_effect"]["witness"]["operation"], read)
+        self.assertEqual(self.graph.read_bytes(), before)
+
+        update = GraphEdits(1, e.next_id)
+        mutate = update.node("set", binding=alias, value=update.node("bool", value=False))
+        rewrite = dict(op="replace", id=body, node=dict(kind="block", statements=[alias, mutate]))
+        edits = [*update.requests[1:], rewrite]
+        rejected, result = self.tool("apply", revision=1, edits=edits)
+        self.assertTrue(rejected, result)
+        self.assertEqual(result["diagnostics"][0]["code"], "file_effect_not_allowed")
+        saved = self.graph.with_name("old.spg.json")
+        saved.write_bytes(before)
+        self.success("apply", revision=1, edits=[
+            *edits, dict(op="set_requirement_retained", id=policy, retained=False),
+            dict(op="remove", id=policy),
+        ])
+        review = self.success("review", base=saved.name, section="prior_rules", revision=2)
+        row, = review["items"]
+        self.assertEqual(row["id"], policy)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["diagnostics"][0]["code"], "file_effect_not_allowed")
+
+    def test_conditional_effect_still_checks_eager_operands_and_typed_scope(self):
+        e = GraphEdits()
+        path = e.node("parameter", name="input", ty="path")
+        data = e.node("byte_buffer", name="data", source=e.read(path))
+        read = e.node("function", name="read", params=[path], returns="bool",
+                      body=e.node("block", statements=[data]), result=e.node("bool", value=True))
+        out = e.node("parameter", name="output", ty="path")
+        flag = e.node("parameter", name="pending", ty="bool")
+        eager = e.node("call", function=read, args=[e.read(out)])
+        expression = e.binary("and", e.node("bool", value=False), eager)
+        buffer = e.node("byte_buffer", name="will_not_exist")
+        save = e.node("save_bytes", buffer=buffer, path=e.read(out))
+        branch = e.node("if", condition=expression,
+                        then_block=e.node("block", statements=[buffer, save]),
+                        else_block=e.node("block", statements=[]))
+        outer = e.node("function", name="outer", params=[out, flag], returns="i32",
+                       body=e.node("block", statements=[branch]), result=e.integer(0))
+        e.commit(self.binary, self.graph)
+        baseline = self.graph.read_bytes()
+
+        def requirement(param, allow):
+            return dict(op="insert", node=dict(kind="requirement", statement="Limit effects for this mode",
+                        targets=[outer], retained=True,
+                        allowed_file_effects=dict(when=dict(parameter=param, equals=True), allow=allow)))
+
+        rejected, result = self.tool("apply", revision=1, edits=[requirement(out, ["read"])])
+        self.assertTrue(rejected, result)
+        self.assertEqual(result["diagnostics"][0]["code"], "invalid_file_effect_requirement")
+        rejected, result = self.tool("apply", revision=1, edits=[requirement(flag, [])])
+        self.assertTrue(rejected, result)
+        self.assertEqual(result["diagnostics"][0]["file_effect"],
+                         dict(effect="read", target=outer,
+                              witness=dict(function=read, operation=data, first_call=eager)))
+        self.assertEqual(self.graph.read_bytes(), baseline)
+        self.success("apply", revision=1, edits=[requirement(flag, ["read"])])
+        self.assertEqual(len(self.success("verify")["structural"]), 1)
+
     def test_call_compatibility_uses_path_roles_and_reports_unknowns(self):
         e = GraphEdits()
         source = e.node("parameter", name="source", ty="path")
