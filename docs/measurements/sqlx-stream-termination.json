@@ -1,0 +1,457 @@
+{
+  "builds": {
+    "0.8.3": {
+      "execute_many": {
+        "error_after_row": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "changes:1",
+            "changes:1",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch": {
+        "error_after_row": {
+          "events": [
+            "row:1",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_all": {
+        "error_after_row": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_many": {
+        "error_after_row": {
+          "events": [
+            "row:1",
+            "changes:1",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "error:1555",
+            "limit"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "changes:1",
+            "row:2",
+            "changes:1",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_optional": {
+        "error_after_row": {
+          "events": [
+            "row:1"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "0.8.5": {
+      "execute_many": {
+        "error_after_row": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "changes:1",
+            "changes:1",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch": {
+        "error_after_row": {
+          "events": [
+            "row:1",
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_all": {
+        "error_after_row": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_many": {
+        "error_after_row": {
+          "events": [
+            "row:1",
+            "changes:1",
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "changes:1",
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555",
+            "end"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "changes:1",
+            "row:2",
+            "changes:1",
+            "end"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      },
+      "fetch_optional": {
+        "error_after_row": {
+          "events": [
+            "row:1"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "error_after_write": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        },
+        "first_error": {
+          "events": [
+            "error:1555"
+          ],
+          "persisted_rows": [
+            1
+          ]
+        },
+        "success": {
+          "events": [
+            "row:2"
+          ],
+          "persisted_rows": [
+            1,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "event_limit": 6,
+  "sqlite": "3.46.0",
+  "worker_backport": {
+    "cases": 20,
+    "changed_send_sites": 2,
+    "matches_release": "0.8.5",
+    "sqlx": "0.8.3"
+  }
+}
