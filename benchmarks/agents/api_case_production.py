@@ -40,15 +40,23 @@ def arguments(task):
 
 def check_catalog(binaries):
     old, new = (json.loads(check_output([binaries[mode], "tools"])) for mode in MODES)
-    filtered = [tool for tool in new if tool["name"] != "alias_c_export"]
-    if new == filtered or old != filtered:
-        raise ValueError("the catalogs must differ only by the alias operation")
+    old_alias = next((tool for tool in old if tool["name"] == "alias_c_export"), None)
+    new_alias = next(tool for tool in new if tool["name"] == "alias_c_export")
+    if ([tool for tool in old if tool != old_alias]
+            != [tool for tool in new if tool != new_alias]):
+        raise ValueError("other tools differ across the catalogs")
+    if old_alias is None:
+        return "add_alias"
+    if old_alias == new_alias or dict(old_alias, description=new_alias["description"]) != new_alias:
+        raise ValueError("the alias receipt comparison requires only the alias description to change")
+    return "verified_receipt"
 
 
-def smoke(binary, root, fixture, pinned):
+def smoke(binary, root, fixture, pinned, *, print_receipts=True):
+    receipts = {}
     for name, task in TASKS.items():
         work = root / name
-        work.mkdir()
+        work.mkdir(parents=True)
         project = work / "solution.spg.json"
         project.write_bytes(fixture.read_bytes())
         with patch.dict(os.environ, {MCP_ENV: str(pinned)}):
@@ -56,28 +64,44 @@ def smoke(binary, root, fixture, pinned):
         verdict = grade(binary, work, project, fixture, pinned, task)
         if receipt["status"].upper() != task.reply or not verdict["passed"]:
             raise ValueError((name, receipt, verdict))
-        print(json.dumps(dict(task=name, receipt=receipt, grade=verdict)), flush=True)
+        receipts[name] = receipt
+        if print_receipts:
+            print(json.dumps(dict(task=name, receipt=receipt, grade=verdict)), flush=True)
+    return receipts
 
 
-def verified_commit(item):
+def check_scope_receipts(binaries, root, fixture, pinned):
+    old, new = (smoke(binaries[mode], root / mode, fixture, pinned, print_receipts=False)
+                for mode in MODES)
+    shape = dict(preserved_nodes=len(json.loads(fixture.read_bytes())["nodes"]),
+                 entry_preserved=True, exact_c_alias=True, inherited_examples=0)
+    for task, receipt in new.items():
+        change = receipt.pop("verified_change", None)
+        if receipt != old[task] or change != (shape if TASKS[task].target else None):
+            raise ValueError((task, change, receipt))
+
+
+def verified_receipt(item):
     if item["status"] != "completed":
-        return False
+        return None
     try:
         content = item["result"]["content"]
         receipt = json.loads(content[0]["text"])
     except (KeyError, TypeError, IndexError, json.JSONDecodeError):
-        return False
+        return None
     count = receipt.get("verified_requirements_count", len(receipt.get("verified_requirements", [])))
     if receipt.get("revision") != 2 or count < 4:
-        return False
+        return None
     match item["tool"]:
         case "alias_c_export":
-            return receipt.get("status") == "applied"
+            accepted = receipt.get("status") == "applied"
         case "deliver":
-            return receipt.get("artifact", {}).get("status") == "published"
+            accepted = receipt.get("artifact", {}).get("status") == "published"
         case "apply":
-            return item.get("arguments", {}).get("verify") is True
-    return False
+            accepted = item.get("arguments", {}).get("verify") is True
+        case _:
+            accepted = False
+    return receipt if accepted else None
 
 
 def run_trial(args, work, fixture, pinned, task):
@@ -88,10 +112,13 @@ def run_trial(args, work, fixture, pinned, task):
     metrics = codex_metrics(raw, args.token_budget)
     answer, trace = capture(raw[1])
     judgement = grade(args.binary, work, project, fixture, pinned, task)
-    writes = [item for item in trace if item["tool"] in {"alias_c_export", "apply", "deliver", "recover"}]
-    verified = any(verified_commit(item) for item in writes)
+    writes = [(index, item) for index, item in enumerate(trace)
+              if item["tool"] in {"alias_c_export", "apply", "deliver", "recover"}]
+    committed_at, receipt = next(((index, receipt) for index, item in writes
+                                  if (receipt := verified_receipt(item)) is not None), (None, None))
+    verified = receipt is not None
     # Refused alias calls are read-only in outcome. The snapshot audit checks that explicitly.
-    kept = all(item["tool"] == "alias_c_export" for item in writes)
+    kept = all(item["tool"] == "alias_c_export" for _, item in writes)
     accepted = bool(metrics["agent_status"] == 0 and metrics["failure"] is None
                     and metrics["within_token_budget"] and metrics["observed_only_mizume_tools"]
                     and answer == task.reply and judgement["passed"]
@@ -103,7 +130,9 @@ def run_trial(args, work, fixture, pinned, task):
     tools = [dict(tool=item["tool"], status=item["status"], arguments=item.get("arguments"))
              for item in trace]
     return dict(observed, accepted=accepted, answer=answer, expected=task.reply, grade=judgement,
-                tools=tools, verified_commit=verified, alias_calls=sum(item["tool"] == "alias_c_export" for item in trace))
+                tools=tools, verified_commit=verified, commit_call_index=committed_at,
+                verified_change=receipt.get("verified_change") if verified else None,
+                alias_calls=sum(item["tool"] == "alias_c_export" for item in trace))
 
 
 def order(repetitions):
@@ -170,15 +199,17 @@ def main():
             smoke(args.alias, root, fixture, archive.parent)
             return
         binaries = dict(baseline=args.baseline.resolve(), alias=args.alias)
-        check_catalog(binaries)
+        catalog_change = check_catalog(binaries)
         for task in TASKS.values():
             views = [success(*call(binaries[mode], fixture, "overview", query(task, "case")))
                      for mode in MODES]
             if views[0] != views[1]:
                 raise ValueError("case evidence differed across binaries")
+        if catalog_change == "verified_receipt":
+            check_scope_receipts(binaries, root / "preflight", fixture, archive.parent)
         args.binary = args.alias
         with args.report.open("x") as report:
-            print(json.dumps(dict(environment=provenance(args), model=args.model,
+            print(json.dumps(dict(environment=provenance(args), model=args.model, catalog_change=catalog_change,
                                   repetitions=args.repetitions, seconds=args.seconds,
                                   commits={"baseline":args.baseline_commit,"alias":args.alias_commit},
                                   harness_sha256=sha256(Path(__file__).read_bytes()).hexdigest(),

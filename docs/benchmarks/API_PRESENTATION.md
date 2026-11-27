@@ -147,6 +147,25 @@ python3 -m benchmarks.agents.api_case_production sqlite-api-alias.jsonl --archiv
 python3 -m benchmarks.agents.api_case_production sqlite-api-alias.jsonl --summarize
 ```
 
+### 確定レシートで変更範囲を確認する
+
+両版に `alias_c_export` を提示し、差をそのツールの説明と追加した確定範囲の検査・レシートに絞った。全課題で、他ツールの定義、保存例の照会結果、直接呼んだときの選択・保留結果が同一だった。比較版の成功応答が、既存ノード数、実行入口の保持、C 宣言の一致、保持例の追加数を実際のグラフと一致して返すことも、事前に照合した。四課題を各版で3回ずつ試した。 [全24試行の結果](../measurements/sqlite-alias-verified-scope.jsonl)
+
+| 指標 | 従来レシート | 変更範囲付き |
+| --- | ---: | ---: |
+| 厳密な合格 | 12/12 | 12/12 |
+| 編集の後に追加照会した試行 | 6/6 | 2/6 |
+| 編集の前に追加照会した試行 | 6/6 | 6/6 |
+| 編集課題の累積入力中央値 | 116,726 | 92,307 |
+| 保留課題の累積入力中央値 | 67,430.5 | 67,437 |
+
+編集の対応比較6組では、中央値で1回、24,317入力トークン、1.85秒減った。保留まで含む全12組の差の中央値は −0.5回、−62.5入力トークンだった。この試験からは、確定前の確認を省けるか、説明とレシートのどちらが確定後の照会に効いたかは判断できない。
+
+```sh
+python3 -m benchmarks.agents.api_case_production sqlite-scope.jsonl --archives /path/to/sqlite-sources --baseline /path/to/8cc98d8/mizume --alias /path/to/8958832/mizume --baseline-commit 8cc98d8 --alias-commit 8958832
+python3 -m benchmarks.agents.api_case_production sqlite-scope.jsonl --summarize
+```
+
 ## 再現
 
 ```sh
