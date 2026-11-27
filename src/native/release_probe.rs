@@ -109,6 +109,8 @@ pub(crate) struct Receipt {
     inherited_event_views: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     revised_event_views: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    revised_event_states: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     partitions: Option<partitions::Receipt>,
 }
@@ -466,6 +468,9 @@ impl Approval {
             fs::write(&manifest, symbols.join("\n") + "\n").map_err(probe_io)?;
             arguments.push(probe_argument(&manifest)?);
         }
+        let revised_event_states = events
+            .as_ref()
+            .map_or_else(BTreeMap::new, events::Contract::revised_states);
         let events_path = work.path().join("events.json");
         if events.is_some() {
             arguments.push(probe_argument(&events_path)?);
@@ -540,6 +545,7 @@ impl Approval {
             event_contract,
             inherited_event_views: inherited_views,
             revised_event_views: revised_views,
+            revised_event_states,
             partitions,
         })
     }

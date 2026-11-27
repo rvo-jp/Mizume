@@ -92,16 +92,22 @@ impl Case {
         }
     }
 
-    fn preserves(&self, original: &Self, checked_groups: &BTreeSet<&str>) -> bool {
+    fn preserves(
+        &self,
+        original: &Self,
+        checked_groups: &BTreeSet<&str>,
+        revised: Option<&States>,
+    ) -> bool {
         match (self, original) {
             (Self::Parameterized(case), Self::Parameterized(original)) => {
                 case.input == original.input
                     && case.trace == original.trace
-                    && original
-                        .state
-                        .0
-                        .iter()
-                        .all(|(group, values)| case.state.0.get(group) == Some(values))
+                    && original.state.0.iter().all(|(group, old)| {
+                        let expected = revised
+                            .and_then(|states| states.0.get(group))
+                            .unwrap_or(old);
+                        case.state.0.get(group) == Some(expected)
+                    })
                     && case.state.0.keys().all(|group| {
                         original.state.0.contains_key(group)
                             || checked_groups.contains(group.as_str())
@@ -186,6 +192,8 @@ pub(super) struct Contract {
     follow_exports: bool,
     #[serde(skip_serializing)]
     baseline: Option<Baseline>,
+    #[serde(skip)]
+    revised_states: BTreeMap<String, States>,
 }
 
 #[derive(Deserialize)]
@@ -203,6 +211,8 @@ pub(super) struct Changes {
     add_cases: Cases,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
     add_states: BTreeMap<String, States>,
+    #[serde(default, deserialize_with = "deserialize_unique_keys")]
+    revise_states: BTreeMap<String, States>,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
     set_views: BTreeMap<String, View>,
 }
@@ -256,9 +266,11 @@ impl Configuration {
             Self::Pinned(changes) => {
                 changes.baseline.valid()
                     && changes.add_cases.valid()
-                    && changes.add_states.iter().all(|(case, states)| {
-                        valid_metric_name(case) && !states.is_empty() && states.valid()
-                    })
+                    && changes.add_states.iter().chain(&changes.revise_states).all(
+                        |(case, states)| {
+                            valid_metric_name(case) && !states.is_empty() && states.valid()
+                        },
+                    )
                     && valid_views(&changes.set_views)
             }
         }
@@ -283,6 +295,46 @@ impl Configuration {
         let mut contract = approved
             .expect("a pinned configuration loads an approved contract")
             .clone();
+        let checked_before: BTreeSet<_> = contract
+            .views
+            .values()
+            .filter_map(|view| view.state.as_deref())
+            .collect();
+        let mut revised_groups = BTreeSet::new();
+        for (name, states) in &changes.revise_states {
+            let Some(Case::Parameterized(case)) = contract.cases.0.get_mut(name) else {
+                return Err(failure(
+                    "release_probe_contract_changed",
+                    None,
+                    format!("select an approved case with inputs before revising state in {name}"),
+                ));
+            };
+            for (group, values) in &states.0 {
+                let Some(prior) = case
+                    .state
+                    .0
+                    .get_mut(group)
+                    .filter(|_| checked_before.contains(group.as_str()))
+                else {
+                    return Err(failure(
+                        "release_probe_contract_changed",
+                        None,
+                        format!(
+                            "select an approved and checked state group {group} in case {name}"
+                        ),
+                    ));
+                };
+                if prior == values {
+                    return Err(failure(
+                        "release_probe_contract_changed",
+                        None,
+                        format!("state group {group} in case {name} did not change"),
+                    ));
+                }
+                prior.clone_from(values);
+                revised_groups.insert(group.as_str());
+            }
+        }
         for (name, states) in &changes.add_states {
             let Some(Case::Parameterized(case)) = contract.cases.0.get_mut(name) else {
                 return Err(failure(
@@ -321,6 +373,21 @@ impl Configuration {
             contract.cases.0.insert(name.clone(), case.clone());
         }
         contract.views.extend(changes.set_views.clone());
+        for group in contract
+            .views
+            .values()
+            .filter_map(|view| view.state.as_deref())
+        {
+            revised_groups.remove(group);
+        }
+        if let Some(group) = revised_groups.first() {
+            return Err(failure(
+                "release_probe_contract_changed",
+                None,
+                format!("retain a view that checks the revised state group {group}"),
+            ));
+        }
+        contract.revised_states = changes.revise_states.clone();
         contract.baseline = Some(changes.baseline.clone());
         if !contract.covers_states() {
             return Err(failure(
@@ -418,6 +485,13 @@ impl Contract {
         self.follow_exports
     }
 
+    pub(super) fn revised_states(&self) -> BTreeMap<String, Vec<String>> {
+        self.revised_states
+            .iter()
+            .map(|(case, states)| (case.clone(), states.0.keys().cloned().collect()))
+            .collect()
+    }
+
     pub(super) fn preserve(
         &self,
         baseline: &Contract,
@@ -439,12 +513,9 @@ impl Contract {
             .filter_map(|view| view.state.as_deref())
             .collect();
         for (name, original) in &baseline.cases.0 {
-            if !self
-                .cases
-                .0
-                .get(name)
-                .is_some_and(|case| case.preserves(original, &checked_groups))
-            {
+            if !self.cases.0.get(name).is_some_and(|case| {
+                case.preserves(original, &checked_groups, self.revised_states.get(name))
+            }) {
                 return Err(changed(format!(
                     "retain approved inputs, results and state for case {name} and check any added state"
                 )));

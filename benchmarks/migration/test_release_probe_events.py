@@ -356,6 +356,65 @@ class ReleaseProbeEventsTests(TestCase):
             for name, original in cases.items():
                 self.assertEqual(exported["cases"][name], dict(original, state={**original["state"], **states[name]}))
 
+    def test_only_approved_state_cells_are_revised(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            inputs = {"present": {"batch": "write"}, "empty": {"batch": ""}}
+            cases = {
+                "present": dict(input=inputs["present"], trace=[ROW, END],
+                                state={"saved": [1], "other": [2], "unused": []}),
+                "empty": dict(input=inputs["empty"], trace=[END],
+                              state={"saved": [], "other": [], "unused": []}),
+            }
+            views = {"saved": dict(mode="stream", state="saved"), "other": dict(mode="stream", state="other")}
+            contract = dict(cases=cases, views=views)
+            file = root / "approved.json"
+            file.write_text(json.dumps(dict(events=contract)))
+            git(root, "add", "--", graph.name, file.name)
+            git(root, "commit", "--quiet", "-m", "Approve independent state groups")
+            reference = git(root, "rev-parse", "HEAD").stdout.strip()
+            saved = graph.read_bytes()
+            baseline = dict(file=file.name)
+            changes = dict(baseline=baseline, revise_states={"present": {"saved": [3]}})
+            observations = {
+                "saved": {"present": dict(trace=[ROW, END], state=[3]), "empty": dict(trace=[END], state=[])},
+                "other": {"present": dict(trace=[ROW, END], state=[2]), "empty": dict(trace=[END], state=[])},
+            }
+            collateral = dict(observations, other=dict(observations["other"], present=dict(trace=[ROW, END], state=[3])))
+            trials = (
+                ("scope_required", dict(baseline=baseline), observations, "release_probe_event_mismatch"),
+                ("outside_scope", changes, collateral, "release_probe_event_mismatch"),
+                ("unknown_case", dict(changes, revise_states={"unknown": {"saved": [3]}}),
+                 observations, "release_probe_contract_changed"),
+                ("no_change", dict(changes, revise_states={"present": {"saved": [1]}}),
+                 observations, "release_probe_contract_changed"),
+                ("unchecked_old_group", dict(changes, revise_states={"present": {"unused": [3]}}),
+                 observations, "release_probe_contract_changed"),
+                ("removed_check", dict(changes, baseline=dict(baseline, revise_views=["saved"]),
+                                       set_views={"saved": views["other"]}),
+                 observations, "release_probe_contract_changed"),
+            )
+            for name, policy, report, code in trials:
+                with self.subTest(name=name):
+                    reply, result = self.deliver(root, graph, name, json.dumps(report), policy,
+                                                 preserve_from=reference, expected_inputs=inputs)
+                    self.assertTrue(reply["isError"], result)
+                    self.assertEqual(result["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(), saved)
+                    self.assertFalse((root / name).exists())
+            reply, result = self.deliver(root, graph, "approved_state", json.dumps(observations), changes,
+                                         preserve_from=reference, expected_inputs=inputs, export_contract=True)
+            self.assertFalse(reply["isError"], result)
+            receipt = result["native_probe"]
+            self.assertEqual(receipt["revised_event_states"], {"present": ["saved"]})
+            self.assertNotIn("revised_event_views", receipt)
+            persisted = receipt["event_contract"]["events"]
+            self.assertEqual(persisted, dict(cases=dict(cases, present=dict(
+                cases["present"], state=dict(cases["present"]["state"], saved=[3]),
+            )), views=views, follow_exports=False))
+
     def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None,
                 export_contract=False, edits=(), dry_run=False, expected_inputs=None, mutate_inputs=False):
         metric_body = r'''

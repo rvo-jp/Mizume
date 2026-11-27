@@ -1,0 +1,239 @@
+{
+  "mizume": {
+    "alternate_approved": {
+      "checked": 30,
+      "published": true,
+      "revised_states": {
+        "negative_integer": [
+          "alternate"
+        ],
+        "negative_zero": [
+          "alternate"
+        ],
+        "positive_integer": [
+          "alternate"
+        ],
+        "zero": [
+          "alternate"
+        ]
+      }
+    },
+    "alternate_unapproved": {
+      "mismatch": {
+        "actual": null,
+        "case": "negative_integer",
+        "expected": 48,
+        "index": 4,
+        "state": "alternate",
+        "view": "report_number"
+      },
+      "published": false
+    },
+    "initial": {
+      "checked": 30,
+      "published": true,
+      "revised_states": {}
+    },
+    "next_version": {
+      "checked": 30,
+      "published": true,
+      "revised_states": {}
+    },
+    "padding_approved": {
+      "checked": 30,
+      "published": true,
+      "revised_states": {
+        "nan": [
+          "padded"
+        ],
+        "negative_inf": [
+          "padded"
+        ],
+        "positive_inf": [
+          "padded"
+        ]
+      }
+    },
+    "padding_unapproved": {
+      "mismatch": {
+        "actual": 32,
+        "case": "nan",
+        "expected": 48,
+        "index": 0,
+        "state": "padded",
+        "view": "report_column"
+      },
+      "published": false
+    },
+    "rollback": {
+      "mismatch": {
+        "actual": 48,
+        "case": "negative_integer",
+        "expected": null,
+        "index": 4,
+        "state": "alternate",
+        "view": "report_number"
+      },
+      "published": false
+    },
+    "unrelated_fault": {
+      "mismatch": {
+        "actual": 50,
+        "case": "scientific_large",
+        "expected": 49,
+        "index": 0,
+        "state": "alternate",
+        "view": "report_number"
+      },
+      "published": false
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "alternate_approved": {
+        "mismatches": {},
+        "published": true
+      },
+      "alternate_unapproved": {
+        "mismatches": {
+          "report_number": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ],
+          "report_number_compat": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ]
+        },
+        "published": false
+      },
+      "initial": {
+        "mismatches": {},
+        "published": true
+      },
+      "next_version": {
+        "mismatches": {},
+        "published": true
+      },
+      "padding_approved": {
+        "mismatches": {},
+        "published": true
+      },
+      "padding_unapproved": {
+        "mismatches": {
+          "report_column": [
+            "nan",
+            "negative_inf",
+            "positive_inf"
+          ]
+        },
+        "published": false
+      },
+      "rollback": {
+        "mismatches": {
+          "report_number": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ],
+          "report_number_compat": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ]
+        },
+        "published": false
+      },
+      "unrelated_fault": {
+        "mismatches": {
+          "report_number": [
+            "scientific_large"
+          ],
+          "report_number_compat": [
+            "scientific_large"
+          ]
+        },
+        "published": false
+      }
+    },
+    "rust": {
+      "alternate_approved": {
+        "mismatches": {},
+        "published": true
+      },
+      "alternate_unapproved": {
+        "mismatches": {
+          "report_number": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ],
+          "report_number_compat": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ]
+        },
+        "published": false
+      },
+      "initial": {
+        "mismatches": {},
+        "published": true
+      },
+      "next_version": {
+        "mismatches": {},
+        "published": true
+      },
+      "padding_approved": {
+        "mismatches": {},
+        "published": true
+      },
+      "padding_unapproved": {
+        "mismatches": {
+          "report_column": [
+            "nan",
+            "negative_inf",
+            "positive_inf"
+          ]
+        },
+        "published": false
+      },
+      "rollback": {
+        "mismatches": {
+          "report_number": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ],
+          "report_number_compat": [
+            "negative_integer",
+            "negative_zero",
+            "positive_integer",
+            "zero"
+          ]
+        },
+        "published": false
+      },
+      "unrelated_fault": {
+        "mismatches": {
+          "report_number": [
+            "scientific_large"
+          ],
+          "report_number_compat": [
+            "scientific_large"
+          ]
+        },
+        "published": false
+      }
+    }
+  }
+}
