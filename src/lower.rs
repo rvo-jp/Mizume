@@ -5,7 +5,7 @@ use crate::{
         CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, Literal, Node, Operator,
         Type,
     },
-    native::fold_lookup,
+    native::{FoldPlan, fold_lookup, fold_parallel},
 };
 use std::{
     borrow::Cow,
@@ -60,17 +60,22 @@ different:
 }
 "#;
 
-pub fn llvm(program: &Buildable<'_>, lookups: Option<&fold_lookup::Plan>) -> String {
+pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
     let graph = program.graph();
     let mut module = String::new();
     entry::emit(&mut module, program);
     declare_imports(graph, program.imports().iter().copied(), &mut module);
+    let lookups = folds.and_then(|plans| plans.lookup.as_ref());
+    let parallel = folds.and_then(|plans| plans.parallel.as_ref());
     functions(
         graph,
         program.nodes(),
         &mut module,
         None,
-        program.fold_buffer_cap(),
+        FileFoldCode {
+            buffer_cap: program.fold_buffer_cap(),
+            parallel,
+        },
         lookups,
     );
     if let Some(plan) = lookups {
@@ -83,12 +88,15 @@ pub fn llvm(program: &Buildable<'_>, lookups: Option<&fold_lookup::Plan>) -> Str
                 &plan.graph,
                 &fields,
                 None,
-                None,
+                FileFoldCode::default(),
                 node,
                 format_args!("mizume.fold.lookup.{function}"),
                 &mut module,
             );
         }
+    }
+    if let Some(plan) = parallel {
+        emit_fold_schedules(plan, &mut module);
     }
     module
 }
@@ -98,7 +106,7 @@ pub(crate) fn functions<'a>(
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
-    fold_buffer_cap: Option<u32>,
+    fold_code: FileFoldCode<'_>,
     lookups: Option<&fold_lookup::Plan>,
 ) -> bool {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
@@ -119,7 +127,7 @@ pub(crate) fn functions<'a>(
             graph,
             &fields,
             probes,
-            fold_buffer_cap,
+            fold_code,
             node,
             format_args!("mizume.fn.{id}"),
             module,
@@ -129,7 +137,7 @@ pub(crate) fn functions<'a>(
         compares_views |= function.compares_views;
     }
     if uses_folds {
-        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32)\n");
+        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32, ptr)\n");
     }
     if uses_arrays {
         module.push_str(
@@ -174,7 +182,7 @@ fn emit_file_fold(
         unreachable!("only file fold callbacks are emitted here");
     };
     let ty = llvm_type(fold_state_type(graph, state));
-    let mut update_code = Function::new(graph, fields, None, None);
+    let mut update_code = Function::new(graph, fields, None, FileFoldCode::default());
     update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
@@ -208,6 +216,35 @@ done:
     .unwrap();
 }
 
+fn emit_fold_schedules(plan: &fold_parallel::Plan, module: &mut String) {
+    for (&id, join) in &plan.folds {
+        let matrix = match join {
+            fold_parallel::Join::Additive => "null".to_owned(),
+            fold_parallel::Join::LinearXor(columns) => {
+                let name = format!("@mizume.fold.columns.{id}");
+                let elements: Vec<_> = columns
+                    .iter()
+                    .map(|&value| format!("i32 {}", value as i32))
+                    .collect();
+                writeln!(
+                    module,
+                    "{name} = private constant [32 x i32] [{}]",
+                    elements.join(", ")
+                )
+                .unwrap();
+                name
+            }
+        };
+        writeln!(
+            module,
+            "@mizume.fold.schedule.{id} = private constant {{ i32, i32, ptr }} {{ i32 {}, i32 {}, ptr {matrix} }}",
+            plan.receipt.max_lanes,
+            fold_parallel::MIN_LANE_BYTES
+        )
+        .unwrap();
+    }
+}
+
 fn fold_state_type(graph: &Graph, state: Id) -> Type {
     let Node::Parameter { ty, .. } = graph.nodes[&state] else {
         unreachable!("fold bindings are parameters");
@@ -226,7 +263,7 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
         graph,
         &fields,
         None,
-        None,
+        FileFoldCode::default(),
         &graph.nodes[&id],
         format_args!("mizume.test.fixture_difference"),
         &mut module,
@@ -381,8 +418,8 @@ struct Function<'a> {
     graph: &'a Graph,
     fields: &'a BTreeMap<Id, FieldLayout>,
     probes: Option<&'a BTreeMap<Id, u64>>,
-    fold_buffer_cap: Option<u32>,
-    fold_lookup_calls: Option<&'a BTreeMap<Id, Id>>,
+    file_fold: FileFoldCode<'a>,
+    fold_lookup_calls: Option<&'a BTreeMap<Id, fold_lookup::GeneratedStep>>,
     constants: String,
     allocas: String,
     body: String,
@@ -392,18 +429,24 @@ struct Function<'a> {
     compares_views: bool,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FileFoldCode<'a> {
+    buffer_cap: Option<u32>,
+    parallel: Option<&'a fold_parallel::Plan>,
+}
+
 impl<'a> Function<'a> {
     fn new(
         graph: &'a Graph,
         fields: &'a BTreeMap<Id, FieldLayout>,
         probes: Option<&'a BTreeMap<Id, u64>>,
-        fold_buffer_cap: Option<u32>,
+        file_fold: FileFoldCode<'a>,
     ) -> Self {
         Self {
             graph,
             fields,
             probes,
-            fold_buffer_cap,
+            file_fold,
             fold_lookup_calls: None,
             constants: String::new(),
             allocas: String::new(),
@@ -419,7 +462,7 @@ impl<'a> Function<'a> {
         graph: &'a Graph,
         fields: &'a BTreeMap<Id, FieldLayout>,
         probes: Option<&'a BTreeMap<Id, u64>>,
-        fold_buffer_cap: Option<u32>,
+        file_fold: FileFoldCode<'a>,
         node: &Node,
         symbol: Arguments<'_>,
         module: &mut String,
@@ -434,7 +477,7 @@ impl<'a> Function<'a> {
         else {
             unreachable!("only functions can be emitted");
         };
-        let mut function = Self::new(graph, fields, probes, fold_buffer_cap);
+        let mut function = Self::new(graph, fields, probes, file_fold);
         function.block(*body);
         let result = function.expression(*result);
         function.finish(*returns, &result);
@@ -1230,13 +1273,22 @@ c_done_{id}:
                 let path = self.expression(*path);
                 let initial = self.expression(*initial);
                 let max_buffer_bytes = self
-                    .fold_buffer_cap
+                    .file_fold
+                    .buffer_cap
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
+                let schedule = self
+                    .file_fold
+                    .parallel
+                    .filter(|plan| plan.folds.contains_key(&id))
+                    .map_or_else(
+                        || "null".to_owned(),
+                        |_| format!("@mizume.fold.schedule.{id}"),
+                    );
                 let path_ty = llvm_type(Type::Path);
                 let state_ty = llvm_type(fold_state_type(self.graph, *state));
                 writeln!(self.allocas, "  %fold_state_{id} = alloca {state_ty}").unwrap();
                 writeln!(self.body,
-                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}\n  call void @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
+                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}\n  call void @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes}, ptr {schedule})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
                 ).unwrap();
             }
             Node::Binary { op, left, right } => {
@@ -1296,8 +1348,8 @@ c_done_{id}:
                 let (prefix, target) = self
                     .fold_lookup_calls
                     .and_then(|calls| calls.get(&id))
-                    .map_or(("mizume.fn", function), |generated| {
-                        ("mizume.fold.lookup", generated)
+                    .map_or(("mizume.fn", *function), |generated| {
+                        ("mizume.fold.lookup", generated.function)
                     });
                 writeln!(
                     self.body,

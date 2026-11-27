@@ -59,6 +59,7 @@ pub(crate) struct Policy {
     pub(crate) artifact: DeliveryArtifact,
     pub(crate) max_fold_buffer_bytes: Option<u32>,
     pub(crate) fold_lookup_budget_bytes: Option<u32>,
+    pub(crate) fold_parallel_lanes: Option<u8>,
     pub(crate) preserve_from: Option<String>,
     pub(crate) baseline_evidence: Option<String>,
     #[serde(default)]
@@ -108,7 +109,8 @@ impl Policy {
                 && self.native_probe.is_none()
                 && self.native_headers.is_empty()
                 && self.max_fold_buffer_bytes.is_none()
-                && self.fold_lookup_budget_bytes.is_none())
+                && self.fold_lookup_budget_bytes.is_none()
+                && self.fold_parallel_lanes.is_none())
         {
             return Err(invalid(
                 "use format 1 with an approved baseline, plan, native probe, header list, or fold resource limits",
@@ -127,6 +129,15 @@ impl Policy {
             .valid_fold_lookup_budget(self.fold_lookup_budget_bytes)
         {
             return Err(invalid("fold_lookup_budget_bytes requires an executable"));
+        }
+        if !self
+            .artifact
+            .valid_fold_parallel_lanes(self.fold_parallel_lanes)
+        {
+            return Err(invalid(format!(
+                "fold_parallel_lanes requires an executable and 1 to {} lanes",
+                crate::native::fold_parallel::MAX_LANES
+            )));
         }
         if [&self.preserve_from, &self.plan_from]
             .iter()

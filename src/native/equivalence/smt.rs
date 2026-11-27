@@ -553,6 +553,37 @@ pub(super) enum Domain {
     BytesAfterSeed,
 }
 
+pub(super) fn additive_byte_query(
+    graph: &Graph,
+    function: Id,
+    signature: &Boundary,
+) -> Lowered<(String, Strategy)> {
+    let mut lower = Lower::new(graph, "step");
+    lower.function(function, 0)?;
+    let args = arguments(signature);
+    let [state, byte] = args.as_slice() else {
+        unreachable!("the file update takes a state and an octet");
+    };
+    let mut query = preamble(signature, &args, &[&lower.definitions]);
+    let step = lower.symbol(function);
+    writeln!(
+        query,
+        "(assert (bvult {byte} (_ bv256 32)))\n\
+         (define-fun {BEFORE} () (_ BitVec 32) ({step} {state} {byte}))\n\
+         (define-fun {AFTER} () (_ BitVec 32) (bvadd {state} ({step} (_ bv0 32) {byte})))\n\
+         (assert (distinct {BEFORE} {AFTER}))"
+    )
+    .unwrap();
+    Ok((
+        query,
+        if lower.uses_tables {
+            Strategy::BitBlast
+        } else {
+            Strategy::Equality
+        },
+    ))
+}
+
 pub(super) fn query(
     (prior, before_id): (&Graph, Id),
     (candidate, after_id): (&Graph, Id),

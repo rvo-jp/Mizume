@@ -1,7 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
-    Acceptance, CheckRun, Run, StagedBinary, VerifiedExecutable, VerifiedFile, file_matches,
-    fold_lookup, host::Host, run,
+    Acceptance, CheckRun, FileRuntime, FoldOptions, FoldPlan, Run, StagedBinary,
+    VerifiedExecutable, VerifiedFile, file_matches, host::Host, run,
 };
 use crate::{
     check::Buildable,
@@ -20,13 +20,13 @@ use std::{
 #[derive(Eq, PartialEq)]
 pub(super) struct Code {
     pub(super) llvm: String,
-    pub(super) file_runtime: bool,
+    pub(super) file_runtime: FileRuntime,
     pub(super) imports: BTreeSet<Id>,
     archive_pins: Vec<Option<String>>,
 }
 
 impl Code {
-    pub(super) fn new(program: &Buildable<'_>, lookups: Option<&fold_lookup::Plan>) -> Self {
+    pub(super) fn new(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> Self {
         let target = Host::current();
         let archive_pins = program
             .imports()
@@ -37,13 +37,21 @@ impl Code {
                     .map(str::to_owned)
             })
             .collect();
+        let file_runtime = if folds.is_some_and(FoldPlan::uses_parallel) {
+            FileRuntime::Parallel
+        } else if program
+            .nodes()
+            .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. }))
+        {
+            FileRuntime::Serial
+        } else {
+            FileRuntime::None
+        };
         Self {
-            llvm: lower::llvm(program, lookups),
+            llvm: lower::llvm(program, folds),
             imports: program.imports().clone(),
             archive_pins,
-            file_runtime: program
-                .nodes()
-                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. })),
+            file_runtime,
         }
     }
 }
@@ -53,7 +61,7 @@ pub(crate) type Criterion<'a> = (Id, &'a [Input], u8, Option<&'a FileCheck>);
 pub(super) struct Evidence {
     code: Code,
     passed: BTreeMap<Id, Execution>,
-    pub(super) lookups: Option<Arc<fold_lookup::Plan>>,
+    pub(super) folds: Option<Arc<FoldPlan>>,
 }
 
 pub(super) struct Report<'a> {
@@ -76,13 +84,16 @@ pub(super) fn verify<'a>(
     criteria: Vec<Criterion<'a>>,
     reuse: Option<Reuse<'_>>,
     mode: CheckRun,
-    lookup_budget: Option<u32>,
+    fold_options: FoldOptions,
 ) -> Outcome<Report<'a>> {
-    let lookups = match &reuse {
-        Some(Reuse::Publication(verified)) => verified.evidence.lookups.clone(),
-        _ => lookup_budget.map(|budget| Arc::new(fold_lookup::Plan::derive(program, budget))),
+    let folds = match &reuse {
+        Some(Reuse::Publication(verified)) => verified.evidence.folds.clone(),
+        _ if fold_options.lookup_budget.is_some() || fold_options.max_lanes.is_some() => {
+            Some(Arc::new(FoldPlan::derive(program, fold_options)))
+        }
+        _ => None,
     };
-    let code = Code::new(program, lookups.as_deref());
+    let code = Code::new(program, folds.as_deref());
     let (previous, publication) = match reuse {
         Some(Reuse::Session(graph, evidence))
             if code.imports.is_empty() && evidence.code == code =>
@@ -226,7 +237,7 @@ pub(super) fn verify<'a>(
         evidence: Evidence {
             code,
             passed: passed_evidence,
-            lookups,
+            folds,
         },
     })
 }

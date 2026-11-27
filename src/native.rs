@@ -4,6 +4,7 @@ pub(crate) mod equivalence;
 mod executable;
 mod external_library;
 pub(crate) mod fold_lookup;
+pub(crate) mod fold_parallel;
 pub(crate) mod history_repair;
 mod host;
 mod literal_repair;
@@ -69,6 +70,12 @@ impl DeliveryArtifact {
     pub(crate) fn valid_fold_lookup_budget(self, budget: Option<u32>) -> bool {
         budget.is_none() || self == Self::Executable
     }
+
+    pub(crate) fn valid_fold_parallel_lanes(self, lanes: Option<u8>) -> bool {
+        lanes.is_none_or(|lanes| {
+            self == Self::Executable && (1..=fold_parallel::MAX_LANES).contains(&lanes)
+        })
+    }
 }
 
 enum BackendArtifact<'a> {
@@ -81,6 +88,42 @@ enum BackendArtifact<'a> {
         exports: &'a Path,
     },
     Object,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum FileRuntime {
+    None,
+    Serial,
+    Parallel,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FoldOptions {
+    pub(crate) lookup_budget: Option<u32>,
+    pub(crate) max_lanes: Option<u8>,
+}
+
+pub(crate) struct FoldPlan {
+    pub(crate) lookup: Option<fold_lookup::Plan>,
+    pub(crate) parallel: Option<fold_parallel::Plan>,
+}
+
+impl FoldPlan {
+    fn derive(program: &Buildable<'_>, options: FoldOptions) -> Self {
+        let lookup = options
+            .lookup_budget
+            .map(|budget| fold_lookup::Plan::derive(program, budget));
+        let parallel = options
+            .max_lanes
+            .map(|lanes| fold_parallel::Plan::derive(program, lanes, lookup.as_ref()));
+        Self { lookup, parallel }
+    }
+
+    fn uses_parallel(&self) -> bool {
+        self.parallel
+            .as_ref()
+            .is_some_and(|plan| !plan.folds.is_empty())
+    }
 }
 
 pub(crate) fn clang_command() -> Command {
@@ -168,7 +211,7 @@ fn stage_library(graph: &Graph, parent: &Path, dylib: Option<&str>) -> Outcome<S
     } else {
         (BackendArtifact::Object, Vec::new())
     };
-    let binary = generate(ir, false, backend, directory.path(), &libraries)?;
+    let binary = generate(ir, FileRuntime::None, backend, directory.path(), &libraries)?;
     Ok(StagedLibrary {
         artifact: StagedBinary { binary, directory },
         has_external: !imports.is_empty(),
@@ -238,7 +281,7 @@ impl StagedBinary {
         }
         .map_err(output_failure)?;
         let location = directory.path().canonicalize().map_err(output_failure)?;
-        let reserved = [
+        let mut reserved = vec![
             "main",
             "malloc",
             "free",
@@ -269,6 +312,9 @@ impl StagedBinary {
             "mizume_bytes_append_i32",
             "mizume_bytes_save",
         ];
+        if code.file_runtime == FileRuntime::Parallel {
+            reserved.extend(["pthread_create", "pthread_join"]);
+        }
         let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(
             &code.llvm,
@@ -323,7 +369,7 @@ pub(crate) fn run_executable_examples<'a>(
         criteria.to_vec(),
         verified.map(executable::Reuse::Publication),
         CheckRun::Full,
-        None,
+        FoldOptions::default(),
     )?;
     Ok(report
         .checks
@@ -587,7 +633,22 @@ impl VerifiedArtifact {
         };
         executable
             .evidence
-            .lookups
+            .folds
+            .as_ref()?
+            .lookup
+            .as_ref()
+            .map(|plan| &plan.receipt)
+    }
+
+    pub(crate) fn fold_parallel_receipt(&self) -> Option<&fold_parallel::Receipt> {
+        let Self::Executable(executable) = self else {
+            return None;
+        };
+        executable
+            .evidence
+            .folds
+            .as_ref()?
+            .parallel
             .as_ref()
             .map(|plan| &plan.receipt)
     }
@@ -789,7 +850,7 @@ pub(crate) fn verified_artifact(
     artifact: DeliveryArtifact,
     export_library_evidence: bool,
     max_fold_buffer_bytes: Option<u32>,
-    fold_lookup_budget_bytes: Option<u32>,
+    fold_options: FoldOptions,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
@@ -821,7 +882,7 @@ pub(crate) fn verified_artifact(
         Some(ExecutableTarget {
             directory,
             max_fold_buffer_bytes,
-            fold_lookup_budget_bytes,
+            fold_options,
         }),
         None,
         None,
@@ -853,7 +914,7 @@ pub(crate) fn verified_artifact(
 struct ExecutableTarget<'a> {
     directory: &'a Path,
     max_fold_buffer_bytes: Option<u32>,
-    fold_lookup_budget_bytes: Option<u32>,
+    fold_options: FoldOptions,
 }
 
 fn verify_native<'a>(
@@ -990,7 +1051,7 @@ fn verify_native<'a>(
         criteria,
         previous_executable.map(|(graph, evidence)| executable::Reuse::Session(graph, evidence)),
         mode,
-        target.and_then(|target| target.fold_lookup_budget_bytes),
+        target.map_or_else(FoldOptions::default, |target| target.fold_options),
     )?;
     report.execution = executable.execution;
     report.runs = executable.runs;
@@ -1017,7 +1078,7 @@ fn file_matches(path: &Path, expected: Option<&FileContents>) -> io::Result<bool
 
 fn generate(
     module: impl AsRef<[u8]>,
-    files: bool,
+    files: FileRuntime,
     artifact: BackendArtifact<'_>,
     directory: &Path,
     archives: &[PathBuf],
@@ -1051,13 +1112,16 @@ fn generate(
             host.shared_library(&mut command, filename, exports);
         }
     }
-    if files {
+    if files != FileRuntime::None {
         let runtime = directory.join("file_runtime.c");
         fs::write(&runtime, include_str!("file_runtime.c")).map_err(output_failure)?;
         command
             .args(["-x", "c"])
             .arg(format!("-DMIZUME_BYTE_LIMIT={BYTE_LIMIT}"))
             .arg(runtime);
+        if files == FileRuntime::Parallel {
+            command.args(["-DMIZUME_FILE_PARALLEL", "-pthread"]);
+        }
     }
     if !archives.is_empty() {
         command

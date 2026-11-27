@@ -8,12 +8,13 @@ import os
 from pathlib import Path
 from platform import machine, system
 from statistics import median
+from subprocess import run
 from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption
-from benchmarks.compatibility.crc32c_table_proof import bitwise_step, low_byte, ok, signed
+from benchmarks.compatibility.crc32c_table_proof import bitwise_step, lookup_step, low_byte, ok, signed
 from benchmarks.files.file_fold_schedule import BLOCK
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
@@ -24,13 +25,16 @@ from benchmarks.native.native_process import measured
 SIZE = 8 * 1024 * 1024
 
 
-def seed(binary, project, *, entry_step="checksum"):
+def seed(binary, project, *, entry_step="checksum", buffer_bytes=BLOCK, initial=0):
     edit = GraphEdits()
     checksum = bitwise_step(edit)
     state, byte = edit.parameters(("state", "byte"))
     sum_byte = edit.function("sum_byte", [state, byte], edit.binary("add", edit.read(state), edit.read(byte)))
+    steps = {"checksum": checksum, "sum_byte": sum_byte}
+    if entry_step == "nonlinear":
+        steps[entry_step] = lookup_step(edit, "nonlinear_table", corrupt_at=113)[0]
     boundary = {}
-    for name, step in (("checksum", checksum), ("sum_byte", sum_byte)):
+    for name, step in steps.items():
         params = edit.parameters(("state", "byte"))
         call = edit.node("call", function=step, args=[edit.read(param) for param in params])
         function = edit.function(name + "_update", params, call)
@@ -40,22 +44,22 @@ def seed(binary, project, *, entry_step="checksum"):
     path, output = [edit.node("parameter", name=name, ty="path") for name in ("path", "output")]
     state, byte = edit.parameters(("state", "byte"))
     update = edit.node("call", function=boundary[entry_step][0], args=[edit.read(state), edit.read(byte)])
-    fold = edit.node("fold_file", path=edit.read(path), initial=edit.integer(0), state=state, byte=byte,
-                     update=update, max_buffer_bytes=BLOCK)
+    fold = edit.node("fold_file", path=edit.read(path), initial=edit.integer(initial), state=state, byte=byte,
+                     update=update, max_buffer_bytes=buffer_bytes)
     buffer = edit.node("byte_buffer", name="text")
     append = edit.node("append_i32", buffer=buffer, value=fold)
     store = edit.node("save_bytes", buffer=buffer, path=edit.read(output))
     entry = edit.node("function", name="report", params=[path, output], returns="i32",
                       body=edit.node("block", statements=[buffer, append, store]), result=edit.integer(0))
     public_steps = [function for function, _ in boundary.values()]
-    edit.node("module", name="experiment", functions=[entry, checksum, sum_byte, *public_steps],
+    edit.node("module", name="experiment", functions=[entry, *steps.values(), *public_steps],
               exports=[entry, *public_steps])
     edit.requests.append(dict(op="set_entry", entry=entry))
-    requirement = ("Empty file retains the CRC32C initial state" if entry_step == "checksum"
-                   else "An empty file has a sum of zero")
+    requirement = ("Empty file retains the CRC32C initial state" if entry_step != "sum_byte"
+                   else "An empty file retains the initial sum")
     edit.node("requirement", retained=True, statement=requirement,
               targets=[entry], inputs=["input", "out"], exit_code=0,
-              files=dict(setup=dict(input=""), expect=dict(out="0")))
+              files=dict(setup=dict(input=""), expect=dict(out=str(initial))))
     edit.commit(binary, project)
     branch = project.parent
     git(branch, "init", "--quiet")
@@ -121,16 +125,22 @@ def run_study(binary, root, repetitions):
                 **measure_images(root, repetitions))
 
 
-def run_release(binary, root, repetitions):
+def run_release(binary, root, repetitions, *, include_parallel=False, checkout=None):
     project = root / "fold.spg.json"
-    commit, _ = seed(binary, project)
+    buffer_bytes = 1024 * 1024 if include_parallel else BLOCK
+    commit, _ = seed(binary, project, buffer_bytes=buffer_bytes)
     source = project.read_bytes()
     policy = root / "release.json"
     publication = {}
+    profiles = {"arithmetic": (0, 1), "derived": (1028, 1)}
+    if include_parallel:
+        profiles.update({"parallel": (0, 4), "parallel_derived": (1028, 4)})
     with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
-        for name, budget in (("arithmetic", 0), ("derived", 1028)):
-            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=commit,
-                                              fold_lookup_budget_bytes=budget)), encoding="utf-8")
+        for name, (budget, lanes) in profiles.items():
+            approval = dict(format=1, artifact="executable", preserve_from=commit, fold_lookup_budget_bytes=budget)
+            if include_parallel:
+                approval["fold_parallel_lanes"] = lanes
+            policy.write_text(json.dumps(approval), encoding="utf-8")
             request = dict(revision=1, output=name, edits=[])
             start = monotonic()
             dry_run = ok(binary, project, "deliver", dict(request, dry_run=True))
@@ -147,17 +157,45 @@ def run_release(binary, root, repetitions):
             publication[name] = dict(lookup=released["fold_lookup"], preflight_seconds=preflight_seconds,
                                      release_seconds=release_seconds, preflight_sha256=dry_run["preflight_sha256"],
                                      release_policy_sha256=released["release_policy_sha256"])
-    return dict(source_sha256=sha256(source).hexdigest(), publication=publication,
-                **measure_images(root, repetitions))
+            if include_parallel:
+                assert released["fold_parallel"] == dry_run["fold_parallel"]
+                assert released["fold_parallel"]["linear_folds"] == int(lanes > 1)
+                publication[name]["parallel"] = released["fold_parallel"]
+    images = list(profiles)
+    result = dict(source_sha256=sha256(source).hexdigest(), publication=publication)
+    if checkout is not None:
+        result["controls"] = build_controls(checkout, root, buffer_bytes)
+        images.extend(("cpp_crc32c", "rust_crc32c"))
+    return dict(result, **measure_images(root, repetitions, images, buffer_bytes))
 
 
-def measure_images(root, repetitions):
+def build_controls(checkout, root, buffer_bytes):
+    build = root / "upstream"
+    crc32c_adoption.build_upstream(checkout, build, shared=False)
+    archive = build / "libcrc32c.a"
+    runtime = root / "runtime.o"
+    run(["clang", "-std=c17", "-O2", "-DMIZUME_BYTE_LIMIT=8388608", "-c",
+         ROOT / "src/file_runtime.c", "-o", runtime], check=True, timeout=15)
+    control = Path(__file__).with_name("crc32c_platform_control")
+    common = [runtime, archive]
+    run(["clang++", "-std=c++20", "-O2", f"-DINPUT_BUFFER_BYTES={buffer_bytes}",
+         "-I", checkout / "include", control.with_suffix(".cpp"), *common, "-o", root / "cpp_crc32c"],
+        check=True, timeout=15)
+    library = "stdc++" if crc32c_adoption.LINUX else "c++"
+    run(["rustc", "--edition", "2024", "-C", "opt-level=3", control.with_suffix(".rs"),
+         *(f"-Clink-arg={path}" for path in common), "-l", library, "-o", root / "rust_crc32c"],
+        check=True, timeout=20, env={**os.environ, "INPUT_BUFFER_BYTES":str(buffer_bytes)})
+    return dict(upstream=crc32c_adoption.UPSTREAM, archive_sha256=sha256(archive.read_bytes()).hexdigest(),
+                same_runtime=True, buffer_bytes=buffer_bytes)
+
+
+def measure_images(root, repetitions, images=("arithmetic", "derived"), buffer_bytes=BLOCK):
     output = root / "out"
     cases = {
         "empty": b"",
         "standard": b"123456789",
         "all_bytes": bytes(range(256)),
-        "across_chunks": bytes(range(256)) * (BLOCK // 256) + b"x",
+        "across_chunks": bytes(range(256)) * (buffer_bytes // 256) + b"x",
         "large": bytes(range(256)) * (SIZE // 256),
     }
     expected = {}
@@ -165,15 +203,27 @@ def measure_images(root, repetitions):
         fixture = root / name
         fixture.write_bytes(data)
         expected[name] = crc32c_adoption.checksum(0, data)
-        for image in ("arithmetic", "derived"):
+        for image in images:
             observe_file(root / image, fixture, output, expected[name])
     assert expected["standard"] == 0xe3069283
-    timings = {name: [] for name in ("arithmetic", "derived")}
+    oversized = root / "oversized"
+    with oversized.open("wb") as file:
+        file.truncate(SIZE + 1)
+    failures = {"absent": 74, "oversized": 65}
+    for source, status in failures.items():
+        for image in images:
+            output.write_text("keep", encoding="utf-8")
+            returned, _ = measured([root / image, root / source, output])
+            assert returned == status and output.read_text() == "keep", (image, source, status, returned)
+    timings = {name: [] for name in images}
     for index in range(repetitions):
-        order = tuple(timings) if index % 2 == 0 else tuple(reversed(timings))
+        rotation = index % len(images)
+        names = tuple(timings)
+        order = names[rotation:] + names[:rotation]
         for name in order:
             timings[name].append(observe_file(root / name, root / "large", output, expected["large"]))
-    return dict(platform=system(), machine=machine(), independently_checked_crc32c=expected, large_bytes=SIZE,
+    return dict(platform=system(), machine=machine(), independently_checked_crc32c=expected,
+                file_failures=failures, large_bytes=SIZE,
                 images={name: dict(sha256=sha256((root / name).read_bytes()).hexdigest(),
                                    bytes=(root / name).stat().st_size,
                                    median_wall_ns=median(row["wall_ns"] for row in timings[name]),
@@ -184,13 +234,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--repetitions", type=int, default=7)
-    parser.add_argument("--kernel", action="store_true", help="derive and prove at publication without SPG edits")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--kernel", action="store_true", help="derive and prove at publication without SPG edits")
+    modes.add_argument("--kernel-parallel", action="store_true", help="also compare derived parallel joins")
+    parser.add_argument("--checkout", type=Path, help="also build C++ and Rust controls using an upstream 1.1.2 checkout")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
+    if args.checkout and not (args.kernel or args.kernel_parallel):
+        parser.error("--checkout requires a kernel release comparison")
     with TemporaryDirectory(prefix="mizume-derived-fold-") as directory:
-        experiment = run_release if args.kernel else run_study
-        print(json.dumps(experiment(args.binary.resolve(), Path(directory).resolve(), args.repetitions), indent=2))
+        root, binary = Path(directory).resolve(), args.binary.resolve()
+        if args.kernel or args.kernel_parallel:
+            result = run_release(binary, root, args.repetitions, include_parallel=args.kernel_parallel,
+                                 checkout=args.checkout.resolve() if args.checkout else None)
+        else:
+            result = run_study(binary, root, args.repetitions)
+        print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

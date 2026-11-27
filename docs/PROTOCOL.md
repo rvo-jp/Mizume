@@ -661,7 +661,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 ### 発行に使う承認を環境で固定する
 
-発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers`・`max_fold_buffer_bytes`・`fold_lookup_budget_bytes` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
+発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）と、承認条件またはファイル畳み込みの資源上限を少なくとも一つ持つ。承認条件は `preserve_from`、`plan_from`、`native_probe`、空でない `native_headers`。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。開発用の `build` と `apply` は従来どおり使える。
 
@@ -688,6 +688,18 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 `fold_file` の更新式に `(i32, i32) → i32` の関数呼び出しがあり、その第二引数に現在のバイトを直接渡す場合、Kernel が元の更新を観測して表を作る。すべての初期状態と0〜255のバイトについて Z3 で同値と確認できた呼び出しだけを差し替える。同じ更新が複数の対象呼び出しに使われる場合は一枚の表を共有する。通常の呼び出しは元の関数を使い、SPG は変わらない。
 
 応答の `fold_lookup` に予算、使用した表のバイト数、証明できた更新数、置き換えた呼び出し数を返す。同値性が成立しない、証明が不明、ソルバーが利用できないなどの場合は元の更新を使い、`skipped` に理由ごとの件数を返す。発行時の保存例と必要な旧版の観測は、選んだ方式を含む同じ候補で検査する。発行設定に固定した場合は、表の有無を含む成果物と設定を事前検証のハッシュで照合する。 [導出と計測](studies/FILE_FOLD_SCHEDULE.md#元の更新関数から別の更新を導出する)
+
+#### 証明できたファイル更新を並列処理する
+
+実行ファイルの `deliver` または発行設定に `fold_parallel_lanes`（1〜4）を指定する。これは呼び出し元を含め、一つの畳み込みで同時に処理できる区間数の上限。未指定または1なら順次処理する。2以上で、状態とバイトをこの順に直接渡す `(i32, i32) → i32` の更新を対象に、元の順序で合成できる規則を導く。表の生成も指定した場合は証明済みの表を併用できる。 [結合規則の証明](studies/FILE_FOLD_SCHEDULE.md#更新式だけから区間の結合を導く)
+
+```json
+{"format":1,"artifact":"executable","max_fold_buffer_bytes":1048576,"fold_lookup_budget_bytes":1028,"fold_parallel_lanes":4}
+```
+
+実行時は一度の読み取りで保持した区間を共有する。256 KiB 以上の区間が二つ取れる場合だけ並列処理し、スレッドを開始できない区間は呼び出し元が処理する。条件に合わない更新、結合の証明が得られない場合、小さい入力バッファでは順次処理を使う。入力バッファの上限と読み取ったバイト数の計上はそのまま適用する。スレッドや結合用の補助領域は入力バッファとは別に使う。
+
+応答の `fold_parallel` に `max_lanes`、加算およびビット線形の結合を導けた畳み込みの数、`skipped` の理由と件数を返す。結合規則が使えることを示す情報で、実際の入力でスレッドが稼働した数は実行時に決まる。発行設定で固定すると、同じ候補で保存例と必要な旧版の観測を検査し、成果物と設定を事前検証のハッシュで照合する。
 
 #### 承認した依存とヘッダー一式を固定する
 

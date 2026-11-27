@@ -259,6 +259,9 @@ pub(super) fn select_release(
     if let Some(lookup) = binary.fold_lookup_receipt() {
         response["fold_lookup"] = json!(lookup);
     }
+    if let Some(parallel) = binary.fold_parallel_receipt() {
+        response["fold_parallel"] = json!(parallel);
+    }
     response["artifact"] = match binary.publish(path, Some(&expected)) {
         Ok(()) => {
             response["native_probe"] = json!(probe);

@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 from zlib import crc32
 
+from benchmarks.compatibility.crc32c_adoption import checksum as crc32c
 from benchmarks.files.derive_fold_lookup import seed as seed_lookup
 from benchmarks.files.file_fold_bundle import seed as seed_bundle
 from benchmarks.files.file_fold_schedule import POLYNOMIAL, file_checksum
@@ -374,6 +375,55 @@ class FileFoldTests(unittest.TestCase):
         result = run([self.folder / "sum", incoming, outgoing], capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 0, result)
         self.assertEqual(int(outgoing.read_text()), sum(contents))
+
+    def test_parallel_file_profile_requires_valid_lanes_and_a_usable_schedule(self):
+        seed_lookup(self.binary, self.project, buffer_bytes=1024 * 1024)
+        before = self.project.read_bytes()
+        request = dict(revision=1, edits=[], dry_run=True, output="parallel")
+        for invalid in (0, 5):
+            response, details = self.request("deliver", **request, fold_parallel_lanes=invalid)
+            self.assertTrue(response["isError"], details)
+            self.assertEqual(details["diagnostics"][0]["code"], "invalid_arguments")
+        response, details = self.request("deliver", **request, artifact="dylib", fold_parallel_lanes=2)
+        self.assertTrue(response["isError"], details)
+        self.assertEqual(details["diagnostics"][0]["code"], "invalid_arguments")
+        small = self.success("deliver", **request, max_fold_buffer_bytes=32768, fold_parallel_lanes=4)
+        self.assertEqual(small["fold_parallel"]["skipped"], {"input_buffer_too_small":1}, small)
+        with patch.dict(os.environ, {"MIZUME_Z3": str(self.folder / "missing-solver")}):
+            unresolved = self.success("deliver", **request, fold_parallel_lanes=4)
+            self.assertEqual(unresolved["fold_parallel"]["skipped"], {"solver_unavailable":1}, unresolved)
+            self.assertEqual(unresolved["fold_parallel"]["linear_folds"], 0)
+        self.assertEqual(self.project.read_bytes(), before)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_parallel_addition_joins_chunks_with_a_nonzero_seed(self):
+        initial = 2**31 - 5
+        seed_lookup(self.binary, self.project, entry_step="sum_byte", buffer_bytes=1024 * 1024, initial=initial)
+        before = self.project.read_bytes()
+        release = self.success("deliver", revision=1, edits=[], output="sum", fold_parallel_lanes=4)
+        self.assertEqual(release["fold_parallel"], dict(max_lanes=4, additive_folds=1, linear_folds=0))
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        for contents in (b"", b"x", b"\xff" * (512 * 1024 + 1), bytes(range(256)) * (1024 * 5)):
+            incoming.write_bytes(contents)
+            result = run([self.folder / "sum", incoming, outgoing], capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result)
+            self.assertEqual(int(outgoing.read_text()) & 0xffffffff, (initial + sum(contents)) & 0xffffffff)
+        self.assertEqual(before, self.project.read_bytes())
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_parallel_join_rejects_a_nonlinear_table_after_step_equivalence(self):
+        seed_lookup(self.binary, self.project, entry_step="nonlinear", buffer_bytes=1024 * 1024)
+        release = self.success("deliver", revision=1, edits=[], output="serial",
+                               fold_lookup_budget_bytes=1028, fold_parallel_lanes=4)
+        self.assertEqual(release["fold_lookup"]["proved_updates"], 1)
+        self.assertEqual(release["fold_parallel"]["linear_folds"], 0)
+        self.assertEqual(release["fold_parallel"]["skipped"], {"nonlinear_transition":1})
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        contents = bytes([255 ^ 113])
+        incoming.write_bytes(contents)
+        result = run([self.folder / "serial", incoming, outgoing], capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(int(outgoing.read_text()) & 0xffffffff, crc32c(0, contents) ^ 1)
 
 
 if __name__ == "__main__":

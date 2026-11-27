@@ -64,7 +64,22 @@ CRC とバイト値の合計が、同じ一度の読み取りで観測したバ�
 
 32個の基底と256値を大きな式に展開して直接比較する版は、ソルバー制限内で判定できなかった。一箇所を変えた CRC の表は一バイト更新の同値性に合格したが、表の線形性では反例 `[1,142]` が出た。加算に一組の状態とバイトだけ異なる分岐を足した版も、加算の候補に対してその組で差が出た。観測で形を推定した後も、適用する結合の成立を個別に検査する必要がある。 [全候補と反例](../measurements/derived-segment-join.json)
 
-同じ SPG から生成した区間の処理を、同じ試作用 C ランタイムから順次または並列で呼んだ。macOS arm64 で8 MiBを各9回処理し、1 MiB の入力バッファをどちらにも使った。順次実行の中央値は71.97 ms、最大4並列は22.11 ms。最大常駐メモリの中央値はそれぞれ2.30 MiB、2.38 MiBだった。境界をまたぐ6件と大入力の CRC32C は独立した計算と一致した。別に100組の区間を照合し、元の順序では全件一致、順序を交換すると97件で結果が変わった。この試作は C のドライバーを含み、Mizume の発行機能にはまだ組み込んでいない。 [先行研究](../RESEARCH.md#計算の意味から入出力の実装を選ぶ)・[実行ログ](../measurements/derived-segment-join.json)
+同じ SPG から生成した区間の処理を、同じ試作用 C ランタイムから順次または並列で呼んだ。macOS arm64 で8 MiBを各9回処理し、1 MiB の入力バッファをどちらにも使った。順次実行の中央値は71.97 ms、最大4並列は22.11 ms。最大常駐メモリの中央値はそれぞれ2.30 MiB、2.38 MiBだった。境界をまたぐ6件と大入力の CRC32C は独立した計算と一致した。別に100組の区間を照合し、元の順序では全件一致、順序を交換すると97件で結果が変わった。 [先行研究](../RESEARCH.md#計算の意味から入出力の実装を選ぶ)・[試作の実行ログ](../measurements/derived-segment-join.json)
+
+### 同じ確定版から四つの設定で発行する
+
+Kernel は、更新の型、状態とバイトの渡し方、結合規則を確認し、証明できた畳み込みだけを並列候補にする。入力バッファを 1 MiB に固定し、同じ SPG を表の予算と最大並列数だけ変えて発行した。全方式の事前検証と発行でバイナリのハッシュがそれぞれ一致した。両対照にも同じファイルランタイムとバッファ容量を使い、CRC32C 1.1.2 の同じ静的ライブラリを C++ と Rust から呼んだ。成功5件、入力の欠落、上限超過と既存出力の保持を照合した。 [発行設定](../PROTOCOL.md#証明できたファイル更新を並列処理する)・[全試行](../measurements/fold-parallel-platform.json)
+
+| 実装と配布設定 | 8 MiB の実時間中央値 | 最大常駐メモリの中央値 |
+| --- | ---: | ---: |
+| Mizume、算術更新・順次 | 73.83 ms | 2.30 MiB |
+| Mizume、参照表・順次 | 25.03 ms | 2.28 MiB |
+| Mizume、算術更新・最大4並列 | 22.65 ms | 2.36 MiB |
+| Mizume、参照表・最大4並列 | 9.70 ms | 2.35 MiB |
+| C++、CRC32C 1.1.2 | 3.97 ms | 2.30 MiB |
+| Rust、CRC32C 1.1.2 | 4.20 ms | 2.48 MiB |
+
+macOS arm64 で実行順を回し、各12回測定した。エージェントは並列処理や結合コードを指定せず、元の更新だけを保持した。成熟したライブラリを呼ぶ対照の方が速く、既に同じ計算の実装がある領域では、導出できることだけで採用理由にはならない。更新が独自で、ライブラリの計算をそのまま使えない場合に、性能と設計の費用を同時に比較する。 [上流ライブラリの固定版](https://github.com/google/crc32c/tree/02e65f4fd3065d27b2e29324800ca6d04df16126)
 
 ## 再現
 
@@ -77,4 +92,5 @@ python3 -m benchmarks.files.file_fold_bundle --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_segment_join --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
 ```

@@ -5,8 +5,8 @@ mod output;
 pub(crate) use history::MAX_HISTORY_EXPORTS;
 
 use super::{
-    BackendArtifact, CheckRun, FunctionEvidence, INCONCLUSIVE_CANDIDATE, StagedLibrary, archives,
-    execute_native, generate, host::Host, output_failure, stage_library,
+    BackendArtifact, CheckRun, FileRuntime, FunctionEvidence, INCONCLUSIVE_CANDIDATE,
+    StagedLibrary, archives, execute_native, generate, host::Host, output_failure, stage_library,
 };
 use crate::{
     check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
@@ -644,7 +644,7 @@ finish:
         .collect();
     let binary = generate(
         ir,
-        false,
+        FileRuntime::None,
         BackendArtifact::TestExecutable { imports: &symbols },
         &path,
         &libraries,

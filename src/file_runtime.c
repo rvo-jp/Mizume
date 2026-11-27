@@ -9,6 +9,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef MIZUME_FILE_PARALLEL
+#include <pthread.h>
+#endif
 
 enum { byte_limit = MIZUME_BYTE_LIMIT, bad_data = 65, no_memory = 66, io_error = 74 };
 
@@ -160,8 +163,116 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
 
 typedef void (*fold_chunk)(void *, const unsigned char *, size_t);
 
+struct fold_schedule {
+    uint32_t lanes;
+    uint32_t grain;
+    const uint32_t *columns;
+};
+
+enum { fold_width = 32, fold_size_bits = sizeof(size_t) * 8 };
+typedef uint32_t fold_matrix[fold_width];
+
+#ifdef MIZUME_FILE_PARALLEL
+static uint32_t fold_apply_matrix(const fold_matrix columns, uint32_t value) {
+    uint32_t result = 0;
+    for (size_t bit = 0; value != 0; ++bit, value >>= 1) {
+        if (value & 1) {
+            result ^= columns[bit];
+        }
+    }
+    return result;
+}
+
+static void fold_powers(fold_matrix *powers, const uint32_t *columns) {
+    memcpy(powers[0], columns, sizeof(fold_matrix));
+    for (size_t bit = 1; bit < fold_size_bits; ++bit) {
+        const uint32_t *previous = powers[bit - 1];
+        for (size_t column = 0; column < fold_width; ++column) {
+            powers[bit][column] = fold_apply_matrix(previous, previous[column]);
+        }
+    }
+}
+
+static uint32_t fold_advance(const fold_matrix *powers, uint32_t state, size_t count) {
+    for (size_t bit = 0; count != 0; ++bit, count >>= 1) {
+        if (count & 1) {
+            state = fold_apply_matrix(powers[bit], state);
+        }
+    }
+    return state;
+}
+
+struct fold_part {
+    fold_chunk apply;
+    const unsigned char *bytes;
+    size_t count;
+    uint32_t state;
+};
+
+static void *fold_summarize(void *data) {
+    struct fold_part *part = data;
+    part->apply(&part->state, part->bytes, part->count);
+    return NULL;
+}
+
+static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *chunk,
+                            size_t length, size_t lanes, const fold_matrix *powers) {
+    enum { max_lanes = 4 };
+    struct fold_part parts[max_lanes] = {0};
+    pthread_t threads[max_lanes];
+    int started[max_lanes] = {0};
+    if (lanes > max_lanes) {
+        lanes = max_lanes;
+    }
+    size_t start = 0;
+    for (size_t lane = 0; lane < lanes; ++lane) {
+        size_t count = length / lanes + (lane < length % lanes);
+        parts[lane] = (struct fold_part){.apply = apply, .bytes = chunk + start, .count = count};
+        start += count;
+        if (lane != 0) {
+            started[lane] = pthread_create(&threads[lane], NULL, fold_summarize, &parts[lane]) == 0;
+        }
+    }
+    uint32_t result = *(uint32_t *)state;
+    for (size_t lane = 0; lane < lanes; ++lane) {
+        if (started[lane]) {
+            if (pthread_join(threads[lane], NULL) != 0) {
+                _Exit(io_error);
+            }
+        } else {
+            fold_summarize(&parts[lane]);
+        }
+        uint32_t summary = parts[lane].state;
+        result = powers == NULL
+            ? result + summary
+            : fold_advance(powers, result, parts[lane].count) ^ summary;
+    }
+    *(uint32_t *)state = result;
+}
+#endif
+
+static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk, size_t length,
+                       const struct fold_schedule *schedule, const fold_matrix *powers) {
+#ifdef MIZUME_FILE_PARALLEL
+    if (schedule != NULL) {
+        size_t lanes = length / schedule->grain;
+        if (lanes > schedule->lanes) {
+            lanes = schedule->lanes;
+        }
+        if (lanes > 1) {
+            fold_join_parts(state, apply, chunk, length, lanes, powers);
+            return;
+        }
+    }
+#else
+    (void)schedule;
+    (void)powers;
+#endif
+    apply(state, chunk, length);
+}
+
 void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
-                      fold_chunk apply, uint32_t capacity) {
+                      fold_chunk apply, uint32_t capacity, const struct fold_schedule *schedule) {
     size_t limit = available_budget(budget);
     int fd;
     int status = open_regular(path, limit, &fd);
@@ -177,6 +288,20 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         close(fd);
         _Exit(no_memory);
     }
+    fold_matrix *powers = NULL;
+#ifdef MIZUME_FILE_PARALLEL
+    if (schedule != NULL && (schedule->grain == 0 || window / schedule->grain < 2)) {
+        schedule = NULL;
+    }
+    if (schedule != NULL && schedule->columns != NULL) {
+        powers = malloc(fold_size_bits * sizeof(fold_matrix));
+        if (powers != NULL) {
+            fold_powers(powers, schedule->columns);
+        } else {
+            schedule = NULL;
+        }
+    }
+#endif
     size_t consumed = 0;
     size_t used = 0;
     while (status == 0) {
@@ -188,7 +313,7 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         consumed += count;
         used += count;
         if (used == window) {
-            apply(state, chunk, used);
+            fold_apply(state, apply, chunk, used, schedule, powers);
             used = 0;
         }
     }
@@ -196,8 +321,9 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         status = io_error;
     }
     if (status == 0 && used != 0) {
-        apply(state, chunk, used);
+        fold_apply(state, apply, chunk, used, schedule, powers);
     }
+    free(powers);
     free(chunk);
     if (status != 0) {
         _Exit(status);
