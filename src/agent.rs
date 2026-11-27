@@ -434,10 +434,11 @@ fn node_schema(id: &Value) -> Value {
     fields["c_tag"]["description"] = json!(
         "Opaque C struct tag, or void for a handle represented by void *. The graph resource ID is still required when borrowing."
     );
-    for name in ["resource", "scope", "on_unavailable"] {
+    for name in ["resource", "scope", "on_unavailable", "release_result"] {
         fields[name] = id.clone();
     }
     fields["release_returns"] = json!({"enum":["i32","u32","size"]});
+    fields["require_release_result"] = json!({"type":"boolean"});
     fields["acquire_params"] = json!({"type":"array","items":{"enum":["i32","u32","size"]}});
     fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,
         "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
@@ -1577,6 +1578,12 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
     match node {
         Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
             return Some("binding");
+        }
+        Node::WithCResource {
+            release_result: Some(binding),
+            ..
+        } if *binding == target => {
+            return Some("release_result");
         }
         Node::LoadElement { array, .. }
         | Node::StoreElement { array, .. }

@@ -1,0 +1,339 @@
+{
+  "mizume_sha256": "f9a1885066e510bc6b4c4ac0ec59c5c05274f1786a551433fa5a32ad4f9a474d",
+  "rejected_missing_result": [
+    "missing_c_release_result",
+    "function_example_failed"
+  ],
+  "versions": {
+    "3.44.2": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "native": {
+        "finalize": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        },
+        "reset": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        }
+      },
+      "publication_edits": 0,
+      "result": {
+        "blocked_at_finish": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 5
+        },
+        "duplicate_key": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 19
+        },
+        "unavailable": {
+          "persisted_rows": [],
+          "result": -77
+        },
+        "unlocked": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        },
+        "unlocked_after_row": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        }
+      }
+    },
+    "3.45.0": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "native": {
+        "finalize": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        },
+        "reset": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        }
+      },
+      "publication_edits": 1,
+      "result": {
+        "blocked_at_finish": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 5
+        },
+        "duplicate_key": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 19
+        },
+        "unavailable": {
+          "persisted_rows": [],
+          "result": -77
+        },
+        "unlocked": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        },
+        "unlocked_after_row": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        }
+      }
+    },
+    "3.45.1": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "native": {
+        "finalize": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        },
+        "reset": {
+          "blocked_at_finish": {
+            "completion": 5,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 100
+          },
+          "duplicate_key": {
+            "completion": 19,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1
+            ],
+            "step": 19
+          },
+          "unlocked": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          },
+          "unlocked_after_row": {
+            "completion": 0,
+            "finalize_after_reset": 0,
+            "persisted_rows": [
+              1,
+              2
+            ],
+            "step": 100
+          }
+        }
+      },
+      "publication_edits": 1,
+      "result": {
+        "blocked_at_finish": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 5
+        },
+        "duplicate_key": {
+          "persisted_rows": [
+            1
+          ],
+          "result": 19
+        },
+        "unavailable": {
+          "persisted_rows": [],
+          "result": -77
+        },
+        "unlocked": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        },
+        "unlocked_after_row": {
+          "persisted_rows": [
+            1,
+            2
+          ],
+          "result": 0
+        }
+      }
+    }
+  }
+}

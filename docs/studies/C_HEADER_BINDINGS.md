@@ -91,6 +91,23 @@ libdeflate v1.18 の公開 API はプロセス共通のアロケータを設定�
 python3 -m benchmarks.compatibility.libdeflate_allocator_scope /path/to/libdeflate-1.18 /path/to/libdeflate-1.19 /path/to/libdeflate-1.20
 ```
 
+### 解放で初めて分かる SQLite の失敗を伝える
+
+SQLite の `INSERT … RETURNING` では、`sqlite3_step` が行を返した時点では、書き込みが完了していないことがある。3.44.2、3.45.0、3.45.1 の上流版を使い、ロールバックジャーナルで読取接続がロックを保持する場合を再現した。別の接続から保存行を読み直し、API の状態と照合した。 [SQLite の `RETURNING`](https://sqlite.org/lang_returning.html#acid_changes)・[SQLite の `reset`](https://sqlite.org/c3ref/reset.html)・[SQLite の `finalize`](https://sqlite.org/c3ref/finalize.html)
+
+| 再現条件 | `step` | `finalize` または `reset` | 保存された行 ID |
+| --- | --- | --- | --- |
+| 読取ロックなし | `SQLITE_ROW` | `SQLITE_OK` | 1、2 |
+| 文を閉じるまで読取ロックを保持 | `SQLITE_ROW` | `SQLITE_BUSY` | 1 |
+| 行を取得したあと、文を閉じる前に読取ロックを解放 | `SQLITE_ROW` | `SQLITE_OK` | 1、2 |
+| 主キーの重複 | `SQLITE_CONSTRAINT` | `SQLITE_CONSTRAINT` | 1 |
+
+`reset` が失敗した場合でも、そのあとに呼んだ `finalize` は `SQLITE_OK` だった。失敗の判定には状態を変えた操作の戻り値を記録する必要がある。三版とも表の結果は一致した。 [三版の観測](../measurements/sqlite-finalize.json)
+
+Mizume は `require_release_result:true` を資源の宣言に置き、スコープの終了時に `sqlite3_finalize` の結果を型付きの局所変数へ代入する。利用側では、`step` が `SQLITE_ROW` のときに完了の結果を公開する。受け取り先を省いた変更は型検査で拒否した。受け取りの必須指定も外した候補は、ロックを保持した例で `SQLITE_BUSY` の代わりに成功を返し、保存例により拒否された。いずれも確定済みの版と発行先を保持した。
+
+三版とも、Mizume の発行で5シンボルと5件の公開条件を検査した。二回の依存更新は各一編集で、旧版の条件を維持した。Rust は明示的な `finish` と `Drop`、C++ は `unique_ptr` から所有権を取り出して `finalize` を一度呼ぶ方法を使った。三方式とも、取得不能を含む5条件で戻り値と保存状態が一致した。Mizume は解放の呼び出しと結果の受け取りを各スコープで検査できる。結果に応じた処理は利用側の仕様であり、修正・保守にかかる総費用は未計測。 [資源の宣言と捕捉](../PROTOCOL.md#c-の資源を範囲内で使う)・[比較コード](../../benchmarks/compatibility/sqlite_finalize.py)
+
 ## 再現
 
 macOS arm64 と Apple Clang を使う。上の各研究に記載した LZ4 のインストール先、タグ取得済みの Zstandard と zlib のリポジトリを指定する。
@@ -102,4 +119,7 @@ python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archiv
 python3 -m benchmarks.compatibility.zlib_count_workflow /path/to/zlib --automatic-inheritance --public-counts inherit --from-header
 python3 -m benchmarks.compatibility.crc32c_mizume --checkout /path/to/crc32c --compare-exports
 python3 -m benchmarks.compatibility.crc32c_pipelines --checkout /path/to/crc32c
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_finalize /path/to/sqlite-amalgamation-zips
 ```
+
+SQLite の比較では、`sqlite-amalgamation-3440200.zip`、`sqlite-amalgamation-3450000.zip`、`sqlite-amalgamation-3450100.zip` を指定先に置く。処理系は配布元が公開した `sqlite3.c` の SHA3-256 を照合してからビルドする。データベースと発行物は一時領域で作る。

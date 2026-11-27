@@ -865,6 +865,8 @@ pub enum Node {
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        require_release_result: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         archive: Option<ArchivePin>,
     },
@@ -983,6 +985,8 @@ pub enum Node {
         args: Vec<Id>,
         body: Id,
         on_unavailable: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        release_result: Option<Id>,
     },
     Size {
         #[serde(with = "size_value")]
@@ -1334,8 +1338,12 @@ macro_rules! node_edges {
                 args,
                 body,
                 on_unavailable,
+                release_result,
             } => {
                 $reference!(resource);
+                if let Some(binding) = release_result {
+                    $reference!(binding);
+                }
                 for arg in args {
                     $child!(arg, Expression);
                 }

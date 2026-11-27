@@ -1114,6 +1114,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 c_tag,
                 acquire_params,
                 release_returns,
+                require_release_result,
                 archive,
                 ..
             } => {
@@ -1137,6 +1138,13 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_resource",
                         id,
                         "provide an opaque C struct tag or void, scalar acquisition parameters and a void or scalar release result",
+                    );
+                }
+                if *require_release_result && release_returns.is_none() {
+                    analysis.error(
+                        "invalid_c_resource",
+                        id,
+                        "declare a scalar result to require capture on release",
                     );
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
@@ -1717,10 +1725,23 @@ impl Checker<'_> {
                     args,
                     body,
                     on_unavailable,
+                    release_result,
                 } => {
                     match self.graph.nodes.get(resource) {
-                        Some(Node::CResource { acquire_params, .. }) => {
+                        Some(Node::CResource {
+                            acquire_params,
+                            release_returns,
+                            require_release_result,
+                            ..
+                        }) => {
                             self.c_arguments(statement, args, acquire_params, scope);
+                            self.c_release_result(
+                                statement,
+                                *release_result,
+                                *release_returns,
+                                *require_release_result,
+                                scope,
+                            );
                         }
                         _ => self.analysis.error(
                             "invalid_c_resource",
@@ -1735,6 +1756,32 @@ impl Checker<'_> {
                 }
                 _ => unreachable!("containment was validated"),
             }
+        }
+    }
+
+    fn c_release_result(
+        &mut self,
+        at: Id,
+        binding: Option<Id>,
+        result: Option<CAbiType>,
+        required: bool,
+        scope: &Scope,
+    ) {
+        if let Some(binding) = binding {
+            if !matches!(scope.bindings.get(&binding), Some(Binding::Scalar { ty, mutable: true })
+                if result.is_some_and(|result| result.graph_type() == *ty))
+            {
+                self.analysis.error(
+                    "invalid_c_release_result", at,
+                    format!("binding {binding} must be an in-scope mutable local matching the scalar release result"),
+                );
+            }
+        } else if required {
+            self.analysis.error(
+                "missing_c_release_result",
+                at,
+                "capture the required release result in a mutable local",
+            );
         }
     }
 

@@ -1146,6 +1146,53 @@ class NativeArchiveTests(unittest.TestCase):
                                      [next(iter(criteria))])
                 self.assertEqual(trace.read_text(), "xxxx")
 
+    def test_c_resource_capture_is_typed_and_preserves_the_value_when_unavailable(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            digest = self.make_archive(root, root, "completion", """
+                #include <stddef.h>
+                struct context { size_t result; };
+                static struct context value = { (size_t)1 << 34 };
+                struct context *open_context(int available) { return available ? &value : NULL; }
+                size_t close_context(struct context *context) { return context->result; }
+            """)
+            graph = root / "program.spg.json"
+            e = GraphEdits()
+            acquire = dict(kind="c_resource", c_tag="context", acquire="open_context", acquire_params=["i32"],
+                           release="close_context", release_returns="size", require_release_result=True, archive=digest)
+            resource = e.node(**acquire)
+            available, = e.parameters(["available"])
+            ro = e.node("parameter", name="read_only", ty="size")
+            status = e.node("let", name="status", ty="size", value=e.node("size", value=99))
+            wrong = e.node("let", name="wrong", ty="i32", value=e.integer(0))
+            inner = e.node("let", name="inner", ty="size", value=e.node("size", value=0))
+            scoped = dict(kind="with_c_resource", resource=resource, args=[e.read(available)],
+                          body=e.node("block", statements=[inner]), on_unavailable=e.node("block", statements=[]),
+                          release_result=status)
+            scope = e.node(**scoped)
+            function = e.node("function", name="complete", params=[available, ro], returns="size", result=e.read(status),
+                              body=e.node("block", statements=[status, wrong, scope]))
+            e.node("module", name="api", functions=[function], exports=[function])
+            boundary = e.node("c_export", symbol="completed", function=function,
+                              signature=dict(params=["i32", "size"], returns="size"))
+            checks = [e.node("requirement", statement="Distinguish acquisition and completion", targets=[boundary],
+                             retained=True, expected_result={"size": value}, inputs=[available, {"size": 8}])
+                      for available, value in ((0, 99), (1, 1 << 34))]
+            e.commit(self.binary, graph)
+            before = graph.read_bytes()
+            with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(root)}):
+                for binding in (ro, wrong, inner):
+                    reply, rejected = call(self.binary, graph, "apply", dict(revision=1, edits=[
+                        dict(op="replace", id=scope, node=dict(scoped, release_result=binding)),
+                    ]))
+                    self.assertTrue(reply["isError"], rejected)
+                    self.assertEqual(rejected["diagnostics"][0]["code"], "invalid_c_release_result")
+                    self.assertEqual(graph.read_bytes(), before)
+                reply, verified = call(self.binary, graph, "deliver", dict(revision=1, edits=[], artifact="dylib",
+                                                                           output=library_name("status")))
+                self.assertFalse(reply["isError"], verified)
+                self.assertEqual(verified["verified_requirements"], checks)
+
     def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

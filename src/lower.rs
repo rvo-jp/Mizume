@@ -447,7 +447,8 @@ impl<'a> Function<'a> {
                     ref args,
                     body,
                     on_unavailable,
-                } => self.with_c_resource(id, resource, args, body, on_unavailable),
+                    release_result,
+                } => self.with_c_resource(id, resource, args, body, on_unavailable, release_result),
                 _ => unreachable!("containment was validated"),
             }
         }
@@ -731,7 +732,15 @@ write_done_{id}:"#
         .unwrap();
     }
 
-    fn with_c_resource(&mut self, scope: Id, resource: Id, args: &[Id], body: Id, unavailable: Id) {
+    fn with_c_resource(
+        &mut self,
+        scope: Id,
+        resource: Id,
+        args: &[Id],
+        body: Id,
+        unavailable: Id,
+        binding: Option<Id>,
+    ) {
         let Node::CResource {
             acquire,
             acquire_params,
@@ -761,10 +770,18 @@ resource_body_{scope}:"#
         .unwrap();
         self.block(body);
         let result = release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+        if let Some(binding) = binding {
+            writeln!(self.body, "  %released_{scope} = call {result} @{release}(ptr %resource_{scope})\n  store {result} %released_{scope}, ptr %slot_{binding}").unwrap();
+        } else {
+            writeln!(
+                self.body,
+                "  call {result} @{release}(ptr %resource_{scope})"
+            )
+            .unwrap();
+        }
         writeln!(
             self.body,
-            r#"  call {result} @{release}(ptr %resource_{scope})
-  br label %resource_end_{scope}
+            r#"  br label %resource_end_{scope}
 resource_unavailable_{scope}:"#
         )
         .unwrap();

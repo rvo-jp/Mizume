@@ -258,8 +258,15 @@ fn forget_conditional_writes(graph: &Graph, statement: Id, locals: &mut BTreeMap
     let mut pending = vec![statement];
     while let Some(id) = pending.pop() {
         let node = &graph.nodes[&id];
-        if let Node::Set { binding, .. } = node {
-            locals.remove(binding);
+        match node {
+            Node::Set { binding, .. }
+            | Node::WithCResource {
+                release_result: Some(binding),
+                ..
+            } => {
+                locals.remove(binding);
+            }
+            _ => {}
         }
         node.children(|child, role| {
             if matches!(role, Role::Statement | Role::Block) {
@@ -307,5 +314,25 @@ mod tests {
         };
         statements.push(Id(10));
         assert_eq!(return_source(&graph, Id(1), Id(8)), None);
+        graph.nodes.insert(
+            Id(16),
+            serde_json::from_value(json!({
+                "kind":"with_c_resource", "resource":18, "body":15,
+                "on_unavailable":17, "release_result":4
+            }))
+            .unwrap(),
+        );
+        graph.nodes.insert(
+            Id(17),
+            Node::Block {
+                statements: Vec::new(),
+            },
+        );
+        let Node::Block { statements } = graph.nodes.get_mut(&Id(1)).unwrap() else {
+            panic!("expected the body block");
+        };
+        *statements.last_mut().unwrap() = Id(16);
+        assert_eq!(return_source(&graph, Id(1), Id(8)), None);
+        assert_eq!(return_source(&graph, Id(1), Id(9)), Some(Id(21)));
     }
 }

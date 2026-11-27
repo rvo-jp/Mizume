@@ -218,13 +218,15 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 `c_resource` にポインタの種類 `c_tag`、ポインタを返す `acquire`、同じポインタを受け取る `release` を指定する。`c_tag` には C の構造体タグを使う。TurboJPEG の `tjhandle` のように宣言を解決すると `void *` になる場合は `"c_tag":"void"` を使う。借用には引き続き対応する資源の ID と有効なスコープが必要となる。`import_c_header` は `void *` と構造体ポインタや `const void *` を区別する。 [TurboJPEG の直接接続](studies/TURBOJPEG_MODE_STATE.md#ハンドル内に移った画像ヘッダー情報)
 
-取得の引数型は `acquire_params` に順番どおり指定する。対応する ABI 型は `i32`、`u32`、`size`。省略時は引数を取らない。`release_returns` を省略すると `void`。値を返す ABI では同じ型から指定し、生成した解放呼び出しはその結果を破棄する。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
+取得の引数型は `acquire_params` に順番どおり指定する。対応する ABI 型は `i32`、`u32`、`size`。省略時は引数を取らない。`release_returns` を省略すると `void`。値を返す ABI では同じ型から指定する。資源の `archive` は取得・解放・借用呼び出しに共通の版を指定する。
 
 `{"kind":"with_c_resource","resource":17,"args":[27],"body":31,"on_unavailable":34}` は式 27 を外側の範囲で評価し、取得を一度呼ぶ。`args` の個数と型は宣言に合わせ、取得に引数がなければ省略できる。複数の式は指定順に一度ずつ評価する。非ヌルならブロック 31 を実行してから同じハンドルの解放を一度呼び、ヌルならブロック 34 を実行する。ブロックを入れ子にすると、通常の実行では内側から順に解放する。取得失敗後の戻り値や別の処理は、呼び出す側がブロック 34 で決める。
 
+`with_c_resource.release_result` に既にスコープ内にある可変の局所変数の ID を指定すると、正常に本体を出たあと、解放呼び出しの戻り値をその変数へ代入する。変数の型は `release_returns` の SPG 型に一致させる。`u32` は `i32` に同じビット列で渡す。取得が失敗した場合は `on_unavailable` が実行され、自動代入は行われない。`c_resource.require_release_result:true` を指定すると、その資源を使うブロックで受け取り先の省略を `missing_c_release_result` で拒否する。`void` の解放や型・有効範囲が合わない受け取り先は `invalid_c_release_result`。省略が許される資源では、指定がなければ解放時の結果を破棄する。戻り値の意味や失敗後の対処は利用側の契約に従う。 [SQLite の解放結果](studies/C_HEADER_BINDINGS.md#解放で初めて分かる-sqlite-の失敗を伝える)
+
 ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。明示した引数順を使う場合は `borrow.argument` を省略し、その引数順で `resource` を一回指定する。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
 
-C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、失敗を通知する解放プロトコルは外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/native/test_native_archive.py)
+C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、再試行や別の操作を必要とする解放手順は外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/native/test_native_archive.py)
 
 ## 定数からの引数抽出
 
