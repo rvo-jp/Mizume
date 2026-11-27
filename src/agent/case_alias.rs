@@ -24,6 +24,7 @@ pub(super) struct Alias {
     symbol: String,
     #[serde(default)]
     inherit_examples: bool,
+    diagnostics: Option<ResponseDetail>,
 }
 
 fn candidates(graph: &Graph, module: Id, names: &[String]) -> Outcome<Vec<Id>> {
@@ -167,6 +168,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
         Apply {
             revision,
             verify: true,
+            diagnostics: args.diagnostics.unwrap_or(ResponseDetail::Summary),
             receipt: ResponseDetail::Summary,
             edits,
             ..Apply::default()

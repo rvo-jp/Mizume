@@ -1091,20 +1091,33 @@ fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
     req["revision"] = json!(1);
     let (failed, stale) = tool(&mut session, "alias_c_export", req.clone());
     assert!(failed && diagnostic(&stale, "stale_revision"));
-    let (failed, drifted) = tool(
-        &mut session,
-        "apply",
-        json!({"revision":2,"edits":[{"op":"replace","id":3,"node":{"kind":"i32","value":8}}]}),
-    );
+    let mut edits = vec![json!({"op":"replace","id":3,"node":{"kind":"i32","value":8}})];
+    for index in 0..12 {
+        edits.push(insert(json!({"kind":"requirement","targets":[4],
+            "statement":format!("Preserve alpha result ({index})"),"expected_result":7,"retained":true})));
+    }
+    let (failed, drifted) = tool(&mut session, "apply", json!({"revision":2,"edits":edits}));
     assert!(!failed, "{drifted}");
     let before = fs::read(&path).unwrap();
     req["symbol"] = json!("unverified");
     req["revision"] = json!(3);
-    let (failed, rejected) = tool(&mut session, "alias_c_export", req);
+    req["inherit_examples"] = json!(false);
+    let (failed, rejected) = tool(&mut session, "alias_c_export", req.clone());
     assert!(
         failed && diagnostic(&rejected, "function_example_failed"),
         "{rejected}"
     );
+    let diagnostics = rejected["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 4);
+    assert_eq!(
+        diagnostics[0]["native_failure_summary"]["total_examples"],
+        14
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    req["diagnostics"] = json!("full");
+    let (failed, rejected) = tool(&mut session, "alias_c_export", req);
+    assert!(failed, "{rejected}");
+    assert_eq!(rejected["diagnostics"].as_array().unwrap().len(), 14);
     assert_eq!(fs::read(&path).unwrap(), before);
     session.close();
 }

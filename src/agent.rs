@@ -334,7 +334,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. An applied receipt confirms the exact C alias, preserved existing nodes and entry, and saved checks. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
             json!({"revision":revision,
                    "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
-                   "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"}}),
+                   "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"},
+                   "diagnostics":{"enum":["summary","full"],"description":"Native failure details. Defaults to summary with counts and representative failed examples."}}),
             &["module", "case", "symbol"],
             false
         )

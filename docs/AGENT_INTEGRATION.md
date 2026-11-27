@@ -108,6 +108,8 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 確定前に保存済み条件を実行し、差分が同じ C 宣言の別名と指定時の保持例追加だけであることを検査する。成功応答は `status:"applied"`、確定リビジョン、新しい宣言と選択元の ID、照合に使った例の ID、検証済み条件数を返す。`verified_change` は保持した既存ノード数、実行入口の保持、同じ関数と C 宣言を共有すること、追加した保持例数を示す。`ambiguous`、`unrecorded`、`conflicting`、`no_match` は保留。`revision` を省略すれば現在の確定版を使う。先に照会した版に限定するならそのリビジョンを送る。保存条件や変更範囲の検査に失敗した場合は、確定版を維持して診断を返す。
 
+ネイティブ試験に5件以上失敗すると、失敗件数、影響を受けた入口ごとの件数、最大4件の代表例を返す。詳細が必要なら `diagnostics:"full"` を指定する。 [失敗の要約フィールド](PROTOCOL.md#確定直前に現在の合格版から回帰を修復する)
+
 ### 検証した成果物を発行する
 
 `deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
