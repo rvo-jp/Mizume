@@ -101,6 +101,7 @@ int main(int argc, char **argv) {
             saved = graph.read_bytes()
             marker = root / "descendant-still-running"
             started = root / "descendant-started"
+            trigger = root / "check-for-survivor"
             probe = compile_probe(root, "probe-timeout", f"""
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
@@ -111,21 +112,24 @@ int main(void) {{
     pid_t child = fork();
     if (child < 0) return 11;
     if (!child) {{
-        const struct timespec delay = {{1, 250000000}};
-        nanosleep(&delay, 0);
+        FILE *created = fopen({json.dumps(str(started))}, "wb");
+        if (!created || fclose(created)) _exit(12);
+        const struct timespec delay = {{0, 10000000}};
+        for (unsigned waits = 0; access({json.dumps(str(trigger))}, F_OK) != 0; waits++) {{
+            if (waits == 500) _exit(13);
+            nanosleep(&delay, 0);
+        }}
         FILE *file = fopen({json.dumps(str(marker))}, "wb");
         if (file) fclose(file);
         _exit(0);
     }}
-    FILE *created = fopen({json.dumps(str(started))}, "wb");
-    if (!created || fclose(created)) return 12;
     for (;;) pause();
 }}
 """)
             policy = root / "host.json"
             policy.write_text(json.dumps(dict(format=1, artifact="executable", native_probe=probe)))
             with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy),
-                                         "MIZUME_NATIVE_TIMEOUT_MS": "500"}):
+                                         "MIZUME_NATIVE_TIMEOUT_MS": "2000"}):
                 reply, result = call(self.binary, graph, "deliver", dict(revision=1, edits=[], output="with-probe"))
             self.assertTrue(reply["isError"], result)
             [diagnostic] = result["diagnostics"]
@@ -134,6 +138,8 @@ int main(void) {{
             self.assertTrue(started.exists())
             self.assertEqual(graph.read_bytes(), saved)
             self.assertFalse((root / "with-probe").exists())
+            # A surviving child would respond after Mizume reports the timeout.
+            trigger.touch()
             sleep(1.5)
             self.assertFalse(marker.exists())
 
