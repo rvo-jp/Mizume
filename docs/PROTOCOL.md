@@ -10,6 +10,8 @@
 
 開いたセッションの基準と保存済みのグラフが異なる場合、確定・発行を拒否して `saved_snapshot_changed` を返す。別の版が同じリビジョン番号を持つ場合も対象。セッションを開き直し、切り替え後のグラフを確認してから編集する。macOS と Linux ではファイルの識別情報と更新情報を先に照合し、変化があった場合だけグラフを読み直す。同じ作業ツリーで並行書き込みが必要な場合は、外部操作も `.mizume.lock` に従うか、Git 作業ツリーを分ける。 [同じリビジョン番号で切り替える試験](../benchmarks/migration/test_release_preflight.py)
 
+別のセッションで確認した版に編集を限定する場合は、`overview` に `include_snapshot_sha256:true` を付け、応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。番号が同じでも確定版全体の内容が異なれば `stale_snapshot` となり、編集や成果物の生成を始めない。SHA-256 の対象は Kernel が読み込んだ構造化データで、保存ファイルの空白やキー順の変更は同じ版として扱う。保存中に外部から書き換わる場合は、以下の保存時の照合に従う。 [別のセッションでの再開を含む試験](../benchmarks/migration/test_release_preflight.py)
+
 ### 保存直前に外部から変更する場合
 
 macOS arm64 で、現行の照合が終わってから置換するまでの間に外部操作を入れた。`git switch`、`git restore --worktree`、ファイルへの直接書き込みはそれぞれ成功したが、Mizume の確定で同じ作業ツリーの変更が上書きされた。Git の `index.lock` を使うと切り替えと復元は止まったが、作業ツリーだけへの `git apply` は同じ位置に書き込めた。外部操作が `.mizume.lock` に従う場合は稼働中のセッションを検知し、別の Git 作業ツリーを使う場合は両側の変更を保持した。各条件は独立に3回繰り返した。 [結果](measurements/snapshot-write-race/results.json)

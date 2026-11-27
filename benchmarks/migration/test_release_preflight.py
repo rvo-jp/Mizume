@@ -232,6 +232,11 @@ int main(int argc, char **argv) {
             git(root, "add", graph.name)
             git(root, "commit", "--quiet", "-m", "Save a different graph at the same revision")
             self.assertEqual(json.loads(other)["revision"], change["revision"])
+            response, inspected = call(self.binary, graph, "overview", {"include_snapshot_sha256": True})
+            self.assertFalse(response["isError"], inspected)
+            self.assertEqual(inspected["revision"], change["revision"])
+            snapshot = inspected["snapshot_sha256"]
+            self.assertRegex(snapshot, r"^[0-9a-f]{64}$")
             approval = root / "approved.json"
             approval.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline)))
             env = dict(os.environ, MIZUME_RELEASE_POLICY=str(approval))
@@ -273,10 +278,57 @@ int main(int argc, char **argv) {
                     self.assertFalse((root / args["output"]).exists())
                 session.stdin.close()
 
-            reopened, accepted = call(self.binary, graph, "apply", dict(revision=args["revision"], edits=args["edits"]))
+            requested = dict(revision=args["revision"], edits=args["edits"], snapshot_sha256=snapshot)
+            for tool, arguments in (
+                ("apply", requested),
+                ("deliver", dict(requested, output=args["output"], dry_run=True)),
+                ("deliver", dict(requested, output=args["output"])),
+            ):
+                reopened, refused = call(self.binary, graph, tool, arguments)
+                self.assertTrue(reopened["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], "stale_snapshot")
+                self.assertEqual(graph.read_bytes(), other)
+                self.assertFalse((root / args["output"]).exists())
+
+            status, alternate_view = call(self.binary, graph, "overview", {"include_snapshot_sha256": True})
+            self.assertFalse(status["isError"], alternate_view)
+            alternate_digest = alternate_view["snapshot_sha256"]
+            self.assertNotEqual(alternate_digest, snapshot)
+            graph.write_text(json.dumps(json.loads(other), sort_keys=True, separators=(",", ":")))
+            rewritten = graph.read_bytes()
+            self.assertNotEqual(rewritten, other)
+            for overrides, code in (
+                (dict(snapshot_sha256=alternate_digest, revision=0), "stale_revision"),
+                (dict(snapshot_sha256="C" * 64), "invalid_arguments"),
+            ):
+                status, refused = call(self.binary, graph, "apply", {**requested, **overrides})
+                self.assertTrue(status["isError"], refused)
+                self.assertEqual(refused["diagnostics"][0]["code"], code)
+                self.assertEqual(graph.read_bytes(), rewritten)
+
+            guarded = dict(requested, snapshot_sha256=alternate_digest)
+            status, presented = call(self.binary, graph, "deliver",
+                                     dict(guarded, output=args["output"], dry_run=True))
+            self.assertFalse(status["isError"], presented)
+            self.assertEqual(presented["artifact"]["status"], "verified")
+            self.assertEqual(graph.read_bytes(), rewritten)
+            self.assertFalse((root / args["output"]).exists())
+
+            reopened, accepted = call(self.binary, graph, "apply", guarded)
             self.assertFalse(reopened["isError"], accepted)
             self.assertEqual(accepted["revision"], args["revision"] + 1)
             statements = {node["statement"] for node in json.loads(graph.read_bytes())["nodes"].values()
                           if node["kind"] == "requirement"}
             self.assertIn("Other branch", statements)
             self.assertIn("Candidate", statements)
+
+            final_spg = graph.read_bytes()
+            status, published_base = call(self.binary, graph, "overview", {"include_snapshot_sha256": True})
+            self.assertFalse(status["isError"], published_base)
+            status, publication = call(self.binary, graph, "deliver", dict(
+                revision=published_base["revision"], snapshot_sha256=published_base["snapshot_sha256"],
+                edits=[], output=args["output"]))
+            self.assertFalse(status["isError"], publication)
+            self.assertEqual(publication["artifact"]["status"], "published")
+            self.assertTrue((root / args["output"]).is_file())
+            self.assertEqual(graph.read_bytes(), final_spg)

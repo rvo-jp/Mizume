@@ -39,6 +39,8 @@ mizume call demo.spg.json apply - < edits.json
 
 MCP の `initialize` 応答の `instructions` に、接続時点の `revision` と最初の挿入に割り当てる `next_id` が入る。変更の対象と意味が既知なら、その値で最初の編集を送れる。接続中に確定した後は確定応答の新しいリビジョンを使う。クライアントが初期案内をモデルに渡さない場合や、対象の確認が必要な場合は `overview` で取得できる。 [MCP の初期応答仕様](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult)
 
+別のセッションで取得したノード ID や編集案を使うときは、最初の `overview` に `include_snapshot_sha256:true` を加え、その応答の `revision` と `snapshot_sha256` を `apply` または `deliver` に渡す。`stale_snapshot` の場合は、現在の版で編集対象と前提を確認する。 [確定版の照合](PROTOCOL.md#構造操作プロトコル)
+
 ## MCP ツール
 
 | ツール | 用途 |

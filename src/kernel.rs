@@ -15,7 +15,7 @@ use crate::{
         Baseline, Comparison, Projection, Section, evidence, plan, proofs,
         release_policy::Preflight, result_equivalence,
     },
-    store::{SaveError, Store, load_snapshot},
+    store::{SaveError, Store, fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -144,6 +144,11 @@ impl Kernel {
 
     pub fn committed(&self) -> &Graph {
         &self.committed
+    }
+
+    pub(crate) fn snapshot_sha256(&self) -> Outcome<String> {
+        fingerprint(self.committed())
+            .map_err(|error| failure("snapshot_fingerprint_failed", None, error.to_string()))
     }
 
     pub(crate) fn record_proofs(&self) -> Outcome<native::equivalence::proof_receipt::Receipt> {

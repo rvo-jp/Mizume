@@ -60,6 +60,8 @@ enum VerificationRequest {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Overview {
+    #[serde(default)]
+    include_snapshot_sha256: bool,
     view: Option<OverviewView>,
     case: Option<api_usage::ExampleQuery>,
     for_call: Option<api_usage::CallContext>,
@@ -144,6 +146,7 @@ impl Match {
 #[serde(deny_unknown_fields)]
 struct Apply {
     revision: u32,
+    snapshot_sha256: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
     #[serde(default)]
@@ -194,6 +197,7 @@ struct Build {
 #[serde(deny_unknown_fields)]
 struct Deliver {
     revision: u32,
+    snapshot_sha256: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
     edits: Vec<Request>,
@@ -449,24 +453,30 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
     use crate::native::equivalence::proof_receipt;
     let previous_hits = proof_receipt::hits();
     let mut result = match name {
-        "overview" => with_args(args, |args| overview(args, kernel)),
+        "overview" => with_args(args, |args: Overview| {
+            let include_snapshot_sha256 = args.include_snapshot_sha256;
+            let mut response = overview(args, kernel)?;
+            if include_snapshot_sha256 {
+                response["snapshot_sha256"] = json!(kernel.snapshot_sha256()?);
+            }
+            Ok(response)
+        }),
         "alias_c_export" => with_args(args, |args| case_alias::alias(kernel, args)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
-        "apply" => with_args(args, |args| apply(args, kernel, None)),
+        "apply" => with_args(args, |args: Apply| {
+            guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
+            apply(args, kernel, None)
+        }),
         "deliver" => with_args(args, |mut args: Deliver| {
+            guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
             let release_policy = crate::review::release_policy::load()?;
             if let Some(policy) = &release_policy {
                 args.apply_release_policy(&policy.fields)?;
             }
             if let Some(digest) = &args.expected_preflight_sha256
-                && (args.dry_run
-                    || release_policy.is_none()
-                    || digest.len() != 64
-                    || !digest
-                        .bytes()
-                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+                && (args.dry_run || release_policy.is_none() || !valid_sha256(digest))
             {
                 return Err(failure(
                     "invalid_arguments",
@@ -563,6 +573,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             }
             let edits = Apply {
                 revision: args.revision,
+                snapshot_sha256: None,
                 call_policy: args.call_policy,
                 public_migration: args.public_migration,
                 verify: true,
@@ -675,6 +686,35 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
         response.insert("approved_proof_receipt_sha256".into(), json!(approval));
     }
     Some(result)
+}
+
+fn valid_sha256(digest: &str) -> bool {
+    digest.len() == 64
+        && digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn guard_snapshot(kernel: &Kernel, revision: u32, expected: Option<&str>) -> Outcome<()> {
+    let Some(expected) = expected else {
+        return Ok(());
+    };
+    if !valid_sha256(expected) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "snapshot_sha256 requires a lowercase SHA-256 from overview",
+        ));
+    }
+    kernel.require_revision(revision)?;
+    if kernel.snapshot_sha256()? != expected {
+        return Err(failure(
+            "stale_snapshot",
+            None,
+            "the current snapshot differs from the inspected base; review overview before retrying",
+        ));
+    }
+    Ok(())
 }
 
 fn describe(args: Describe) -> Outcome<Value> {
