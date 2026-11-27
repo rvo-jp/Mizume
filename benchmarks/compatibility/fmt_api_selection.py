@@ -86,14 +86,89 @@ def seed(binary, project, archive, missing):
         for case, expected in EXPECTED[name].items():
             if (name, case) == missing:
                 continue
-            value = list(struct.pack("=d", float(INPUTS[case]["value"])))
-            output = dict(initial=[0] * CAPACITY, expected=list(expected.encode().ljust(CAPACITY, b"\x00")))
-            examples[name, case] = edit.node("requirement", targets=[exports[name]], retained=True,
-                statement="Keep the formatting result for this input", expected_result=len(expected),
-                inputs=[{"output":output}, value])
+            examples[name, case] = record_case(edit, exports[name], case, expected)
     edit.node("module", name="formatters", functions=functions, exports=functions)
     edit.commit(binary, project)
     return exports, examples
+
+
+def record_case(edit, target, case, expected):
+    value = list(struct.pack("=d", float(INPUTS[case]["value"])))
+    output = dict(initial=[0] * CAPACITY, expected=list(expected.encode().ljust(CAPACITY, b"\x00")))
+    return edit.node("requirement", targets=[target], retained=True,
+                     statement="Keep the formatting result for this input", expected_result=len(expected),
+                     inputs=[{"output":output}, value])
+
+
+def import_wrappers(root, binary, sources):
+    archive, observed = prepare(root, sources)
+    header = root / "bridge.h"
+    header.write_text("#include <stddef.h>\n#include <stdint.h>\n" + "\n".join(
+        f"int32_t native_{name}(uint8_t *out, size_t capacity, const uint8_t *in, size_t length);"
+        for name in FORMATS
+    ))
+    mode_results = {}
+    for mode in ("explicit", "generated"):
+        project = root / f"{mode}.spg.json"
+        edit = GraphEdits()
+        dependency = edit.node("native_archive", name="fmt", sha256=archive.stem)
+        module = edit.node("module", name="formatters", functions=[], exports=[])
+        arguments = [dict(kind="bytes", address=0, length=1), dict(kind="bytes", address=2, length=3)]
+        bindings = [dict(symbol=f"native_{name}", arguments=arguments, archive=dict(dependency=dependency))
+                    for name in FORMATS]
+        if mode == "generated":
+            for name, binding in zip(FORMATS, bindings, strict=True):
+                binding["wrapper"] = dict(module="formatters", name=name, parameters=["output", "value"])
+        edit.requests.append(dict(op="import_c_header", header=header.name, imports=bindings))
+        functions = {}
+        if mode == "explicit":
+            allocated = range(edit.next_id, edit.next_id + len(FORMATS))
+            edit.next_id += len(FORMATS)
+            for name, imported in zip(FORMATS, allocated, strict=True):
+                params = [edit.node("parameter", name="output", ty="byte_output"),
+                          edit.node("parameter", name="value", ty="byte_view")]
+                result = edit.node("unsafe_c_call", **{"import": imported}, args=[edit.read(param) for param in params])
+                functions[name] = edit.function(name, params, result)
+            edit.requests.append(dict(op="replace", id=module, node=dict(kind="module", name="formatters",
+                                functions=list(functions.values()), exports=list(functions.values()))))
+        request = dict(revision=0, edits=edit.requests[1:])
+        reply, result = call(binary, project, "apply", request)
+        assert not reply["isError"], result
+        declared = result["refactorings"][0]["declared_imports"]
+        if mode == "generated":
+            functions = {item["symbol"].removeprefix("native_"): item["wrapper"] for item in declared}
+        snapshot = json.loads(project.read_bytes())
+        edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+        for name, cases in observed.items():
+            for case, expected in cases.items():
+                record_case(edits, functions[name], case, expected)
+        edits.commit(binary, project)
+        with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archive.parent)}):
+            reply, checked = call(binary, project, "verify", dict(strict=True, summary=True))
+        assert not reply["isError"] and checked["native_checks"] == 8, checked
+        reply, api = call(binary, project, "overview", dict(view="public_api", module=module, include_file_effects=True))
+        assert not reply["isError"], api
+        signatures = {row["name"]: dict(parameters=row["parameters"], returns=row["returns"])
+                      for row in api["functions"]}
+        assert set(signatures) == FORMATS.keys()
+        assert all("external_call" in row["file_effects"] for row in api["functions"])
+        mode_results[mode] = dict(edits=len(request["edits"]),
+                                  request_bytes=len(json.dumps(request, separators=(",", ":")).encode()),
+                                  imported=len(declared), native_checks=checked["native_checks"], signatures=signatures)
+        if mode == "generated":
+            before = project.read_bytes()
+            invalid = []
+            for index, binding in enumerate(bindings[:2]):
+                invalid.append(dict(binding, id=declared[index]["id"], wrapper=dict(module=module,
+                    name=f"unused_{index}", parameters=["output", "value"] if index == 0 else ["value"])))
+            revision = json.loads(before)["revision"]
+            reply, failed = call(binary, project, "apply", dict(revision=revision, edits=[dict(
+                op="import_c_header", header=header.name, imports=invalid,
+            )]))
+            assert reply["isError"] and failed["diagnostics"][0]["code"] == "invalid_wrapper_parameters", failed
+            assert project.read_bytes() == before
+    assert mode_results["explicit"]["signatures"] == mode_results["generated"]["signatures"]
+    return dict(fmt=ALTERNATE, incorrect_parameter_count_preserved_snapshot=True, modes=mode_results)
 
 
 def run(root, binary, sources):
@@ -147,9 +222,11 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--import-wrappers", action="store_true", help="construct and verify four typed header wrappers")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-fmt-selection-") as temporary:
-        result = run(Path(temporary).resolve(), args.binary.resolve(), args.archives.resolve())
+        experiment = import_wrappers if args.import_wrappers else run
+        result = experiment(Path(temporary).resolve(), args.binary.resolve(), args.archives.resolve())
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

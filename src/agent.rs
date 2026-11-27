@@ -11,7 +11,7 @@ use crate::{
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, NativeTarget, Node, Type},
     native,
     protocol::{Request, execute},
-    refactor::{IdOrName, PublicMigration, unique_named},
+    refactor::{IdOrName, PublicMigration, resolve_module},
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
         plan::MAX_REQUIREMENT_REVISIONS,
@@ -129,7 +129,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "type":"object","required":["symbol","arguments"],"additionalProperties":false,
         "properties":{"symbol":node["properties"]["symbol"],"id":id,"arguments":import_bindings,
             "archive":node["properties"]["archive"],"result":node["properties"]["result"]["oneOf"][1],
-            "on_overflow":literal,"non_null_empty":node["properties"]["non_null_empty"]}
+            "on_overflow":literal,"non_null_empty":node["properties"]["non_null_empty"],
+            "wrapper":{"type":"object","additionalProperties":false,"required":["module","name","parameters"],
+                "description":"Generate a public SPG function that forwards the logical arguments to this C import.",
+                "properties":{"module":id_or_name,"name":{"type":"string","minLength":1},
+                    "parameters":{"type":"array","items":{"type":"string","minLength":1}}}}}
     }});
     let edit_requirements = json!([
         {"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},
@@ -326,7 +330,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         review,
         tool(
             "inspect_c_header",
-            "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. To add retained examples and publish in one delivery, also pass release {output,preserve_from} with the approved Git commit (or HEAD). If multiple old C entries have retained examples, select release.example_entry. If more typed accumulators exist, select the correct accumulator. Use import_c_header for mapped imports or export_c_header to bind other prototypes to existing functions.",
+            "Read selected C prototypes in a project header. For new wrappers that pass a seed through byte views, request just the new symbols. Use byte_pipeline.candidate_call when the accumulator and view order match your requirement. It includes the current revision; no separate node or schema lookup is needed. To add retained examples and publish in one delivery, also pass release {output,preserve_from} with the approved Git commit (or HEAD). If multiple old C entries have retained examples, select release.example_entry. If more typed accumulators exist, select the correct accumulator. Use import_c_header for mapped imports and its wrapper field to generate typed forwarding functions. Use export_c_header to bind other prototypes to existing functions.",
             json!({"header":{"type":"string"},"symbols":{"type":"array","minItems":1,
                 "maxItems":native::c_interface::MAX_SYMBOLS,"items":{"type":"string"}},
                 "release":{"type":"object","required":["output","preserve_from"],"additionalProperties":false,
@@ -1129,24 +1133,6 @@ fn with_args<T: serde::de::DeserializeOwned>(
     let decoded = serde_json::from_value(args)
         .map_err(|error| failure("invalid_arguments", None, error.to_string()))?;
     handler(decoded)
-}
-
-fn resolve_module(graph: &Graph, selector: &IdOrName) -> Outcome<Id> {
-    match selector {
-        IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
-        IdOrName::Id(id) => Err(failure("invalid_module", *id, "expected a module ID")),
-        IdOrName::Name(name) => unique_named(
-            graph.nodes.iter().filter_map(|(&id, node)| match node {
-                Node::Module {
-                    name: candidate, ..
-                } if candidate == name => Some(id),
-                _ => None,
-            }),
-            "module",
-            name,
-            None,
-        ),
-    }
 }
 
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {

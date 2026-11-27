@@ -406,6 +406,15 @@ pub(crate) struct ImportSpec {
     on_overflow: Option<Literal>,
     #[serde(default)]
     non_null_empty: Vec<usize>,
+    pub(crate) wrapper: Option<contract::ImportWrapper>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DeclaredImport {
+    pub symbol: String,
+    pub id: Id,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrapper: Option<Id>,
 }
 
 #[derive(Deserialize)]

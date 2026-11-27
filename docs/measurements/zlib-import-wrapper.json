@@ -1,0 +1,28 @@
+{
+  "imports": [
+    {
+      "id": 6,
+      "symbol": "uncompress2",
+      "wrapper": 13
+    }
+  ],
+  "native_checks": 117,
+  "signature": {
+    "id": 13,
+    "name": "decode_counts",
+    "parameters": [
+      {
+        "name": "out",
+        "type": "byte_output"
+      },
+      {
+        "name": "input",
+        "type": "byte_view"
+      }
+    ],
+    "returns": {
+      "record": 4
+    }
+  },
+  "version": "v1.2.9"
+}

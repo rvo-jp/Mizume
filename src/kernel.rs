@@ -345,15 +345,16 @@ impl Kernel {
     pub(crate) fn import_c_header(
         &mut self,
         header: &str,
-        imports: Vec<crate::native::c_interface::ImportSpec>,
-    ) -> Outcome<Vec<(String, Id)>> {
+        imports: Vec<native::c_interface::ImportSpec>,
+    ) -> Outcome<Vec<native::c_interface::DeclaredImport>> {
         let mut trial = self.draft()?.clone();
         let symbols: Vec<_> = imports.iter().map(|spec| spec.symbol.clone()).collect();
         let prototypes = crate::native::c_interface::inspect(self.directory(), header, &symbols)?;
         let mut declared = Vec::new();
         let mut replaced = BTreeSet::new();
-        for (prototype, spec) in prototypes.iter().zip(imports) {
+        for (prototype, mut spec) in prototypes.iter().zip(imports) {
             let existing = spec.id;
+            let wrapper = spec.wrapper.take();
             let node = crate::native::c_interface::bind(&trial, prototype, spec)?;
             let id = if let Some(id) = existing {
                 if !matches!(trial.nodes.get(&id), Some(Node::CImport { .. }))
@@ -370,7 +371,16 @@ impl Kernel {
             } else {
                 insert_node(&mut trial, node)?
             };
-            declared.push((prototype.symbol.clone(), id));
+            let wrapper = wrapper
+                .map(|wrapper| {
+                    native::c_interface::contract::forward_import(&mut trial, id, wrapper)
+                })
+                .transpose()?;
+            declared.push(native::c_interface::DeclaredImport {
+                symbol: prototype.symbol.clone(),
+                id,
+                wrapper,
+            });
         }
         validate(&trial)?;
         crate::native::c_interface::confirm(
@@ -378,7 +388,7 @@ impl Kernel {
             header,
             &trial,
             true,
-            declared.iter().map(|&(_, id)| id),
+            declared.iter().map(|import| import.id),
         )?;
         *self.draft_mut()? = trial;
         Ok(declared)

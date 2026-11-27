@@ -80,6 +80,8 @@ MCP の `inspect_c_header` に `{"header":"headers/lz4.h","symbols":["LZ4_decomp
 
 一回の編集は最大 32 宣言を対象にできる。既存の `c_import` を更新するには、その要素に `id` を指定する。呼び出し元が参照している ID を維持し、通常の型検査で変更後の参照を検査する。参照する資源やレコードは先に定義しておく。追加か更新のいずれかが失敗した場合はグループ全体を取り消す。MCP の `refactorings[].declared_imports` にシンボルと ID が入る。同型の引数の対応、失敗時に返す値、外部実装の振る舞いは、呼び出し側の方針と保持例で定める。 [実ライブラリでの照合](studies/C_HEADER_BINDINGS.md)
 
+同じ編集で外部関数を呼ぶ Mizume の公開関数も作るには、そのインポートに `wrapper:{"module":"decoder","name":"decode_partial","parameters":["source","wanted","output"]}` を指定する。モジュールは作業版にある名前または ID、仮引数名は `arguments` の論理順。Kernel が型付きの仮引数と転送呼び出しを生成し、公開関数の ID を `declared_imports[].wrapper` に返す。C の借用資源を使う場合は、資源の生存範囲を決めた呼び出しを別に構築する。 [公開関数の組み立てと実行](studies/C_HEADER_BINDINGS.md#インポートから利用側の関数を作る)
+
 ### C ヘッダーに合う公開宣言を作る
 
 `apply` と `deliver` の `export_c_header` は、C の公開シンボルに対応する SPG のモジュール公開関数を指定し、上流ヘッダーに合う `c_export` を作る。

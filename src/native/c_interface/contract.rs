@@ -5,8 +5,96 @@ use crate::{
     model::{
         CBufferResult, CExportLayout, CLengthResult, CSignatureRef, Graph, Id, Literal, Node, Type,
     },
+    refactor::{IdOrName, resolve_module},
 };
 use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ImportWrapper {
+    module: IdOrName,
+    name: String,
+    parameters: Vec<String>,
+}
+
+pub(crate) fn forward_import(graph: &mut Graph, import: Id, wrapper: ImportWrapper) -> Outcome<Id> {
+    let module = resolve_module(graph, &wrapper.module)?;
+    let Node::CImport {
+        signature,
+        result,
+        borrow,
+        ..
+    } = &graph.nodes[&import]
+    else {
+        unreachable!("wrapper generation follows a successful C import binding");
+    };
+    if borrow.is_some() {
+        return Err(failure(
+            "resource_wrapper_requires_scope",
+            import,
+            "write a resource scope before forwarding a borrowed external handle",
+        ));
+    }
+    if wrapper.parameters.len() != signature.params.len() {
+        return Err(failure(
+            "invalid_wrapper_parameters",
+            import,
+            format!(
+                "give {} parameter names in logical argument order",
+                signature.params.len()
+            ),
+        ));
+    }
+    let types: Vec<_> = signature
+        .params
+        .iter()
+        .map(|parameter| parameter.graph_type())
+        .collect();
+    let returns = result.as_ref().map_or_else(
+        || signature.returns.graph_type(),
+        |result| Type::Record(result.record),
+    );
+    let mut params = Vec::with_capacity(types.len());
+    let mut args = Vec::with_capacity(types.len());
+    for (name, ty) in wrapper.parameters.into_iter().zip(types) {
+        let binding = insert_node(graph, Node::Parameter { name, ty })?;
+        params.push(binding);
+        args.push(insert_node(graph, Node::Read { binding })?);
+    }
+    let body = insert_node(
+        graph,
+        Node::Block {
+            statements: Vec::new(),
+        },
+    )?;
+    let result = insert_node(
+        graph,
+        Node::UnsafeCCall {
+            import,
+            args,
+            scope: None,
+        },
+    )?;
+    let function = insert_node(
+        graph,
+        Node::Function {
+            name: wrapper.name,
+            params,
+            body,
+            returns,
+            result,
+        },
+    )?;
+    let Some(Node::Module {
+        functions, exports, ..
+    }) = graph.nodes.get_mut(&module)
+    else {
+        unreachable!("the module selector resolved before insertion");
+    };
+    functions.push(function);
+    exports.push(function);
+    Ok(function)
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,6 +192,7 @@ pub(crate) fn declare(
             result,
             on_overflow: None,
             non_null_empty: Vec::new(),
+            wrapper: None,
         },
     )?
     else {

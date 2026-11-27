@@ -646,6 +646,24 @@ pub(crate) fn unique_named(
     Ok(first)
 }
 
+pub(crate) fn resolve_module(graph: &Graph, selector: &IdOrName) -> Outcome<Id> {
+    match selector {
+        IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
+        IdOrName::Id(id) => Err(failure("invalid_module", *id, "expected a module ID")),
+        IdOrName::Name(name) => unique_named(
+            graph.nodes.iter().filter_map(|(&id, node)| match node {
+                Node::Module {
+                    name: candidate, ..
+                } if candidate == name => Some(id),
+                _ => None,
+            }),
+            "module",
+            name,
+            None,
+        ),
+    }
+}
+
 fn public_targets(
     graph: &Graph,
     function: &PublicFunction,

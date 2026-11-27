@@ -1,0 +1,126 @@
+{
+  "fmt": "10.0.0",
+  "incorrect_parameter_count_preserved_snapshot": true,
+  "modes": {
+    "explicit": {
+      "edits": 32,
+      "imported": 4,
+      "native_checks": 8,
+      "request_bytes": 3026,
+      "signatures": {
+        "alternate": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "both": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "padded": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "plain": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        }
+      }
+    },
+    "generated": {
+      "edits": 3,
+      "imported": 4,
+      "native_checks": 8,
+      "request_bytes": 1228,
+      "signatures": {
+        "alternate": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "both": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "padded": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        },
+        "plain": {
+          "parameters": [
+            {
+              "name": "output",
+              "type": "byte_output"
+            },
+            {
+              "name": "value",
+              "type": "byte_view"
+            }
+          ],
+          "returns": "i32"
+        }
+      }
+    }
+  }
+}

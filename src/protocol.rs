@@ -255,11 +255,7 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
         }
         Request::ImportCHeader { header, imports } => {
             let declared = kernel.import_c_header(&header, imports)?;
-            let imports: Vec<_> = declared
-                .into_iter()
-                .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
-                .collect();
-            return Ok(json!({"declared_imports":imports}));
+            return Ok(json!({"declared_imports":declared}));
         }
         Request::UpdateNativeArchive {
             id,

@@ -528,6 +528,56 @@ def publish_counts(binary, graph, cases, release, decode, record, status, writte
             "wrong_count_mapping_rejected":diagnostic["code"]}
 
 
+def imported_record_wrapper(binary, repository, root):
+    version = "v1.2.9"
+    source = root / version
+    library = build(repository, version, RELEASES[version][0], source, "clang")
+    assets = root / "archives"
+    assets.mkdir()
+    checksum, _ = archive(source, version, assets)
+    project = root / "project"
+    project.mkdir()
+    for name in ("zlib.h", "zconf.h"):
+        shutil.copyfile(source / name, project / name)
+    graph = project / "decode.spg.json"
+    edit = GraphEdits()
+    status = edit.node("record_field", name="status", ty="i32")
+    written = edit.node("record_field", name="written", ty="size")
+    consumed = edit.node("record_field", name="consumed", ty="size")
+    record = edit.node("record_type", name="DecodeCounts", fields=[status, written, consumed])
+    module = edit.node("module", name="decode", functions=[], exports=[])
+    declaration = from_c_header("zlib.h", decode_import("uncompress2", checksum, record, status, written, consumed))
+    declaration["imports"][0]["wrapper"] = dict(module=module, name="decode_counts", parameters=["out", "input"])
+    args = dict(revision=0, edits=[*edit.requests[1:], declaration])
+    reply, imported = call(binary, graph, "apply", args)
+    if reply["isError"]:
+        raise ValueError(imported)
+    binding, = imported["refactorings"][0]["declared_imports"]
+    function = binding["wrapper"]
+    snapshot = json.loads(graph.read_bytes())
+    edit = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    observe = bind(library, "uncompress2")
+    cases = list(fixtures())
+    for case in cases:
+        result, output_length, input_length, _ = observe(case)
+        expected = dict(record=record, fields={str(status):result, str(written):dict(size=output_length),
+                                              str(consumed):dict(size=input_length)})
+        edit.node("requirement", targets=[function], retained=True, inputs=input_fixture(case),
+                  expected_result=expected, statement="Preserve zlib status, lengths and output bytes")
+    edit.commit(binary, graph)
+    with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets)}):
+        reply, verified = call(binary, graph, "verify", dict(summary=True, strict=True))
+    if reply["isError"] or verified["native_checks"] != len(cases):
+        raise ValueError(verified)
+    reply, view = call(binary, graph, "overview", dict(view="public_api", module=module))
+    signature, = view["functions"]
+    if reply["isError"] or signature["returns"] != dict(record=record):
+        raise ValueError(view)
+    return dict(version=version, imports=imported["refactorings"][0]["declared_imports"],
+                native_checks=verified["native_checks"],
+                signature={key: signature[key] for key in ("id", "name", "parameters", "returns")})
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
@@ -536,12 +586,16 @@ def main():
     parser.add_argument("--public-counts", choices=("derive", "inherit"))
     parser.add_argument("--from-header",action="store_true")
     parser.add_argument("--approved-oracle",action="store_true")
+    parser.add_argument("--import-wrapper", action="store_true", help="generate and verify a native record wrapper")
     args = parser.parse_args()
     binary = args.binary.resolve()
     repository = args.repository.resolve()
     cases = list(fixtures())
     with TemporaryDirectory(prefix="mizume-zlib-workflow-") as work:
         root = Path(work).resolve()
+        if args.import_wrapper:
+            print(json.dumps(imported_record_wrapper(binary, repository, root), indent=2, sort_keys=True))
+            return
         project_dir = root / "project"
         project_dir.mkdir()
         assets = root / "archives"
