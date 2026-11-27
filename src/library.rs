@@ -1,6 +1,6 @@
 //! Explicit C entry points for native targets.
 use crate::{
-    check::{CheckMode, analyze, external_link_required},
+    check::{CheckedGraph, external_link_required},
     kernel::{Outcome, failure},
     lower,
     model::{
@@ -276,11 +276,8 @@ fn c_parameters(
     }
 }
 
-pub fn llvm(graph: &Graph, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
-    let analysis = analyze(graph, CheckMode::Validate);
-    if !analysis.diagnostics.is_empty() {
-        return Err(analysis.diagnostics);
-    }
+pub fn llvm(checked: &CheckedGraph<'_>, relocatable: bool) -> Outcome<(String, BTreeSet<Id>)> {
+    let graph = checked.graph();
     let boundaries: Vec<_> = exports(graph).collect();
     if boundaries.is_empty() {
         return Err(failure(

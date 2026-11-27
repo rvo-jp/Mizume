@@ -577,15 +577,42 @@ impl Analysis {
 }
 
 pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
-    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
-    if diagnostics.is_empty() {
-        Ok(())
-    } else {
-        Err(diagnostics)
+    CheckedGraph::new(graph).map(drop)
+}
+
+/// Structural and type analysis of this particular immutable graph.
+/// The analysis can still contain holes and pending requirements.
+pub(crate) struct CheckedGraph<'a> {
+    graph: &'a Graph,
+    analysis: Analysis,
+}
+
+impl<'a> CheckedGraph<'a> {
+    pub(crate) fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
+        Self::from_analysis(graph, analyze(graph, CheckMode::Validate))
+    }
+
+    fn from_analysis(graph: &'a Graph, analysis: Analysis) -> Result<Self, Vec<Diagnostic>> {
+        if analysis.diagnostics.is_empty() {
+            Ok(Self { graph, analysis })
+        } else {
+            Err(analysis.diagnostics)
+        }
+    }
+
+    pub(crate) fn graph(&self) -> &'a Graph {
+        self.graph
+    }
+
+    pub(crate) fn into_parts(self) -> (&'a Graph, Analysis) {
+        (self.graph, self.analysis)
     }
 }
 
-pub(crate) fn validate_transition(base: &Graph, draft: &Graph) -> Result<(), Vec<Diagnostic>> {
+pub(crate) fn validate_transition<'a>(
+    base: &Graph,
+    draft: &'a Graph,
+) -> Result<CheckedGraph<'a>, Vec<Diagnostic>> {
     let mut analysis = analyze(draft, CheckMode::Validate);
     if analysis.diagnostics.is_empty() {
         for pending in &analysis.pending_delegations {
@@ -624,11 +651,7 @@ pub(crate) fn validate_transition(base: &Graph, draft: &Graph) -> Result<(), Vec
             }
         }
     }
-    if analysis.diagnostics.is_empty() {
-        Ok(())
-    } else {
-        Err(analysis.diagnostics)
-    }
+    CheckedGraph::from_analysis(draft, analysis)
 }
 
 pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {

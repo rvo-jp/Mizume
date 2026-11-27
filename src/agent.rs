@@ -1772,7 +1772,7 @@ fn stage_release(
     publication: &Publication<'_>,
     advance: bool,
 ) -> Outcome<StagedRelease> {
-    let prepared = kernel.prepare_release(
+    let (prepared, checked) = kernel.prepare_release(
         checks.policy.as_ref(),
         checks.migration.as_ref(),
         ReleaseChecks {
@@ -1788,7 +1788,7 @@ fn stage_release(
         advance,
     )?;
     let (verified, binary) = native::verified_artifact(
-        kernel.draft()?,
+        checked,
         publication.path,
         publication.artifact,
         publication.export_library_evidence,

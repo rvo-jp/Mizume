@@ -9,7 +9,10 @@ use super::{
     StagedLibrary, archives, execute_native, generate, host::Host, output_failure, stage_library,
 };
 use crate::{
-    check::{dispatch::UnchangedDispatches, input_values_compatible, return_value_compatible},
+    check::{
+        CheckedGraph, dispatch::UnchangedDispatches, input_values_compatible,
+        return_value_compatible,
+    },
     diagnostic::{Diagnostic, Execution, FunctionResult, OutputCheck},
     effects::EffectIndex,
     kernel::{Outcome, failure},
@@ -380,7 +383,7 @@ fn run_linked_batch(
     let owned_library = (!boundaries.is_empty() && library.is_none())
         .then(|| {
             let filename = format!("mizume-test{}", Host::required()?.library_suffix());
-            stage_library(graph, &path, Some(&filename))
+            stage_library(&CheckedGraph::new(graph)?, &path, Some(&filename))
         })
         .transpose()?;
     let staged_library = if boundaries.is_empty() {

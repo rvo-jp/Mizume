@@ -23,7 +23,7 @@ pub(crate) use returns::{
 
 use self::{host::Host, process::execute_native};
 use crate::{
-    check::{Buildable, CheckMode, PendingDelegation, analyze},
+    check::{Buildable, CheckedGraph, PendingDelegation},
     diagnostic::{AcceptanceFailure, Diagnostic, Execution, PendingCondition},
     effects::PendingFileEffects,
     kernel::{Outcome, failure},
@@ -182,7 +182,7 @@ pub fn compile(graph: &Graph, output: &Path, artifact: Artifact) -> Outcome<()> 
                 }
                 _ => unreachable!("library artifact"),
             };
-            stage_library(graph, &directory, dylib)?.artifact
+            stage_library(&CheckedGraph::new(graph)?, &directory, dylib)?.artifact
         }
     };
     staged.publish(&destination)
@@ -193,8 +193,13 @@ pub(crate) struct StagedLibrary {
     has_external: bool,
 }
 
-fn stage_library(graph: &Graph, parent: &Path, dylib: Option<&str>) -> Outcome<StagedLibrary> {
-    let (ir, imports) = crate::library::llvm(graph, dylib.is_none())?;
+fn stage_library(
+    checked: &CheckedGraph<'_>,
+    parent: &Path,
+    dylib: Option<&str>,
+) -> Outcome<StagedLibrary> {
+    let graph = checked.graph();
+    let (ir, imports) = crate::library::llvm(checked, dylib.is_none())?;
     let directory = tempfile::tempdir_in(parent).map_err(output_failure)?;
     let exports = directory.path().join("exports.txt");
     let (backend, libraries) = if let Some(filename) = dylib {
@@ -402,7 +407,16 @@ pub(crate) fn verify_with_evidence<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Verification<'a>> {
-    Ok(verify_native(graph, None, previous, None, CheckRun::Full, None, None)?.0)
+    Ok(verify_native(
+        CheckedGraph::new(graph)?,
+        None,
+        previous,
+        None,
+        CheckRun::Full,
+        None,
+        None,
+    )?
+    .0)
 }
 
 /// Recheck saved examples through a new C symbol within the same verification run.
@@ -466,7 +480,7 @@ pub(crate) fn verify_in_session<'a>(
             .map(|exec| (evidence.graph.as_ref(), exec))
     });
     Ok(verify_native(
-        graph,
+        CheckedGraph::new(graph)?,
         None,
         functions,
         executable,
@@ -511,7 +525,15 @@ pub(crate) fn verify_candidate<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Option<Verification<'a>>> {
-    match verify_native(graph, None, previous, None, CheckRun::Candidate, None, None) {
+    match verify_native(
+        CheckedGraph::new(graph)?,
+        None,
+        previous,
+        None,
+        CheckRun::Candidate,
+        None,
+        None,
+    ) {
         Ok((report, _)) => Ok(Some(report)),
         Err(diagnostics)
             if diagnostics
@@ -719,11 +741,7 @@ impl VerifiedArtifact {
     }
 }
 
-fn stage_library_with_examples(
-    graph: &Graph,
-    directory: &Path,
-    filename: &str,
-) -> Outcome<StagedLibrary> {
+fn require_c_examples(graph: &Graph) -> Outcome<()> {
     if !graph.nodes.values().any(|node| {
         matches!(node, Node::Requirement { targets, expected_result: Some(_), .. }
             if matches!(targets.as_slice(), [id] if matches!(graph.nodes.get(id), Some(Node::CExport { .. }))))
@@ -734,14 +752,16 @@ fn stage_library_with_examples(
             "library verification needs at least one C export example",
         ));
     }
-    stage_library(graph, directory, Some(filename))
+    Ok(())
 }
 
 pub(crate) fn verify_library_for_evidence(graph: &Graph) -> Outcome<(Verification<'_>, String)> {
     let directory = tempfile::tempdir().map_err(output_failure)?;
     let filename = format!("mizume-evidence{}", Host::required()?.library_suffix());
-    let library = stage_library_with_examples(graph, directory.path(), &filename)?;
-    let (report, digest) = run_staged_library(graph, &library, true)?;
+    require_c_examples(graph)?;
+    let checked = CheckedGraph::new(graph)?;
+    let library = stage_library(&checked, directory.path(), Some(&filename))?;
+    let (report, digest) = run_staged_library(checked, &library, true)?;
     Ok((report, digest.expect("evidence was requested")))
 }
 
@@ -808,14 +828,22 @@ fn run_external_library(
 }
 
 fn run_staged_library<'a>(
-    graph: &'a Graph,
+    checked: CheckedGraph<'a>,
     library: &StagedLibrary,
     export_evidence: bool,
 ) -> Outcome<(Verification<'a>, Option<String>)> {
     let digest = export_evidence
         .then(|| staged_library_digest(library))
         .transpose()?;
-    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(library), None)?;
+    let (report, _) = verify_native(
+        checked,
+        None,
+        None,
+        None,
+        CheckRun::Full,
+        Some(library),
+        None,
+    )?;
     if let Some(digest) = &digest {
         require_staged_library_digest(library, digest)?;
     }
@@ -845,22 +873,24 @@ fn file_digest(path: &Path) -> Outcome<String> {
 }
 
 pub(crate) fn verified_artifact(
-    graph: &Graph,
+    checked: CheckedGraph<'_>,
     output: &Path,
     artifact: DeliveryArtifact,
     export_library_evidence: bool,
     max_fold_buffer_bytes: Option<u32>,
     fold_options: FoldOptions,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
+    let graph = checked.graph();
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
         let name = output
             .file_name()
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
         let filename = shared_library_name(name)?;
-        let library = stage_library_with_examples(graph, directory, filename)?;
+        require_c_examples(graph)?;
+        let library = stage_library(&checked, directory, Some(filename))?;
         let (mut report, evidence_sha256) =
-            run_staged_library(graph, &library, export_library_evidence)?;
+            run_staged_library(checked, &library, export_library_evidence)?;
         let passed = report.for_delivery(graph)?;
         let checks = report
             .function_checks
@@ -878,7 +908,7 @@ pub(crate) fn verified_artifact(
         ));
     }
     let (mut report, binary) = verify_native(
-        graph,
+        checked,
         Some(ExecutableTarget {
             directory,
             max_fold_buffer_bytes,
@@ -918,7 +948,7 @@ struct ExecutableTarget<'a> {
 }
 
 fn verify_native<'a>(
-    graph: &'a Graph,
+    checked: CheckedGraph<'a>,
     target: Option<ExecutableTarget<'_>>,
     previous: Option<&FunctionEvidence>,
     previous_executable: Option<(&Graph, &executable::Evidence)>,
@@ -926,10 +956,7 @@ fn verify_native<'a>(
     library: Option<&StagedLibrary>,
     retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
-    let mut analysis = analyze(graph, CheckMode::Validate);
-    if !analysis.diagnostics.is_empty() {
-        return Err(analysis.diagnostics);
-    }
+    let (graph, mut analysis) = checked.into_parts();
     let pending_file_effects = std::mem::take(&mut analysis.pending_file_effects);
     let pending_delegations = std::mem::take(&mut analysis.pending_delegations);
     let mut criteria = Vec::new();

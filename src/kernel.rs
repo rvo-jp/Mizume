@@ -1,6 +1,6 @@
 use crate::{
     call_policy::CallPolicy,
-    check::{validate, validate_transition},
+    check::{CheckedGraph, validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
     identity::{self, TrackedIds},
     model::{ArchiveTargets, Graph, Id, Input, Node, ReturnValue, Substitution},
@@ -1222,7 +1222,7 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
     ) -> Outcome<Commit> {
-        let prepared = self.prepare_commit(policy, migration, true)?;
+        let (prepared, _) = self.prepare_commit(policy, migration, true)?;
         self.save_commit(prepared)
     }
 
@@ -1258,9 +1258,9 @@ impl Kernel {
         migration: Option<&PublicMigration>,
         release: ReleaseChecks<'_>,
         advance: bool,
-    ) -> Outcome<PreparedRelease> {
-        let mut commit = self.prepare_commit(policy, migration, advance)?;
-        let draft = self.draft()?;
+    ) -> Outcome<(PreparedRelease, CheckedGraph<'_>)> {
+        let (mut commit, checked) = self.prepare_commit(policy, migration, advance)?;
+        let draft = checked.graph();
         commit.receipt.native_headers =
             approval::confirm(self.directory(), draft, release.native_headers)?;
         // Explicit selections are available before reading the approval
@@ -1332,7 +1332,7 @@ impl Kernel {
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
         }
-        Ok(prepared)
+        Ok((prepared, checked))
     }
 
     pub(crate) fn verify_release(
@@ -1450,9 +1450,9 @@ impl Kernel {
         policy: Option<&CallPolicy>,
         migration: Option<&PublicMigration>,
         advance: bool,
-    ) -> Outcome<PreparedCommit> {
+    ) -> Outcome<(PreparedCommit, CheckedGraph<'_>)> {
         let draft = self.draft()?;
-        validate_transition(&self.committed, draft)?;
+        let checked = validate_transition(&self.committed, draft)?;
         let checked_calls = policy
             .map(|p| p.check(&self.committed, draft))
             .transpose()?;
@@ -1472,7 +1472,7 @@ impl Kernel {
         } else {
             (self.committed.revision, self.committed.tracked_ids.clone())
         };
-        Ok(PreparedCommit {
+        let prepared = PreparedCommit {
             receipt: Commit {
                 revision,
                 checked_calls,
@@ -1484,7 +1484,8 @@ impl Kernel {
                 proofs: proofs::Verified::default(),
             },
             tracked_ids,
-        })
+        };
+        Ok((prepared, checked))
     }
 
     fn save_commit(&mut self, prepared: PreparedCommit) -> Outcome<Commit> {

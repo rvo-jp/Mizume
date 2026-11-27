@@ -1,6 +1,7 @@
 //! Execute ordered calls through an approved library's existing C entry point.
 use super::{clang_command, execute_native, host::Host, output_failure, stage_library};
 use crate::{
+    check::CheckedGraph,
     diagnostic::Execution,
     kernel::{Outcome, failure},
     library,
@@ -68,7 +69,7 @@ pub(crate) fn observe(graph: &Graph, entry: Id, cases: &[Case<'_>]) -> Outcome<V
     let work = tempfile::tempdir().map_err(output_failure)?;
     let root = work.path().canonicalize().map_err(output_failure)?;
     let filename = format!("mizume-reference{}", host.library_suffix());
-    let library = stage_library(graph, &root, Some(&filename))?;
+    let library = stage_library(&CheckedGraph::new(graph)?, &root, Some(&filename))?;
     let driver = root.join("reference.c");
     let binary = root.join("reference-runner");
     let mut source = format!(
