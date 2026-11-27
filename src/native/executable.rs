@@ -41,10 +41,8 @@ impl Code {
             imports: program.imports().clone(),
             archive_pins,
             file_runtime: program
-                .graph()
-                .nodes
-                .values()
-                .any(|node| matches!(node, Node::ByteBuffer { .. })),
+                .nodes()
+                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. })),
         }
     }
 }

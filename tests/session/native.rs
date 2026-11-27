@@ -59,6 +59,59 @@ fn native_exit_reports_wrapping_and_preserves_existing_output() {
 }
 
 #[test]
+fn executable_builds_only_the_dependencies_of_its_entry() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open(&temp.path().join("sample.spg.json"));
+    session.ok(json!({"op":"begin","revision":0}));
+    let unfinished = session.insert(json!({"kind":"hole","ty":"i32"}));
+    let body = empty_block(&mut session);
+    let optional = session.insert(json!({
+        "kind":"function","name":"optional","params":[],"returns":"i32",
+        "body":body,"result":unfinished
+    }));
+    let import = session.insert(json!({
+        "kind":"c_import","symbol":"eventual_dependency","signature":{"params":[],"returns":"i32"}
+    }));
+    let unlinked = session.insert(json!({"kind":"unsafe_c_call","import":import,"args":[]}));
+    let body = empty_block(&mut session);
+    let optional_foreign = session.insert(json!({
+        "kind":"function","name":"optional_foreign","params":[],"returns":"i32",
+        "body":body,"result":unlinked
+    }));
+    let result = session.insert(json!({"kind":"i32","value":6}));
+    let body = empty_block(&mut session);
+    let main = entry(&mut session, body, result.clone());
+    session.insert(json!({
+        "kind":"requirement","statement":"The executable returns its approved result",
+        "targets":[main],"retained":true,"exit_code":6
+    }));
+    session.ok(json!({"op":"commit"}));
+
+    let output = temp.path().join("scoped");
+    session.ok(json!({"op":"compile","output":output}));
+    assert_eq!(Command::new(&output).status().unwrap().code(), Some(6));
+    let verification = session.ok(json!({"op":"verify"}));
+    assert_eq!(verification["checks"][0]["passed"], true);
+
+    for (revision, function, expected) in [
+        (1, optional, "unfilled_hole"),
+        (2, optional_foreign, "external_link_required"),
+    ] {
+        session.ok(json!({"op":"begin","revision":revision}));
+        session.ok(json!({
+            "op":"replace","id":result,"node":{"kind":"call","function":function,"args":[]}
+        }));
+        session.ok(json!({"op":"commit"}));
+        let refused = temp.path().join(expected);
+        let report = session.ask(json!({"op":"compile","output":refused}));
+        assert!(diagnostic(&report, expected), "{report}");
+        assert!(!refused.exists());
+    }
+    session.close();
+}
+
+#[test]
 fn native_verification_bounds_nonterminating_programs() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

@@ -751,6 +751,7 @@ pub struct Buildable<'a> {
     graph: &'a Graph,
     entry: Id,
     entry_types: Vec<Type>,
+    reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
 }
 
@@ -768,28 +769,26 @@ impl<'a> Buildable<'a> {
             holes,
             ..
         } = analysis;
-        diagnostics.extend(holes.iter().map(|hole| {
-            Diagnostic::new(
-                "unfilled_hole",
-                hole.node,
-                "fill this hole before compiling",
-            )
-        }));
-        let mut imports = BTreeSet::new();
-        if diagnostics.is_empty() {
-            for (&id, node) in &graph.nodes {
-                let import = match node {
-                    Node::UnsafeCCall { import, .. } => *import,
-                    Node::WithCResource { resource, .. } => *resource,
-                    _ => continue,
-                };
-                if graph.native_archive(import).is_none() {
-                    diagnostics.push(external_link_required(id));
-                    break;
-                }
-                imports.insert(import);
-            }
-        }
+        let reachable = graph
+            .entry
+            .filter(|_| diagnostics.is_empty())
+            .map(|entry| executable_nodes(graph, entry));
+        diagnostics.extend(
+            holes
+                .iter()
+                .filter(|hole| {
+                    reachable
+                        .as_ref()
+                        .is_none_or(|ids| ids.contains(&hole.node))
+                })
+                .map(|hole| {
+                    Diagnostic::new(
+                        "unfilled_hole",
+                        hole.node,
+                        "fill this hole before compiling",
+                    )
+                }),
+        );
         let Some(entry) = graph.entry else {
             diagnostics.push(Diagnostic::new(
                 "missing_entry",
@@ -798,17 +797,30 @@ impl<'a> Buildable<'a> {
             ));
             return Err(diagnostics);
         };
-        if diagnostics.is_empty() {
-            let entry_types = entry_types(graph, entry).expect("validated entry");
-            Ok(Self {
-                graph,
-                entry,
-                entry_types,
-                imports,
-            })
-        } else {
-            Err(diagnostics)
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
         }
+        let reachable = reachable.expect("reachable nodes of a validated executable entry");
+        let mut imports = BTreeSet::new();
+        for &id in &reachable {
+            let import = match graph.nodes[&id] {
+                Node::UnsafeCCall { import, .. } => import,
+                Node::WithCResource { resource, .. } => resource,
+                _ => continue,
+            };
+            if graph.native_archive(import).is_none() {
+                return Err(vec![external_link_required(id)]);
+            }
+            imports.insert(import);
+        }
+        let entry_types = entry_types(graph, entry).expect("validated entry");
+        Ok(Self {
+            graph,
+            entry,
+            entry_types,
+            reachable,
+            imports,
+        })
     }
 
     pub fn graph(&self) -> &'a Graph {
@@ -823,9 +835,24 @@ impl<'a> Buildable<'a> {
         &self.entry_types
     }
 
+    pub(crate) fn nodes(&self) -> impl Iterator<Item = (&Id, &Node)> {
+        self.reachable.iter().map(|id| (id, &self.graph.nodes[id]))
+    }
+
     pub(crate) fn imports(&self) -> &BTreeSet<Id> {
         &self.imports
     }
+}
+
+fn executable_nodes(graph: &Graph, entry: Id) -> BTreeSet<Id> {
+    let mut seen = BTreeSet::new();
+    let mut pending = vec![entry];
+    while let Some(id) = pending.pop() {
+        if seen.insert(id) {
+            graph.nodes[&id].dependencies(|dependency| pending.push(dependency));
+        }
+    }
+    seen
 }
 
 pub(crate) fn external_link_required(call: Id) -> Diagnostic {
