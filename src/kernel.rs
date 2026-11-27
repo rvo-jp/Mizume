@@ -82,6 +82,7 @@ pub(crate) struct EditChecks {
 
 pub(crate) struct ReleaseChecks<'a> {
     pub(crate) native_headers: &'a [approval::Approval],
+    pub(crate) native_probe: Option<&'a native::release_probe::Approval>,
     pub(crate) baseline: Option<&'a str>,
     pub(crate) baseline_evidence: Option<&'a str>,
     pub(crate) allow_toolchain_change: bool,
@@ -93,6 +94,7 @@ pub(crate) struct ReleaseChecks<'a> {
 pub(crate) struct PreparedRelease {
     commit: PreparedCommit,
     comparison: Option<(String, Comparison)>,
+    probe_exports: Option<Vec<String>>,
     baseline_evidence: Option<(String, evidence::Evidence)>,
     plan: Option<plan::PreparedPlan>,
     revisions: BTreeSet<Id>,
@@ -1188,6 +1190,7 @@ impl Kernel {
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
+            probe_exports: None,
             baseline_evidence: None,
             plan: None,
             revisions: BTreeSet::new(),
@@ -1229,6 +1232,13 @@ impl Kernel {
             }
             proofs::require_preserved(&self.committed, draft, &prepared.revisions)?;
         }
+        if let Some(probe) = release.native_probe {
+            let baseline = prepared
+                .comparison
+                .as_ref()
+                .map(|(_, comparison)| comparison.historical());
+            prepared.probe_exports = probe.covered_exports(draft, baseline)?;
+        }
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
         }
@@ -1269,7 +1279,7 @@ impl Kernel {
             }
         }
         let probe = probe
-            .map(|approval| artifact.check_release_probe(approval))
+            .map(|approval| artifact.check_release_probe(approval, prepared.probe_exports))
             .transpose()?;
         Ok(VerifiedRelease {
             commit: prepared.commit,

@@ -6,7 +6,7 @@ from time import perf_counter
 
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import grade_counts
-from benchmarks.native.native_format import exported_symbols, library_name
+from benchmarks.native.native_format import SHARED_COMPILER_OPTIONS, exported_symbols, library_name
 from benchmarks.review.zlib_source_repair import adapter, check_contract
 
 
@@ -141,7 +141,7 @@ def build(arm, root, code, include, archive, variant):
     else:
         command(["clang++", "-std=c++17", "-O2", "-S", "-emit-llvm", "-I", include,
                  source, "-o", lowered], root)
-        command(["clang++", "-O2", "-dynamiclib", lowered, archive, "-o", image], root)
+        command(["clang++", "-O2", *SHARED_COMPILER_OPTIONS, lowered, archive, "-o", image], root)
     return image, lowered, perf_counter() - started
 
 

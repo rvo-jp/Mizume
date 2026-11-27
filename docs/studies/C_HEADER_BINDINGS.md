@@ -164,7 +164,15 @@ EF Core で報告された `INSERT … RETURNING` のデータ欠落を、Micros
 
 発行担当が固定したネイティブ検査は、公開 API の戻り値に加え、別の接続で読み直した保存行を検査する。この検査を追加すると、同じ候補を発行前に拒否し、確定済みの SPG と発行先を保持した。正常な Mizume・Rust・C++ の共有ライブラリには同じ検査を適用でき、三方式が合格した。 [発行の条件と結果](../measurements/sqlite-persistence-gate.json)
 
-このケースで比較すべき仕事は、失敗を通知するコードの各入口への反復追加よりも、**変更された公開入口に、成功時の保存結果と失敗時の通知の両方を検査する条件を引き継ぐ手間**にある。共通ライブラリと外部検査だけで済む改訂も分母に入れる。どの入口が書き込みを行い、何を観測すれば十分かは今回手で指定した。適用先の自動特定と、承認された観測を新しい入口に引き継ぐ効果は未検証。
+このケースで比較すべき仕事は、失敗を通知するコードの各入口への反復追加よりも、**変更された公開入口に、成功時の保存結果と失敗時の通知の両方を検査する条件を引き継ぐ手間**にある。共通ライブラリと外部検査だけで済む改訂も分母に入れる。この試験の検査対象は既存の入口一つに固定した。
+
+### 資源を使う新しい公開入口にも保存結果の検査を適用する
+
+発行方針に SQLite の書き込み文を表す資源と承認済みの入口を一度指定した。Kernel は承認版と提出版を調べ、書き込みを実装する既存入口、その実装をそのまま公開する入口、別の公開関数から間接的に呼ぶ入口の三つを同じネイティブ検査に渡した。資源に依存しない版番号の照会は対象外だった。 [発行条件の指定](../PROTOCOL.md#c-資源を使う公開入口にネイティブ検査を適用する)
+
+元の入口だけを検査する方針では、新しい入口で書き込みを飛ばす候補が合格した。三入口を対象にするとその候補は拒否され、修正後は発行できた。次の承認版では、新しい入口から書き込みへの参照をすべて取り除き、成功と失敗を示す数値だけを返す候補も拒否された。対象の ABI を変更した候補は検査用の呼び出しを行う前に拒否された。 [再現結果](../measurements/sqlite-probe-coverage.json)
+
+Rust・C++ でも、試験対象の翻訳単位から LLVM IR と公開シンボルを取得し、承認版の対象と、候補で資源の取得関数へ到達する入口を一括で選べた。同じ ABI の確認と保存行の検査を使い、三方式は正常版を受理し、同じ三つの回帰を拒否した。この構成では、対照も個別の入口を毎回登録せずに済む。比較したのは直接呼び出しを持つ単一の翻訳単位と同じ C ABI の入口。複数のビルド単位や間接呼び出しに広げた場合の準備・保守費用と、実製品で検査条件を引き継げる範囲は未計測。
 
 ## 再現
 
@@ -195,4 +203,5 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_wrapper
 ```sh
 python3 -m benchmarks.compatibility.sqlite_ado_completion /path/to/sqlite-amalgamation-zips
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlite_persistence_gate /path/to/sqlite-amalgamation-zips --coverage
 ```

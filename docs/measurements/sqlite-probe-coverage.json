@@ -1,0 +1,67 @@
+{
+  "approved": {
+    "artifact": "published",
+    "checked_c_exports": [
+      "statement_result",
+      "store_job",
+      "write_job"
+    ],
+    "unrelated": "library_version"
+  },
+  "fixed_symbol_probe": "verified",
+  "incompatible_abi": "invalid_release_probe_coverage",
+  "llvm_controls": {
+    "cpp": {
+      "bad_abi": {
+        "rejected": [
+          "store_job"
+        ]
+      },
+      "correct": {
+        "checked_c_exports": [
+          "statement_result",
+          "store_job",
+          "write_job"
+        ],
+        "probe_exit": 0
+      },
+      "detached": {
+        "probe_exit": 41
+      },
+      "missing_write": {
+        "probe_exit": 41
+      }
+    },
+    "rust": {
+      "bad_abi": {
+        "rejected": [
+          "store_job"
+        ]
+      },
+      "correct": {
+        "checked_c_exports": [
+          "statement_result",
+          "store_job",
+          "write_job"
+        ],
+        "probe_exit": 0
+      },
+      "detached": {
+        "probe_exit": 41
+      },
+      "missing_write": {
+        "probe_exit": 41
+      }
+    }
+  },
+  "lost_resource_dependency": {
+    "code": "release_probe_failed",
+    "exit_code": 41
+  },
+  "mizume_sha256": "c07b3ee421502e958e2593eb44b771295018798f24d330a0a59dcfbac0ad29f1",
+  "omitted_persistence": {
+    "code": "release_probe_failed",
+    "exit_code": 41
+  },
+  "sqlite_version": "3.45.3"
+}

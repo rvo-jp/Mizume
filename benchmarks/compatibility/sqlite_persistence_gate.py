@@ -9,7 +9,7 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from benchmarks.compatibility import sqlite_finalize
+from benchmarks.compatibility import sqlite_finalize, sqlite_probe_coverage_controls
 from benchmarks.compatibility.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
@@ -34,7 +34,104 @@ def skip_unlocked_write(snapshot, scope):
     return [*edits.requests[1:], dict(op="replace", id=body, node=dict(kind="block", statements=[branch, unlock]))]
 
 
-def run(binary, archives, work):
+def extend_exports(snapshot, *, skip_write=False, wrong_abi=False):
+    nodes = {int(id_): node for id_, node in snapshot["nodes"].items()}
+    export, = [node for node in nodes.values() if node.get("symbol") == "statement_result"]
+    module_id, module = next((id_, node) for id_, node in nodes.items() if node["kind"] == "module")
+    edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    params = edits.parameters(["mode", "flags"] if wrong_abi else ["mode"])
+    mode = params[0]
+    prefix = []
+    invoke = edits.node("call", function=export["function"], args=[edits.read(mode)])
+    if skip_write:
+        # An early-success path bypasses the original write. The other path still uses it.
+        status = edits.node("let", name="status", ty="i32", value=edits.integer(0))
+        pass_through = edits.node("set", binding=status, value=invoke)
+        prefix = [
+            status,
+            edits.node("if", condition=edits.binary("equal", edits.read(mode), edits.integer(0)),
+                       then_block=edits.node("block", statements=[]),
+                       else_block=edits.node("block", statements=[pass_through])),
+        ]
+        result = edits.read(status)
+    else:
+        result = invoke
+    wrapper = edits.node("function", name="store_job", params=params, returns="i32",
+                         body=edits.node("block", statements=prefix), result=result)
+    edits.node("c_export", symbol="store_job", function=wrapper, arity=len(params))
+    edits.node("c_export", symbol="write_job", function=export["function"], arity=1)
+    unrelated = edits.function("library_version", [], edits.integer(7))
+    edits.node("c_export", symbol="library_version", function=unrelated, arity=0)
+    members = dict(module, functions=[*module["functions"], wrapper, unrelated],
+                   exports=[*module["exports"], wrapper, unrelated])
+    return [*edits.requests[1:], dict(op="replace", id=module_id, node=members)]
+
+
+def check_export_coverage(binary, graph, policy, settings, snapshot, resource, probe):
+    baseline_export, = [int(id_) for id_, node in snapshot["nodes"].items() if node["kind"] == "c_export"]
+    original = graph.read_bytes()
+    output = library_name("application")
+    request = dict(revision=snapshot["revision"], output=output)
+    late_write = extend_exports(snapshot, skip_write=True)
+    approval = dict(executable=str(probe), sha256=sha256(probe.read_bytes()).hexdigest())
+    policy.write_text(json.dumps(dict(settings, native_probe=approval)))
+    reply, legacy = call(binary, graph, "deliver", dict(request, edits=late_write, dry_run=True))
+    assert not reply["isError"] and legacy["artifact"]["status"] == "verified", legacy
+    assert "checked_c_exports" not in legacy["native_probe"]
+
+    def set_policy(*, metrics=False, **fields):
+        selection = dict(resource=resource, abi_from=baseline_export)
+        pinned = dict(settings, native_probe=dict(approval, c_exports_using=selection, metrics=metrics))
+        policy.write_text(json.dumps(dict(pinned, **fields)))
+
+    def refuse(edits, code):
+        reply, result = call(binary, graph, "deliver", dict(request, edits=edits))
+        diagnostic, = result["diagnostics"]
+        assert reply["isError"] and diagnostic["code"] == code, result
+        assert graph.read_bytes() == original and not graph.with_name(output).exists()
+        return diagnostic
+
+    set_policy(preserve_from=None)
+    refuse([], "invalid_release_policy")
+    set_policy()
+    rejected = refuse(late_write, "release_probe_failed")
+    assert rejected["release_probe_execution"] == dict(status="exited", code=41), rejected
+    bad_abi = refuse(extend_exports(snapshot, wrong_abi=True), "invalid_release_probe_coverage")
+    assert "store_job" in bad_abi["message"], bad_abi
+
+    set_policy(metrics=True)
+    reply, accepted = call(binary, graph, "deliver", dict(request, edits=extend_exports(snapshot)))
+    assert not reply["isError"] and accepted["artifact"]["status"] == "published", accepted
+    selected = accepted["native_probe"]["checked_c_exports"]
+    assert selected == ["statement_result", "store_job", "write_job"], selected
+    assert accepted["native_probe"]["metrics"] == {"exports": len(selected)}, accepted
+    assert len(accepted["verified_requirements"]) == len(sqlite_finalize.SCENARIOS)
+    assert accepted["native_probe"]["artifact_sha256"] == sha256(graph.with_name(output).read_bytes()).hexdigest()
+    settings["preserve_from"] = checkpoint(graph, "Approve the added writing API")
+    original = graph.read_bytes()
+    snapshot = json.loads(original)
+    nodes = snapshot["nodes"]
+    store_job, = [node for node in nodes.values() if node.get("name") == "store_job"]
+    result = store_job["result"]
+    mode, = nodes[str(result)]["args"]
+    settings_edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    mask = settings_edits.integer(sqlite_finalize.EXPECTED[1][0])
+    detached = [*settings_edits.requests[1:], dict(op="replace", id=result,
+                node=dict(kind="binary", op="multiply", left=mode, right=mask))]
+    request = dict(revision=snapshot["revision"], output=library_name("later"))
+    output = request["output"]
+    set_policy()
+    lost_dependency = refuse(detached, "release_probe_failed")
+    assert lost_dependency["release_probe_execution"] == dict(status="exited", code=41), lost_dependency
+
+    return dict(sqlite_version=SQLITE_VERSION, mizume_sha256=sha256(binary.read_bytes()).hexdigest(),
+                fixed_symbol_probe=legacy["artifact"]["status"],
+                omitted_persistence=dict(code=rejected["code"], exit_code=41),
+                lost_resource_dependency=dict(code=lost_dependency["code"], exit_code=41),
+                incompatible_abi=bad_abi["code"], approved=dict(artifact=accepted["artifact"]["status"],
+                                                               checked_c_exports=selected, unrelated="library_version"))
+
+def run(binary, archives, work, *, coverage=False):
     project, assets, sources = (work / name for name in ("project", "archives", "sqlite"))
     project.mkdir()
     assets.mkdir()
@@ -56,13 +153,19 @@ def run(binary, archives, work):
     approval = git(project, "rev-parse", "HEAD").stdout.strip()
     graph, policy = project / "application.spg.json", work / "policy.json"
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "MIZUME_RELEASE_POLICY": str(policy)}):
-        dependency, _, (_, scope) = sqlite_finalize.graph_for(binary, graph, files[0], archive.stem)
+        dependency, (resource, _), (_, scope) = sqlite_finalize.graph_for(binary, graph, files[0], archive.stem)
         baseline = checkpoint(graph, "Approve the application and scalar status examples")
         original = graph.read_bytes()
         snapshot = json.loads(original)
         settings = dict(format=1, artifact="dylib", preserve_from=baseline, native_headers=[
             dict(archive=dependency, sha256=archive.stem, commit=approval, header=files[0], files=files),
         ])
+        if coverage:
+            report = check_export_coverage(binary, graph, policy, settings, snapshot, resource, probe)
+            report["llvm_controls"] = sqlite_probe_coverage_controls.compare(
+                work, project, archive, probe, report["approved"]["checked_c_exports"]
+            )
+            return report
         output = library_name("application")
         request = dict(revision=snapshot["revision"], output=output, edits=skip_unlocked_write(snapshot, scope))
         policy.write_text(json.dumps(settings))
@@ -100,10 +203,11 @@ def run(binary, archives, work):
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
+    parser.add_argument("--coverage", action="store_true", help="check automatic coverage of additional C exports")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-sqlite-persistence-") as tmp:
-        result = run(args.binary.resolve(), args.archives.resolve(), Path(tmp).resolve())
+        result = run(args.binary.resolve(), args.archives.resolve(), Path(tmp).resolve(), coverage=args.coverage)
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

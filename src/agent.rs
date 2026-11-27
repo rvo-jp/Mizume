@@ -2053,6 +2053,7 @@ fn stage_release(
         checks.migration.as_ref(),
         ReleaseChecks {
             native_headers: publication.native_headers,
+            native_probe: publication.native_probe,
             baseline: publication.preserve_from,
             baseline_evidence: publication.baseline_evidence,
             allow_toolchain_change: publication.allow_toolchain_change,

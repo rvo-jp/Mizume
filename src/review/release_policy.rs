@@ -133,6 +133,16 @@ impl Policy {
                 "choose an absolute path and lowercase SHA-256 for the native probe",
             ));
         }
+        if self
+            .native_probe
+            .as_ref()
+            .is_some_and(|probe| probe.uses_export_coverage())
+            && (self.artifact != DeliveryArtifact::Dylib || self.preserve_from.is_none())
+        {
+            return Err(invalid(
+                "C export probe coverage requires a shared library and an approved baseline",
+            ));
+        }
         if !approval::valid(
             &self.native_headers,
             self.artifact == DeliveryArtifact::Dylib,

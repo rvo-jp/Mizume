@@ -3,11 +3,12 @@ use super::{file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
     kernel::{Outcome, failure},
-    model::deserialize_unique_keys,
+    library,
+    model::{ArchivePin, Graph, Id, Node, deserialize_unique_keys},
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
@@ -21,6 +22,15 @@ pub(crate) struct Approval {
     sha256: String,
     #[serde(default)]
     metrics: bool,
+    #[serde(default)]
+    c_exports_using: Option<ExportCoverage>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExportCoverage {
+    resource: Id,
+    abi_from: Id,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -35,6 +45,8 @@ pub(crate) struct Receipt {
     pub(crate) artifact_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) metrics: Option<Metrics>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_c_exports: Option<Vec<String>>,
 }
 
 pub(crate) fn valid_metric_name(name: &str) -> bool {
@@ -65,7 +77,88 @@ impl Approval {
                 .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     }
 
-    pub(super) fn check(&self, candidate: &Path) -> Outcome<Receipt> {
+    pub(crate) fn uses_export_coverage(&self) -> bool {
+        self.c_exports_using.is_some()
+    }
+
+    pub(crate) fn covered_exports(
+        &self,
+        candidate: &Graph,
+        baseline: Option<&Graph>,
+    ) -> Outcome<Option<Vec<String>>> {
+        let Some(rule) = &self.c_exports_using else {
+            return Ok(None);
+        };
+        let Some(baseline) = baseline else {
+            return Err(coverage_error(rule.resource, "select an approved baseline"));
+        };
+        let approved_resource = baseline
+            .nodes
+            .get(&rule.resource)
+            .and_then(resource_identity);
+        if approved_resource.is_none()
+            || candidate
+                .nodes
+                .get(&rule.resource)
+                .and_then(resource_identity)
+                != approved_resource
+        {
+            return Err(coverage_error(
+                rule.resource,
+                "retain the approved C resource tag, acquisition, release, and archive binding",
+            ));
+        }
+        let Some((_, _, approved_abi)) = baseline
+            .nodes
+            .get(&rule.abi_from)
+            .and_then(library::c_export)
+        else {
+            return Err(coverage_error(
+                rule.abi_from,
+                "select a C export in the approved baseline",
+            ));
+        };
+
+        let baseline_users = resource_dependent_nodes(baseline, rule.resource);
+        if !baseline_users.contains(&rule.abi_from) {
+            return Err(coverage_error(
+                rule.abi_from,
+                "the approved ABI must belong to a resource user",
+            ));
+        }
+        let mut needed: BTreeSet<_> = library::exports(baseline)
+            .filter(|(id, _, _, _)| baseline_users.contains(id))
+            .map(|(_, symbol, _, _)| symbol)
+            .collect();
+        let current_users = resource_dependent_nodes(candidate, rule.resource);
+        let mut symbols = Vec::new();
+        for (id, symbol, _, abi) in library::exports(candidate) {
+            let inherited = needed.remove(symbol);
+            if inherited || current_users.contains(&id) {
+                if !library::valid_symbol(symbol)
+                    || approved_abi.returns() != abi.returns()
+                    || approved_abi.abi_parameters().ne(abi.abi_parameters())
+                    || !approved_abi.same_public_layout(abi)
+                {
+                    return Err(coverage_error(
+                        id,
+                        format!("the probe's approved C ABI does not match {symbol}"),
+                    ));
+                }
+                symbols.push(symbol.to_owned());
+            }
+        }
+        if let Some(symbol) = needed.first() {
+            return Err(coverage_error(
+                rule.abi_from,
+                format!("retain the covered baseline C export {symbol}"),
+            ));
+        }
+        symbols.sort_unstable();
+        Ok(Some(symbols))
+    }
+
+    pub(super) fn check(&self, candidate: &Path, exports: Option<Vec<String>>) -> Outcome<Receipt> {
         if !fs::metadata(&self.executable).map_err(probe_io)?.is_file() {
             return Err(failure(
                 "release_probe_unavailable",
@@ -97,6 +190,11 @@ impl Approval {
         if self.metrics {
             arguments.push(probe_argument(&report_path)?);
         }
+        if let Some(symbols) = &exports {
+            let manifest = work.path().join("c-exports.txt");
+            fs::write(&manifest, symbols.join("\n") + "\n").map_err(probe_io)?;
+            arguments.push(probe_argument(&manifest)?);
+        }
         let execution = process::execute_native(&probe, arguments, work.path(), Stdio::null())
             .map_err(probe_io)?;
         require_exact(&artifact, &artifact_sha256)?;
@@ -116,8 +214,43 @@ impl Approval {
             probe_sha256: self.sha256.clone(),
             artifact_sha256,
             metrics: report?,
+            checked_c_exports: exports,
         })
     }
+}
+
+fn resource_identity(node: &Node) -> Option<(&str, &str, &str, Option<&ArchivePin>)> {
+    match node {
+        Node::CResource {
+            c_tag,
+            acquire,
+            release,
+            archive,
+            ..
+        } => Some((c_tag, acquire, release, archive.as_ref())),
+        _ => None,
+    }
+}
+
+fn resource_dependent_nodes(graph: &Graph, resource: Id) -> BTreeSet<Id> {
+    let mut users: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+    for (&id, node) in &graph.nodes {
+        node.dependencies(|reference| users.entry(reference).or_default().push(id));
+    }
+    let mut found = BTreeSet::from([resource]);
+    let mut pending = vec![resource];
+    while let Some(dependency) = pending.pop() {
+        for &user in users.get(&dependency).into_iter().flatten() {
+            if found.insert(user) {
+                pending.push(user);
+            }
+        }
+    }
+    found
+}
+
+fn coverage_error(id: Id, message: impl Into<String>) -> crate::kernel::Failure {
+    failure("invalid_release_probe_coverage", id, message)
 }
 
 fn probe_argument(path: &Path) -> Outcome<String> {

@@ -642,6 +642,14 @@ Kernel は関数の戻り式を辿り、内部関数への呼び出し、レコ�
 
 `native_probe` に `metrics:true` を指定すると、第2引数に計測値の出力ファイルのパスを渡す。`{"runtime_ratio":1.2,"maximum_ratio":3}` のように、名前と有限の数値の組を1〜16件、4 KiB以内の JSON で書く。名前は1〜48文字の ASCII 英数字とアンダースコア。成功時は `native_probe.metrics`、有効な計測値を伴う不合格時は `release_probe_metrics` で返す。合否は終了状態で決まり、合格時に有効な計測値がない場合は `invalid_release_probe_metrics` で止まる。 [計測値と実行ログの試験](../benchmarks/migration/test_release_probe_metrics.py)
 
+#### C 資源を使う公開入口にネイティブ検査を適用する
+
+共有ライブラリの発行方針で `preserve_from` を指定し、`native_probe` に `"c_exports_using":{"resource":17,"abi_from":24}` を加えられる。 `resource` は承認版の `c_resource`、`abi_from` はその資源を使う承認版の C 公開入口の ID。検査用実行ファイルには候補ライブラリに続いて、検査する C シンボルを一行に一つずつ列挙したファイルの絶対パスが渡る。 `metrics:true` のときは、従来どおり第2引数が計測値の出力先となり、シンボル一覧は第3引数になる。
+
+Kernel は確定候補の構造依存と関数呼び出しをたどり、直接または間接に資源を使う公開入口を選ぶ。承認版で同じ資源を使っていた入口も含めるので、候補から資源への参照を削除しても対象に残る。資源のタグ、取得と解放のシンボル、アーカイブへの結び付けは承認版と一致させる。対象の入口が欠ける場合や、引数・戻り値・公開引数の配置が承認した ABI と一致しない場合は、候補をコンパイルする前に `invalid_release_probe_coverage` で発行を止める。
+
+成功時は `native_probe.checked_c_exports` に検査へ渡したシンボルを返す。発行担当は、対象の入口に共通の振る舞いを確認する検査用実行ファイルを承認する。どの入口で回復や永続化が成功したかは検査用実行ファイルで確認する。構造依存の探索は SPG に現れる範囲を対象とする。外部コードが独自に開始する処理や、共通の検査では扱えない公開 ABI は、発行時に別途確認が必要になる。 [SQLite での検証](studies/C_HEADER_BINDINGS.md#資源を使う新しい公開入口にも保存結果の検査を適用する)
+
 #### 承認済みの例を異なる順番で実行する
 
 発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。
