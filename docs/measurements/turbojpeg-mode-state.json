@@ -1,0 +1,318 @@
+{
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "reports": {
+    "2.1.5.1": {
+      "commit": "8ecba3647edb6dd940463fedf38ca33a8e2a73d1",
+      "fewest_acquisitions": null,
+      "legacy": {
+        "bitstreams_sha256": "bc4ddcb744211819a73a0909602c24807eac182272e19179b70044b534676bb6",
+        "encoder_acquisitions": 3,
+        "frames": {
+          "lossy": 9
+        },
+        "mismatches": [],
+        "mode_matches": 9
+      },
+      "library_sha256": "85fbf4e52849472cb5d391882b45c37dd16f5d8ac1d444d087ed24fed0020110",
+      "modern": {}
+    },
+    "3.0.0": {
+      "commit": "6c87537f60941f3c265c339fe60d1e31d2a42ccf",
+      "fewest_acquisitions": "recreate_on_disable",
+      "legacy": {
+        "bitstreams_sha256": "bc4ddcb744211819a73a0909602c24807eac182272e19179b70044b534676bb6",
+        "encoder_acquisitions": 3,
+        "frames": {
+          "lossy": 9
+        },
+        "mismatches": [],
+        "mode_matches": 9
+      },
+      "library_sha256": "3030720d044c730191bba48dba48d940a584b0d607b78aab32f69f01995f7074",
+      "modern": {
+        "recreate_on_change": {
+          "bitstreams_sha256": "5a7d9d542e00a9089b00ba3b8fde6dd4d731bdbca9fc0c6e8367053e961648d1",
+          "encoder_acquisitions": 27,
+          "frames": {
+            "lossless": 18,
+            "lossy": 24
+          },
+          "mismatches": [],
+          "mode_matches": 42
+        },
+        "recreate_on_disable": {
+          "bitstreams_sha256": "5a7d9d542e00a9089b00ba3b8fde6dd4d731bdbca9fc0c6e8367053e961648d1",
+          "encoder_acquisitions": 21,
+          "frames": {
+            "lossless": 18,
+            "lossy": 24
+          },
+          "mismatches": [],
+          "mode_matches": 42
+        },
+        "reuse": {
+          "bitstreams_sha256": "581f83b0820cb50481cc97a05b90ef0004c93279268007666b9ae7a6fbe2fb1b",
+          "encoder_acquisitions": 12,
+          "frames": {
+            "lossless": 30,
+            "lossy": 12
+          },
+          "mismatches": [
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 5,
+              "position": 2,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 7
+            },
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 5,
+              "position": 3,
+              "previous": 0,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 7
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 5,
+              "position": 1,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 7
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 5,
+              "position": 3,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 7
+            },
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 9,
+              "position": 2,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 11
+            },
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 9,
+              "position": 3,
+              "previous": 0,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 11
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 9,
+              "position": 1,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 11
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 9,
+              "position": 3,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 11
+            },
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 8,
+              "position": 2,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 16
+            },
+            {
+              "configured": 0,
+              "episode": [
+                0,
+                1,
+                0,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 8,
+              "position": 3,
+              "previous": 0,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 16
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 8,
+              "position": 1,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 16
+            },
+            {
+              "configured": 0,
+              "episode": [
+                1,
+                0,
+                1,
+                0
+              ],
+              "exact_pixels": true,
+              "frame": "lossless",
+              "height": 8,
+              "position": 3,
+              "previous": 1,
+              "requested": "lossy",
+              "set_status": 0,
+              "width": 16
+            }
+          ],
+          "mode_matches": 30
+        }
+      }
+    },
+    "3.1.0": {
+      "commit": "20ade4dea9589515a69793e447a6c6220b464535",
+      "fewest_acquisitions": "reuse",
+      "legacy": {
+        "bitstreams_sha256": "bc4ddcb744211819a73a0909602c24807eac182272e19179b70044b534676bb6",
+        "encoder_acquisitions": 3,
+        "frames": {
+          "lossy": 9
+        },
+        "mismatches": [],
+        "mode_matches": 9
+      },
+      "library_sha256": "082af187717d0c737866734cdafd9bb8140b0bc84b2b3dae70405d58b8e0c3ea",
+      "modern": {
+        "recreate_on_change": {
+          "bitstreams_sha256": "5a7d9d542e00a9089b00ba3b8fde6dd4d731bdbca9fc0c6e8367053e961648d1",
+          "encoder_acquisitions": 27,
+          "frames": {
+            "lossless": 18,
+            "lossy": 24
+          },
+          "mismatches": [],
+          "mode_matches": 42
+        },
+        "recreate_on_disable": {
+          "bitstreams_sha256": "5a7d9d542e00a9089b00ba3b8fde6dd4d731bdbca9fc0c6e8367053e961648d1",
+          "encoder_acquisitions": 21,
+          "frames": {
+            "lossless": 18,
+            "lossy": 24
+          },
+          "mismatches": [],
+          "mode_matches": 42
+        },
+        "reuse": {
+          "bitstreams_sha256": "5a7d9d542e00a9089b00ba3b8fde6dd4d731bdbca9fc0c6e8367053e961648d1",
+          "encoder_acquisitions": 12,
+          "frames": {
+            "lossless": 18,
+            "lossy": 24
+          },
+          "mismatches": [],
+          "mode_matches": 42
+        }
+      }
+    }
+  },
+  "target": "Darwin arm64"
+}
