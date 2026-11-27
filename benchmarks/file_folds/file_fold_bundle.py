@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zlib import crc32
 
-from benchmarks.files.file_fold_schedule import BLOCK, crc_step
-from benchmarks.files.derive_variable_join import INITIAL, MODE_CHANGE, reference, step
+from benchmarks.file_folds.file_fold_schedule import BLOCK, crc_step
+from benchmarks.file_folds.derive_variable_join import INITIAL, MODE_CHANGE, reference, step
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.native.native_process import measured

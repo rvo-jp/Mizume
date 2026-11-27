@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from benchmarks.compatibility.crc32c_table_proof import ok
-from benchmarks.files.derive_finite_join import CAPACITY, EMBEDDED_LIMIT, seed
-from benchmarks.files.source_finite_join import HERE, compile_runtime, compile_variant, prove
+from benchmarks.file_folds.derive_finite_join import CAPACITY, EMBEDDED_LIMIT, seed
+from benchmarks.file_folds.source_finite_join import HERE, compile_runtime, compile_variant, prove
 from benchmarks.migration.api_migration import ROOT
 from benchmarks.native.native_process import measured
 

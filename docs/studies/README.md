@@ -1,0 +1,57 @@
+# 研究事例
+
+各事例に仮説、対照、観測、実装に反映した判断を記録しています。[評価方針](../EVALUATION.md) は共通の判定方法、[先行技術と設計判断](../RESEARCH.md) は参照した研究やツールを扱います。
+
+## 実装の導出と発行
+
+- [入力の保持制約に応じた畳み込み](FILE_FOLD_SCHEDULE.md)
+- [製品判断を保留したまま発行する](DEFERRED_RELEASE.md)
+- [保存例からのアフィン式の構築](AFFINE_SYNTHESIS.md)
+- [クロック API の移行で動作を保持する](CLOCK_DISPATCH.md)
+- [型からフォーマッターを選ぶ](FORMATTER_DISPATCH.md)
+- [公開関数の戻り値の全入力互換性](SCALAR_COMPATIBILITY.md)
+- [承認した出力条件の検証](RESULT_POSTCONDITIONS.md)
+- [ネイティブ試験の期限とホストの遅延](NATIVE_DEADLINES.md)
+- [出力バイト検証器の自己適用](FIXTURE_DIFFERENCE.md)
+
+## 変更の伝播と統合
+
+- [引数の位置と利用者の指定](ARGUMENT_ORIGIN.md)
+- [設定の有効範囲](CONFIGURATION_SCOPE.md)
+- [設定値の由来から調べる変更範囲](VALUE_PROVENANCE.md)
+- [出力幅の定義を共有する](DERIVED_OUTPUT_WIDTH.md)
+- [接続と読み取りの期限を伝播する](NETWORK_TIMEOUT_POLICY.md)
+- [QOI の公開引数をレコードにまとめる](QOI_PARAMETER_MIGRATION.md)
+- [クロック API の変更を統合する](CLOCK_INTEGRATION.md)
+
+## 既存の公開境界と互換性
+
+- [Unicode の規則更新](UNICODE_MAINTENANCE.md)
+- [LZ4 の部分展開](LZ4_COMPATIBILITY.md)
+- [libarchive のシークと読み取り状態](LIBARCHIVE_SEEK_STATE.md)
+- [simdutf の詳細 API](SIMDUTF_OBSERVATIONS.md)
+- [zlib の入出力長](ZLIB_COUNTS.md)
+- [Zstandard の資源管理](ZSTD_RESOURCES.md)
+- [TurboJPEG の圧縮モードと画像ヘッダー](TURBOJPEG_MODE_STATE.md)
+- [C ヘッダーからの宣言生成](C_HEADER_BINDINGS.md)
+- [SQLite の共有準備処理とフラグ](SQLITE_PREPARE_SCOPE.md)
+- [SQLx の結果ストリーム](SQLX_STREAM_TERMINATION.md)
+- [ffprobe の公開出力と時間長](FFPROBE_DURATION.md)
+- [Parquet の列順と検索](PARQUET_ORDER.md)
+- [jq の既存テストと発行条件](JQ_EXISTING_TESTS.md)
+- [cJSON のソート契約](CJSON_SORT_POLICY.md)
+- [fmt の出力条件の段階的な改訂](FMT_STATE_REVISIONS.md)
+
+## 履歴と観測を使う保守
+
+- [Git の文字列複製の一括変更](GIT_CHANGE_RULE.md)
+- [Git の旧版から調べる変更と互換条件](GIT_PACKET_BOUNDARY.md)
+- [Git の push に関する利用側契約](GIT_REPORT_CONTRACT.md)
+- [bat のヘルプの別名による修正](PAGING_MAINTENANCE.md)
+- [bat の旧実行ファイルからの契約抽出](PAGING_CONTRACT_TRANSFER.md)
+- [bat の上流の変更との統合](PAGING_INTEGRATION.md)
+- [fmt の範囲表示の要求を引き継ぐ](FMT_RANGE_HISTORY.md)
+- [fmt の出力例から修正候補を選ぶ](FMT_REPAIR.md)
+- [保守時のエージェントの探索費用](MAINTENANCE_TRACES.md)
+- [変更位置に判断を保存する](MAINTENANCE_ANCHORS.md)
+- [依頼例から検査条件と修正箇所を求める](MAINTENANCE_ISSUE_CHECKS.md)

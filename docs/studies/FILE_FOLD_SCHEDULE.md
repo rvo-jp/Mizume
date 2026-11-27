@@ -26,13 +26,13 @@
 | 8 MiB | 9.31 MiB | 55.27 ms |
 | 32 KiB | 1.31 MiB | 54.86 ms |
 
-別の試験では、一回の実行で共有する読み取り上限7バイトを指定した。3バイトを二回読んだときは結果を出力し、4バイトを二回読もうとすると65を返し、既存出力を保持した。更新式が外側のパスを参照する編集、ループ・再帰を持つ更新、禁止された呼び出しを使う更新も拒否した。 [全試行](../measurements/native-file-fold.json)・[回帰試験](../../benchmarks/files/test_file_fold.py)
+別の試験では、一回の実行で共有する読み取り上限7バイトを指定した。3バイトを二回読んだときは結果を出力し、4バイトを二回読もうとすると65を返し、既存出力を保持した。更新式が外側のパスを参照する編集、ループ・再帰を持つ更新、禁止された呼び出しを使う更新も拒否した。 [全試行](../measurements/native-file-fold.json)・[回帰試験](../../benchmarks/file_folds/test_file_fold.py)
 
 ## 配布先の上限で同じ確定版を発行する
 
 `deliver.max_fold_buffer_bytes` に 8 MiB と32 KiBを指定し、`edits:[]` で同じ SPG を発行した。スナップショットはバイト単位で一致し、両成果物が独立した11件を通った。8 MiB を各9回読み込んだ最大常駐メモリの中央値は9.31 MiBと1.31 MiB、実時間は55.27 msと54.95 ms。メモリの設定値は畳み込みの入力バッファごとに適用され、ここで測った常駐メモリはプロセス全体の観測値である。 [全試行](../measurements/fold-deployment.json)
 
-発行担当が上限を固定する試験では、事前検証した上限を変えて旧レシートを送る要求と、担当者の値を上書きする要求を拒否した。再検証後に発行した実行ファイルはレシートのハッシュと一致した。後続の SPG 編集では、指定した上限が適用された候補で、影響する承認版の例を検証できた。 [発行環境の設定](../PROTOCOL.md#配布先に合わせて畳み込みのバッファ上限を固定する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
+発行担当が上限を固定する試験では、事前検証した上限を変えて旧レシートを送る要求と、担当者の値を上書きする要求を拒否した。再検証後に発行した実行ファイルはレシートのハッシュと一致した。後続の SPG 編集では、指定した上限が適用された候補で、影響する承認版の例を検証できた。 [発行環境の設定](../PROTOCOL.md#配布先に合わせて畳み込みのバッファ上限を固定する)・[回帰試験](../../benchmarks/file_folds/test_file_fold.py)
 
 ## 一回の読み取りで複数の集計を作る
 
@@ -53,7 +53,7 @@ CRC とバイト値の合計が、同じ一度の読み取りで観測したバ�
 
 発行処理にも導入した。同じ SPG を表の予算0バイトと1,028バイトで発行し、両成果物で同じ独立5件に合格した。予算を与えると、エージェントによる表や走査の編集なしで、8 MiB の実時間の中央値が73.72 msから24.98 msになった。事前検証と発行でそれぞれ同じ成果物のハッシュを得た。この計測では一回の算術版の発行は0.35秒、表版は0.88秒で、導出と証明の費用を含む。 [全試行と発行レシート](../measurements/derived-file-fold-kernel.json)
 
-実際のバイトが渡る呼び出しだけを、すべての32ビット状態と0〜255の入力について照合する。同じ更新関数の通常の呼び出しに65,536を渡す試験では、元の32ビットの計算を保持した。予算不足、ソルバー不在、加算の反例がある場合は、元の更新で発行した。既存のストリーミング、読み取り上限、保存例を維持したうえで選べる計算方式を広げる結果であり、既存の CRC ライブラリや実エージェントとの比較は別に必要となる。 [発行設定](../PROTOCOL.md#証明できたファイル更新の参照表を生成する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
+実際のバイトが渡る呼び出しだけを、すべての32ビット状態と0〜255の入力について照合する。同じ更新関数の通常の呼び出しに65,536を渡す試験では、元の32ビットの計算を保持した。予算不足、ソルバー不在、加算の反例がある場合は、元の更新で発行した。既存のストリーミング、読み取り上限、保存例を維持したうえで選べる計算方式を広げる結果であり、既存の CRC ライブラリや実エージェントとの比較は別に必要となる。 [発行設定](../PROTOCOL.md#証明できたファイル更新の参照表を生成する)・[回帰試験](../../benchmarks/file_folds/test_file_fold.py)
 
 ### アフィン表を証明する式を短くする
 
@@ -93,7 +93,7 @@ macOS arm64 で実行順を回し、各12回測定した。エージェントは
 
 固定の倍率を、上位ビットが立つバイトだけ倍率を変える仕様へ改訂した。元の更新を書き換えるリテラルは一つで、走査・API・保持例は同じ。旧版と新版からそれぞれ順次・並列の実行ファイルを発行し、独立した7件に全方式が合格した。8 MiB の同じデータに対する実時間の中央値は、旧版で14.67 msから5.96 ms、新版で14.46 msから5.96 ms。各12回、1 MiB の入力バッファで測った。変更対象の値が変わり、空入力・低いバイト値だけの旧観測は保持した。 [発行と全試行](../measurements/variable-affine-join-kernel.json)
 
-校正では二つの正当な更新について100組ずつ独立に結合を試し、一組だけ非線形に変えた更新には、該当する状態・バイトの反例を得た。その版を発行すると元の順次処理が残り、反例を含むファイルの結果も保持した。ここで確認したのは、結合方法を実装し直さずに更新の変更を取り込める範囲と、同等性を証明できない版での挙動である。既存言語に同じ汎用の結合器と自動検証を用意した場合の総費用は測定を続ける。 [証明の校正](../measurements/variable-affine-join-proof.json)・[非線形の回帰試験](../../benchmarks/files/test_file_fold.py)
+校正では二つの正当な更新について100組ずつ独立に結合を試し、一組だけ非線形に変えた更新には、該当する状態・バイトの反例を得た。その版を発行すると元の順次処理が残り、反例を含むファイルの結果も保持した。ここで確認したのは、結合方法を実装し直さずに更新の変更を取り込める範囲と、同等性を証明できない版での挙動である。既存言語に同じ汎用の結合器と自動検証を用意した場合の総費用は測定を続ける。 [証明の校正](../measurements/variable-affine-join-proof.json)・[非線形の回帰試験](../../benchmarks/file_folds/test_file_fold.py)
 
 ### 異なる結合規則を使う三つの集計を一回で行う
 
@@ -101,7 +101,7 @@ CRC、バイトの合計、入力によって倍率を変える指紋を同じ�
 
 独立した6入力で全出力を照合した。三回読む対照は8 MiB の照合で読み取り上限に達し、終了コード65を返して既存出力を保持した。一回読む二方式は同じ上限で成功した。macOS arm64 の8 MiB・各12回では、順次は中央値25.48 ms、最大4並列は9.67 ms。入力用に1 MiBを確保し、プロセス全体の最大常駐メモリの中央値は2.30 MiBと2.34 MiBだった。 [全試行と発行レシート](../measurements/parallel-file-fold-bundle.json)
 
-指紋の更新に自身の状態の代わりに合計の状態を渡す改訂では、個々の更新関数が同じでも独立性が失われる。Kernel は並列化を適用せず、順次処理で改訂どおりの指紋を返した。 [変更を含むネイティブ回帰試験](../../benchmarks/files/test_file_fold.py)
+指紋の更新に自身の状態の代わりに合計の状態を渡す改訂では、個々の更新関数が同じでも独立性が失われる。Kernel は並列化を適用せず、順次処理で改訂どおりの指紋を返した。 [変更を含むネイティブ回帰試験](../../benchmarks/file_folds/test_file_fold.py)
 
 ### 相互依存するフィールドをまとめて結合する
 
@@ -147,29 +147,48 @@ Mizume は現在のレコードの全計数を検査するため、上限つき�
 
 ## 再現
 
-CRC32C の証明の比較には、分岐で表を翻訳していた旧版（Git リビジョン `f64caab`）のリリースビルドを `--compare-proof-to` に渡す。期限を100 msに固定する対照では、`MIZUME_Z3` が指すラッパーで Z3 の `-t:1000` を `-t:100` に置き換える。
+リポジトリのルートから実行します。試験と対照のコードは [`benchmarks/file_folds/`](../../benchmarks/file_folds/) にあります。
+
+```sh
+cargo build --release --locked
+```
+
+### 読み取りとメモリの上限
+
+```sh
+python3 -m benchmarks.file_folds.file_fold_schedule --repetitions 9
+python3 -m benchmarks.file_folds.file_fold_schedule --kernel --repetitions 9
+python3 -m benchmarks.file_folds.file_fold_schedule --deployment --repetitions 9
+python3 -m benchmarks.file_folds.file_fold_bundle --repetitions 9
+```
+
+### 更新の同値性と区間の結合
+
+CRC32C の証明で使う決定木の対照は、Git リビジョン `f64caab` のリリースビルドを `--compare-proof-to` に渡す。100 ms の制限を測る場合は、`MIZUME_Z3` が指すラッパーで Z3 の `-t:1000` を `-t:100` に置き換える。
 
 CRLF の3方式比較には、4通りを要約する旧版（Git リビジョン `afa897f`）のリリースビルドを `--reference-binary` に渡す。現行版だけを測る場合は引数を省略する。
 
 ```sh
-cargo build --release --locked
-python3 -m benchmarks.files.file_fold_schedule --repetitions 9
-python3 -m benchmarks.files.file_fold_schedule --kernel --repetitions 9
-python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
-python3 -m benchmarks.files.file_fold_bundle --repetitions 9
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitions 9
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel --repetitions 9
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --compare-proof-to /path/to/tree-proof-mizume --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_segment_join --repetitions 9
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join --kernel --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.file_fold_bundle --parallel --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join --kernel --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join --kernel --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_crlf_join --reference-binary /path/to/two-flag-mizume --repetitions 24
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.source_finite_join --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.source_finite_shape --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_fold_lookup --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_fold_lookup --kernel --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_fold_lookup --compare-proof-to /path/to/tree-proof-mizume --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_segment_join --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_variable_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_variable_join --kernel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.file_fold_bundle --parallel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_coupled_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_coupled_join --kernel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_finite_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_finite_join --kernel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_crlf_join --reference-binary /path/to/two-flag-mizume --repetitions 24
+```
+
+### Rust と C++ の対照
+
+CRC32C は upstream 1.1.2 のチェックアウトを使う。状態を持つ更新の比較では CBMC 6.11.0 と Kani 0.68.0 を使う。
+
+```sh
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.source_finite_join --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.file_folds.source_finite_shape --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
 ```

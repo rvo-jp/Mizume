@@ -11,20 +11,20 @@ from unittest.mock import patch
 from zlib import crc32
 
 from benchmarks.compatibility.crc32c_adoption import checksum as crc32c
-from benchmarks.files.derive_coupled_join import (
+from benchmarks.file_folds.derive_coupled_join import (
     EXCEPTION_BYTE as COUPLED_WITNESS_BYTE,
     EXCEPTION_STATE as COUPLED_WITNESS_STATE,
     reference as coupled_totals,
     seed as seed_coupled,
 )
-from benchmarks.files.derive_crlf_join import boundary_case, observe as observe_crlf, seed as seed_crlf
-from benchmarks.files.derive_fold_lookup import seed as seed_lookup
-from benchmarks.files.derive_finite_join import (
+from benchmarks.file_folds.derive_crlf_join import boundary_case, observe as observe_crlf, seed as seed_crlf
+from benchmarks.file_folds.derive_fold_lookup import seed as seed_lookup
+from benchmarks.file_folds.derive_finite_join import (
     EXCEPTION_BYTE as FINITE_WITNESS_BYTE,
     EXCEPTION_COUNT as FINITE_WITNESS_COUNT,
     seed as seed_finite,
 )
-from benchmarks.files.derive_variable_join import (
+from benchmarks.file_folds.derive_variable_join import (
     HIDDEN_BYTE as AFFINE_WITNESS_BYTE,
     HIDDEN_STATE as AFFINE_WITNESS_STATE,
     INITIAL as AFFINE_INITIAL,
@@ -32,8 +32,8 @@ from benchmarks.files.derive_variable_join import (
     reference as variable_fingerprint,
     seed as seed_variable,
 )
-from benchmarks.files.file_fold_bundle import seed as seed_bundle
-from benchmarks.files.file_fold_schedule import POLYNOMIAL, file_checksum
+from benchmarks.file_folds.file_fold_bundle import seed as seed_bundle
+from benchmarks.file_folds.file_fold_schedule import POLYNOMIAL, file_checksum
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.literal_repair_replay import call

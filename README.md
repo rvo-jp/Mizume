@@ -43,8 +43,7 @@ demo_dir="$(mktemp -d)"
 
 ## 文書
 
-- [文書一覧](docs/README.md)
-- [既存エージェントとの接続](docs/AGENT_INTEGRATION.md)
-- [既存プロジェクトの設定更新](docs/MIGRATION.md)
-- [評価方針と採用基準](docs/EVALUATION.md)
+- [文書とリポジトリの案内](docs/README.md)
+- [Codex CLI と Claude Code から使う](docs/AGENT_INTEGRATION.md)
+- [比較ベンチマーク](docs/benchmarks/README.md)・[研究事例](docs/studies/README.md)
 - [未完了の作業](TODO.md)

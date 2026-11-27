@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility.crc32c_table_proof import low_byte, ok
-from benchmarks.files.derive_segment_join import verify_candidate
+from benchmarks.file_folds.derive_segment_join import verify_candidate
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.native.native_process import measured
