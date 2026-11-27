@@ -1,0 +1,880 @@
+{
+  "releases": {
+    "v1.18": {
+      "archive_sha256": "d7f6962b37abd2edfd7c985670304deb01cb2ff3d6017e570b6b397813e2bddf",
+      "cases": {
+        "default": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "global": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              }
+            ],
+            "private_released_first": 0,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              0,
+              0,
+              0
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 3,
+                "denied": 3,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              0,
+              0,
+              0
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "routed": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 1,
+                "attempts": 1,
+                "denied": 0,
+                "freed": 1,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              0,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 1,
+                "denied": 1,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              0,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        }
+      },
+      "commit": "495fee110ebb48a5eb63b75fd67e42b2955871e2",
+      "controls": {}
+    },
+    "v1.19": {
+      "archive_sha256": "4a5302fedc8e5fba9c740c2a696e36bbc2a9e0c4371954a24a4a7360e7cd0db5",
+      "cases": {
+        "default": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "global": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              }
+            ],
+            "private_released_first": 0,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              0,
+              0,
+              0
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 3,
+                "denied": 3,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              0,
+              0,
+              0
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "routed": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 1,
+                "attempts": 1,
+                "denied": 0,
+                "freed": 1,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              0,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 1,
+                "denied": 1,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              0,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "scoped": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 1,
+                "attempts": 1,
+                "denied": 0,
+                "freed": 1,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              0,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 1,
+                "denied": 1,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              0,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        }
+      },
+      "commit": "dd12ff2b36d603dbb7fa8838fe7e7176fcbd4f6f",
+      "controls": {
+        "cpp": {
+          "checked": 2,
+          "matches_c_observations": true
+        },
+        "rust": {
+          "checked": 2,
+          "matches_c_observations": true
+        }
+      }
+    },
+    "v1.20": {
+      "archive_sha256": "2852fdf881be5c6c10d1f410d5eef633cf72eaeeae917cbe314c8c49d80df993",
+      "cases": {
+        "default": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              1,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "global": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 3,
+                "attempts": 3,
+                "denied": 0,
+                "freed": 3,
+                "live": 0
+              }
+            ],
+            "private_released_first": 0,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              0,
+              0,
+              0
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": false,
+            "ledgers": [
+              {
+                "allocated": 0,
+                "attempts": 0,
+                "denied": 0,
+                "freed": 0,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 3,
+                "denied": 3,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              0,
+              0,
+              0
+            ],
+            "routes": [
+              2,
+              2,
+              2
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "routed": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 1,
+                "attempts": 1,
+                "denied": 0,
+                "freed": 1,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              0,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 1,
+                "denied": 1,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              0,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        },
+        "scoped": {
+          "allow": {
+            "acquired": [
+              1,
+              1,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 1,
+                "attempts": 1,
+                "denied": 0,
+                "freed": 1,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              9,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          },
+          "deny": {
+            "acquired": [
+              1,
+              0,
+              1
+            ],
+            "attempts_during_use": 0,
+            "contract_passed": true,
+            "ledgers": [
+              {
+                "allocated": 2,
+                "attempts": 2,
+                "denied": 0,
+                "freed": 2,
+                "live": 0
+              },
+              {
+                "allocated": 0,
+                "attempts": 1,
+                "denied": 1,
+                "freed": 0,
+                "live": 0
+              }
+            ],
+            "private_released_first": 1,
+            "round_trips": [
+              9,
+              0,
+              9
+            ],
+            "routes": [
+              1,
+              2,
+              1
+            ],
+            "wrong_releases": 0
+          }
+        }
+      },
+      "commit": "275aa5141db6eda3587214e0f1d3a134768f557d",
+      "controls": {
+        "cpp": {
+          "checked": 2,
+          "matches_c_observations": true
+        },
+        "rust": {
+          "checked": 2,
+          "matches_c_observations": true
+        }
+      }
+    }
+  },
+  "target": "Darwin arm64"
+}
