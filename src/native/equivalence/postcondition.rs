@@ -75,6 +75,7 @@ pub(crate) fn verify_postcondition(
         &signature,
         &[(AFTER, &signature.returns)],
         solver::Strategy::Postcondition,
+        solver::Budget::Verification,
     ) {
         Ok(None) => Ok(Postcondition::Satisfied),
         Ok(Some(model)) => {

@@ -16,6 +16,7 @@ use crate::{
     native::run_function_examples,
 };
 use serde::Serialize;
+use solver::Budget;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Serialize)]
@@ -85,7 +86,12 @@ pub(super) fn prove_byte_update(
     original: (&Graph, Id),
     replacement: (&Graph, Id),
 ) -> Result<(), &'static str> {
-    match compare_scalar(original, replacement, smt::Domain::BytesAfterSeed) {
+    match compare_scalar(
+        original,
+        replacement,
+        smt::Domain::BytesAfterSeed,
+        Budget::FoldPlanning,
+    ) {
         Ok(None) => Ok(()),
         Ok(Some(_)) => Err("different_result"),
         Err(Equivalence::Unsupported { reason, .. } | Equivalence::Inconclusive { reason }) => {
@@ -171,6 +177,7 @@ fn prove_byte_condition(
             (smt::AFTER, &signature.returns),
         ],
         strategy,
+        Budget::FoldPlanning,
     )?;
     Ok(counterexample.is_none())
 }
@@ -194,7 +201,12 @@ fn comparison(
             node: target,
             reason: "byte_traversal_not_supported",
         }),
-        _ => compare_scalar((prior, target), (candidate, target), smt::Domain::All),
+        _ => compare_scalar(
+            (prior, target),
+            (candidate, target),
+            smt::Domain::All,
+            Budget::Verification,
+        ),
     }
 }
 
@@ -231,6 +243,7 @@ fn compare_byte_walks(
             (&old_sample, old),
             (&new_sample, new),
             smt::Domain::BytesAfterSeed,
+            Budget::Verification,
         )
         .map_err(|mut issue| {
             if let Equivalence::Unsupported { side, node, .. } = &mut issue {
@@ -266,6 +279,7 @@ fn compare_byte_walks(
             (prior, left.step),
             (candidate, right.step),
             smt::Domain::BytesAfterSeed,
+            Budget::Verification,
         )? {
             return byte_witness(model, before.parameters, &[left.input]).map(Some);
         }
@@ -304,6 +318,7 @@ fn compare_scalar(
     prior: (&Graph, Id),
     candidate: (&Graph, Id),
     domain: smt::Domain,
+    budget: Budget,
 ) -> Result<Option<solver::Counterexample>, Equivalence> {
     let baseline = match shape::Boundary::for_function(prior.0, prior.1) {
         Ok(signature) => signature,
@@ -333,6 +348,7 @@ fn compare_scalar(
             (smt::AFTER, &signature.returns),
         ],
         strategy,
+        budget,
     )
     .map_err(|reason| Equivalence::Inconclusive { reason })
 }
@@ -383,7 +399,13 @@ pub(crate) fn separate_candidates(
     for limit in limits {
         let mut bounded = query.clone();
         smt::group_limit(&mut bounded, count, limit);
-        let model = match solver::solve(bounded, &signature, &outputs, strategy) {
+        let model = match solver::solve(
+            bounded,
+            &signature,
+            &outputs,
+            strategy,
+            Budget::Verification,
+        ) {
             Ok(Some(model)) => model,
             Ok(None) if limit == count - 1 => return Some(CandidateDistinction::Equivalent),
             Ok(None) | Err(_) => continue,

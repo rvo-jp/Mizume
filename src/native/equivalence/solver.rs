@@ -29,11 +29,18 @@ pub(super) enum Strategy {
     Postcondition,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Budget {
+    Verification,
+    FoldPlanning,
+}
+
 pub(super) fn solve(
     mut query: String,
     signature: &Boundary,
     outputs: &[(&str, &ValueShape)],
     strategy: Strategy,
+    budget: Budget,
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
     // Equivalent expressions benefit from arithmetic normalization.
@@ -59,7 +66,7 @@ pub(super) fn solve(
         return Ok(None);
     }
     let directory = tempfile::tempdir().map_err(|_| "solver_workspace_unavailable")?;
-    match run(&executable, directory.path(), &query)?.trim() {
+    match run(&executable, directory.path(), &query, budget)?.trim() {
         "unsat" => {
             if let Some(key) = record {
                 proof_receipt::discharged(key);
@@ -87,7 +94,7 @@ pub(super) fn solve(
         ));
     }
     query.push_str(&format!("(get-value ({requested}))\n"));
-    let output = run(&executable, directory.path(), &query)?;
+    let output = run(&executable, directory.path(), &query, budget)?;
     if matches!(output.lines().next(), Some("unknown" | "timeout")) {
         return Err("solver_unknown");
     }
@@ -104,7 +111,19 @@ fn solver() -> Result<PathBuf, &'static str> {
     }
 }
 
-fn run(executable: &Path, work: &Path, query: &str) -> Result<String, &'static str> {
+fn run(
+    executable: &Path,
+    work: &Path,
+    query: &str,
+    budget: Budget,
+) -> Result<String, &'static str> {
+    // Optional fold plans affect the published bytes. Prefer a fixed amount
+    // of solver work so scheduling stalls do not choose a different plan
+    // while the shared process deadline still permits both proofs to finish.
+    let limit = match budget {
+        Budget::Verification => "-t:1000",
+        Budget::FoldPlanning => "rlimit=10000000",
+    };
     let source = work.join("compare.smt2");
     let output = work.join("answer.txt");
     fs::write(&source, query).map_err(|_| "solver_workspace_unavailable")?;
@@ -113,7 +132,7 @@ fn run(executable: &Path, work: &Path, query: &str) -> Result<String, &'static s
         executable,
         [
             "-smt2".to_owned(),
-            "-t:1000".to_owned(),
+            limit.to_owned(),
             "compare.smt2".to_owned(),
         ],
         work,
