@@ -1,0 +1,221 @@
+{
+  "platform": "Darwin",
+  "machine": "arm64",
+  "repetitions": 7,
+  "tools": {
+    "whole_graph_layouts": "e23683891ef4c5dbc712b659eab05fa5dcf29e131105a8c4061305bab8b379fb",
+    "entry_layouts": "649e8dfec35134e61a79427d3fca8619c3361521c004c97d98b75bd4632ff2c6"
+  },
+  "measurements": [
+    {
+      "extra_records": 1,
+      "compiler": "whole_graph_layouts",
+      "samples": [
+        {
+          "milliseconds": 274.4873750489205,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 274.3598750093952,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 367.6132500404492,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 268.0995831033215,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 274.071833002381,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 300.06083403714,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 292.7387079689652,
+          "checks_reused": 0
+        }
+      ],
+      "median_ms": 274.4873750489205
+    },
+    {
+      "extra_records": 1,
+      "compiler": "entry_layouts",
+      "samples": [
+        {
+          "milliseconds": 0.5952089559286833,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.5030001047998667,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.20999996922910213,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.46012504026293755,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.48045895528048277,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.4574171034619212,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 0.18820795230567455,
+          "checks_reused": 1
+        }
+      ],
+      "median_ms": 0.46012504026293755
+    },
+    {
+      "extra_records": 200,
+      "compiler": "whole_graph_layouts",
+      "samples": [
+        {
+          "milliseconds": 268.56337499339134,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 327.47870800085366,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 276.418499997817,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 274.74666701164097,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 276.94887504912913,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 275.957916979678,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 273.0007920181379,
+          "checks_reused": 0
+        }
+      ],
+      "median_ms": 275.957916979678
+    },
+    {
+      "extra_records": 200,
+      "compiler": "entry_layouts",
+      "samples": [
+        {
+          "milliseconds": 3.131333040073514,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 2.6054580230265856,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 2.0726670045405626,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 1.6600419767200947,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 1.6572499880567193,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 2.4942499585449696,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 2.337208017706871,
+          "checks_reused": 1
+        }
+      ],
+      "median_ms": 2.337208017706871
+    },
+    {
+      "extra_records": 2000,
+      "compiler": "whole_graph_layouts",
+      "samples": [
+        {
+          "milliseconds": 314.41112502943724,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 359.60462503135204,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 642.9114589700475,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 374.8854590812698,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 312.390833045356,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 348.42004196252674,
+          "checks_reused": 0
+        },
+        {
+          "milliseconds": 309.83954097609967,
+          "checks_reused": 0
+        }
+      ],
+      "median_ms": 348.42004196252674
+    },
+    {
+      "extra_records": 2000,
+      "compiler": "entry_layouts",
+      "samples": [
+        {
+          "milliseconds": 15.568292001262307,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 15.570875024423003,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 16.60891599021852,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 16.551041044294834,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 16.020040959119797,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 16.092667006887496,
+          "checks_reused": 1
+        },
+        {
+          "milliseconds": 15.975625021383166,
+          "checks_reused": 1
+        }
+      ],
+      "median_ms": 16.020040959119797
+    }
+  ]
+}
