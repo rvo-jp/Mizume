@@ -130,7 +130,8 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
             "deliver",
             "recover",
             "review",
-            "inspect_c_header"
+            "inspect_c_header",
+            "alias_c_export"
         ]
     );
     assert_eq!(
@@ -1006,6 +1007,99 @@ fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
         wrong_type["exports"][0]["saved_example"],
         json!({"status":"incompatible"}),
     );
+    session.close();
+}
+
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+#[test]
+fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
+    let _processes = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = [
+        json!({"kind":"function","name":"alpha","params":[],"body":2,"returns":"i32","result":3}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":7}),
+        json!({"kind":"c_export","symbol":"alpha","function":1,"arity":0}),
+        json!({"kind":"function","name":"beta","params":[],"body":6,"returns":"i32","result":7}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":8}),
+        json!({"kind":"c_export","symbol":"beta","function":5,"arity":0}),
+        json!({"kind":"module","name":"api","functions":[1,5],"exports":[1,5]}),
+        json!({"kind":"requirement","targets":[4],"statement":"Alpha returns 7",
+               "expected_result":7,"retained":true}),
+        json!({"kind":"requirement","targets":[8],"statement":"Beta returns 8",
+               "expected_result":8,"retained":true}),
+        json!({"kind":"c_export","symbol":"uncovered","function":1,"arity":0}),
+    ]
+    .map(insert);
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+    let first = fs::read(&path).unwrap();
+    let mut req = json!({"module":"api","case":{"from_requirement":10},"symbol":"renamed"});
+    assert_eq!(
+        tool(&mut session, "alias_c_export", req.clone()).1,
+        json!({"status":"unrecorded","revision":1,"export":12}),
+    );
+    assert_eq!(fs::read(&path).unwrap(), first);
+    req["names"] = json!(["alpha", "beta"]);
+    req["inherit_examples"] = json!(true);
+    let (_, aliased) = tool(&mut session, "alias_c_export", req.clone());
+    assert_eq!(
+        aliased,
+        json!({"status":"applied","revision":2,"export":13,"source":4,
+               "example":10,"verified_requirements_count":3}),
+    );
+    let committed = fs::read(&path).unwrap();
+    let snapshot: Value = serde_json::from_slice(&committed).unwrap();
+    assert_eq!(
+        snapshot["nodes"]["13"],
+        json!({"kind":"c_export","symbol":"renamed","function":1,"arity":0})
+    );
+    assert_eq!(snapshot["nodes"]["14"]["targets"], json!([13]));
+    assert_eq!(snapshot["nodes"]["14"]["expected_result"], 7);
+    let (_, ambiguous) = tool(
+        &mut session,
+        "alias_c_export",
+        json!({"module":9,"names":["alpha","renamed"],
+               "case":{"inputs":[],"expected_result":7},"symbol":"again"}),
+    );
+    assert_eq!(
+        ambiguous,
+        json!({"status":"ambiguous","revision":2,"exports":[4,13]})
+    );
+    assert_eq!(fs::read(&path).unwrap(), committed);
+
+    req["revision"] = json!(1);
+    let (failed, stale) = tool(&mut session, "alias_c_export", req.clone());
+    assert!(failed && diagnostic(&stale, "stale_revision"));
+    let (failed, drifted) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[{"op":"replace","id":3,"node":{"kind":"i32","value":8}}]}),
+    );
+    assert!(!failed, "{drifted}");
+    let before = fs::read(&path).unwrap();
+    req["symbol"] = json!("unverified");
+    req["revision"] = json!(3);
+    let (failed, rejected) = tool(&mut session, "alias_c_export", req);
+    assert!(
+        failed && diagnostic(&rejected, "function_example_failed"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
     session.close();
 }
 

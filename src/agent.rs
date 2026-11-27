@@ -1,4 +1,5 @@
 mod api_usage;
+mod case_alias;
 mod release_selection;
 
 use crate::{
@@ -71,6 +72,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let node = node_schema(&id);
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
     let literal = literal_schema();
+    let api_case = json!({
+                  "description":"For each returned API entry, saved_example covers every eligible direct saved example at the exact typed inputs. matches means all recorded results agree, differs means all differ, conflicting means both, and unrecorded means no eligible example. incompatible means the signature cannot accept the input and result types. Substitution, path, and writable output examples are excluded.",
+                  "oneOf":[{"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
+                            "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},
+                           {"type":"object","required":["from_requirement"],"additionalProperties":false,
+                            "properties":{"from_requirement":id}}]});
     let matching = json!({"oneOf":[
         {"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false},
         {"type":"object","properties":{"literal":literal},"required":["literal"],"additionalProperties":false}
@@ -236,12 +243,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         tool(
             "overview",
             "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":{
-                  "description":"For each returned API entry, saved_example covers every eligible direct saved example at the exact typed inputs. matches means all recorded results agree, differs means all differ, conflicting means both, and unrecorded means no eligible example. incompatible means the signature cannot accept the input and result types. Substitution, path, and writable output examples are excluded.",
-                  "oneOf":[{"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
-                            "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},
-                           {"type":"object","required":["from_requirement"],"additionalProperties":false,
-                            "properties":{"from_requirement":id}}]},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -323,6 +325,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                         "example_entry":id}}}),
             &["header", "symbols"],
             true
+        ),
+        tool(
+            "alias_c_export",
+            "Select a C export from saved return examples in the module. If exactly one type-compatible export matches the case and all other compatible exports differ, add an alias with the same declaration and verify saved requirements before commit. Optional names constrain the candidate symbols. A saved case can be supplied by requirement ID. Pass revision to pin an earlier preview. Use inherit_examples:true to copy retained examples to the alias.",
+            json!({"revision":revision,
+                   "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
+                   "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"}}),
+            &["module", "case", "symbol"],
+            false
         )
     ]);
     for tool in tools.as_array_mut().expect("the catalog is an array") {
@@ -626,7 +637,7 @@ impl Match {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Apply {
     revision: u32,
@@ -885,6 +896,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
     let previous_hits = proof_receipt::hits();
     let mut result = match name {
         "overview" => with_args(args, |args| overview(args, kernel)),
+        "alias_c_export" => with_args(args, |args| case_alias::alias(kernel, args)),
         "nodes" => with_args(args, |args| nodes(args, kernel)),
         "describe" => with_args(args, describe),
         "inspect_c_header" => with_args(args, |args| inspect_c_header(args, kernel)),
@@ -1090,6 +1102,24 @@ fn with_args<T: serde::de::DeserializeOwned>(
     handler(decoded)
 }
 
+fn resolve_module(graph: &Graph, selector: &IdOrName) -> Outcome<Id> {
+    match selector {
+        IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
+        IdOrName::Id(id) => Err(failure("invalid_module", *id, "expected a module ID")),
+        IdOrName::Name(name) => unique_named(
+            graph.nodes.iter().filter_map(|(&id, node)| match node {
+                Node::Module {
+                    name: candidate, ..
+                } if candidate == name => Some(id),
+                _ => None,
+            }),
+            "module",
+            name,
+            None,
+        ),
+    }
+}
+
 fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     if args.names.len() > MAX_NAMES {
         return Err(failure(
@@ -1120,26 +1150,11 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
-    let module = match args.module {
-        Some(IdOrName::Id(module)) => {
-            if !matches!(graph.nodes.get(&module), Some(Node::Module { .. })) {
-                return Err(failure("invalid_module", module, "expected a module ID"));
-            }
-            Some(module)
-        }
-        Some(IdOrName::Name(name)) => Some(unique_named(
-            graph.nodes.iter().filter_map(|(&id, node)| match node {
-                Node::Module {
-                    name: candidate, ..
-                } if candidate == &name => Some(id),
-                _ => None,
-            }),
-            "module",
-            &name,
-            None,
-        )?),
-        None => None,
-    };
+    let module = args
+        .module
+        .as_ref()
+        .map(|module| resolve_module(graph, module))
+        .transpose()?;
     let memberships = graph.function_memberships();
     let after = cursor(args.after)?;
     let effects =

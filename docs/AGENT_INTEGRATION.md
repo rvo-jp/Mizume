@@ -33,6 +33,7 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 | `overview` | リビジョン、入口、次の割当 ID、モジュール・トップレベル関数・要求の一覧を取得する。`module` にモジュール ID を指定すると所属関数を返す。`names` に関数名を最大 32 個指定すると、完全一致する関数だけを返す。 |
 | `nodes` | ID で指定したノードを最大 32 件読み取る。`subtree`・`subtrees` は関数やブロックの包含ノードを取得する。大きな関数は `subtree_limit` で一度に取得する件数を増やせる。`incoming_to` は包含元、呼び出し元、変数参照元、要求リンクを取得する。 |
 | `describe` | [ノードの型とフィールド](NODES.md) を読み取る。`{"tool":"apply"}` のように一つの完全な入力スキーマを取得できる。 |
+| `alias_c_export` | 指定した保存例に一意に合う C 公開入口を選び、同じ関数・宣言で別名を追加する。保存条件を実行してから確定し、他候補の結果が不明または複数の一致があれば保留する。 |
 | `inspect_c_header` | 外部 C ヘッダーの指定した関数から型を取得する。バイト長や資源との対応を決めたら、`import_c_header` 編集で型と引数順を生成・照合できる。 [指定方法](PROTOCOL.md#外部の-c-ヘッダーから宣言を作る) |
 | `apply` | 基準リビジョンに対して最大 256 件の編集を一度に検証・確定する。同じ MCP 接続内で失敗した作業版を保持し、修正分だけ送って再開できる。C ABI の固定引数付き入口は既存シンボルから一操作で生成できる。 [失敗した編集の再開](#失敗した編集の再開)・[C ABI の指定形式](PROTOCOL.md#c-公開関数の固定引数付き入口) |
 | `build` | 確定版をプロジェクトディレクトリ内の新しいファイル名にビルドする。C 公開宣言を持つ SPG からは動的ライブラリ（`dylib`）、`object`、`c_header` を生成できる。外部 C 関数の実装を照合するヘッダーは `c_import_header`。 [C 宣言からのヘッダー生成](PROTOCOL.md#c-および-c-向けヘッダーを生成する) |
@@ -94,6 +95,16 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 保持した要求は `overview.roots` の `retained: true` で探せる。初回に入口の Hole と要求を一緒に確定し、実装セッションではその入口を完成させる。意図的な仕様改訂には要求 ID を指定した `{"op":"set_requirement_retained","id":6,"retained":false}` を使う。 [保持と改訂の意味](DESIGN.md#編集と永続化)
 
 `apply` に `verify: true` を加えると、作業版に保存した実行可能な受け入れ条件をすべてネイティブ実行で検証し、合格時に確定する。応答の `verified_requirements` は合格した要求 ID の一覧。条件が 0 件なら `no_executable_requirements`、不合格なら要求 ID 付きの `acceptance_failed` または `function_example_failed` を返す。同じセッションで直近の実行結果を再利用する場合は `reuse: true` を加える。関数例と実行ファイルの再利用件数を、それぞれ `reused_function_checks` と `reused_executable_checks` に返す。不合格の診断では `acceptance.expected_exit_code` と `acceptance.actual`（`exited` と実際のコード、`timed_out`、または `terminated`）を確認できる。ファイル条件の不一致があれば `acceptance.failed_files` に該当名が入る。手動確認の要求は実行件数に含まれない。
+
+### 保存例で C の別名を選んで確定する
+
+```sh
+mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare_for_job","case":{"inputs":[1],"expected_result":84}}'
+```
+
+`module` は候補を公開するモジュールの名前または ID。`names` で候補シンボルを限定できる。既知の保存入力を使うなら `case:{"from_requirement":42}` を指定する。型の合う候補のうち一つに一致し、他の候補がすべて記録上それと異なる場合、既存の C 宣言から別名を作る。元の宣言と関数を維持する。`inherit_examples:true` を指定すると選んだ入口の保持例も別名へ複製する。
+
+確定の前に保存済み条件を実行する。成功応答は `status:"applied"`、確定リビジョン、新しい宣言と選択元の ID、照合に使った例の ID、検証済み条件数を返す。`ambiguous`、`unrecorded`、`conflicting`、`no_match` は保留。省略した `revision` は現在の確定版を使う。先に照会した版に限定するならそのリビジョンを送る。検証で保存条件に失敗した場合は診断を返し、SPG に別名を保存しない。
 
 ### 検証した成果物を発行する
 

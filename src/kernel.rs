@@ -279,7 +279,7 @@ impl Kernel {
         self.require_revision(revision)
     }
 
-    fn require_revision(&self, revision: u32) -> Outcome<()> {
+    pub(crate) fn require_revision(&self, revision: u32) -> Outcome<()> {
         if revision != self.committed.revision {
             let current = self.committed.revision;
             let mut diagnostic = Diagnostic::new(

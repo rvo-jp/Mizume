@@ -374,17 +374,44 @@ def api_examples(binary, work):
                 verified_requirements=receipt["verified_requirements_count"])
 
 
+def alias_example(binary, root):
+    projection = api_examples(binary, root)
+    graph = root / "application" / "solution.spg.json"
+    case = projection["query"]["case"]
+    state = json.loads(graph.read_bytes())
+    example = str(case["from_requirement"])
+    fixture, = state["byte_fixtures"]["requirements"][example]
+    payload = b64decode(state["byte_fixtures"]["content"][fixture["sha256"]], validate=True)
+    expected = state["nodes"][example]["expected_result"] & 0xffffffff
+    symbol = "XXH32_exported_case"
+    request = dict(module="hash", names=list(WRAPPERS), case=case, symbol=symbol)
+    reply, receipt = call(binary, graph, "alias_c_export", request)
+    if reply["isError"] or receipt["status"] != "applied" or receipt["verified_requirements_count"] != 494:
+        raise ValueError(receipt)
+    artifact = build_library("mizume", graph.parent, root / "alias-native", binary)
+    rows = check(artifact, [
+        dict(symbol=name, bytes=payload, expected=expected) for name in (symbol, "XXH32_record")
+    ])
+    if not all(row["passed"] for row in rows):
+        raise ValueError(rows)
+    return dict(request=request, receipt=receipt, native=rows)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
     parser.add_argument("--api-examples", action="store_true", help="compare APIs using a saved 1 MiB input by ID")
+    parser.add_argument("--alias-example", action="store_true", help="commit a verified alias from that saved input")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         root = Path(temp)
         binary = args.binary.resolve()
+        if args.alias_example:
+            print(json.dumps(alias_example(binary, root), indent=2))
+            return
         if args.api_examples:
             print(json.dumps(api_examples(binary, root), indent=2))
             return

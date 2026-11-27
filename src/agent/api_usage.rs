@@ -61,6 +61,16 @@ impl ExampleCase {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case", tag = "status")]
+pub(super) enum ExampleVerdict {
+    Matches { id: Id },
+    Differs { id: Id },
+    Conflicting { matching: Id, different: Id },
+    Unrecorded,
+    Incompatible,
+}
+
 #[derive(Default)]
 struct ExampleEvidence {
     matching: Option<Id>,
@@ -77,16 +87,62 @@ impl ExampleEvidence {
         first.get_or_insert(id);
     }
 
-    fn view(&self) -> Value {
+    fn verdict(self) -> ExampleVerdict {
         match (self.matching, self.different) {
-            (Some(matching), Some(different)) => {
-                json!({"status":"conflicting","matching":matching,"different":different})
-            }
-            (Some(id), None) => json!({"status":"matches","id":id}),
-            (None, Some(id)) => json!({"status":"differs","id":id}),
-            (None, None) => json!({"status":"unrecorded"}),
+            (Some(matching), Some(different)) => ExampleVerdict::Conflicting {
+                matching,
+                different,
+            },
+            (Some(id), None) => ExampleVerdict::Matches { id },
+            (None, Some(id)) => ExampleVerdict::Differs { id },
+            (None, None) => ExampleVerdict::Unrecorded,
         }
     }
+}
+
+pub(super) fn compare_cases(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    entries: impl IntoIterator<Item = Id>,
+    case: ExampleCase,
+) -> Outcome<BTreeMap<Id, ExampleVerdict>> {
+    let (inputs, expected) = case.resolve(graph)?;
+    let mut verdicts = BTreeMap::new();
+    let mut eligible = BTreeMap::<Id, ExampleEvidence>::new();
+    for id in entries {
+        if example_target_matches(graph, memberships, id, expected.ty(), &inputs) {
+            eligible.insert(id, ExampleEvidence::default());
+        } else {
+            verdicts.insert(id, ExampleVerdict::Incompatible);
+        }
+    }
+
+    if !eligible.is_empty() {
+        for (&id, node) in &graph.nodes {
+            let Node::Requirement {
+                targets,
+                inputs: recorded,
+                expected_result: Some(result),
+                substitute: None,
+                ..
+            } = node
+            else {
+                continue;
+            };
+            if let [target] = targets.as_slice()
+                && let Some(evidence) = eligible.get_mut(target)
+                && recorded == &inputs
+            {
+                evidence.record(id, result == &expected);
+            }
+        }
+    }
+    verdicts.extend(
+        eligible
+            .into_iter()
+            .map(|(id, evidence)| (id, evidence.verdict())),
+    );
+    Ok(verdicts)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
@@ -120,7 +176,6 @@ struct Requirements<'a> {
     groups: Vec<Requirement<'a>>,
     shared: Vec<Id>,
     omitted: bool,
-    example: ExampleEvidence,
 }
 
 impl<'a> Requirements<'a> {
@@ -154,28 +209,17 @@ impl<'a> Requirements<'a> {
     }
 }
 
-pub(super) fn project(
+fn collect_requirements(
     graph: &Graph,
-    memberships: &BTreeMap<Id, Membership>,
-    roots: Vec<(Id, Value)>,
-    next: Option<Id>,
-    c_api: bool,
-    case: Option<ExampleCase>,
-) -> Outcome<Value> {
-    let case = case.map(|case| case.resolve(graph)).transpose()?;
-    let key = if c_api { "exports" } else { "functions" };
-    if roots.is_empty() {
-        return Ok(json!({"revision":graph.revision,(key):[],"next_after":next}));
-    }
-    let mut selected: BTreeMap<_, Requirements<'_>> = roots
-        .iter()
-        .map(|(id, _)| (*id, Requirements::default()))
+    entries: impl IntoIterator<Item = Id>,
+) -> BTreeMap<Id, Requirements<'_>> {
+    let mut selected: BTreeMap<_, Requirements<'_>> = entries
+        .into_iter()
+        .map(|id| (id, Requirements::default()))
         .collect();
     for (&id, node) in &graph.nodes {
         let Node::Requirement {
             expected_result,
-            inputs,
-            substitute,
             targets,
             statement,
             retained,
@@ -193,11 +237,9 @@ pub(super) fn project(
             continue;
         };
         let [target] = targets.as_slice() else {
-            if case.is_none() {
-                for target in targets {
-                    if let Some(requirements) = selected.get_mut(target) {
-                        requirements.add_shared(id);
-                    }
+            for target in targets {
+                if let Some(requirements) = selected.get_mut(target) {
+                    requirements.add_shared(id);
                 }
             }
             continue;
@@ -205,15 +247,6 @@ pub(super) fn project(
         let Some(requirements) = selected.get_mut(target) else {
             continue;
         };
-        if let Some((case_inputs, case_result)) = &case {
-            if substitute.is_none()
-                && inputs == case_inputs
-                && let Some(result) = expected_result
-            {
-                requirements.example.record(id, result == case_result);
-            }
-            continue;
-        }
         let evidence = if postcondition.is_some()
             || *preserve_reference
             || preserve_result_from.is_some()
@@ -237,6 +270,30 @@ pub(super) fn project(
             occurrences: 1,
         });
     }
+    selected
+}
+
+pub(super) fn project(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    roots: Vec<(Id, Value)>,
+    next: Option<Id>,
+    c_api: bool,
+    case: Option<ExampleCase>,
+) -> Outcome<Value> {
+    let entries = || roots.iter().map(|(id, _)| *id);
+    let comparisons = case
+        .map(|case| compare_cases(graph, memberships, entries(), case))
+        .transpose()?;
+    let key = if c_api { "exports" } else { "functions" };
+    if roots.is_empty() {
+        return Ok(json!({"revision":graph.revision,(key):[],"next_after":next}));
+    }
+    let selected = if comparisons.is_some() {
+        BTreeMap::new()
+    } else {
+        collect_requirements(graph, entries())
+    };
 
     let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
     let mut statement_budget = STATEMENT_BUDGET;
@@ -265,17 +322,11 @@ pub(super) fn project(
                 unreachable!("a function membership refers to a module");
             };
             object.insert("module".into(), json!({"id":module,"name":name}));
-            let requirements = &selected[&id];
-            if let Some((inputs, result)) = &case {
-                let evidence =
-                    if example_target_matches(graph, memberships, id, result.ty(), inputs) {
-                        requirements.example.view()
-                    } else {
-                        json!({"status":"incompatible"})
-                    };
-                object.insert("saved_example".into(), evidence);
+            if let Some(comparisons) = &comparisons {
+                object.insert("saved_example".into(), json!(comparisons[&id]));
                 return summary;
             }
+            let requirements = &selected[&id];
             if !requirements.shared.is_empty() {
                 object.insert("shared_requirements".into(), json!(requirements.shared));
             }
