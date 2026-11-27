@@ -31,7 +31,15 @@ pub(crate) struct Fold {
 
 pub(crate) enum Update {
     Independent(Vec<Reducer>),
-    Coupled { function: Id, fields: usize },
+    Coupled {
+        function: Id,
+        fields: usize,
+    },
+    Finite {
+        function: Id,
+        fields: usize,
+        phase: usize,
+    },
 }
 
 pub(crate) struct Plan {
@@ -50,6 +58,8 @@ pub(crate) struct Receipt {
     record_folds: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     coupled_folds: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    finite_folds: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -70,6 +80,7 @@ impl Plan {
                 affine_folds: None,
                 record_folds: None,
                 coupled_folds: None,
+                finite_folds: None,
                 skipped: BTreeMap::new(),
             },
         };
@@ -108,9 +119,9 @@ impl Plan {
                             join(source, function, table)
                         })
                     },
-                    |function, record| {
+                    |function, record, phase| {
                         *record_proofs.entry(function).or_insert_with(|| {
-                            equivalence::prove_modular_record_update(source, function, record)
+                            equivalence::prove_record_byte_update(source, function, record, phase)
                         })
                     },
                 )
@@ -119,6 +130,7 @@ impl Plan {
                 Ok(schedule) => {
                     match &schedule.update {
                         Update::Coupled { .. } => *plan.receipt.coupled_folds.get_or_insert(0) += 1,
+                        Update::Finite { .. } => *plan.receipt.finite_folds.get_or_insert(0) += 1,
                         Update::Independent(_) if matches!(schedule.ty, Type::Record(_)) => {
                             *plan.receipt.record_folds.get_or_insert(0) += 1;
                         }
@@ -143,7 +155,7 @@ fn fold_steps(
     byte: Id,
     update: Id,
     mut prove: impl FnMut(Id, Id) -> Result<Join, &'static str>,
-    mut prove_record: impl FnMut(Id, Id) -> Result<bool, &'static str>,
+    mut prove_record: impl FnMut(Id, Id, Option<Id>) -> Result<bool, &'static str>,
 ) -> Result<Fold, &'static str> {
     const UNSUPPORTED: &str = "unsupported_update_shape";
     let Node::Parameter { ty, .. } = graph.nodes[&state] else {
@@ -153,24 +165,37 @@ fn fold_steps(
         (Type::I32, _) => vec![(None, update)],
         (Type::Record(record), Node::Call { .. }) => {
             let fields = graph.record_fields(record).expect("validated fold state");
-            if fields.is_empty()
-                || fields.iter().any(|field| {
-                    !matches!(graph.nodes[field], Node::RecordField { ty: Type::I32, .. })
-                })
-            {
+            if fields.is_empty() {
                 return Err(UNSUPPORTED);
             }
-            let function = step(graph, update, state, byte, None, ty).ok_or(UNSUPPORTED)?;
-            if !prove_record(function, record)? {
-                return Err("nonlinear_transition");
+            let mut phase = None;
+            for (index, field) in fields.iter().enumerate() {
+                match graph.nodes[field] {
+                    Node::RecordField { ty: Type::I32, .. } => {}
+                    Node::RecordField { ty: Type::Bool, .. } if phase.is_none() => {
+                        phase = Some(index);
+                    }
+                    _ => return Err(UNSUPPORTED),
+                }
             }
-            return Ok(Fold {
-                ty,
-                update: Update::Coupled {
+            let function = step(graph, update, state, byte, None, ty).ok_or(UNSUPPORTED)?;
+            if !prove_record(function, record, phase.map(|index| fields[index]))? {
+                return Err(if phase.is_some() {
+                    "counter_dependent_transition"
+                } else {
+                    "nonlinear_transition"
+                });
+            }
+            let fields = fields.len();
+            let update = match phase {
+                Some(phase) => Update::Finite {
                     function,
-                    fields: fields.len(),
+                    fields,
+                    phase,
                 },
-            });
+                None => Update::Coupled { function, fields },
+            };
+            return Ok(Fold { ty, update });
         }
         (Type::Record(expected), Node::RecordValue { record, fields })
             if expected == *record && !fields.is_empty() =>

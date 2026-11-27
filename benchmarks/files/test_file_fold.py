@@ -18,6 +18,11 @@ from benchmarks.files.derive_coupled_join import (
     seed as seed_coupled,
 )
 from benchmarks.files.derive_fold_lookup import seed as seed_lookup
+from benchmarks.files.derive_finite_join import (
+    EXCEPTION_BYTE as FINITE_WITNESS_BYTE,
+    EXCEPTION_COUNT as FINITE_WITNESS_COUNT,
+    seed as seed_finite,
+)
 from benchmarks.files.derive_variable_join import (
     HIDDEN_BYTE as AFFINE_WITNESS_BYTE,
     HIDDEN_STATE as AFFINE_WITNESS_STATE,
@@ -517,6 +522,34 @@ class FileFoldTests(unittest.TestCase):
                 self.assertEqual(numbers, coupled_totals(initial, contents, nonlinear=nonlinear))
                 self.assertEqual(self.project.read_bytes(), source)
         self.assertNotEqual(coupled_totals(initial, contents), coupled_totals(initial, contents, nonlinear=True))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_finite_join_preserves_open_quotes_and_rejects_counter_dependent_state(self):
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        for nonlinear in (False, True):
+            with self.subTest(nonlinear=nonlinear):
+                name = "dependent" if nonlinear else "csv"
+                self.project = self.folder / (name + ".spg.json")
+                seed_finite(self.binary, self.project, nonlinear=nonlinear, initial=FINITE_WITNESS_COUNT)
+                source = self.project.read_bytes()
+                result = self.success("deliver", revision=1, output=name, edits=[], fold_parallel_lanes=4)
+                profile = result["fold_parallel"]
+                self.assertEqual(profile.get("finite_folds", 0), int(not nonlinear), profile)
+                if nonlinear:
+                    self.assertEqual(profile["skipped"], {"counter_dependent_transition":1})
+                count = 512 * 1024
+                contents = bytes([FINITE_WITNESS_BYTE]) + b"\n" * count
+                incoming.write_bytes(contents)
+                status = run([self.folder / name, incoming, outgoing], capture_output=True, timeout=5)
+                self.assertEqual(status.returncode, 0, status)
+                expected = (FINITE_WITNESS_COUNT, 1) if nonlinear else (FINITE_WITNESS_COUNT + count, 0)
+                self.assertEqual(tuple(map(int, outgoing.read_text().splitlines())), expected)
+                if not nonlinear:
+                    incoming.write_bytes(b'"' + b"\n" * count)
+                    status = run([self.folder / name, incoming, outgoing], capture_output=True, timeout=5)
+                    self.assertEqual(status.returncode, 0, status)
+                    self.assertEqual(tuple(map(int, outgoing.read_text().splitlines())), (FINITE_WITNESS_COUNT, 1))
+                self.assertEqual(self.project.read_bytes(), source)
 
 
 if __name__ == "__main__":

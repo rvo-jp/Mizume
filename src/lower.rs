@@ -232,6 +232,14 @@ fn emit_fold_schedules(
                 emit_coupled_fold(id, fold.ty, *function, *fields, module),
                 Vec::new(),
             ),
+            fold_parallel::Update::Finite {
+                function,
+                fields,
+                phase,
+            } => (
+                emit_finite_fold(id, fold.ty, *function, *fields, *phase, module),
+                Vec::new(),
+            ),
         };
         let column_ptr = if columns.is_empty() {
             "null".to_owned()
@@ -338,7 +346,7 @@ fn emit_independent_fold(
         "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
     )
     .unwrap();
-    emit_fold_summary(id, Type::I32, 1, &updates, module);
+    emit_fold_summary(id, Type::I32, 1, None, &updates, module);
     (updates.len(), columns)
 }
 
@@ -393,7 +401,56 @@ fn emit_coupled_fold(
             format!("{{ {} }}", initial.join(", ")),
         ));
     }
-    emit_fold_summary(id, state, fields, &updates, module);
+    emit_fold_summary(id, state, fields, None, &updates, module);
+    updates.len() * fields
+}
+
+fn emit_finite_fold(
+    id: Id,
+    state: Type,
+    function: Id,
+    fields: usize,
+    phase: usize,
+    module: &mut String,
+) -> usize {
+    let ty = llvm_type(state);
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state\n  %phase = extractvalue {ty} %original, {phase}\n  %start = select i1 %phase, i64 {fields}, i64 0\n  %selected = getelementptr i32, ptr %summary, i64 %start"
+    ).unwrap();
+    let mut record = "%original".to_owned();
+    for field in 0..fields {
+        writeln!(module,
+            "  %part_ptr{field} = getelementptr i32, ptr %selected, i64 {field}\n  %part{field} = load i32, ptr %part_ptr{field}"
+        ).unwrap();
+        let field_ty = if field == phase {
+            writeln!(module, "  %joined{field} = trunc i32 %part{field} to i1").unwrap();
+            "i1"
+        } else {
+            writeln!(module,
+                "  %old{field} = extractvalue {ty} %original, {field}\n  %joined{field} = add i32 %old{field}, %part{field}"
+            ).unwrap();
+            "i32"
+        };
+        let next = format!("%merged{field}");
+        writeln!(
+            module,
+            "  {next} = insertvalue {ty} {record}, {field_ty} %joined{field}, {field}"
+        )
+        .unwrap();
+        record = next;
+    }
+    writeln!(module, "  store {ty} {record}, ptr %state\n  ret void\n}}").unwrap();
+    let initial: Vec<_> = (0..fields)
+        .map(|field| if field == phase { "i1 true" } else { "i32 0" })
+        .collect();
+    let updates = [
+        (("mizume.fn", function), "zeroinitializer".to_owned()),
+        (
+            ("mizume.fn", function),
+            format!("{{ {} }}", initial.join(", ")),
+        ),
+    ];
+    emit_fold_summary(id, state, fields, Some(phase), &updates, module);
     updates.len() * fields
 }
 
@@ -401,6 +458,7 @@ fn emit_fold_summary(
     id: Id,
     state: Type,
     fields: usize,
+    phase: Option<usize>,
     updates: &[((&str, Id), String)],
     module: &mut String,
 ) {
@@ -429,7 +487,7 @@ fn emit_fold_summary(
     for update in 0..updates.len() {
         for field in 0..fields {
             let slot = update * fields + field;
-            let value = if matches!(state, Type::Record(_)) {
+            let mut value = if matches!(state, Type::Record(_)) {
                 writeln!(
                     module,
                     "  %result{slot} = extractvalue {ty} %value{update}, {field}"
@@ -439,6 +497,10 @@ fn emit_fold_summary(
             } else {
                 format!("%value{update}")
             };
+            if phase == Some(field) {
+                writeln!(module, "  %flag{slot} = zext i1 {value} to i32").unwrap();
+                value = format!("%flag{slot}");
+            }
             writeln!(module,
                 "  %dest{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {value}, ptr %dest{slot}"
             ).unwrap();

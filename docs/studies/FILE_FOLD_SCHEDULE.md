@@ -103,6 +103,12 @@ CRC、バイトの合計、入力によって倍率を変える指紋を同じ�
 
 同じ確定版から順次と並列を発行し、両方式で独立した6入力に合格した。macOS arm64、8 MiB・各12回で中央値9.12 msから6.63 ms、最大常駐メモリの中央値は2.30 MiBと2.34 MiBだった。独立した100組の結合も一致した。一組の状態だけ別のビットを反転する版は、証明で反例が出て順次処理が残った。利用側に現れるフィールドの順序とノードIDの順序を意図的に変えた試験でも同じ判定を得た。フィールド数が増えると要約用の状態数と結合費用が増えるため、大きな状態での性能は別に評価する。 [ネイティブ実測](../measurements/coupled-record-join-kernel.json)・[全状態の校正](../measurements/coupled-record-join-proof.json)
 
+### 引用符の内外で異なる解釈を結合する
+
+CSV の引用符の外にある改行を数える。引用符内の改行は同じレコードの一部であり、続く区間の解釈は先行入力の状態で変わる。計数器の現在値が引用符の遷移にも計数値の増分にも影響しないと全状態について証明できれば、各区間を引用符の内側・外側の二通りから処理できる。結合時には実際の開始状態に対応する終了状態と増分を採用する。今回の実装は行区切りの数と最後の引用符状態を返し、CSV の構文検証やフィールド抽出は対象外。 [CSV の引用符と改行](https://www.rfc-editor.org/rfc/rfc4180.html#section-2)
+
+独立した CSV パーサーで、引用符内の改行とエスケープされた二重引用符を含む5入力の件数を照合した。二重引用符が区間境界をまたいでも一致した。同じ SPG から発行し、macOS arm64、8 MiB・各12回の中央値は順次12.97 ms、並列6.86 msだった。8 MiB のデータには204,600件のレコードがあり、両方式の計数が一致した。計数が特定値のときだけ引用符の解釈を変える対照は、具体的な状態と入力の反例で結合を拒否し、元の解釈で処理した。 [実行結果](../measurements/finite-record-join-kernel.json)・[証明と反例](../measurements/finite-record-join-proof.json)
+
 ## 再現
 
 ```sh
@@ -120,4 +126,6 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join --kernel 
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.file_fold_bundle --parallel --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join --kernel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join --kernel --repetitions 12
 ```

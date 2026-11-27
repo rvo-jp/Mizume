@@ -1,0 +1,38 @@
+{
+  "csv": {
+    "proof": {
+      "status": "equivalent"
+    },
+    "seconds": 0.137431624927558
+  },
+  "counter_dependent_control": {
+    "proof": {
+      "baseline_result": {
+        "fields": {
+          "1": true,
+          "2": 1374245
+        },
+        "record": 3
+      },
+      "candidate_result": {
+        "fields": {
+          "1": false,
+          "2": 1374245
+        },
+        "record": 3
+      },
+      "inputs": [
+        {
+          "fields": {
+            "1": false,
+            "2": 1374245
+          },
+          "record": 3
+        },
+        83
+      ],
+      "status": "different"
+    },
+    "seconds": 1.5780897919321433
+  }
+}
