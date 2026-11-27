@@ -619,7 +619,7 @@ pub(crate) enum PublicFunction {
     Named { module: IdOrName, name: String },
 }
 
-fn unique_named(
+pub(crate) fn unique_named(
     mut ids: impl Iterator<Item = Id>,
     kind: &str,
     name: &str,

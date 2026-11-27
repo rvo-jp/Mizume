@@ -55,6 +55,14 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
 
+API の使い方を調べる場合は `overview` に `view:"public_api"` と関数名またはモジュール名・ID を指定する。モジュールの公開関数について、現在のリビジョン、モジュール名と ID、関数の署名と ID、関数を単独で直接指定した要求を返す。必要なら `include_file_effects:true` や `include_file_paths:true` を加える。読み書きで対象を探す場合は `file_effect` で絞れる。実装は ID を指定した `nodes` で取得できる。
+
+```sh
+mizume call project.spg.json overview '{"view":"public_api","names":["normalize"]}'
+```
+
+`requirements` の各行には根拠の種類 `evidence` が付く。`saved_example` は保存した実行例、`saved_condition` は結果互換性や呼び出し制約などの保存条件、`statement` は記述した要求。照会自体は例や条件を実行しない。同じ文と保持状態を持つ実行例は代表 ID と `occurrences` にまとめる。各関数は最大4行。追加の行がある場合は `requirements_omitted:true` を返し、長い文やページの文量上限を超える文には `statement_omitted:true` を返す。詳細は `nodes` に要求 ID、全参照元は関数 ID を `incoming_to` に指定する。空の配列は該当する直接要求が登録されていないことを示す。
+
 `overview` に `include_nodes: true` を指定すると、現在のページのルートと包含子孫を ID ごとの `nodes` マップで一括取得できる。関数名やモジュールで絞り込むと表示された関数が起点になる。呼び出し先や要求から実装への参照はたどらない。マップの非整形 JSON が 12 KiB を超えると、ルート一覧に `nodes_omitted: "byte_limit"` を添える。残りのバイト数に収まる部分木があれば、`partial.roots` にそのルート ID を、`partial.nodes` に当該部分木の全ノードを返す。ページの ID 順に各ルートを試し、収まらない部分木を飛ばして後続を調べる。未収録の関数は名前で絞るか `nodes` の部分木照会で取得する。
 
 `overview` に `include_node_guide: true` を指定すると、`node_guide` に `describe` と同じノードの型とフィールドの説明が付く。初めて扱う種類のノードを作る際に、リビジョンと説明を一度に取得できる。

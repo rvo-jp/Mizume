@@ -745,6 +745,103 @@ fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
 }
 
 #[test]
+fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = Vec::new();
+    for (module, exported) in [("atlas", true), ("birch", true), ("cedar", false)] {
+        let parameter = edits.len() + 1;
+        let body = parameter + 1;
+        let result = parameter + 2;
+        let function = parameter + 3;
+        let exports = if exported { vec![function] } else { Vec::new() };
+        for node in [
+            json!({"kind":"parameter","name":"n","ty":"i32"}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"read","binding":parameter}),
+            json!({"kind":"function","name":"normalize","params":[parameter],
+                   "body":body,"result":result,"returns":"i32"}),
+            json!({"kind":"module","name":module,"functions":[function],"exports":exports}),
+        ] {
+            edits.push(insert(node));
+        }
+    }
+    for input in [-7, 27] {
+        edits.push(insert(json!({"kind":"requirement","targets":[4],
+                                 "statement":"Preserve the input","retained":true,
+                                 "inputs":[input],"expected_result":input})));
+    }
+    edits.push(insert(json!({"kind":"requirement","targets":[4],
+                             "statement":"詳".repeat(481)})));
+    edits.push(insert(json!({"kind":"requirement","targets":[4,9],
+                             "statement":"Only shown when inspecting both functions"})));
+    for statement in ["Third", "Fourth", "Fifth"] {
+        edits.push(insert(
+            json!({"kind":"requirement","targets":[4],"statement":statement}),
+        ));
+    }
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+
+    let by_name = json!({"view":"public_api","names":["normalize"]});
+    assert_eq!(
+        tool(&mut session, "overview", by_name).1,
+        json!({"revision":1,"next_after":null,"functions":[
+            {"id":4,"module":{"id":5,"name":"atlas"},"name":"normalize",
+             "parameters":[{"name":"n","type":"i32"}],"returns":"i32",
+             "requirements_omitted":true,"requirements":[
+                 {"id":16,"retained":true,"evidence":"saved_example","occurrences":2,
+                  "statement":"Preserve the input"},
+                 {"id":18,"retained":false,"evidence":"statement","occurrences":1,
+                  "statement_omitted":true},
+                 {"id":20,"retained":false,"evidence":"statement","occurrences":1,"statement":"Third"},
+                 {"id":21,"retained":false,"evidence":"statement","occurrences":1,"statement":"Fourth"}
+             ]},
+            {"id":9,"module":{"id":10,"name":"birch"},"name":"normalize",
+             "parameters":[{"name":"n","type":"i32"}],"returns":"i32","requirements":[]}
+        ]}),
+    );
+    let exact = tool(&mut session, "nodes", json!({"ids":[16]})).1;
+    assert_eq!(exact["nodes"][0]["node"]["expected_result"], -7);
+    let by_module = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":10}),
+    )
+    .1;
+    assert_eq!(by_module["functions"].as_array().unwrap().len(), 1);
+    assert_eq!(by_module["functions"][0]["id"], 9);
+    assert_eq!(
+        by_module,
+        tool(
+            &mut session,
+            "overview",
+            json!({"view":"public_api","module":"birch"})
+        )
+        .1
+    );
+    let (failed, missing) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"unknown"}),
+    );
+    assert!(failed && diagnostic(&missing, "name_not_found"));
+    let regular = tool(&mut session, "overview", json!({"names":["normalize"]})).1;
+    assert_eq!(regular["roots"].as_array().unwrap().len(), 3);
+
+    for query in [
+        json!({"view":"public_api"}),
+        json!({"view":"public_api","names":["normalize"],"include_nodes":true}),
+    ] {
+        let (failed, diagnostics) = tool(&mut session, "overview", query);
+        assert!(failed && diagnostic(&diagnostics, "invalid_arguments"));
+    }
+    session.close();
+}
+
+#[test]
 fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

@@ -1,3 +1,4 @@
+mod api_usage;
 mod release_selection;
 
 use crate::{
@@ -9,7 +10,7 @@ use crate::{
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, NativeTarget, Node, Type},
     native,
     protocol::{Request, execute},
-    refactor::PublicMigration,
+    refactor::{IdOrName, PublicMigration, unique_named},
     review::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
         plan::MAX_REQUIREMENT_REVISIONS,
@@ -181,7 +182,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     edits["items"]["properties"]["header"] = json!({"type":"string"});
     edits["items"]["properties"]["sha256"] = node["properties"]["sha256"].clone();
     edits["items"]["properties"]["targets"] = archive_targets_schema();
-    edits["items"]["properties"]["accumulator"] = id_or_name;
+    edits["items"]["properties"]["accumulator"] = id_or_name.clone();
     edits["items"]["properties"]["example_source"] = json!({"type":"object","required":["commit","entry"],
         "properties":{"commit":git_commit,"entry":id},"additionalProperties":false});
     edits["items"]["properties"]["isolate_as"] = json!({"type":"string","minLength":1});
@@ -234,8 +235,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or module to list its functions. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api and a selector, get exported signatures and requirements targeting just that function, without implementation. Use nodes to inspect their IDs and conditions. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api"]},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -536,9 +537,16 @@ fn tool(
     })
 }
 
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum OverviewView {
+    PublicApi,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Overview {
+    view: Option<OverviewView>,
     #[serde(default)]
     include_node_guide: bool,
     #[serde(default)]
@@ -549,7 +557,7 @@ struct Overview {
     include_file_paths: bool,
     file_effect: Option<FileEffect>,
     after: Option<Id>,
-    module: Option<Id>,
+    module: Option<IdOrName>,
     #[serde(default)]
     names: Vec<String>,
 }
@@ -1082,26 +1090,54 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             format!("request at most {MAX_NAMES} names"),
         ));
     }
+    let public_api = args.view == Some(OverviewView::PublicApi);
+    if public_api
+        && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
+            || args.include_nodes
+            || args.include_node_guide)
+    {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "public_api needs names, a module, or a file effect filter and excludes bodies and node guides",
+        ));
+    }
     let names: BTreeSet<_> = args.names.iter().map(String::as_str).collect();
     let graph = kernel.committed();
-    if let Some(module) = args.module
-        && !matches!(graph.nodes.get(&module), Some(Node::Module { .. }))
-    {
-        return Err(failure("invalid_module", module, "expected a module ID"));
-    }
+    let module = match args.module {
+        Some(IdOrName::Id(module)) => {
+            if !matches!(graph.nodes.get(&module), Some(Node::Module { .. })) {
+                return Err(failure("invalid_module", module, "expected a module ID"));
+            }
+            Some(module)
+        }
+        Some(IdOrName::Name(name)) => Some(unique_named(
+            graph.nodes.iter().filter_map(|(&id, node)| match node {
+                Node::Module {
+                    name: candidate, ..
+                } if candidate == &name => Some(id),
+                _ => None,
+            }),
+            "module",
+            &name,
+            None,
+        )?),
+        None => None,
+    };
     let memberships = graph.function_memberships();
     let after = cursor(args.after)?;
     let effects =
         (args.include_file_effects || args.include_file_paths || args.file_effect.is_some())
             .then(|| EffectIndex::build(graph, args.include_file_paths));
-    let roots_only = names.is_empty() && args.module.is_none() && args.file_effect.is_none();
+    let roots_only = names.is_empty() && module.is_none() && args.file_effect.is_none();
     let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
         let summary = match node {
             Node::Function { name, returns, params, .. } => {
                 let member = memberships.get(&id);
                 if (!names.is_empty() && !names.contains(name.as_str()))
                     || (roots_only && member.is_some())
-                    || args.module.is_some_and(|module| member.is_none_or(|m| m.module != module))
+                    || (public_api && member.is_none_or(|member| !member.exported))
+                    || module.is_some_and(|module| member.is_none_or(|m| m.module != module))
                 {
                     return None;
                 }
@@ -1150,6 +1186,9 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         Some((id, summary))
     }).take(PAGE + 1).collect();
     let next = page(&mut roots);
+    if public_api {
+        return Ok(api_usage::project(graph, &memberships, roots, next));
+    }
     let mut result = json!({"revision":graph.revision,"entry":graph.entry,"next_id":graph.next_id,
         "node_count":graph.nodes.len(),"next_after":next});
     if args.include_nodes {

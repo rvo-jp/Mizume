@@ -1,0 +1,164 @@
+use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
+use crate::model::{Graph, Id, Membership, Node};
+use serde::Serialize;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const MAX_REQUIREMENTS: usize = 4;
+const STATEMENT_LIMIT: usize = 480;
+const STATEMENT_BUDGET: usize = 4 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Evidence {
+    Statement,
+    SavedExample,
+    SavedCondition,
+}
+
+struct Requirement<'a> {
+    id: Id,
+    statement: &'a str,
+    retained: bool,
+    evidence: Evidence,
+    occurrences: usize,
+}
+
+#[derive(Default)]
+struct Requirements<'a> {
+    groups: Vec<Requirement<'a>>,
+    omitted: bool,
+}
+
+impl<'a> Requirements<'a> {
+    fn add(&mut self, requirement: Requirement<'a>) {
+        if let Some(group) = self.groups.iter_mut().find(|group| {
+            requirement.evidence == Evidence::SavedExample
+                && group.evidence == Evidence::SavedExample
+                && group.statement == requirement.statement
+                && group.retained == requirement.retained
+        }) {
+            group.occurrences += 1;
+        } else if self.groups.len() < MAX_REQUIREMENTS {
+            self.groups.push(requirement);
+        } else {
+            self.omitted = true;
+        }
+    }
+}
+
+pub(super) fn project(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    roots: Vec<(Id, Value)>,
+    next: Option<Id>,
+) -> Value {
+    if roots.is_empty() {
+        return json!({"revision":graph.revision,"functions":[],"next_after":next});
+    }
+    let mut selected: BTreeMap<_, Requirements<'_>> = roots
+        .iter()
+        .map(|(id, _)| (*id, Requirements::default()))
+        .collect();
+    for (&id, node) in &graph.nodes {
+        let Node::Requirement {
+            expected_result,
+            targets,
+            statement,
+            retained,
+            postcondition,
+            preserve_reference,
+            preserve_result_from,
+            delegation,
+            allowed_file_effects,
+            file_read_limits,
+            forbid_calls,
+            parameter_flow,
+            ..
+        } = node
+        else {
+            continue;
+        };
+        let [target] = targets.as_slice() else {
+            continue;
+        };
+        let Some(requirements) = selected.get_mut(target) else {
+            continue;
+        };
+        let evidence = if postcondition.is_some()
+            || *preserve_reference
+            || preserve_result_from.is_some()
+            || delegation.is_some()
+            || allowed_file_effects.is_some()
+            || file_read_limits.is_some()
+            || forbid_calls.is_some()
+            || parameter_flow.is_some()
+        {
+            Evidence::SavedCondition
+        } else if expected_result.is_some() {
+            Evidence::SavedExample
+        } else {
+            Evidence::Statement
+        };
+        requirements.add(Requirement {
+            id,
+            statement,
+            retained: *retained,
+            evidence,
+            occurrences: 1,
+        });
+    }
+
+    let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
+    let mut statement_budget = STATEMENT_BUDGET;
+    let functions: Vec<_> = roots
+        .into_iter()
+        .map(|(id, mut summary)| {
+            let Node::Function { params, .. } = &graph.nodes[&id] else {
+                unreachable!("public API includes only functions");
+            };
+            let object = summary.as_object_mut().expect("summary is an object");
+            object.remove("kind");
+            object.remove("exported");
+            let module = memberships[&id].module;
+            let Node::Module { name, .. } = &graph.nodes[&module] else {
+                unreachable!("a function membership refers to a module");
+            };
+            object.insert("module".into(), json!({"id":module,"name":name}));
+            if let Some((parameters, bytes)) = overview_parameters(graph, params, parameter_budget)
+            {
+                object.remove("parameter_count");
+                object.insert("parameters".into(), json!(parameters));
+                parameter_budget -= bytes;
+            }
+            let requirements = &selected[&id];
+            if requirements.omitted {
+                object.insert("requirements_omitted".into(), json!(true));
+            }
+            let rows: Vec<_> = requirements
+                .groups
+                .iter()
+                .map(|group| {
+                    let mut row = json!({
+                        "id": group.id, "retained": group.retained,
+                        "evidence": group.evidence, "occurrences": group.occurrences,
+                    });
+                    if group.statement.len() <= STATEMENT_LIMIT {
+                        let encoded = json!(group.statement);
+                        let bytes = encoded.to_string().len();
+                        if bytes <= statement_budget {
+                            row["statement"] = encoded;
+                            statement_budget -= bytes;
+                            return row;
+                        }
+                    }
+                    row["statement_omitted"] = json!(true);
+                    row
+                })
+                .collect();
+            object.insert("requirements".into(), json!(rows));
+            summary
+        })
+        .collect();
+    json!({"revision":graph.revision,"functions":functions,"next_after":next})
+}
