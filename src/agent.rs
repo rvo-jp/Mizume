@@ -68,6 +68,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                                     "edits":{"type":"array","maxItems":MAX_EDITS,"items":{"type":"object","required":["op"],
                                         "properties":{"op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
+    let mut page_cursor = id.clone();
+    page_cursor["description"] = json!(
+        "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination."
+    );
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let node = node_schema(&id);
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
@@ -227,7 +231,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
         json!({"base":{"type":"string"},"base_commit":{"type":"string"},"revision":revision,
-            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence","postcondition"]},"after":id,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"}}),
+            "section":{"enum":["requirements","requirement_changes","prior_rules","prior_c_abi","impact_path","preservation","prior_examples","prior_summary","boundaries","functions","equivalence","postcondition"]},"after":page_cursor,"target":id,"base_predicate":id,"compare_baseline":{"type":"boolean"},"reuse":{"type":"boolean"},"example_scope":{"enum":["superseded","affected"]},"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"}}),
         &[],
         true,
     );
@@ -245,8 +249,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue paged views. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"case_decision":{"type":"boolean"},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use a positive next_after to continue; null ends pagination. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":page_cursor,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"case_decision":{"type":"boolean"},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -256,9 +260,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "max_depth":depth,"matching":matching,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
-                    "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
+                    "items":{"type":"object","properties":{"root":id,"after":page_cursor,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":IncomingKind::ALL},"incoming_context":{"type":"boolean"},"after":id}),
+                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":IncomingKind::ALL},"incoming_context":{"type":"boolean"},"after":page_cursor}),
             &[],
             true
         ),
@@ -580,6 +584,7 @@ struct Overview {
     #[serde(default)]
     include_file_paths: bool,
     file_effect: Option<FileEffect>,
+    #[serde(default, deserialize_with = "request_cursor")]
     after: Option<Id>,
     module: Option<IdOrName>,
     #[serde(default)]
@@ -604,6 +609,7 @@ struct Nodes {
     file_sizes_only: bool,
     #[serde(default)]
     draft: bool,
+    #[serde(default, deserialize_with = "request_cursor")]
     after: Option<Id>,
 }
 
@@ -611,6 +617,7 @@ struct Nodes {
 #[serde(deny_unknown_fields)]
 struct Subtree {
     root: Id,
+    #[serde(default, deserialize_with = "request_cursor")]
     after: Option<Id>,
     max_depth: Option<usize>,
     matching: Option<Match>,
@@ -793,6 +800,7 @@ struct Review {
     revision: Option<u32>,
     #[serde(default)]
     section: ReviewSection,
+    #[serde(default, deserialize_with = "request_cursor")]
     after: Option<Id>,
     target: Option<Id>,
     base_predicate: Option<Id>,
@@ -1845,6 +1853,17 @@ fn incoming_edge(target: Id, node: &Node) -> Option<IncomingKind> {
     let mut matches = false;
     node.children(|child, _| matches |= child == target);
     matches.then_some(IncomingKind::Containment)
+}
+
+fn request_cursor<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Id>, D::Error> {
+    let Some(id) = Option::<Id>::deserialize(deserializer)? else {
+        return Err(serde::de::Error::custom(
+            "omit after for the first page. A null next_after ends pagination",
+        ));
+    };
+    Ok(Some(id))
 }
 
 fn cursor(after: Option<Id>) -> Outcome<(std::ops::Bound<Id>, std::ops::Bound<Id>)> {

@@ -73,6 +73,8 @@ python3 -m benchmarks.agents.api_case_scope
 
 200件では、同じ課題と反復の組の差の中央値で23,514.5入力トークン、5.80秒減った。ページ送りの記録不足1試行では、Codex CLI が57,269件の異なるツール呼び出し ID と約1.67億バイトの応答本文を報告した。主に最後の `next_after:null` を `after:null` として送り、先頭ページから再開する経路を反復した。モデル入力は163,515トークンで、この応答合計とは桁が異なった。反復を組んだ主体は未特定。表は全試行を含む中央値で、対象は合成 SPG の読み取りに限る。
 
+同じ200件を10ページ辿って終端を再送すると、比較時の版は先頭ページを返した。現在の版は `after:null` に `invalid_arguments` と終了の指示を返す。先頭ページの応答と、全範囲で記録不足を判定する結果を別に照合した。
+
 ```sh
 python3 -m benchmarks.agents.api_case_scope_agents api-case-scope-agents.jsonl --baseline /path/to/e93435a/mizume --decision /path/to/34e7be2/mizume --baseline-commit e93435a --decision-commit 34e7be2
 gzip -dc docs/measurements/api-case-scope-codex.jsonl.gz | python3 -m benchmarks.agents.api_case_scope_agents /dev/stdin --summarize

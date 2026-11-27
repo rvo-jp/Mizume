@@ -1059,6 +1059,27 @@ fn mcp_api_case_decision_checks_candidates_beyond_the_first_page() {
             .all(|entry| entry["saved_example"]["status"] == "differs")
     );
 
+    let mut continuation = query.clone();
+    continuation["after"] = first_page["next_after"].clone();
+    let (failed, last_page) = tool(&mut session, "overview", continuation.clone());
+    assert!(!failed && last_page["next_after"].is_null(), "{last_page}");
+    continuation["after"] = last_page["next_after"].clone();
+    for (name, request) in [
+        ("overview", continuation),
+        ("nodes", json!({"incoming_to":1,"after":null})),
+        ("nodes", json!({"subtrees":[{"root":1,"after":null}]})),
+        ("review", json!({"section":"functions","after":null})),
+    ] {
+        let (failed, ended) = tool(&mut session, name, request);
+        assert!(failed && diagnostic(&ended, "invalid_arguments"), "{ended}");
+        assert!(
+            ended["diagnostics"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("ends pagination")
+        );
+    }
+
     query["case_decision"] = json!(true);
     let (failed, decision) = tool(&mut session, "overview", query.clone());
     assert!(!failed, "{decision}");
