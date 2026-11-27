@@ -34,10 +34,28 @@ pub(crate) struct Receipt {
     probe_sha256: String,
     pub(crate) artifact_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    metrics: Option<Metrics>,
+    pub(crate) metrics: Option<Metrics>,
+}
+
+pub(crate) fn valid_metric_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 48
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+impl Metrics {
+    pub(crate) fn get(&self, name: &str) -> Option<f64> {
+        self.0.get(name).copied()
+    }
 }
 
 impl Approval {
+    pub(crate) fn records_metrics(&self) -> bool {
+        self.metrics
+    }
+
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
             && self.sha256.len() == 64
@@ -133,12 +151,10 @@ fn read_metrics(path: &Path) -> Outcome<Metrics> {
     }
     let report: Metrics = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     if !(1..=16).contains(&report.0.len())
-        || !report.0.iter().all(|(name, value)| {
-            !name.is_empty()
-                && name.len() <= 48
-                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                && value.is_finite()
-        })
+        || !report
+            .0
+            .iter()
+            .all(|(name, value)| valid_metric_name(name) && value.is_finite())
     {
         return Err(invalid());
     }

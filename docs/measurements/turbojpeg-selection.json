@@ -1,0 +1,99 @@
+{
+  "metric": "encoder_acquisitions",
+  "native_timeout_ms": 8000,
+  "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191",
+  "processor_sha256": "e72bb619109fc05d1d6a60eec33ec8f9b76f573f25024c6103e6c4e0bf24fcdb",
+  "releases": {
+    "3.0.0": {
+      "archive_sha256": "00dd9aa1194b24b8fc57792fef0c400056b1127a9b29e96f37c48126d9fd1942",
+      "native_probe": {
+        "artifact_sha256": "75f348c9f1d5451ca862aa623b76a90027f999dc6e981241e393fcd0cc032c1c",
+        "metrics": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191"
+      },
+      "preview_then_publish_requests": 4,
+      "previous_examples": 0,
+      "release_requests": 1,
+      "revision": 2,
+      "selected": "recreate_on_disable",
+      "trials": {
+        "recreate_on_change": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 27.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          }
+        },
+        "recreate_on_disable": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 21.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          }
+        },
+        "reuse": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 12.0,
+            "passed": 30.0,
+            "wrong_mode": 12.0
+          },
+          "rejected": "release_probe_failed"
+        }
+      },
+      "verified_examples": 1
+    },
+    "3.1.0": {
+      "archive_sha256": "f1ccf9666168a7089438d2b1cb9e0e5f76a3bf28de7ff34a9c18c24ed9bef93e",
+      "native_probe": {
+        "artifact_sha256": "9fd25ac607ba738986b8d10cdbb5deb4456b209e9f5449d084727e2ed4dac545",
+        "metrics": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191"
+      },
+      "preview_then_publish_requests": 4,
+      "previous_examples": 1,
+      "release_requests": 1,
+      "revision": 3,
+      "selected": "reuse",
+      "trials": {
+        "recreate_on_change": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 27.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          }
+        },
+        "recreate_on_disable": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 21.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          }
+        },
+        "reuse": {
+          "metrics": {
+            "boundary_checks": 3.0,
+            "encoder_acquisitions": 12.0,
+            "passed": 42.0,
+            "wrong_mode": 0.0
+          }
+        }
+      },
+      "verified_examples": 1
+    }
+  }
+}

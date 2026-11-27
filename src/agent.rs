@@ -1,9 +1,11 @@
+mod release_selection;
+
 use crate::{
     call_policy::{CallPolicy, MAX_EXCEPTIONS},
     check::MAX_DEPTH,
     diagnostic::{DraftReceipt, summarize_native_failures},
     effects::EffectIndex,
-    kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, failure},
+    kernel::{EditChecks, Kernel, Outcome, ReleaseChecks, VerifiedRelease, failure},
     model::{BYTE_LIMIT, FileEffect, Graph, Id, Input, Literal, NativeTarget, Node, Type},
     native,
     protocol::{Request, execute},
@@ -15,6 +17,7 @@ use crate::{
         verification::{add_proof_reuse_counts, verify},
     },
 };
+use release_selection::{MAX_RELEASE_CANDIDATES, ReleaseSelection, select_release};
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
@@ -55,6 +58,13 @@ impl Catalog {
 }
 
 pub(crate) fn tools(catalog: Catalog) -> Value {
+    let release_selection_schema = json!({"type":"object","additionalProperties":false,"required":["metric","candidates"],
+                    "properties":{"metric":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"},"direction":{"enum":["min","max"]},
+                        "candidates":{"type":"array","minItems":2,"maxItems":MAX_RELEASE_CANDIDATES,
+                            "items":{"type":"object","additionalProperties":false,"required":["name","edits"],
+                                "properties":{"name":{"type":"string","pattern":"^[A-Za-z0-9_]{1,48}$"},
+                                    "edits":{"type":"array","maxItems":MAX_EDITS,"items":{"type":"object","required":["op"],
+                                        "properties":{"op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained"]}}}}}}}}});
     let id = json!({"type":"integer","minimum":1,"maximum":u32::MAX});
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
     let node = node_schema(&id);
@@ -273,10 +283,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 when publishing the same candidate. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. If publication fails after commit, retry with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 when publishing the same candidate. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. With a pinned metrics probe, selection compares named edit batches and publishes the unique candidate with the best metric. If publication fails after commit, retry with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
                 "expected_preflight_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+                "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
@@ -642,6 +653,7 @@ struct Deliver {
     #[serde(default)]
     dry_run: bool,
     expected_preflight_sha256: Option<String>,
+    selection: Option<ReleaseSelection>,
     preserve_from: Option<String>,
     baseline_evidence: Option<String>,
     allow_toolchain_change: Option<bool>,
@@ -916,41 +928,42 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 }
                 Err(_) => {}
             }
-            apply(
-                Apply {
-                    revision: args.revision,
-                    call_policy: args.call_policy,
-                    public_migration: args.public_migration,
-                    verify: true,
-                    reuse: false,
-                    repair_from_base: false,
-                    draft: DraftMode::Atomic,
-                    diagnostics: args.diagnostics,
-                    receipt: args.receipt,
-                    edits: args.edits,
-                },
-                kernel,
-                Some(Publication {
-                    path: &path,
-                    dry_run: args.dry_run,
-                    expected_preflight_sha256: args.expected_preflight_sha256.as_deref(),
-                    policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
-                    native_probe: release_policy
-                        .as_ref()
-                        .and_then(|policy| policy.fields.native_probe.as_ref()),
-                    native_headers: release_policy
-                        .as_ref()
-                        .map_or(&[], |policy| policy.fields.native_headers.as_slice()),
-                    preserve_from: args.preserve_from.as_deref(),
-                    baseline_evidence: args.baseline_evidence.as_deref(),
-                    allow_toolchain_change,
-                    plan_from: args.plan_from.as_deref(),
-                    revise_requirements: &revisions,
-                    revise_requirements_for: args.revise_requirements_for,
-                    artifact,
-                    export_library_evidence: args.export_library_evidence,
-                }),
-            )
+            let edits = Apply {
+                revision: args.revision,
+                call_policy: args.call_policy,
+                public_migration: args.public_migration,
+                verify: true,
+                reuse: false,
+                repair_from_base: false,
+                draft: DraftMode::Atomic,
+                diagnostics: args.diagnostics,
+                receipt: args.receipt,
+                edits: args.edits,
+            };
+            let publication = Publication {
+                path: &path,
+                dry_run: args.dry_run,
+                expected_preflight_sha256: args.expected_preflight_sha256.as_deref(),
+                policy_sha256: release_policy.as_ref().map(|policy| policy.sha256.as_str()),
+                native_probe: release_policy
+                    .as_ref()
+                    .and_then(|policy| policy.fields.native_probe.as_ref()),
+                native_headers: release_policy
+                    .as_ref()
+                    .map_or(&[], |policy| policy.fields.native_headers.as_slice()),
+                preserve_from: args.preserve_from.as_deref(),
+                baseline_evidence: args.baseline_evidence.as_deref(),
+                allow_toolchain_change,
+                plan_from: args.plan_from.as_deref(),
+                revise_requirements: &revisions,
+                revise_requirements_for: args.revise_requirements_for,
+                artifact,
+                export_library_evidence: args.export_library_evidence,
+            };
+            if let Some(selection) = args.selection {
+                return select_release(kernel, edits, publication, selection);
+            }
+            apply(edits, kernel, Some(publication))
         }),
         "build" => with_args(args, |args| build(args, kernel)),
         "verify" => with_args(args, |args| verify(kernel, args)),
@@ -1820,38 +1833,18 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             response["refactorings"] = json!(refactorings);
         }
         let (commit, binary) = if let Some(publication) = &publication {
-            let prepared = kernel.prepare_release(
-                checks.policy.as_ref(),
-                checks.migration.as_ref(),
-                ReleaseChecks {
-                    native_headers: publication.native_headers,
-                    baseline: publication.preserve_from,
-                    baseline_evidence: publication.baseline_evidence,
-                    allow_toolchain_change: publication.allow_toolchain_change,
-                    plan: publication.plan_from,
-                    revise_requirements: publication.revise_requirements,
-                    revise_requirements_for: publication.revise_requirements_for,
-                },
-                !edits_empty,
-            )?;
-            let (verified, binary) = native::verified_artifact(
-                kernel.draft()?,
-                publication.path,
-                publication.artifact,
-                publication.export_library_evidence,
-            )?;
-            let library_evidence = publication
-                .export_library_evidence
-                .then(|| kernel.release_library_evidence(&prepared, &binary))
-                .transpose()?;
-            response["verified_requirements"] = json!(verified.native);
+            let StagedRelease {
+                release,
+                binary,
+                library_evidence,
+                verified_requirements,
+            } = stage_release(kernel, &checks, publication, !edits_empty)?;
+            response["verified_requirements"] = json!(verified_requirements);
             let diff = kernel.diff(None)?;
             match args.receipt {
                 ResponseDetail::Full => response["changes"] = json!(diff),
                 ResponseDetail::Summary => response["change_counts"] = diff.counts(),
             }
-            let release =
-                kernel.verify_release(prepared, &binary, &verified, publication.native_probe)?;
             let preflight = publication
                 .policy_sha256
                 .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
@@ -2014,6 +2007,52 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
         }
     }
     result
+}
+
+struct StagedRelease {
+    release: VerifiedRelease,
+    binary: native::VerifiedArtifact,
+    library_evidence: Option<crate::review::evidence::Evidence>,
+    verified_requirements: Vec<Id>,
+}
+
+fn stage_release(
+    kernel: &Kernel,
+    checks: &EditChecks,
+    publication: &Publication<'_>,
+    advance: bool,
+) -> Outcome<StagedRelease> {
+    let prepared = kernel.prepare_release(
+        checks.policy.as_ref(),
+        checks.migration.as_ref(),
+        ReleaseChecks {
+            native_headers: publication.native_headers,
+            baseline: publication.preserve_from,
+            baseline_evidence: publication.baseline_evidence,
+            allow_toolchain_change: publication.allow_toolchain_change,
+            plan: publication.plan_from,
+            revise_requirements: publication.revise_requirements,
+            revise_requirements_for: publication.revise_requirements_for,
+        },
+        advance,
+    )?;
+    let (verified, binary) = native::verified_artifact(
+        kernel.draft()?,
+        publication.path,
+        publication.artifact,
+        publication.export_library_evidence,
+    )?;
+    let library_evidence = publication
+        .export_library_evidence
+        .then(|| kernel.release_library_evidence(&prepared, &binary))
+        .transpose()?;
+    let release = kernel.verify_release(prepared, &binary, &verified, publication.native_probe)?;
+    Ok(StagedRelease {
+        release,
+        binary,
+        library_evidence,
+        verified_requirements: verified.native,
+    })
 }
 
 fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {

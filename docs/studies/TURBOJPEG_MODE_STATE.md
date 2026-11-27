@@ -34,6 +34,12 @@ TurboJPEG 3.0.0 と 3.1.0 の静的ライブラリを使い、同じ `encode_ser
 
 Mizume では承認済みの検査を `deliver` に組み込み、同じ確定版から三候補を検証した。選んだ候補のハッシュを別の合格候補に使うと、発行を拒否して確定版を保持した。正しい候補を発行し、事前検証と発行先の SHA-256 が一致することを確認した。依存を更新するときも旧版のバイナリを維持し、空の系列に関する旧条件を照合した。Rust・C++ の対照は同じ検査で候補を採点した。 別ディレクトリでの再ビルドでも、候補の判定、取得回数、Mizume の発行ファイルのハッシュが一致した。三方式の出力と取得方針が一致したため、この例だけでは採用費用の優位は判断できない。準備の総費用、実行時間、実エージェントの作業は未計測。 [発行結果と対照の記録](../measurements/turbojpeg-release.json)・[候補を確定前に検証する操作](../PROTOCOL.md#確定前に発行候補を比較する)
 
+### 比較から発行までを一回の要求で行う
+
+承認済みの出力検査をそのまま使い、`deliver.selection` に三候補と取得回数を指定した。3.0.0 では解除時だけ取得し直す方針、3.1.0 では再利用を発行した。3.0.0の再利用は引き続き12件のモード違いで候補から外れた。別々に候補を確認して再送する経路では、3回の事前検証と1回の発行が必要だった。一括選択では1要求で各候補を検査し、選択済みのバイナリを再ビルドせずに発行する。検査の起動回数は、別の統合試験で三候補につき三回と確認した。
+
+同点、全候補不合格、計測値欠落、検査中断、承認内容の変更は確定前に拒否する。今回減らせたのは Mizume の発行手順内の要求数と再検証。Rust・C++ の CI でも同じ選択を自動化できるため、検査や候補の準備を含む総費用は別に比較する。 [二版の結果](../measurements/turbojpeg-selection.json)・[選択操作の仕様](../PROTOCOL.md#確定前に発行候補を比較する)
+
 ### 取得回数と実行時間を比較する
 
 同じ公開 C 入口を使う計測用のバイナリで、7×5 と96×96の RGB 画像を比較した。各サイズについて、非可逆を4回続ける系列と、非可逆・可逆を交互に指定する系列を実行した。96×96に対応するため、共通の C アダプターは出力区画を広げて別にビルドした。発行検査に合格した候補を取り込み、各負荷について JPEG のモード、寸法、可逆圧縮時の画素を確認した。同じ依存版で比較する全候補の圧縮バイト列も照合した。旧版で可逆の解除に失敗する再利用候補は計時から除いた。
@@ -59,5 +65,6 @@ macOS arm64、Apple Clang、CMake、Python 3 を使用した。対象のタグ�
 python3 -m benchmarks.compatibility.turbojpeg_mode_state /path/to/libjpeg-turbo
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --one-request
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
 ```

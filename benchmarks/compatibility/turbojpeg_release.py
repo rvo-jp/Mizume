@@ -168,7 +168,28 @@ def controls(root, archive, probe, trials):
     return result
 
 
-def experiment(binary, root, builds):
+def select_release(binary, graph, revision, output, requests):
+    selection = dict(metric="encoder_acquisitions", candidates=[
+        dict(name=name, edits=request["edits"]) for name, request in requests.items()
+    ])
+    reply, selected = call(binary, graph, "deliver", dict(
+        revision=revision, output=output, edits=[], selection=selection))
+    if reply["isError"] or selected["artifact"]["status"] != "published":
+        raise ValueError("selection must publish the unique eligible winner", selected)
+    result = selected["release_selection"]
+    trials = {
+        row["name"]: dict(metrics=row["metrics"],
+                          **({"rejected": "release_probe_failed"} if row["status"] == "rejected" else {}))
+        for row in result["candidates"]
+    }
+    chosen = result["selected"]
+    expected = dict(metrics=trials[chosen]["metrics"], artifact_sha256=selected["artifact"]["sha256"])
+    if result["value"] != expected["metrics"]["encoder_acquisitions"]:
+        raise ValueError("the winning metric must belong to the published bytes", selected)
+    return trials, chosen, expected, selected
+
+
+def experiment(binary, root, builds, *, one_request=False):
     assets = root / "archives"
     assets.mkdir()
     archives = {version: bind_archive(*built, assets) for version, built in builds.items()}
@@ -202,27 +223,30 @@ def experiment(binary, root, builds):
                 ])
                 for index, name in enumerate(POLICIES)
             }
-            trials = {}
-            for name, request in requests.items():
-                trials[name] = preview(binary, graph, request)
+            if one_request:
+                trials, chosen, expected, published = select_release(binary, graph, revision, output, requests)
+            else:
+                trials = {}
+                for name, request in requests.items():
+                    trials[name] = preview(binary, graph, request)
+                    if graph.read_bytes() != before or artifact.exists():
+                        raise ValueError("a preview changed the published state")
+                allowed = [name for name, report in trials.items() if "preflight_sha256" in report]
+                chosen = min(allowed, key=lambda key: trials[key]["metrics"]["encoder_acquisitions"])
+                expected = trials[chosen]
+                alternative = next(policy for policy in allowed if policy != chosen)
+                changed, refusal = call(binary, graph, "deliver",
+                                        dict(requests[alternative], expected_preflight_sha256=expected["preflight_sha256"]))
+                if not changed["isError"] or refusal["diagnostics"][0]["code"] != "release_preflight_changed":
+                    raise ValueError("an alternative may not reuse the selected approval", refusal)
                 if graph.read_bytes() != before or artifact.exists():
-                    raise ValueError("a preview changed the published state")
-            allowed = [name for name, report in trials.items() if "preflight_sha256" in report]
-            chosen = min(allowed, key=lambda key: trials[key]["metrics"]["encoder_acquisitions"])
-            expected = trials[chosen]
-            alternative = next(policy for policy in allowed if policy != chosen)
-            changed, refusal = call(binary, graph, "deliver",
-                                    dict(requests[alternative], expected_preflight_sha256=expected["preflight_sha256"]))
-            if not changed["isError"] or refusal["diagnostics"][0]["code"] != "release_preflight_changed":
-                raise ValueError("an alternative may not reuse the selected approval", refusal)
-            if graph.read_bytes() != before or artifact.exists():
-                raise ValueError("a different approved candidate changed the published state")
-            reply, published = call(binary, graph, "deliver",
-                                    dict(requests[chosen], expected_preflight_sha256=expected["preflight_sha256"]))
-            if (reply["isError"] or published["artifact"]["status"] != "published"
-                    or published["artifact"]["sha256"] != expected["artifact_sha256"]
-                    or published["native_probe"]["metrics"] != expected["metrics"]):
-                raise ValueError("the published program differs from the staged winner", published)
+                    raise ValueError("a different approved candidate changed the published state")
+                reply, published = call(binary, graph, "deliver",
+                                        dict(requests[chosen], expected_preflight_sha256=expected["preflight_sha256"]))
+                if (reply["isError"] or published["artifact"]["status"] != "published"
+                        or published["artifact"]["sha256"] != expected["artifact_sha256"]
+                        or published["native_probe"]["metrics"] != expected["metrics"]):
+                    raise ValueError("the published program differs from the staged winner", published)
             observed = root / "observed.json"
             command([probe, artifact, observed], root)
             if digest(artifact) != expected["artifact_sha256"] or json.loads(observed.read_text()) != expected["metrics"]:
@@ -240,7 +264,9 @@ def experiment(binary, root, builds):
             reports[version] = dict(archive_sha256=archive.stem, revision=published["revision"], selected=chosen,
                                     previous_examples=prior_checked, verified_examples=checked_examples,
                                     trials=trials, native_probe=published["native_probe"],
-                                    different_candidate_refused=refusal["diagnostics"][0]["code"],
+                                    release_requests=1 if one_request else len(requests) + 1,
+                                    **({} if one_request else {
+                                        "different_candidate_refused": refusal["diagnostics"][0]["code"]}),
                                     source_controls=controls(root / f"controls-{version}", archive, probe, trials))
     return dict(processor_sha256=digest(binary), probe_sha256=digest(probe), releases=reports)
 
@@ -249,12 +275,13 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--one-request", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-turbojpeg-release-") as temporary:
         root = Path(temporary).resolve()
         builds = {version: build(args.repository.resolve(), version, RELEASES[version], root / version, static=True)
                   for version in VERSIONS}
-        report = experiment(args.binary.resolve(), root, builds)
+        report = experiment(args.binary.resolve(), root, builds, one_request=args.one_request)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

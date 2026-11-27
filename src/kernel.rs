@@ -255,6 +255,12 @@ impl Kernel {
     }
 
     pub fn begin(&mut self, revision: u32) -> Outcome<()> {
+        self.check_begin(revision)?;
+        self.draft = Some(self.committed.as_ref().clone());
+        Ok(())
+    }
+
+    fn check_begin(&self, revision: u32) -> Outcome<()> {
         if self.draft.is_some() {
             return Err(failure(
                 "transaction_active",
@@ -262,9 +268,7 @@ impl Kernel {
                 "finish the active transaction first",
             ));
         }
-        self.require_revision(revision)?;
-        self.draft = Some(self.committed.as_ref().clone());
-        Ok(())
+        self.require_revision(revision)
     }
 
     fn require_revision(&self, revision: u32) -> Outcome<()> {
@@ -1288,6 +1292,28 @@ impl Kernel {
             approval_sha256,
             artifact_sha256,
         )
+    }
+
+    pub(crate) fn detach_release_draft(&mut self) -> Outcome<Graph> {
+        debug_assert!(
+            self.held_checks.is_none(),
+            "release alternatives use atomic drafts"
+        );
+        self.draft.take().ok_or_else(no_transaction)
+    }
+
+    pub(crate) fn finish_detached_release(
+        &mut self,
+        draft: Graph,
+        release: VerifiedRelease,
+    ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
+        self.check_begin(draft.revision)?;
+        self.draft = Some(draft);
+        let result = self.finish_release(release, false);
+        if result.is_err() {
+            self.rollback().expect("a failed release retains its draft");
+        }
+        result
     }
 
     pub(crate) fn finish_release(
