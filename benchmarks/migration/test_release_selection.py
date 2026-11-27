@@ -194,25 +194,20 @@ int main(int argc, char **argv) {{
         self.assertEqual(rejected["diagnostics"][0]["release_probe_events"]["view"], "first")
         self.assertEqual(rejected["diagnostics"][1]["release_probe_partitions"]["reason"], "incomplete")
 
-    def test_all_observed_failures_preserve_the_saved_release(self):
+    def test_observed_rejections_and_malformed_evidence_preserve_the_saved_release(self):
         self.check_observations()
-        reply, result = self.deliver((4, 4))
-        self.assertTrue(reply["isError"], result)
-        failed, = result["diagnostics"]
-        self.assertEqual(failed["code"], "release_selection_rejected")
-        trials = failed["release_selection"]["candidates"]
-        self.assertEqual([row["status"] for row in trials], ["rejected", "rejected"])
-        self.assertTrue(all(row["diagnostics"][0]["release_probe_events"] for row in trials))
-        self.assertEqual(self.graph.read_bytes(), self.original)
-        self.assertFalse((self.root / library_name("winner")).exists())
-
-    def test_malformed_observations_abort_even_after_a_valid_mismatch(self):
-        self.check_observations()
-        for factor, expected in ((5, "invalid_release_probe_partitions"), (6, "invalid_release_probe_events")):
-            with self.subTest(factor=factor):
-                reply, result = self.deliver((2, factor))
+        for factors, expected in (((4, 4), "release_selection_rejected"),
+                                  ((2, 5), "invalid_release_probe_partitions"),
+                                  ((2, 6), "invalid_release_probe_events")):
+            with self.subTest(factors=factors):
+                reply, result = self.deliver(factors)
                 self.assertTrue(reply["isError"], result)
                 self.assertIn(expected, [issue["code"] for issue in result["diagnostics"]])
+                if expected == "release_selection_rejected":
+                    failed, = result["diagnostics"]
+                    trials = failed["release_selection"]["candidates"]
+                    self.assertEqual([row["status"] for row in trials], ["rejected", "rejected"])
+                    self.assertTrue(all(row["diagnostics"][0]["release_probe_events"] for row in trials))
                 self.assertEqual(self.graph.read_bytes(), self.original)
                 self.assertFalse((self.root / library_name("winner")).exists())
 
@@ -275,10 +270,19 @@ int main(int argc, char **argv) {{
         self.assertEqual(result["release_selection"]["value"], 15)
         self.assertEqual(self.log.read_text().splitlines(), ["10", "10", "15"])
 
-    def test_a_policy_change_during_selection_prevents_publication(self):
+    def test_a_policy_change_during_verification_prevents_publication(self):
         self.change_policy.touch()
-        reply, result = self.deliver((2, 3))
-        self.assertTrue(reply["isError"], result)
-        self.assertEqual(result["diagnostics"][0]["code"], "release_policy_changed")
-        self.assertEqual(self.graph.read_bytes(), self.original)
-        self.assertFalse((self.root / library_name("winner")).exists())
+        output = library_name("winner")
+        edit = dict(op="replace", id=self.factor, node=dict(kind="i32", value=3))
+        for mode in ("selection", "preflight", "delivery"):
+            with self.subTest(mode=mode):
+                if mode == "selection":
+                    reply, result = self.deliver((2, 3))
+                else:
+                    with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(self.policy)}):
+                        reply, result = call(self.binary, self.graph, "deliver", dict(
+                            revision=1, output=output, edits=[edit], dry_run=(mode == "preflight")))
+                self.assertTrue(reply["isError"], result)
+                self.assertEqual(result["diagnostics"][0]["code"], "release_policy_changed")
+                self.assertEqual(self.graph.read_bytes(), self.original)
+                self.assertFalse((self.root / output).exists())

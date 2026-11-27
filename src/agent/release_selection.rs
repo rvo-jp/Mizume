@@ -41,7 +41,7 @@ pub(super) fn select_release(
     publication: Publication<'_>,
     selection: ReleaseSelection,
 ) -> Outcome<Value> {
-    use crate::{native::release_probe::valid_metric_name, review::release_policy};
+    use crate::native::release_probe::valid_metric_name;
 
     let metric = selection.metric.as_deref();
     let direction = selection.direction.unwrap_or_default();
@@ -211,27 +211,17 @@ pub(super) fn select_release(
     };
     let StagedRelease {
         release,
-        binary,
-        library_evidence,
+        artifact,
         verified_requirements,
     } = staged;
-    let policy = publication
-        .policy_sha256
-        .expect("approved probes come from release policies");
-    if !release_policy::load()?.is_some_and(|current| current.sha256 == policy) {
-        return Err(failure(
-            "release_policy_changed",
-            None,
-            "the approval changed during selection",
-        ));
-    }
+    publication.require_current_policy()?;
     let expected = release
         .probe
         .as_ref()
         .expect("accepted candidate was probed")
         .artifact_sha256
         .clone();
-    if binary.sha256()? != expected {
+    if artifact.binary.sha256()? != expected {
         return Err(failure(
             "release_probe_artifact_changed",
             None,
@@ -243,7 +233,6 @@ pub(super) fn select_release(
     if let Some(score) = score {
         comparison["value"] = json!(score);
     }
-    let path = publication.path;
     let mut response = json!(commit);
     match args.receipt {
         ResponseDetail::Full => response["verified_requirements"] = json!(verified_requirements),
@@ -252,26 +241,7 @@ pub(super) fn select_release(
         }
     }
     response["release_selection"] = comparison;
-    response["release_policy_sha256"] = json!(policy);
-    if let Some(cap) = publication.max_fold_buffer_bytes {
-        response["max_fold_buffer_bytes"] = json!(cap);
-    }
-    if let Some(lookup) = binary.fold_lookup_receipt() {
-        response["fold_lookup"] = json!(lookup);
-    }
-    if let Some(parallel) = binary.fold_parallel_receipt() {
-        response["fold_parallel"] = json!(parallel);
-    }
-    response["artifact"] = match binary.publish(path, Some(&expected)) {
-        Ok(()) => {
-            response["native_probe"] = json!(probe);
-            if let Some(evidence) = library_evidence {
-                response["baseline_evidence"] = json!(evidence);
-            }
-            json!({"status":"published","output":path,"sha256":expected})
-        }
-        Err(diagnostics) => json!({"status":"failed","output":path,"diagnostics":diagnostics}),
-    };
+    artifact.report(&publication, probe, Some(&expected), &mut response);
     Ok(response)
 }
 

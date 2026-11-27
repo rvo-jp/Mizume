@@ -663,7 +663,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）と、承認条件またはファイル畳み込みの資源上限を少なくとも一つ持つ。承認条件は `preserve_from`、`plan_from`、`native_probe`、空でない `native_headers`。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
-`deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。開発用の `build` と `apply` は従来どおり使える。
+`deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。通常発行・事前検証・候補選択は、検証後に設定を再読込みする。ハッシュが変わっていれば `release_policy_changed` を返して確定と発行を中止する。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。
 
 統合試験では、正しい実行ファイルを作りながら新しい例を一件削除する候補を用意した。方針を設定した発行では要求を引き継ぎ、エージェントが承認引数を送らなくても削除をコンパイル前に拒否する。例を保持した候補は同じ条件で発行できた。別工程を持つ Rust・C++ でも、同じ固定承認を使えば省略を検出できる。 [既存方式を含む発行条件の校正](studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)・[固定承認の統合試験](../benchmarks/migration/test_release_plan.py)
 

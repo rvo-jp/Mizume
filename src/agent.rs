@@ -298,6 +298,22 @@ struct Publication<'a> {
     export_library_evidence: bool,
 }
 
+impl Publication<'_> {
+    fn require_current_policy(&self) -> Outcome<()> {
+        if let Some(expected) = self.policy_sha256
+            && !crate::review::release_policy::load()?
+                .is_some_and(|policy| policy.sha256 == expected)
+        {
+            return Err(failure(
+                "release_policy_changed",
+                None,
+                "the approval changed during release verification",
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Review {
@@ -1646,11 +1662,10 @@ fn apply_checked(
         if !refactorings.is_empty() {
             response["refactorings"] = json!(refactorings);
         }
-        let (commit, binary) = if let Some(publication) = &publication {
+        let (commit, staged) = if let Some(publication) = &publication {
             let StagedRelease {
                 release,
-                binary,
-                library_evidence,
+                artifact,
                 verified_requirements,
             } = stage_release(kernel, &checks, publication, !edits_empty)?;
             response["verified_requirements"] = json!(verified_requirements);
@@ -1664,7 +1679,7 @@ fn apply_checked(
                 .filter(|_| publication.dry_run || publication.expected_preflight_sha256.is_some())
                 .map(|policy| {
                     let digest = release.probe.as_ref().map_or_else(
-                        || binary.sha256(),
+                        || artifact.binary.sha256(),
                         |probe| Ok(probe.artifact_sha256.clone()),
                     )?;
                     kernel.fingerprint_release(&release, policy, digest)
@@ -1682,11 +1697,9 @@ fn apply_checked(
                 ));
             }
             check(kernel, &mut response)?;
+            publication.require_current_policy()?;
             let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
-            (
-                commit,
-                Some((publication, binary, library_evidence, probe, preflight)),
-            )
+            (commit, Some((publication, artifact, probe, preflight)))
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
                 Some(verify_edits(
@@ -1711,37 +1724,14 @@ fn apply_checked(
             }
             (commit, None)
         };
+        response
+            .as_object_mut()
+            .expect("edit receipt is an object")
+            .append(json!(commit).as_object_mut().expect("commit is an object"));
         let dry_run = publication.as_ref().is_some_and(|release| release.dry_run);
         if dry_run {
             response["revision"] = json!(args.revision);
             response["candidate_revision"] = json!(commit.revision);
-        } else {
-            response["revision"] = json!(commit.revision);
-        }
-        if let Some(count) = commit.checked_calls {
-            response["checked_calls"] = json!(count);
-        }
-        if let Some(receipt) = commit.verified_migration {
-            response["verified_migration"] = json!(receipt);
-        }
-        if let Some(receipt) = commit.preservation {
-            response["preservation"] = receipt;
-        }
-        if let Some(receipt) = commit.planned_requirements {
-            response["planned_requirements"] = receipt;
-        }
-        if !commit.native_headers.is_empty() {
-            response["native_headers"] = json!(commit.native_headers);
-        }
-        if !commit.history_independent.is_empty() {
-            response["history_independent"] = json!(commit.history_independent);
-        }
-        if !commit.proofs.verified_result_equivalence.is_empty() {
-            response["verified_result_equivalence"] =
-                json!(commit.proofs.verified_result_equivalence);
-        }
-        if !commit.proofs.verified_postconditions.is_empty() {
-            response["verified_postconditions"] = json!(commit.proofs.verified_postconditions);
         }
         if checks.reuse {
             add_proof_reuse_counts(
@@ -1750,58 +1740,18 @@ fn apply_checked(
                 commit.proofs.reused_postconditions,
             );
         }
-        if let Some((publication, binary, library_evidence, probe, preflight)) = binary {
-            let path = publication.path;
-            if let Some(cap) = publication.max_fold_buffer_bytes {
-                response["max_fold_buffer_bytes"] = json!(cap);
-            }
-            if let Some(lookup) = binary.fold_lookup_receipt() {
-                response["fold_lookup"] = json!(lookup);
-            }
-            if let Some(parallel) = binary.fold_parallel_receipt() {
-                response["fold_parallel"] = json!(parallel);
-            }
-            if let Some(digest) = publication.policy_sha256 {
-                response["release_policy_sha256"] = json!(digest);
-            }
-            // After the commit a publication race must leave the graph and existing file intact.
-            let publication_result = if publication.dry_run {
-                Ok(())
-            } else {
-                let digest = preflight
+        if let Some((publication, artifact, probe, preflight)) = staged {
+            if artifact.report(
+                publication,
+                probe,
+                preflight
                     .as_ref()
-                    .map(|outcome| outcome.artifact_sha256.as_str())
-                    .or_else(|| {
-                        probe
-                            .as_ref()
-                            .map(|outcome| outcome.artifact_sha256.as_str())
-                    });
-                binary.publish(path, digest)
-            };
-            response["artifact"] = match publication_result {
-                Ok(()) => {
-                    if let Some(evidence) = library_evidence {
-                        response["baseline_evidence"] = json!(evidence);
-                    }
-                    if let Some(probe) = probe {
-                        response["native_probe"] = json!(probe);
-                    }
-                    let status = if publication.dry_run {
-                        "verified"
-                    } else {
-                        "published"
-                    };
-                    let mut artifact = json!({"status":status,"output":path});
-                    if let Some(preflight) = preflight {
-                        response["preflight_sha256"] = json!(preflight.sha256);
-                        artifact["sha256"] = json!(preflight.artifact_sha256);
-                    }
-                    artifact
-                }
-                Err(diagnostics) => {
-                    json!({"status":"failed","output":path,"diagnostics":diagnostics})
-                }
-            };
+                    .map(|value| value.artifact_sha256.as_str()),
+                &mut response,
+            ) && let Some(preflight) = preflight
+            {
+                response["preflight_sha256"] = json!(preflight.sha256);
+            }
         }
         if matches!(args.receipt, ResponseDetail::Summary) {
             for (requirements, count) in [
@@ -1844,9 +1794,64 @@ fn apply_checked(
 
 struct StagedRelease {
     release: VerifiedRelease,
+    artifact: ReleaseArtifact,
+    verified_requirements: Vec<Id>,
+}
+
+struct ReleaseArtifact {
     binary: native::VerifiedArtifact,
     library_evidence: Option<crate::review::evidence::Evidence>,
-    verified_requirements: Vec<Id>,
+}
+
+impl ReleaseArtifact {
+    fn report(
+        self,
+        publication: &Publication<'_>,
+        probe: Option<native::release_probe::Receipt>,
+        reported_sha256: Option<&str>,
+        response: &mut Value,
+    ) -> bool {
+        if let Some(cap) = publication.max_fold_buffer_bytes {
+            response["max_fold_buffer_bytes"] = json!(cap);
+        }
+        if let Some(lookup) = self.binary.fold_lookup_receipt() {
+            response["fold_lookup"] = json!(lookup);
+        }
+        if let Some(parallel) = self.binary.fold_parallel_receipt() {
+            response["fold_parallel"] = json!(parallel);
+        }
+        if let Some(digest) = publication.policy_sha256 {
+            response["release_policy_sha256"] = json!(digest);
+        }
+
+        let path = publication.path;
+        // The graph has already been committed. A conflicting output must not undo it.
+        if !publication.dry_run {
+            let digest = reported_sha256
+                .or_else(|| probe.as_ref().map(|probe| probe.artifact_sha256.as_str()));
+            if let Err(diagnostics) = self.binary.publish(path, digest) {
+                response["artifact"] =
+                    json!({"status":"failed","output":path,"diagnostics":diagnostics});
+                return false;
+            }
+        }
+        if let Some(evidence) = self.library_evidence {
+            response["baseline_evidence"] = json!(evidence);
+        }
+        if let Some(probe) = probe {
+            response["native_probe"] = json!(probe);
+        }
+        let status = if publication.dry_run {
+            "verified"
+        } else {
+            "published"
+        };
+        response["artifact"] = json!({"status":status,"output":path});
+        if let Some(digest) = reported_sha256 {
+            response["artifact"]["sha256"] = json!(digest);
+        }
+        true
+    }
 }
 
 fn stage_release(
@@ -1891,8 +1896,10 @@ fn stage_release(
     )?;
     Ok(StagedRelease {
         release,
-        binary,
-        library_evidence,
+        artifact: ReleaseArtifact {
+            binary,
+            library_evidence,
+        },
         verified_requirements: verified.native,
     })
 }
