@@ -128,6 +128,11 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(report["status"], "unknown")
         self.assertEqual(report["coverage"], dict(compatible=1, incompatible_signature=1,
                                                   forbidden_file_effect=2, unknown_file_effect=2))
+        partial = self.success("overview", **dict(args, for_call={
+            "allowed_file_effects":context["allowed_file_effects"],
+        }))
+        self.assertEqual(partial["coverage"], report["coverage"])
+        self.assertEqual(partial["compatible"][0]["returns"], "i32")
         self.assertEqual([row["id"] for row in report["compatible"]], [compatible])
         self.assertEqual([(row["id"], row["reason"]) for row in report["unknown"]],
                          [(draft, "hole"), (external, "external_call")])
@@ -219,6 +224,12 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(positional["entry"], dict(id=stable_position, module=one, name="start",
                                                   module_name="position", file_contract=policy))
         self.assertEqual(positional["coverage"]["missing_retained_file_policy"], 1)
+        without_type = self.success("overview", **args, for_call=dict(
+            require_retained=True, allowed_file_effects=[dict(effect="read",argument=0)]))
+        self.assertEqual(without_type["status"], "unique")
+        self.assertEqual(without_type["entry"], positional["entry"] | {
+            "parameters":[{"name":"input","type":"path"}], "returns":"i32",
+        })
         any_read = self.success("overview", **args, for_call=dict(use, allowed_file_effects=["read"]))
         self.assertEqual(any_read["status"], "ambiguous")
         self.assertEqual(any_read["coverage"]["missing_retained_file_policy"], 0)

@@ -25,8 +25,8 @@ const CALL_SAMPLES: usize = 4;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CallContext {
-    parameters: Vec<Type>,
-    returns: Type,
+    parameters: Option<Vec<Type>>,
+    returns: Option<Type>,
     allowed_file_effects: Vec<FilePermission>,
     #[serde(default)]
     require_retained: bool,
@@ -34,7 +34,10 @@ pub(super) struct CallContext {
 
 impl CallContext {
     fn validate(&self) -> Outcome<()> {
-        if self.parameters.len() > MAX_CALL_PARAMETERS
+        if self
+            .parameters
+            .as_ref()
+            .is_some_and(|types| types.len() > MAX_CALL_PARAMETERS)
             || self.allowed_file_effects.len() > MAX_CALL_PERMISSIONS
         {
             return Err(failure(
@@ -62,7 +65,11 @@ impl CallContext {
                 ));
             }
             if let FilePermission::Argument { argument, .. } = permission
-                && self.parameters.get(argument as usize) != Some(&Type::Path)
+                && (argument as usize >= MAX_CALL_PARAMETERS
+                    || self
+                        .parameters
+                        .as_ref()
+                        .is_some_and(|types| types.get(argument as usize) != Some(&Type::Path)))
             {
                 return Err(failure(
                     "invalid_call_policy",
@@ -72,6 +79,77 @@ impl CallContext {
             }
         }
         Ok(())
+    }
+
+    fn matches_signature(&self, graph: &Graph, params: &[Id], returns: Type) -> bool {
+        let parameter_type = |id: &Id| {
+            graph.nodes[id]
+                .declared_type()
+                .expect("a committed function references typed parameters")
+        };
+        if self.returns.is_some_and(|wanted| wanted != returns)
+            || self
+                .parameters
+                .as_ref()
+                .is_some_and(|wanted| params.iter().map(parameter_type).ne(wanted.iter().copied()))
+        {
+            return false;
+        }
+        self.allowed_file_effects
+            .iter()
+            .all(|permission| match *permission {
+                FilePermission::Argument { argument, .. } => {
+                    params.get(argument as usize).map(parameter_type) == Some(Type::Path)
+                }
+                _ => true,
+            })
+    }
+
+    fn entry(
+        &self,
+        graph: &Graph,
+        id: Id,
+        module: Id,
+        requirement: Option<Id>,
+        parameter_budget: &mut usize,
+    ) -> Value {
+        let Node::Function {
+            name,
+            params,
+            returns,
+            ..
+        } = &graph.nodes[&id]
+        else {
+            unreachable!("call compatibility selects SPG functions");
+        };
+        let mut entry = json!({"id":id,"module":module});
+        if name.len() <= 160 {
+            entry["name"] = json!(name);
+        } else {
+            entry["name_omitted"] = json!(true);
+        }
+        if self.returns.is_none() {
+            entry["returns"] = json!(returns);
+        }
+        if self.parameters.is_none() {
+            if let Some((parameters, bytes)) = overview_parameters(graph, params, *parameter_budget)
+            {
+                entry["parameters"] = json!(parameters);
+                *parameter_budget -= bytes;
+            } else {
+                entry["parameter_count"] = json!(params.len());
+            }
+        }
+        if let Some(requirement) = requirement {
+            entry["file_contract"] = json!(requirement);
+            let Node::Module { name, .. } = &graph.nodes[&module] else {
+                unreachable!("membership references a module");
+            };
+            if name.len() <= 160 {
+                entry["module_name"] = json!(name);
+            }
+        }
+        entry
     }
 }
 
@@ -108,27 +186,15 @@ pub(super) fn call_compatibility(
     let mut compatible = Vec::new();
     let mut forbidden = Vec::new();
     let mut unknown = Vec::new();
+    let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
     for id in entries {
         let Node::Function {
-            name,
-            params,
-            returns,
-            ..
+            params, returns, ..
         } = &graph.nodes[&id]
         else {
             unreachable!("call compatibility selects SPG functions");
         };
-        if *returns != context.returns
-            || params
-                .iter()
-                .map(|param| {
-                    let Node::Parameter { ty, .. } = &graph.nodes[param] else {
-                        unreachable!("a committed function references typed parameters");
-                    };
-                    ty
-                })
-                .ne(&context.parameters)
-        {
+        if !context.matches_signature(graph, params, *returns) {
             coverage.incompatible_signature += 1;
             continue;
         }
@@ -141,8 +207,13 @@ pub(super) fn call_compatibility(
                 file_proofs::Verdict::Pending(pending) => {
                     coverage.unknown_file_effect += 1;
                     if unknown.len() < CALL_SAMPLES {
-                        let mut item =
-                            call_entry(graph, id, name, module, Some(pending.requirement));
+                        let mut item = context.entry(
+                            graph,
+                            id,
+                            module,
+                            Some(pending.requirement),
+                            &mut parameter_budget,
+                        );
                         item["reason"] = json!("pending_retained_file_policy");
                         item["pending"] = json!(pending);
                         unknown.push(item);
@@ -167,7 +238,13 @@ pub(super) fn call_compatibility(
             FilePolicyResult::Satisfied => {
                 coverage.compatible += 1;
                 if compatible.len() < CALL_SAMPLES {
-                    compatible.push(call_entry(graph, id, name, module, requirement));
+                    compatible.push(context.entry(
+                        graph,
+                        id,
+                        module,
+                        requirement,
+                        &mut parameter_budget,
+                    ));
                 }
             }
             FilePolicyResult::Violated(evidence) => {
@@ -210,25 +287,6 @@ pub(super) fn call_compatibility(
     result["coverage"] = json!(coverage);
     result["revision"] = json!(graph.revision);
     Ok(result)
-}
-
-fn call_entry(graph: &Graph, id: Id, name: &str, module: Id, requirement: Option<Id>) -> Value {
-    let mut entry = json!({"id":id,"module":module});
-    if name.len() <= 160 {
-        entry["name"] = json!(name);
-    } else {
-        entry["name_omitted"] = json!(true);
-    }
-    if let Some(requirement) = requirement {
-        entry["file_contract"] = json!(requirement);
-        let Node::Module { name, .. } = &graph.nodes[&module] else {
-            unreachable!("membership references a module");
-        };
-        if name.len() <= 160 {
-            entry["module_name"] = json!(name);
-        }
-    }
-    entry
 }
 
 #[derive(Deserialize)]

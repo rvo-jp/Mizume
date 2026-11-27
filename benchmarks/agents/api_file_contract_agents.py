@@ -75,13 +75,19 @@ def seed(binary, fixture, task, repetition):
     return functions, expected
 
 
-def catalogs(binaries, verify_retained=False):
+def catalogs(binaries, verify_retained=False, infer_signature=False):
     old, new = [json.loads(check_output([binaries[mode], "tools"])) for mode in MODES]
     for before, after in zip(old, new, strict=True):
         if before["name"] == "overview":
             detail = after.pop("description")
             assert detail != before["description"]
-            if verify_retained:
+            if infer_signature:
+                new_context = after["inputSchema"]["properties"]["for_call"]
+                old_context = before["inputSchema"]["properties"]["for_call"]
+                assert new_context["required"] == ["allowed_file_effects"]
+                assert old_context["required"] == ["parameters","returns","allowed_file_effects"]
+                new_context["required"] = old_context["required"]
+            elif verify_retained:
                 assert "require_retained:true" in detail
                 new_properties = after["inputSchema"]["properties"]["for_call"]["properties"]
                 assert new_properties.pop("require_retained") == {"type":"boolean"}
@@ -102,8 +108,9 @@ def trial(args, work, fixture, functions, expected):
     observed_functions = set()
     sent_projection = False
     retained_decision = False
+    decision_first = False
     calls = []
-    for step in trace:
+    for index, step in enumerate(trace):
         texts = [part["text"] for part in (step.get("result") or {}).get("content", []) if part["type"] == "text"]
         for text in texts:
             try:
@@ -126,11 +133,13 @@ def trial(args, work, fixture, functions, expected):
             permitted = policy.get("allowed_file_effects")
             if (policy.get("require_retained") is True and not arguments.get("module")
                     and arguments.get("names") == ["operate"] and arguments.get("view") == "public_api"
-                    and policy.get("parameters") == ["path","path"] and policy.get("returns") == "i32"
+                    and policy.get("parameters", ["path","path"]) == ["path","path"]
+                    and policy.get("returns", "i32") == "i32"
                     and isinstance(permitted, list) and len(permitted) == 2
                     and {"effect":"read","argument":0} in permitted and {"effect":"write","argument":1} in permitted
                     and "coverage" in body and sum(body["coverage"].values()) == len(functions)):
                 retained_decision = True
+                decision_first |= index == 0
         calls.append(dict(tool=step["tool"], status=step["status"], arguments=step.get("arguments"),
                           bytes=sum(len(text.encode()) for text in texts)))
     complete = retained_decision or set(functions.values()).issubset(observed_functions)
@@ -142,7 +151,8 @@ def trial(args, work, fixture, functions, expected):
     counts = {key: metrics[key] for key in ("seconds", "agent_status", "failure", "session_sha256",
               "input_tokens", "output_tokens", "cached_input_tokens", "within_token_budget", "tool_calls")}
     return dict(counts, answer=answer, expected=expected, accepted=accepted, scope_complete=complete,
-                snapshot_unchanged=unchanged, used_projection=sent_projection, retained_decision=retained_decision, tools=calls)
+                snapshot_unchanged=unchanged, used_projection=sent_projection, retained_decision=retained_decision,
+                decision_first=decision_first, tools=calls)
 
 
 def regrade_recorded_reads(rows):
@@ -165,6 +175,7 @@ def summarize(rows):
                               correct=sum(row["answer"] == row["expected"] for row in group),
                               projection=sum(row["used_projection"] for row in valid),
                               retained_decision=sum(row.get("retained_decision", False) for row in valid),
+                              decision_first=sum(row.get("decision_first",False) for row in valid),
                               passed_medians={key:median(row[key] for row in valid)
                                   for key in ("input_tokens","tool_calls","seconds")} if valid else None)
     pairs = {(r["iteration"],r["task"],r["mode"]):r for r in rows}
@@ -190,8 +201,11 @@ def main():
     parser.add_argument("--repetitions", type=int, default=4)
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model", default=COMPARISON_MODEL)
-    parser.add_argument("--verify-retained", action="store_true",
-                        help="compare declared lookup with a verified retained selection")
+    comparison = parser.add_mutually_exclusive_group()
+    comparison.add_argument("--verify-retained", action="store_true",
+                            help="compare declared lookup with a verified retained selection")
+    comparison.add_argument("--infer-signature", action="store_true",
+                            help="compare required and optional signature filters in verified selection")
     parser.add_argument("--summarize", action="store_true")
     parser.add_argument("--regrade-read-tools", action="store_true",
                         help="score old traces by the permitted read-only annotations")
@@ -209,14 +223,14 @@ def main():
         parser.error("provide both binaries and a positive trial count")
     binaries = dict(existing=args.baseline.resolve(), contracts=args.contracts.resolve())
     args.binary, args.seconds, args.token_budget = binaries["contracts"], 110, 240_000
-    args.prompt = RETAINED_REQUEST if args.verify_retained else REQUEST
-    args.read_tools = catalogs(binaries, args.verify_retained)
+    args.prompt = RETAINED_REQUEST if args.verify_retained or args.infer_signature else REQUEST
+    args.read_tools = catalogs(binaries, args.verify_retained, args.infer_signature)
     with TemporaryDirectory(prefix="mizume-file-contract-agents-") as temporary:
         root = Path(temporary).resolve()
         fixtures = {}
         with args.report.open("x") as report:
             print(json.dumps(dict(environment=provenance(args), prompt=args.prompt, model=args.model,
-                verify_retained=args.verify_retained,
+                verify_retained=args.verify_retained, infer_signature=args.infer_signature,
                 seconds=args.seconds, token_budget=args.token_budget, repetitions=args.repetitions,
                 binaries={mode:sha256(path.read_bytes()).hexdigest() for mode,path in binaries.items()},
                 harness_sha256=sha256(Path(__file__).read_bytes()).hexdigest())), file=report, flush=True)

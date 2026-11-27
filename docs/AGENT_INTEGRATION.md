@@ -118,10 +118,10 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 ### 型とファイル作用で呼び出し先を探す
 
-利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。引数と戻り値の型を順番どおり指定する。次の照会では引数0からの読み取りと引数1への書き込みを許す。指定する位置は0始まりで、`path` 引数に限る。
+利用側が許せるファイル作用を決めている場合は、`for_call` を `view:"public_api"` と名前またはモジュールに加える。署名に条件があるときは `parameters` と `returns` を指定する。型が要件に含まれなければ省略でき、省略した型は選ばれた候補に表示する。次の照会では、署名を事前に取得せず、引数0からの読み取りと引数1への書き込みを許す保持契約を使える入口を探す。指定する位置は0始まりで、`path` 引数に限る。
 
 ```sh
-mizume call project.spg.json overview '{"view":"public_api","module":"processing","for_call":{"parameters":["path","path"],"returns":"i32","allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}}'
+mizume call project.spg.json overview '{"view":"public_api","module":"processing","for_call":{"require_retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}}'
 ```
 
 全候補を一度に評価し、`coverage` に適合・署名の不一致・許可外の作用・未確認の件数を返す。一意なら `status:"unique"` と `entry`、複数の適合なら `ambiguous` と最大4件を返す。未確認候補があり適合が一意に確定しない場合は `unknown` と根拠を返す。候補が全件不適合なら `no_match` と、ファイル作用で除外した候補の根拠を最大4件返す。由来が引数なら、許可範囲から外れた引数の位置 `argument` も表示する。長い関数名は省略し、ID で照会できる。
