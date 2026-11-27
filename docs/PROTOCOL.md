@@ -224,9 +224,13 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 `with_c_resource.release_result` に既にスコープ内にある可変の局所変数の ID を指定すると、正常に本体を出たあと、解放呼び出しの戻り値をその変数へ代入する。変数の型は `release_returns` の SPG 型に一致させる。`u32` は `i32` に同じビット列で渡す。取得が失敗した場合は `on_unavailable` が実行され、自動代入は行われない。`c_resource.require_release_result:true` を指定すると、その資源を使うブロックで受け取り先の省略を `missing_c_release_result` で拒否する。`void` の解放や型・有効範囲が合わない受け取り先は `invalid_c_release_result`。省略が許される資源では、指定がなければ解放時の結果を破棄する。戻り値の意味や失敗後の対処は利用側の契約に従う。 [SQLite の解放結果](studies/C_HEADER_BINDINGS.md#解放で初めて分かる-sqlite-の失敗を伝える)
 
+解放の戻り値によって所有権が残る C API には、`c_resource.release_retry` に `{"retained_result":5,"fallback":"sqlite3_close_v2","fallback_returns":"i32"}` のような契約を指定できる。`retained_result` の型は `release_returns` に合わせる。指定した結果のときだけハンドルが有効なまま残り、他の結果では解放が所有権を消費することを宣言する。`fallback` は残ったハンドルを一度受け取って所有権を引き取る C 関数。戻り値は `fallback_returns` に宣言し、省略時は `void`。取得・解放と同じ依存アーカイブに含め、ヘッダーの照合対象にする。
+
+最初の解放で所有権が残ったとき、`with_c_resource.on_release_retained` があれば、そのブロックでも同じハンドルを借用できる。ブロックから戻ると同じ解放を一度だけ再試行する。再試行で所有権が残った場合、または回復ブロックを省略した場合は、代替の解放に引き継ぐ。`release_result` は回復ブロックに入る前に最初の結果を受け取り、再試行後には再試行の結果を保持する。代替の解放の結果は破棄し、最後の解放試行の結果が残る。C API の所有権の規則はヘッダーからは決定できないため、依存を選定した側が契約を確認する。 [再試行と遅延解放の実測](studies/C_HEADER_BINDINGS.md#接続が残る-sqlite-の-close-を再試行する)
+
 ハンドルを使う C 呼び出しは、`c_import.borrow:{"resource":17,"argument":0}` で、対象資源とポインタの挿入位置を指定する。位置は `signature.params` の各論理引数の直前、または末尾を 0 始まりで数える。バイト引数はポインタ・長さに展開する前の一引数。明示した引数順を使う場合は `borrow.argument` を省略し、その引数順で `resource` を一回指定する。スコープ内の `unsafe_c_call.scope` に対応する `with_c_resource` の ID を指定する。SPG の引数配列には既存の型付き引数だけを渡す。取得に失敗した側や別の関数、範囲の外で使うと `invalid_c_resource_scope`。借用する宣言が独自のアーカイブを指定した場合や、無効な位置・資源を指定した場合は `invalid_c_resource_borrow`。
 
-C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、再試行や別の操作を必要とする解放手順は外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/native/test_native_archive.py)
+C の実装が同期呼び出し中だけ資源を借り、所有権を取ったり解放したりしないことは、外部ライブラリの契約に基づく。Mizume は通常のブロック終了で解放を生成する。異常終了や強制停止での後始末、外部ライブラリが所有権を引き取ったあとの処理は外部契約の範囲となる。 [順序・失敗・静的診断の試験](../benchmarks/native/test_native_archive.py)
 
 ## 定数からの引数抽出
 

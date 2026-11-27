@@ -1,0 +1,204 @@
+{
+  "mizume_sha256": "458fd218e9535cabcef736ede0651e3b203e47aad4823a98e46f55927f80b0b4",
+  "rejected_changes": [
+    "invalid_c_release_retry",
+    "invalid_c_release_retry",
+    "c_header_binding_mismatch",
+    "function_example_failed",
+    "invalid_c_resource_scope"
+  ],
+  "versions": {
+    "3.44.2": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "publication_edits": 0,
+      "raw": {
+        "first_close": {
+          "0": 0,
+          "1": 5,
+          "2": 5,
+          "3": -77
+        },
+        "last_close": {
+          "0": 0,
+          "1": 0,
+          "2": 5,
+          "3": -77
+        }
+      },
+      "release": {
+        "close_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 2,
+            "fallbacks": 0,
+            "recovery_blocks": 1,
+            "status": 0
+          },
+          "2": {
+            "attempts": 2,
+            "fallbacks": 1,
+            "recovery_blocks": 1,
+            "status": 5
+          },
+          "3": {
+            "attempts": 0,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": -77
+          }
+        },
+        "defer_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 1,
+            "fallbacks": 1,
+            "recovery_blocks": 0,
+            "status": 5
+          }
+        }
+      }
+    },
+    "3.45.0": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "publication_edits": 1,
+      "raw": {
+        "first_close": {
+          "0": 0,
+          "1": 5,
+          "2": 5,
+          "3": -77
+        },
+        "last_close": {
+          "0": 0,
+          "1": 0,
+          "2": 5,
+          "3": -77
+        }
+      },
+      "release": {
+        "close_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 2,
+            "fallbacks": 0,
+            "recovery_blocks": 1,
+            "status": 0
+          },
+          "2": {
+            "attempts": 2,
+            "fallbacks": 1,
+            "recovery_blocks": 1,
+            "status": 5
+          },
+          "3": {
+            "attempts": 0,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": -77
+          }
+        },
+        "defer_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 1,
+            "fallbacks": 1,
+            "recovery_blocks": 0,
+            "status": 5
+          }
+        }
+      }
+    },
+    "3.45.1": {
+      "agreeing_controls": [
+        "cpp",
+        "rust"
+      ],
+      "checked_import_symbols": 5,
+      "publication_edits": 1,
+      "raw": {
+        "first_close": {
+          "0": 0,
+          "1": 5,
+          "2": 5,
+          "3": -77
+        },
+        "last_close": {
+          "0": 0,
+          "1": 0,
+          "2": 5,
+          "3": -77
+        }
+      },
+      "release": {
+        "close_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 2,
+            "fallbacks": 0,
+            "recovery_blocks": 1,
+            "status": 0
+          },
+          "2": {
+            "attempts": 2,
+            "fallbacks": 1,
+            "recovery_blocks": 1,
+            "status": 5
+          },
+          "3": {
+            "attempts": 0,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": -77
+          }
+        },
+        "defer_result": {
+          "0": {
+            "attempts": 1,
+            "fallbacks": 0,
+            "recovery_blocks": 0,
+            "status": 0
+          },
+          "1": {
+            "attempts": 1,
+            "fallbacks": 1,
+            "recovery_blocks": 0,
+            "status": 5
+          }
+        }
+      }
+    }
+  }
+}

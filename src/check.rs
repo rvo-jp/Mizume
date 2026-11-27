@@ -1115,6 +1115,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                 acquire_params,
                 release_returns,
                 require_release_result,
+                release_retry,
                 archive,
                 ..
             } => {
@@ -1124,7 +1125,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         analysis.error(
                             "invalid_c_symbol",
                             id,
-                            "use distinct ASCII C symbols for acquisition and release",
+                            "use distinct ASCII C symbols for acquisition, release and any fallback",
                         );
                     }
                 }
@@ -1145,6 +1146,19 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_resource",
                         id,
                         "declare a scalar result to require capture on release",
+                    );
+                }
+                if let Some(retry) = release_retry
+                    && (!release_returns
+                        .is_some_and(|ty| ty.graph_type() == retry.retained_result.ty())
+                        || retry
+                            .fallback_returns
+                            .is_some_and(|ty| !ty.graph_type().is_native_scalar()))
+                {
+                    analysis.error(
+                        "invalid_c_release_retry",
+                        id,
+                        "match a scalar release result and declare a void or scalar fallback",
                     );
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);
@@ -1726,12 +1740,14 @@ impl Checker<'_> {
                     body,
                     on_unavailable,
                     release_result,
+                    on_release_retained,
                 } => {
                     match self.graph.nodes.get(resource) {
                         Some(Node::CResource {
                             acquire_params,
                             release_returns,
                             require_release_result,
+                            release_retry,
                             ..
                         }) => {
                             self.c_arguments(statement, args, acquire_params, scope);
@@ -1742,6 +1758,10 @@ impl Checker<'_> {
                                 *require_release_result,
                                 scope,
                             );
+                            if on_release_retained.is_some() && release_retry.is_none() {
+                                self.analysis.error("invalid_c_release_retry", statement,
+                                    "declare the resource's retained release result and fallback before providing a recovery block");
+                            }
                         }
                         _ => self.analysis.error(
                             "invalid_c_resource",
@@ -1751,6 +1771,9 @@ impl Checker<'_> {
                     }
                     scope.resources.insert(statement, *resource);
                     self.nested_block(*body, scope);
+                    if let Some(block) = on_release_retained {
+                        self.nested_block(*block, scope);
+                    }
                     scope.resources.remove(&statement);
                     self.nested_block(*on_unavailable, scope);
                 }

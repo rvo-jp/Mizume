@@ -191,6 +191,15 @@ pub(crate) fn c_resource_pointer(tag: &str) -> Cow<'_, str> {
     }
 }
 
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct CReleaseRetry {
+    pub retained_result: Literal,
+    pub fallback: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_returns: Option<CAbiType>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CLengthEncoding {
@@ -868,6 +877,8 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         require_release_result: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        release_retry: Option<CReleaseRetry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         archive: Option<ArchivePin>,
     },
     CImport {
@@ -987,6 +998,8 @@ pub enum Node {
         on_unavailable: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_result: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_release_retained: Option<Id>,
     },
     Size {
         #[serde(with = "size_value")]
@@ -1339,6 +1352,7 @@ macro_rules! node_edges {
                 body,
                 on_unavailable,
                 release_result,
+                on_release_retained,
             } => {
                 $reference!(resource);
                 if let Some(binding) = release_result {
@@ -1349,6 +1363,9 @@ macro_rules! node_edges {
                 }
                 $child!(body, Block);
                 $child!(on_unavailable, Block);
+                if let Some(block) = on_release_retained {
+                    $child!(block, Block);
+                }
             }
             Node::ViewEqual { left, right, range } => {
                 $child!(left, Expression);
@@ -1542,10 +1559,17 @@ impl Node {
     pub(crate) fn native_symbols(&self) -> impl Iterator<Item = &str> {
         match self {
             Self::CResource {
-                acquire, release, ..
-            } => [Some(acquire.as_str()), Some(release.as_str())],
-            Self::CImport { symbol, .. } => [Some(symbol.as_str()), None],
-            _ => [None, None],
+                acquire,
+                release,
+                release_retry,
+                ..
+            } => [
+                Some(acquire.as_str()),
+                Some(release.as_str()),
+                release_retry.as_ref().map(|retry| retry.fallback.as_str()),
+            ],
+            Self::CImport { symbol, .. } => [Some(symbol.as_str()), None, None],
+            _ => [None, None, None],
         }
         .into_iter()
         .flatten()

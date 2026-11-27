@@ -175,6 +175,7 @@ pub(crate) fn declare_imports(
             acquire_params,
             release,
             release_returns,
+            release_retry,
             ..
         } = &graph.nodes[&id]
         {
@@ -190,6 +191,12 @@ pub(crate) fn declare_imports(
                 "declare ptr @{acquire}({parameters})\ndeclare {result} @{release}(ptr)"
             )
             .unwrap();
+            if let Some(retry) = release_retry {
+                let retained = retry
+                    .fallback_returns
+                    .map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+                writeln!(module, "declare {retained} @{}(ptr)", retry.fallback).unwrap();
+            }
             continue;
         }
         let Node::CImport {
@@ -442,13 +449,7 @@ impl<'a> Function<'a> {
                     self.block(body);
                     writeln!(self.body, "  br label %test_{id}\nend_{id}:").unwrap();
                 }
-                Node::WithCResource {
-                    resource,
-                    ref args,
-                    body,
-                    on_unavailable,
-                    release_result,
-                } => self.with_c_resource(id, resource, args, body, on_unavailable, release_result),
+                Node::WithCResource { .. } => self.with_c_resource(id),
                 _ => unreachable!("containment was validated"),
             }
         }
@@ -732,20 +733,24 @@ write_done_{id}:"#
         .unwrap();
     }
 
-    fn with_c_resource(
-        &mut self,
-        scope: Id,
-        resource: Id,
-        args: &[Id],
-        body: Id,
-        unavailable: Id,
-        binding: Option<Id>,
-    ) {
+    fn with_c_resource(&mut self, scope: Id) {
+        let Node::WithCResource {
+            resource,
+            ref args,
+            body,
+            on_unavailable,
+            release_result,
+            on_release_retained,
+        } = self.graph.nodes[&scope]
+        else {
+            unreachable!("expected an owned resource scope");
+        };
         let Node::CResource {
             acquire,
             acquire_params,
             release,
             release_returns,
+            release_retry,
             ..
         } = &self.graph.nodes[&resource]
         else {
@@ -770,27 +775,64 @@ resource_body_{scope}:"#
         .unwrap();
         self.block(body);
         let result = release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
-        if let Some(binding) = binding {
-            writeln!(self.body, "  %released_{scope} = call {result} @{release}(ptr %resource_{scope})\n  store {result} %released_{scope}, ptr %slot_{binding}").unwrap();
-        } else {
-            writeln!(
-                self.body,
-                "  call {result} @{release}(ptr %resource_{scope})"
-            )
-            .unwrap();
+        let end = format!("resource_end_{scope}");
+        let first = format!("%released_{scope}");
+        self.c_release(
+            scope,
+            release,
+            &result,
+            (release_result.is_some() || release_retry.is_some()).then_some(first.as_str()),
+            release_result,
+        );
+        if let Some(retry) = release_retry {
+            let retained = scalar_literal(retry.retained_result);
+            let fallback = format!("resource_fallback_{scope}");
+            let retry_label = format!("resource_retry_{scope}");
+            let next = if on_release_retained.is_some() {
+                &retry_label
+            } else {
+                &fallback
+            };
+            writeln!(self.body, "  %retained_{scope} = icmp eq {result} {first}, {retained}\n  br i1 %retained_{scope}, label %{next}, label %{end}").unwrap();
+            if let Some(recovery) = on_release_retained {
+                writeln!(self.body, "{retry_label}:").unwrap();
+                self.block(recovery);
+                let second = format!("%retried_{scope}");
+                self.c_release(scope, release, &result, Some(&second), release_result);
+                writeln!(self.body, "  %retained_again_{scope} = icmp eq {result} {second}, {retained}\n  br i1 %retained_again_{scope}, label %{fallback}, label %{end}").unwrap();
+            }
+            writeln!(self.body, "{fallback}:").unwrap();
+            let result = retry
+                .fallback_returns
+                .map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
+            self.c_release(scope, &retry.fallback, &result, None, None);
         }
         writeln!(
             self.body,
-            r#"  br label %resource_end_{scope}
-resource_unavailable_{scope}:"#
+            "  br label %{end}\nresource_unavailable_{scope}:"
         )
         .unwrap();
-        self.block(unavailable);
-        writeln!(
-            self.body,
-            "  br label %resource_end_{scope}\nresource_end_{scope}:"
-        )
-        .unwrap();
+        self.block(on_unavailable);
+        writeln!(self.body, "  br label %{end}\n{end}:").unwrap();
+    }
+
+    fn c_release(
+        &mut self,
+        scope: Id,
+        symbol: &str,
+        result: &str,
+        output: Option<&str>,
+        binding: Option<Id>,
+    ) {
+        write!(self.body, "  ").unwrap();
+        if let Some(output) = output {
+            write!(self.body, "{output} = ").unwrap();
+        }
+        writeln!(self.body, "call {result} @{symbol}(ptr %resource_{scope})").unwrap();
+        if let Some(binding) = binding {
+            let output = output.expect("capture names the release result");
+            writeln!(self.body, "  store {result} {output}, ptr %slot_{binding}").unwrap();
+        }
     }
 
     fn call_c(&mut self, id: Id, import: Id, args: &[Id], scope: Option<Id>) -> String {

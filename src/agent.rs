@@ -434,10 +434,19 @@ fn node_schema(id: &Value) -> Value {
     fields["c_tag"]["description"] = json!(
         "Opaque C struct tag, or void for a handle represented by void *. The graph resource ID is still required when borrowing."
     );
-    for name in ["resource", "scope", "on_unavailable", "release_result"] {
+    for name in [
+        "resource",
+        "scope",
+        "on_unavailable",
+        "release_result",
+        "on_release_retained",
+    ] {
         fields[name] = id.clone();
     }
     fields["release_returns"] = json!({"enum":["i32","u32","size"]});
+    fields["release_retry"] = json!({"type":"object","required":["retained_result","fallback"],
+        "additionalProperties":false,"properties":{"retained_result":literal_schema(),
+            "fallback":fields["symbol"],"fallback_returns":fields["release_returns"]}});
     fields["require_release_result"] = json!({"type":"boolean"});
     fields["acquire_params"] = json!({"type":"array","items":{"enum":["i32","u32","size"]}});
     fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,

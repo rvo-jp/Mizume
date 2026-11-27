@@ -28,7 +28,7 @@ ROW = 100
 EXPECTED = ((0, [1, 2]), (5, [1]), (0, [1, 2]), (19, [1]), (-77, []))
 
 
-def build(archives, root, assets, version):
+def build(archives, root, assets, version, *, fixture_source=BASE / "sqlite_finalize_fixture.c"):
     distribution, checksum = RELEASES[version]
     prefix = f"sqlite-amalgamation-{distribution}"
     root.mkdir()
@@ -42,7 +42,7 @@ def build(archives, root, assets, version):
     command(["clang", "-std=c17", "-O1", "-fPIC", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION",
              "-c", root / "sqlite3.c", "-o", source], root)
     command(["clang", "-std=c17", "-O2", "-fPIC", "-Wall", "-Wextra", "-Werror", "-I", root,
-             "-c", BASE / "sqlite_finalize_fixture.c", "-o", fixture], root)
+             "-c", fixture_source, "-o", fixture], root)
     archive = root / "sqlite.a"
     command(["ar", "-rcs", archive, source, fixture], root)
     digest = sha256(archive.read_bytes()).hexdigest()
@@ -176,19 +176,19 @@ def check_product(path):
     return observations
 
 
-def compare_sources(root, archive):
+def compare_sources(root, archive, *, control="sqlite_finalize_control", inspect=check_product):
     observations = {}
     for tool, extension in (("cpp", "cpp"), ("rust", "rs")):
         image = root / library_name(f"control-{tool}")
         linker = ("-Wl,-soname," if LINUX else "-Wl,-install_name,") + loader_name(image.name)
-        source = BASE / f"sqlite_finalize_control.{extension}"
+        source = BASE / f"{control}.{extension}"
         if tool == "cpp":
             command(["clang++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", *SHARED_COMPILER_OPTIONS,
                      "-I", root, source, archive, linker, "-o", image], root)
         else:
             command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", "-D", "warnings", source,
                      "-C", f"link-arg={archive}", "-C", f"link-arg={linker}", "-o", image], root)
-        observations[tool] = check_product(image)
+        observations[tool] = inspect(image)
     return observations
 
 

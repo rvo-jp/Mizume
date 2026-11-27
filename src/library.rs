@@ -131,6 +131,7 @@ fn render_c_header(
                     acquire_params,
                     release,
                     release_returns,
+                    release_retry,
                     ..
                 } => {
                     if c_tag != C_VOID_RESOURCE_TAG {
@@ -144,6 +145,12 @@ fn render_c_header(
                         release.as_str(),
                         CDeclaration::Release(c_tag, *release_returns),
                     );
+                    if let Some(retry) = release_retry {
+                        declarations.insert(
+                            &retry.fallback,
+                            CDeclaration::Release(c_tag, retry.fallback_returns),
+                        );
+                    }
                 }
                 _ => {}
             }
