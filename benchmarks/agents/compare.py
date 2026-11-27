@@ -550,7 +550,7 @@ def codex_metrics(result, token_budget, *, observe_commands=False):
 
 
 def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False,
-              persist_session=False, allow_recover=False, catalog=None, mcp_env=None):
+              persist_session=False, allow_recover=False, allow_alias=False, catalog=None, mcp_env=None):
     command = [
         args.codex, "exec", "--ignore-user-config", "--json", "--skip-git-repo-check",
         "--sandbox", "workspace-write", "-C", workspace, "--model", args.model,
@@ -576,6 +576,8 @@ def agent_run(args, arm, workspace, prompt, *, file_cli=False, allow_build=False
             command += ["-c", f'{server}.tools.build.approval_mode="approve"']
         if allow_recover:
             command += ["-c", f'{server}.tools.recover.approval_mode="approve"']
+        if allow_alias:
+            command += ["-c", f'{server}.tools.alias_c_export.approval_mode="approve"']
         if file_cli:
             command += ["-c", f'{server}.tools.deliver.approval_mode="approve"']
     return run(command + [prompt], workspace, args.seconds)

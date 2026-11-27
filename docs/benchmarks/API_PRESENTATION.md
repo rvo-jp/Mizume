@@ -117,6 +117,26 @@ python3 -m benchmarks.agents.api_case_action --xxhash-smoke
 python3 -m benchmarks.agents.api_case_action --archives /path/to/sqlite-sources
 ```
 
+### 通常のツール構成で別名を作る
+
+SQLite の同じ四課題を、通常のツール構成に `alias_c_export` を追加した版と従来版で各3回ずつ比較した。依頼は同一で、使用ツール名を指定せず、確定前の検証を求めた。`overview` で返す保存例の照合結果は全課題で同一。確定の採点は、全既存ノードの保持と新しい宣言を照合し、別の実行で出力を確認し、確定時の検証レシートも確認した。保留の採点は、明示された理由と確定ファイルのバイト一致で行った。 [全24試行の結果](../measurements/sqlite-api-alias-production.jsonl)
+
+| 指標 | 従来版 | `alias_c_export` 追加版 |
+| --- | ---: | ---: |
+| 厳密な合格 | 12/12 | 12/12 |
+| 追加操作を使用 | 0/12 | 7/12 |
+| 編集課題の呼び出し中央値 | 4.5 | 3 |
+| 編集課題の累積入力中央値 | 140,165.5 | 116,676.5 |
+| 保留課題の呼び出し中央値 | 1 | 1 |
+| 保留課題の累積入力中央値 | 66,718.5 | 67,422 |
+
+編集の対応比較6組では、中央値で1.5回、23,471入力トークン、2.20秒減った。保留の6組では、入力トークンが中央値で700.5増えた。全12組をまとめた対応比較では、呼び出しの差の中央値は0、入力の差は+641。追加操作が使える版でも編集の6試行すべてが事前照会を行い、うち4試行は確定後にもノードや概要を取得した。次は、操作が扱う範囲と確定時に立証した変更をツール定義と短いレシートで示し、追加照会と誤確定を同じ条件で測る。
+
+```sh
+python3 -m benchmarks.agents.api_case_production sqlite-api-alias.jsonl --archives /path/to/sqlite-sources --baseline /path/to/b187736/mizume --alias /path/to/32b0e0d/mizume --baseline-commit b187736 --alias-commit 32b0e0d
+python3 -m benchmarks.agents.api_case_production sqlite-api-alias.jsonl --summarize
+```
+
 ## 再現
 
 ```sh
