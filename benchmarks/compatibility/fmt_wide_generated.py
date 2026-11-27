@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 from sys import executable
 from tempfile import TemporaryDirectory
+from time import perf_counter
 from unittest.mock import patch
 
 from benchmarks.compatibility import fmt_state_revisions as fmt
@@ -95,10 +96,11 @@ def fixture(root, archives, samples):
         wrong_program=wrong_program, wrong_sha=wrong_sha,
         revision_program=program, revision_sha=fmt.digest(revisions_path),
         corpus_bytes=current_payload.stat().st_size,
+        prior_payload=prior_payload,
     )
 
 
-def publish(root, binary, archives, scope, revisions, probe):
+def publish(root, binary, archives, scope, revisions, probe, *, timings=None):
     root.mkdir()
     graph, approval, policy = (root / name for name in ("fmt.spg.json", "events.json", "policy.json"))
     git(root, "init", "--quiet")
@@ -107,6 +109,7 @@ def publish(root, binary, archives, scope, revisions, probe):
     views = {name: dict(mode="stream", state=group) for name, group in fmt.ROOT_VIEWS.items()}
 
     def ship(label, version, events, programs, *, reject=None):
+        started = perf_counter()
         policy.write_bytes(encoded(dict(format=1, artifact="dylib", preserve_from=anchor,
                                         native_probe=dict(probe, c_exports_using=coverage, events=events,
                                                           export_event_contract=True, **programs))))
@@ -126,26 +129,39 @@ def publish(root, binary, archives, scope, revisions, probe):
             assert reply["isError"] and before == graph.read_bytes() and not output.exists(), result
             issue, = result["diagnostics"]
             assert issue["code"] == reject, issue
+            if timings is not None:
+                timings[label] = perf_counter() - started
             return issue
         assert not reply["isError"] and result["artifact"]["status"] == "published", result
         assert fmt.digest(output) == result["native_probe"]["artifact_sha256"]
+        if timings is not None:
+            timings[label] = perf_counter() - started
         return result["native_probe"]
 
     original = dict(generated_cases_sha256=scope["prior_sha"], views=views, follow_exports=True)
     baseline = ship("original", fmt.INTERMEDIATE, original, dict(case_generator=scope["prior_program"]))
-    approval.write_bytes(encoded(baseline["event_contract"]))
-    git(root, "add", "--", approval.name)
-    anchor = checkpoint(graph, "Approve the full prior corpus")
+    def retain(receipt, message):
+        started = perf_counter()
+        approval.write_bytes(encoded(receipt["event_contract"]))
+        git(root, "add", "--", approval.name)
+        return checkpoint(graph, message), perf_counter() - started
+
+    anchor, retention = retain(baseline, "Approve the full prior corpus")
+    if timings is not None:
+        timings["original"] += retention
     transition = dict(baseline=dict(file=approval.name, generated_revision_sha256=scope["revision_sha"]),
                       replace_generated_cases_sha256=scope["current_sha"])
     programs = dict(case_generator=scope["current_program"], previous_case_generator=scope["prior_program"],
                     revision_generator=scope["revision_program"])
-    changed_values = ship("changed_values", fmt.ALTERNATE,
-                          dict(transition, replace_generated_cases_sha256=scope["wrong_sha"]),
-                          dict(programs, case_generator=scope["wrong_program"]), reject="release_probe_contract_changed")
-    unpinned_rule = ship("unpinned_rule", fmt.ALTERNATE,
-                         dict(transition, baseline=dict(transition["baseline"], generated_revision_sha256="0" * 64)),
-                         programs, reject="release_probe_generated_cases_changed")
+    calibration = {}
+    if timings is None:
+        changed_values = ship("changed_values", fmt.ALTERNATE,
+                              dict(transition, replace_generated_cases_sha256=scope["wrong_sha"]),
+                              dict(programs, case_generator=scope["wrong_program"]), reject="release_probe_contract_changed")
+        unpinned_rule = ship("unpinned_rule", fmt.ALTERNATE,
+                             dict(transition, baseline=dict(transition["baseline"], generated_revision_sha256="0" * 64)),
+                             programs, reject="release_probe_generated_cases_changed")
+        calibration = dict(incorrect_value=changed_values["code"], unpinned_rule=unpinned_rule["code"])
     fault = ship("fault", fmt.FAULT, transition, programs,
                  reject="release_probe_event_mismatch")["release_probe_events"]
     assert bytes([fault["actual"]]) == b"2" and bytes([fault["expected"]]) == b"1", fault
@@ -154,13 +170,15 @@ def publish(root, binary, archives, scope, revisions, probe):
     assert "revised_event_states" not in accepted
     assert accepted["event_contract"]["events"]["generated_cases_sha256"] == scope["current_sha"]
     assert accepted["checked_event_cases"] == baseline["checked_event_cases"]
+    if timings is not None:
+        _, retention = retain(accepted, "Approve the verified successor corpus")
+        timings["accepted"] += retention
     named_approval = dict(transition, baseline=dict(file=approval.name,
                                                    revise_generated_states={case: list(groups) for case, groups in revisions.items()}))
     return dict(checked=accepted["checked_event_cases"], generated_revisions=accepted["generated_revised_states_count"],
                 revision_policy_bytes=policy.stat().st_size,
                 derived_event_config_bytes=len(encoded(transition)), named_event_config_bytes=len(encoded(named_approval)),
-                incorrect_value=changed_values["code"], unpinned_rule=unpinned_rule["code"], fault=fault,
-                accepted_receipt_bytes=len(encoded(accepted)))
+                fault=fault, accepted_receipt_bytes=len(encoded(accepted)), **calibration)
 
 
 def controls(root, archives, samples, expected):

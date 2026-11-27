@@ -1,0 +1,575 @@
+{
+  "common_preparation_seconds": 2.946,
+  "inputs": {
+    "count": 61711,
+    "ieee754_bits_sha256": "f34a2a01f3d56e04435bd0d7c5a9c376f08a2036ba69911841340e77d51aa091"
+  },
+  "machine": "arm64",
+  "median_seconds": {
+    "cpp": {
+      "accepted": 2.003,
+      "accepted_phase_seconds": {
+        "approval": 0.772,
+        "link": 0.066,
+        "verify": 1.139
+      },
+      "fault": 1.87,
+      "fault_and_accepted": 3.892,
+      "original": 1.959
+    },
+    "cpp_external": {
+      "accepted": 2.662,
+      "accepted_phase_seconds": {
+        "approval": 0.639,
+        "link": 0.075,
+        "verify": 1.945
+      },
+      "fault": 2.682,
+      "fault_and_accepted": 5.395,
+      "original": 2.44
+    },
+    "mizume": {
+      "accepted": 4.62,
+      "fault": 4.544,
+      "fault_and_accepted": 9.143,
+      "original": 2.741
+    },
+    "rust": {
+      "accepted": 2.062,
+      "accepted_phase_seconds": {
+        "approval": 0.778,
+        "link": 0.098,
+        "verify": 1.137
+      },
+      "fault": 1.888,
+      "fault_and_accepted": 3.95,
+      "original": 1.78
+    },
+    "rust_external": {
+      "accepted": 2.738,
+      "accepted_phase_seconds": {
+        "approval": 0.633,
+        "link": 0.099,
+        "verify": 1.977
+      },
+      "fault": 2.841,
+      "fault_and_accepted": 5.628,
+      "original": 2.789
+    }
+  },
+  "observations_per_candidate": 185133,
+  "repetitions": 5,
+  "runs": [
+    {
+      "order": [
+        "mizume",
+        "cpp",
+        "rust_external",
+        "cpp_external",
+        "rust"
+      ],
+      "runs": {
+        "cpp": {
+          "accepted": {
+            "approval": 0.566,
+            "link": 0.071,
+            "total": 2.003,
+            "verify": 1.354
+          },
+          "fault": {
+            "approval": 0.543,
+            "link": 0.066,
+            "total": 1.935,
+            "verify": 1.325
+          },
+          "original": {
+            "approval": 0.454,
+            "link": 0.072,
+            "total": 2.006,
+            "verify": 1.467
+          }
+        },
+        "cpp_external": {
+          "accepted": {
+            "approval": 0.633,
+            "link": 0.075,
+            "total": 2.648,
+            "verify": 1.924
+          },
+          "fault": {
+            "approval": 0.771,
+            "link": 0.064,
+            "total": 2.835,
+            "verify": 1.998
+          },
+          "original": {
+            "approval": 0.44,
+            "link": 0.066,
+            "total": 2.414,
+            "verify": 1.893
+          }
+        },
+        "mizume": {
+          "accepted": {
+            "total": 4.8
+          },
+          "fault": {
+            "total": 5.061
+          },
+          "original": {
+            "total": 3.031
+          }
+        },
+        "rust": {
+          "accepted": {
+            "approval": 0.774,
+            "link": 0.108,
+            "total": 2.032,
+            "verify": 1.133
+          },
+          "fault": {
+            "approval": 0.648,
+            "link": 0.096,
+            "total": 1.833,
+            "verify": 1.088
+          },
+          "original": {
+            "approval": 0.441,
+            "link": 0.105,
+            "total": 1.703,
+            "verify": 1.142
+          }
+        },
+        "rust_external": {
+          "accepted": {
+            "approval": 0.628,
+            "link": 0.124,
+            "total": 2.721,
+            "verify": 1.955
+          },
+          "fault": {
+            "approval": 0.602,
+            "link": 0.106,
+            "total": 2.683,
+            "verify": 1.975
+          },
+          "original": {
+            "approval": 0.462,
+            "link": 0.406,
+            "total": 2.789,
+            "verify": 1.907
+          }
+        }
+      }
+    },
+    {
+      "order": [
+        "cpp",
+        "rust_external",
+        "cpp_external",
+        "rust",
+        "mizume"
+      ],
+      "runs": {
+        "cpp": {
+          "accepted": {
+            "approval": 0.772,
+            "link": 0.066,
+            "total": 1.933,
+            "verify": 1.077
+          },
+          "fault": {
+            "approval": 0.54,
+            "link": 0.066,
+            "total": 1.84,
+            "verify": 1.234
+          },
+          "original": {
+            "approval": 0.443,
+            "link": 0.066,
+            "total": 1.866,
+            "verify": 1.337
+          }
+        },
+        "cpp_external": {
+          "accepted": {
+            "approval": 0.637,
+            "link": 0.066,
+            "total": 2.662,
+            "verify": 1.945
+          },
+          "fault": {
+            "approval": 0.604,
+            "link": 0.067,
+            "total": 2.663,
+            "verify": 1.991
+          },
+          "original": {
+            "approval": 0.446,
+            "link": 0.075,
+            "total": 2.44,
+            "verify": 1.903
+          }
+        },
+        "mizume": {
+          "accepted": {
+            "total": 4.62
+          },
+          "fault": {
+            "total": 4.523
+          },
+          "original": {
+            "total": 2.749
+          }
+        },
+        "rust": {
+          "accepted": {
+            "approval": 0.575,
+            "link": 0.097,
+            "total": 2.062,
+            "verify": 1.376
+          },
+          "fault": {
+            "approval": 0.539,
+            "link": 0.097,
+            "total": 1.888,
+            "verify": 1.251
+          },
+          "original": {
+            "approval": 0.445,
+            "link": 0.099,
+            "total": 1.917,
+            "verify": 1.36
+          }
+        },
+        "rust_external": {
+          "accepted": {
+            "approval": 0.633,
+            "link": 0.097,
+            "total": 2.795,
+            "verify": 1.989
+          },
+          "fault": {
+            "approval": 0.814,
+            "link": 0.097,
+            "total": 2.881,
+            "verify": 1.968
+          },
+          "original": {
+            "approval": 0.444,
+            "link": 0.106,
+            "total": 2.493,
+            "verify": 1.926
+          }
+        }
+      }
+    },
+    {
+      "order": [
+        "rust_external",
+        "cpp_external",
+        "rust",
+        "mizume",
+        "cpp"
+      ],
+      "runs": {
+        "cpp": {
+          "accepted": {
+            "approval": 0.577,
+            "link": 0.065,
+            "total": 1.983,
+            "verify": 1.329
+          },
+          "fault": {
+            "approval": 0.543,
+            "link": 0.066,
+            "total": 1.87,
+            "verify": 1.26
+          },
+          "original": {
+            "approval": 0.456,
+            "link": 0.07,
+            "total": 1.881,
+            "verify": 1.341
+          }
+        },
+        "cpp_external": {
+          "accepted": {
+            "approval": 0.64,
+            "link": 0.064,
+            "total": 2.662,
+            "verify": 1.943
+          },
+          "fault": {
+            "approval": 0.616,
+            "link": 0.081,
+            "total": 2.682,
+            "verify": 1.983
+          },
+          "original": {
+            "approval": 0.452,
+            "link": 0.104,
+            "total": 2.502,
+            "verify": 1.933
+          }
+        },
+        "mizume": {
+          "accepted": {
+            "total": 4.689
+          },
+          "fault": {
+            "total": 4.585
+          },
+          "original": {
+            "total": 2.717
+          }
+        },
+        "rust": {
+          "accepted": {
+            "approval": 0.778,
+            "link": 0.098,
+            "total": 2.022,
+            "verify": 1.133
+          },
+          "fault": {
+            "approval": 0.709,
+            "link": 0.105,
+            "total": 1.881,
+            "verify": 1.067
+          },
+          "original": {
+            "approval": 0.456,
+            "link": 0.098,
+            "total": 1.706,
+            "verify": 1.139
+          }
+        },
+        "rust_external": {
+          "accepted": {
+            "approval": 0.86,
+            "link": 0.104,
+            "total": 2.955,
+            "verify": 1.973
+          },
+          "fault": {
+            "approval": 0.601,
+            "link": 0.098,
+            "total": 2.673,
+            "verify": 1.972
+          },
+          "original": {
+            "approval": 0.451,
+            "link": 0.4,
+            "total": 2.867,
+            "verify": 1.999
+          }
+        }
+      }
+    },
+    {
+      "order": [
+        "cpp_external",
+        "rust",
+        "mizume",
+        "cpp",
+        "rust_external"
+      ],
+      "runs": {
+        "cpp": {
+          "accepted": {
+            "approval": 0.805,
+            "link": 0.066,
+            "total": 2.023,
+            "verify": 1.139
+          },
+          "fault": {
+            "approval": 0.555,
+            "link": 0.067,
+            "total": 1.868,
+            "verify": 1.246
+          },
+          "original": {
+            "approval": 0.55,
+            "link": 0.103,
+            "total": 1.981,
+            "verify": 1.315
+          }
+        },
+        "cpp_external": {
+          "accepted": {
+            "approval": 0.639,
+            "link": 0.076,
+            "total": 2.709,
+            "verify": 1.981
+          },
+          "fault": {
+            "approval": 0.787,
+            "link": 0.066,
+            "total": 2.856,
+            "verify": 2.001
+          },
+          "original": {
+            "approval": 0.444,
+            "link": 0.065,
+            "total": 2.428,
+            "verify": 1.906
+          }
+        },
+        "mizume": {
+          "accepted": {
+            "total": 4.613
+          },
+          "fault": {
+            "total": 4.485
+          },
+          "original": {
+            "total": 2.741
+          }
+        },
+        "rust": {
+          "accepted": {
+            "approval": 0.781,
+            "link": 0.13,
+            "total": 2.062,
+            "verify": 1.137
+          },
+          "fault": {
+            "approval": 0.706,
+            "link": 0.102,
+            "total": 1.894,
+            "verify": 1.086
+          },
+          "original": {
+            "approval": 0.444,
+            "link": 0.404,
+            "total": 2.05,
+            "verify": 1.189
+          }
+        },
+        "rust_external": {
+          "accepted": {
+            "approval": 0.609,
+            "link": 0.099,
+            "total": 2.721,
+            "verify": 2.0
+          },
+          "fault": {
+            "approval": 0.817,
+            "link": 0.109,
+            "total": 2.935,
+            "verify": 2.008
+          },
+          "original": {
+            "approval": 0.451,
+            "link": 0.361,
+            "total": 2.744,
+            "verify": 1.919
+          }
+        }
+      }
+    },
+    {
+      "order": [
+        "rust",
+        "mizume",
+        "cpp",
+        "rust_external",
+        "cpp_external"
+      ],
+      "runs": {
+        "cpp": {
+          "accepted": {
+            "approval": 0.813,
+            "link": 0.071,
+            "total": 2.034,
+            "verify": 1.124
+          },
+          "fault": {
+            "approval": 0.561,
+            "link": 0.067,
+            "total": 1.87,
+            "verify": 1.243
+          },
+          "original": {
+            "approval": 0.462,
+            "link": 0.081,
+            "total": 1.959,
+            "verify": 1.367
+          }
+        },
+        "cpp_external": {
+          "accepted": {
+            "approval": 0.646,
+            "link": 0.078,
+            "total": 2.712,
+            "verify": 1.97
+          },
+          "fault": {
+            "approval": 0.624,
+            "link": 0.066,
+            "total": 2.682,
+            "verify": 1.991
+          },
+          "original": {
+            "approval": 0.447,
+            "link": 0.067,
+            "total": 2.452,
+            "verify": 1.924
+          }
+        },
+        "mizume": {
+          "accepted": {
+            "total": 4.587
+          },
+          "fault": {
+            "total": 4.544
+          },
+          "original": {
+            "total": 2.693
+          }
+        },
+        "rust": {
+          "accepted": {
+            "approval": 0.814,
+            "link": 0.098,
+            "total": 2.074,
+            "verify": 1.148
+          },
+          "fault": {
+            "approval": 0.727,
+            "link": 0.098,
+            "total": 1.923,
+            "verify": 1.098
+          },
+          "original": {
+            "approval": 0.452,
+            "link": 0.1,
+            "total": 1.78,
+            "verify": 1.214
+          }
+        },
+        "rust_external": {
+          "accepted": {
+            "approval": 0.648,
+            "link": 0.099,
+            "total": 2.738,
+            "verify": 1.977
+          },
+          "fault": {
+            "approval": 0.62,
+            "link": 0.126,
+            "total": 2.841,
+            "verify": 2.095
+          },
+          "original": {
+            "approval": 0.59,
+            "link": 0.406,
+            "total": 2.938,
+            "verify": 1.927
+          }
+        }
+      }
+    }
+  ],
+  "system": "Darwin"
+}
