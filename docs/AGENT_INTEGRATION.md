@@ -64,6 +64,14 @@ API の使い方を調べる場合は `overview` に `view:"public_api"` と関�
 mizume call project.spg.json overview '{"view":"public_api","names":["normalize"]}'
 ```
 
+閲覧中の公開関数または所属モジュールにファイルの許可条件がある場合、宣言済みの条件をページ全体で一度 `file_contracts` に返す。要求 ID、保持状態、該当する `selected_targets`、許可する作用と引数を確認できる。`count` は該当する要求の全件数。本文は保持されたものを先に最大4件。各行で、このページに関係する許可の `permission_count` を数え、最大8件を表示する。すべての許可や適用対象が必要な場合は要求 ID を `nodes` で読む。
+
+次はバイト入出力の公開関数をモジュール名で調べたときの応答。宣言された条件があれば実装を読まずに引数の役割を特定できる。同じ署名を持つ別の関数でも、関連付いた条件まで取得できる。 `include_file_effects:true` を加えると現在到達する作用や外部呼び出し・Hole の情報が関数ごとに入る。保存契約の現行リビジョンでの検査結果は `verify` の `structural` と `pending_file_effects` を確認する。
+
+```json
+{"file_contracts":{"count":1,"items":[{"allowed_file_effects":[{"argument":0,"effect":"read"},{"argument":1,"effect":"write"}],"id":11,"permission_count":2,"retained":true,"selected_targets":[10]}]},"functions":[{"id":9,"module":{"id":10,"name":"amber"},"name":"operate","parameters":[{"name":"path0","type":"path"},{"name":"path1","type":"path"}],"requirements":[],"returns":"i32"}],"next_after":null,"revision":1}
+```
+
 C の利用側から調べる場合は `view:"public_c_api"` を使う。`names` は C シンボル名で照合し、`module` は実装関数が属するモジュールを選ぶ。`exports` に C 宣言、対応する関数 ID、C 公開宣言を直接指定した要求が入る。同じ関数を別名で公開していても、別名への要求は各 C 公開宣言で個別に表示する。
 
 `requirements` の各行には根拠の種類 `evidence` が付く。`saved_example` は保存した実行例、`saved_condition` は結果互換性や呼び出し制約などの保存条件、`statement` は記述した要求。照会自体は例や条件を実行しない。同じ文と保持状態を持つ実行例は代表 ID と `occurrences` にまとめる。各関数は最大4行で、保存条件を先に表示し、その中でも保持された要求を優先する。複数の対象に結び付いた要求がある場合は、`shared_requirements` に最大4件の ID を返す。追加の行や ID がある場合は `requirements_omitted:true` を返し、長い文やページの文量上限を超える文には `statement_omitted:true` を返す。詳細は `nodes` に要求 ID、全参照元は関数 ID を `incoming_to` に指定する。`requirements` の空配列は、その入口だけを対象とする要求が登録されていないことを示す。

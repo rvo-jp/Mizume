@@ -157,6 +157,39 @@ class FileEffectTests(unittest.TestCase):
                 self.assertTrue(failed, response)
         self.assertEqual(self.graph.read_bytes(), before)
 
+    def test_public_api_keeps_current_effects_separate_from_declared_scope(self):
+        e = GraphEdits()
+        a = e.node("parameter", name="input", ty="path")
+        b = e.node("parameter", name="input", ty="path")
+        first = e.function("process", [a], e.integer(0))
+        second = e.function("preview", [b], e.node("hole", ty="i32"))
+        module = e.node("module", name="data", functions=[first, second], exports=[first, second])
+        direct = e.node("requirement", statement="Per-function allowances", targets=[first,second],
+                        allowed_file_effects=[dict(effect="read",parameter=a),dict(effect="read",parameter=b)])
+        extra = [e.node("requirement", statement=f"Draft allowance {i}", targets=[module],
+                        allowed_file_effects=["read","write"]) for i in range(4)]
+        retained = e.node("requirement", statement="Input is never written by a released call",
+                          targets=[module], retained=True, allowed_file_effects=[dict(effect="read",argument=0)])
+        e.commit(self.binary,self.graph)
+
+        report = self.success("overview", view="public_api", names=["process"], include_file_effects=True)
+        self.assertEqual(report["file_contracts"]["count"], 6)
+        self.assertEqual(report["file_contracts"]["items"][0],
+                         dict(id=retained, retained=True, selected_targets=[module], permission_count=1,
+                              allowed_file_effects=[dict(effect="read",argument=0)]))
+        self.assertEqual(report["file_contracts"]["items"][1],
+                         dict(id=direct, retained=False, selected_targets=[first], permission_count=1,
+                              allowed_file_effects=[dict(effect="read",parameter=a)]))
+        self.assertEqual([row["id"] for row in report["file_contracts"]["items"]], [retained,direct,*extra[:2]])
+        self.assertEqual(report["functions"][0]["file_effects"], {})
+        self.assertNotIn("nodes", report)
+        other = self.success("overview", view="public_api", names=["preview"], include_file_effects=True)
+        self.assertIn("pending", other["functions"][0]["file_effects"])
+        self.assertEqual(other["file_contracts"]["items"][0], report["file_contracts"]["items"][0])
+        self.assertNotIn(retained, self.success("verify").get("structural", []))
+        # The first page describes the declaration even while an affected export is pending.
+        self.assertIn(retained, {row["requirement"] for row in self.success("verify")["pending_file_effects"]})
+
     def test_module_policy_checks_and_repairs_new_exports_by_position(self):
         e = GraphEdits()
 

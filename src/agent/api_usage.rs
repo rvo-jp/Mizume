@@ -744,14 +744,96 @@ impl<'a> Requirements<'a> {
     }
 }
 
-fn collect_requirements(
-    graph: &Graph,
+const MAX_FILE_CONTRACTS: usize = 4;
+const MAX_FILE_PERMISSIONS: usize = 8;
+
+#[derive(Default)]
+struct FileContractScope {
+    targets: BTreeSet<Id>,
+    parameters: BTreeSet<Id>,
+}
+
+impl FileContractScope {
+    fn on_page(
+        graph: &Graph,
+        memberships: &BTreeMap<Id, Membership>,
+        entries: impl Iterator<Item = Id>,
+    ) -> Self {
+        let mut scope = Self::default();
+        for id in entries {
+            let Node::Function { params, .. } = &graph.nodes[&id] else {
+                unreachable!("the file contract view selects public SPG functions");
+            };
+            scope.targets.extend([id, memberships[&id].module]);
+            scope.parameters.extend(params);
+        }
+        scope
+    }
+}
+#[derive(Default, Serialize)]
+struct FileContracts<'a> {
+    count: usize,
+    items: Vec<FileContract<'a>>,
+}
+
+#[derive(Serialize)]
+struct FileContract<'a> {
+    id: Id,
+    retained: bool,
+    selected_targets: Vec<Id>,
+    allowed_file_effects: Vec<&'a FilePermission>,
+    permission_count: usize,
+}
+
+impl<'a> FileContracts<'a> {
+    fn add(
+        &mut self,
+        id: Id,
+        retained: bool,
+        targets: &[Id],
+        scope: &FileContractScope,
+        allowed: &'a BTreeSet<FilePermission>,
+    ) {
+        let selected_targets: Vec<_> = targets
+            .iter()
+            .copied()
+            .filter(|target| scope.targets.contains(target))
+            .collect();
+        if selected_targets.is_empty() {
+            return;
+        }
+        self.count += 1;
+        if self.items.len() == MAX_FILE_CONTRACTS
+            && (!retained || self.items.last().is_some_and(|item| item.retained))
+        {
+            return;
+        }
+        let relevant = allowed.iter().filter(|permission| match permission {
+            FilePermission::Parameter { parameter, .. } => scope.parameters.contains(parameter),
+            _ => true,
+        });
+        self.items.push(FileContract {
+            id,
+            retained,
+            selected_targets,
+            allowed_file_effects: relevant.clone().take(MAX_FILE_PERMISSIONS).collect(),
+            permission_count: relevant.count(),
+        });
+        self.items.sort_by_key(|item| (!item.retained, item.id));
+        self.items.truncate(MAX_FILE_CONTRACTS);
+    }
+}
+
+fn collect_requirements<'a>(
+    graph: &'a Graph,
     entries: impl IntoIterator<Item = Id>,
-) -> BTreeMap<Id, Requirements<'_>> {
+    file_scope: Option<&FileContractScope>,
+) -> (BTreeMap<Id, Requirements<'a>>, FileContracts<'a>) {
     let mut selected: BTreeMap<_, Requirements<'_>> = entries
         .into_iter()
         .map(|id| (id, Requirements::default()))
         .collect();
+    let mut file_contracts = FileContracts::default();
     for (&id, node) in &graph.nodes {
         let Node::Requirement {
             expected_result,
@@ -771,6 +853,9 @@ fn collect_requirements(
         else {
             continue;
         };
+        if let (Some(scope), Some(allowed)) = (file_scope, allowed_file_effects) {
+            file_contracts.add(id, *retained, targets, scope, allowed);
+        }
         let [target] = targets.as_slice() else {
             for target in targets {
                 if let Some(requirements) = selected.get_mut(target) {
@@ -805,7 +890,7 @@ fn collect_requirements(
             occurrences: 1,
         });
     }
-    selected
+    (selected, file_contracts)
 }
 
 fn project_entry(
@@ -855,10 +940,12 @@ pub(super) fn project(
     if roots.is_empty() {
         return Ok(json!({"revision":graph.revision,(key):[],"next_after":next}));
     }
-    let selected = if comparisons.is_some() {
-        BTreeMap::new()
+    let (selected, file_contracts) = if comparisons.is_some() {
+        (BTreeMap::new(), FileContracts::default())
     } else {
-        collect_requirements(graph, entries())
+        let file_scope =
+            (!c_api).then(|| FileContractScope::on_page(graph, memberships, entries()));
+        collect_requirements(graph, entries(), file_scope.as_ref())
     };
 
     let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
@@ -904,7 +991,11 @@ pub(super) fn project(
             summary
         })
         .collect();
-    Ok(json!({"revision":graph.revision,(key):entries,"next_after":next}))
+    let mut result = json!({"revision":graph.revision,(key):entries,"next_after":next});
+    if file_contracts.count > 0 {
+        result["file_contracts"] = json!(file_contracts);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

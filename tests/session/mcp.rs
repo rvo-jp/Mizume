@@ -843,7 +843,11 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
     let by_name = json!({"view":"public_api","names":["normalize"]});
     assert_eq!(
         tool(&mut session, "overview", by_name).1,
-        json!({"revision":1,"next_after":null,"functions":[
+        json!({"revision":1,"next_after":null,
+            "file_contracts":{"count":1,"items":[{
+                "id":23,"retained":true,"selected_targets":[4],"permission_count":0,"allowed_file_effects":[]
+            }]},
+            "functions":[
             {"id":4,"module":{"id":5,"name":"atlas"},"name":"normalize",
              "parameters":[{"name":"n","type":"i32"}],"returns":"i32",
               "shared_requirements":[19],"requirements_omitted":true,"requirements":[
