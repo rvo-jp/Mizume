@@ -707,7 +707,7 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 #### 発行時に既存の結果列とビューを維持する
 
-発行担当が、承認版の SPG と同じディレクトリに16 KiB以内の JSON を Git で保存する。内容は承認済みの `{"events":{…},"c_exports_using":{…}}`。ここでの `events` は `cases` と `views` を含む完全な定義で、入口の選択を使わない契約では `c_exports_using` を省ける。後続の発行方針では同じコミットの `preserve_from` を指定し、`native_probe.events` に `{"baseline":{"file":"approved-events.json"}}` を設定すると、そのコミットに保存したケース・ビューと `follow_exports` の設定を使う。発行方針の `c_exports_using` は承認版の指定と同じにする。
+発行担当が、承認版の SPG と同じディレクトリに16 KiB以内の JSON を Git で保存する。内容は承認済みの `{"events":{…},"c_exports_using":{…}}`。ここでの `events` はビュー、明示ケース、使用する場合は生成結果のハッシュを含む完全な定義で、入口の選択を使わない契約では `c_exports_using` を省ける。後続の発行方針では同じコミットの `preserve_from` を指定し、`native_probe.events` に `{"baseline":{"file":"approved-events.json"}}` を設定すると、そのコミットに保存したケース・ビューと `follow_exports` の設定を使う。発行方針の `c_exports_using` は承認版の指定と同じにする。
 
 新しいケースは `events.add_cases`、追加・変更する明示ビューは `events.set_views` に該当分だけ設定する。`add_cases` で承認済みのケース名を再利用すると、値が同じでも拒否する。継承元が変わる場合も、既存ビューの意味を変えるには `baseline.revise_views` に該当する公開入口を記載する。たとえば `{"baseline":{"file":"approved-events.json","revise_views":["fetch_v2"]},"set_views":{"fetch_v2":{"mode":"collect","channel":"row"}}}` で一入口の取得方法を改訂できる。従来の完全な `cases`・`views` と `baseline` を併記する設定も使える。
 
@@ -719,9 +719,19 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 依存の削除やモジュール間の移動で選択から外れた承認済みの公開入口には、初回の発行でもビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。
 
-発行方針の `native_probe.export_event_contract:true` を指定すると、発行に成功した応答の `native_probe.event_contract` から、次の承認版へ保存する JSON を取得できる。含まれるのは検査に使った条件を展開した `events`、設定している場合の `c_exports_using`、確定した SPG の `graph_sha256`。候補の観測値は期待値へ取り込まない。明示ビューを保存し、継承ビューは次回も SPG から導出する。旧版への参照と今回限りの改訂指定は保存しない。事前検証や不成立の発行では返さない。16 KiBの承認ファイルに収まらなければ `invalid_release_event_contract_export` で発行を止める。
+発行方針の `native_probe.export_event_contract:true` を指定すると、発行に成功した応答の `native_probe.event_contract` から、次の承認版へ保存する JSON を取得できる。含まれるのは検査に使った条件を保存する `events`、設定している場合の `c_exports_using`、確定した SPG の `graph_sha256`。候補の観測値は期待値へ取り込まない。明示ビューを保存し、継承ビューは次回も SPG から導出する。旧版への参照と今回限りの改訂指定は保存しない。事前検証や不成立の発行では返さない。16 KiBの承認ファイルに収まらなければ `invalid_release_event_contract_export` で発行を止める。
 
 発行担当は `event_contract` を空白を省いた JSON で保存し、対応する SPG と同じ Git コミットで承認する。ハッシュ付きの条件を別のグラフと組み合わせると、次回 `invalid_release_probe_baseline` で拒否する。 [SQLx の改訂試験](studies/SQLX_STREAM_TERMINATION.md#一つの入口だけの振る舞いの改訂を承認する)
+
+#### 承認した規則から結果列を生成する
+
+発行環境で `native_probe.case_generator:{"executable":"/absolute/path/to/generator","sha256":"<実行ファイルの SHA-256>"}` を設定し、`events.generated_cases_sha256` に生成結果の SHA-256 を指定できる。新規の契約では `cases` と併用でき、生成したケースだけを使うなら `cases` を省略できる。既存の承認に初めて追加する場合は `events.add_generated_cases_sha256` を `baseline` とともに指定する。実行ファイルと生成結果のハッシュはいずれも64桁の小文字16進数。
+
+発行前に、Kernel は発行環境が指定した生成器を一時領域にコピーしてハッシュを照合し、出力先の絶対パス一つを渡して実行する。生成器には候補成果物のパスを渡さない。生成器は通常の `cases` と同じ形式の JSON オブジェクトを、512 KiB 以内の通常ファイルに書く。出力は空白も含むバイト列のハッシュで照合する。初回承認時は発行担当が同じ生成器で出力を確認してハッシュを記録する。
+
+生成したケースの名前は手書きのケースと重複できない。従来の結果列・入力形式・状態グループの検査を、両方を合わせた集合に適用する。観測器には従来どおり入力だけを渡す。生成結果が承認値と異なる場合は `release_probe_generated_cases_changed`、構造やケースの組み合わせが不正な場合は `invalid_release_probe_generated_cases`。生成器の承認が欠ける場合、実行ファイルのハッシュが異なる場合、実行が正常終了しない場合、出力が所定のファイルでない場合は `invalid_release_probe_case_generator` で発行を止める。
+
+`export_event_contract` の承認ファイルは、明示したケースと生成結果のハッシュを保存する。後続の発行では承認済みハッシュを維持し、同じ結果を再生する。既存の追加・改訂操作は明示ケースに使える。生成したケースは現在、一つの変更不可の集合として扱う。 [SQLite の発行試験](studies/SQLITE_PREPARE_SCOPE.md#承認したケースを生成して引き継ぐ)
 
 #### 分割を変更できる連続範囲を検査する
 

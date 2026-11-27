@@ -1,0 +1,206 @@
+{
+  "mizume": {
+    "alias_cases": 154,
+    "expanded": {
+      "bytes": 15796,
+      "cases": 68
+    },
+    "focused": 6,
+    "generated": {
+      "altered_data": "release_probe_generated_cases_changed",
+      "altered_program": "invalid_release_probe_case_generator",
+      "bytes": 908,
+      "cases": 77,
+      "duplicates": "invalid_release_probe_generated_cases",
+      "expanded_equivalent_bytes": 17516,
+      "missing_program": "invalid_release_probe_case_generator",
+      "program_bytes": 1281,
+      "removed_approval": "release_probe_contract_changed",
+      "replaced_approval": "release_probe_contract_changed",
+      "sha256": "e5dfdc50a6d3d11258b064dfc056d424a9b17c38b19374a7ec4692e5075da99f"
+    },
+    "inherited": {
+      "insert_compat": "insert_sequence"
+    },
+    "isolated": 4,
+    "rejects": {
+      "alias_reset": {
+        "actual": {
+          "channel": "status",
+          "kind": "value",
+          "value": 21
+        },
+        "case": "keys_0_111",
+        "expected": {
+          "channel": "status",
+          "kind": "value",
+          "value": 19
+        },
+        "index": 2,
+        "view": "insert_compat"
+      },
+      "extra_seeded_pairs": "invalid_release_event_contract_export",
+      "missing_reset": {
+        "actual": {
+          "channel": "status",
+          "kind": "value",
+          "value": 21
+        },
+        "case": "keys_0_111",
+        "expected": {
+          "channel": "status",
+          "kind": "value",
+          "value": 19
+        },
+        "index": 2,
+        "view": "insert_sequence"
+      },
+      "missing_row": {
+        "actual": null,
+        "case": "keys_0_113",
+        "expected": 3,
+        "index": 1,
+        "state": "rows",
+        "view": "insert_sequence"
+      },
+      "missing_view": "missing_release_probe_view"
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "alias": {
+        "cases": 154,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "alias_fault": {
+        "cases": 154,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_compat"
+        },
+        "mismatches": {
+          "state": 21,
+          "trace": 34
+        }
+      },
+      "detached_alias": {
+        "unregistered": [
+          "insert_compat"
+        ]
+      },
+      "expected": {
+        "cases": 77,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "isolated_fault": {
+        "cases": 4,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "reset_fault": {
+        "cases": 77,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 21,
+          "trace": 34
+        }
+      },
+      "state_fault": {
+        "cases": 77,
+        "first_mismatch": {
+          "case": "keys_0_113",
+          "kind": "state",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 13,
+          "trace": 0
+        }
+      }
+    },
+    "rust": {
+      "alias": {
+        "cases": 154,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "alias_fault": {
+        "cases": 154,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_compat"
+        },
+        "mismatches": {
+          "state": 21,
+          "trace": 34
+        }
+      },
+      "detached_alias": {
+        "unregistered": [
+          "insert_compat"
+        ]
+      },
+      "expected": {
+        "cases": 77,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "isolated_fault": {
+        "cases": 4,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "reset_fault": {
+        "cases": 77,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 21,
+          "trace": 34
+        }
+      },
+      "state_fault": {
+        "cases": 77,
+        "first_mismatch": {
+          "case": "keys_0_113",
+          "kind": "state",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 13,
+          "trace": 0
+        }
+      }
+    }
+  },
+  "sqlite": "3.45.3"
+}

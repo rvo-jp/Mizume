@@ -16,6 +16,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -36,9 +37,17 @@ pub(crate) struct Approval {
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
     events: Option<events::Configuration>,
+    case_generator: Option<CaseGenerator>,
     #[serde(default)]
     export_event_contract: bool,
     partitions_from: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaseGenerator {
+    executable: PathBuf,
+    sha256: String,
 }
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
@@ -140,17 +149,17 @@ impl Approval {
 
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
-            && self.sha256.len() == 64
-            && self
-                .sha256
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            && valid_digest(&self.sha256)
+            && self.case_generator.as_ref().is_none_or(|generator| {
+                generator.executable.is_absolute() && valid_digest(&generator.sha256)
+            })
     }
 
     pub(crate) fn valid_events(&self) -> bool {
-        self.events
-            .as_ref()
-            .map_or(!self.export_event_contract, events::Configuration::valid)
+        self.events.as_ref().map_or(
+            !self.export_event_contract && self.case_generator.is_none(),
+            events::Configuration::valid,
+        )
     }
 
     pub(crate) fn exports_event_contract(&self) -> bool {
@@ -229,7 +238,7 @@ impl Approval {
             partitions,
             ..Prepared::default()
         };
-        let Some(events) = events else {
+        let Some(mut events) = events else {
             return Ok(prepared);
         };
         if let Some(symbols) = prepared
@@ -252,8 +261,23 @@ impl Approval {
             prepared.revised_views =
                 events.preserve(prior, &old_inherited, &prepared.inherited_views)?;
         }
+        // Serialize the approved source before expanding its cases for this run.
         if self.export_event_contract {
             prepared.event_contract = Some(self.event_contract(candidate, &events)?);
+        }
+        match (&self.case_generator, events.generated_cases_sha256()) {
+            (Some(generator), Some(expected)) => {
+                let bytes = generator.generate(expected)?;
+                events.add_generated_cases(&bytes)?;
+            }
+            (None, None) => {}
+            _ => {
+                return Err(failure(
+                    "invalid_release_probe_case_generator",
+                    None,
+                    "select both an approved generator executable and a generated cases SHA-256",
+                ));
+            }
         }
         prepared.events = Some(events);
         Ok(prepared)
@@ -549,6 +573,54 @@ impl Approval {
             partitions,
         })
     }
+}
+
+impl CaseGenerator {
+    fn generate(&self, expected: &str) -> Outcome<Vec<u8>> {
+        const MAX_CASES_BYTES: u64 = 512 * 1024;
+        let invalid = |message| failure("invalid_release_probe_case_generator", None, message);
+        if !fs::metadata(&self.executable).is_ok_and(|metadata| metadata.is_file()) {
+            return Err(invalid(
+                "select a regular approved case generator executable",
+            ));
+        }
+        let work = tempfile::tempdir().map_err(probe_io)?;
+        let program = work.path().join("case-generator");
+        fs::copy(&self.executable, &program).map_err(probe_io)?;
+        if file_digest(&program)? != self.sha256 {
+            return Err(invalid(
+                "the staged case generator differs from its approved SHA-256",
+            ));
+        }
+        let output = work.path().join("cases.json");
+        let executed = process::execute_native(
+            &program,
+            vec![probe_argument(&output)?],
+            work.path(),
+            Stdio::null(),
+        )
+        .map_err(probe_io)?;
+        if !matches!(executed, Execution::Exited { code: 0 }) {
+            return Err(invalid("the approved case generator did not complete"));
+        }
+        let bytes = read_report(&output, MAX_CASES_BYTES)
+            .ok_or_else(|| invalid("generate a regular cases JSON file of at most 512 KiB"))?;
+        if format!("{:x}", Sha256::digest(&bytes)) != expected {
+            return Err(failure(
+                "release_probe_generated_cases_changed",
+                None,
+                "the generated cases differ from the approved SHA-256",
+            ));
+        }
+        Ok(bytes)
+    }
+}
+
+fn valid_digest(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn resource_identity(node: &Node) -> Option<(&str, &str, &str, Option<&ArchivePin>)> {

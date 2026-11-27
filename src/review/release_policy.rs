@@ -130,7 +130,7 @@ impl Policy {
             .is_some_and(|probe| !probe.valid())
         {
             return Err(invalid(
-                "choose an absolute path and lowercase SHA-256 for the native probe",
+                "choose absolute paths and lowercase SHA-256 values for approved probe executables",
             ));
         }
         if self

@@ -19,13 +19,18 @@ from benchmarks.compatibility.zlib_count_contract import command
 FIXTURES = Path(__file__).resolve().with_name("sqlite_pdo")
 PHP_VERSIONS = ("8.4.26", "8.4.27", "8.4.28")
 ISOLATED = [(seeded, (key,)) for seeded, key in product((False, True), (1, 2))]
-UNSEEDED_PAIRS = [(False, keys) for keys in product((1, 2, 3), repeat=2)]
-SEQUENCES = [(seeded, keys) for seeded in (False, True) for keys in product((1, 2, 3), repeat=3)]
 ANCHORS = dict(
     failure_after_success=(False, (1, 1, 2)),
     first_failure=(True, (1, 2, 2, 3)),
 )
-SEQUENCES.append(ANCHORS["first_failure"])
+
+
+def write_sequences(seeded, length):
+    return [(seeded, keys) for keys in product((1, 2, 3), repeat=length)]
+
+
+UNSEEDED_PAIRS = write_sequences(False, 2)
+SEQUENCES = [*write_sequences(False, 3), *write_sequences(True, 3), ANCHORS["first_failure"]]
 
 
 def expected(seeded, keys):

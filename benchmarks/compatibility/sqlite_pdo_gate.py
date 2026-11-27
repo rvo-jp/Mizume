@@ -2,17 +2,18 @@
 
 from argparse import ArgumentParser
 from hashlib import sha256
-from itertools import product
+from inspect import getsource
 import json
 import os
 from pathlib import Path
+from sys import executable
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from benchmarks.compatibility.sqlite_finalize import build
 from benchmarks.compatibility.sqlite_pdo import gate_probe
 from benchmarks.compatibility.sqlite_pdo_recovery import (
-    ANCHORS, FIXTURES, ISOLATED, SEQUENCES, UNSEEDED_PAIRS, expected,
+    ANCHORS, FIXTURES, ISOLATED, SEQUENCES, UNSEEDED_PAIRS, expected, write_sequences,
 )
 from benchmarks.compatibility.sqlite_wrapper_comparison import SQLITE_RELEASE, SQLITE_VERSION
 from benchmarks.compatibility.zlib_count_contract import command
@@ -69,7 +70,25 @@ def add_alias(snapshot, module, function):
     return [*edits.requests[1:], dict(op="replace", id=module, node=members)], forwarded
 
 
-def mizume(root, binary, archive, observer, single, additional, focused):
+def stage_generator(root, python):
+    generator = root / "generate-cases"
+    generator.write_text("\n".join([
+        f"#!{python}",
+        "from itertools import product\nimport json\nfrom pathlib import Path\nimport sqlite3\nimport sys",
+        getsource(write_sequences), getsource(expected), getsource(cases),
+        f"anchor = {ANCHORS['first_failure']!r}",
+        '''recovery = [*write_sequences(False, 2), *write_sequences(True, 2),
+            *write_sequences(False, 3), *write_sequences(True, 3), anchor]
+Path(sys.argv[1]).write_text(json.dumps(cases(recovery), separators=(",", ":"), sort_keys=True))
+''',
+    ]))
+    generator.chmod(0o755)
+    out = root / "generated.json"
+    command([generator, out], root)
+    return dict(executable=str(generator), sha256=sha256(generator.read_bytes()).hexdigest()), out
+
+
+def mizume(root, binary, archive, observer, generator, generated, single, additional, focused):
     root.mkdir()
     graph, approval, policy = (root / name for name in ("jobs.spg.json", "events.json", "policy.json"))
     git(root, "init", "--quiet")
@@ -111,7 +130,7 @@ def mizume(root, binary, archive, observer, single, additional, focused):
         initial = ship("initial", weak)
         still_passes = ship("weak_fault", weak, [replace_mode(1)], dry=True)
         assert initial["checked_event_cases"] == still_passes["checked_event_cases"] == len(single)
-        baseline = retain(initial, "Approve isolated cases")
+        isolated_baseline = baseline = retain(initial, "Approve isolated cases")
         focus_policy = dict(pinned, add_cases=focused)
         focus = ship("focused", focus_policy, dry=True)
         assert focus["checked_event_cases"] == len(single) + len(focused)
@@ -125,7 +144,7 @@ def mizume(root, binary, archive, observer, single, additional, focused):
         assert checked["event_contract"]["events"]["cases"] == dict(single, **additional)
         baseline = retain(checked, "Approve generated recovery cases")
         approval_size = approval.stat().st_size
-        seeded_pairs = cases((True, keys) for keys in product((1, 2, 3), repeat=2))
+        seeded_pairs = cases(write_sequences(True, 2))
         size_limit = ship("add_seeded_pairs", dict(pinned, add_cases=seeded_pairs),
                           reject="invalid_release_event_contract_export")
 
@@ -133,6 +152,46 @@ def mizume(root, binary, archive, observer, single, additional, focused):
         missing_row = ship("missing_row", pinned, [replace_mode(2)], reject="release_probe_event_mismatch")
         assert "state" not in missing_reset["release_probe_events"], missing_reset
         assert missing_row["release_probe_events"]["state"] == "rows", missing_row
+
+        # Restart from the approved isolated cases to compare storage formats.
+        baseline = isolated_baseline
+        guide["case_generator"] = generator
+        digest = sha256(generated.read_bytes()).hexdigest()
+        assert json.loads(generated.read_bytes()) == dict(additional, **seeded_pairs)
+        generated_policy = dict(pinned, add_generated_cases_sha256=digest)
+        altered = ship("altered_generation", dict(pinned, add_generated_cases_sha256="0" * 64),
+                       reject="release_probe_generated_cases_changed")
+        duplicates = ship("duplicate_generated", dict(generated_policy, add_cases=seeded_pairs),
+                          reject="invalid_release_probe_generated_cases")
+        guide["case_generator"] = dict(generator, sha256="0" * 64)
+        altered_program = ship("altered_program", generated_policy, reject="invalid_release_probe_case_generator")
+        guide["case_generator"] = generator
+        guide.pop("case_generator")
+        missing_program = ship("missing_program", generated_policy,
+                               reject="invalid_release_probe_case_generator")
+        guide["case_generator"] = generator
+        generated_only = dict(views=weak["views"], follow_exports=True, generated_cases_sha256=digest)
+        assert ship("generate_only", generated_only, dry=True)["checked_event_cases"] == len(additional) + len(seeded_pairs)
+        compact = ship("compact", generated_policy)
+        compact_contract = compact["event_contract"]["events"]
+        assert compact_contract["cases"] == single and compact_contract["generated_cases_sha256"] == digest
+        total += len(seeded_pairs)
+        assert compact["checked_event_cases"] == total
+        baseline = retain(compact, "Approve the generated corpus without copying its cases")
+        compact_size = approval.stat().st_size
+        materialized = json.loads(approval.read_bytes())
+        materialized["events"].pop("generated_cases_sha256")
+        materialized["events"]["cases"].update(json.loads(generated.read_bytes()))
+        materialized_size = len(json.dumps(materialized, separators=(",", ":")).encode())
+        assert materialized_size > 16 * 1024
+
+        replace = ship("replace_corpus", dict(pinned, add_generated_cases_sha256="0" * 64),
+                       reject="release_probe_contract_changed")
+        dropped = ship("drop_corpus", dict(weak, **pinned), reject="release_probe_contract_changed")
+        regenerated_reset = ship("regenerated_reset", pinned, [replace_mode(1)], reject="release_probe_event_mismatch")
+        regenerated_row = ship("regenerated_row", pinned, [replace_mode(2)], reject="release_probe_event_mismatch")
+        assert "state" not in regenerated_reset["release_probe_events"], regenerated_reset
+        assert regenerated_row["release_probe_events"]["state"] == "rows", regenerated_row
 
         snapshot = json.loads(graph.read_bytes())
         alias_edits, invocation = add_alias(snapshot, module, function)
@@ -152,10 +211,15 @@ def mizume(root, binary, archive, observer, single, additional, focused):
         assert alias_reset["release_probe_events"]["view"] == ALIAS, alias_reset
 
     return dict(isolated=still_passes["checked_event_cases"], focused=focus["checked_event_cases"],
-                approved_cases=total, approval_bytes=approval_size, inherited=receipt["inherited_event_views"],
-                alias_cases=receipt["checked_event_cases"],
-                rejects=dict(missing_reset=missing_reset["release_probe_events"],
-                             missing_row=missing_row["release_probe_events"],
+                expanded=dict(cases=checked["checked_event_cases"], bytes=approval_size),
+                generated=dict(cases=total, bytes=compact_size, expanded_equivalent_bytes=materialized_size,
+                               sha256=digest, program_bytes=Path(generator["executable"]).stat().st_size,
+                               altered_data=altered["code"], altered_program=altered_program["code"],
+                               missing_program=missing_program["code"], duplicates=duplicates["code"],
+                               replaced_approval=replace["code"], removed_approval=dropped["code"]),
+                inherited=receipt["inherited_event_views"], alias_cases=receipt["checked_event_cases"],
+                rejects=dict(missing_reset=regenerated_reset["release_probe_events"],
+                             missing_row=regenerated_row["release_probe_events"],
                              missing_view=detached["code"], alias_reset=alias_reset["release_probe_events"],
                              extra_seeded_pairs=size_limit["code"]))
 
@@ -253,8 +317,10 @@ def run(root, binary, archives):
     observer.chmod(0o755)
     single = cases(ISOLATED)
     additional = cases([*UNSEEDED_PAIRS, *SEQUENCES])
-    kernel = mizume(root / "mizume", binary, archive, observer, single, additional, cases(ANCHORS.values()))
-    conventional = controls(root / "source", archive, single, additional)
+    generator, generated = stage_generator(root, executable)
+    kernel = mizume(root / "mizume", binary, archive, observer, generator, generated, single, additional,
+                    cases(ANCHORS.values()))
+    conventional = controls(root / "source", archive, single, json.loads(generated.read_bytes()))
     for stage, check in (("reset_fault", "missing_reset"), ("state_fault", "missing_row"), ("alias_fault", "alias_reset")):
         diagnostic = kernel["rejects"][check]
         first = conventional["rust"][stage]["first_mismatch"]
