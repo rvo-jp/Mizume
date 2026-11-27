@@ -1,0 +1,78 @@
+{
+  "approval_reused": true,
+  "releases": {
+    "5.1.6": {
+      "cpp": {
+        "accepted": true,
+        "mismatches": []
+      },
+      "mizume": {
+        "accepted": true,
+        "checked_cases": 2
+      },
+      "rust": {
+        "accepted": true,
+        "mismatches": []
+      }
+    },
+    "6.1.2": {
+      "cpp": {
+        "accepted": true,
+        "mismatches": []
+      },
+      "mizume": {
+        "accepted": true,
+        "checked_cases": 2
+      },
+      "rust": {
+        "accepted": true,
+        "mismatches": []
+      }
+    },
+    "7.0.2": {
+      "cpp": {
+        "accepted": true,
+        "mismatches": []
+      },
+      "mizume": {
+        "accepted": true,
+        "checked_cases": 2
+      },
+      "rust": {
+        "accepted": true,
+        "mismatches": []
+      }
+    },
+    "fault": {
+      "cpp": {
+        "accepted": false,
+        "mismatches": [
+          "packet"
+        ]
+      },
+      "mizume": {
+        "accepted": false,
+        "mismatch": {
+          "actual": {
+            "microseconds": 170667,
+            "start": 0,
+            "ticks": 4096
+          },
+          "approved_end": 5001,
+          "case": "wav",
+          "expected_start": 0,
+          "index": 0,
+          "reason": "duration",
+          "ticks_per_second": 48000,
+          "view": "packet"
+        }
+      },
+      "rust": {
+        "accepted": false,
+        "mismatches": [
+          "packet"
+        ]
+      }
+    }
+  }
+}

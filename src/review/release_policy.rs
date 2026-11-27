@@ -171,6 +171,15 @@ impl Policy {
                 "preserving event views requires an approved Git baseline",
             ));
         }
+        if self
+            .native_probe
+            .as_ref()
+            .is_some_and(|probe| !probe.valid_partitions(self.preserve_from.is_some()))
+        {
+            return Err(invalid(
+                "partition observations require a JSON file at the approved Git baseline",
+            ));
+        }
         if !approval::valid(
             &self.native_headers,
             self.artifact == DeliveryArtifact::Dylib,

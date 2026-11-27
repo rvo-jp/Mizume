@@ -140,18 +140,21 @@ fn tracked_file_at(
     code: &'static str,
 ) -> Outcome<Vec<u8>> {
     let invalid = |message| failure(code, None, message);
-    let mut parts = Path::new(name).components();
-    if !valid_oid(commit)
-        || !matches!(parts.next(), Some(Component::Normal(part)) if part == OsStr::new(name))
-        || parts.next().is_some()
-        || Path::new(name).extension() != Some(OsStr::new("json"))
-    {
+    if !valid_oid(commit) || !valid_snapshot_json_name(name) {
         return Err(invalid(
             "select a JSON file in the exact approved Git snapshot directory",
         ));
     }
     let directory = path.parent().expect("store path is absolute");
     tracked_file(directory, commit, name, max_bytes, code)
+}
+
+pub(crate) fn valid_snapshot_json_name(name: &str) -> bool {
+    let path = Path::new(name);
+    let mut parts = path.components();
+    matches!(parts.next(), Some(Component::Normal(part)) if part == path.as_os_str())
+        && parts.next().is_none()
+        && path.extension() == Some(OsStr::new("json"))
 }
 
 pub(crate) fn tracked_file(

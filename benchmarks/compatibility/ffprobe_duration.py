@@ -30,6 +30,11 @@ FATE_INPUT = Path("tests/data/ffprobe-test.nut")
 WAV_RATE = 48_000
 WAV_SAMPLES = 5001
 
+SHOW_ENTRIES = (
+    "frame=stream_index,pts,pkt_duration,pkt_duration_time,duration,duration_time:"
+    "packet=stream_index,pts,duration,duration_time"
+)
+
 
 def run(args, cwd, *, check=True, stdin=None):
     result = subprocess.run(args, cwd=cwd, capture_output=True, timeout=300, input=stdin)
@@ -85,9 +90,7 @@ def check_schema(directory, sample, frame_fields):
 
 def observe(directory, sample, frame_fields, *, input_options=()):
     identity = ("stream_index", "pts")
-    entries = ":".join(f"{section}={','.join(identity + fields)}"
-                       for section, fields in (("frame", LEGACY + CURRENT), ("packet", CURRENT)))
-    result = run(["./ffprobe", "-v", "error", "-show_entries", entries, "-of", "json", *input_options, sample],
+    result = run(["./ffprobe", "-v", "error", "-show_entries", SHOW_ENTRIES, "-of", "json", *input_options, sample],
                  directory)
     rows = json.loads(result.stdout)["packets_and_frames"]
     actual = {"frame": [], "packet": []}
@@ -118,30 +121,34 @@ def differences(before, after):
     return found
 
 
-def wav_duration_errors(observations):
+def wav_duration_errors(observations, *, start=0, end=WAV_SAMPLES, ticks_per_second=WAV_RATE):
     errors = {}
     for section, rows in observations.items():
-        next_sample = 0
+        next_sample = start
         invalid = []
         for row in rows:
             if row["stream_index"] != 0 or row["pts"] != next_sample or row["ticks"] <= 0:
                 raise ValueError(f"{section} does not cover the WAV contiguously at sample {next_sample}: {row}")
             next_sample += row["ticks"]
-            seconds = Fraction(row["ticks"], WAV_RATE)
+            seconds = Fraction(row["ticks"], ticks_per_second)
             if abs(Fraction(row["seconds"]) - seconds) > Fraction(1, 2_000_000):
                 invalid.append(dict(row, expected_seconds=f"{float(seconds):.6f}"))
-        if next_sample != WAV_SAMPLES:
-            raise ValueError(f"{section} did not cover all {WAV_SAMPLES} samples")
+        if next_sample != end:
+            raise ValueError(f"{section} did not cover the whole interval [{start}, {end})")
         if invalid:
             errors[section] = dict(count=len(invalid), first=invalid[0])
     return errors
 
 
-def measure(workspace, archives, jobs):
-    wav = workspace / "partial-last-frame.wav"
-    with wave.open(str(wav), "wb") as clip:
+def write_wav(path):
+    with wave.open(str(path), "wb") as clip:
         clip.setparams((1, 2, WAV_RATE, 0, "NONE", "not compressed"))
         clip.writeframes(bytes(2 * WAV_SAMPLES))
+
+
+def measure(workspace, archives, jobs):
+    wav = workspace / "partial-last-frame.wav"
+    write_wav(wav)
     first = next(iter(RELEASES))
     last = next(reversed(RELEASES))
     fixed_fate_input = workspace / first / FATE_INPUT

@@ -2,6 +2,7 @@
 use crate::{
     check::forwarding::transparent_target,
     diagnostic::Diagnostic,
+    history,
     kernel::{Outcome, failure},
     library,
     model::{Graph, Id, deserialize_unique_keys},
@@ -9,7 +10,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Component, Path},
+    path::Path,
 };
 
 use super::{read_report, valid_metric_name};
@@ -76,13 +77,7 @@ pub(super) struct Baseline {
 
 impl Baseline {
     fn valid(&self) -> bool {
-        let path = Path::new(&self.file);
-        let mut parts = path.components();
-        matches!(parts.next(), Some(Component::Normal(part)) if part == path.as_os_str())
-            && parts.next().is_none()
-            && path
-                .extension()
-                .is_some_and(|extension| extension == "json")
+        history::valid_snapshot_json_name(&self.file)
             && self.revise_views.iter().all(|name| valid_metric_name(name))
             && self.revise_views.iter().collect::<BTreeSet<_>>().len() == self.revise_views.len()
     }

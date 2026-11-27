@@ -699,6 +699,26 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 選択条件への依存を取り除いた公開入口には、ビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。 [SQLx の改訂試験](studies/SQLX_STREAM_TERMINATION.md#一つの入口だけの振る舞いの改訂を承認する)
 
+#### 分割を変更できる連続範囲を検査する
+
+発行方針に `preserve_from` と `native_probe.partitions_from:"wav-contract.json"` を指定する。承認版の SPG と同じディレクトリに、次の形式の JSON を Git で登録する。Kernel は承認コミットのファイルを読み、現在の発行方針はファイル名だけを指定する。承認ファイルの上限は16 KiB。
+
+```json
+{
+  "format": 1,
+  "views": ["frame", "packet"],
+  "cases": {"wav": {"start": 0, "end": 5001, "ticks_per_second": 48000}}
+}
+```
+
+ビューとケースの名前は1〜48文字の ASCII 英数字かアンダースコアで、各集合に一つ以上の異なる名前を指定する。ケースごとに符号付き64ビット整数の半開区間 `[start, end)` と、正の符号なし32ビット整数の `ticks_per_second` を指定する。同じケースをすべてのビューで検査する。
+
+計測値、C シンボル一覧、結果列を使う場合は、その後の最後の引数で観測出力先を渡す。検査用実行ファイルは、`{"frame":{"wav":[…]},"packet":{"wav":[…]}}` の形で、全ビューの全ケースを512 KiB以内の JSON に書く。各配列要素は `{"start":0,"ticks":4096,"microseconds":85333}` の形。`start` は符号付き64ビット整数、`ticks` は正の符号なし64ビット整数、`microseconds` は符号なし64ビット整数。
+
+観測順の隣り合う区間に隙間や重複がなく、承認した範囲を覆うことを検査する。空区間には空の配列が対応する。各区間の秒数はティック数と承認した単位から求め、整数マイクロ秒への丸めで生じる半マイクロ秒までの差を許す。区間の件数や切れ目は変えられる。
+
+不一致は `release_probe_partition_mismatch` が `release_probe_partitions` にビュー、ケース、0始まりの位置、理由、次に期待した開始位置、承認済みの終点と単位、該当する観測を返す。理由には `discontinuity`（隙間または重複）、`past_end`（範囲外）、`duration`（秒数の不一致）、`incomplete`（末尾までの観測が不足）がある。観測が欠ける場合、その位置の `actual` は `null`。承認コミットの指定漏れやディレクトリを含むパスは `invalid_release_policy`。不正な承認ファイルと観測ファイルは、それぞれ `invalid_release_probe_partition_contract`、`invalid_release_probe_partitions` で止める。成功時は `native_probe.partitions` に検査組数 `checked_cases` と承認ファイルの `contract_sha256` を返す。 [FFmpeg の発行検証](studies/FFPROBE_DURATION.md#一つの承認条件を後続の発行に適用する)
+
 #### 承認済みの例を異なる順番で実行する
 
 発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。

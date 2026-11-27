@@ -60,6 +60,9 @@ pub struct Diagnostic {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) release_probe_events: Option<Box<crate::native::release_probe::EventMismatch>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) release_probe_partitions:
+        Option<Box<crate::native::release_probe::PartitionMismatch>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) release_selection: Option<Box<serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) planned_requirements: Option<Box<serde_json::Value>>,
@@ -105,6 +108,7 @@ impl Diagnostic {
             release_probe_execution: None,
             release_probe_metrics: None,
             release_probe_events: None,
+            release_probe_partitions: None,
             release_selection: None,
             planned_requirements: None,
             result_equivalence: None,

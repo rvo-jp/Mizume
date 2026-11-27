@@ -1,7 +1,9 @@
 //! Run a release host's existing acceptance executable against staged bytes.
 mod events;
+mod partitions;
 
 pub(crate) use events::Mismatch as EventMismatch;
+pub(crate) use partitions::Mismatch as PartitionMismatch;
 
 use super::{file_digest, process};
 use crate::{
@@ -30,6 +32,7 @@ pub(crate) struct Approval {
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
     events: Option<events::Contract>,
+    partitions_from: Option<String>,
 }
 
 #[derive(Deserialize, PartialEq)]
@@ -61,6 +64,7 @@ pub(crate) struct Prepared {
     exports: Option<Vec<String>>,
     inherited_views: BTreeMap<String, String>,
     revised_views: Vec<String>,
+    partitions: Option<partitions::Approved>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -83,6 +87,8 @@ pub(crate) struct Receipt {
     inherited_event_views: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     revised_event_views: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    partitions: Option<partitions::Receipt>,
 }
 
 pub(crate) fn valid_metric_name(name: &str) -> bool {
@@ -137,6 +143,12 @@ impl Approval {
             .is_some_and(|events| events.baseline().is_some())
     }
 
+    pub(crate) fn valid_partitions(&self, has_baseline: bool) -> bool {
+        self.partitions_from
+            .as_deref()
+            .is_none_or(|file| has_baseline && history::valid_snapshot_json_name(file))
+    }
+
     pub(crate) fn prepare(
         &self,
         directory: &Path,
@@ -165,8 +177,23 @@ impl Approval {
         let explicit_detached =
             events.filter(|events| approved.is_some() && events.follow_exports());
         let exports = self.covered_exports(candidate, graph, retained, explicit_detached)?;
+        let partitions = self
+            .partitions_from
+            .as_deref()
+            .map(|file| {
+                let (commit, _) = baseline.ok_or_else(|| {
+                    failure(
+                        "invalid_release_probe_partition_contract",
+                        None,
+                        "select an approved Git baseline for the partition contract",
+                    )
+                })?;
+                partitions::Approved::load(directory, commit, file)
+            })
+            .transpose()?;
         let mut prepared = Prepared {
             exports,
+            partitions,
             ..Prepared::default()
         };
         let Some(events) = events else {
@@ -325,6 +352,7 @@ impl Approval {
             exports,
             inherited_views,
             revised_views,
+            partitions,
         } = prepared;
         if !fs::metadata(&self.executable).map_err(probe_io)?.is_file() {
             return Err(failure(
@@ -366,6 +394,10 @@ impl Approval {
         if self.events.is_some() {
             arguments.push(probe_argument(&events_path)?);
         }
+        let partitions_path = work.path().join("partitions.json");
+        if partitions.is_some() {
+            arguments.push(probe_argument(&partitions_path)?);
+        }
         let execution = process::execute_native(&probe, arguments, work.path(), Stdio::null())
             .map_err(probe_io)?;
         require_exact(&artifact, &artifact_sha256)?;
@@ -385,6 +417,9 @@ impl Approval {
             .as_ref()
             .map(|events| events.check(&events_path, &inherited_views))
             .transpose()?;
+        let partitions = partitions
+            .map(|contract| contract.check(&partitions_path))
+            .transpose()?;
         require_exact(candidate, &artifact_sha256)?;
         Ok(Receipt {
             probe_sha256: self.sha256.clone(),
@@ -394,6 +429,7 @@ impl Approval {
             checked_event_cases,
             inherited_event_views: inherited_views,
             revised_event_views: revised_views,
+            partitions,
         })
     }
 }
