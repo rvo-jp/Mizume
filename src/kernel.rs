@@ -878,8 +878,7 @@ impl Kernel {
                     ));
                 }
                 let base = self.neighbor_snapshot(name, "invalid_review_base")?;
-                Comparison::prepare(base, Arc::clone(&self.committed), None)?
-                    .render(projection, None)
+                Comparison::prepare(base, Arc::clone(&self.committed))?.render(projection, None)
             }
             Baseline::Git(reference) => {
                 if evidence_name.is_some() && reference == "HEAD" {
@@ -899,7 +898,7 @@ impl Kernel {
                 {
                     let (commit, base) =
                         crate::history::snapshot_at(self.store.path(), &requested)?;
-                    let prepared = Comparison::prepare(base, Arc::clone(&self.committed), None)?;
+                    let prepared = Comparison::prepare(base, Arc::clone(&self.committed))?;
                     self.review_cache = Some((commit, prepared));
                 }
                 let (commit, prepared) = self.review_cache.as_ref().expect("review was prepared");
@@ -1322,8 +1321,7 @@ impl Kernel {
             }
             if let Some(reference) = release.baseline {
                 let (commit, baseline) = crate::history::snapshot_at(self.store.path(), reference)?;
-                let comparison =
-                    Comparison::prepare(baseline, Arc::clone(proposed), Some(&checked))?;
+                let comparison = Comparison::prepare(baseline, Arc::clone(proposed))?;
                 if let Some(name) = release.baseline_evidence {
                     let record = evidence::load(
                         self.store.path(),

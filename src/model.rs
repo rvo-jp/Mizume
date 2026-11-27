@@ -1,5 +1,6 @@
 mod incoming;
 
+use crate::check::Analysis;
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
@@ -1938,15 +1939,36 @@ impl Node {
 /// Immutable snapshots share their node table until an edit needs to change it.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(transparent)]
-pub(crate) struct NodeTable {
-    values: Arc<BTreeMap<Id, Node>>,
+pub(crate) struct NodeTable(Arc<NodeStorage>);
+
+#[derive(Debug, Default, Serialize)]
+#[serde(transparent)]
+struct NodeStorage {
+    values: BTreeMap<Id, Node>,
     #[serde(skip)]
-    incoming: OnceLock<Arc<incoming::Incoming>>,
+    incoming: OnceLock<incoming::Incoming>,
+    #[serde(skip)]
+    analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
+}
+
+impl From<BTreeMap<Id, Node>> for NodeStorage {
+    fn from(values: BTreeMap<Id, Node>) -> Self {
+        Self {
+            values,
+            ..Self::default()
+        }
+    }
+}
+
+impl Clone for NodeStorage {
+    fn clone(&self) -> Self {
+        self.values.clone().into()
+    }
 }
 
 impl PartialEq for NodeTable {
     fn eq(&self, other: &Self) -> bool {
-        self.values == other.values
+        self.0.values == other.0.values
     }
 }
 
@@ -1954,10 +1976,7 @@ impl Eq for NodeTable {}
 
 impl From<BTreeMap<Id, Node>> for NodeTable {
     fn from(nodes: BTreeMap<Id, Node>) -> Self {
-        Self {
-            values: Arc::new(nodes),
-            incoming: OnceLock::new(),
-        }
+        Self(Arc::new(nodes.into()))
     }
 }
 
@@ -1971,14 +1990,16 @@ impl Deref for NodeTable {
     type Target = BTreeMap<Id, Node>;
 
     fn deref(&self) -> &Self::Target {
-        &self.values
+        &self.0.values
     }
 }
 
 impl DerefMut for NodeTable {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.incoming.take();
-        Arc::make_mut(&mut self.values)
+        let inner = Arc::make_mut(&mut self.0);
+        inner.incoming.take();
+        inner.analysis.take();
+        &mut inner.values
     }
 }
 
@@ -2003,27 +2024,49 @@ pub struct Graph {
     pub(crate) tracked_ids: Option<crate::identity::TrackedIds>,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+struct StructuralInputs {
+    format: u32,
+    next_id: u32,
+    entry: Option<Id>,
+}
+
 impl Graph {
     pub(crate) fn incoming(&self) -> &incoming::Incoming {
         self.nodes
+            .0
             .incoming
-            .get_or_init(|| Arc::new(incoming::Incoming::new(&self.nodes)))
+            .get_or_init(|| incoming::Incoming::new(&self.nodes))
     }
 
-    pub(crate) fn shares_structure(&self, other: &Self) -> bool {
-        // Revision and allocation identity are handled by the store and alignment.
+    fn structural_inputs(&self) -> StructuralInputs {
+        // Revision and allocation identity do not change structural checks.
         let Self {
             format,
             revision: _,
             next_id,
             entry,
-            nodes,
+            nodes: _,
             tracked_ids: _,
         } = self;
-        *format == other.format
-            && *next_id == other.next_id
-            && *entry == other.entry
-            && Arc::ptr_eq(&nodes.values, &other.nodes.values)
+        StructuralInputs {
+            format: *format,
+            next_id: *next_id,
+            entry: *entry,
+        }
+    }
+
+    pub(crate) fn cached_analysis(&self) -> Option<Arc<Analysis>> {
+        let (inputs, analysis) = self.nodes.0.analysis.get()?;
+        (*inputs == self.structural_inputs()).then(|| Arc::clone(analysis))
+    }
+
+    pub(crate) fn cache_analysis(&self, analysis: &Arc<Analysis>) {
+        let _ = self
+            .nodes
+            .0
+            .analysis
+            .set((self.structural_inputs(), Arc::clone(analysis)));
     }
 
     pub(crate) fn has_native_imports(&self) -> bool {

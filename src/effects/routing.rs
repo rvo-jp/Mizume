@@ -1,6 +1,6 @@
 use super::{EffectIndex, PermissionSet, scoped_permissions};
 use crate::{
-    check::{CheckMode, analyze, validate},
+    check::{CheckedGraph, validate},
     kernel::{Outcome, failure},
     model::{FileEffect, FileEffectPolicy, FilePermission, Graph, Id, Node, Type},
 };
@@ -74,11 +74,9 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     };
     drop(permissions);
     *allowed_file_effects = Some(FileEffectPolicy::Always(allowed));
-    let result = analyze(&trial, CheckMode::Validate);
-    if !result.diagnostics.is_empty() {
-        return Err(result.diagnostics);
-    }
-    if let Some(pending) = result
+    let checked = CheckedGraph::new(&trial)?;
+    if let Some(pending) = checked
+        .analysis()
         .pending_file_effects
         .iter()
         .find(|item| item.requirement == requirement)

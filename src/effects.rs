@@ -176,7 +176,7 @@ impl EffectIndex {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct PendingFileEffects {
     pub requirement: Id,
     pub target: Id,

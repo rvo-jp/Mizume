@@ -1,5 +1,5 @@
 use crate::{
-    check::{CheckMode, analyze, validate},
+    check::{CheckedGraph, validate},
     kernel::{Outcome, failure, insert_node},
     model::{Delegation, Graph, Id, Node, ReturnValue},
 };
@@ -30,17 +30,16 @@ pub(crate) fn implement(
             "select a requirement with a forwarding contract",
         ));
     };
-    let analysis = analyze(graph, CheckMode::Validate);
-    if !analysis.diagnostics.is_empty() {
-        return Err(analysis.diagnostics);
-    }
-    let stubs: Vec<_> = analysis
+    let checked = CheckedGraph::new(graph)?;
+    let stubs: Vec<_> = checked
+        .analysis()
         .pending_delegations
-        .into_iter()
+        .iter()
         .filter(|pending| pending.requirement == requirement)
         .collect();
     let mut inherited_examples = None;
-    if !stubs.is_empty() || inherit_examples {
+    let implemented_wrappers = stubs.len();
+    if implemented_wrappers != 0 || inherit_examples {
         let mut trial = graph.clone();
         for stub in &stubs {
             if let Delegation::Dispatch {
@@ -75,7 +74,7 @@ pub(crate) fn implement(
     }
     Ok(SynthesizedDelegations {
         requirement,
-        implemented_wrappers: stubs.len(),
+        implemented_wrappers,
         inherited_examples,
     })
 }

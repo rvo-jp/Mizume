@@ -15,7 +15,10 @@ use crate::model::{
     Input, Literal, Membership, Node, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 pub(crate) const MAX_DEPTH: usize = 128;
 
@@ -535,7 +538,7 @@ pub struct Analysis {
     pub(crate) pending_delegations: Vec<PendingDelegation>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub(crate) struct PendingDelegation {
     pub requirement: Id,
     pub wrapper: Id,
@@ -584,78 +587,83 @@ pub(crate) fn validate(graph: &Graph) -> Result<(), Vec<Diagnostic>> {
 /// The analysis can still contain holes and pending requirements.
 pub(crate) struct CheckedGraph<'a> {
     graph: &'a Graph,
-    analysis: Analysis,
+    analysis: Arc<Analysis>,
 }
 
 impl<'a> CheckedGraph<'a> {
     pub(crate) fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
-        Self::from_analysis(graph, analyze(graph, CheckMode::Validate))
-    }
-
-    fn from_analysis(graph: &'a Graph, analysis: Analysis) -> Result<Self, Vec<Diagnostic>> {
-        if analysis.diagnostics.is_empty() {
-            Ok(Self { graph, analysis })
-        } else {
-            Err(analysis.diagnostics)
-        }
+        let analysis = validate_structure(graph).map_err(|result| result.diagnostics)?;
+        Ok(Self { graph, analysis })
     }
 
     pub(crate) fn graph(&self) -> &'a Graph {
         self.graph
     }
 
-    pub(crate) fn analysis_for(&self, graph: &Graph) -> Option<&Analysis> {
-        self.graph.shares_structure(graph).then_some(&self.analysis)
+    pub(crate) fn analysis(&self) -> &Analysis {
+        &self.analysis
     }
+}
 
-    pub(crate) fn into_parts(self) -> (&'a Graph, Analysis) {
-        (self.graph, self.analysis)
+fn validate_structure(graph: &Graph) -> Result<Arc<Analysis>, Analysis> {
+    if let Some(analysis) = graph.cached_analysis() {
+        return Ok(analysis);
     }
+    let analysis = analyze(graph, CheckMode::Validate);
+    if !analysis.diagnostics.is_empty() {
+        return Err(analysis);
+    }
+    let analysis = Arc::new(analysis);
+    graph.cache_analysis(&analysis);
+    Ok(analysis)
 }
 
 pub(crate) fn validate_transition<'a>(
     base: &Graph,
     draft: &'a Graph,
 ) -> Result<CheckedGraph<'a>, Vec<Diagnostic>> {
-    let mut analysis = analyze(draft, CheckMode::Validate);
-    if analysis.diagnostics.is_empty() {
-        for pending in &analysis.pending_delegations {
-            let Some(Node::Requirement {
-                targets,
-                delegation: Some(prior),
-                ..
-            }) = base.nodes.get(&pending.requirement)
-            else {
-                continue;
-            };
-            let Node::Requirement {
-                delegation: Some(expected),
-                ..
-            } = &draft.nodes[&pending.requirement]
-            else {
-                unreachable!("pending delegation identifies a delegation requirement");
-            };
-            if prior == expected
-                && pending.targets.iter().any(|&target| {
-                    targets.contains(&target)
-                        && forwarding::satisfies(base, delegation_wrapper(base, target), prior)
-                })
-            {
-                let mut diagnostic = Diagnostic::new(
-                    "delegation_reopened",
-                    pending.requirement,
-                    "a completed forwarding contract cannot become pending again",
-                );
-                diagnostic.delegation = Some(DelegationEvidence {
-                    wrapper: pending.wrapper,
-                    expected: expected.clone(),
-                    prior_requirement: None,
-                });
-                analysis.diagnostics.push(diagnostic);
-            }
+    let checked = CheckedGraph::new(draft)?;
+    let mut diagnostics = Vec::new();
+    for pending in &checked.analysis().pending_delegations {
+        let Some(Node::Requirement {
+            targets,
+            delegation: Some(prior),
+            ..
+        }) = base.nodes.get(&pending.requirement)
+        else {
+            continue;
+        };
+        let Node::Requirement {
+            delegation: Some(expected),
+            ..
+        } = &draft.nodes[&pending.requirement]
+        else {
+            unreachable!("pending delegation identifies a delegation requirement");
+        };
+        if prior == expected
+            && pending.targets.iter().any(|&target| {
+                targets.contains(&target)
+                    && forwarding::satisfies(base, delegation_wrapper(base, target), prior)
+            })
+        {
+            let mut diagnostic = Diagnostic::new(
+                "delegation_reopened",
+                pending.requirement,
+                "a completed forwarding contract cannot become pending again",
+            );
+            diagnostic.delegation = Some(DelegationEvidence {
+                wrapper: pending.wrapper,
+                expected: expected.clone(),
+                prior_requirement: None,
+            });
+            diagnostics.push(diagnostic);
         }
     }
-    CheckedGraph::from_analysis(draft, analysis)
+    if diagnostics.is_empty() {
+        Ok(checked)
+    } else {
+        Err(diagnostics)
+    }
 }
 
 pub fn analyze(graph: &Graph, mode: CheckMode) -> Analysis {
@@ -786,18 +794,21 @@ pub struct Buildable<'a> {
 
 impl<'a> Buildable<'a> {
     pub fn new(graph: &'a Graph) -> Result<Self, Vec<Diagnostic>> {
-        Self::from_analysis(graph, analyze(graph, CheckMode::Validate))
+        match validate_structure(graph) {
+            Ok(analysis) => Self::build(graph, &analysis.holes, Vec::new()),
+            Err(analysis) => Self::build(graph, &analysis.holes, analysis.diagnostics),
+        }
     }
 
-    pub(crate) fn from_analysis(
+    pub(crate) fn from_checked(checked: &CheckedGraph<'a>) -> Result<Self, Vec<Diagnostic>> {
+        Self::build(checked.graph(), &checked.analysis().holes, Vec::new())
+    }
+
+    fn build(
         graph: &'a Graph,
-        analysis: Analysis,
+        holes: &[Hole],
+        mut diagnostics: Vec<Diagnostic>,
     ) -> Result<Self, Vec<Diagnostic>> {
-        let Analysis {
-            mut diagnostics,
-            holes,
-            ..
-        } = analysis;
         let reachable = graph
             .entry
             .filter(|_| diagnostics.is_empty())
@@ -2315,22 +2326,31 @@ mod analysis_reuse_tests {
     #[test]
     fn metadata_changes_keep_analysis_but_structure_changes_do_not() {
         let graph = Graph::default();
-        let checked = CheckedGraph::new(&graph).unwrap();
         let mut next = graph.clone();
+        let checked = CheckedGraph::new(&graph).unwrap();
         next.revision += 1;
-        assert!(checked.analysis_for(&next).is_some());
+        let shared = validate_structure(&next).unwrap();
+        assert!(Arc::ptr_eq(&checked.analysis, &shared));
 
         next.entry = Some(Id(1));
-        assert!(checked.analysis_for(&next).is_none());
+        let failure = validate_structure(&next).unwrap_err();
+        assert_eq!(failure.diagnostics[0].code, "invalid_entry");
         next.entry = graph.entry;
         next.format += 1;
-        assert!(checked.analysis_for(&next).is_none());
+        let failure = validate_structure(&next).unwrap_err();
+        assert_eq!(failure.diagnostics[0].code, "unsupported_format");
         next.format = graph.format;
         next.next_id += 1;
-        assert!(checked.analysis_for(&next).is_none());
+        let changed = validate_structure(&next).unwrap();
+        assert!(!Arc::ptr_eq(&checked.analysis, &changed));
         next.next_id = graph.next_id;
         next.nodes.insert(Id(1), Node::I32 { value: 0 });
-        assert!(checked.analysis_for(&next).is_none());
+        let failure = validate_structure(&next).unwrap_err();
+        assert_eq!(failure.diagnostics[0].code, "invalid_id_sequence");
+        assert!(Arc::ptr_eq(
+            &checked.analysis,
+            &validate_structure(&graph).unwrap()
+        ));
         assert!(graph.nodes.is_empty());
     }
 }

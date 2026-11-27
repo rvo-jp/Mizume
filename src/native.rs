@@ -956,9 +956,10 @@ fn verify_native<'a>(
     library: Option<&StagedLibrary>,
     retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
-    let (graph, mut analysis) = checked.into_parts();
-    let pending_file_effects = std::mem::take(&mut analysis.pending_file_effects);
-    let pending_delegations = std::mem::take(&mut analysis.pending_delegations);
+    let graph = checked.graph();
+    let analysis = checked.analysis();
+    let pending_file_effects = analysis.pending_file_effects.clone();
+    let pending_delegations = analysis.pending_delegations.clone();
     let mut criteria = Vec::new();
     let mut manual = Vec::new();
     let mut structural = Vec::new();
@@ -1067,7 +1068,7 @@ fn verify_native<'a>(
     if criteria.is_empty() {
         return Ok((report, None));
     }
-    let program = Buildable::from_analysis(graph, analysis)?.with_fold_buffer_cap(
+    let program = Buildable::from_checked(&checked)?.with_fold_buffer_cap(
         target
             .as_ref()
             .and_then(|target| target.max_fold_buffer_bytes),

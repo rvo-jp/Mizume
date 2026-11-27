@@ -18,7 +18,7 @@ mod result_details;
 pub(crate) mod scope;
 pub(crate) mod synthesis;
 use crate::{
-    check::{CheckMode, analyze},
+    check::validate,
     kernel::{Outcome, failure, insert_node},
     library,
     model::{
@@ -102,15 +102,6 @@ impl LiteralSelection {
                 )
             }),
         }
-    }
-}
-
-fn validate(graph: &Graph) -> Outcome<()> {
-    let diagnostics = analyze(graph, CheckMode::Validate).diagnostics;
-    if diagnostics.is_empty() {
-        Ok(())
-    } else {
-        Err(diagnostics)
     }
 }
 

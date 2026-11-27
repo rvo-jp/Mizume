@@ -18,7 +18,7 @@ pub(crate) mod verification;
 
 use self::alignment::AlignedBase;
 use crate::{
-    check::{self, Analysis, CheckMode, CheckedGraph, dispatch::UnchangedDispatches},
+    check::{Analysis, CheckedGraph, dispatch::UnchangedDispatches},
     diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
@@ -224,20 +224,12 @@ pub(crate) struct Comparison {
 }
 
 impl Comparison {
-    pub(crate) fn prepare(
-        base: Graph,
-        candidate: Arc<Graph>,
-        checked: Option<&CheckedGraph<'_>>,
-    ) -> Outcome<Self> {
-        let before = analysis(&base)?;
-        let analyzed;
-        let current = match checked.and_then(|checked| checked.analysis_for(&candidate)) {
-            Some(current) => current,
-            None => {
-                analyzed = analysis(&candidate)?;
-                &analyzed
-            }
-        };
+    pub(crate) fn prepare(base: Graph, candidate: Arc<Graph>) -> Outcome<Self> {
+        let before = CheckedGraph::new(&base)?;
+        let current = CheckedGraph::new(&candidate)?;
+        let before_pending = pending_requirements(before.analysis());
+        let current_pending = pending_requirements(current.analysis());
+        let current_holes = current.analysis().holes.len();
         let baseline = AlignedBase::prepare(base, &candidate)?;
         let base = &baseline.graph;
         let diff = Diff::between(base, &candidate);
@@ -279,8 +271,6 @@ impl Comparison {
         let before_affected = affected(base, &seeds);
         let current_affected = affected(&candidate, &seeds);
         let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
-        let before_pending = pending_requirements(&before);
-        let current_pending = pending_requirements(current);
         let before_links = direct_requirements(base);
         let current_links = direct_requirements(&candidate);
         let mut ids = affected_ids.clone();
@@ -392,7 +382,7 @@ impl Comparison {
             "identity":if baseline.historical().tracked_ids.is_some() { "tracked_ids" } else { "node_numbers" },
             "checked":{"static":"passed","native":"not_run",
                 "external_clients":"not_checked","intent":"not_checked"},
-            "pending":{"holes":current.holes.len(),"static_requirements":current_pending.len()},
+            "pending":{"holes":current_holes,"static_requirements":current_pending.len()},
             "changes":diff.counts(),
             "impact":{"requirements":requirements.len(),"requirement_changes":changed_count,
                 "revised_or_removed_retained":revised_retained,
@@ -442,7 +432,7 @@ impl Comparison {
             requirements,
             boundaries,
             functions,
-            pending_checks: current.holes.len() + current_pending.len(),
+            pending_checks: current_holes + current_pending.len(),
             file_effect_changes: OnceCell::new(),
             unchanged_dispatch_examples,
             shared_library_examples,
@@ -895,15 +885,6 @@ fn declaration_row(
         }
     }
     response
-}
-
-fn analysis(graph: &Graph) -> Outcome<Analysis> {
-    let result = check::analyze(graph, CheckMode::Validate);
-    if result.diagnostics.is_empty() {
-        Ok(result)
-    } else {
-        Err(result.diagnostics)
-    }
 }
 
 fn pending_requirements(analysis: &Analysis) -> BTreeSet<Id> {
