@@ -1103,6 +1103,132 @@ fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
     session.close();
 }
 
+#[cfg(any(
+    all(
+        target_os = "macos",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        any(target_arch = "aarch64", target_arch = "x86_64"),
+        target_env = "gnu"
+    )
+))]
+#[test]
+fn mcp_api_case_selects_an_alias_by_output_bytes() {
+    let _processes = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = Vec::new();
+    for (first, symbol, byte) in [(1, "alpha", 65), (10, "beta", 66)] {
+        edits.extend([
+            json!({"kind":"function","name":symbol,"params":[first+1],"body":first+2,
+                   "returns":"i32","result":first+7}),
+            json!({"kind":"parameter","name":"output","ty":"byte_output"}),
+            json!({"kind":"block","statements":[first+3]}),
+            json!({"kind":"let","name":"wrote","ty":"bool","value":first+4}),
+            json!({"kind":"view_write_byte","view":first+5,"index":first+6,"value":first+8}),
+            json!({"kind":"read","binding":first+1}),
+            json!({"kind":"size","value":0}),
+            json!({"kind":"i32","value":1}),
+            json!({"kind":"i32","value":byte}),
+        ]);
+    }
+    let export = |name, function| {
+        json!({"kind":"c_export","symbol":name,"function":function,
+        "signature":{"params":["mutable_bytes"],"returns":"i32"}})
+    };
+    let example = |target, initial_byte, result, byte: Option<u8>| {
+        let mut initial = vec![0u8; 1024];
+        initial[0] = initial_byte;
+        let fixture = match byte {
+            Some(byte) => {
+                let mut expected = initial.clone();
+                expected[0] = byte;
+                json!({"initial":initial,"expected":expected})
+            }
+            None => json!({"initial":initial}),
+        };
+        json!({"kind":"requirement","statement":"Keep format result","targets":[target],
+               "retained":true,"inputs":[{"output":fixture}],"expected_result":result})
+    };
+    edits.extend([
+        json!({"kind":"module","name":"api","functions":[1,10],"exports":[1,10]}),
+        export("alpha", 1),
+        export("beta", 10),
+        export("incomplete", 10),
+        example(20, 0, 1, Some(65)),
+        example(21, 0, 1, Some(66)),
+        example(22, 0, 1, None),
+        example(22, 9, 1, Some(66)),
+    ]);
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":edits.into_iter().map(insert).collect::<Vec<_>>()}),
+    );
+    assert!(!failed, "{receipt}");
+
+    let query = json!({"view":"public_c_api","module":"api","case":{"from_requirement":23}});
+    let (failed, view) = tool(&mut session, "overview", query.clone());
+    assert!(!failed, "{view}");
+    let verdicts = |view: &Value| {
+        view["exports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["saved_example"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        verdicts(&view),
+        [
+            json!({"status":"matches","id":23}),
+            json!({"status":"differs","id":24}),
+            json!({"status":"unrecorded"}),
+        ]
+    );
+    assert!(view.to_string().len() < 750);
+    let before = fs::read(&path).unwrap();
+    let mut args =
+        json!({"module":"api","case":{"from_requirement":23},"symbol":"format_requested"});
+    assert_eq!(
+        tool(&mut session, "alias_c_export", args.clone()).1,
+        json!({"status":"unrecorded","revision":1,"export":22})
+    );
+    assert_eq!(fs::read(&path).unwrap(), before);
+    args["names"] = json!(["alpha", "beta"]);
+    args["inherit_examples"] = json!(true);
+    let (failed, alias) = tool(&mut session, "alias_c_export", args);
+    assert!(!failed, "{alias}");
+    assert_eq!(
+        alias,
+        json!({"status":"applied","revision":2,"export":27,"source":20,
+                            "example":23,"verified_requirements_count":5})
+    );
+
+    let (failed, conflict) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":2,"edits":[insert(example(20,0,1,Some(66))),
+            insert(example(22,0,7,None))]}),
+    );
+    assert!(!failed, "{conflict}");
+    let (_, projected) = tool(&mut session, "overview", query);
+    assert_eq!(
+        verdicts(&projected),
+        [
+            json!({"status":"conflicting","matching":23,"different":29}),
+            json!({"status":"differs","id":24}),
+            json!({"status":"differs","id":30}),
+            json!({"status":"matches","id":28}),
+        ]
+    );
+    session.close();
+}
+
 #[test]
 fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
     let temp = tempfile::tempdir().unwrap();
@@ -1130,7 +1256,7 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
         schema["inputSchema"]["properties"]["case"]["description"]
             .as_str()
             .unwrap()
-            .contains("every eligible direct saved example")
+            .contains("output buffer initial bytes")
     );
     for (inputs, expected, verdict) in [
         (

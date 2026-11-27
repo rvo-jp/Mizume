@@ -45,16 +45,14 @@ impl ExampleCase {
                     substitute: None,
                     ..
                 }) if targets.len() == 1
-                    && inputs
-                        .iter()
-                        .all(|input| !matches!(input, Input::Path(_) | Input::Output { .. })) =>
+                    && inputs.iter().all(|input| !matches!(input, Input::Path(_))) =>
                 {
                     Ok((inputs.clone(), expected.clone()))
                 }
                 _ => Err(failure(
                     "invalid_case_source",
                     from_requirement,
-                    "select a direct saved return example without path or writable output inputs",
+                    "select a direct saved return example without path inputs",
                 )),
             },
         }
@@ -100,6 +98,62 @@ impl ExampleEvidence {
     }
 }
 
+fn same_arguments(requested: &[Input], recorded: &[Input]) -> bool {
+    requested.len() == recorded.len()
+        && requested
+            .iter()
+            .zip(recorded)
+            .all(|(input, observed)| match (input, observed) {
+                (Input::Output { output }, Input::Output { output: other }) => {
+                    output.initial == other.initial
+                }
+                _ => input == observed,
+            })
+}
+
+// Missing observations cannot confirm a case, but a known difference can disprove it.
+fn compare_observations(checks: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut complete = true;
+    for check in checks {
+        match check {
+            Some(true) => {}
+            Some(false) => return Some(false),
+            None => complete = false,
+        }
+    }
+    complete.then_some(true)
+}
+
+fn compare_returns(expected: &ReturnValue, recorded: &ReturnValue) -> Option<bool> {
+    match (expected, recorded) {
+        (
+            ReturnValue::Record { record, fields },
+            ReturnValue::Record {
+                record: other,
+                fields: observed,
+            },
+        ) if record == other => compare_observations(
+            fields
+                .iter()
+                .map(|(id, value)| observed.get(id).map(|found| found == value)),
+        ),
+        _ => Some(expected == recorded),
+    }
+}
+
+fn compare_outputs(requested: &[Input], recorded: &[Input]) -> impl Iterator<Item = Option<bool>> {
+    requested
+        .iter()
+        .zip(recorded)
+        .filter_map(|(input, observed)| match (input, observed) {
+            (Input::Output { output }, Input::Output { output: other }) => output
+                .expected
+                .as_ref()
+                .map(|expected| other.expected.as_ref().map(|found| found == expected)),
+            _ => None,
+        })
+}
+
 pub(super) fn compare_cases(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -131,9 +185,13 @@ pub(super) fn compare_cases(
             };
             if let [target] = targets.as_slice()
                 && let Some(evidence) = eligible.get_mut(target)
-                && recorded == &inputs
+                && same_arguments(&inputs, recorded)
+                && let Some(matches) = compare_observations(
+                    std::iter::once(compare_returns(&expected, result))
+                        .chain(compare_outputs(&inputs, recorded)),
+                )
             {
-                evidence.record(id, result == &expected);
+                evidence.record(id, matches);
             }
         }
     }
@@ -359,4 +417,27 @@ pub(super) fn project(
         })
         .collect();
     Ok(json!({"revision":graph.revision,(key):entries,"next_after":next}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_record_outcomes_only_compare_requested_fields() {
+        let result = |fields: &[(u32, i32)]| ReturnValue::Record {
+            record: Id(1),
+            fields: fields
+                .iter()
+                .map(|&(id, value)| (Id(id), Literal::Integer(value)))
+                .collect(),
+        };
+        let partial = result(&[(2, 6)]);
+        let complete = result(&[(2, 6), (3, 7)]);
+        let different = result(&[(2, 8)]);
+        assert_eq!(compare_returns(&partial, &complete), Some(true));
+        assert_eq!(compare_returns(&complete, &partial), None);
+        assert_eq!(compare_returns(&complete, &different), Some(false));
+        assert_eq!(compare_returns(&complete, &result(&[(3, 8)])), Some(false));
+    }
 }

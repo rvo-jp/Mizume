@@ -369,14 +369,73 @@ def run(root, binary, sources, *, generated=False):
     return dict(mizume=kernel, source_controls=source)
 
 
+def check_api_alias(root, binary, sources):
+    archive = prepare(root, sources)[ALTERNATE]
+    control = root / "control.cpp"
+    control.write_text(control_source("cpp"))
+    image = root / library_name("source-control")
+    link_control("cpp", control, archive, image)
+    cases = {"negative_scientific": {"value": "-1e100"}}
+    expected = {"report_number": b"-1.e+100", "report_column": b"-01e+100"}
+    observed = observe(image, expected, cases)
+    assert {name: bytes(views["negative_scientific"]["state"])
+            for name, views in observed.items()} == expected, observed
+
+    graph = root / "fmt.spg.json"
+    seed(binary, graph, archive)
+    snapshot = json.loads(graph.read_bytes())
+    exports = {node["symbol"]: int(node_id) for node_id, node in snapshot["nodes"].items()
+               if node["kind"] == "c_export"}
+    edit = GraphEdits(snapshot["revision"], snapshot["next_id"])
+    saved = {}
+    inputs = list(struct.pack("=d", -1e100))
+    for name, output in expected.items():
+        saved[name] = edit.node("requirement", targets=[exports[name]], retained=True,
+                                statement="Keep the formatted bytes and count", expected_result=len(output),
+                                inputs=[{"output":{"initial":[0] * CAPACITY,
+                                    "expected":list(output.ljust(CAPACITY, b"\x00"))}}, inputs])
+    edit.commit(binary, graph)
+    selector = dict(module="reports", names=list(expected),
+                    case=dict(from_requirement=saved["report_column"]))
+    reply, view = call(binary, graph, "overview", dict(selector, view="public_c_api"))
+    verdicts = {entry["symbol"]: entry["saved_example"] for entry in view["exports"]}
+    assert not reply["isError"] and verdicts == {
+        "report_number": dict(status="differs", id=saved["report_number"]),
+        "report_column": dict(status="matches", id=saved["report_column"]),
+    }, view
+    alias = "report_requested"
+    request = dict(selector, symbol=alias, inherit_examples=True)
+    with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archive.parent)}):
+        reply, receipt = call(binary, graph, "alias_c_export", request)
+        assert not reply["isError"] and receipt["status"] == "applied", receipt
+        assert receipt["source"] == exports["report_column"] and receipt["verified_requirements_count"] == 4
+        built = root / library_name("alias")
+        reply, result = call(binary, graph, "build", dict(artifact="dylib", output=built.name))
+        assert not reply["isError"], result
+    after = observe(built, [*exports, alias], cases)
+    assert after[alias] == observed["report_column"] and after[alias] != observed["report_number"]
+    assert all(after[name] == outcome for name, outcome in observed.items()), after
+    def compact(value):
+        return len(json.dumps(value, separators=(",", ":")).encode())
+
+    return dict(fmt=ALTERNATE, input="-1e100", output={name: value.decode() for name, value in expected.items()},
+                returned_count=8, verdicts=verdicts, request=request, receipt=receipt,
+                case_request_bytes=compact(dict(selector, view="public_c_api")),
+                case_response_bytes=compact(view), alias_request_bytes=compact(request),
+                alias_response_bytes=compact(receipt))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
-    parser.add_argument("--generated", action="store_true", help="carry a case generator across releases")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--generated", action="store_true", help="carry a case generator across releases")
+    modes.add_argument("--check-api-alias", action="store_true", help="select an alias by saved output bytes")
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-fmt-state-") as path:
-        result = run(Path(path).resolve(), args.binary.resolve(), args.archives.resolve(), generated=args.generated)
+        inputs = Path(path).resolve(), args.binary.resolve(), args.archives.resolve()
+        result = check_api_alias(*inputs) if args.check_api_alias else run(*inputs, generated=args.generated)
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

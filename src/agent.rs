@@ -73,7 +73,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
     let literal = literal_schema();
     let api_case = json!({
-                  "description":"For each returned API entry, saved_example covers every eligible direct saved example at the exact typed inputs. matches means all recorded results agree, differs means all differ, conflicting means both, and unrecorded means no eligible example. incompatible means the signature cannot accept the input and result types. Substitution, path, and writable output examples are excluded.",
+                  "description":"Compare direct saved examples at the exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. matches requires a complete agreeing example, differs a known difference, conflicting both, and unrecorded no decisive example. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
                   "oneOf":[{"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
                             "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},
                            {"type":"object","required":["from_requirement"],"additionalProperties":false,
@@ -328,7 +328,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "alias_c_export",
-            "Select a C export from saved return examples in the module. If exactly one type-compatible export matches the case and all other compatible exports differ, add an alias with the same declaration and verify saved requirements before commit. Optional names constrain the candidate symbols. A saved case can be supplied by requirement ID. Pass revision to pin an earlier preview. Use inherit_examples:true to copy retained examples to the alias.",
+            "Select a C export from saved examples in the module. If exactly one type-compatible export matches the case and all other compatible exports differ, add an alias with the same declaration and verify saved requirements before commit. Optional names constrain the candidate symbols. Refer to a saved case by requirement ID to include output bytes without sending them. Pass revision to pin an earlier preview. Use inherit_examples:true to copy retained examples to the alias.",
             json!({"revision":revision,
                    "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
                    "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"}}),
