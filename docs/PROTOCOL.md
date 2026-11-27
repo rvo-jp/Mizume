@@ -8,7 +8,19 @@
 
 `begin`、MCP の `apply`・`deliver` が前提とするリビジョンが違う場合、`stale_revision` に `revision.requested`（要求値）と `revision.current`（現在の確定値）が付く。編集は適用されない。クライアントは影響するノードや前回の確定応答を照合した上で、新しいリビジョンを指定できる。
 
-開いたセッションの基準と保存済みのグラフが異なる場合、確定・発行を拒否して `saved_snapshot_changed` を返す。別の版が同じリビジョン番号を持つ場合も対象。セッションを開き直し、切り替え後のグラフを確認してから編集する。macOS と Linux ではファイルの識別情報と更新情報を先に照合し、変化があった場合だけグラフを読み直す。同じ作業ツリーで Git の切り替えと確定を同時に実行する場合は保存直前の照合と置換の間に競合が残るため、並行作業には別々の Git 作業ツリーを使う。 [同じリビジョン番号で切り替える試験](../benchmarks/migration/test_release_preflight.py)
+開いたセッションの基準と保存済みのグラフが異なる場合、確定・発行を拒否して `saved_snapshot_changed` を返す。別の版が同じリビジョン番号を持つ場合も対象。セッションを開き直し、切り替え後のグラフを確認してから編集する。macOS と Linux ではファイルの識別情報と更新情報を先に照合し、変化があった場合だけグラフを読み直す。同じ作業ツリーで並行書き込みが必要な場合は、外部操作も `.mizume.lock` に従うか、Git 作業ツリーを分ける。 [同じリビジョン番号で切り替える試験](../benchmarks/migration/test_release_preflight.py)
+
+### 保存直前に外部から変更する場合
+
+macOS arm64 で、現行の照合が終わってから置換するまでの間に外部操作を入れた。`git switch`、`git restore --worktree`、ファイルへの直接書き込みはそれぞれ成功したが、Mizume の確定で同じ作業ツリーの変更が上書きされた。Git の `index.lock` を使うと切り替えと復元は止まったが、作業ツリーだけへの `git apply` は同じ位置に書き込めた。外部操作が `.mizume.lock` に従う場合は稼働中のセッションを検知し、別の Git 作業ツリーを使う場合は両側の変更を保持した。各条件は独立に3回繰り返した。 [結果](measurements/snapshot-write-race/results.json)
+
+macOS のファイル名を交換する操作は、置換で取り除かれるファイルを受け取れる。ただし交換で inode の変更時刻も更新され、外部プロセスが開いたままの元のファイルへ書き続けることも確認した。パスを交換するだけで外部書き込み全般との競合を防ぐことはできない。 [Apple の交換 API](https://github.com/apple-oss-distributions/Libc/blob/main/include/unistd.h)・[Linux の交換 API](https://www.man7.org/linux/man-pages/man2/renameat2.2.html)
+
+再現用のビルドでは、`Store::save` の `current_version` の照合直後に、環境変数 `MIZUME_STORE_TEST_BARRIER` が指すディレクトリへ `ready` を作り、`continue` を最大5秒待つ処理を入れる。通常の処理系には待機を追加しない。
+
+```sh
+python3 -m benchmarks.migration.store_race /path/to/instrumented/mizume
+```
 
 `invalid_fixture_name` は要求のノード ID と `fixture` を返す。`fixture.field` は `inputs`、`files.setup`、`files.expect` のいずれかで、`inputs` では 0 始まりの `index` も返る。`name_prefix` は問題の名前の先頭 32 Unicode スカラー値まで、`byte_length` は名前全体の UTF-8 バイト数。各フィールドで最初の不正名を報告する。同じ診断が MCP の一括編集でも返る。
 

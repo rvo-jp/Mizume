@@ -1,0 +1,95 @@
+{
+  "host": "Darwin arm64",
+  "git": "git version 2.50.1 (Apple Git-155)",
+  "repetitions": 3,
+  "cases": [
+    {
+      "operation": "switch",
+      "guard": "none",
+      "isolated": false,
+      "external_status": 0,
+      "external_changed": true,
+      "external_update_retained": false,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "restore",
+      "guard": "none",
+      "isolated": false,
+      "external_status": 0,
+      "external_changed": true,
+      "external_update_retained": false,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "write",
+      "guard": "none",
+      "isolated": false,
+      "external_status": 0,
+      "external_changed": true,
+      "external_update_retained": false,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "switch",
+      "guard": "git",
+      "isolated": false,
+      "external_status": 128,
+      "external_changed": false,
+      "external_update_retained": null,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "restore",
+      "guard": "git",
+      "isolated": false,
+      "external_status": 128,
+      "external_changed": false,
+      "external_update_retained": null,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "apply",
+      "guard": "git",
+      "isolated": false,
+      "external_status": 0,
+      "external_changed": true,
+      "external_update_retained": false,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "restore",
+      "guard": "mizume",
+      "isolated": false,
+      "external_status": "project_busy",
+      "external_changed": false,
+      "external_update_retained": null,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    },
+    {
+      "operation": "restore",
+      "guard": "none",
+      "isolated": true,
+      "external_status": 0,
+      "external_changed": true,
+      "external_update_retained": true,
+      "committed_revision": 2,
+      "committed_exit_value": 17
+    }
+  ],
+  "baseline_commit": "fc595eb",
+  "local_exchange_probe": {
+    "platform_api": "renamex_np(RENAME_SWAP)",
+    "displaced_inode_same": true,
+    "rename_changes_ctime": true,
+    "open_writer_can_modify_unlinked_inode": true,
+    "late_value_present_at_public_path": false
+  }
+}
