@@ -1,0 +1,252 @@
+{
+  "buffer_bytes": 1048576,
+  "cap": 100,
+  "independent": {
+    "empty": {
+      "rows": 0,
+      "open_quoted": 0,
+      "exact_embedded": 0,
+      "capped_embedded": 0
+    },
+    "small": {
+      "rows": 1,
+      "open_quoted": 0,
+      "exact_embedded": 1,
+      "capped_embedded": 1
+    },
+    "partitioned": {
+      "rows": 1,
+      "open_quoted": 0,
+      "exact_embedded": 1048566,
+      "capped_embedded": 100
+    },
+    "across_reads": {
+      "rows": 2,
+      "open_quoted": 0,
+      "exact_embedded": 1048567,
+      "capped_embedded": 100
+    }
+  },
+  "variants": {
+    "cpp_unbounded": {
+      "arm": "cpp",
+      "treatment": "unbounded",
+      "parallel": true,
+      "proof_seconds": 0.06540583295281976,
+      "source_sha256": "5dfcbc7e342e569b52698a37163b90d7cc7a183dcfcbfc41d25431c55ed22403",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 1048566,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 1048567,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "f93e7c38290b86495ad660b41d00f42d5a3f0d27d711c3102e5c344878467243"
+    },
+    "cpp_stale": {
+      "arm": "cpp",
+      "treatment": "stale",
+      "parallel": true,
+      "proof_seconds": 0.04071425006259233,
+      "source_sha256": "8bd8b9dd49562263c0c8e653a1c8ceb69d03edd407b26af03bb552ecda64ebec",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 400,
+          "matched": false
+        },
+        "across_reads": {
+          "embedded": 401,
+          "matched": false
+        }
+      },
+      "artifact_sha256": "cfc155eb4db4a3f33531f1ae7d93364ebec54e7fdaa41f8875c3966310c80319"
+    },
+    "cpp_complete": {
+      "arm": "cpp",
+      "treatment": "complete",
+      "parallel": false,
+      "proof_seconds": 0.04409316589590162,
+      "source_sha256": "8b95cdcfdb7bbad2f9e8f2b9ed908dd350cb8a086925529e2b02815eafa9a073",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 100,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 100,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "8aed9242f328bd5cbf6ce8179deccab93f9e5f878cc55e7fb0be6f42f73b7708"
+    },
+    "rust_unbounded": {
+      "arm": "rust",
+      "treatment": "unbounded",
+      "parallel": true,
+      "proof_seconds": 0.8215772500261664,
+      "source_sha256": "22d115a689722fa7e08dd7556ba4fabf6ef2a99836dd7a7f93fc48b4d12f9353",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 1048566,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 1048567,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "c4fe5358e3faa8ea4aebbbcb384e07a00e9fdf8c603b2f128c9450a1dac4533d"
+    },
+    "rust_stale": {
+      "arm": "rust",
+      "treatment": "stale",
+      "parallel": true,
+      "proof_seconds": 0.31221258302684873,
+      "source_sha256": "98f5510c475d3b562e353a98d2895f1394ecabcc4fabe4d959acaa61d2fad3e8",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 400,
+          "matched": false
+        },
+        "across_reads": {
+          "embedded": 401,
+          "matched": false
+        }
+      },
+      "artifact_sha256": "92d2074f64ac8beb6d69e7c27871fc168c57e43ef82bcd47380d5ffd261bb3c6"
+    },
+    "rust_complete": {
+      "arm": "rust",
+      "treatment": "complete",
+      "parallel": false,
+      "proof_seconds": 0.40069937496446073,
+      "source_sha256": "2e47980d4eff74d814385ac0780d776ac23ecc0df2b7110195b4317b25a8313f",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 100,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 100,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "ba020f89ca7b66d1b84b2a78d46498ffb7bd88a095142e0cb850ad58663d8e28"
+    },
+    "mizume_unbounded": {
+      "arm": "mizume",
+      "treatment": "unbounded",
+      "parallel": true,
+      "profile": {
+        "additive_folds": 0,
+        "finite_folds": 1,
+        "linear_folds": 0,
+        "max_lanes": 4
+      },
+      "source_sha256": "853638567f662e446dd97d42a90c563b2b21a40836f8fa7f1b8d5d0638486917",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 1048566,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 1048567,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "e73687f71d1ad2c0461326062b147f15b86f95971708e3194c25f4eb3cb6eae2"
+    },
+    "mizume_complete": {
+      "arm": "mizume",
+      "treatment": "complete",
+      "parallel": false,
+      "profile": {
+        "additive_folds": 0,
+        "linear_folds": 0,
+        "max_lanes": 4,
+        "skipped": {
+          "counter_dependent_transition": 1
+        }
+      },
+      "source_sha256": "a29ceb536d5be4665354771e2ff93f3c6353dc29c49d38110b2fa72a5c166ca2",
+      "observations": {
+        "empty": {
+          "embedded": 0,
+          "matched": true
+        },
+        "small": {
+          "embedded": 1,
+          "matched": true
+        },
+        "partitioned": {
+          "embedded": 100,
+          "matched": true
+        },
+        "across_reads": {
+          "embedded": 100,
+          "matched": true
+        }
+      },
+      "artifact_sha256": "ac329974f0ffe32fc234689dee9a85ac37c5927a1eb93e52706853c77a3547e5"
+    }
+  }
+}

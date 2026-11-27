@@ -22,6 +22,7 @@ from benchmarks.native.native_process import measured
 CAPACITY = 1024 * 1024
 QUOTE, NEWLINE = 34, 10
 EXCEPTION_COUNT, EXCEPTION_BYTE = 1374245, 83
+EMBEDDED_LIMIT = 100
 
 
 def condition(edit, predicate, yes, no=()):
@@ -29,39 +30,59 @@ def condition(edit, predicate, yes, no=()):
                      else_block=edit.node("block", statements=list(no)))
 
 
-def source_step(edit, scope, *, nonlinear):
+def source_step(edit, scope, *, nonlinear, configurable, capped):
     record, fields = scope["record"], scope["fields"]
     ty = {"record":record}
     state = edit.node("parameter", name="state", ty=ty)
     byte, = edit.parameters(("byte",))
     rows = edit.node("let", name="rows", ty="i32", value=get(edit, state, fields[0]))
     quoted = edit.node("let", name="quoted", ty="bool", value=get(edit, state, fields[1]))
+    statements = [rows, quoted]
     unquote = edit.node("set", binding=quoted, value=edit.node("bool", value=False))
     enquote = edit.node("set", binding=quoted, value=edit.node("bool", value=True))
     toggle = condition(edit, edit.read(quoted), [unquote], [enquote])
     add = edit.node("set", binding=rows, value=edit.binary("add", edit.read(rows), edit.integer(1)))
-    add_if_outside = condition(edit, edit.read(quoted), [], [add])
+    inside = []
+    if len(fields) == 3:
+        embedded = edit.node("let", name="embedded", ty="i32", value=get(edit, state, fields[2]))
+        statements.append(embedded)
+        increment = edit.node("set", binding=embedded, value=edit.binary("add", edit.read(embedded), edit.integer(1)))
+        if capped:
+            maximum = edit.binary("equal", edit.read(embedded), edit.integer(EMBEDDED_LIMIT))
+            inside.append(condition(edit, maximum, [], [increment]))
+        else:
+            inside.append(increment)
+    add_if_outside = condition(edit, edit.read(quoted), inside, [add])
     at_newline = condition(edit, edit.binary("equal", edit.read(byte), edit.integer(NEWLINE)), [add_if_outside])
     next_state = condition(edit, edit.binary("equal", edit.read(byte), edit.integer(QUOTE)), [toggle], [at_newline])
-    statements = [rows, quoted, next_state]
-    if nonlinear:
+    statements.append(next_state)
+    if nonlinear or configurable:
         equals_count = edit.binary("equal", edit.read(rows), edit.integer(EXCEPTION_COUNT))
         equals_byte = edit.binary("equal", edit.read(byte), edit.integer(EXCEPTION_BYTE))
+        exception = edit.binary("and", equals_count, equals_byte)
+        if configurable:
+            scope["control"] = edit.node("bool", value=nonlinear)
+            exception = edit.binary("and", scope["control"], exception)
         force_quote = edit.node("set", binding=quoted, value=edit.node("bool", value=True))
-        statements.append(condition(edit, edit.binary("and", equals_count, equals_byte), [force_quote]))
-    result = record_value(edit, record, fields, (edit.read(rows), edit.read(quoted)))
+        statements.append(condition(edit, exception, [force_quote]))
+    values = [edit.read(rows), edit.read(quoted)]
+    if len(fields) == 3:
+        values.append(edit.read(embedded))
+    result = record_value(edit, record, fields, values)
     return function(edit, "scan_byte", [state, byte], result, ty, statements=statements)
 
 
-def seed(binary, graph, *, nonlinear=False, initial=0):
+def seed(binary, graph, *, nonlinear=False, initial=0, configurable=False, embedded=False, capped=False):
     edit = GraphEdits()
     quoted = edit.node("record_field", name="quoted", ty="bool")
     count = edit.node("record_field", name="count", ty="i32")
     fields = [count, quoted]
+    if embedded:
+        fields.append(edit.node("record_field", name="embedded", ty="i32"))
     record = edit.node("record_type", name="CsvState", fields=fields)
     scope = dict(record=record, fields=fields)
     ty = {"record":record}
-    original = source_step(edit, scope, nonlinear=nonlinear)
+    original = source_step(edit, scope, nonlinear=nonlinear, configurable=configurable, capped=capped)
     state = edit.node("parameter", name="state", ty=ty)
     byte, = edit.parameters(("byte",))
     anchor = edit.node("call", function=original, args=[edit.read(state), low_byte(edit, edit.read(byte))])
@@ -70,7 +91,10 @@ def seed(binary, graph, *, nonlinear=False, initial=0):
     state = edit.node("parameter", name="state", ty=ty)
     byte, = edit.parameters(("byte",))
     update = edit.node("call", function=boundary, args=[edit.read(state), edit.read(byte)])
-    before = record_value(edit, record, fields, (edit.integer(initial), edit.node("bool", value=False)))
+    initial_values = [edit.integer(initial), edit.node("bool", value=False)]
+    if embedded:
+        initial_values.append(edit.integer(0))
+    before = record_value(edit, record, fields, initial_values)
     fold = edit.node("fold_file", path=edit.read(incoming), initial=before, state=state, byte=byte,
                      update=update, max_buffer_bytes=CAPACITY)
     report = edit.node("let", name="report", ty=ty, value=fold)
@@ -79,14 +103,18 @@ def seed(binary, graph, *, nonlinear=False, initial=0):
     newline = edit.node("append_byte", buffer=buffer, value=edit.integer(NEWLINE))
     tagged = [edit.node("append_i32", buffer=buffer, value=edit.integer(flag)) for flag in (1, 0)]
     quote_flag = condition(edit, get(edit, report, quoted), tagged[:1], tagged[1:])
+    statements = [report, buffer, count_line, newline, quote_flag]
+    if embedded:
+        statements.append(edit.node("append_byte", buffer=buffer, value=edit.integer(NEWLINE)))
+        statements.append(edit.node("append_i32", buffer=buffer, value=get(edit, report, fields[2])))
     save = edit.node("save_bytes", buffer=buffer, path=edit.read(outgoing))
     entry = function(edit, "csv_rows", [incoming, outgoing], edit.integer(0), "i32",
-                     statements=[report, buffer, count_line, newline, quote_flag, save])
+                     statements=[*statements, save])
     edit.node("module", name="rows", functions=[original, boundary, entry], exports=[boundary, entry])
     edit.requests.append(dict(op="set_entry", entry=entry))
     edit.node("requirement", statement="Empty input preserves count and leaves no open quote", retained=True,
               targets=[entry], inputs=["input", "output"], exit_code=0,
-              files=dict(setup=dict(input=""), expect=dict(output=f"{initial}\n0")))
+              files=dict(setup=dict(input=""), expect=dict(output=f"{initial}\n0\n0" if embedded else f"{initial}\n0")))
     edit.commit(binary, graph)
     return dict(scope, boundary=boundary, anchor=anchor, original=original)
 
