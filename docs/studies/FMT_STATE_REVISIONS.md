@@ -68,6 +68,20 @@ fmt 10.0.0 は3つの公開入口で185,133組を通過した。期待値を意�
 
 同じ CI で観測を外部化すると、拒否と発行の合計は約1.5〜1.7秒増えた。Mizume と外部観測の対照の間にも約3.5〜3.7秒の差が残った。差の内訳は未分解。Mizume は候補ごとに旧ケース、旧ケースから導く改訂、新しいケースを別々に生成して照合し、SPG と発行条件を引き継ぐ。CI では旧ケースを読み、同じ改訂を一度適用して期待値を作る。両方式とも準備済みの発行は一つの自動化された手順で進められた。規則の発見、初回の設定、エージェントの作業時間はこの計測に含まない。 [各試行の結果](../measurements/fmt-release-cost.json)
 
+## 一回の候補選択で承認データを再利用する
+
+fmt の故障版と正常版を、一回の `deliver.selection` に同じ順序で渡して比較した。Mizume の旧実装と実装後で、同じ旧承認、同じ生成器、同じ観測器、同じ候補を使った。3組を、旧・新の順番を交互にして計測した。時間は MCP の要求から応答までで、初回の試験用データと基準版の準備は含めない。
+
+| 二候補の一括選択 | 再利用前 | 再利用後 |
+| --- | ---: | ---: |
+| 要求の実時間の中央値 | 8.963秒 | 7.220秒 |
+| 旧ケース・改訂・新版ケースの生成実行数 | 6回 | 3回 |
+| 生成器内で計った時間の合計の中央値 | 0.697秒 | 0.342秒 |
+| ネイティブ観測の実行数 | 2回 | 2回 |
+| 観測器内で計った時間の合計の中央値 | 1.660秒 | 1.679秒 |
+
+生成器と観測器の内側の時間は、プロセス起動と Kernel でのハッシュ照合・JSON 解析を含まない。再利用は同じ承認版を使う一回の要求内で行い、候補ごとに生成器のハッシュ、公開入口と ABI、継承するビューを確認する。故障版を拒否し、正常版の185,133組と成果物のハッシュを検査して発行した。第二候補で互換入口を削除した場合と、第一候補の検査後に生成器のファイルを変えた場合は、選択全体を拒否し、確定版と出力先を保護した。発行の前処理や分割まで含む従来 CI との再比較は別途行う。 [実測結果](../measurements/fmt-selection-reuse.json)・[候補選択の仕様](../PROTOCOL.md#一回の要求で選択して発行する)
+
 ## 再現
 
 四版の公式ソースアーカイブを取得し、`fmt-7.1.3.tar.gz`、`fmt-8.0.0.tar.gz`、`fmt-9.1.0.tar.gz`、`fmt-10.0.0.tar.gz` として同じディレクトリに置く。スクリプトは SHA-256 を照合し、一時ディレクトリでビルドする。Clang、Rust、Git、Python 3.11以降を使う。実測環境は macOS arm64。 [7.1.3](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/7.1.3)・[8.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/8.0.0)・[9.1.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/9.1.0)・[10.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/10.0.0)
@@ -78,6 +92,13 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revi
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives --generated
 MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_wide_generated /path/to/fmt-archives
 MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_release_cost /path/to/fmt-archives
+```
+
+一括選択の比較では、再利用の導入前のコミット `55cd8c5` も別のチェックアウトでリリースビルドする。
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=15000 python3 -m benchmarks.compatibility.fmt_selection_reuse \
+  /path/to/fmt-archives --baseline-binary /path/to/before/target/release/mizume
 ```
 
 広域試験は、上記の fmt に加え、SQLite の公式アマルガメーションを取得して実行する。スクリプトは SQLite のアーカイブも SHA-256 で照合する。 [SQLite 3.50.4](https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip)・[SQLite 3.51.2](https://www.sqlite.org/2026/sqlite-amalgamation-3510200.zip)

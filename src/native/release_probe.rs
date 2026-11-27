@@ -18,11 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::{RawValue, to_raw_value};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     fs,
     io::{self, Read},
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
 };
 
 const MAX_APPROVED_EVENT_BYTES: usize = 16 * 1024;
@@ -44,6 +46,13 @@ pub(crate) struct Approval {
     #[serde(default)]
     export_event_contract: bool,
     partitions_from: Option<String>,
+    #[serde(skip)]
+    generated_events: RefCell<Option<GeneratedEvents>>,
+}
+
+struct GeneratedEvents {
+    baseline_commit: Option<String>,
+    contract: Arc<events::Contract>,
 }
 
 #[derive(Deserialize)]
@@ -92,7 +101,7 @@ struct ApprovedEvents {
 #[derive(Default)]
 pub(crate) struct Prepared {
     exports: Option<Vec<String>>,
-    events: Option<events::Contract>,
+    events: Option<Arc<events::Contract>>,
     event_contract: Option<Box<RawValue>>,
     inherited_views: BTreeMap<String, String>,
     revised_views: Vec<String>,
@@ -155,15 +164,9 @@ impl Approval {
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
             && valid_digest(&self.sha256)
-            && self
-                .case_generator
-                .as_ref()
-                .into_iter()
-                .chain(&self.previous_case_generator)
-                .chain(&self.revision_generator)
-                .all(|generator| {
-                    generator.executable.is_absolute() && valid_digest(&generator.sha256)
-                })
+            && self.case_generators().all(|generator| {
+                generator.executable.is_absolute() && valid_digest(&generator.sha256)
+            })
     }
 
     pub(crate) fn valid_events(&self) -> bool {
@@ -252,7 +255,7 @@ impl Approval {
             partitions,
             ..Prepared::default()
         };
-        let Some(mut events) = events else {
+        let Some(events) = events else {
             return Ok(prepared);
         };
         if let Some(symbols) = prepared
@@ -278,6 +281,27 @@ impl Approval {
         // Serialize the approved source before expanding its cases for this run.
         if self.export_event_contract {
             prepared.event_contract = Some(self.event_contract(candidate, &events)?);
+        }
+        prepared.events =
+            Some(self.materialize_events(events, prior, baseline.map(|(commit, _)| commit))?);
+        Ok(prepared)
+    }
+
+    fn materialize_events(
+        &self,
+        mut events: events::Contract,
+        prior: Option<&events::Contract>,
+        baseline_commit: Option<&str>,
+    ) -> Outcome<Arc<events::Contract>> {
+        // A release policy is loaded for one request. Its alternatives share
+        // generated data, while coverage and retention are checked for each graph.
+        if let Some(cached) = self.generated_events.borrow().as_ref()
+            && cached.baseline_commit.as_deref() == baseline_commit
+        {
+            for generator in self.case_generators() {
+                generator.require_approved(&generator.executable)?;
+            }
+            return Ok(Arc::clone(&cached.contract));
         }
         let previous_digest = prior
             .and_then(events::Contract::generated_cases_sha256)
@@ -328,8 +352,21 @@ impl Approval {
                 ));
             }
         }
-        prepared.events = Some(events);
-        Ok(prepared)
+        let events = Arc::new(events);
+        if events.generated_cases_sha256().is_some() {
+            *self.generated_events.borrow_mut() = Some(GeneratedEvents {
+                baseline_commit: baseline_commit.map(str::to_owned),
+                contract: Arc::clone(&events),
+            });
+        }
+        Ok(events)
+    }
+
+    fn case_generators(&self) -> impl Iterator<Item = &CaseGenerator> {
+        self.case_generator
+            .iter()
+            .chain(&self.previous_case_generator)
+            .chain(&self.revision_generator)
     }
 
     fn approved_events(
@@ -543,10 +580,10 @@ impl Approval {
         }
         let revised_event_states = events
             .as_ref()
-            .map_or_else(BTreeMap::new, events::Contract::revised_states);
+            .map_or_else(BTreeMap::new, |events| events.revised_states());
         let generated_revised_states_count = events
             .as_ref()
-            .and_then(events::Contract::generated_revised_states_count);
+            .and_then(|events| events.generated_revised_states_count());
         let events_path = work.path().join("events.json");
         if events.is_some() {
             arguments.push(probe_argument(&events_path)?);
@@ -557,7 +594,7 @@ impl Approval {
         }
         let inputs = events
             .as_ref()
-            .and_then(events::Contract::input_manifest)
+            .and_then(|events| events.input_manifest())
             .map(|inputs| -> Outcome<_> {
                 let path = work.path().join("event-inputs.json");
                 let bytes = serde_json::to_vec(&inputs)
@@ -629,6 +666,24 @@ impl Approval {
 }
 
 impl CaseGenerator {
+    fn require_approved(&self, executable: &Path) -> Outcome<()> {
+        if !fs::metadata(executable).is_ok_and(|metadata| metadata.is_file()) {
+            return Err(failure(
+                "invalid_release_probe_case_generator",
+                None,
+                "select a regular approved case generator executable",
+            ));
+        }
+        if file_digest(executable)? != self.sha256 {
+            return Err(failure(
+                "invalid_release_probe_case_generator",
+                None,
+                "the case generator differs from its approved SHA-256",
+            ));
+        }
+        Ok(())
+    }
+
     fn generate(&self, expected: &str, previous: Option<&[u8]>) -> Outcome<Vec<u8>> {
         let invalid = |message| failure("invalid_release_probe_case_generator", None, message);
         if !fs::metadata(&self.executable).is_ok_and(|metadata| metadata.is_file()) {
@@ -639,11 +694,7 @@ impl CaseGenerator {
         let work = tempfile::tempdir().map_err(probe_io)?;
         let program = work.path().join("case-generator");
         fs::copy(&self.executable, &program).map_err(probe_io)?;
-        if file_digest(&program)? != self.sha256 {
-            return Err(invalid(
-                "the staged case generator differs from its approved SHA-256",
-            ));
-        }
+        self.require_approved(&program)?;
         let output = work.path().join("cases.json");
         let mut arguments = vec![probe_argument(&output)?];
         if let Some(bytes) = previous {
