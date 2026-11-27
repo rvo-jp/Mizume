@@ -14,6 +14,7 @@ pub(crate) const MIN_LANE_BYTES: u32 = 256 * 1024;
 pub(crate) enum Join {
     Additive,
     LinearXor([u32; 32]),
+    ModularAffine,
 }
 
 pub(crate) struct Plan {
@@ -26,6 +27,8 @@ pub(crate) struct Receipt {
     pub(crate) max_lanes: u8,
     additive_folds: usize,
     linear_folds: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    affine_folds: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -43,6 +46,7 @@ impl Plan {
                 max_lanes,
                 additive_folds: 0,
                 linear_folds: 0,
+                affine_folds: None,
                 skipped: BTreeMap::new(),
             },
         };
@@ -81,6 +85,7 @@ impl Plan {
                     match join {
                         Join::Additive => plan.receipt.additive_folds += 1,
                         Join::LinearXor(_) => plan.receipt.linear_folds += 1,
+                        Join::ModularAffine => *plan.receipt.affine_folds.get_or_insert(0) += 1,
                     }
                     plan.folds.insert(fold, join);
                 }
@@ -108,18 +113,26 @@ fn join(graph: &Graph, function: Id, known_table: Option<&[i32]>) -> Result<Join
     if let Some(linear) = known_table.and_then(linear_columns) {
         return Ok(Join::LinearXor(linear));
     }
-    match equivalence::prove_additive_byte_update(graph, function) {
+    match equivalence::prove_modular_byte_update(graph, function, false) {
         Ok(true) => return Ok(Join::Additive),
         Err(reason @ ("solver_unavailable" | "solver_path_not_absolute")) => return Err(reason),
         _ => {}
     }
-    if known_table.is_some() {
-        return Err("nonlinear_transition");
+    let table_reason = match known_table {
+        Some(_) => "nonlinear_transition",
+        None => match fold_lookup::proved_table(graph, function, Graph::default().next_id) {
+            Ok((candidate, step)) => match linear_columns(step.values(&candidate)) {
+                Some(columns) => return Ok(Join::LinearXor(columns)),
+                None => "nonlinear_transition",
+            },
+            Err(reason) => reason,
+        },
+    };
+    match equivalence::prove_modular_byte_update(graph, function, true) {
+        Ok(true) => Ok(Join::ModularAffine),
+        Ok(false) => Err(table_reason),
+        Err(reason) => Err(reason),
     }
-    let (candidate, step) = fold_lookup::proved_table(graph, function, Graph::default().next_id)?;
-    linear_columns(step.values(&candidate))
-        .map(Join::LinearXor)
-        .ok_or("nonlinear_transition")
 }
 
 /// With a proved lookup update, affinity of its full domain implies

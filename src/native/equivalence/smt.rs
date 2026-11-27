@@ -553,10 +553,11 @@ pub(super) enum Domain {
     BytesAfterSeed,
 }
 
-pub(super) fn additive_byte_query(
+pub(super) fn modular_byte_query(
     graph: &Graph,
     function: Id,
     signature: &Boundary,
+    derive_multiplier: bool,
 ) -> Lowered<(String, Strategy)> {
     let mut lower = Lower::new(graph, "step");
     lower.function(function, 0)?;
@@ -566,11 +567,17 @@ pub(super) fn additive_byte_query(
     };
     let mut query = preamble(signature, &args, &[&lower.definitions]);
     let step = lower.symbol(function);
+    let offset = format!("({step} (_ bv0 32) {byte})");
+    let carried = if derive_multiplier {
+        format!("(bvmul {state} (bvsub ({step} (_ bv1 32) {byte}) {offset}))")
+    } else {
+        state.clone()
+    };
     writeln!(
         query,
         "(assert (bvult {byte} (_ bv256 32)))\n\
          (define-fun {BEFORE} () (_ BitVec 32) ({step} {state} {byte}))\n\
-         (define-fun {AFTER} () (_ BitVec 32) (bvadd {state} ({step} (_ bv0 32) {byte})))\n\
+         (define-fun {AFTER} () (_ BitVec 32) (bvadd {carried} {offset}))\n\
          (assert (distinct {BEFORE} {AFTER}))"
     )
     .unwrap();

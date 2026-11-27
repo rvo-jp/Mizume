@@ -81,6 +81,14 @@ Kernel は、更新の型、状態とバイトの渡し方、結合規則を確�
 
 macOS arm64 で実行順を回し、各12回測定した。エージェントは並列処理や結合コードを指定せず、元の更新だけを保持した。成熟したライブラリを呼ぶ対照の方が速く、既に同じ計算の実装がある領域では、導出できることだけで採用理由にはならない。更新が独自で、ライブラリの計算をそのまま使えない場合に、性能と設計の費用を同時に比較する。 [上流ライブラリの固定版](https://github.com/google/crc32c/tree/02e65f4fd3065d27b2e29324800ca6d04df16126)
 
+### 入力ごとに状態の倍率が変わる更新を結合する
+
+32ビットの剰余演算で、すべての状態 `s` とバイト `b` について `f(s,b) = (f(1,b) - f(0,b)) * s + f(0,b)` が成立するかを確かめる。成立すれば、どのバイトも状態に対するアフィン変換であり、区間全体も合成できる。区間を状態0と1から処理した答えを `r0`、`r1` とすると、結合は `(r1-r0)*s+r0` になる。Kernel が生成したコールバックは二状態を同じ走査で計算する。エージェントが補助状態や結合の実装を書く必要はない。
+
+固定の倍率を、上位ビットが立つバイトだけ倍率を変える仕様へ改訂した。元の更新を書き換えるリテラルは一つで、走査・API・保持例は同じ。旧版と新版からそれぞれ順次・並列の実行ファイルを発行し、独立した7件に全方式が合格した。8 MiB の同じデータに対する実時間の中央値は、旧版で14.67 msから5.96 ms、新版で14.46 msから5.96 ms。各12回、1 MiB の入力バッファで測った。変更対象の値が変わり、空入力・低いバイト値だけの旧観測は保持した。 [発行と全試行](../measurements/variable-affine-join-kernel.json)
+
+校正では二つの正当な更新について100組ずつ独立に結合を試し、一組だけ非線形に変えた更新には、該当する状態・バイトの反例を得た。その版を発行すると元の順次処理が残り、反例を含むファイルの結果も保持した。ここで確認したのは、結合方法を実装し直さずに更新の変更を取り込める範囲と、同等性を証明できない版での挙動である。既存言語に同じ汎用の結合器と自動検証を用意した場合の総費用は測定を続ける。 [証明の校正](../measurements/variable-affine-join-proof.json)・[非線形の回帰試験](../../benchmarks/files/test_file_fold.py)
+
 ## 再現
 
 ```sh
@@ -93,4 +101,6 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitio
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_segment_join --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join --kernel --repetitions 12
 ```

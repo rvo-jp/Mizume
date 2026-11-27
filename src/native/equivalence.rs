@@ -95,13 +95,14 @@ pub(super) fn prove_byte_update(
     }
 }
 
-pub(super) fn prove_additive_byte_update(
+pub(super) fn prove_modular_byte_update(
     graph: &Graph,
     function: Id,
+    derive_multiplier: bool,
 ) -> Result<bool, &'static str> {
     let signature = shape::Boundary::for_function(graph, function).map_err(|issue| issue.reason)?;
-    let (query, strategy) =
-        smt::additive_byte_query(graph, function, &signature).map_err(|issue| issue.reason)?;
+    let (query, strategy) = smt::modular_byte_query(graph, function, &signature, derive_multiplier)
+        .map_err(|issue| issue.reason)?;
     let counterexample = solver::solve(
         query,
         &signature,

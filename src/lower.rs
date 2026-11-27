@@ -96,7 +96,7 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
         }
     }
     if let Some(plan) = parallel {
-        emit_fold_schedules(plan, &mut module);
+        emit_fold_schedules(graph, lookups, plan, &mut module);
     }
     module
 }
@@ -216,10 +216,21 @@ done:
     .unwrap();
 }
 
-fn emit_fold_schedules(plan: &fold_parallel::Plan, module: &mut String) {
+fn emit_fold_schedules(
+    graph: &Graph,
+    lookups: Option<&fold_lookup::Plan>,
+    plan: &fold_parallel::Plan,
+    module: &mut String,
+) {
     for (&id, join) in &plan.folds {
+        let mut pair = "null".to_owned();
         let matrix = match join {
             fold_parallel::Join::Additive => "null".to_owned(),
+            fold_parallel::Join::ModularAffine => {
+                emit_fold_pair(graph, lookups, id, module);
+                pair = format!("@mizume.fold.pair.{id}");
+                "null".to_owned()
+            }
             fold_parallel::Join::LinearXor(columns) => {
                 let name = format!("@mizume.fold.columns.{id}");
                 let elements: Vec<_> = columns
@@ -237,12 +248,65 @@ fn emit_fold_schedules(plan: &fold_parallel::Plan, module: &mut String) {
         };
         writeln!(
             module,
-            "@mizume.fold.schedule.{id} = private constant {{ i32, i32, ptr }} {{ i32 {}, i32 {}, ptr {matrix} }}",
+            "@mizume.fold.schedule.{id} = private constant {{ i32, i32, ptr, ptr }} {{ i32 {}, i32 {}, ptr {matrix}, ptr {pair} }}",
             plan.receipt.max_lanes,
             fold_parallel::MIN_LANE_BYTES
         )
         .unwrap();
     }
+}
+
+fn emit_fold_pair(graph: &Graph, lookups: Option<&fold_lookup::Plan>, id: Id, module: &mut String) {
+    let Node::FoldFile { update, .. } = graph.nodes[&id] else {
+        unreachable!("parallel schedules are associated with a file fold");
+    };
+    let Node::Call { function, .. } = graph.nodes[&update] else {
+        unreachable!("parallel steps are direct calls");
+    };
+    let (prefix, target) = call_symbol(update, function, lookups.map(|plan| &plan.calls));
+    writeln!(
+        module,
+        r#"
+define internal void @mizume.fold.pair.{id}(ptr %seeds, ptr %data, i64 %length) {{
+entry:
+  %second = getelementptr inbounds i32, ptr %seeds, i64 1
+  %zero_seed = load i32, ptr %seeds
+  %one_seed = load i32, ptr %second
+  br label %test
+test:
+  %offset = phi i64 [ 0, %entry ], [ %next, %byte ]
+  %zero_state = phi i32 [ %zero_seed, %entry ], [ %next_zero, %byte ]
+  %one_state = phi i32 [ %one_seed, %entry ], [ %next_one, %byte ]
+  %remaining = icmp ult i64 %offset, %length
+  br i1 %remaining, label %byte, label %done
+byte:
+  %address = getelementptr i8, ptr %data, i64 %offset
+  %raw = load i8, ptr %address
+  %octet = zext i8 %raw to i32
+  %next_zero = call i32 @{prefix}.{target}(i32 %zero_state, i32 %octet)
+  %next_one = call i32 @{prefix}.{target}(i32 %one_state, i32 %octet)
+  %next = add i64 %offset, 1
+  br label %test
+done:
+  store i32 %zero_state, ptr %seeds
+  store i32 %one_state, ptr %second
+  ret void
+}}
+"#
+    )
+    .unwrap();
+}
+
+fn call_symbol(
+    call: Id,
+    function: Id,
+    lookups: Option<&BTreeMap<Id, fold_lookup::GeneratedStep>>,
+) -> (&'static str, Id) {
+    lookups
+        .and_then(|calls| calls.get(&call))
+        .map_or(("mizume.fn", function), |generated| {
+            ("mizume.fold.lookup", generated.function)
+        })
 }
 
 fn fold_state_type(graph: &Graph, state: Id) -> Type {
@@ -1345,12 +1409,7 @@ c_done_{id}:
                     let value = self.expression(arg);
                     write!(operands, "{} {value}", llvm_type(ty)).unwrap();
                 }
-                let (prefix, target) = self
-                    .fold_lookup_calls
-                    .and_then(|calls| calls.get(&id))
-                    .map_or(("mizume.fn", *function), |generated| {
-                        ("mizume.fold.lookup", generated.function)
-                    });
+                let (prefix, target) = call_symbol(id, *function, self.fold_lookup_calls);
                 writeln!(
                     self.body,
                     "  %v_{id} = call {} @{prefix}.{target}({operands})",

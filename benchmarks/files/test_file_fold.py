@@ -12,6 +12,13 @@ from zlib import crc32
 
 from benchmarks.compatibility.crc32c_adoption import checksum as crc32c
 from benchmarks.files.derive_fold_lookup import seed as seed_lookup
+from benchmarks.files.derive_variable_join import (
+    HIDDEN_BYTE as AFFINE_WITNESS_BYTE,
+    HIDDEN_STATE as AFFINE_WITNESS_STATE,
+    MODE_CHANGE as AFFINE_MULTIPLIER_DELTA,
+    reference as variable_fingerprint,
+    seed as seed_variable,
+)
 from benchmarks.files.file_fold_bundle import seed as seed_bundle
 from benchmarks.files.file_fold_schedule import POLYNOMIAL, file_checksum
 from benchmarks.migration.api_migration import GraphEdits, ROOT
@@ -424,6 +431,28 @@ class FileFoldTests(unittest.TestCase):
         result = run([self.folder / "serial", incoming, outgoing], capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 0, result)
         self.assertEqual(int(outgoing.read_text()) & 0xffffffff, crc32c(0, contents) ^ 1)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_affine_parallel_join_uses_the_original_nonlinear_step_on_fallback(self):
+        delta = AFFINE_MULTIPLIER_DELTA
+        state = AFFINE_WITNESS_STATE
+        seed_variable(self.binary, self.project, delta=delta, nonlinear=True, initial=state)
+        before = self.project.read_bytes()
+        released = self.success("deliver", revision=1, edits=[], output="unmodified", fold_parallel_lanes=4)
+        profile = released["fold_parallel"]
+        self.assertEqual(profile.get("affine_folds", 0), 0, profile)
+        self.assertEqual(profile["linear_folds"], 0)
+        self.assertEqual(profile["additive_folds"], 0)
+        self.assertEqual(sum(profile["skipped"].values()), 1)
+        self.assertEqual(self.project.read_bytes(), before)
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        contents = bytes([AFFINE_WITNESS_BYTE]) + b"\xff" * (512 * 1024)
+        incoming.write_bytes(contents)
+        expected = variable_fingerprint(state, contents, delta, nonlinear=True)
+        self.assertNotEqual(expected, variable_fingerprint(state, contents, delta))
+        run_result = run([self.folder / "unmodified", incoming, outgoing], capture_output=True, timeout=5)
+        self.assertEqual(run_result.returncode, 0, run_result)
+        self.assertEqual(int(outgoing.read_text()) & 0xffffffff, expected)
 
 
 if __name__ == "__main__":

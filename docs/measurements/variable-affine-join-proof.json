@@ -1,0 +1,28 @@
+{
+  "fixed": {
+    "proof": {
+      "status": "equivalent"
+    },
+    "seconds": 0.10113379207905382,
+    "independent_joins": 100
+  },
+  "per_byte": {
+    "proof": {
+      "status": "equivalent"
+    },
+    "seconds": 0.07193420804105699,
+    "independent_joins": 100
+  },
+  "nonlinear_control": {
+    "proof": {
+      "baseline_result": -1499656610,
+      "candidate_result": -1499656609,
+      "inputs": [
+        1898136935,
+        173
+      ],
+      "status": "different"
+    },
+    "seconds": 0.93284587492235
+  }
+}

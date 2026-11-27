@@ -167,6 +167,7 @@ struct fold_schedule {
     uint32_t lanes;
     uint32_t grain;
     const uint32_t *columns;
+    fold_chunk pair;
 };
 
 enum { fold_width = 32, fold_size_bits = sizeof(size_t) * 8 };
@@ -204,19 +205,29 @@ static uint32_t fold_advance(const fold_matrix *powers, uint32_t state, size_t c
 
 struct fold_part {
     fold_chunk apply;
+    fold_chunk pair;
     const unsigned char *bytes;
     size_t count;
     uint32_t state;
+    uint32_t scale;
 };
 
 static void *fold_summarize(void *data) {
     struct fold_part *part = data;
-    part->apply(&part->state, part->bytes, part->count);
+    if (part->pair == NULL) {
+        part->apply(&part->state, part->bytes, part->count);
+        part->scale = 1;
+    } else {
+        uint32_t seeds[2] = {0, 1};
+        part->pair(seeds, part->bytes, part->count);
+        part->state = seeds[0];
+        part->scale = seeds[1] - seeds[0];
+    }
     return NULL;
 }
 
 static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *chunk,
-                            size_t length, size_t lanes, const fold_matrix *powers) {
+                            size_t length, size_t lanes, fold_chunk pair, const fold_matrix *powers) {
     enum { max_lanes = 4 };
     struct fold_part parts[max_lanes] = {0};
     pthread_t threads[max_lanes];
@@ -227,7 +238,7 @@ static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *
     size_t start = 0;
     for (size_t lane = 0; lane < lanes; ++lane) {
         size_t count = length / lanes + (lane < length % lanes);
-        parts[lane] = (struct fold_part){.apply = apply, .bytes = chunk + start, .count = count};
+        parts[lane] = (struct fold_part){.apply = apply, .pair = pair, .bytes = chunk + start, .count = count};
         start += count;
         if (lane != 0) {
             started[lane] = pthread_create(&threads[lane], NULL, fold_summarize, &parts[lane]) == 0;
@@ -244,7 +255,7 @@ static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *
         }
         uint32_t summary = parts[lane].state;
         result = powers == NULL
-            ? result + summary
+            ? result * parts[lane].scale + summary
             : fold_advance(powers, result, parts[lane].count) ^ summary;
     }
     *(uint32_t *)state = result;
@@ -260,7 +271,7 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
             lanes = schedule->lanes;
         }
         if (lanes > 1) {
-            fold_join_parts(state, apply, chunk, length, lanes, powers);
+            fold_join_parts(state, apply, chunk, length, lanes, schedule->pair, powers);
             return;
         }
     }
