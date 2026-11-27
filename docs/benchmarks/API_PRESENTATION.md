@@ -98,6 +98,16 @@ gzip -dc docs/measurements/api-case-scope-codex.jsonl.gz | python3 -m benchmarks
 python3 -m benchmarks.agents.api_call_compatibility
 ```
 
+### 型付きの Rust・C++ と比べる
+
+Rust と C++ に読み取り用・書き込み用の型を用意し、引数型から候補を選ぶ登録表を作った。実装の呼び出しと登録表は同じ型を使い、C++ のテンプレートと Rust のマクロで登録する。両方式とも200件から同じ候補を一度に選び、複数適合・不明も判定した。選んだ入口から、C で共通実装したバイト頻度表を実行し、同じ独立試験18件に合格した。ファイルの役割を逆順で型付き関数に渡す改変は両コンパイラが拒否した。 [対照の生データ](../measurements/histogram-role-controls.json)
+
+生ポインタから役割を付け直す故障を用意すると、両対照で型検査と選択が通り、独立実行で入力の上書きを検出した。外部境界で役割を付ける規則と検証は、どの方式でも必要になる。この対照では役割型と登録表を事前に導入した。Mizume は同じパス型を使う既存関数でも呼び出しをたどってパスの役割を調べられる。準備済みの対照も一度の照会で選べたため、比較すべき費用は既存コードへの導入、役割の情報が後続変更で維持されるか、解析できない境界を扱う作業にある。
+
+```sh
+python3 -m benchmarks.files.histogram_role_controls
+```
+
 ## 大きな保存入力を ID で参照する
 
 XXH32 のシード0と1について、上流の期待値を保存した同じ 1 MiB の入力から、二つの公開ラッパーの条件を導出した。候補を確定する前に494件をネイティブ検証した。 `case:{"from_requirement":709}` を付けた照会では `XXH32_record` が `matches`、`XXH32_unseeded` が `differs` を返した。

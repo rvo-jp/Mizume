@@ -1,0 +1,85 @@
+{
+  "candidates": 200,
+  "controls": {
+    "rust": {
+      "compiler": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+      "variants": {
+        "unique": {
+          "compilation_seconds": 1.1779591670492664,
+          "source_bytes": 20629,
+          "compiled": true,
+          "answer": "ACTION_0199",
+          "query_median_seconds": 0.005208458052948117,
+          "independent_checks": 18
+        },
+        "ambiguous": {
+          "compilation_seconds": 0.5044043340021744,
+          "source_bytes": 20629,
+          "compiled": true,
+          "answer": "ambiguous",
+          "query_median_seconds": 0.005766707938164473
+        },
+        "unknown": {
+          "compilation_seconds": 0.48901020805351436,
+          "source_bytes": 20649,
+          "compiled": true,
+          "answer": "unknown",
+          "query_median_seconds": 0.0063538330141454935
+        },
+        "wrong_body": {
+          "compilation_seconds": 0.2837659170618281,
+          "source_bytes": 20629,
+          "compiled": false
+        },
+        "raw_escape": {
+          "compilation_seconds": 0.5134438331006095,
+          "source_bytes": 20654,
+          "compiled": true,
+          "answer": "ACTION_0199",
+          "query_median_seconds": 0.0055332910269498825,
+          "failed_external_role_probe": true
+        }
+      }
+    },
+    "cpp": {
+      "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+      "variants": {
+        "unique": {
+          "compilation_seconds": 0.6427176250144839,
+          "source_bytes": 25372,
+          "compiled": true,
+          "answer": "ACTION_0199",
+          "query_median_seconds": 0.0068649169988930225,
+          "independent_checks": 18
+        },
+        "ambiguous": {
+          "compilation_seconds": 0.4920967089710757,
+          "source_bytes": 25372,
+          "compiled": true,
+          "answer": "ambiguous",
+          "query_median_seconds": 0.006831916980445385
+        },
+        "unknown": {
+          "compilation_seconds": 0.4816320410463959,
+          "source_bytes": 25387,
+          "compiled": true,
+          "answer": "unknown",
+          "query_median_seconds": 0.0056700840359553695
+        },
+        "wrong_body": {
+          "compilation_seconds": 0.3377545829862356,
+          "source_bytes": 25372,
+          "compiled": false
+        },
+        "raw_escape": {
+          "compilation_seconds": 0.48773320799227804,
+          "source_bytes": 25403,
+          "compiled": true,
+          "answer": "ACTION_0199",
+          "query_median_seconds": 0.006182125071063638,
+          "failed_external_role_probe": true
+        }
+      }
+    }
+  }
+}
