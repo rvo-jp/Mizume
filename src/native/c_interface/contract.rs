@@ -9,7 +9,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportWrapper {
     module: IdOrName,
@@ -96,7 +96,7 @@ pub(crate) fn forward_import(graph: &mut Graph, import: Id, wrapper: ImportWrapp
     Ok(function)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContractSpec {
     pub(crate) symbol: String,
@@ -106,7 +106,7 @@ pub(crate) struct ContractSpec {
     on_negative_length: Option<Literal>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct LengthField {
     parameter: usize,

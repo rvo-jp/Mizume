@@ -58,6 +58,168 @@ fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
 }
 
 #[test]
+fn mcp_describes_accepted_node_and_edit_fields() {
+    fn shape<'a>(schema: &'a Value, tag: &str, name: &str) -> &'a Value {
+        schema["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|branch| {
+                let discriminator = &branch["properties"][tag];
+                discriminator["const"] == name
+                    || discriminator["enum"]
+                        .as_array()
+                        .is_some_and(|names| names.iter().any(|value| value == name))
+            })
+            .unwrap()
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
+    assert!(!failed, "{apply}");
+    let edits = &apply["inputSchema"]["properties"]["edits"]["items"];
+    assert_eq!(shape(edits, "op", "insert")["required"], json!(["node"]));
+    assert_eq!(
+        shape(edits, "op", "set_entry")["required"],
+        json!(["entry"])
+    );
+    assert!(
+        !edits["properties"]["op"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("begin"))
+    );
+    let reductions = shape(edits, "op", "implement_file_reductions");
+    for field in ["function", "reducers", "max_buffer_bytes"] {
+        assert!(
+            reductions["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(field))
+        );
+    }
+
+    let resource = shape(&edits["properties"]["node"], "kind", "with_c_resource");
+    let (failed, guide) = tool(&mut session, "describe", json!({}));
+    assert!(!failed, "{guide}");
+    let line = guide["nodes"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .find(|line| line.starts_with("| `with_c_resource` |"))
+        .unwrap();
+    for field in [
+        "acquire_scope",
+        "args",
+        "on_release_retained",
+        "release_result",
+    ] {
+        assert!(
+            resource["propertyNames"]["enum"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(field))
+        );
+        assert!(
+            !resource["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(field))
+        );
+        assert!(line.contains(&format!("`{field}`")), "{line}");
+    }
+    assert!(
+        !resource["propertyNames"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("name"))
+    );
+    let (failed, result) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[{
+            "op":"bind_c_argument","symbol":"original","variant":"wrapped","argument":0,"value":0,"name":"unrecognized"
+        }]}),
+    );
+    assert!(
+        failed && diagnostic(&result, "invalid_arguments"),
+        "{result}"
+    );
+    session.close();
+}
+
+#[test]
+fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("project.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
+    assert!(!failed, "{apply}");
+    let read_limit = &apply["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["properties"]
+        ["file_read_limits"]["items"];
+    let per_read = 8 * 1024 * 1024;
+    assert_eq!(read_limit["properties"]["scope"]["default"], "per_read");
+    assert_eq!(read_limit["if"]["required"], json!(["scope"]));
+    assert_eq!(
+        read_limit["if"]["properties"]["scope"]["const"],
+        "per_invocation"
+    );
+    assert_eq!(
+        read_limit["else"]["properties"]["max_bytes"]["maximum"],
+        per_read
+    );
+    assert_eq!(
+        read_limit["then"]["properties"]["max_bytes"]["maximum"],
+        u32::MAX
+    );
+
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,"edits":[
+            insert(json!({"kind":"i32","value":0})),
+            insert(json!({"kind":"block","statements":[]})),
+            insert(json!({"kind":"function","name":"main","params":[],"returns":"i32","body":2,"result":1})),
+            {"op":"set_entry","entry":3}
+        ]}),
+    );
+    assert!(!failed, "{receipt}");
+    let edit = |revision, limit| {
+        json!({"revision":revision,"edits":[insert(json!({
+            "kind":"requirement","statement":"Bound file reads","targets":[3],"file_read_limits":[limit]
+        }))]})
+    };
+    let committed = fs::read(&path).unwrap();
+    for limit in [
+        json!({"max_bytes":per_read + 1}),
+        json!({"scope":"per_read","max_bytes":per_read + 1}),
+    ] {
+        let (failed, result) = tool(&mut session, "apply", edit(1, limit));
+        assert!(
+            failed && diagnostic(&result, "invalid_file_read_limit"),
+            "{result}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), committed);
+    }
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        edit(1, json!({"max_bytes":per_read})),
+    );
+    assert!(!failed, "{receipt}");
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        edit(2, json!({"scope":"per_invocation","max_bytes":u32::MAX})),
+    );
+    assert!(!failed, "{receipt}");
+    session.close();
+}
+
+#[test]
 fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");

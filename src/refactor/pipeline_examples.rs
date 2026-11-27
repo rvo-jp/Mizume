@@ -8,7 +8,7 @@ use crate::{
 use serde::Deserialize;
 use std::{collections::BTreeSet, path::Path};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Source {
     commit: String,

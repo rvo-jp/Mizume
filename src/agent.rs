@@ -41,7 +41,6 @@ const MAX_SUBTREE_PAGE: usize = 128;
 const OVERVIEW_PARAMETER_BYTES: usize = 2 * 1024;
 const OVERVIEW_NODE_BYTES: usize = 12 * 1024;
 const MAX_EDITS: usize = 256;
-const NODE_GUIDE: &str = include_str!("../docs/NODES.md");
 
 #[derive(Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -642,7 +641,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
 
 fn describe(args: Describe) -> Outcome<Value> {
     let Some(name) = args.tool else {
-        return Ok(json!({"nodes": NODE_GUIDE.trim()}));
+        return Ok(json!({"nodes": catalog::node_guide()}));
     };
     let mut catalog = tools(Catalog::Full);
     let tool = catalog
@@ -888,7 +887,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     result["roots"] = Value::Array(roots.into_iter().map(|(_, root)| root).collect());
     if args.include_node_guide {
-        result["node_guide"] = json!(NODE_GUIDE.trim());
+        result["node_guide"] = json!(catalog::node_guide());
     }
     Ok(result)
 }

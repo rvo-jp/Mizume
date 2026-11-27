@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CompatibilityPredicate {
     pub function: Id,

@@ -395,7 +395,7 @@ fn canonical_type(node: &Value) -> Option<String> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportSpec {
     pub(crate) symbol: String,
@@ -417,7 +417,7 @@ pub(crate) struct DeclaredImport {
     pub wrapper: Option<Id>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum ParameterBinding {
     Value { parameter: usize },
@@ -425,7 +425,7 @@ enum ParameterBinding {
     Resource { parameter: usize, resource: Id },
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportSpec {
     pub(crate) symbol: String,

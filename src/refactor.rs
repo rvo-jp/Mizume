@@ -40,7 +40,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum LiteralSelection {
     Id(Id),
@@ -113,7 +113,8 @@ fn validate(graph: &Graph) -> Outcome<()> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct BindCArgument {
     pub symbol: String,
     pub variant: String,
@@ -606,14 +607,14 @@ fn lift(graph: &mut Graph, function: Id, literal: Id, name: String) -> Outcome<(
     Ok((parameter, calls.len()))
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum IdOrName {
     Id(Id),
     Name(String),
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum PublicFunction {
     Id(Id),
@@ -755,7 +756,7 @@ fn variant_owner(
     Ok(owner.module)
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PublicMigration {
     function: PublicFunction,

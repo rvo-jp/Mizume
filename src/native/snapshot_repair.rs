@@ -34,7 +34,7 @@ pub(crate) struct Repair {
     retained_examples: Vec<Id>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReferenceExample {
     from_requirement: Id,

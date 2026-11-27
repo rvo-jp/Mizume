@@ -1,3 +1,6 @@
+mod wire;
+pub(super) use wire::node_guide;
+
 use super::{
     IncomingKind, MAX_EDITS, MAX_NAMES, MAX_NODES, MAX_SUBTREE_PAGE, MAX_SUBTREES, api_usage,
     release_selection::MAX_RELEASE_CANDIDATES,
@@ -5,7 +8,7 @@ use super::{
 use crate::{
     call_policy::MAX_EXCEPTIONS,
     check::MAX_DEPTH,
-    model::{BYTE_LIMIT, NativeTarget},
+    model::{BYTE_LIMIT, NativeTarget, ReadLimitScope},
     native,
     review::plan::MAX_REQUIREMENT_REVISIONS,
 };
@@ -121,47 +124,23 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "properties":{"module":id_or_name,"name":{"type":"string","minLength":1},
                     "parameters":{"type":"array","items":{"type":"string","minLength":1}}}}}
     }});
-    let edit_requirements = json!([
+    let edit_constraints = json!([
         {"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},
-        {"if":{"properties":{"op":{"const":"propagate_parameter"}}},"then":{"required":["sources","target","target_parameter","name","previous"]}},
-        {"if":{"properties":{"op":{"const":"change_call_argument"}}},"then":{"required":["callee","caller","parameter","from","to"]}},
-        {"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},
-        {"if":{"properties":{"op":{"const":"inherit_c_examples"}}},"then":{"required":["id"]}},
-        {"if":{"properties":{"op":{"const":"import_c_header"}}},"then":{"required":["header","imports"]}},
-        {"if":{"properties":{"op":{"const":"update_native_archive"}}},"then":{"required":["id","header"],
+        {"if":{"properties":{"op":{"const":"update_native_archive"}}},"then":{
             "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
-        {"if":{"properties":{"op":{"const":"export_c_header"}}},"then":{"required":["header","exports"]}},
-        {"if":{"properties":{"op":{"const":"declare_c_contracts"}}},"then":{
-            "properties":{"module":{"type":"string"}},"required":["header","module","contracts"]}},
-        {"if":{"properties":{"op":{"const":"export_function"}}},"then":{
-            "properties":{"module":id,"function":id},"required":["module","function"]}},
-        {"if":{"properties":{"op":{"const":"retain_c_observations"}}},"then":{"required":["observations"]}},
-        {"if":{"properties":{"op":{"const":"export_c_byte_pipelines"}}},"then":{"required":["header","accumulator","pipelines"]}},
-        {"if":{"properties":{"op":{"const":"plan_c_byte_pipeline"}}},"then":{"required":["symbol","views","statement","example_source"]}},
-        {"if":{"properties":{"op":{"const":"repair_from_snapshot"}}},"then":{"required":["reference"]}},
-        {"if":{"properties":{"op":{"const":"restore_result_fields"}}},"then":{"required":["requirement","reference_commit"]}},
-        {"if":{"properties":{"op":{"const":"merge_literals"}}},"then":{"required":["base","incoming"]}},
-        {"if":{"properties":{"op":{"const":"derive_example"}}},"then":{"properties":{"function":id},"required":["from_requirement","function","statement"]}},
-        {"if":{"properties":{"op":{"const":"derive_compatibility_predicate"}}},"then":{"properties":{"function":id},"required":["function","except_when","name"]}},
-        {"if":{"properties":{"op":{"const":"inherit_reference_examples"}}},"then":{"properties":{"function":id},
-            "required":["source_entry","function","reference_commit","reference_snapshot","reference_function","legacy_field","reference_fields","statement"]}},
-        {"if":{"properties":{"op":{"const":"expose_return_details"}}},"then":{"required":["function","variant","record","legacy_field","bindings"]}},
-        {"if":{"properties":{"op":{"const":"pack_parameters"}}},"then":{"required":["function","variant","name","pack","caller_modules"]}},
-        {"if":{"properties":{"op":{"enum":["enforce_file_policy","enforce_call_scope","enforce_parameter_flow","implement_delegation"]}}},"then":{"required":["requirement"]}},
-        {"if":{"properties":{"op":{"const":"implement_file_reductions"}}},"then":{"properties":{"function":id},"required":["function","reducers","max_buffer_bytes"]}},
-        {"if":{"properties":{"op":{"const":"complete_call"}}},"then":{"properties":{"function":id},"required":["function","library"]}},
-        {"if":{"properties":{"op":{"const":"complete_affine"}}},"then":{"properties":{"function":id},"required":["function"]}},
-        {"if":{"properties":{"op":{"const":"complete_dispatch"}}},"then":{"properties":{"function":id},"required":["function","library","flag"]}}
+        {"if":{"properties":{"op":{"const":"declare_c_contracts"}}},"then":{"properties":{"module":{"type":"string"}}}},
+        {"if":{"properties":{"op":{"const":"export_function"}}},"then":{"properties":{"module":id,"function":id}}},
+        {"if":{"properties":{"op":{"enum":["derive_example","derive_compatibility_predicate","inherit_reference_examples",
+            "implement_file_reductions","complete_call","complete_affine","complete_dispatch"]}}},"then":{"properties":{"function":id}}}
     ]);
     let mut edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","export_function","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","enforce_parameter_flow","implement_delegation","implement_file_reductions","complete_call","complete_affine","complete_dispatch","extract_parameter","propagate_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","update_native_archive","export_c_header","declare_c_contracts","retain_c_observations","export_c_byte_pipelines","plan_c_byte_pipeline","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
                     "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX},
                     "record":id,"legacy_field":id,"bindings":result_bindings
-                },"allOf":edit_requirements,"additionalProperties":false}});
+                },"allOf":edit_constraints,"additionalProperties":false}});
     edits["items"]["properties"]["sources"] =
         node["properties"]["parameter_flow"]["properties"]["sources"].clone();
     edits["items"]["properties"]["reducers"] = json!({"type":"array","items":{
@@ -226,6 +205,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "properties":{"parameter":position,"name":{"type":"string"}},"additionalProperties":false}}
         }
     }});
+    wire::apply_edits(&mut edits["items"]);
     let mut review = tool(
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or file_effect_changes for changed file argument roles and unresolved effects. Use prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
@@ -395,9 +375,6 @@ fn node_schema(id: &Value) -> Value {
         "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
         "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
     },"additionalProperties":false});
-    let kinds = json!({"type":"string","enum":["native_archive","c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
-                "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_equal","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
-                "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","fold_file","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let record_literal = json!({"type":"object","properties":{
         "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
         "required":["record","fields"],"additionalProperties":false});
@@ -420,7 +397,7 @@ fn node_schema(id: &Value) -> Value {
             "allow":{"type":"array","uniqueItems":true,"items":{"enum":["read","write"]}}}}
     ]});
     let mut fields = json!({
-            "kind":kinds, "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
+            "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
             "signature":{"type":"object","properties":{
                 "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes","const_char_bytes","mutable_char_bytes"]}},
                 "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
@@ -439,10 +416,7 @@ fn node_schema(id: &Value) -> Value {
             "expected_result":{"oneOf":[literal_schema(),record_literal]},
             "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
             "allowed_file_effects":file_effects,
-            "file_read_limits":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
-                "required":["max_bytes"],"properties":{"parameter":id,
-                    "scope":{"enum":["per_read","per_invocation"],"default":"per_read"},
-                    "max_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX}}}},
+            "file_read_limits":file_read_limits_schema(id),
             "inputs":native_inputs,
             "files":files,
             "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
@@ -553,16 +527,36 @@ fn node_schema(id: &Value) -> Value {
     ] {
         fields[name] = id.clone();
     }
-    json!({
+    let mut schema = json!({
         "type":"object",
         "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
         "required":["kind"],
         "properties":fields,
         "allOf":[{"if":{"properties":{"kind":{"const":"native_archive"}}},
-                   "then":{"required":["name"],"properties":{"targets":archive_targets_schema()},
+                   "then":{"properties":{"targets":archive_targets_schema()},
                        "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
                   {"if":{"properties":{"kind":{"const":"requirement"}}},"then":{"properties":{"targets":ids}}}],
         "additionalProperties":false
+    });
+    wire::apply_nodes(&mut schema);
+    schema
+}
+
+fn file_read_limits_schema(id: &Value) -> Value {
+    let per_read = ReadLimitScope::PerRead;
+    let per_invocation = ReadLimitScope::PerInvocation;
+    json!({
+        "type":"array","minItems":1,"items":{
+            "type":"object","additionalProperties":false,"required":["max_bytes"],
+            "properties":{
+                "parameter":id,
+                "scope":{"enum":[per_read,per_invocation],"default":ReadLimitScope::default()},
+                "max_bytes":{"type":"integer","minimum":0}
+            },
+            "if":{"required":["scope"],"properties":{"scope":{"const":per_invocation}}},
+            "then":{"properties":{"max_bytes":{"maximum":per_invocation.max_bytes()}}},
+            "else":{"properties":{"max_bytes":{"maximum":per_read.max_bytes()}}}
+        }
     })
 }
 

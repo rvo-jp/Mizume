@@ -35,7 +35,7 @@ pub fn failure(
     vec![Diagnostic::new(code, node, message)]
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DerivedExample {
     from_requirement: Id,
@@ -54,7 +54,7 @@ impl DerivedExample {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 enum DerivedInput {
     Original { from_input: usize },

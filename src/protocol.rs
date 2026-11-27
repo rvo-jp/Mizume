@@ -18,18 +18,23 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Deserialize)]
+// The agent catalog reflects structural edits. Session controls keep their wire
+// formats, but are exposed through separate agent tools or the JSON Lines session.
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Request {
+    #[schemars(skip)]
     Inspect {
         #[serde(default)]
         view: View,
         node: Option<Id>,
     },
+    #[schemars(skip)]
     Check {
         #[serde(default)]
         view: View,
     },
+    #[schemars(skip)]
     Begin {
         revision: u32,
     },
@@ -142,19 +147,24 @@ pub(crate) enum Request {
     SetEntry {
         entry: EntrySelection,
     },
+    #[schemars(skip)]
     Diff {
         base: Option<PathBuf>,
     },
+    #[schemars(skip)]
     Commit {
         call_policy: Option<CallPolicy>,
         public_migration: Option<PublicMigration>,
     },
+    #[schemars(skip)]
     Rollback {},
+    #[schemars(skip)]
     Compile {
         output: PathBuf,
         #[serde(default)]
         artifact: native::Artifact,
     },
+    #[schemars(skip)]
     Verify(Verify),
 }
 
@@ -166,7 +176,7 @@ pub(crate) enum View {
     Draft,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum EntrySelection {
     Function(Id),

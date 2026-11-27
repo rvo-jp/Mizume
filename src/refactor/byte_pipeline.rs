@@ -55,7 +55,7 @@ pub(crate) fn compatible_accumulators<'a>(
     (choices, more)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BytePipelines {
     header: String,
@@ -66,7 +66,7 @@ pub(crate) struct BytePipelines {
     example_source: Option<pipeline_examples::Source>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Pipeline {
     symbol: String,

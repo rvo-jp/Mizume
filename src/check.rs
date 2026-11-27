@@ -12,7 +12,7 @@ use crate::effects::{
 use crate::model::{
     ArchivePin, BYTE_LIMIT, CAbiType, CArgument, CBufferResult, CLengthEncoding, CResourceBorrow,
     CSignature, CSignatureRef, Delegation, FORMAT, FileEffectPolicy, FileReadLimit, Graph, Id,
-    Input, Literal, Membership, Node, ReadLimitScope, ReturnValue, Role, Type, USAGE_EXIT,
+    Input, Literal, Membership, Node, ReturnValue, Role, Type, USAGE_EXIT,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -505,7 +505,7 @@ fn valid_file_read_limits(graph: &Graph, targets: &[Id], limits: &[FileReadLimit
     };
     let mut seen = BTreeSet::new();
     limits.iter().all(|limit| {
-        (limit.scope == ReadLimitScope::PerInvocation || limit.max_bytes as usize <= BYTE_LIMIT)
+        limit.max_bytes <= limit.scope.max_bytes()
             && seen.insert((limit.parameter, limit.scope))
             && limit.parameter.is_none_or(|id| {
                 params.contains(&id)

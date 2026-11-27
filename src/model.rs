@@ -10,7 +10,9 @@ pub const FORMAT: u32 = 1;
 pub const BYTE_LIMIT: usize = 8 * 1024 * 1024;
 pub const USAGE_EXIT: u8 = 64;
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(transparent)]
 pub struct Id(pub u32);
 
@@ -20,14 +22,18 @@ impl fmt::Display for Id {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum FileEffect {
     Read,
     Write,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(untagged, deny_unknown_fields)]
 pub(crate) enum FilePermission {
     Any(FileEffect),
@@ -47,28 +53,28 @@ impl FilePermission {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum FileEffectPolicy {
     Always(BTreeSet<FilePermission>),
     Conditional(ConditionalFileEffects),
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConditionalFileEffects {
     pub when: BooleanCondition,
     pub allow: BTreeSet<FileEffect>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct BooleanCondition {
     pub parameter: Id,
     pub equals: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileReadLimit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -78,7 +84,19 @@ pub(crate) struct FileReadLimit {
     pub scope: ReadLimitScope,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum ReadLimitScope {
     #[default]
@@ -86,7 +104,7 @@ pub(crate) enum ReadLimitScope {
     PerInvocation,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CallScope {
     pub(crate) modules: Vec<Id>,
@@ -94,14 +112,14 @@ pub(crate) struct CallScope {
     pub(crate) except_callers: Vec<Id>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ParameterSource {
     pub(crate) function: Id,
     pub(crate) parameter: Id,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ParameterFlow {
     pub(crate) sources: Vec<ParameterSource>,
@@ -110,12 +128,21 @@ pub(crate) struct ParameterFlow {
 }
 
 impl ReadLimitScope {
+    pub(crate) const fn max_bytes(self) -> u32 {
+        match self {
+            Self::PerRead => BYTE_LIMIT as u32,
+            Self::PerInvocation => u32::MAX,
+        }
+    }
+
     fn is_per_read(&self) -> bool {
         *self == Self::PerRead
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     I32,
@@ -137,7 +164,7 @@ impl Type {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CAbiType {
     I32,
@@ -176,14 +203,14 @@ impl CAbiType {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CSignature {
     pub params: Vec<CAbiType>,
     pub returns: CAbiType,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CBufferResult {
     pub record: Id,
@@ -200,14 +227,14 @@ impl CBufferResult {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CLengthResult {
     pub parameter: usize,
     pub field: Id,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CResourceBorrow {
     pub resource: Id,
@@ -225,7 +252,7 @@ pub(crate) fn c_resource_pointer(tag: &str) -> Cow<'_, str> {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CReleaseRetry {
     pub retained_result: Literal,
@@ -234,7 +261,19 @@ pub struct CReleaseRetry {
     pub fallback_returns: Option<CAbiType>,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    Deserialize,
+    Eq,
+    Ord,
+    PartialEq,
+    PartialOrd,
+    Serialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CLengthEncoding {
     #[default]
@@ -242,7 +281,9 @@ pub enum CLengthEncoding {
     I32,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(tag = "part", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CArgument {
     Value {
@@ -259,7 +300,7 @@ pub enum CArgument {
     Resource,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CArgumentLayout {
     pub arguments: Vec<CArgument>,
@@ -267,7 +308,7 @@ pub struct CArgumentLayout {
     pub on_overflow: Option<Literal>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CExportLayout {
     pub arguments: Vec<CArgument>,
@@ -275,7 +316,9 @@ pub struct CExportLayout {
     pub on_negative_length: Option<Literal>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 pub enum NativeTarget {
     #[serde(rename = "aarch64-apple-darwin")]
     MacArm64,
@@ -318,7 +361,7 @@ impl<'a> ArchiveSource<'a> {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ArchivePin {
     Digest(String),
@@ -474,25 +517,28 @@ impl<'a> CSignatureRef<'a> {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FieldValue {
     pub field: Id,
     pub value: Id,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Literal {
     Integer(i32),
     Boolean(bool),
     Size {
         #[serde(with = "size_value")]
+        #[schemars(with = "size_value::Wire")]
         size: u64,
     },
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Delegation {
     Default {
@@ -556,7 +602,7 @@ impl Delegation {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ArgumentPack {
     pub start: usize,
@@ -589,7 +635,9 @@ impl ArgumentPack {
 }
 
 /// Rebind calls to one public function while running this example.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct Substitution {
     pub function: Id,
@@ -629,7 +677,7 @@ impl Literal {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ReturnValue {
     Scalar(Literal),
@@ -681,7 +729,9 @@ impl From<Literal> for ReturnValue {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Input {
     I32(i32),
@@ -693,6 +743,7 @@ pub enum Input {
     },
     Size {
         #[serde(with = "size_value")]
+        #[schemars(with = "size_value::Wire")]
         size: u64,
     },
     Record {
@@ -736,7 +787,9 @@ impl Input {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(
+    Clone, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
+)]
 #[serde(deny_unknown_fields)]
 pub struct OutputFixture {
     pub initial: Arc<[u8]>,
@@ -744,7 +797,7 @@ pub struct OutputFixture {
     pub expected: Option<Arc<[u8]>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 enum FixtureValue {
     Text(String),
@@ -752,14 +805,14 @@ enum FixtureValue {
     Repeat(RepeatedByte),
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RepeatedByte {
     byte: u8,
     count: usize,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, schemars::JsonSchema)]
 #[serde(from = "FixtureValue")]
 pub enum FileContents {
     Literal(Vec<u8>),
@@ -833,7 +886,7 @@ impl Serialize for FileContents {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FileCheck {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -842,7 +895,7 @@ pub struct FileCheck {
     pub expect: BTreeMap<String, Option<FileContents>>,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Operator {
     Add,
@@ -886,7 +939,7 @@ impl Operator {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovedPostcondition {
     pub commit: String,
@@ -894,7 +947,7 @@ pub struct ApprovedPostcondition {
     pub predicate: Id,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ViewComparisonRange {
     pub left_offset: Id,
@@ -902,7 +955,7 @@ pub struct ViewComparisonRange {
     pub length: Id,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Node {
     NativeArchive {
@@ -1057,6 +1110,7 @@ pub enum Node {
     },
     Size {
         #[serde(with = "size_value")]
+        #[schemars(with = "size_value::Wire")]
         value: u64,
     },
     SizeLowI32 {
@@ -1198,13 +1252,14 @@ mod size_value {
         }
     }
 
+    #[derive(Deserialize, schemars::JsonSchema)]
+    #[serde(untagged)]
+    pub(super) enum Wire {
+        Integer(u64),
+        Decimal(String),
+    }
+
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(untagged)]
-        enum Wire {
-            Integer(u64),
-            Decimal(String),
-        }
         match Wire::deserialize(deserializer)? {
             Wire::Integer(value) => Ok(value),
             Wire::Decimal(text)
