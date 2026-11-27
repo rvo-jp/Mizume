@@ -24,6 +24,27 @@
       "state": "sensitive",
       "view": "sort_sensitive"
     },
+    "selection": {
+      "candidate_edits": 3,
+      "edit_payload_bytes": 1362,
+      "repeated_edit_payload_bytes": 2921,
+      "selected": "1.7.9",
+      "shared_edits": 8,
+      "trials": [
+        {
+          "status": "rejected",
+          "version": "1.5.0"
+        },
+        {
+          "status": "rejected",
+          "version": "1.7.8"
+        },
+        {
+          "status": "passed",
+          "version": "1.7.9"
+        }
+      ]
+    },
     "unclassified": "missing_release_probe_view",
     "upstream_faults": {
       "1.5.0": {

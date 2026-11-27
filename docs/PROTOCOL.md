@@ -779,16 +779,21 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 #### 一回の要求で選択して発行する
 
-発行環境が計測値を返す `native_probe` を承認している場合、`deliver` の `selection` で2〜8候補を比較し、指定した数値で単独首位になった候補を一回の要求で発行できる。`edits` は空とし、各候補の編集は同じ確定リビジョンに対する完全な編集列を渡す。候補の編集は `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained` を各256件まで。候補名と計測値の名前は1〜48文字の ASCII 英数字またはアンダースコア。候補名は一意とする。`direction` は `min` が既定で、最大値を選ぶ場合は `max` を指定する。
+発行担当が承認した `native_probe` が結果列や区間を検査する場合、`deliver` の `selection` で2〜8候補を比較し、契約を満たす候補が一つなら発行する。各候補の編集は、確定版に共通の `edits` を適用した作業版から始まる。編集には `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained` を使える。共通分と個別分を合わせて、候補ごとに256件まで。候補名は一意とし、計測値の名前とともに1〜48文字の ASCII 英数字またはアンダースコアを使う。
 
 ```json
-{"revision":4,"output":"encoder.dylib","edits":[],
- "selection":{"metric":"encoder_acquisitions","direction":"min","candidates":[
+{"revision":4,"output":"encoder.dylib",
+ "edits":[{"op":"replace","id":20,"node":{"kind":"i32","value":2}}],
+ "selection":{"candidates":[
    {"name":"reuse","edits":[{"op":"replace","id":27,"node":{"kind":"i32","value":0}}]},
    {"name":"split","edits":[{"op":"replace","id":27,"node":{"kind":"i32","value":1}}]}]}}
 ```
 
-各候補で通常の発行条件を検査する。検査用実行ファイルが不合格の終了コードと指定した計測値を返した候補は、比較から除く。検査用実行ファイルが正常に終了し、必要な観測と計測値がそろった候補は、Kernel が結果列や区間の契約違反を確認した場合も比較から除く。その候補の `diagnostics` に不一致の位置と観測を返す。観測の欠落や形式不良、計測値の欠落、構造や型の検証エラー、異常終了、期限切れでは選択を中止する。合格候補がなければ `release_selection_rejected`、首位が同点なら `release_selection_tied` となる。発行直前に承認ファイルと確定版、候補のハッシュを照合し、検証した候補のバイナリをそのまま使う。応答の `release_selection` には各候補の判定と計測値、選択した名前と値が入る。`dry_run` と `expected_preflight_sha256` はこの操作と併用しない。計測値を得る負荷や計測のばらつきは、承認した検査側で決める。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)
+承認済みの検査が計測値を返す場合は、`selection.metric` に項目名を渡して合格候補の単独首位を選べる。小さい値を選ぶ既定の `min` から変更するには、`selection.direction:"max"` を指定する。負荷や計測のばらつきは、承認した検査側で扱う。
+
+各候補に通常の発行条件を適用する。検査用実行ファイルが正常終了し、必要な観測がそろい、Kernel が契約違反を確認した場合は、その候補を比較から除く。数値で比較するときは、検査用実行ファイルが失敗の終了コードと指定した計測値を返した候補も比較から除く。観測の欠落や形式不良、選んだ計測値の欠落、構造や型の検証エラー、異常終了、期限切れでは確定せずに選択を中止する。結果列や区間の契約に不一致がある候補の `diagnostics` には、不一致の位置と観測を返す。
+
+合格候補がなければ `release_selection_rejected` となる。承認済みの観測で複数が合格した場合と、数値による比較で首位が同点の場合は `release_selection_tied` となる。応答の `release_selection` には各候補の判定、選択した名前、計測値で選んだ場合の項目と値が入る。承認ファイルと確定版、候補のハッシュを発行直前に照合し、検証した候補のバイナリを使う。`dry_run` と `expected_preflight_sha256` はこの操作と併用できない。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)・[cJSON の三版の比較](studies/CJSON_SORT_POLICY.md#承認から発行版を一回の要求で選ぶ)
 
 ### 承認した戻り値の互換性を発行条件にする
 

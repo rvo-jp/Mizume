@@ -121,14 +121,16 @@ def mizume(root, binary, archives, probe, cases):
         members = dict(existing, functions=[*existing["functions"], function], exports=[*existing["exports"], function])
         return [*edits.requests[1:], dict(op="replace", id=module, node=members)]
 
-    def deliver(label, events, edits=(), *, dry=False, reject=None):
+    def deliver(label, events, edits=(), *, dry=False, reject=None, selection=None):
         policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=base, native_probe=dict(
             probe, c_exports_using=scope, events=events, export_event_contract=True,
         ))))
         prior = graph.read_bytes()
         artifact = root / library_name(label)
-        reply, result = call(binary, graph, "deliver", dict(revision=json.loads(prior)["revision"],
-                                                               edits=list(edits), output=artifact.name, dry_run=dry))
+        request = dict(revision=json.loads(prior)["revision"], edits=list(edits), output=artifact.name, dry_run=dry)
+        if selection is not None:
+            request["selection"] = selection
+        reply, result = call(binary, graph, "deliver", request)
         if reject is not None:
             assert graph.read_bytes() == prior and not artifact.exists() and reply["isError"], result
             issue, = result["diagnostics"]
@@ -139,14 +141,15 @@ def mizume(root, binary, archives, probe, cases):
             assert graph.read_bytes() == prior and not artifact.exists()
         else:
             assert digest(artifact) == result["native_probe"]["artifact_sha256"]
-        return result["native_probe"]
+        return result
 
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives[OLD].parent),
                                  "MIZUME_RELEASE_POLICY": str(policy)}):
         receipt = deliver("baseline", dict(cases=cases, views={"sort_folded": VIEWS["sort_folded"]},
                                            follow_exports=True))
-        base = save(receipt)
-        assumed = deliver("incorrect_alias", baseline, add("sort_sensitive", delegate=folded), dry=True)
+        base = save(receipt["native_probe"])
+        assumed = deliver("incorrect_alias", baseline, add("sort_sensitive", delegate=folded),
+                          dry=True)["native_probe"]
         assert assumed["inherited_event_views"] == {"sort_sensitive": "sort_folded"}
         approved_alias = deliver("reject_incorrect_alias", strict, add("sort_sensitive", delegate=folded),
                                  reject="release_probe_event_mismatch")
@@ -159,20 +162,43 @@ def mizume(root, binary, archives, probe, cases):
                             reject="release_probe_event_mismatch")
             mismatches[version] = issue["release_probe_events"]
             assert mismatches[version]["view"] == "sort_sensitive"
-        fixed = deliver("corrected", strict, [update(FIXED), *add("sort_sensitive")])
+        versions = (ADDED, BROKEN, FIXED)
+        shared = add("sort_sensitive")
+        candidates = [dict(name="cjson_" + version.replace(".", "_"), edits=[update(version)])
+                      for version in versions]
+        result = deliver("corrected", strict, shared, selection=dict(candidates=candidates))
+        selection = result["release_selection"]
+        assert selection["selected"] == candidates[-1]["name"]
+        trials = [dict(version=version, status=row["status"]) for version, row in
+                  zip(versions, selection["candidates"], strict=True)]
+        assert [row["status"] for row in trials] == ["rejected", "rejected", "passed"]
+        for version, row in zip(versions[:-1], selection["candidates"][:-1], strict=True):
+            issue, = row["diagnostics"]
+            assert issue["release_probe_events"] == mismatches[version]
+
+        def edits_bytes(edits, candidates):
+            return len(json.dumps(dict(edits=edits, selection=dict(candidates=candidates)),
+                                  separators=(",", ":")).encode())
+
+        repeated = [dict(candidate, edits=[*shared, *candidate["edits"]]) for candidate in candidates]
+        comparison = dict(selected=FIXED, trials=trials, shared_edits=len(shared), candidate_edits=len(candidates),
+                          edit_payload_bytes=edits_bytes(shared, candidates),
+                          repeated_edit_payload_bytes=edits_bytes([], repeated))
+        fixed = result["native_probe"]
         assert fixed["checked_event_cases"] == 2 * len(cases)
         base = save(fixed)
         rolled_back = deliver("rollback", baseline, [update(BROKEN)], reject="release_probe_event_mismatch")
         assert rolled_back["release_probe_events"] == mismatches[BROKEN]
         nodes = json.loads(graph.read_bytes())["nodes"]
         sensitive, = [node["function"] for node in nodes.values() if node.get("symbol") == "sort_sensitive"]
-        alias = deliver("compatible", baseline, add(ALIAS, delegate=sensitive))
+        alias = deliver("compatible", baseline, add(ALIAS, delegate=sensitive))["native_probe"]
         assert alias["checked_event_cases"] == 3 * len(cases)
         assert alias["inherited_event_views"] == {ALIAS: "sort_sensitive"}
     return dict(assumed_alias=assumed["inherited_event_views"], assumed_cases=assumed["checked_event_cases"],
                 explicit_alias_error=approved_alias["release_probe_events"],
                 unclassified=unclassified["code"], upstream_faults=mismatches,
-                corrected_cases=fixed["checked_event_cases"], after_alias=alias["checked_event_cases"])
+                selection=comparison, corrected_cases=fixed["checked_event_cases"],
+                after_alias=alias["checked_event_cases"])
 
 
 def control_source(arm, mapping):
@@ -243,6 +269,10 @@ def controls(root, archives, cases):
             rows[name] = dict(mismatches=errors, published=accepted)
         results[arm] = rows
     assert results["rust"] == results["cpp"]
+    for rows in results.values():
+        selected, = [version for name, version, _, _ in stages
+                     if name in {"added", "still_broken", "corrected"} and rows[name]["published"]]
+        assert selected == FIXED
     return results
 
 

@@ -257,8 +257,14 @@ impl Kernel {
     }
 
     pub fn begin(&mut self, revision: u32) -> Outcome<()> {
+        self.begin_from(revision, None)
+    }
+
+    pub(crate) fn begin_from(&mut self, revision: u32, shared: Option<&Graph>) -> Outcome<()> {
         self.check_begin(revision)?;
-        self.draft = Some(self.committed.as_ref().clone());
+        let source = shared.unwrap_or(self.committed.as_ref());
+        debug_assert_eq!(source.revision, revision);
+        self.draft = Some(source.clone());
         Ok(())
     }
 

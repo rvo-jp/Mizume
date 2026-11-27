@@ -132,6 +132,10 @@ impl Approval {
         self.metrics
     }
 
+    pub(crate) fn checks_observations(&self) -> bool {
+        self.events.is_some() || self.partitions_from.is_some()
+    }
+
     pub(crate) fn valid(&self) -> bool {
         self.executable.is_absolute()
             && self.sha256.len() == 64

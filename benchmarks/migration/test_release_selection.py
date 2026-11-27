@@ -1,4 +1,4 @@
-"""Check selection against an approved metric and the exact staged artifact."""
+"""Check selection using approved observations and the exact staged artifact."""
 
 import ctypes
 from hashlib import sha256
@@ -32,7 +32,9 @@ class ReleaseSelectionTests(unittest.TestCase):
         argument, = edits.parameters(["input"])
         self.factor = edits.integer(2)
         result = edits.binary("multiply", edits.read(argument), self.factor)
-        function = edits.function("value", [argument], result)
+        self.gain = edits.integer(0)
+        extra = edits.binary("multiply", edits.read(argument), self.gain)
+        function = edits.function("value", [argument], edits.binary("add", result, extra))
         edits.node("module", name="api", functions=[function], exports=[function])
         boundary = edits.node("c_export", symbol="value", function=function, arity=1)
         edits.node("requirement", statement="Keep zero", retained=True,
@@ -70,16 +72,20 @@ int main(int argc, char **argv) {{
 """)
         self.policy.write_text(json.dumps(dict(format=1, artifact="dylib", native_probe=dict(probe, metrics=True))))
 
-    def deliver(self, factors, output="winner", *, metric="cost", direction="min", **args):
+    def deliver(self, factors, output="winner", *, metric="cost", direction=None, edits=(), **args):
         candidates = [
             dict(name=f"candidate_{index}", edits=[dict(op="replace", id=self.factor,
                                                        node=dict(kind="i32", value=factor))])
             for index, factor in enumerate(factors)
         ]
+        selection = dict(candidates=candidates)
+        if metric is not None:
+            selection["metric"] = metric
+        if direction is not None:
+            selection["direction"] = direction
         with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(self.policy)}):
             return call(self.binary, self.graph, "deliver", dict(
-                revision=1, output=library_name(output), edits=[],
-                selection=dict(metric=metric, direction=direction, candidates=candidates), **args))
+                revision=1, output=library_name(output), edits=list(edits), selection=selection, **args))
 
     def test_unique_winner_reuses_the_artifact_and_does_not_probe_again(self):
         response, selected = self.deliver((3, 1, 4), receipt="summary")
@@ -115,7 +121,7 @@ int main(int argc, char **argv) {{
                 self.assertEqual(self.graph.read_bytes(), self.original)
                 self.assertFalse((self.root / library_name("winner")).exists())
 
-    def check_observations(self):
+    def check_observations(self, *, metrics=True):
         git(self.root, "init", "--quiet")
         contract = self.root / "approved-partitions.json"
         contract.write_text(json.dumps(dict(format=1, views=["chunks"],
@@ -133,6 +139,12 @@ int main(int argc, char **argv) {{
         data = {name: json.dumps(json.dumps(value)) for name, value in
                 (("passed", passed), ("mismatch", event_mismatch), ("missing", missing_case),
                  ("end", end), ("short", {"chunks": {"query": []}}), ("invalid", {"chunks": {}}))}
+        metric_program = """
+    FILE *metric = fopen(argv[2], "wb");
+    if (!metric || fprintf(metric, "{\\"cost\\":%d}", 100-score) < 0 || fclose(metric))
+        return 13;
+""" if metrics else ""
+        events_arg = 3 if metrics else 2
         probe = compile_probe(self.root, "observations", f"""
 #include <dlfcn.h>
 #include <stdint.h>
@@ -144,24 +156,23 @@ static int emit(const char *name, const char *text) {{
 }}
 
 int main(int argc, char **argv) {{
-    if (argc != 5) return 10;
+    if (argc != {events_arg + 2}) return 10;
     void *image = dlopen(argv[1], RTLD_LOCAL | RTLD_NOW);
     if (!image) return 11;
     int32_t (*value)(int32_t) = (int32_t (*)(int32_t))dlsym(image, "value");
     if (!value) return 12;
     int score = value(5);
-    FILE *metric = fopen(argv[2], "wb");
-    if (!metric || fprintf(metric, "{{\\"cost\\":%d}}", 100-score) < 0 || fclose(metric))
-        return 13;
+    if (score == 35) return 19;
+    {metric_program}
     const char *events = score == 30 ? {data["missing"]}
                        : score >= 20 ? {data["mismatch"]} : {data["passed"]};
     const char *partitions = score == 25 ? {data["invalid"]}
                            : score == 20 ? {data["short"]} : {data["end"]};
-    return emit(argv[3], events) && emit(argv[4], partitions) ? 0 : 14;
+    return emit(argv[{events_arg}], events) && emit(argv[{events_arg + 1}], partitions) ? 0 : 14;
 }}
 """)
         self.policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=base,
-                                              native_probe=dict(probe, metrics=True, partitions_from=contract.name,
+                                              native_probe=dict(probe, metrics=metrics, partitions_from=contract.name,
                                                                 events=dict(views={
                                                                     "first": {"mode": "stream"},
                                                                     "last": {"mode": "stream"},
@@ -204,6 +215,58 @@ int main(int argc, char **argv) {{
                 self.assertIn(expected, [issue["code"] for issue in result["diagnostics"]])
                 self.assertEqual(self.graph.read_bytes(), self.original)
                 self.assertFalse((self.root / library_name("winner")).exists())
+
+    def test_only_observed_pass_is_published_with_the_shared_edits(self):
+        self.check_observations(metrics=False)
+        gain = dict(op="replace", id=self.gain, node=dict(kind="i32", value=1))
+        reply, result = self.deliver((2, 3), metric=None, edits=[gain])
+        self.assertFalse(reply["isError"], result)
+        self.assertEqual(result["revision"], 2)
+        comparison = result["release_selection"]
+        self.assertEqual(comparison["selected"], "candidate_0")
+        self.assertNotIn("metric", comparison)
+        self.assertNotIn("value", comparison)
+        self.assertEqual([row["status"] for row in comparison["candidates"]], ["passed", "rejected"])
+        self.assertEqual([issue["code"] for issue in comparison["candidates"][1]["diagnostics"]],
+                         ["release_probe_event_mismatch", "release_probe_partition_mismatch"])
+        output = self.root / library_name("winner")
+        self.assertEqual(result["native_probe"]["artifact_sha256"], sha256(output.read_bytes()).hexdigest())
+        self.assertEqual(json.loads(self.graph.read_text())["nodes"][str(self.gain)]["value"], 1)
+
+    def test_observations_without_a_metric_refuse_ambiguity_and_incomplete_evidence(self):
+        self.check_observations(metrics=False)
+        cases = (
+            ((2, 3), {}, "release_selection_tied"),
+            ((4, 4), {}, "release_selection_rejected"),
+            ((2, 5), {}, "invalid_release_probe_partitions"),
+            ((2, 6), {}, "invalid_release_probe_events"),
+            ((2, 7), {}, "release_probe_failed"),
+            ((2, 3), {"direction": "max"}, "invalid_release_selection"),
+        )
+        for factors, args, expected in cases:
+            with self.subTest(expected=expected):
+                reply, result = self.deliver(factors, metric=None, **args)
+                self.assertTrue(reply["isError"], result)
+                self.assertIn(expected, [issue["code"] for issue in result["diagnostics"]])
+                self.assertEqual(self.graph.read_bytes(), self.original)
+                self.assertFalse((self.root / library_name("winner")).exists())
+
+    def test_invalid_shared_edits_stop_before_probing(self):
+        missing = dict(op="replace", id=999, node=dict(kind="i32", value=1))
+        reply, result = self.deliver((2, 3), edits=[missing])
+        self.assertTrue(reply["isError"], result)
+        issue, = result["diagnostics"]
+        self.assertEqual(issue["edit"], 0)
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.graph.read_bytes(), self.original)
+        self.assertFalse((self.root / library_name("winner")).exists())
+
+    def test_observation_selection_requires_an_observation_contract(self):
+        reply, result = self.deliver((2, 3), metric=None)
+        self.assertTrue(reply["isError"], result)
+        self.assertEqual(result["diagnostics"][0]["code"], "invalid_release_selection")
+        self.assertFalse(self.log.exists())
+        self.assertEqual(self.graph.read_bytes(), self.original)
 
     def test_maximization_can_select_a_later_candidate(self):
         reply, result = self.deliver((2, 2, 3), direction="max")

@@ -15,9 +15,8 @@ pub(super) const MAX_RELEASE_CANDIDATES: usize = 8;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReleaseSelection {
-    metric: String,
-    #[serde(default)]
-    direction: MetricDirection,
+    metric: Option<String>,
+    direction: Option<MetricDirection>,
     candidates: Vec<ReleaseCandidate>,
 }
 
@@ -44,44 +43,58 @@ pub(super) fn select_release(
 ) -> Outcome<Value> {
     use crate::{native::release_probe::valid_metric_name, review::release_policy};
 
+    let metric = selection.metric.as_deref();
+    let direction = selection.direction.unwrap_or_default();
+    let approved = publication.native_probe.is_some_and(|probe| match metric {
+        Some(name) => valid_metric_name(name) && probe.records_metrics(),
+        None => selection.direction.is_none() && probe.checks_observations(),
+    });
     if publication.dry_run
         || publication.expected_preflight_sha256.is_some()
-        || !publication
-            .native_probe
-            .is_some_and(|probe| probe.records_metrics())
-        || !args.edits.is_empty()
-        || !valid_metric_name(&selection.metric)
+        || !approved
         || !(2..=MAX_RELEASE_CANDIDATES).contains(&selection.candidates.len())
     {
         return Err(failure(
             "invalid_release_selection",
             None,
-            "select 2 to 8 candidates with a host-approved metrics probe, edits:[], and no preflight arguments",
+            "select 2 to 8 candidates with a host-approved observation or metrics probe and no preflight arguments",
         ));
     }
+    let direct = |edit: &Request| {
+        matches!(
+            edit,
+            Request::Insert { .. }
+                | Request::Replace { .. }
+                | Request::Remove { .. }
+                | Request::SetEntry { .. }
+                | Request::SetRequirementRetained { .. }
+        )
+    };
+    let shared_count = args.edits.len();
     let mut names = BTreeSet::new();
-    for candidate in &selection.candidates {
-        if !valid_metric_name(&candidate.name)
-            || !names.insert(candidate.name.as_str())
-            || candidate.edits.len() > MAX_EDITS
-            || !candidate.edits.iter().all(|edit| {
-                matches!(
-                    edit,
-                    Request::Insert { .. }
-                        | Request::Replace { .. }
-                        | Request::Remove { .. }
-                        | Request::SetEntry { .. }
-                        | Request::SetRequirementRetained { .. }
-                )
-            })
-        {
-            return Err(failure(
-                "invalid_release_selection",
-                None,
-                "use distinct ASCII candidate names and at most 256 direct graph edits per candidate",
-            ));
-        }
+    if !args.edits.iter().all(direct)
+        || selection.candidates.iter().any(|candidate| {
+            !valid_metric_name(&candidate.name)
+                || !names.insert(candidate.name.as_str())
+                || shared_count + candidate.edits.len() > MAX_EDITS
+                || !candidate.edits.iter().all(direct)
+        })
+    {
+        return Err(failure(
+            "invalid_release_selection",
+            None,
+            "use distinct ASCII candidate names and at most 256 direct graph edits per candidate, including shared edits",
+        ));
     }
+    let shared = if shared_count == 0 {
+        None
+    } else {
+        kernel.begin(args.revision)?;
+        let applied = apply_edits(kernel, args.edits, 0);
+        let draft = kernel.detach_release_draft()?;
+        applied?;
+        Some(draft)
+    };
     let checks = EditChecks {
         verify: true,
         reuse: false,
@@ -94,48 +107,41 @@ pub(super) fn select_release(
             summarize_native_failures(diagnostics);
         }
     };
-    let mut winner: Option<(String, f64, Graph, StagedRelease)> = None;
+    let mut winner: Option<(String, Option<f64>, Graph, StagedRelease)> = None;
     let mut tied = false;
     let mut trials = Vec::new();
     for ReleaseCandidate { name, edits } in selection.candidates {
-        kernel.begin(args.revision)?;
-        let advance = !edits.is_empty();
-        let staged = (|| {
-            for (index, edit) in edits.into_iter().enumerate() {
-                execute(edit, kernel).map_err(|mut diagnostics| {
-                    for diagnostic in &mut diagnostics {
-                        diagnostic.edit = Some(index);
-                    }
-                    diagnostics
-                })?;
-            }
-            stage_release(kernel, &checks, &publication, advance)
-        })();
+        kernel.begin_from(args.revision, shared.as_ref())?;
+        let advance = shared_count > 0 || !edits.is_empty();
+        let staged = apply_edits(kernel, edits, shared_count)
+            .and_then(|()| stage_release(kernel, &checks, &publication, advance));
         let draft = kernel.detach_release_draft()?;
         let staged = match staged {
             Ok(staged) => staged,
             Err(mut diagnostics) => {
-                if let Some(metrics) = diagnostics
+                let metrics = diagnostics
                     .first()
-                    .and_then(|issue| issue.release_probe_metrics.as_ref())
-                    .filter(|metrics| metrics.get(&selection.metric).is_some())
-                {
-                    if diagnostics
+                    .and_then(|issue| issue.release_probe_metrics.as_ref());
+                let has_selected_metric = metric
+                    .is_some_and(|name| metrics.is_some_and(|metrics| metrics.get(name).is_some()));
+                if (metric.is_none() || has_selected_metric)
+                    && !diagnostics.is_empty()
+                    && diagnostics
                         .iter()
                         .all(Diagnostic::failed_release_observation)
-                    {
-                        trials.push(json!({
-                            "name":name,"status":"rejected","metrics":metrics,"diagnostics":diagnostics,
-                        }));
-                        continue;
-                    }
-                    if let [issue] = diagnostics.as_slice()
-                        && issue.code == "release_probe_failed"
-                        && matches!(issue.release_probe_execution, Some(Execution::Exited { code }) if code != 0)
-                    {
-                        trials.push(json!({"name":name,"status":"rejected","metrics":metrics}));
-                        continue;
-                    }
+                {
+                    trials.push(json!({
+                        "name":name,"status":"rejected","metrics":metrics,"diagnostics":diagnostics,
+                    }));
+                    continue;
+                }
+                if has_selected_metric
+                    && let [issue] = diagnostics.as_slice()
+                    && issue.code == "release_probe_failed"
+                    && matches!(issue.release_probe_execution, Some(Execution::Exited { code }) if code != 0)
+                {
+                    trials.push(json!({"name":name,"status":"rejected","metrics":metrics}));
+                    continue;
                 }
                 format_error(&mut diagnostics);
                 for diagnostic in &mut diagnostics {
@@ -149,22 +155,23 @@ pub(super) fn select_release(
             .probe
             .as_ref()
             .and_then(|probe| probe.metrics.as_ref());
-        let score = metrics
-            .and_then(|metrics| metrics.get(&selection.metric))
-            .ok_or_else(|| {
-                failure(
-                    "release_selection_metric_missing",
-                    None,
-                    format!(
-                        "candidate {name} did not report the selected metric {}",
-                        selection.metric
-                    ),
-                )
-            })?;
+        let score = metric
+            .map(|metric| {
+                metrics
+                    .and_then(|metrics| metrics.get(metric))
+                    .ok_or_else(|| {
+                        failure(
+                            "release_selection_metric_missing",
+                            None,
+                            format!("candidate {name} did not report the selected metric {metric}"),
+                        )
+                    })
+            })
+            .transpose()?;
         trials.push(json!({"name":name,"status":"passed","metrics":metrics}));
         let improve = winner
             .as_ref()
-            .is_none_or(|(_, best, _, _)| match selection.direction {
+            .is_none_or(|(_, best, _, _)| match direction {
                 MetricDirection::Min => score < *best,
                 MetricDirection::Max => score > *best,
             });
@@ -178,12 +185,19 @@ pub(super) fn select_release(
             tied = true;
         }
     }
-    let mut comparison = json!({"metric":selection.metric,"candidates":trials});
+    let mut comparison = json!({"candidates":trials});
+    if let Some(metric) = metric {
+        comparison["metric"] = json!(metric);
+    }
     let Some((name, score, draft, staged)) = winner.filter(|_| !tied) else {
         let (code, message) = if tied {
             (
                 "release_selection_tied",
-                "the best metric was shared by multiple passing candidates",
+                if metric.is_some() {
+                    "the best metric was shared by multiple passing candidates"
+                } else {
+                    "multiple candidates satisfied the approved observations"
+                },
             )
         } else {
             (
@@ -203,7 +217,7 @@ pub(super) fn select_release(
     } = staged;
     let policy = publication
         .policy_sha256
-        .expect("metrics probes come from release policies");
+        .expect("approved probes come from release policies");
     if !release_policy::load()?.is_some_and(|current| current.sha256 == policy) {
         return Err(failure(
             "release_policy_changed",
@@ -226,7 +240,9 @@ pub(super) fn select_release(
     }
     let (commit, probe) = kernel.finish_detached_release(draft, release)?;
     comparison["selected"] = json!(name);
-    comparison["value"] = json!(score);
+    if let Some(score) = score {
+        comparison["value"] = json!(score);
+    }
     let path = publication.path;
     let mut response = json!(commit);
     match args.receipt {
@@ -248,4 +264,16 @@ pub(super) fn select_release(
         Err(diagnostics) => json!({"status":"failed","output":path,"diagnostics":diagnostics}),
     };
     Ok(response)
+}
+
+fn apply_edits(kernel: &mut Kernel, edits: Vec<Request>, offset: usize) -> Outcome<()> {
+    for (index, edit) in edits.into_iter().enumerate() {
+        execute(edit, kernel).map_err(|mut diagnostics| {
+            for diagnostic in &mut diagnostics {
+                diagnostic.edit = Some(offset + index);
+            }
+            diagnostics
+        })?;
+    }
+    Ok(())
 }
