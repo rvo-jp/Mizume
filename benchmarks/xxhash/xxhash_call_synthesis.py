@@ -332,16 +332,62 @@ def review_dispatch(binary, before_binary, root, completion, saved):
             "independent_consumer":external,"trials":trials,"session_function_checks_reused":verification}
 
 
+def api_examples(binary, work):
+    graph, _ = workload(work / "application", binary, 480)
+    snapshot = json.loads(graph.read_bytes())
+    exports = {node["symbol"]: int(id) for id, node in snapshot["nodes"].items()
+               if node.get("kind") == "c_export"}
+    edits = []
+    fixtures = set()
+    for name, seed in WRAPPERS.items():
+        requirement, expected = fixture_example(graph, seed)
+        fixture, = snapshot["byte_fixtures"]["requirements"][str(requirement)]
+        fixtures.add(fixture["sha256"])
+        edits.append(dict(
+            op="derive_example", from_requirement=requirement, function=exports[name],
+            statement="Keep the approved hash of this payload", inputs=[{"from_input": 0}],
+            expected_result=expected, retained=True,
+        ))
+    digest, = fixtures
+
+    reply, receipt = call(binary, graph, "apply", dict(
+        revision=snapshot["revision"], verify=True, receipt="summary", edits=edits,
+    ))
+    if reply["isError"] or receipt["verified_requirements_count"] != 494:
+        raise ValueError(receipt)
+    current = json.loads(graph.read_bytes())
+    example, = (int(id) for id, node in current["nodes"].items()
+                if int(id) >= snapshot["next_id"] and node.get("targets") == [exports["XXH32_record"]])
+    query = dict(view="public_c_api", names=list(WRAPPERS), case=dict(from_requirement=example))
+    reply, report = call(binary, graph, "overview", query)
+    statuses = {row["symbol"]: row["saved_example"]["status"] for row in report.get("exports", [])}
+    if reply["isError"] or statuses != {"XXH32_record": "matches", "XXH32_unseeded": "differs"}:
+        raise ValueError(report)
+    payload = b64decode(snapshot["byte_fixtures"]["content"][digest], validate=True)
+
+    def encoded_bytes(value):
+        return len(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode())
+
+    return dict(query=query, response=report, query_bytes=encoded_bytes(query),
+                response_bytes=encoded_bytes(report), payload_bytes=len(payload),
+                byte_array_bytes=encoded_bytes(list(payload)),
+                verified_requirements=receipt["verified_requirements_count"])
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
+    parser.add_argument("--api-examples", action="store_true", help="compare APIs using a saved 1 MiB input by ID")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         root = Path(temp)
         binary = args.binary.resolve()
+        if args.api_examples:
+            print(json.dumps(api_examples(binary, root), indent=2))
+            return
         if args.compare_dispatch_review is not None:
             assembled, saved = dispatch(binary, root)
             result = review_dispatch(binary, args.compare_dispatch_review.resolve(), root, assembled["completion"], saved)

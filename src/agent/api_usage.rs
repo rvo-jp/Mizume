@@ -1,6 +1,7 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
     check::example_target_matches,
+    kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue},
 };
 use serde::{Deserialize, Serialize};
@@ -12,10 +13,52 @@ const STATEMENT_LIMIT: usize = 480;
 const STATEMENT_BUDGET: usize = 4 * 1024;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct ExampleCase {
-    inputs: Vec<Literal>,
-    expected_result: Literal,
+#[serde(untagged, deny_unknown_fields)]
+pub(super) enum ExampleCase {
+    Values {
+        inputs: Vec<Literal>,
+        expected_result: Literal,
+    },
+    Reference {
+        from_requirement: Id,
+    },
+}
+
+impl ExampleCase {
+    fn resolve(self, graph: &Graph) -> Outcome<(Vec<Input>, ReturnValue)> {
+        match self {
+            Self::Values {
+                inputs,
+                expected_result,
+            } => Ok((
+                inputs
+                    .into_iter()
+                    .map(|value| Input::from(ReturnValue::Scalar(value)))
+                    .collect(),
+                ReturnValue::Scalar(expected_result),
+            )),
+            Self::Reference { from_requirement } => match graph.nodes.get(&from_requirement) {
+                Some(Node::Requirement {
+                    targets,
+                    inputs,
+                    expected_result: Some(expected),
+                    substitute: None,
+                    ..
+                }) if targets.len() == 1
+                    && inputs
+                        .iter()
+                        .all(|input| !matches!(input, Input::Path(_) | Input::Output { .. })) =>
+                {
+                    Ok((inputs.clone(), expected.clone()))
+                }
+                _ => Err(failure(
+                    "invalid_case_source",
+                    from_requirement,
+                    "select a direct saved return example without path or writable output inputs",
+                )),
+            },
+        }
+    }
 }
 
 #[derive(Default)]
@@ -105,19 +148,12 @@ pub(super) fn project(
     next: Option<Id>,
     c_api: bool,
     case: Option<ExampleCase>,
-) -> Value {
+) -> Outcome<Value> {
+    let case = case.map(|case| case.resolve(graph)).transpose()?;
     let key = if c_api { "exports" } else { "functions" };
     if roots.is_empty() {
-        return json!({"revision":graph.revision,(key):[],"next_after":next});
+        return Ok(json!({"revision":graph.revision,(key):[],"next_after":next}));
     }
-    let case = case.map(|case| {
-        let inputs: Vec<_> = case
-            .inputs
-            .into_iter()
-            .map(|value| Input::from(ReturnValue::Scalar(value)))
-            .collect();
-        (inputs, case.expected_result)
-    });
     let mut selected: BTreeMap<_, Requirements<'_>> = roots
         .iter()
         .map(|(id, _)| (*id, Requirements::default()))
@@ -159,9 +195,9 @@ pub(super) fn project(
         if let Some((case_inputs, case_result)) = &case {
             if substitute.is_none()
                 && inputs == case_inputs
-                && let Some(result) = expected_result.as_ref().and_then(ReturnValue::scalar)
+                && let Some(result) = expected_result
             {
-                requirements.example.record(id, result == *case_result);
+                requirements.example.record(id, result == case_result);
             }
             continue;
         }
@@ -258,5 +294,5 @@ pub(super) fn project(
             summary
         })
         .collect();
-    json!({"revision":graph.revision,(key):entries,"next_after":next})
+    Ok(json!({"revision":graph.revision,(key):entries,"next_after":next}))
 }

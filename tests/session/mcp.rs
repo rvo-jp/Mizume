@@ -1031,7 +1031,7 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
         schema["inputSchema"]["properties"]["case"]["description"]
             .as_str()
             .unwrap()
-            .contains("every direct saved scalar example")
+            .contains("every eligible direct saved example")
     );
     for (inputs, expected, verdict) in [
         (
@@ -1059,6 +1059,55 @@ fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
         assert!(!failed, "{view}");
         assert_eq!(view["functions"][0]["saved_example"], verdict);
     }
+    session.close();
+}
+
+#[test]
+fn mcp_api_case_reuses_bytes_from_a_saved_example_id() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let input = vec![42u8; 128 * 1024];
+    let edits = [
+        json!({"kind":"function","name":"reference","params":[2],"body":3,"returns":"i32","result":4}),
+        json!({"kind":"parameter","name":"data","ty":"byte_view"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":7}),
+        json!({"kind":"function","name":"different","params":[6],"body":7,"returns":"i32","result":8}),
+        json!({"kind":"parameter","name":"data","ty":"byte_view"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":8}),
+        json!({"kind":"module","name":"api","functions":[1,5],"exports":[1,5]}),
+        json!({"kind":"requirement","targets":[1],"statement":"Approve the input","retained":true,
+               "inputs":[input],"expected_result":7}),
+        json!({"kind":"requirement","targets":[5],"statement":"Different result for the same input",
+               "inputs":[input],"expected_result":8}),
+    ]
+    .map(insert);
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+    let (failed, view) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"api","case":{"from_requirement":10}}),
+    );
+    assert!(!failed, "{view}");
+    assert_eq!(
+        view["functions"][0]["saved_example"],
+        json!({"status":"matches","id":10}),
+    );
+    assert_eq!(
+        view["functions"][1]["saved_example"],
+        json!({"status":"differs","id":11}),
+    );
+    assert!(view.to_string().len() < 600);
+    let (failed, source) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"api","case":{"from_requirement":3}}),
+    );
+    assert!(failed && diagnostic(&source, "invalid_case_source"));
     session.close();
 }
 
