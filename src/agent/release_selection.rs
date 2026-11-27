@@ -253,6 +253,9 @@ pub(super) fn select_release(
     }
     response["release_selection"] = comparison;
     response["release_policy_sha256"] = json!(policy);
+    if let Some(cap) = publication.max_fold_buffer_bytes {
+        response["max_fold_buffer_bytes"] = json!(cap);
+    }
     response["artifact"] = match binary.publish(path, Some(&expected)) {
         Ok(()) => {
             response["native_probe"] = json!(probe);

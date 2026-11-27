@@ -322,9 +322,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "deliver",
-            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 when publishing the same candidate. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. With a host-approved observation probe, selection publishes the sole passing candidate. Provide metric to choose the unique best passing candidate with a metrics probe. Top-level edits are shared across candidates. If publication fails after commit, retry with edits:[] and a new name.",
+            "Verify and publish a tested artifact to a new filename. Send edits to commit a change, or edits:[] to use the committed revision unchanged. Set dry_run:true for a release preflight receipt. With a host release policy, pass its preflight_sha256 as expected_preflight_sha256 when publishing the same candidate. Executables require an exit-code example; dylib requires a C export example. Set preserve_from to the full Git ID of an approved baseline. baseline_evidence reads approved observations from that commit. Set allow_toolchain_change:true to use a trusted historical record on the same native target and execute the candidate. Use plan_from with an approved requirements commit to require its retained checks. With both commits, revise_requirements selects specific old checks, or revise_requirements_for selects changed checks directly attached to one target in the approved plan. Set max_fold_buffer_bytes on executables to cap each file fold for this release. Set export_library_evidence:true for the published C library SHA-256 and its accepted observations. A release policy configured by the host supplies fixed approvals automatically. With a host-approved observation probe, selection publishes the sole passing candidate. Provide metric to choose the unique best passing candidate with a metrics probe. Top-level edits are shared across candidates. If publication fails after commit, retry with edits:[] and a new name.",
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
+                "max_fold_buffer_bytes":{"type":"integer","minimum":1,"maximum":BYTE_LIMIT},
                 "expected_preflight_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
                 "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
@@ -766,6 +767,7 @@ struct Deliver {
     revise_requirements: Vec<Id>,
     revise_requirements_for: Option<Id>,
     artifact: Option<native::DeliveryArtifact>,
+    max_fold_buffer_bytes: Option<u32>,
     #[serde(default)]
     export_library_evidence: bool,
     #[serde(default)]
@@ -781,6 +783,11 @@ impl Deliver {
     ) -> Outcome<()> {
         use crate::review::release_policy::{conflict, pin};
         pin(&mut self.artifact, Some(&policy.artifact), "artifact")?;
+        pin(
+            &mut self.max_fold_buffer_bytes,
+            policy.max_fold_buffer_bytes.as_ref(),
+            "max_fold_buffer_bytes",
+        )?;
         pin(
             &mut self.preserve_from,
             policy.preserve_from.as_ref(),
@@ -832,6 +839,7 @@ struct Publication<'a> {
     revise_requirements: &'a BTreeSet<Id>,
     revise_requirements_for: Option<Id>,
     artifact: native::DeliveryArtifact,
+    max_fold_buffer_bytes: Option<u32>,
     export_library_evidence: bool,
 }
 
@@ -983,6 +991,15 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 ));
             }
             let artifact = args.artifact.unwrap_or_default();
+            if !artifact.valid_fold_buffer_cap(args.max_fold_buffer_bytes) {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    format!(
+                        "max_fold_buffer_bytes requires an executable and 1 to {BYTE_LIMIT} bytes"
+                    ),
+                ));
+            }
             let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
             if allow_toolchain_change && args.baseline_evidence.is_none() {
                 return Err(failure(
@@ -1069,6 +1086,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 revise_requirements: &revisions,
                 revise_requirements_for: args.revise_requirements_for,
                 artifact,
+                max_fold_buffer_bytes: args.max_fold_buffer_bytes,
                 export_library_evidence: args.export_library_evidence,
             };
             if let Some(selection) = args.selection {
@@ -2256,6 +2274,9 @@ fn apply_checked(
         }
         if let Some((publication, binary, library_evidence, probe, preflight)) = binary {
             let path = publication.path;
+            if let Some(cap) = publication.max_fold_buffer_bytes {
+                response["max_fold_buffer_bytes"] = json!(cap);
+            }
             if let Some(digest) = publication.policy_sha256 {
                 response["release_policy_sha256"] = json!(digest);
             }
@@ -2370,6 +2391,7 @@ fn stage_release(
         publication.path,
         publication.artifact,
         publication.export_library_evidence,
+        publication.max_fold_buffer_bytes,
     )?;
     let library_evidence = publication
         .export_library_evidence

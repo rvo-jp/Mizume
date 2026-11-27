@@ -58,6 +58,14 @@ pub(crate) enum DeliveryArtifact {
     Dylib,
 }
 
+impl DeliveryArtifact {
+    pub(crate) fn valid_fold_buffer_cap(self, cap: Option<u32>) -> bool {
+        cap.is_none_or(|bytes| {
+            self == Self::Executable && bytes != 0 && bytes as usize <= BYTE_LIMIT
+        })
+    }
+}
+
 enum BackendArtifact<'a> {
     Executable,
     TestExecutable {
@@ -298,7 +306,8 @@ pub(crate) fn run_executable_examples<'a>(
     criteria: &[ExecutableExample<'a>],
     verified: Option<&VerifiedExecutable>,
 ) -> Outcome<Vec<ExecutableObservation>> {
-    let program = Buildable::new(graph)?;
+    let program = Buildable::new(graph)?
+        .with_fold_buffer_cap(verified.and_then(|artifact| artifact.max_fold_buffer_bytes));
     let report = executable::verify(
         &program,
         None,
@@ -500,6 +509,7 @@ impl SessionEvidence {
 pub(crate) struct VerifiedExecutable {
     binary: StagedBinary,
     evidence: executable::Evidence,
+    max_fold_buffer_bytes: Option<u32>,
 }
 
 pub(crate) struct VerifiedLibrary {
@@ -757,6 +767,7 @@ pub(crate) fn verified_artifact(
     output: &Path,
     artifact: DeliveryArtifact,
     export_library_evidence: bool,
+    max_fold_buffer_bytes: Option<u32>,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
@@ -785,7 +796,10 @@ pub(crate) fn verified_artifact(
     }
     let (mut report, binary) = verify_native(
         graph,
-        Some(directory),
+        Some(ExecutableTarget {
+            directory,
+            max_fold_buffer_bytes,
+        }),
         None,
         None,
         CheckRun::Full,
@@ -805,13 +819,22 @@ pub(crate) fn verified_artifact(
         .expect("a verified executable has observations");
     Ok((
         passed,
-        VerifiedArtifact::Executable(VerifiedExecutable { binary, evidence }),
+        VerifiedArtifact::Executable(VerifiedExecutable {
+            binary,
+            evidence,
+            max_fold_buffer_bytes,
+        }),
     ))
+}
+
+struct ExecutableTarget<'a> {
+    directory: &'a Path,
+    max_fold_buffer_bytes: Option<u32>,
 }
 
 fn verify_native<'a>(
     graph: &'a Graph,
-    directory: Option<&Path>,
+    target: Option<ExecutableTarget<'_>>,
     previous: Option<&FunctionEvidence>,
     previous_executable: Option<(&Graph, &executable::Evidence)>,
     mode: CheckRun,
@@ -932,10 +955,14 @@ fn verify_native<'a>(
     if criteria.is_empty() {
         return Ok((report, None));
     }
-    let program = Buildable::from_analysis(graph, analysis)?;
+    let program = Buildable::from_analysis(graph, analysis)?.with_fold_buffer_cap(
+        target
+            .as_ref()
+            .and_then(|target| target.max_fold_buffer_bytes),
+    );
     let executable = executable::verify(
         &program,
-        directory,
+        target.map(|target| target.directory),
         criteria,
         previous_executable.map(|(graph, evidence)| executable::Reuse::Session(graph, evidence)),
         mode,

@@ -1,14 +1,17 @@
 """Check native output, read budgets and callback restrictions for bounded file folds."""
 
 import json
+import os
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zlib import crc32
 
 from benchmarks.files.file_fold_schedule import file_checksum
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.literal_repair_replay import call
 
 
@@ -134,6 +137,58 @@ class FileFoldTests(unittest.TestCase):
         self.assertEqual(len(result["verified_requirements"]), 2)
         self.native("limited", content, 0, observed)
         self.native("limited", b"abcd", 65)
+
+    def test_host_profile_pins_the_fold_buffer_and_publishes_the_reviewed_artifact(self):
+        self.seed()
+        self.success("apply", revision=1, edits=[dict(op="insert", node=dict(
+            kind="requirement", statement="Keep the result for empty files", retained=True,
+            targets=[self.entry], inputs=["input", "output"], exit_code=0,
+            files=dict(setup=dict(input=""), expect=dict(output="0")),
+        ))])
+        before = self.project.read_bytes()
+        git(self.folder, "init", "--quiet")
+        git(self.folder, "add", "--", self.project.name)
+        git(self.folder, "commit", "--quiet", "-m", "Approve the checksum behavior")
+        baseline = git(self.folder, "rev-parse", "HEAD").stdout.strip()
+        configuration = self.folder / "release.json"
+        request = dict(revision=2, edits=[], output="deployment")
+
+        def configure(cap, artifact="executable"):
+            fields = dict(format=1, artifact=artifact, preserve_from=baseline, max_fold_buffer_bytes=cap)
+            configuration.write_text(json.dumps(fields), encoding="utf-8")
+
+        def reject(code, **extra):
+            response, result = self.request("deliver", **request, **extra)
+            self.assertTrue(response["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], code, result)
+            self.assertEqual(self.project.read_bytes(), before)
+            self.assertFalse((self.folder / "deployment").exists())
+
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(configuration)}):
+            configure(0)
+            reject("invalid_release_policy", dry_run=True)
+            configure(1, "dylib")
+            reject("invalid_release_policy", dry_run=True)
+            configure(3)
+            whole = self.success("deliver", **request, dry_run=True)
+            configure(1)
+            reject("release_preflight_changed", expected_preflight_sha256=whole["preflight_sha256"])
+            reject("release_policy_conflict", dry_run=True, max_fold_buffer_bytes=3)
+            bounded = self.success("deliver", **request, dry_run=True)
+            self.assertNotEqual(whole["artifact"]["sha256"], bounded["artifact"]["sha256"])
+            self.assertEqual(len(bounded["verified_requirements"]), 1)
+            published = self.success("deliver", **request, expected_preflight_sha256=bounded["preflight_sha256"])
+            self.assertEqual(published["artifact"]["status"], "published")
+            self.assertEqual(published["artifact"]["sha256"], bounded["artifact"]["sha256"])
+            self.assertEqual(published["max_fold_buffer_bytes"], 1)
+            self.assertEqual(self.project.read_bytes(), before)
+            fold = self.snapshot()[str(self.fold)]
+            affected = self.success("deliver", revision=2, output="next_deployment", dry_run=True, edits=[
+                dict(op="replace", id=self.fold, node=dict(fold, max_buffer_bytes=4)),
+            ])
+            self.assertEqual(affected["preservation"]["checks"]["old_examples"]["passed"], 1, affected)
+        self.assertEqual(self.project.read_bytes(), before)
+        self.native("deployment", b"123456789", 0, crc32(b"123456789"))
 
     def test_update_scope_rejects_recursion_captures_and_forbidden_calls(self):
         self.seed()

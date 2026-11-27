@@ -754,6 +754,7 @@ pub struct Buildable<'a> {
     entry_types: Vec<Type>,
     reachable: BTreeSet<Id>,
     imports: BTreeSet<Id>,
+    max_fold_buffer_bytes: Option<u32>,
 }
 
 impl<'a> Buildable<'a> {
@@ -821,6 +822,7 @@ impl<'a> Buildable<'a> {
             entry_types,
             reachable,
             imports,
+            max_fold_buffer_bytes: None,
         })
     }
 
@@ -834,6 +836,15 @@ impl<'a> Buildable<'a> {
 
     pub fn entry_types(&self) -> &[Type] {
         &self.entry_types
+    }
+
+    pub(crate) fn with_fold_buffer_cap(mut self, cap: Option<u32>) -> Self {
+        self.max_fold_buffer_bytes = cap;
+        self
+    }
+
+    pub(crate) fn fold_buffer_cap(&self) -> Option<u32> {
+        self.max_fold_buffer_bytes
     }
 
     pub(crate) fn nodes(&self) -> impl Iterator<Item = (&Id, &Node)> {

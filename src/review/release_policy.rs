@@ -2,7 +2,7 @@
 use crate::{
     history::valid_oid,
     kernel::{Outcome, failure},
-    model::{Graph, Id},
+    model::{BYTE_LIMIT, Graph, Id},
     native::{DeliveryArtifact, MAX_HISTORY_EXPORTS, c_interface::approval, release_probe},
     store::fingerprint,
 };
@@ -57,6 +57,7 @@ impl Preflight {
 pub(crate) struct Policy {
     format: u32,
     pub(crate) artifact: DeliveryArtifact,
+    pub(crate) max_fold_buffer_bytes: Option<u32>,
     pub(crate) preserve_from: Option<String>,
     pub(crate) baseline_evidence: Option<String>,
     #[serde(default)]
@@ -104,11 +105,20 @@ impl Policy {
             || (self.preserve_from.is_none()
                 && self.plan_from.is_none()
                 && self.native_probe.is_none()
-                && self.native_headers.is_empty())
+                && self.native_headers.is_empty()
+                && self.max_fold_buffer_bytes.is_none())
         {
             return Err(invalid(
-                "use format 1 with an approved baseline, plan, native probe, or header list",
+                "use format 1 with an approved baseline, plan, native probe, header list, or fold buffer cap",
             ));
+        }
+        if !self
+            .artifact
+            .valid_fold_buffer_cap(self.max_fold_buffer_bytes)
+        {
+            return Err(invalid(format!(
+                "max_fold_buffer_bytes requires an executable and 1 to {BYTE_LIMIT} bytes"
+            )));
         }
         if [&self.preserve_from, &self.plan_from]
             .iter()

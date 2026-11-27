@@ -28,10 +28,17 @@
 
 別の試験では、一回の実行で共有する読み取り上限7バイトを指定した。3バイトを二回読んだときは結果を出力し、4バイトを二回読もうとすると65を返し、既存出力を保持した。更新式が外側のパスを参照する編集、ループ・再帰を持つ更新、禁止された呼び出しを使う更新も拒否した。 [全試行](../measurements/native-file-fold.json)・[回帰試験](../../benchmarks/files/test_file_fold.py)
 
+## 配布先の上限で同じ確定版を発行する
+
+`deliver.max_fold_buffer_bytes` に 8 MiB と32 KiBを指定し、`edits:[]` で同じ SPG を発行した。スナップショットはバイト単位で一致し、両成果物が独立した11件を通った。8 MiB を各9回読み込んだ最大常駐メモリの中央値は9.31 MiBと1.31 MiB、実時間は55.27 msと54.95 ms。メモリの設定値は畳み込みの入力バッファごとに適用され、ここで測った常駐メモリはプロセス全体の観測値である。 [全試行](../measurements/fold-deployment.json)
+
+発行担当が上限を固定する試験では、事前検証した上限を変えて旧レシートを送る要求と、担当者の値を上書きする要求を拒否した。再検証後に発行した実行ファイルはレシートのハッシュと一致した。後続の SPG 編集では、指定した上限が適用された候補で、影響する承認版の例を検証できた。 [発行環境の設定](../PROTOCOL.md#配布先に合わせて畳み込みのバッファ上限を固定する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
+
 ## 再現
 
 ```sh
 cargo build --release --locked
 python3 -m benchmarks.files.file_fold_schedule --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --kernel --repetitions 9
+python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
 ```

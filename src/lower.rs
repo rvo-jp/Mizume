@@ -64,7 +64,13 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     let mut module = String::new();
     entry::emit(&mut module, program);
     declare_imports(graph, program.imports().iter().copied(), &mut module);
-    functions(graph, program.nodes(), &mut module, None);
+    functions(
+        graph,
+        program.nodes(),
+        &mut module,
+        None,
+        program.fold_buffer_cap(),
+    );
     let mut folds = program
         .nodes()
         .filter_map(|(&id, node)| matches!(node, Node::FoldFile { .. }).then_some(id))
@@ -83,6 +89,7 @@ pub(crate) fn functions<'a>(
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
+    fold_buffer_cap: Option<u32>,
 ) -> bool {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let fields = emit_record_types(graph, module);
@@ -97,6 +104,7 @@ pub(crate) fn functions<'a>(
             graph,
             &fields,
             probes,
+            fold_buffer_cap,
             node,
             format_args!("mizume.fn.{id}"),
             module,
@@ -141,7 +149,7 @@ fn emit_file_fold(graph: &Graph, id: Id, module: &mut String) {
         unreachable!("only file fold updates are emitted here");
     };
     let fields = BTreeMap::new();
-    let mut update_code = Function::new(graph, &fields, None);
+    let mut update_code = Function::new(graph, &fields, None, None);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
     writeln!(
@@ -182,6 +190,7 @@ pub(crate) fn fixture_comparison(graph: &Graph, id: Id) -> String {
     let function = Function::emit(
         graph,
         &fields,
+        None,
         None,
         &graph.nodes[&id],
         format_args!("mizume.test.fixture_difference"),
@@ -337,6 +346,7 @@ struct Function<'a> {
     graph: &'a Graph,
     fields: &'a BTreeMap<Id, FieldLayout>,
     probes: Option<&'a BTreeMap<Id, u64>>,
+    fold_buffer_cap: Option<u32>,
     constants: String,
     allocas: String,
     body: String,
@@ -351,11 +361,13 @@ impl<'a> Function<'a> {
         graph: &'a Graph,
         fields: &'a BTreeMap<Id, FieldLayout>,
         probes: Option<&'a BTreeMap<Id, u64>>,
+        fold_buffer_cap: Option<u32>,
     ) -> Self {
         Self {
             graph,
             fields,
             probes,
+            fold_buffer_cap,
             constants: String::new(),
             allocas: String::new(),
             body: String::new(),
@@ -370,6 +382,7 @@ impl<'a> Function<'a> {
         graph: &'a Graph,
         fields: &'a BTreeMap<Id, FieldLayout>,
         probes: Option<&'a BTreeMap<Id, u64>>,
+        fold_buffer_cap: Option<u32>,
         node: &Node,
         symbol: Arguments<'_>,
         module: &mut String,
@@ -384,7 +397,7 @@ impl<'a> Function<'a> {
         else {
             unreachable!("only functions can be emitted");
         };
-        let mut function = Self::new(graph, fields, probes);
+        let mut function = Self::new(graph, fields, probes, fold_buffer_cap);
         function.block(*body);
         let result = function.expression(*result);
         function.finish(*returns, &result);
@@ -1178,6 +1191,9 @@ c_done_{id}:
             } => {
                 let path = self.expression(*path);
                 let initial = self.expression(*initial);
+                let max_buffer_bytes = self
+                    .fold_buffer_cap
+                    .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let path_ty = llvm_type(Type::Path);
                 writeln!(self.body,
                     "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  %v_{id} = call i32 @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, i32 {initial}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes})"

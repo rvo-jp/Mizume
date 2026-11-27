@@ -554,6 +554,7 @@ pub(crate) fn emit_library_functions(
         functions.iter().map(|id| (id, &graph.nodes[id])),
         module,
         probes,
+        None,
     );
     Ok((imports, compares_views))
 }

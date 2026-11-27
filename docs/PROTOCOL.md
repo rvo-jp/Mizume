@@ -653,11 +653,21 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 ### 発行に使う承認を環境で固定する
 
-発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
+発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers`・`max_fold_buffer_bytes` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。開発用の `build` と `apply` は従来どおり使える。
 
 統合試験では、正しい実行ファイルを作りながら新しい例を一件削除する候補を用意した。方針を設定した発行では要求を引き継ぎ、エージェントが承認引数を送らなくても削除をコンパイル前に拒否する。例を保持した候補は同じ条件で発行できた。別工程を持つ Rust・C++ でも、同じ固定承認を使えば省略を検出できる。 [既存方式を含む発行条件の校正](studies/LZ4_COMPATIBILITY.md#提出された版を変更せずに発行する)・[固定承認の統合試験](../benchmarks/migration/test_release_plan.py)
+
+#### 配布先に合わせて畳み込みのバッファ上限を固定する
+
+実行ファイルの `deliver` に `max_fold_buffer_bytes`（1〜8,388,608）を追加すると、その成果物で到達する各 `fold_file` の上限は、ノード上の `max_buffer_bytes` と指定値の小さい方になる。発行担当は同じ値を `MIZUME_RELEASE_POLICY` に指定できる。既存の SPG から配布先ごとに異なる上限で発行でき、`edits:[]` ならリビジョンは進まない。
+
+```json
+{"format":1,"artifact":"executable","max_fold_buffer_bytes":32768}
+```
+
+応答の `max_fold_buffer_bytes` は発行に使った上限。発行環境で固定した場合は、事前検証の SHA-256 が設定と成果物に結び付く。上限を変更したときは再度事前検証する。保存条件と必要な旧版の観測は、上限を適用した同じ候補で検査する。対象は `fold_file` の入力バッファ。 [ネイティブ実測](studies/FILE_FOLD_SCHEDULE.md#配布先の上限で同じ確定版を発行する)
 
 #### 承認した依存とヘッダー一式を固定する
 

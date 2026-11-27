@@ -182,7 +182,7 @@ def kernel_observe(image, fixture, output, *, status, expected):
     return metrics
 
 
-def kernel_study(binary, work, repetitions):
+def kernel_study(binary, work, repetitions, *, deployment=False):
     project = work / "fold.spg.json"
     edit = GraphEdits()
     program = file_checksum(edit, [KERNEL_FILE_LIMIT])
@@ -191,17 +191,27 @@ def kernel_study(binary, work, repetitions):
               targets=[program["entry"]], inputs=["input", "output"], exit_code=0,
               files=dict(setup=dict(input=""), expect=dict(output="0")))
     edit.commit(binary, project)
-    before = json.loads(project.read_bytes())
+    saved = project.read_bytes()
+    before = json.loads(saved)
     new_fold = dict(before["nodes"][str(fold)], max_buffer_bytes=BLOCK)
     variants = {"whole": KERNEL_FILE_LIMIT, "bounded": BLOCK}
     revision = before["revision"]
-    for name in variants:
-        changes = [] if name == "whole" else [dict(op="replace", id=fold, node=new_fold)]
-        response, result = call(binary, project, "deliver", dict(revision=revision, output=name, edits=changes))
+    for name, cap in variants.items():
+        request = dict(revision=revision, output=name, edits=[])
+        if deployment:
+            request["max_fold_buffer_bytes"] = cap
+        elif name == "bounded":
+            request["edits"] = [dict(op="replace", id=fold, node=new_fold)]
+        response, result = call(binary, project, "deliver", request)
         assert not response["isError"] and result["artifact"]["status"] == "published", result
+        if deployment:
+            assert result["max_fold_buffer_bytes"] == cap, result
         revision = result["revision"]
     after = json.loads(project.read_bytes())
-    assert after["nodes"] == before["nodes"] | {str(fold): new_fold}
+    if deployment:
+        assert project.read_bytes() == saved
+    else:
+        assert after["nodes"] == before["nodes"] | {str(fold): new_fold}
     cases = fixtures(work, KERNEL_FILE_LIMIT)
     output = work / "output"
     for name in variants:
@@ -219,21 +229,27 @@ def kernel_study(binary, work, repetitions):
                  for name, rows in observations.items()}
     return dict(environment=dict(system=system(), machine=machine()),
                 mizume_sha256=sha256(binary.read_bytes()).hexdigest(), file_limit=KERNEL_FILE_LIMIT,
-                changed_node=fold, changed_field="max_buffer_bytes", retained_native_examples=1,
-                cases=len(cases), repetitions=repetitions, variants=summaries, observations=observations)
+                revision=before["revision"], snapshot_unchanged=after == before,
+                changed_node=None if deployment else fold,
+                changed_field="max_fold_buffer_bytes" if deployment else "max_buffer_bytes",
+                retained_native_examples=1, cases=len(cases), repetitions=repetitions,
+                variants=summaries, observations=observations)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--repetitions", type=int, default=7)
-    parser.add_argument("--kernel", action="store_true", help="measure the native Mizume fold_file operation")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--kernel", action="store_true", help="measure native folds after changing their stored local cap")
+    mode.add_argument("--deployment", action="store_true", help="measure native folds under two release caps")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
     with TemporaryDirectory(prefix="mizume-fold-budget-") as directory:
-        experiment = kernel_study if args.kernel else study
-        print(json.dumps(experiment(args.binary.resolve(), Path(directory).resolve(), args.repetitions), indent=2))
+        arguments = (args.binary.resolve(), Path(directory).resolve(), args.repetitions)
+        result = kernel_study(*arguments, deployment=args.deployment) if args.kernel or args.deployment else study(*arguments)
+        print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
