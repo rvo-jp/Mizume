@@ -1,7 +1,7 @@
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
     api_usage::{ExampleCase, ExampleVerdict, compare_cases},
-    apply, resolve_module,
+    apply_checked, resolve_module,
 };
 use crate::{
     kernel::{Kernel, Outcome, failure},
@@ -88,6 +88,36 @@ fn selection(verdicts: &BTreeMap<Id, ExampleVerdict>, revision: u32) -> Result<(
     }
 }
 
+fn checked_change(
+    kernel: &Kernel,
+    export: Id,
+    expected: &Node,
+    inherit_examples: bool,
+) -> Outcome<Value> {
+    let draft = kernel.draft()?;
+    let changes = kernel.diff(None)?;
+    let inherited = changes.added.iter().filter(|&&id| id != export);
+    if !changes.only_additions()
+        || draft.nodes.get(&export) != Some(expected)
+        || !changes.added.contains(&export)
+        || !inherited.clone().all(|id| {
+            inherit_examples
+                && matches!(&draft.nodes[id], Node::Requirement { targets, retained: true, .. }
+                    if targets.as_slice() == [export])
+        })
+    {
+        return Err(failure(
+            "alias_change_out_of_scope",
+            export,
+            "the proposed change must add only the exact C alias and its requested retained examples",
+        ));
+    }
+    Ok(
+        json!({"preserved_nodes":kernel.committed().nodes.len(), "entry_preserved":true,
+              "exact_c_alias":true, "inherited_examples":inherited.count()}),
+    )
+}
+
 pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
     if args.names.len() > MAX_NAMES {
         return Err(failure(
@@ -112,14 +142,14 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
         unreachable!("the selected entry is a C export");
     };
     *symbol = args.symbol;
-    let mut edits = vec![Request::Insert { node }];
+    let mut edits = vec![Request::Insert { node: node.clone() }];
     if args.inherit_examples {
         edits.push(Request::InheritCExamples {
             id,
             from_export: Some(source),
         });
     }
-    let result = apply(
+    let result = apply_checked(
         Apply {
             revision,
             verify: true,
@@ -129,10 +159,75 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
         },
         kernel,
         None,
+        |kernel, response| {
+            response["verified_change"] = checked_change(kernel, id, &node, args.inherit_examples)?;
+            Ok(())
+        },
     )?;
     Ok(
         json!({"status":"applied","revision":result["revision"],"export":id,
               "source":source,"example":example,
+              "verified_change":result["verified_change"],
               "verified_requirements_count":result["verified_requirements_count"]}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alias_scope_rejects_a_valid_batch_that_changes_old_nodes() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("program.spg.json");
+        let mut kernel = Kernel::open(&path).unwrap();
+        let nodes = [
+            json!({"kind":"function","name":"measure","params":[],"body":2,"returns":"i32","result":3}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"i32","value":7}),
+            json!({"kind":"module","name":"example","functions":[1],"exports":[1]}),
+            json!({"kind":"c_export","symbol":"measure","function":1,"arity":0}),
+        ];
+        let edits = nodes
+            .into_iter()
+            .map(|node| Request::Insert {
+                node: serde_json::from_value(node).unwrap(),
+            })
+            .collect();
+        super::super::apply(
+            Apply {
+                edits,
+                ..Apply::default()
+            },
+            &mut kernel,
+            None,
+        )
+        .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let node: Node = serde_json::from_value(
+            json!({"kind":"c_export","symbol":"alias","function":1,"arity":0}),
+        )
+        .unwrap();
+        let edits = vec![
+            Request::Insert { node: node.clone() },
+            Request::Replace {
+                id: Id(3),
+                node: Node::I32 { value: 8 },
+            },
+        ];
+        let result = apply_checked(
+            Apply {
+                revision: 1,
+                edits,
+                ..Apply::default()
+            },
+            &mut kernel,
+            None,
+            |kernel, _| checked_change(kernel, Id(6), &node, false).map(|_| ()),
+        );
+        assert_eq!(result.unwrap_err()[0].code, "alias_change_out_of_scope");
+        assert_eq!(kernel.committed().revision, 1);
+        assert!(kernel.draft().is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
 }

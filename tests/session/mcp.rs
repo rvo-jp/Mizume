@@ -1060,10 +1060,16 @@ fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
     assert_eq!(
         aliased,
         json!({"status":"applied","revision":2,"export":13,"source":4,
-               "example":10,"verified_requirements_count":3}),
+               "example":10,"verified_requirements_count":3,
+               "verified_change":{"preserved_nodes":12,"entry_preserved":true,
+                                  "exact_c_alias":true,"inherited_examples":1}}),
     );
     let committed = fs::read(&path).unwrap();
     let snapshot: Value = serde_json::from_slice(&committed).unwrap();
+    let prior: Value = serde_json::from_slice(&first).unwrap();
+    for (id, node) in prior["nodes"].as_object().unwrap() {
+        assert_eq!(&snapshot["nodes"][id], node);
+    }
     assert_eq!(
         snapshot["nodes"]["13"],
         json!({"kind":"c_export","symbol":"renamed","function":1,"arity":0})
@@ -1206,7 +1212,9 @@ fn mcp_api_case_selects_an_alias_by_output_bytes() {
     assert_eq!(
         alias,
         json!({"status":"applied","revision":2,"export":27,"source":20,
-                            "example":23,"verified_requirements_count":5})
+               "example":23,"verified_requirements_count":5,
+               "verified_change":{"preserved_nodes":26,"entry_preserved":true,
+                                  "exact_c_alias":true,"inherited_examples":1}})
     );
 
     let (failed, conflict) = tool(

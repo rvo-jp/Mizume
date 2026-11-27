@@ -328,7 +328,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "alias_c_export",
-            "Select a C export from saved examples in the module. If exactly one type-compatible export matches the case and all other compatible exports differ, add an alias with the same declaration and verify saved requirements before commit. Optional names constrain the candidate symbols. Refer to a saved case by requirement ID to include output bytes without sending them. Pass revision to pin an earlier preview. Use inherit_examples:true to copy retained examples to the alias.",
+            "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. An applied receipt confirms the exact C alias, preserved existing nodes and entry, and saved checks. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
             json!({"revision":revision,
                    "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
                    "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"}}),
@@ -1780,6 +1780,15 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
 }
 
 fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>) -> Outcome<Value> {
+    apply_checked(args, kernel, publication, |_, _| Ok(()))
+}
+
+fn apply_checked(
+    args: Apply,
+    kernel: &mut Kernel,
+    publication: Option<Publication<'_>>,
+    check: impl FnOnce(&Kernel, &mut Value) -> Outcome<()>,
+) -> Outcome<Value> {
     let mode = args.draft;
     if matches!(mode, DraftMode::Resume | DraftMode::Discard)
         && (args.verify
@@ -2018,6 +2027,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     "the program, release policy, or artifact changed; preflight the current candidate again",
                 ));
             }
+            check(kernel, &mut response)?;
             let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
             (
                 commit,
@@ -2034,6 +2044,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
             } else {
                 proofs::Verified::default()
             };
+            check(kernel, &mut response)?;
             let mut commit = kernel.commit(checks.policy.as_ref(), checks.migration.as_ref())?;
             commit.proofs = verified_proofs;
             if let Some(observations) = observations {

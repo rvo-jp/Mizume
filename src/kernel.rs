@@ -1531,6 +1531,10 @@ pub struct Diff {
 }
 
 impl Diff {
+    pub(crate) fn only_additions(&self) -> bool {
+        self.removed.is_empty() && self.updated.is_empty() && self.entry.is_none()
+    }
+
     pub(crate) fn counts(&self) -> serde_json::Value {
         serde_json::json!({
             "added":self.added.len(), "removed":self.removed.len(), "updated":self.updated.len(),
