@@ -1641,6 +1641,29 @@ fn mcp_api_case_reuses_bytes_from_a_saved_example_id() {
         json!({"view":"public_api","module":"api","case":{"from_requirement":3}}),
     );
     assert!(failed && diagnostic(&source, "invalid_case_source"));
+
+    let (failed, saved) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"derive_example","from_requirement":10,"function":5,"statement":"Same bytes, revised outcome",
+             "expected_result":8,"retained":true},
+            {"op":"derive_example","from_requirement":10,"function":1,"statement":"Repeat approved behavior",
+             "retained":true}
+        ]}),
+    );
+    assert!(!failed, "{saved}");
+    let (failed, view) = tool(
+        &mut session,
+        "nodes",
+        json!({"ids":[12,13],"file_sizes_only":true}),
+    );
+    assert!(!failed, "{view}");
+    for (row, result) in view["nodes"].as_array().unwrap().iter().zip([8, 7]) {
+        assert_eq!(row["node"]["inputs"], json!([{"byte_count":128*1024}]));
+        assert_eq!(row["node"]["expected_result"], result);
+        assert_eq!(row["node"]["retained"], true);
+    }
     session.close();
 }
 

@@ -80,6 +80,8 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 記録不足の入口を実行して調べる場合は `verify` に `api_case:{"target":32,"revision":4,"case":{"from_requirement":42}}` を単独で渡す。`target` は一つの公開関数か C 公開宣言の ID。リビジョンを省略すると現在の確定版を使う。ネイティブに実行できれば `status:"checked"` と、入力ごとの `matches` または `differs` を返す。違いがあれば、スカラーの実測値や最初に違った出力バイトを確認できる。ファイル操作、外部呼び出し、Hole に到達する場合は `blocked_effects` とその根拠、実行が完了しなければ `inconclusive` を返す。観測は一時的で、確定版と保存例の内容は実行前のまま維持する。
 
+承認した観測を保存するには `apply` の `derive_example` に入力元の要求 ID と対象を指定する。`inputs` を省略すれば全引数を再利用できる。戻り値の期待値を変える場合だけ `expected_result` を指定する。 [保存例を再利用する操作](PROTOCOL.md#保存済み入力を再利用して関数例を追加する)
+
 `overview` に `include_nodes: true` を指定すると、現在のページのルートと包含子孫を ID ごとの `nodes` マップで一括取得できる。関数名やモジュールで絞り込むと表示された関数が起点になる。呼び出し先や要求から実装への参照はたどらない。マップの非整形 JSON が 12 KiB を超えると、ルート一覧に `nodes_omitted: "byte_limit"` を添える。残りのバイト数に収まる部分木があれば、`partial.roots` にそのルート ID を、`partial.nodes` に当該部分木の全ノードを返す。ページの ID 順に各ルートを試し、収まらない部分木を飛ばして後続を調べる。未収録の関数は名前で絞るか `nodes` の部分木照会で取得する。
 
 `overview` に `include_node_guide: true` を指定すると、`node_guide` に `describe` と同じノードの型とフィールドの説明が付く。初めて扱う種類のノードを作る際に、リビジョンと説明を一度に取得できる。

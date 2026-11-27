@@ -405,7 +405,7 @@ def alias_example(binary, root):
     return dict(request=request, receipt=receipt, native=rows)
 
 
-def probe_api_example(binary, root):
+def probe_api_example(binary, root, *, retain=False):
     projection = api_examples(binary, root)
     graph = root / "application" / "solution.spg.json"
     snapshot = json.loads(graph.read_bytes())
@@ -434,7 +434,25 @@ def probe_api_example(binary, root):
         results[expected] = dict(saved=saved, request=request, result=observation)
     if graph.read_bytes() != before:
         raise ValueError("observing a case changed the saved program")
-    return dict(read_only=True, payload_bytes=projection["payload_bytes"], observations=results)
+    report = dict(observation_preserved_snapshot=True, payload_bytes=projection["payload_bytes"], observations=results)
+    if retain:
+        case = cases["matching"]
+        request = dict(revision=revision, verify=True, receipt="summary", edits=[dict(
+            op="derive_example", function=target, statement="Keep the approved unseeded hash", retained=True, **case,
+        )])
+        reply, receipt = call(binary, graph, "apply", request)
+        if (reply["isError"] or receipt["revision"] != revision + 1
+                or receipt["verified_requirements_count"] != 495):
+            raise ValueError(receipt)
+        saved, = receipt["inserted"]
+        query = dict(view="public_c_api", names=[name], case=case, case_decision=True)
+        reply, selection = call(binary, graph, "overview", query)
+        if (reply["isError"] or selection["status"] != "unique"
+                or selection["entry"]["saved_example"] != dict(status="matches", id=saved["id"])):
+            raise ValueError(selection)
+        report["approved"] = dict(request=request, receipt=receipt, selection=selection,
+                                  request_bytes=len(json.dumps(request, separators=(",", ":")).encode()))
+    return report
 
 
 def main():
@@ -444,6 +462,7 @@ def main():
     parser.add_argument("--api-examples", action="store_true", help="compare APIs using a saved 1 MiB input by ID")
     parser.add_argument("--alias-example", action="store_true", help="commit a verified alias from that saved input")
     parser.add_argument("--probe-api-example", action="store_true", help="run a saved input at an uncovered API")
+    parser.add_argument("--retain-api-example", action="store_true", help="verify and store the approved API case by input reference")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
@@ -456,8 +475,8 @@ def main():
         if args.api_examples:
             print(json.dumps(api_examples(binary, root), indent=2))
             return
-        if args.probe_api_example:
-            print(json.dumps(probe_api_example(binary, root), indent=2))
+        if args.probe_api_example or args.retain_api_example:
+            print(json.dumps(probe_api_example(binary, root, retain=args.retain_api_example), indent=2))
             return
         if args.compare_dispatch_review is not None:
             assembled, saved = dispatch(binary, root)

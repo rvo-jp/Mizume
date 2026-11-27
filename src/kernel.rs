@@ -41,8 +41,8 @@ pub(crate) struct DerivedExample {
     from_requirement: Id,
     function: Id,
     statement: String,
-    inputs: Vec<DerivedInput>,
-    expected_result: ReturnValue,
+    inputs: Option<Vec<DerivedInput>>,
+    expected_result: Option<ReturnValue>,
     substitute: Option<Substitution>,
     #[serde(default)]
     retained: bool,
@@ -595,7 +595,7 @@ impl Kernel {
             .get(&spec.from_requirement)
             .ok_or_else(|| missing_node(spec.from_requirement))?;
         let Node::Requirement {
-            expected_result: Some(_),
+            expected_result: Some(original_result),
             inputs: original_inputs,
             ..
         } = source
@@ -606,22 +606,27 @@ impl Kernel {
                 "select a saved function return example",
             ));
         };
-        let inputs = spec
-            .inputs
-            .into_iter()
-            .map(|input| match input {
-                DerivedInput::Value(value) => Ok(value),
-                DerivedInput::Original { from_input } => {
-                    original_inputs.get(from_input).cloned().ok_or_else(|| {
-                        failure(
-                            "invalid_example_input",
-                            spec.from_requirement,
-                            format!("the source example has no input at index {from_input}"),
-                        )
-                    })
-                }
-            })
-            .collect::<Outcome<Vec<_>>>()?;
+        let inputs = match spec.inputs {
+            None => original_inputs.clone(),
+            Some(inputs) => inputs
+                .into_iter()
+                .map(|input| match input {
+                    DerivedInput::Value(value) => Ok(value),
+                    DerivedInput::Original { from_input } => {
+                        original_inputs.get(from_input).cloned().ok_or_else(|| {
+                            failure(
+                                "invalid_example_input",
+                                spec.from_requirement,
+                                format!("the source example has no input at index {from_input}"),
+                            )
+                        })
+                    }
+                })
+                .collect::<Outcome<Vec<_>>>()?,
+        };
+        let expected_result = spec
+            .expected_result
+            .unwrap_or_else(|| original_result.clone());
         self.insert(Node::Requirement {
             retained: spec.retained,
             delegation: None,
@@ -634,7 +639,7 @@ impl Kernel {
             postcondition: None,
             statement: spec.statement,
             targets: vec![spec.function],
-            expected_result: Some(spec.expected_result),
+            expected_result: Some(expected_result),
             substitute: spec.substitute,
             exit_code: None,
             inputs,

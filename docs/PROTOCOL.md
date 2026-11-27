@@ -499,7 +499,7 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 {"op":"derive_example","from_requirement":38,"function":52,"statement":"同じ入力で新しい公開関数を検査する","inputs":[4,{"from_input":0}],"expected_result":27,"retained":true}
 ```
 
-`from_requirement` には現在の作業版にある関数例を指定する。`inputs` に新しい関数の引数順で通常の値と `from_input` を並べる。同じ参照は繰り返し指定できる。新しい期待値と公開関数の ID は明示する。依存先を差し替える場合は `substitute` を指定する。`retained` の省略時は通常の編集可能な要求になる。
+`from_requirement` は現在の作業版にある関数例、`function` は新しい試験対象の公開関数または C 公開宣言の ID。`inputs` を省略すると、バイト列と出力バッファの条件を含む元の引数を同じ順で使う。引数を変更する場合は、通常の値と `from_input` を新しい順で並べる。同じ参照は繰り返し指定できる。`expected_result` を省略すると元の戻り値の期待値を使う。依存先を差し替える場合は `substitute` を明示する。`retained` の省略時は通常の編集可能な要求になる。
 
 Kernel は元の入力の内容と型を引き継ぎ、新しい要求 ID を割り当てる。元の要求はそのまま残る。存在しない入力位置は `invalid_example_input` で拒否する。新しい呼び出しの引数と戻り値は通常の型検査を受ける。MCP の `apply` に `verify:true` を加えると、新旧の保存条件が合格してから確定する。
 

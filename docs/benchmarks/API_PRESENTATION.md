@@ -92,10 +92,12 @@ XXH32 のシード0と1について、上流の期待値を保存した同じ 1 
 python3 -m benchmarks.xxhash.xxhash_call_synthesis --api-examples
 ```
 
-実行例を登録していない `XXH32_probe_target` を追加し、同じ1 MiBの入力を `verify.api_case` に ID で渡した。保存例の照会は両方 `unrecorded`。実行ではシード0の期待値に `matches`、もとのシード1の期待値に `differs` を返した。後者では実測した戻り値も得た。前後の SPG はバイト単位で一致した。 [照会と実行の応答](../measurements/xxhash-api-native-case.json)
+実行例を登録していない `XXH32_probe_target` を追加し、同じ1 MiBの入力を `verify.api_case` に ID で渡した。保存例の照会は両方 `unrecorded`。実行ではシード0の期待値に `matches`、もとのシード1の期待値に `differs` を返した。後者では実測した戻り値も得た。観測の前後で SPG はバイト単位で一致した。
+
+続けて承認したシード0の期待値と入力元の ID を `derive_example` に渡した。確定の要求は213バイト。Kernel は元の1 MiBの入力を使って新しい条件を追加し、495件を検証してから確定した。次の照会では新しい保持例を根拠に `unique` と判定した。 [照会・観測・確定の応答](../measurements/xxhash-api-native-case.json)
 
 ```sh
-python3 -m benchmarks.xxhash.xxhash_call_synthesis --probe-api-example
+python3 -m benchmarks.xxhash.xxhash_call_synthesis --retain-api-example
 ```
 
 ### 同じ戻り値で出力内容が異なる場合

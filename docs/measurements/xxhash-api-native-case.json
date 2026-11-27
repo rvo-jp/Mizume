@@ -1,5 +1,5 @@
 {
-  "read_only": true,
+  "observation_preserved_snapshot": true,
   "payload_bytes": 1048576,
   "observations": {
     "matching": {
@@ -72,5 +72,63 @@
         "target": 710
       }
     }
+  },
+  "approved": {
+    "request": {
+      "revision": 12,
+      "verify": true,
+      "receipt": "summary",
+      "edits": [
+        {
+          "op": "derive_example",
+          "function": 710,
+          "statement": "Keep the approved unseeded hash",
+          "retained": true,
+          "from_requirement": 709,
+          "expected_result": -1424674771
+        }
+      ]
+    },
+    "receipt": {
+      "inserted": [
+        {
+          "edit": 0,
+          "id": 711
+        }
+      ],
+      "revision": 13,
+      "verified_requirements_count": 495
+    },
+    "selection": {
+      "coverage": {
+        "conflicting": 0,
+        "differs": 0,
+        "incompatible": 0,
+        "matches": 1,
+        "unrecorded": 0
+      },
+      "entry": {
+        "function": 214,
+        "id": 710,
+        "module": {
+          "id": 200,
+          "name": "hash"
+        },
+        "saved_example": {
+          "id": 711,
+          "status": "matches"
+        },
+        "signature": {
+          "params": [
+            "const_bytes"
+          ],
+          "returns": "u32"
+        },
+        "symbol": "XXH32_probe_target"
+      },
+      "revision": 13,
+      "status": "unique"
+    },
+    "request_bytes": 213
   }
 }
