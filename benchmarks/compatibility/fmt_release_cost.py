@@ -42,6 +42,61 @@ def run_external_probe(staging, candidate, inputs, probe):
     return json.loads(output.read_bytes())
 
 
+def prepare_expectations(approved_sha, scope, *, revise):
+    bytes_before = scope["prior_payload"].read_bytes()
+    if digest_bytes(bytes_before) != approved_sha:
+        raise ValueError("the old corpus differs from its accepted SHA-256")
+    old = json.loads(bytes_before)
+    expected_sha256 = approved_sha
+    if revise:
+        revisions = wide.revision_values(old)
+        if digest_bytes(wide.encoded(revisions)) != scope["revision_sha"]:
+            raise ValueError("derived states differ from their accepted SHA-256")
+        for name, groups in revisions.items():
+            old[name]["state"].update(groups)
+        expected_sha256 = scope["current_sha"]
+    expected_bytes = wide.encoded(old)
+    if digest_bytes(expected_bytes) != expected_sha256:
+        raise ValueError("the derived corpus differs from the intended approved SHA-256")
+    return old, expected_bytes, expected_sha256
+
+
+def approved_inputs(cases):
+    return {name: case["input"] for name, case in cases.items()}
+
+
+def check_observations(staging, candidate, inputs, old, probe):
+    observed = (run_external_probe(staging, candidate, inputs, probe) if probe is not None
+                else observe(candidate, fmt.ALL_VIEWS, inputs))
+    if observed.keys() != fmt.ALL_VIEWS.keys():
+        raise ValueError("the probe missed approved public entries")
+    mismatches = {}
+    for symbol, group in fmt.ALL_VIEWS.items():
+        if observed[symbol].keys() != old.keys():
+            raise ValueError("the probe missed approved cases")
+        bad = [
+            name for name, result in observed[symbol].items()
+            if result["trace"] != old[name]["trace"] or result["state"] != old[name]["state"][group]
+        ]
+        if bad:
+            mismatches[symbol] = bad
+    return mismatches
+
+
+def publish_bundle(staging, candidate, original_sha, expected_bytes, expected_sha256, published):
+    # Publish the checked archive and its successor approval together.
+    bundle = staging / "release"
+    bundle.mkdir()
+    os.link(candidate, bundle / "adapter")
+    (bundle / "cases.json").write_bytes(expected_bytes)
+    (bundle / "approval.json").write_bytes(wide.encoded(dict(
+        artifact_sha256=original_sha, cases_sha256=expected_sha256,
+    )))
+    bundle.rename(published)
+    assert fmt.digest(published / "adapter") == original_sha
+    assert fmt.digest(published / "cases.json") == expected_sha256
+
+
 def source_release(root, label, archives, scope, fault_case, probe):
     arm, _, observer = label.partition("_")
     root.mkdir()
@@ -54,22 +109,10 @@ def source_release(root, label, archives, scope, fault_case, probe):
     for stage, version in zip(STAGES, (fmt.INTERMEDIATE, fmt.FAULT, fmt.ALTERNATE), strict=True):
         started = perf_counter()
         approved = json.loads(approval.read_bytes())
-        bytes_before = scope["prior_payload"].read_bytes()
-        if digest_bytes(bytes_before) != approved["cases_sha256"]:
-            raise ValueError("the old corpus differs from its accepted SHA-256")
-        old = json.loads(bytes_before)
-        expected_sha256 = approved["cases_sha256"]
-        if stage != "original":
-            revisions = wide.revision_values(old)
-            if digest_bytes(wide.encoded(revisions)) != scope["revision_sha"]:
-                raise ValueError("derived states differ from their accepted SHA-256")
-            for name, groups in revisions.items():
-                old[name]["state"].update(groups)
-            expected_sha256 = scope["current_sha"]
-        expected_bytes = wide.encoded(old)
-        if digest_bytes(expected_bytes) != expected_sha256:
-            raise ValueError("the derived corpus differs from the intended approved SHA-256")
-        inputs = {name: case["input"] for name, case in old.items()}
+        old, expected_bytes, expected_sha256 = prepare_expectations(
+            approved["cases_sha256"], scope, revise=stage != "original",
+        )
+        inputs = approved_inputs(old)
         prepared = perf_counter()
 
         with TemporaryDirectory(prefix=f"{stage}-", dir=root) as temporary:
@@ -79,20 +122,8 @@ def source_release(root, label, archives, scope, fault_case, probe):
             original_sha = fmt.digest(candidate)
             linked = perf_counter()
 
-            observed = (run_external_probe(staging, candidate, inputs, probe) if observer == "external"
-                        else observe(candidate, fmt.ALL_VIEWS, inputs))
-            if observed.keys() != fmt.ALL_VIEWS.keys():
-                raise ValueError("the probe missed approved public entries")
-            mismatches = {}
-            for symbol, group in fmt.ALL_VIEWS.items():
-                if observed[symbol].keys() != old.keys():
-                    raise ValueError("the probe missed approved cases")
-                bad = [
-                    name for name, result in observed[symbol].items()
-                    if result["trace"] != old[name]["trace"] or result["state"] != old[name]["state"][group]
-                ]
-                if bad:
-                    mismatches[symbol] = bad
+            mismatches = check_observations(staging, candidate, inputs, old,
+                                            probe if observer == "external" else None)
             if fmt.digest(candidate) != original_sha:
                 raise ValueError("the candidate changed during verification")
             verified = perf_counter()
@@ -103,17 +134,7 @@ def source_release(root, label, archives, scope, fault_case, probe):
                 assert not published.exists()
             else:
                 assert not mismatches, (arm, stage, mismatches)
-                # Publish the checked archive and its successor approval together.
-                bundle = staging / "release"
-                bundle.mkdir()
-                os.link(candidate, bundle / "adapter")
-                (bundle / "cases.json").write_bytes(expected_bytes)
-                (bundle / "approval.json").write_bytes(wide.encoded(dict(
-                    artifact_sha256=original_sha, cases_sha256=expected_sha256,
-                )))
-                bundle.rename(published)
-                assert fmt.digest(published / "adapter") == original_sha
-                assert fmt.digest(published / "cases.json") == expected_sha256
+                publish_bundle(staging, candidate, original_sha, expected_bytes, expected_sha256, published)
 
         timings[stage] = dict(total=perf_counter() - started, approval=prepared - started,
                               link=linked - prepared, verify=verified - linked)

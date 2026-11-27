@@ -1,0 +1,240 @@
+{
+  "binary_sha256": "69d568f212514d7d07bf5afbeae97f7034d4500cfd7a24f66723703e621c82ec",
+  "ci_guards": {
+    "export_removed": {
+      "code": "missing_export",
+      "observed_candidates": 1
+    },
+    "generator_changed": {
+      "code": "generator_sha256",
+      "observed_candidates": 1
+    }
+  },
+  "inputs": {
+    "count": 61711,
+    "ieee754_bits_sha256": "f34a2a01f3d56e04435bd0d7c5a9c376f08a2036ba69911841340e77d51aa091"
+  },
+  "machine": "arm64",
+  "median_seconds": {
+    "cpp": 3.304,
+    "cpp_external": 4.606,
+    "mizume": 7.43,
+    "rust": 3.257,
+    "rust_external": 4.754
+  },
+  "observations_per_candidate": 185133,
+  "repetitions": 5,
+  "runs": [
+    {
+      "order": [
+        "mizume",
+        "cpp",
+        "rust_external",
+        "cpp_external",
+        "rust"
+      ],
+      "runs": {
+        "cpp": {
+          "approval_seconds": 0.599,
+          "observed_candidates": 2,
+          "seconds": 3.394
+        },
+        "cpp_external": {
+          "approval_seconds": 0.578,
+          "observed_candidates": 2,
+          "seconds": 4.592
+        },
+        "mizume": {
+          "calls": {
+            "native_probe": 2,
+            "new_cases": 1,
+            "old_cases": 1,
+            "revision": 1
+          },
+          "generator_seconds": 0.363,
+          "probe_seconds": 1.689,
+          "seconds": 8.345
+        },
+        "rust": {
+          "approval_seconds": 0.562,
+          "observed_candidates": 2,
+          "seconds": 3.257
+        },
+        "rust_external": {
+          "approval_seconds": 0.567,
+          "observed_candidates": 2,
+          "seconds": 5.181
+        }
+      }
+    },
+    {
+      "order": [
+        "cpp",
+        "rust_external",
+        "cpp_external",
+        "rust",
+        "mizume"
+      ],
+      "runs": {
+        "cpp": {
+          "approval_seconds": 0.574,
+          "observed_candidates": 2,
+          "seconds": 3.254
+        },
+        "cpp_external": {
+          "approval_seconds": 0.573,
+          "observed_candidates": 2,
+          "seconds": 4.621
+        },
+        "mizume": {
+          "calls": {
+            "native_probe": 2,
+            "new_cases": 1,
+            "old_cases": 1,
+            "revision": 1
+          },
+          "generator_seconds": 0.407,
+          "probe_seconds": 1.695,
+          "seconds": 7.457
+        },
+        "rust": {
+          "approval_seconds": 0.571,
+          "observed_candidates": 2,
+          "seconds": 3.317
+        },
+        "rust_external": {
+          "approval_seconds": 0.564,
+          "observed_candidates": 2,
+          "seconds": 4.754
+        }
+      }
+    },
+    {
+      "order": [
+        "rust_external",
+        "cpp_external",
+        "rust",
+        "mizume",
+        "cpp"
+      ],
+      "runs": {
+        "cpp": {
+          "approval_seconds": 0.606,
+          "observed_candidates": 2,
+          "seconds": 3.28
+        },
+        "cpp_external": {
+          "approval_seconds": 0.571,
+          "observed_candidates": 2,
+          "seconds": 4.586
+        },
+        "mizume": {
+          "calls": {
+            "native_probe": 2,
+            "new_cases": 1,
+            "old_cases": 1,
+            "revision": 1
+          },
+          "generator_seconds": 0.354,
+          "probe_seconds": 1.699,
+          "seconds": 7.39
+        },
+        "rust": {
+          "approval_seconds": 0.514,
+          "observed_candidates": 2,
+          "seconds": 3.221
+        },
+        "rust_external": {
+          "approval_seconds": 0.587,
+          "observed_candidates": 2,
+          "seconds": 4.645
+        }
+      }
+    },
+    {
+      "order": [
+        "cpp_external",
+        "rust",
+        "mizume",
+        "cpp",
+        "rust_external"
+      ],
+      "runs": {
+        "cpp": {
+          "approval_seconds": 0.589,
+          "observed_candidates": 2,
+          "seconds": 3.304
+        },
+        "cpp_external": {
+          "approval_seconds": 0.581,
+          "observed_candidates": 2,
+          "seconds": 4.649
+        },
+        "mizume": {
+          "calls": {
+            "native_probe": 2,
+            "new_cases": 1,
+            "old_cases": 1,
+            "revision": 1
+          },
+          "generator_seconds": 0.361,
+          "probe_seconds": 1.696,
+          "seconds": 7.43
+        },
+        "rust": {
+          "approval_seconds": 0.58,
+          "observed_candidates": 2,
+          "seconds": 3.75
+        },
+        "rust_external": {
+          "approval_seconds": 0.586,
+          "observed_candidates": 2,
+          "seconds": 4.739
+        }
+      }
+    },
+    {
+      "order": [
+        "rust",
+        "mizume",
+        "cpp",
+        "rust_external",
+        "cpp_external"
+      ],
+      "runs": {
+        "cpp": {
+          "approval_seconds": 0.754,
+          "observed_candidates": 2,
+          "seconds": 3.316
+        },
+        "cpp_external": {
+          "approval_seconds": 0.572,
+          "observed_candidates": 2,
+          "seconds": 4.606
+        },
+        "mizume": {
+          "calls": {
+            "native_probe": 2,
+            "new_cases": 1,
+            "old_cases": 1,
+            "revision": 1
+          },
+          "generator_seconds": 0.36,
+          "probe_seconds": 1.717,
+          "seconds": 7.358
+        },
+        "rust": {
+          "approval_seconds": 0.581,
+          "observed_candidates": 2,
+          "seconds": 3.194
+        },
+        "rust_external": {
+          "approval_seconds": 0.729,
+          "observed_candidates": 2,
+          "seconds": 4.879
+        }
+      }
+    }
+  ],
+  "system": "Darwin"
+}

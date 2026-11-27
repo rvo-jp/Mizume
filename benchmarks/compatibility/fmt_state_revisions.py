@@ -256,19 +256,19 @@ def mizume(root, binary, archives, probe, stages, *, generated=False):
     return rows
 
 
-def control_source(arm):
+def control_source(arm, views=ALL_VIEWS):
     if arm == "cpp":
         params = "uint8_t* output, size_t capacity, const uint8_t* input, size_t size"
         lines = ["#include <stdint.h>", "#include <stddef.h>"]
         lines.extend(f'extern "C" int32_t fmt_{group}({params});' for group in ROOT_VIEWS.values())
         lines.extend(f'extern "C" __attribute__((visibility("default"))) int32_t {symbol}({params}) {{ '
-                     f'return fmt_{group}(output, capacity, input, size); }}' for symbol, group in ALL_VIEWS.items())
+                     f'return fmt_{group}(output, capacity, input, size); }}' for symbol, group in views.items())
     else:
         params = "output: *mut u8, capacity: usize, input: *const u8, size: usize"
         lines = ['unsafe extern "C" {']
         lines.extend(f"    fn fmt_{group}({params}) -> i32;" for group in ROOT_VIEWS.values())
         lines.append("}")
-        for symbol, group in ALL_VIEWS.items():
+        for symbol, group in views.items():
             lines.extend(("#[unsafe(no_mangle)]", f'pub unsafe extern "C" fn {symbol}({params}) -> i32 {{ '
                           f'unsafe {{ fmt_{group}(output, capacity, input, size) }} }}'))
     return "\n".join(lines) + "\n"

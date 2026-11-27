@@ -75,7 +75,7 @@ def seed(root, binary, archives, probe, old_program, prior_sha):
     return dependency, alias, coverage, anchor
 
 
-def trial(root, template, binary, archives, scope, seed_ids, programs, probe, log, *, drop_alias=False, failure=None):
+def trial(root, template, binary, archives, scope, seed_ids, programs, probe, log, *, drop_alias=False, failure=None, retain_winner=False):
     shutil.copytree(template, root)
     dependency, alias, coverage, anchor = seed_ids
     graph, policy = (root / name for name in ("fmt.spg.json", "policy.json"))
@@ -121,6 +121,15 @@ def trial(root, template, binary, archives, scope, seed_ids, programs, probe, lo
     assert receipt["checked_event_cases"] == COUNT and receipt["generated_revised_states_count"] == 16_501, receipt
     assert receipt["artifact_sha256"] == fmt.digest(selected)
     assert receipt["inherited_event_views"] == {"report_number_compat": "report_number"}
+    if retain_winner:
+        started = perf_counter()
+        approval = root / "events.json"
+        approval.write_bytes(wide.encoded(receipt["event_contract"]))
+        git(root, "add", "--", approval.name)
+        anchor = checkpoint(graph, "Approve the verified successor corpus")
+        retained = git(root, "show", f"{anchor}:{approval.name}").stdout
+        assert json.loads(retained) == receipt["event_contract"]
+        seconds += perf_counter() - started
     return dict(seconds=round(seconds, 3), calls=counts,
                 generator_seconds=round(sum(float(value) for name, value in elapsed if name != "native_probe"), 3),
                 probe_seconds=round(sum(float(value) for name, value in elapsed if name == "native_probe"), 3))
