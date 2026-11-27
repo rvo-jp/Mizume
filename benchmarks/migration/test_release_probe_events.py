@@ -301,6 +301,61 @@ class ReleaseProbeEventsTests(TestCase):
             self.assertEqual(exported["views"]["all"], select_first_state)
             self.assertEqual(exported["cases"]["insert"], case)
 
+    def test_adds_checked_state_without_replacing_approved_cases(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            case = dict(input={"batch": "work"}, trace=[ROW, END], state={"original": [1]})
+            cases = {"present": case, "empty": dict(input={"batch": ""}, trace=[END], state={"original": []})}
+            views = {"all": dict(mode="stream", state="original"), "state": dict(mode="stream")}
+            contract = dict(cases=cases, views=views)
+            file = root / "approved-state.json"
+            file.write_text(json.dumps(dict(events=contract)))
+            git(root, "add", "--", graph.name, file.name)
+            git(root, "commit", "--quiet", "-m", "Approve inputs, results and one state view")
+            reference = git(root, "rev-parse", "HEAD").stdout.strip()
+            saved = graph.read_bytes()
+            inputs = {name: spec["input"] for name, spec in cases.items()}
+            states = {"present": {"saved": [4]}, "empty": {"saved": []}}
+            state_view = {"state": dict(mode="stream", state="saved")}
+            base = dict(file=file.name)
+            revision = dict(base, revise_views=["state"])
+            delta = dict(baseline=revision, add_states=states, set_views=state_view)
+            report = {
+                "all": {name: dict(trace=spec["trace"], state=spec["state"]["original"]) for name, spec in cases.items()},
+                "state": {name: dict(trace=spec["trace"], state=states[name]["saved"]) for name, spec in cases.items()},
+            }
+            changed = dict(cases, present=dict(case, state={"original": [99], "saved": [4]}))
+            changed["empty"] = dict(cases["empty"], state={"original": [], "saved": []})
+            for name, proposed in (
+                ("unknown_case", dict(delta, add_states=dict(states, unknown={"saved": []}))),
+                ("replacement", dict(delta, add_states=dict(states, present={"original": [1], "saved": [4]}))),
+                ("unused_group", dict(delta, add_states=dict(states, present={"saved": [4], "unused": [2]}))),
+                ("incomplete_groups", dict(delta, add_states={"present": {"saved": [4]}})),
+                ("unapproved_view", dict(delta, baseline=base)),
+                ("rewritten_state", dict(baseline=revision, cases=changed, views=dict(views, **state_view))),
+            ):
+                with self.subTest(name=name):
+                    response, inspected = self.deliver(root, graph, name, json.dumps(report), proposed,
+                                                       preserve_from=reference, expected_inputs=inputs)
+                    self.assertTrue(response["isError"], inspected)
+                    self.assertEqual(inspected["diagnostics"][0]["code"], "release_probe_contract_changed")
+                    self.assertEqual(graph.read_bytes(), saved)
+                    self.assertFalse((root / name).exists())
+
+            response, inspected = self.deliver(root, graph, "observed_without_condition", json.dumps(report),
+                                               dict(baseline=base), preserve_from=reference, expected_inputs=inputs)
+            self.assertFalse(response["isError"], inspected)
+            response, inspected = self.deliver(root, graph, "added_checked_states", json.dumps(report), delta,
+                                               preserve_from=reference, expected_inputs=inputs, export_contract=True)
+            self.assertFalse(response["isError"], inspected)
+            self.assertEqual(inspected["native_probe"]["checked_event_cases"], 4)
+            self.assertEqual(inspected["native_probe"]["revised_event_views"], ["state"])
+            exported = inspected["native_probe"]["event_contract"]["events"]
+            for name, original in cases.items():
+                self.assertEqual(exported["cases"][name], dict(original, state={**original["state"], **states[name]}))
+
     def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None,
                 export_contract=False, edits=(), dry_run=False, expected_inputs=None, mutate_inputs=False):
         metric_body = r'''

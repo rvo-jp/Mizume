@@ -45,12 +45,22 @@ enum Case {
 struct ParameterizedCase {
     input: CaseInput,
     trace: Vec<Event>,
-    #[serde(
-        default,
-        deserialize_with = "deserialize_unique_keys",
-        skip_serializing_if = "BTreeMap::is_empty"
-    )]
-    state: BTreeMap<String, Vec<i64>>,
+    #[serde(default, skip_serializing_if = "States::is_empty")]
+    state: States,
+}
+
+#[derive(Clone, Default, Deserialize, PartialEq, Serialize)]
+#[serde(transparent)]
+struct States(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<i64>>);
+
+impl States {
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn valid(&self) -> bool {
+        self.0.keys().all(|name| valid_metric_name(name))
+    }
 }
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
@@ -78,7 +88,26 @@ impl Case {
     fn state(&self, group: &str) -> Option<&[i64]> {
         match self {
             Self::Trace(_) => None,
-            Self::Parameterized(case) => case.state.get(group).map(Vec::as_slice),
+            Self::Parameterized(case) => case.state.0.get(group).map(Vec::as_slice),
+        }
+    }
+
+    fn preserves(&self, original: &Self, checked_groups: &BTreeSet<&str>) -> bool {
+        match (self, original) {
+            (Self::Parameterized(case), Self::Parameterized(original)) => {
+                case.input == original.input
+                    && case.trace == original.trace
+                    && original
+                        .state
+                        .0
+                        .iter()
+                        .all(|(group, values)| case.state.0.get(group) == Some(values))
+                    && case.state.0.keys().all(|group| {
+                        original.state.0.contains_key(group)
+                            || checked_groups.contains(group.as_str())
+                    })
+            }
+            _ => self == original,
         }
     }
 
@@ -173,6 +202,8 @@ pub(super) struct Changes {
     #[serde(default)]
     add_cases: Cases,
     #[serde(default, deserialize_with = "deserialize_unique_keys")]
+    add_states: BTreeMap<String, States>,
+    #[serde(default, deserialize_with = "deserialize_unique_keys")]
     set_views: BTreeMap<String, View>,
 }
 
@@ -225,6 +256,9 @@ impl Configuration {
             Self::Pinned(changes) => {
                 changes.baseline.valid()
                     && changes.add_cases.valid()
+                    && changes.add_states.iter().all(|(case, states)| {
+                        valid_metric_name(case) && !states.is_empty() && states.valid()
+                    })
                     && valid_views(&changes.set_views)
             }
         }
@@ -249,6 +283,25 @@ impl Configuration {
         let mut contract = approved
             .expect("a pinned configuration loads an approved contract")
             .clone();
+        for (name, states) in &changes.add_states {
+            let Some(Case::Parameterized(case)) = contract.cases.0.get_mut(name) else {
+                return Err(failure(
+                    "release_probe_contract_changed",
+                    None,
+                    format!("select an approved case with inputs before adding state to {name}"),
+                ));
+            };
+            for (group, values) in &states.0 {
+                if case.state.0.contains_key(group) {
+                    return Err(failure(
+                        "release_probe_contract_changed",
+                        None,
+                        format!("case {name} already has an approved state group {group}"),
+                    ));
+                }
+                case.state.0.insert(group.clone(), values.clone());
+            }
+        }
         let uses_inputs = contract.cases.uses_inputs();
         for (name, case) in &changes.add_cases.0 {
             if contract.cases.0.contains_key(name) {
@@ -298,9 +351,7 @@ impl Cases {
                     .is_none_or(|input| input.0.keys().all(|key| valid_metric_name(key)))
                 && match case {
                     Case::Trace(_) => true,
-                    Case::Parameterized(case) => {
-                        case.state.keys().all(|name| valid_metric_name(name))
-                    }
+                    Case::Parameterized(case) => case.state.valid(),
                 }
                 && matches!(trace.last(), Some(Event::End))
                 && trace[..trace.len() - 1]
@@ -381,15 +432,24 @@ impl Contract {
         if baseline.follow_exports && !self.follow_exports {
             return Err(changed("keep following the covered C exports".to_owned()));
         }
-        for (name, case) in &baseline.cases.0 {
-            if self.cases.0.get(name) != Some(case) {
+        let before = baseline.resolved_views(old_inherited);
+        let after = self.resolved_views(inherited);
+        let checked_groups = after
+            .values()
+            .filter_map(|view| view.state.as_deref())
+            .collect();
+        for (name, original) in &baseline.cases.0 {
+            if !self
+                .cases
+                .0
+                .get(name)
+                .is_some_and(|case| case.preserves(original, &checked_groups))
+            {
                 return Err(changed(format!(
-                    "retain the approved inputs and producer trace for case {name}"
+                    "retain approved inputs, results and state for case {name} and check any added state"
                 )));
             }
         }
-        let before = baseline.resolved_views(old_inherited);
-        let after = self.resolved_views(inherited);
         let mut approved: BTreeSet<_> = approval.revise_views.iter().map(String::as_str).collect();
         let mut revised = Vec::new();
         for (name, prior) in before {
@@ -520,7 +580,7 @@ impl Contract {
             if cases.keys().ne(self.cases.0.keys())
                 || cases.values().any(|case| {
                     let (trace, state) = case.parts();
-                    !trace.iter().all(Event::valid) || state.is_some() != view.state.is_some()
+                    !trace.iter().all(Event::valid) || (view.state.is_some() && state.is_none())
                 })
             {
                 return Err(invalid());

@@ -135,6 +135,15 @@ def contract():
     })
 
 
+def without_state(items):
+    return {name: {key: value for key, value in item.items() if key != "state"}
+            for name, item in items.items()}
+
+
+def trace_contract(full):
+    return dict(cases=without_state(full["cases"]), views=without_state(full["views"]))
+
+
 def projected(case, view):
     events = [item for item in case["trace"]
               if item["kind"] != "value" or "channel" not in view or view["channel"] == item["channel"]]
@@ -143,7 +152,10 @@ def projected(case, view):
     elif view["mode"] == "collect":
         error = next((item for item in events if item["kind"] == "error"), None)
         events = [error] if error is not None else [item for item in events if item["kind"] == "value"]
-    return dict(trace=events, state=case["state"][view["state"]])
+    result = dict(trace=events)
+    if "state" in view:
+        result["state"] = case["state"][view["state"]]
+    return result
 
 
 def graph_nodes(snapshot):
@@ -194,7 +206,8 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
     saved = graph.read_bytes()
     snapshot = json.loads(saved)
     request = dict(revision=snapshot["revision"], output=library_name("expanded"))
-    following = dict(contract(), follow_exports=True)
+    full = contract()
+    following = dict(trace_contract(full), follow_exports=True)
     coverage = {"import": import_id, "abi_from": abi}
 
     def settings(events, *, export_contract=False):
@@ -214,7 +227,7 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
     # With a fixed probe list, adding two entry points leaves the old test count unchanged.
     reply, legacy = call(binary, graph, "deliver", dict(request, edits=new_views(snapshot), dry_run=True))
     assert not reply["isError"] and legacy["native_probe"]["checked_event_cases"] == 20, legacy
-    settings(dict(following, views=dict(following["views"], fetch_alias=dict(mode="collect", channel="row", state="all"))))
+    settings(dict(following, views=dict(following["views"], fetch_alias=dict(mode="collect", channel="row"))))
     ambiguous = refused(new_views(snapshot), "fetch_v2")
     settings(following, export_contract=True)
     changes_arguments = refused(new_views(snapshot, change_argument=True), "fetch_v2")
@@ -271,7 +284,7 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
     success = following["cases"]["success"]
     changed = dict(success, trace=[dict(item, value=99) if i == 0 else item for i, item in enumerate(success["trace"])])
     altered_trace = reject_revision(protected("fetch_v2", cases=dict(following["cases"], success=changed)), "success")
-    other_view = dict(mode="first", channel="changes", state="all")
+    other_view = dict(mode="first", channel="changes")
     unrelated = reject_revision(protected("fetch_v2", views=dict(following["views"], execute_many=other_view)),
                                 "execute_many")
     extra = reject_revision(pinned("fetch_v2", "fetch_alias"), "fetch_alias")
@@ -319,13 +332,28 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
     assert "revised_event_views" not in retained
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
 
+    trace_cases = dict(following["cases"], **without_state(added))
+    trace_only = dict(following, cases=trace_cases, views=explicit)
+    request["output"] = library_name("additional_input")
+    settings(pinned(add_cases=without_state(added)), export_contract=True)
+    reply, collected = call(binary, graph, "deliver", dict(request, edits=[]))
+    assert not reply["isError"] and collected["artifact"]["status"] == "published", collected
+    base = approve_contract(collected["native_probe"], trace_only, "Approve the partial-write input and trace")
+    assert collected["native_probe"]["checked_event_cases"] == 35
+
     request["output"] = library_name("additional_state")
     fault = dict(op="replace", id=dependency, node=dict(kind="native_archive", name="SQLx", sha256=digests[FAULT]))
+    settings(pinned())
     reply, report = call(binary, graph, "deliver", dict(request, edits=[fault], dry_run=True))
-    assert not reply["isError"] and report["native_probe"]["checked_event_cases"] == 28, report
+    assert not reply["isError"] and report["native_probe"]["checked_event_cases"] == 35, report
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
 
-    settings(pinned(add_cases=added), export_contract=True)
+    stateful_cases = dict(full["cases"], **added)
+    added_states = {name: case["state"] for name, case in stateful_cases.items()}
+    view_updates = dict(full["views"], fetch_v2=full["views"]["fetch_all"])
+    revisions = sorted([*view_updates, "fetch_alias"])
+    augmentation = pinned(*revisions, add_states=added_states, set_views=view_updates)
+    settings(augmentation, export_contract=True)
     reply, report = call(binary, graph, "deliver", dict(request, edits=[fault]))
     diagnostic, = report["diagnostics"]
     assert reply["isError"] and diagnostic["code"] == "release_probe_event_mismatch", report
@@ -337,14 +365,17 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
     reply, report = call(binary, graph, "deliver", dict(request, edits=[]))
     assert not reply["isError"] and report["artifact"]["status"] == "published", report
     receipt = report["native_probe"]
-    assert receipt["checked_event_cases"] == 35
+    assert receipt["checked_event_cases"] == 35 and receipt["revised_event_views"] == revisions
     assert receipt["artifact_sha256"] == sha256(graph.with_name(request["output"]).read_bytes()).hexdigest()
-    next_contract = dict(following, cases=dict(following["cases"], **added), views=explicit)
-    base = approve_contract(receipt, next_contract, "Approve the added partial-write case")
+    stateful = dict(following, cases=stateful_cases, views=view_updates)
+    base = approve_contract(receipt, stateful, "Approve the new state checks for the existing cases")
     settings(pinned())
-    reply, inherited = call(binary, graph, "deliver", dict(request, edits=[], dry_run=True,
-                                                        output=library_name("after_state_approval")))
+    next_request = dict(request, output=library_name("after_state_approval"))
+    reply, inherited = call(binary, graph, "deliver", dict(next_request, edits=[], dry_run=True))
     assert not reply["isError"] and inherited["native_probe"]["checked_event_cases"] == 35, inherited
+    reply, failed = call(binary, graph, "deliver", dict(next_request, edits=[fault]))
+    assert reply["isError"] and failed["diagnostics"][0]["release_probe_events"] == difference, failed
+    assert graph.read_bytes() == saved and not graph.with_name(next_request["output"]).exists()
 
     event_policy_bytes = {
         task: {name: len(json.dumps(policy, separators=(",", ":")).encode("utf-8"))
@@ -352,11 +383,15 @@ def check_following(binary, graph, policy, probe, import_id, abi, dependency, di
         for task, alternatives in (
             ("revise_view", (("inline", protected("fetch_v2")), ("pinned", pinned("fetch_v2")))),
             ("detach_view", (("inline", protected(views=explicit)), ("pinned", pinned(set_views=detached_view)))),
+            ("add_state_checks", (("inline", dict(stateful, baseline=augmentation["baseline"])),
+                                  ("pinned", augmentation))),
         )
     }
     return dict(reused_approval_checked_cases=approval_rounds, event_policy_bytes=event_policy_bytes,
-                added_state_case=dict(previous_cases=28, checked_cases=receipt["checked_event_cases"],
-                                      state_difference=difference, inherited_cases=inherited["native_probe"]["checked_event_cases"]),
+                added_state_checks=dict(previous_cases=35, checked_cases=receipt["checked_event_cases"],
+                                        preserved_inputs=len(stateful_cases), revised_views=len(revisions),
+                                        state_difference=difference,
+                                        inherited_cases=inherited["native_probe"]["checked_event_cases"]),
                 fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
                 inherited=observed["inherited_event_views"], checked_event_cases=observed["checked_event_cases"],
                 rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency),
@@ -388,7 +423,7 @@ def registry_source(arm, registry):
     return "\n".join(lines) + "\n"
 
 
-def observe_control(arm, work, source, label, archive, probe, entries, cases):
+def observe_control(arm, work, source, label, archive, probe, entries, cases, views):
     with TemporaryDirectory(prefix="candidate-", dir=work) as staging:
         stage = Path(staging)
         image = stage / library_name(label)
@@ -407,10 +442,11 @@ def observe_control(arm, work, source, label, archive, probe, entries, cases):
         command([probe["executable"], image, manifest, report, inputs], stage)
         observed = json.loads(report.read_text())
         assert sha256(image.read_bytes()).hexdigest() == artifact_sha256
-        approved_views = contract()["views"]
-        expected = {symbol: {case: projected(spec, approved_views[view]) for case, spec in cases.items()}
+        expected = {symbol: {case: projected(spec, views[view]) for case, spec in cases.items()}
                     for symbol, view in entries.items()}
-        accepted = observed == expected
+        checked = {symbol: values if "state" in views[entries[symbol]] else without_state(values)
+                   for symbol, values in observed.items()}
+        accepted = checked == expected
         if accepted:
             published = work / image.name
             os.link(image, published)
@@ -421,12 +457,15 @@ def observe_control(arm, work, source, label, archive, probe, entries, cases):
 
 def registry_controls(root, archive, faulty, probe, added):
     counts_by_arm, reused_by_arm, faults = {}, {}, {}
-    template = contract()
+    full = contract()
+    template = trace_contract(full)
+    states = {name: case["state"] for name, case in dict(full["cases"], **added).items()}
     stages = (
         ("original", {name: name for name in sqlx.APIS}, set(), template["cases"]),
         ("expanded", {"fetch_alias": "fetch", "fetch_v2": "fetch"}, set(), {}),
         ("revised", {"fetch_v2": "fetch_all"}, {"fetch_v2"}, {}),
-        ("added_state", {}, set(), added),
+        ("added_input", {}, set(), without_state(added)),
+        ("added_state", {}, set(), {}),
     )
     for arm in ("rust", "cpp"):
         work = root / arm
@@ -438,12 +477,17 @@ def registry_controls(root, archive, faulty, probe, added):
         approved = None
         reused = []
         for label, amendments, allowed, new_cases in stages:
-            prior = dict(entries={}, cases={}) if approved is None else json.loads(
+            prior = dict(entries={}, cases={}, views=template["views"]) if approved is None else json.loads(
                 git(work, "show", f"{approved}:{registry_file.name}").stdout
             )
             entries = {**prior["entries"], **amendments}
             assert not (prior["cases"].keys() & new_cases.keys())
             cases = {**prior["cases"], **new_cases}
+            views = prior["views"]
+            if label == "added_state":
+                assert cases.keys() == states.keys() and cases == without_state(cases)
+                cases = {name: dict(case, state=states[name]) for name, case in cases.items()}
+                views = full["views"]
 
             def permitted(candidate, approved_revisions):
                 return prior["entries"].keys() <= candidate.keys() and {
@@ -455,10 +499,13 @@ def registry_controls(root, archive, faulty, probe, added):
                 assert not permitted(entries, set())
                 assert not permitted(dict(entries, execute_many="fetch_all"), allowed)
             source.write_text(registry_source(arm, entries))
-            observed, accepted = observe_control(arm, work, source, label, archive, probe, entries, cases)
+            observed, accepted = observe_control(arm, work, source, label, archive, probe, entries, cases, views)
             assert accepted, (arm, label, observed)
+            if label == "added_input":
+                _, accepted = observe_control(arm, work, source, "before_state", faulty, probe, entries, cases, views)
+                assert accepted
             if label == "added_state":
-                fault, accepted = observe_control(arm, work, source, FAULT, faulty, probe, entries, cases)
+                fault, accepted = observe_control(arm, work, source, FAULT, faulty, probe, entries, cases, views)
                 assert not accepted and not (work / library_name(FAULT)).exists()
                 streams_match = all(expected["trace"] == fault[view][case]["trace"]
                                     for view, values in observed.items() for case, expected in values.items())
@@ -469,7 +516,8 @@ def registry_controls(root, archive, faulty, probe, added):
                                                                if view != "fetch_optional"]
                 faults[arm] = dict(matching_streams=streams_match, state_mismatches=len(state_mismatches))
             counts[label] = len(entries) * len(cases)
-            registry_file.write_text(json.dumps(dict(entries=entries, cases=cases), separators=(",", ":")))
+            registry_file.write_text(json.dumps(dict(entries=entries, cases=cases, views=views),
+                                                separators=(",", ":")))
             git(work, "add", "--", registry_file.name, source.name)
             git(work, "commit", "--quiet", "-m", f"Approve {label} source registry")
             if approved is not None:
@@ -495,7 +543,7 @@ def run(root, binary, *, offline):
         dependency, import_id, abi = adapter_graph(binary, graph, digests[sqlx.OLD])
         saved = graph.read_bytes()
         request = dict(revision=1, output=library_name("sqlx_release"), edits=[])
-        policy.write_text(json.dumps(dict(format=1, artifact="dylib", native_probe=dict(probe, events=contract()))))
+        policy.write_text(json.dumps(dict(format=1, artifact="dylib", native_probe=dict(probe, events=trace_contract(contract())))))
         with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
             reply, report = call(binary, graph, "deliver", request)
             rejected, = report["diagnostics"]

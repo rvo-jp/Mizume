@@ -30,11 +30,13 @@
     "cpp": [
       "expanded",
       "revised",
+      "added_input",
       "added_state"
     ],
     "rust": [
       "expanded",
       "revised",
+      "added_input",
       "added_state"
     ]
   },
@@ -49,10 +51,12 @@
     }
   },
   "follow_exports": {
-    "added_state_case": {
+    "added_state_checks": {
       "checked_cases": 35,
       "inherited_cases": 35,
-      "previous_cases": 28,
+      "preserved_inputs": 5,
+      "previous_cases": 35,
+      "revised_views": 7,
       "state_difference": {
         "actual": null,
         "case": "write_before_and_after_row",
@@ -64,12 +68,16 @@
     },
     "checked_event_cases": 28,
     "event_policy_bytes": {
+      "add_state_checks": {
+        "inline": 2070,
+        "pinned": 760
+      },
       "detach_view": {
-        "inline": 1504,
-        "pinned": 136
+        "inline": 1282,
+        "pinned": 122
       },
       "revise_view": {
-        "inline": 1454,
+        "inline": 1246,
         "pinned": 72
       }
     },
@@ -87,6 +95,7 @@
       28,
       28,
       28,
+      35,
       35
     ],
     "reviewed_revision": {
@@ -129,12 +138,14 @@
   "observer_versions": 1,
   "registry_controls": {
     "cpp": {
+      "added_input": 35,
       "added_state": 35,
       "expanded": 28,
       "original": 20,
       "revised": 28
     },
     "rust": {
+      "added_input": 35,
       "added_state": 35,
       "expanded": 28,
       "original": 20,

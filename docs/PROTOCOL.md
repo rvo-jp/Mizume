@@ -689,7 +689,7 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 承認済みの検査用実行ファイルには、従来の引数に続けて観測ファイルの絶対パスが渡る。候補を観測し、ビュー名からケース名、その観測結果の配列へ対応する JSON を書く。上の例では、`{"fetch_rows":{"conflict":[…]},"fetch_all":{"conflict":[…]},"fetch_first":{"conflict":[…]}}` の形になる。全ビューと全ケースを含め、観測ファイルは512 KiB以内とする。Kernel が期待値を導出して観測と照合し、合格時は `native_probe.checked_event_cases` に検査した組数を返す。不一致の場合は `release_probe_event_mismatch` が、最初の差を `release_probe_events` の `view`、`case`、0始まりの `index`、`expected`、`actual` で返す。結果がその位置まで無い場合は `null`。観測が欠けるか形式が不正なら `invalid_release_probe_events` となる。
 
-入力付きのケースでは、`state:{"after_all":[1,3,4],"after_first":[1,3]}` のように、実行後の状態を名前付きの整数列で登録できる。状態を検査するビューの `state` にグループ名を指定し、全ケースにそのグループを用意する。観測器はそのビューの各ケースを `{"trace":[…],"state":[1,3,4]}` で報告する。引数の入力ファイルに期待する状態は含まれない。Kernel は結果列を投影して照合し、状態列も順序と値を照合する。状態が不一致なら `release_probe_event_mismatch` の `release_probe_events` に状態グループ名 `state` と、異なる位置の整数または `null` を返す。要求された状態の観測自体が欠けていれば `invalid_release_probe_events` となる。 [SQLx の保存行の検査](studies/SQLX_STREAM_TERMINATION.md#入力と保存結果を一緒に引き継ぐ)
+入力付きのケースでは、`state:{"after_all":[1,3,4],"after_first":[1,3]}` のように、実行後の状態を名前付きの整数列で登録できる。状態を検査するビューの `state` にグループ名を指定し、全ケースにそのグループを用意する。観測器はそのビューの各ケースを `{"trace":[…],"state":[1,3,4]}` で報告する。引数の入力ファイルに期待する状態は含まれない。Kernel は結果列を投影して照合し、状態列も順序と値を照合する。状態が不一致なら `release_probe_event_mismatch` の `release_probe_events` に状態グループ名 `state` と、異なる位置の整数または `null` を返す。要求された状態の観測自体が欠けていれば `invalid_release_probe_events` となる。`state` を指定しないビューは結果列を照合する。観測器が同じ報告に状態も含めることはできる。 [SQLx の保存行の検査](studies/SQLX_STREAM_TERMINATION.md#入力と保存結果を一緒に引き継ぐ)
 
 ビューの対応付けと、候補から結果を測る手順は発行担当が承認する。Kernel が導出するのは指定したケースとビューでの期待値。全入力や、外部状態の変化を検査する場合は、それに対応する観測も用意する。 [SQLx を含む発行試験](studies/SQLX_STREAM_TERMINATION.md#共通の結果列を発行条件として使う)
 
@@ -703,7 +703,9 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 新しいケースは `events.add_cases`、追加・変更する明示ビューは `events.set_views` に該当分だけ設定する。`add_cases` で承認済みのケース名を再利用すると、値が同じでも拒否する。継承元が変わる場合も、既存ビューの意味を変えるには `baseline.revise_views` に該当する公開入口を記載する。たとえば `{"baseline":{"file":"approved-events.json","revise_views":["fetch_v2"]},"set_views":{"fetch_v2":{"mode":"collect","channel":"row"}}}` で一入口の取得方法を改訂できる。従来の完全な `cases`・`views` と `baseline` を併記する設定も使える。
 
-既存ケースの入力・結果列・状態と既存ビューを維持する。追加ケースも承認版と同じ入力形式にそろえる。ビューも追加できる。承認済みの入口の選択条件を維持し、入口の自動選択とビューの継承を有効にしていた場合はその設定も維持する。ビューは継承を解決したうえでモードとチャネルを比較する。`revise_views` には両版にある実際の変更だけを名前で列挙する。省略時は改訂を承認しない。指定外の改訂、既存ビューの削除、既存ケースの変更、余分な承認名は `release_probe_contract_changed` で拒否する。承認ファイルを読めない場合、内容が不正な場合、入口の選択条件が異なる場合は `invalid_release_probe_baseline` となる。改訂を承認しても候補を実行して全組を検査する。合格時の `native_probe.revised_event_views` に改訂したビュー名が入る。
+入力を持つ承認済みケースに状態検査を足すには、`events.add_states` に `{"insert":{"saved":[1,3,4]}}` の形でケース名と追加する状態グループを指定する。追加したグループはビューの `state` で参照し、そのビューが検査する全ケースに用意する。既存グループの値とケースの入力・結果列は承認版からそのまま使う。同じ値でも既存グループは `add_states` で指定できない。宣言済みのビューに追加する場合は `set_views` と `baseline.revise_views` で明示する。指定する改訂範囲には、継承で検査内容が変わる入口も含める。
+
+既存ケースの入力・結果列・状態と既存ビューを維持する。追加ケースも承認版と同じ入力形式にそろえる。ビューも追加できる。承認済みの入口の選択条件を維持し、入口の自動選択とビューの継承を有効にしていた場合はその設定も維持する。ビューは継承を解決したうえでモード、チャネル、状態グループを比較する。`revise_views` には両版にある実際の変更だけを名前で列挙する。省略時は改訂を承認しない。指定外の改訂、既存ビューの削除、承認済み期待値の変更、余分な承認名は `release_probe_contract_changed` で拒否する。承認ファイルを読めない場合、内容が不正な場合、入口の選択条件が異なる場合は `invalid_release_probe_baseline` となる。改訂を承認しても候補を実行して全組を検査する。合格時の `native_probe.revised_event_views` に改訂したビュー名が入る。
 
 選択条件への依存を取り除いた公開入口には、ビューを明記する。明記がなければ `missing_release_probe_view` で拒否する。次の承認版にも明記したビューを保存すると、同じ入口の検査が続く。
 
