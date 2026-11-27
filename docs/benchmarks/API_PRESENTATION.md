@@ -98,6 +98,23 @@ gzip -dc docs/measurements/api-case-scope-codex.jsonl.gz | python3 -m benchmarks
 python3 -m benchmarks.agents.api_call_compatibility
 ```
 
+### 保存した契約を最初の照会に含める
+
+署名と現行のファイル作用が似た公開関数から、引数位置で読み書きを制限する保持契約を探す課題を作った。検査済み、外部実装で未確認、該当契約なしの3条件を実際の Codex に両版で各4回依頼した。モジュール名と要求 ID を答え、全対象を調べ、SPG を保持することを厳密な採点に含めた。比較した標準のツール構成では、公開照会の説明と応答だけを変えた。 [全24試行](../measurements/file-contract-agents.jsonl)
+
+| 既存の照会 | 契約を含む照会 |
+| ---: | ---: |
+| 正答11/12 | 正答10/12 |
+| 合格試行の照会中央値5回 | 合格試行の照会中央値4回 |
+| 合格試行の累積入力中央値96,142 | 合格試行の累積入力中央値96,301.5 |
+
+両版が合格した9組の差の中央値は、照会−1回、累積入力+171トークン、時間+1.12秒。旧版は12試行すべて、新版は11試行で `verify` を呼び、呼び出し回数はどちらも合計15回。新版の厳密採点で失敗した2件は、正しい要求 ID とモジュール番号を返した。プロンプトではモジュール名を期待したが、`MODULE ID` という短い書き方が曖昧だった。旧版の失敗1件は未確認としたが、要求 ID が一致しなかった。契約の表示だけでエージェントの確認や累積入力を大きく減らせるという仮説は、この課題では支持されなかった。
+
+```sh
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --baseline /path/to/9d55857/mizume --contracts /path/to/7bff78e/mizume
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --summarize
+```
+
 ### 型付きの Rust・C++ と比べる
 
 Rust と C++ に読み取り用・書き込み用の型を用意し、引数型から候補を選ぶ登録表を作った。実装の呼び出しと登録表は同じ型を使い、C++ のテンプレートと Rust のマクロで登録する。両方式とも200件から同じ候補を一度に選び、複数適合・不明も判定した。選んだ入口から、C で共通実装したバイト頻度表を実行し、同じ独立試験18件に合格した。ファイルの役割を逆順で型付き関数に渡す改変は両コンパイラが拒否した。 [対照の生データ](../measurements/histogram-role-controls.json)
