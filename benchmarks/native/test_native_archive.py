@@ -393,6 +393,45 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertEqual(accepted["refactorings"][0]["declared_imports"],[{"symbol":"replacement","id":binding}])
             self.assertEqual(json.loads(graph.read_bytes())["next_id"],json.loads(ready)["next_id"])
 
+    def test_c_header_distinguishes_a_void_handle_from_struct_and_const_pointers(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph = root / "program.spg.json"
+            header = root / "api.h"
+            header.write_text("""
+                typedef void *Handle;
+                typedef struct image *Image;
+                Handle acquire(void);
+                void release(Handle);
+                int step(Handle);
+                int struct_step(Image);
+                int const_step(const void *);
+            """)
+            edits = GraphEdits()
+            handle = edits.node("c_resource", c_tag="void", acquire="acquire", release="release")
+            edits.commit(self.binary, graph)
+            saved = graph.read_bytes()
+
+            def declare(symbol):
+                return dict(revision=1, edits=[dict(op="import_c_header", header=header.name, imports=[dict(
+                    symbol=symbol, arguments=[dict(kind="resource", parameter=0, resource=handle)],
+                )])])
+
+            for symbol in ("struct_step", "const_step"):
+                reply, refusal = call(self.binary, graph, "apply", declare(symbol))
+                self.assertTrue(reply["isError"], refusal)
+                self.assertEqual(refusal["diagnostics"][0]["code"], "invalid_c_binding")
+                self.assertEqual(graph.read_bytes(), saved)
+            reply, accepted = call(self.binary, graph, "apply", declare("step"))
+            self.assertFalse(reply["isError"], accepted)
+            reply, generated = call(self.binary, graph, "build", dict(artifact="c_import_header", output="generated.h"))
+            self.assertFalse(reply["isError"], generated)
+            declaration = (root / "generated.h").read_text()
+            self.assertIn("void * acquire(void);", declaration)
+            self.assertIn("void release(void *);", declaration)
+            self.assertIn("int32_t step(void *);", declaration)
+            self.assertNotIn("struct void", declaration)
+
     def test_shared_native_archive_updates_all_bindings_in_one_edit(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

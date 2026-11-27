@@ -431,6 +431,9 @@ fn node_schema(id: &Value) -> Value {
     for name in ["c_tag", "acquire", "release"] {
         fields[name] = fields["symbol"].clone();
     }
+    fields["c_tag"]["description"] = json!(
+        "Opaque C struct tag, or void for a handle represented by void *. The graph resource ID is still required when borrowing."
+    );
     for name in ["resource", "scope", "on_unavailable"] {
         fields[name] = id.clone();
     }

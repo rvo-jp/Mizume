@@ -3,7 +3,10 @@ use crate::{
     check::{CheckMode, analyze, external_link_required},
     kernel::{Outcome, failure},
     lower,
-    model::{CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node, Substitution},
+    model::{
+        C_VOID_RESOURCE_TAG, CAbiType, CArgument, CLengthEncoding, CSignatureRef, Graph, Id, Node,
+        Substitution, c_resource_pointer,
+    },
 };
 use std::{
     borrow::Cow,
@@ -130,7 +133,9 @@ fn render_c_header(
                     release_returns,
                     ..
                 } => {
-                    tags.insert(c_tag);
+                    if c_tag != C_VOID_RESOURCE_TAG {
+                        tags.insert(c_tag);
+                    }
                     declarations.insert(
                         acquire.as_str(),
                         CDeclaration::Acquire(c_tag, acquire_params),
@@ -185,7 +190,7 @@ fn render_c_header(
                 c_parameters(signature, resource_tag, &arguments),
             ),
             CDeclaration::Acquire(tag, params) => (
-                format!("struct {tag} *"),
+                c_resource_pointer(tag).into_owned(),
                 if params.is_empty() {
                     "void".into()
                 } else {
@@ -198,7 +203,7 @@ fn render_c_header(
             ),
             CDeclaration::Release(tag, output) => (
                 output.map_or("void", CAbiType::c_spelling).to_owned(),
-                format!("struct {tag} *"),
+                c_resource_pointer(tag).into_owned(),
             ),
         };
         writeln!(header, "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\n{returns} {symbol}({params});").unwrap();
@@ -234,10 +239,9 @@ fn c_parameters(
                 };
                 spelling.to_owned()
             }
-            CArgument::Resource => format!(
-                "struct {} *",
-                resource_tag.expect("validated resource argument")
-            ),
+            CArgument::Resource => {
+                c_resource_pointer(resource_tag.expect("validated resource argument")).into_owned()
+            }
         })
         .collect();
     if params.is_empty() {

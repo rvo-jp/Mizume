@@ -9,7 +9,7 @@ use crate::{
     library::valid_symbol,
     model::{
         ArchivePin, CAbiType, CArgument, CArgumentLayout, CBufferResult, CLengthEncoding,
-        CResourceBorrow, CSignature, Graph, Id, Literal, Node, Type,
+        CResourceBorrow, CSignature, Graph, Id, Literal, Node, Type, c_resource_pointer,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -565,7 +565,7 @@ pub(crate) fn bind(graph: &Graph, prototype: &Prototype, spec: ImportSpec) -> Ou
                 };
                 if borrow.is_some()
                     || !prototype.parameters.get(parameter).is_some_and(|ty| {
-                        ty.canonical.as_deref() == Some(format!("struct {c_tag} *").as_str())
+                        ty.canonical.as_deref() == Some(c_resource_pointer(c_tag).as_ref())
                     })
                 {
                     return Err(invalid(

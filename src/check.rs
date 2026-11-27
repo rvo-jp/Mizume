@@ -1136,7 +1136,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                     analysis.error(
                         "invalid_c_resource",
                         id,
-                        "provide an opaque C struct tag, scalar acquisition parameters and a void or scalar release result",
+                        "provide an opaque C struct tag or void, scalar acquisition parameters and a void or scalar release result",
                     );
                 }
                 check_archive(graph, archive.as_ref(), id, analysis);

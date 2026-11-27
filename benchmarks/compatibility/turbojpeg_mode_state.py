@@ -48,6 +48,10 @@ def constants(include, build_dir, modern):
     names = ["TJPF_RGB", "TJSAMP_444"]
     if modern:
         names += ["TJINIT_COMPRESS", "TJPARAM_LOSSLESS", "TJPARAM_QUALITY", "TJPARAM_SUBSAMP"]
+    return c_constants(include, build_dir, names)
+
+
+def c_constants(include, build_dir, names):
     source = '#include <stdio.h>\n#include "turbojpeg.h"\nint main(void) {\n'
     source += "".join(f'printf("%d\\n", {name});\n' for name in names) + "}\n"
     executable = build_dir / "header-constants"

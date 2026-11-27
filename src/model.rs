@@ -181,6 +181,16 @@ pub struct CResourceBorrow {
     pub argument: Option<usize>,
 }
 
+pub(crate) const C_VOID_RESOURCE_TAG: &str = "void";
+
+pub(crate) fn c_resource_pointer(tag: &str) -> Cow<'_, str> {
+    if tag == C_VOID_RESOURCE_TAG {
+        Cow::Borrowed("void *")
+    } else {
+        Cow::Owned(format!("struct {tag} *"))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CLengthEncoding {

@@ -1,0 +1,399 @@
+{
+  "corpus": {
+    "abbreviated_b": "c90398e1bc29a9f81a971acb944eaba5104df7aa0746a3421d2ec6fc0242960b",
+    "image_a": "1b1c4084dfcf54cb9433e4779c3d2b0619bf922fbc3739f3296ae5a4053327cb",
+    "image_b": "307a6612afe9f052b7fb3c798c3f97ed04932f373babf37082c8a572c46dc62e",
+    "tables": "f9bd3e4a4a74607a4345a1444c91e7594f967a85dd18a6bbb8285f01f724b19d"
+  },
+  "mizume_sha256": "7617e1bc2d48b648d210745c270fca0f005e92962d3a16d6f7f0c7b1ab38c2fe",
+  "observations": {
+    "2.1.5.1": {
+      "legacy_api": {
+        "sequence": [
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              -777,
+              -777
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              -777,
+              -777
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              -777,
+              -777
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          }
+        ],
+        "standalone": {
+          "image_a": {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          "image_b": {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          "tables": {
+            "dimensions": [
+              -777,
+              -777
+            ],
+            "status": 0
+          }
+        }
+      }
+    },
+    "3.0.0": {
+      "legacy_api": {
+        "sequence": [
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          }
+        ],
+        "standalone": {
+          "image_a": {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          "image_b": {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          "tables": {
+            "dimensions": [
+              -1,
+              -1
+            ],
+            "status": -1
+          }
+        }
+      },
+      "modern_api": {
+        "abbreviated_b": {
+          "primed_status": 0,
+          "same_pixels_as_full": true,
+          "unprimed_status": -1
+        },
+        "sequence": [
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          }
+        ],
+        "standalone": {
+          "image_a": {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          "image_b": {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          "tables": {
+            "dimensions": [
+              -1,
+              -1
+            ],
+            "status": 0
+          }
+        }
+      }
+    },
+    "3.1.0": {
+      "legacy_api": {
+        "sequence": [
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          }
+        ],
+        "standalone": {
+          "image_a": {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          "image_b": {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          "tables": {
+            "dimensions": [
+              -1,
+              -1
+            ],
+            "status": -1
+          }
+        }
+      },
+      "modern_api": {
+        "abbreviated_b": {
+          "primed_status": 0,
+          "same_pixels_as_full": true,
+          "unprimed_status": -1
+        },
+        "sequence": [
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          }
+        ],
+        "standalone": {
+          "image_a": {
+            "dimensions": [
+              13,
+              7
+            ],
+            "status": 0
+          },
+          "image_b": {
+            "dimensions": [
+              19,
+              11
+            ],
+            "status": 0
+          },
+          "tables": {
+            "dimensions": [
+              -1,
+              -1
+            ],
+            "status": 0
+          }
+        }
+      }
+    }
+  },
+  "order": [
+    "image_a",
+    "tables",
+    "image_b",
+    "tables",
+    "tables",
+    "image_a"
+  ],
+  "publication": {
+    "3.0.0": {
+      "binding_update_edits": 0,
+      "checked_import_symbols": 4,
+      "history_checks": 18,
+      "verified_requirements": 8
+    },
+    "3.1.0": {
+      "binding_update_edits": 1,
+      "checked_import_symbols": 4,
+      "history_checks": 18,
+      "verified_requirements": 8
+    }
+  },
+  "releases": {
+    "2.1.5.1": "8ecba3647edb6dd940463fedf38ca33a8e2a73d1",
+    "3.0.0": "6c87537f60941f3c265c339fe60d1e31d2a42ccf",
+    "3.1.0": "20ade4dea9589515a69793e447a6c6220b464535"
+  }
+}

@@ -1,4 +1,4 @@
-# TurboJPEG の圧縮モードを版をまたいで保つ
+# TurboJPEG の圧縮モードと画像ヘッダーの状態
 
 libjpeg-turbo 2.1.5.1、3.0.0、3.1.0 を使い、圧縮器を使い回すときに可逆圧縮の状態が次の処理へどう残るかを調べた。2.x の利用側は `tjCompress2` を使う。3.0 で導入された TurboJPEG 3 の API は設定をハンドルに保持し、`TJPARAM_LOSSLESS` で可逆圧縮を選べる。3.1.0 は、同じハンドル上で有効にした可逆圧縮を解除できない問題を修正した。 [3.0.0 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.0/ChangeLog.md)・[3.1.0 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.0/ChangeLog.md)
 
@@ -72,6 +72,16 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 
 非可逆だけを続ける系列では、すべての方針が一度だけ取得した。切り替え負荷で取得が最少だった方針と、切り替えのたびに取得し直す方針を同一言語で比べると、各プロセスの差は最大2.2%だった。取得回数を減らすと小さい画像で利益が出た。大きい画像の時間を選択基準にするには、その負荷で実測する必要がある。この測定の範囲は固定した入力系列と macOS arm64。検査の準備やエージェントの作業費は別の比較課題。 [三方式の中央値と各プロセスの記録](../measurements/turbojpeg-runtime.json)
 
+## ハンドル内に移った画像ヘッダー情報
+
+実際の利用側では、PyTurboJPEG 2.0.0 が TurboJPEG 3 の API へ移行した。旧 `tjDecompressHeader3` は寸法などを出力ポインタに書く。新 `tj3DecompressHeader` は画像の情報をハンドルに記録し、利用側が `tj3Get` で取得する。新しい読み取りと取得の組み合わせを理解するには、同じヘッダーを受け取れるかに加え、同じハンドル上の操作順も調べる必要がある。 [PyTurboJPEG の移行](https://github.com/lilohuang/PyTurboJPEG/pull/107)・[上流のヘッダー契約](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.1.0/src/turbojpeg.h)
+
+上流の `jpeg_write_tables` で作ったテーブル専用データを、13×7 と19×11の画像の後に同じハンドルへ渡した。TurboJPEG 2.1.5.1 の旧入口は成功を返し、毎回設定した出力の番兵値を保持した。3.0.0 と3.1.0 は新入口でも旧入口でも成功し、直前の画像の寸法を返した。新入口で初期化直後にテーブルだけを読むと、同じく成功し、寸法は `-1` だった。テーブルを読み込んだハンドルでテーブルを省略した画像を復号すると、完全な画像と同じ画素が得られた。初期化直後のハンドルではこの復号が失敗した。画像ごとの寸法照会と、複数の入力で共有する復号状態には別々の契約が必要になる。 [三版の観測](../measurements/turbojpeg-header-state.json)
+
+寸法照会だけを行う Mizume の `image_dimension` は、各入力に新しい `tjhandle` を使い、テーブルだけなら `-1` を返す。`c_tag:"void"` を指定し、上流ヘッダーから読み取りと取得のインポートを生成した。取得・解放も上流シンボルへ直接リンクした。3.0.0 と3.1.0 の発行時に4シンボルを承認ヘッダーと照合し、公開入口の寸法とテーブルの保存例8件が両版で通った。さらに発行ファイルを同一プロセスで繰り返し呼び、各版18件の寸法を照合した。二版間の更新に送った編集は依存の差し替え一つだった。 [資源の宣言](../PROTOCOL.md#c-の資源を範囲内で使う)・[再現コード](../../benchmarks/compatibility/turbojpeg_header_state.py)
+
+現行の資源検査は、ポインタの表現と寿命を扱う。外部 API が今回の入力の寸法を記録したことや、製品がテーブルの共有を必要とするかは、利用側の条件と複数入力の観測で確かめた。C++ と Rust も直接 `void *` の資源を管理できるため、この接続だけで採用費用の差は判断できない。
+
 ## 再現
 
 macOS arm64、Apple Clang、CMake、Python 3 を使用した。対象のタグとコミットを照合して共有ライブラリをビルドし、出力の検査に使う整数定数は各版の C ヘッダーから取得する。SIMD を有効にする構成を指定した。予備試行の SIMD 無効構成では 3.0.0 が生成した非可逆 JPEG の一部を復号器が拒否したため、モードの比較には復号が成立した構成を使った。 [3.0.1 の変更履歴](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/3.0.1/ChangeLog.md)
@@ -83,4 +93,5 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_rele
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --one-request
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --maintenance
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_header_state /path/to/libjpeg-turbo
 ```
