@@ -124,19 +124,32 @@ def judge(name, observations):
     return regressions
 
 
+def extract_source(root, archive):
+    if sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
+        raise ValueError(f"unexpected source archive: {archive}")
+    source = root / "uv"
+    source.mkdir()
+    run(["tar", "-xzf", archive, "--strip-components=1", "-C", source], check=True)
+    return source
+
+
+def build_source(source):
+    env = {**os.environ, "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TARGET_DIR": str(source / "target")}
+    return run(CARGO, cwd=source, env=env, stdout=PIPE, stderr=STDOUT, text=True, timeout=420)
+
+
 def study(root, source):
     work = root / "observation"
     work.mkdir()
     workflows = prepare_workflows(work)
     original = {path: (source / path).read_text() for path in (PUBLISH, UPLOAD)}
-    cargo_env = {**os.environ, "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TARGET_DIR": str(source / "target")}
     outcomes = {}
     for name, files, errors in mutations(original):
         for path, contents in files.items():
             path = source / path
             if path.read_text() != contents:
                 path.write_text(contents)
-        result = run(CARGO, cwd=source, env=cargo_env, stdout=PIPE, stderr=STDOUT, text=True, timeout=420)
+        result = build_source(source)
         if errors:
             assert result.returncode != 0 and "error[E0308]" in result.stdout, (name, result.stdout)
             assert all(error in result.stdout for error in errors), (name, result.stdout)
@@ -153,15 +166,9 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     args = parser.parse_args()
-    archive = args.archive.resolve()
-    if sha256(archive.read_bytes()).hexdigest() != ARCHIVE_SHA256:
-        raise ValueError(f"unexpected source archive: {archive}")
     with TemporaryDirectory(prefix="mizume-uv-source-") as path:
         root = Path(path).resolve()
-        source = root / "uv"
-        source.mkdir()
-        run(["tar", "-xzf", archive, "--strip-components=1", "-C", source], check=True)
-        result = study(root, source)
+        result = study(root, extract_source(root, args.archive.resolve()))
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

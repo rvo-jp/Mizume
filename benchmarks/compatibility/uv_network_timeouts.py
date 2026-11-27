@@ -21,6 +21,11 @@ RELEASES = {
 CONNECT = 1
 READ = 4
 UPLOAD_READ = 2
+BASE_SETTINGS = {
+    "UV_HTTP_CONNECT_TIMEOUT": CONNECT,
+    "UV_HTTP_TIMEOUT": READ,
+    "UV_UPLOAD_HTTP_TIMEOUT": UPLOAD_READ,
+}
 
 
 def unpack(root, archives, version, checksum):
@@ -36,16 +41,15 @@ def unpack(root, archives, version, checksum):
     return binary
 
 
-def observe(root, binary, operation, url_options, protocol, prefix):
+def observe(root, binary, operation, url_options, protocol, prefix, settings):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         listener.settimeout(8)
         port = listener.getsockname()[1]
         url = f"{protocol}://127.0.0.1:{port}/fixture/"
-        env = dict(PATH=os.defpath, NO_PROXY="*", UV_PYTHON_DOWNLOADS="never",
-                   UV_HTTP_CONNECT_TIMEOUT=str(CONNECT), UV_HTTP_TIMEOUT=str(READ),
-                   UV_UPLOAD_HTTP_TIMEOUT=str(UPLOAD_READ), UV_HTTP_RETRIES="0")
+        env = dict(PATH=os.defpath, NO_PROXY="*", UV_PYTHON_DOWNLOADS="never", UV_HTTP_RETRIES="0")
+        env.update({name: str(value) for name, value in settings.items() if value is not None})
         args = [binary, "--no-config", *operation, "--no-cache"]
         for option in url_options:
             args.extend((option, url))
@@ -90,12 +94,15 @@ def prepare_workflows(root):
     }
 
 
-def observe_workflow(root, binary, workflow):
+def observe_phase(root, binary, workflow, phase, settings):
     operation, url_options, method, _ = workflow
-    return dict(
-        tls_handshake=observe(root, binary, operation, url_options, "https", b"\x16"),
-        response_headers=observe(root, binary, operation, url_options, "http", method),
-    )
+    protocol, prefix = {"tls_handshake": ("https", b"\x16"), "response_headers": ("http", method)}[phase]
+    return observe(root, binary, operation, url_options, protocol, prefix, settings)
+
+
+def observe_workflow(root, binary, workflow):
+    return {phase: observe_phase(root, binary, workflow, phase, BASE_SETTINGS)
+            for phase in ("tls_handshake", "response_headers")}
 
 
 def matches_deadline(observation, seconds):

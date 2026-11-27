@@ -1,0 +1,1079 @@
+{
+  "cases": {
+    "index/response_headers": [
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": 2
+        },
+        "wait_seconds": 1
+      },
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 2,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 2
+      }
+    ],
+    "index/tls_handshake": [
+      {
+        "connect_error": true,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 3,
+          "UV_HTTP_TIMEOUT": 4,
+          "UV_UPLOAD_HTTP_TIMEOUT": 1
+        },
+        "wait_seconds": 3
+      },
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      },
+      {
+        "connect_error": true,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 2,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      }
+    ],
+    "publish/response_headers": [
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      },
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": 2
+        },
+        "wait_seconds": 2
+      },
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 2,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 2
+      }
+    ],
+    "publish/tls_handshake": [
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 4,
+          "UV_HTTP_TIMEOUT": 3,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 3
+      },
+      {
+        "connect_error": true,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": 3
+        },
+        "wait_seconds": 2
+      },
+      {
+        "connect_error": false,
+        "exit_code": 2,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      }
+    ],
+    "publish_check/response_headers": [
+      {
+        "connect_error": false,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      },
+      {
+        "connect_error": false,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": 2
+        },
+        "wait_seconds": 2
+      },
+      {
+        "connect_error": false,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 1,
+          "UV_HTTP_TIMEOUT": 2,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 2
+      }
+    ],
+    "publish_check/tls_handshake": [
+      {
+        "connect_error": false,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 4,
+          "UV_HTTP_TIMEOUT": 3,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 3
+      },
+      {
+        "connect_error": true,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": 3
+        },
+        "wait_seconds": 2
+      },
+      {
+        "connect_error": false,
+        "exit_code": 1,
+        "settings": {
+          "UV_HTTP_CONNECT_TIMEOUT": 2,
+          "UV_HTTP_TIMEOUT": 1,
+          "UV_UPLOAD_HTTP_TIMEOUT": null
+        },
+        "wait_seconds": 1
+      }
+    ]
+  },
+  "official_release": {
+    "observations": {
+      "index/response_headers": [
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 1.096,
+          "wait_seconds": 1.019
+        },
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 2.106,
+          "wait_seconds": 2.007
+        }
+      ],
+      "index/tls_handshake": [
+        {
+          "connect_error": true,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 3.089,
+          "wait_seconds": 3.009
+        },
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 1.06,
+          "wait_seconds": 1.009
+        },
+        {
+          "connect_error": true,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 1.06,
+          "wait_seconds": 1.011
+        }
+      ],
+      "publish/response_headers": [
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 1.038,
+          "wait_seconds": 1.009
+        },
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 2.042,
+          "wait_seconds": 2.008
+        },
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 2.039,
+          "wait_seconds": 2.008
+        }
+      ],
+      "publish/tls_handshake": [
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 3.036,
+          "wait_seconds": 3.007
+        },
+        {
+          "connect_error": true,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 2.038,
+          "wait_seconds": 2.008
+        },
+        {
+          "connect_error": false,
+          "exit_code": 2,
+          "matches": true,
+          "seconds": 1.039,
+          "wait_seconds": 1.008
+        }
+      ],
+      "publish_check/response_headers": [
+        {
+          "connect_error": false,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 1.038,
+          "wait_seconds": 1.008
+        },
+        {
+          "connect_error": false,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 2.04,
+          "wait_seconds": 2.009
+        },
+        {
+          "connect_error": false,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 2.039,
+          "wait_seconds": 2.007
+        }
+      ],
+      "publish_check/tls_handshake": [
+        {
+          "connect_error": false,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 3.039,
+          "wait_seconds": 3.008
+        },
+        {
+          "connect_error": true,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 2.039,
+          "wait_seconds": 2.008
+        },
+        {
+          "connect_error": false,
+          "exit_code": 1,
+          "matches": true,
+          "seconds": 1.036,
+          "wait_seconds": 1.005
+        }
+      ]
+    },
+    "version": "0.10.0"
+  },
+  "policy_sha256": "6ca36e3bbfbf9618469a91e3bf4270b03396326edd70a77e578cf5a5933f2633",
+  "second_build_failed_groups": {
+    "fixed_connect": [
+      "index/tls_handshake",
+      "publish/tls_handshake",
+      "publish_check/tls_handshake"
+    ],
+    "fixed_upload_fallback": [
+      "publish/response_headers",
+      "publish/tls_handshake",
+      "publish_check/response_headers",
+      "publish_check/tls_handshake"
+    ],
+    "fixed_upload_read": [
+      "publish/response_headers",
+      "publish/tls_handshake",
+      "publish_check/response_headers",
+      "publish_check/tls_handshake"
+    ],
+    "upstream": []
+  },
+  "source": {
+    "fixed_connect": {
+      "failed_groups": [
+        "index/tls_handshake",
+        "publish/tls_handshake",
+        "publish_check/tls_handshake"
+      ],
+      "generated": {
+        "index/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.097,
+            "wait_seconds": 1.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.099,
+            "wait_seconds": 2.01
+          }
+        ],
+        "index/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 1.097,
+            "wait_seconds": 1.013
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.096,
+            "wait_seconds": 1.006
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.085,
+            "wait_seconds": 1.01
+          }
+        ],
+        "publish/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.05,
+            "wait_seconds": 1.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.049,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.049,
+            "wait_seconds": 2.009
+          }
+        ],
+        "publish/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 1.049,
+            "wait_seconds": 1.009
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 1.044,
+            "wait_seconds": 1.005
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.044,
+            "wait_seconds": 1.008
+          }
+        ],
+        "publish_check/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 1.047,
+            "wait_seconds": 1.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.048,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.049,
+            "wait_seconds": 2.008
+          }
+        ],
+        "publish_check/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 1.052,
+            "wait_seconds": 1.008
+          },
+          {
+            "connect_error": true,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 1.048,
+            "wait_seconds": 1.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 1.05,
+            "wait_seconds": 1.008
+          }
+        ]
+      },
+      "legacy": {
+        "index": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 4.102,
+            "wait_seconds": 4.01
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 3.295,
+            "wait_seconds": 1.009
+          }
+        },
+        "publish": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 2.05,
+            "wait_seconds": 2.009
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 1.052,
+            "wait_seconds": 1.009
+          }
+        },
+        "publish_check": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 1,
+            "seconds": 2.05,
+            "wait_seconds": 2.008
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 1,
+            "seconds": 1.047,
+            "wait_seconds": 1.008
+          }
+        }
+      }
+    },
+    "fixed_upload_fallback": {
+      "failed_groups": [
+        "publish/response_headers",
+        "publish/tls_handshake",
+        "publish_check/response_headers",
+        "publish_check/tls_handshake"
+      ],
+      "generated": {
+        "index/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.098,
+            "wait_seconds": 1.013
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.097,
+            "wait_seconds": 2.009
+          }
+        ],
+        "index/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 3.101,
+            "wait_seconds": 3.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.095,
+            "wait_seconds": 1.009
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.098,
+            "wait_seconds": 1.009
+          }
+        ],
+        "publish/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.049,
+            "wait_seconds": 2.006
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.051,
+            "wait_seconds": 2.01
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.05,
+            "wait_seconds": 2.007
+          }
+        ],
+        "publish/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.05,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.052,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.052,
+            "wait_seconds": 2.008
+          }
+        ],
+        "publish_check/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.049,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.05,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.048,
+            "wait_seconds": 2.008
+          }
+        ],
+        "publish_check/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.049,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": true,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.046,
+            "wait_seconds": 2.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.047,
+            "wait_seconds": 2.007
+          }
+        ]
+      },
+      "legacy": {
+        "index": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 4.102,
+            "wait_seconds": 4.011
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 3.274,
+            "wait_seconds": 1.009
+          }
+        },
+        "publish": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 2.052,
+            "wait_seconds": 2.009
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 1.051,
+            "wait_seconds": 1.008
+          }
+        },
+        "publish_check": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 1,
+            "seconds": 2.051,
+            "wait_seconds": 2.01
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 1,
+            "seconds": 1.046,
+            "wait_seconds": 1.008
+          }
+        }
+      }
+    },
+    "fixed_upload_read": {
+      "failed_groups": [
+        "publish/response_headers",
+        "publish/tls_handshake",
+        "publish_check/response_headers",
+        "publish_check/tls_handshake"
+      ],
+      "generated": {
+        "index/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.097,
+            "wait_seconds": 1.011
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.097,
+            "wait_seconds": 2.008
+          }
+        ],
+        "index/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 3.104,
+            "wait_seconds": 3.01
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.096,
+            "wait_seconds": 1.009
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.096,
+            "wait_seconds": 1.009
+          }
+        ],
+        "publish/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.048,
+            "wait_seconds": 2.006
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.049,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.051,
+            "wait_seconds": 2.008
+          }
+        ],
+        "publish/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.048,
+            "wait_seconds": 2.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.049,
+            "wait_seconds": 2.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": false,
+            "seconds": 2.046,
+            "wait_seconds": 2.006
+          }
+        ],
+        "publish_check/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.047,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.048,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.051,
+            "wait_seconds": 2.008
+          }
+        ],
+        "publish_check/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.048,
+            "wait_seconds": 2.007
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.051,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": false,
+            "seconds": 2.049,
+            "wait_seconds": 2.006
+          }
+        ]
+      },
+      "legacy": {
+        "index": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 4.081,
+            "wait_seconds": 4.006
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 3.274,
+            "wait_seconds": 1.006
+          }
+        },
+        "publish": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 2.047,
+            "wait_seconds": 2.007
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 1.037,
+            "wait_seconds": 1.008
+          }
+        },
+        "publish_check": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 1,
+            "seconds": 2.047,
+            "wait_seconds": 2.007
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 1,
+            "seconds": 1.05,
+            "wait_seconds": 1.011
+          }
+        }
+      }
+    },
+    "upstream": {
+      "failed_groups": [],
+      "generated": {
+        "index/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.101,
+            "wait_seconds": 1.01
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.094,
+            "wait_seconds": 2.008
+          }
+        ],
+        "index/tls_handshake": [
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 3.102,
+            "wait_seconds": 3.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.099,
+            "wait_seconds": 1.01
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.097,
+            "wait_seconds": 1.012
+          }
+        ],
+        "publish/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.043,
+            "wait_seconds": 1.004
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.027,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.053,
+            "wait_seconds": 2.006
+          }
+        ],
+        "publish/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 3.047,
+            "wait_seconds": 3.007
+          },
+          {
+            "connect_error": true,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 2.05,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 2,
+            "matches": true,
+            "seconds": 1.047,
+            "wait_seconds": 1.006
+          }
+        ],
+        "publish_check/response_headers": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 1.042,
+            "wait_seconds": 1.004
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.028,
+            "wait_seconds": 2.008
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.045,
+            "wait_seconds": 2.004
+          }
+        ],
+        "publish_check/tls_handshake": [
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 3.047,
+            "wait_seconds": 3.004
+          },
+          {
+            "connect_error": true,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 2.043,
+            "wait_seconds": 2.009
+          },
+          {
+            "connect_error": false,
+            "exit_code": 1,
+            "matches": true,
+            "seconds": 1.05,
+            "wait_seconds": 1.007
+          }
+        ]
+      },
+      "legacy": {
+        "index": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 4.091,
+            "wait_seconds": 4.005
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 3.409,
+            "wait_seconds": 1.008
+          }
+        },
+        "publish": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 2,
+            "seconds": 2.052,
+            "wait_seconds": 2.011
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 2,
+            "seconds": 1.031,
+            "wait_seconds": 1.008
+          }
+        },
+        "publish_check": {
+          "response_headers": {
+            "connect_error": false,
+            "exit_code": 1,
+            "seconds": 2.049,
+            "wait_seconds": 2.009
+          },
+          "tls_handshake": {
+            "connect_error": true,
+            "exit_code": 1,
+            "seconds": 1.046,
+            "wait_seconds": 1.007
+          }
+        }
+      }
+    }
+  }
+}
