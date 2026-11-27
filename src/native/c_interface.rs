@@ -398,6 +398,7 @@ fn canonical_type(node: &Value) -> Option<String> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportSpec {
+    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
     pub(crate) symbol: String,
     pub(crate) id: Option<Id>,
     arguments: Vec<ParameterBinding>,
@@ -405,6 +406,7 @@ pub(crate) struct ImportSpec {
     result: Option<CBufferResult>,
     on_overflow: Option<Literal>,
     #[serde(default)]
+    #[schemars(extend("uniqueItems" = true))]
     non_null_empty: Vec<usize>,
     pub(crate) wrapper: Option<contract::ImportWrapper>,
 }
@@ -428,6 +430,7 @@ enum ParameterBinding {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportSpec {
+    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
     pub(crate) symbol: String,
     pub(crate) function: Id,
     pub(crate) id: Option<Id>,

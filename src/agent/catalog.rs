@@ -8,7 +8,7 @@ use super::{
 use crate::{
     call_policy::MAX_EXCEPTIONS,
     check::MAX_DEPTH,
-    model::{BYTE_LIMIT, EdgeKind, NativeTarget, ReadLimitScope},
+    model::{BYTE_LIMIT, EdgeKind},
     native,
     review::plan::MAX_REQUIREMENT_REVISIONS,
 };
@@ -48,13 +48,15 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "Omit for the first page. Use a positive next_after to continue. A null next_after ends pagination."
     );
     let revision = json!({"type":"integer","minimum":0,"maximum":u32::MAX});
-    let node = node_schema(&id);
+    let expected_result = wire::reference("ReturnValue");
+    let ty = wire::reference("Type");
+    let symbol = json!({"type":"string","pattern":crate::library::C_SYMBOL_PATTERN});
     let depth = json!({"type":"integer","minimum":0,"maximum":MAX_DEPTH});
-    let literal = literal_schema();
+    let literal = wire::reference("Literal");
     let scalar_case = json!({"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
                             "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}});
     let saved_case = json!({"type":"object","required":["from_requirement"],"additionalProperties":false,
-                           "properties":{"from_requirement":id,"expected_result":node["properties"]["expected_result"]}});
+                           "properties":{"from_requirement":id,"expected_result":expected_result}});
     let api_case = json!({
                   "description":"Compare direct saved examples at exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. With from_requirement, optionally give expected_result of the same type to reuse the input and request another return value. Use all_of for several distinct inputs with the same signature. Each entry matches if every case has a complete agreeing example, differs if any case has a known difference, and is unrecorded when evidence is missing. Conflicting evidence takes precedence. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
                   "oneOf":[scalar_case,saved_case,{"type":"object","required":["all_of"],"additionalProperties":false,
@@ -64,8 +66,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "type":"object","additionalProperties":false,
          "required":["allowed_file_effects"],
         "properties":{
-            "parameters":{"type":"array","maxItems":api_usage::MAX_CALL_PARAMETERS,"items":node["properties"]["returns"]},
-            "returns":node["properties"]["returns"],
+            "parameters":{"type":"array","maxItems":api_usage::MAX_CALL_PARAMETERS,"items":ty},
+            "returns":ty,
             "require_retained":{"type":"boolean"},
             "allowed_file_effects":{"type":"array","maxItems":api_usage::MAX_CALL_PERMISSIONS,"uniqueItems":true,"items":{"oneOf":[
                 {"enum":["read","write"]},
@@ -93,119 +95,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let migration = json!({"type":"object","additionalProperties":false,"required":["function","literal","name","variant","caller_modules"],
         "properties":{"function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},
             "caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true}}});
-    let derived_inputs = json!({"type":"array","items":{"anyOf":[node["properties"]["inputs"]["items"],
-        {"type":"object","properties":{"from_input":{"type":"integer","minimum":0}},
-            "required":["from_input"],"additionalProperties":false}]}});
-    let argument_override = json!({"type":"object","additionalProperties":false,"required":["position","value"],
-        "properties":{"position":{"type":"integer","minimum":0},"value":literal}});
-    let reference_example = json!({"type":"object","additionalProperties":false,"required":["from_requirement"],
-        "properties":{"from_requirement":id,"expected_result":node["properties"]["expected_result"],"statement":{"type":"string","minLength":1},
-            "with_argument":argument_override,"with_arguments":{"type":"array","minItems":2,"maxItems":2,"items":argument_override}},
-        "not":{"required":["with_argument","with_arguments"]},
-        "dependentRequired":{"with_argument":["expected_result","statement"],"with_arguments":["expected_result","statement"]}});
-    let result_bindings = json!({"type":"array","items":{"type":"object","properties":{"field":id,"binding":id},
-        "required":["field","binding"],"additionalProperties":false}});
-    let position = json!({"type":"integer","minimum":0});
-    let import_bindings = json!({"type":"array","items":{"oneOf":[
-        {"type":"object","required":["kind","parameter"],"additionalProperties":false,
-            "properties":{"kind":{"const":"value"},"parameter":position}},
-        {"type":"object","required":["kind","address","length"],"additionalProperties":false,
-            "properties":{"kind":{"const":"bytes"},"address":position,"length":position}},
-        {"type":"object","required":["kind","parameter","resource"],"additionalProperties":false,
-            "properties":{"kind":{"const":"resource"},"parameter":position,"resource":id}}
-    ]}});
-    let c_imports = json!({"type":"array","minItems":1,"maxItems":native::c_interface::MAX_SYMBOLS,"items":{
-        "type":"object","required":["symbol","arguments"],"additionalProperties":false,
-        "properties":{"symbol":node["properties"]["symbol"],"id":id,"arguments":import_bindings,
-            "archive":node["properties"]["archive"],"result":node["properties"]["result"]["oneOf"][1],
-            "on_overflow":literal,"non_null_empty":node["properties"]["non_null_empty"],
-            "wrapper":{"type":"object","additionalProperties":false,"required":["module","name","parameters"],
-                "description":"Generate a public SPG function that forwards the logical arguments to this C import.",
-                "properties":{"module":id_or_name,"name":{"type":"string","minLength":1},
-                    "parameters":{"type":"array","items":{"type":"string","minLength":1}}}}}
-    }});
-    let edit_constraints = json!([
-        {"if":{"properties":{"op":{"const":"extract_parameter"}}},"then":{"properties":{"function":id}}},
-        {"if":{"properties":{"op":{"const":"update_native_archive"}}},"then":{
-            "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
-        {"if":{"properties":{"op":{"const":"declare_c_contracts"}}},"then":{"properties":{"module":{"type":"string"}}}},
-        {"if":{"properties":{"op":{"const":"export_function"}}},"then":{"properties":{"module":id,"function":id}}},
-        {"if":{"properties":{"op":{"enum":["derive_example","derive_compatibility_predicate","inherit_reference_examples",
-            "implement_file_reductions","complete_call","complete_affine","complete_dispatch"]}}},"then":{"properties":{"function":id}}}
-    ]);
-    let mut edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
-                "items":{"type":"object","required":["op"],"properties":{
-                    "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-                    "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
-                    "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
-                    "function":public_function,"literal":selection,"name":{"type":"string"},"variant":{"type":"string"},"retain_delegation":{"type":"string","minLength":1},"caller_modules":{"type":"array","items":id_or_name,"uniqueItems":true},"id":id,"node":node,"retained":{"type":"boolean"},"entry":{"type":["integer","null"],"minimum":1,"maximum":u32::MAX},
-                    "record":id,"legacy_field":id,"bindings":result_bindings
-                },"allOf":edit_constraints,"additionalProperties":false}});
-    edits["items"]["properties"]["sources"] =
-        node["properties"]["parameter_flow"]["properties"]["sources"].clone();
-    edits["items"]["properties"]["reducers"] = json!({"type":"array","items":{
-        "type":"object","additionalProperties":false,"required":["field","initial","update"],
-        "properties":{"field":id,"initial":literal,"update":id}}});
-    edits["items"]["properties"]["max_buffer_bytes"] =
-        json!({"type":"integer","minimum":1,"maximum":crate::model::BYTE_LIMIT});
-    edits["items"]["properties"]["retain_parameter_flow"] = json!({"type":"string","minLength":1});
-    edits["items"]["properties"]["target"] = id.clone();
-    edits["items"]["properties"]["target_parameter"] = id.clone();
-    edits["items"]["properties"]["previous"] = literal.clone();
-    edits["items"]["properties"]["inherit_examples"] = json!({"type":"boolean"});
-    edits["items"]["properties"]["except_when"] = id.clone();
-    edits["items"]["properties"]["observe_retained_examples"] = json!({"type":"boolean"});
-    edits["items"]["properties"]["source_entry"] = id.clone();
-    edits["items"]["properties"]["from_export"] = id.clone();
-    edits["items"]["properties"]["reference_commit"] = git_commit.clone();
-    edits["items"]["properties"]["reference_snapshot"] = json!({"type":"string"});
-    edits["items"]["properties"]["reference_function"] = id.clone();
-    edits["items"]["properties"]["reference_fields"] = json!({"type":"array","items":{
-        "type":"object","properties":{"field":id,"reference_field":id},
-        "additionalProperties":false,"required":["field","reference_field"]}});
-    edits["items"]["properties"]["pack"] =
-        node["properties"]["delegation"]["properties"]["pack"].clone();
-    edits["items"]["properties"]["pack"]["required"] = json!(["start", "record"]);
-    edits["items"]["properties"]["flag"] = id.clone();
-    edits["items"]["properties"]["byte_fold"] = json!({"type":"boolean"});
-    edits["items"]["properties"]["native_oracle"] = json!({"type":"object","additionalProperties":false,
-        "required":["file","header","sha256","export"],"properties":{"file":{"type":"string"},
-            "header":{"type":"string"},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"export":id}});
-    edits["items"]["properties"]["header"] = json!({"type":"string"});
-    edits["items"]["properties"]["sha256"] = node["properties"]["sha256"].clone();
-    edits["items"]["properties"]["targets"] = archive_targets_schema();
-    edits["items"]["properties"]["accumulator"] = id_or_name.clone();
-    edits["items"]["properties"]["example_source"] = json!({"type":"object","required":["commit","entry"],
-        "properties":{"commit":git_commit,"entry":id},"additionalProperties":false});
-    edits["items"]["properties"]["isolate_as"] = json!({"type":"string","minLength":1});
-    edits["items"]["properties"]["views"] =
-        node["properties"]["delegation"]["properties"]["views"].clone();
-    edits["items"]["properties"]["pipelines"] = json!({"type":"array","minItems":1,
-      "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
-        "type":"object","required":["symbol"],"additionalProperties":false,
-        "properties":{"symbol":node["properties"]["symbol"],
-            "views":node["properties"]["delegation"]["properties"]["views"]}
-    }});
-    edits["items"]["properties"]["observations"] = json!({"type":"string"});
-    edits["items"]["properties"]["imports"] = c_imports;
-    edits["items"]["properties"]["exports"] = json!({"type":"array","minItems":1,
-    "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
-        "type":"object","required":["symbol","function"],"additionalProperties":false,
-        "properties":{"symbol":node["properties"]["symbol"],"function":id,"id":id}
-    }});
-    edits["items"]["properties"]["module"] = id_or_name.clone();
-    edits["items"]["properties"]["contracts"] = json!({"type":"array","minItems":1,
-        "maxItems":native::c_interface::MAX_SYMBOLS,"items":{
-        "type":"object","required":["symbol","arguments"],"additionalProperties":false,
-        "properties":{
-            "symbol":node["properties"]["symbol"],
-            "arguments":{"type":"array","items":{"oneOf":[import_bindings["items"]["oneOf"][0],import_bindings["items"]["oneOf"][1]]}},
-            "on_negative_length":literal,
-            "returned_lengths":{"type":"array","items":{"type":"object","required":["parameter","name"],
-                "properties":{"parameter":position,"name":{"type":"string"}},"additionalProperties":false}}
-        }
-    }});
-    wire::apply_edits(&mut edits["items"]);
+    let reference_example = wire::reference("ReferenceExample");
+    let edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
+        "items":{"oneOf":wire::edits()["oneOf"]}});
     let mut review = tool(
         "review",
         "Compare with a sibling base snapshot or a tracked base_commit (HEAD or full Git commit ID). List affected requirements, public boundaries, or functions. Use impact_path with target for a short dependency path to a change site. With an exact base_commit, use equivalence with target to check matching pure functions with scalar or record values for all inputs. Use postcondition with base_predicate to check a Boolean function from that commit. Use preservation for one summary of inherited rules, examples and public C declarations. Use requirement_changes for changed contracts, prior_rules to recheck old delegation, file effects and file read bounds, prior_c_abi for missing public C symbols or changed C signatures, or file_effect_changes for changed file argument roles and unresolved effects. Use prior_summary to replay superseded native examples; prior_examples pages the details. With either native section, use example_scope:affected to include unchanged retained examples in scope and compare_baseline:true to run the same examples on both versions. With base_commit, reuse:true reuses completed historical example observations in this session.",
@@ -322,7 +214,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. Runs the selected examples through the new C symbol and checks saved requirements. An applied receipt confirms the exact C alias and preserved existing nodes and entry. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
             json!({"revision":revision,
                    "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
-                   "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"},
+                   "case":api_case,"symbol":symbol,"inherit_examples":{"type":"boolean"},
                    "diagnostics":{"enum":["summary","full"],"description":"Native failure details. Defaults to summary with counts and representative failed examples."}}),
             &["module", "case", "symbol"],
             false
@@ -339,225 +231,17 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
             };
             let item = &mut tool["inputSchema"]["properties"]["edits"]["items"];
-            *item = json!({"type":"object","required":["op"],"properties":{"op":item["properties"]["op"]}});
+            *item =
+                json!({"type":"object","required":["op"],"properties":{"op":wire::edit_names()}});
             tool["description"] = json!(description);
         }
+        wire::attach_definitions(&mut tool["inputSchema"]);
     }
     tools
 }
 
-fn size_schema() -> Value {
-    json!({"type":["integer","string"],"minimum":0,"maximum":u64::MAX,"pattern":"^(0|[1-9][0-9]{0,19})$"})
-}
-
 fn commit_schema() -> Value {
-    json!({"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"})
-}
-
-fn archive_targets_schema() -> Value {
-    json!({"type":"object","minProperties":1,"propertyNames":{"enum":NativeTarget::ALL},
-        "additionalProperties":{"type":"string","pattern":"^[0-9a-f]{64}$"}})
-}
-
-fn literal_schema() -> Value {
-    json!({"type":["integer","boolean","object"],"minimum":i32::MIN,"maximum":i32::MAX,
-        "properties":{"size":size_schema()},"required":["size"],"additionalProperties":false})
-}
-
-fn node_schema(id: &Value) -> Value {
-    let ids = json!({"type":"array","items":id});
-    let ty = json!({"oneOf":[{"enum":["i32","bool","path","size","byte_view","byte_output"]},
-        {"type":"object","properties":{"record":id},"required":["record"],"additionalProperties":false}]});
-    let byte_items = json!({"type":"integer","minimum":0,"maximum":u8::MAX});
-    let bytes = json!({"type":"array","items":byte_items,"maxItems":BYTE_LIMIT});
-    let repeated = json!({"type":"object","properties":{"byte":byte_items,"count":{"type":"integer","minimum":0,"maximum":BYTE_LIMIT}},"required":["byte","count"],"additionalProperties":false});
-    let files = json!({"type":"object","properties":{
-        "setup":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}},
-        "expect":{"type":"object","additionalProperties":{"oneOf":[{"type":["string","array","null"],"items":byte_items,"maxItems":BYTE_LIMIT},repeated]}}
-    },"additionalProperties":false});
-    let record_literal = json!({"type":"object","properties":{
-        "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
-        "required":["record","fields"],"additionalProperties":false});
-    let native_inputs = json!({"type":"array","items":{"oneOf":[
-        {"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":i32::MAX},
-        bytes,
-        record_literal,
-        {"type":"object","properties":{"size":size_schema()},"required":["size"],"additionalProperties":false},
-        {"type":"object","properties":{"output":{"type":"object","properties":{"initial":bytes,"expected":bytes},
-            "required":["initial"],"additionalProperties":false}},"required":["output"],"additionalProperties":false}]}});
-    let file_effects = json!({"oneOf":[
-        {"type":"array","uniqueItems":true,"items":{"anyOf":[{"enum":["read","write"]},
-        {"type":"object","properties":{"effect":{"enum":["read","write"]},"parameter":id},
-            "required":["effect","parameter"],"additionalProperties":false},
-        {"type":"object","properties":{"effect":{"enum":["read","write"]},"argument":{"type":"integer","minimum":0,"maximum":u32::MAX}},
-            "required":["effect","argument"],"additionalProperties":false}]}},
-        {"type":"object","required":["when","allow"],"additionalProperties":false,"properties":{
-            "when":{"type":"object","required":["parameter","equals"],"additionalProperties":false,
-                "properties":{"parameter":id,"equals":{"type":"boolean"}}},
-            "allow":{"type":"array","uniqueItems":true,"items":{"enum":["read","write"]}}}}
-    ]});
-    let mut fields = json!({
-            "symbol":{"type":"string","pattern":"^[A-Za-z_][A-Za-z0-9_]*$"},"arity":{"type":"integer","minimum":0,"maximum":u32::MAX},"import":id,
-            "signature":{"type":"object","properties":{
-                "params":{"type":"array","items":{"enum":["i32","u32","size","const_bytes","mutable_bytes","const_u8_bytes","mutable_u8_bytes","const_char_bytes","mutable_char_bytes"]}},
-                "returns":{"enum":["i32","u32","size"]}},"required":["params","returns"],"additionalProperties":false},
-            "name":{"type":"string"}, "ty":ty, "returns":ty,
-            "record":id,"field":id,"fields":{"type":"array","items":{"oneOf":[id,
-                {"type":"object","properties":{"field":id,"value":id},"required":["field","value"],"additionalProperties":false}]}},
-            "repeat":{"type":"integer","minimum":0,"maximum":i32::MAX},"writable":{"type":"boolean"},"length":id,
-            "range":{"type":"object","properties":{"left_offset":id,"right_offset":id,"length":id},
-                "required":["left_offset","right_offset","length"],"additionalProperties":false},
-            "op":{"type":"string","enum":["add","subtract","multiply","bit_xor","logical_shift_right","rotate_left","less_than","equal","and","or","size_add","size_subtract","size_shift_right","size_less_than"]},
-            "value":{"type":["integer","boolean","string"],"minimum":i32::MIN,"maximum":u64::MAX,
-                "pattern":"^(0|[1-9][0-9]{0,19})$"},
-            "values":{"type":"array","items":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX}},
-            "default":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "on_short":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "expected_result":{"oneOf":[literal_schema(),record_literal]},
-            "statement":{"type":"string"},"retained":{"type":"boolean"},"preserve_reference":{"type":"boolean"},
-            "allowed_file_effects":file_effects,
-            "file_read_limits":file_read_limits_schema(id),
-            "inputs":native_inputs,
-            "files":files,
-            "substitute":{"type":"object","required":["function","replacement"],"additionalProperties":false,
-                "properties":{"function":id,"replacement":id}},
-            "exit_code":{"type":["integer","null"],"minimum":0,"maximum":255}
-    });
-    fields["non_null_empty"] =
-        json!({"type":"array","items":{"type":"integer","minimum":0},"uniqueItems":true});
-    fields["preserve_result_from"] = commit_schema();
-    fields["postcondition"] = json!({"type":"object","required":["commit","predicate"],
-        "properties":{"commit":commit_schema(),"predicate":id},"additionalProperties":false});
-    fields["forbid_calls"] = json!({"type":"object","required":["modules"],"additionalProperties":false,
-        "properties":{"modules":{"type":"array","items":id,"minItems":1,"uniqueItems":true},
-            "except_callers":{"type":"array","items":id,"uniqueItems":true}}});
-    fields["parameter_flow"] = json!({"type":"object","required":["sources","target_parameter","previous"],
-        "additionalProperties":false,"properties":{
-            "sources":{"type":"array","minItems":1,"items":{"type":"object","required":["function","parameter"],
-                "additionalProperties":false,"properties":{"function":id,"parameter":id}}},
-            "target_parameter":id,"previous":literal_schema()}});
-    let digest = json!({"type":"string","pattern":"^[0-9a-f]{64}$"});
-    fields["archive"] = json!({"oneOf":[digest,{"type":"object","required":["dependency"],
-        "additionalProperties":false,"properties":{"dependency":id}}]});
-    fields["sha256"] = digest.clone();
-    fields["targets"] = json!({"oneOf":[ids, archive_targets_schema()]});
-    for name in ["c_tag", "acquire", "release"] {
-        fields[name] = fields["symbol"].clone();
-    }
-    fields["initial"] = id.clone();
-    fields["state"] = id.clone();
-    fields["byte"] = id.clone();
-    fields["update"] = id.clone();
-    fields["max_buffer_bytes"] =
-        json!({"type":"integer","minimum":1,"maximum":crate::model::BYTE_LIMIT});
-    fields["c_tag"]["description"] = json!(
-        "Opaque C struct tag, or void for a handle represented by void *. The graph resource ID is still required when borrowing."
-    );
-    for name in [
-        "resource",
-        "scope",
-        "acquire_scope",
-        "on_unavailable",
-        "release_result",
-        "on_release_retained",
-    ] {
-        fields[name] = id.clone();
-    }
-    fields["release_returns"] = json!({"enum":["i32","u32","size"]});
-    fields["release_retry"] = json!({"type":"object","required":["retained_result","fallback"],
-        "additionalProperties":false,"properties":{"retained_result":literal_schema(),
-            "fallback":fields["symbol"],"fallback_returns":fields["release_returns"]}});
-    fields["require_release_result"] = json!({"type":"boolean"});
-    fields["acquire_params"] = json!({"type":"array","items":{"enum":["i32","u32","size"]}});
-    fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,
-        "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
-    fields["acquire_borrow"] = fields["borrow"].clone();
-    let position = json!({"type":"integer","minimum":0});
-    fields["layout"] = json!({"type":"object","required":["arguments"],"additionalProperties":false,
-    "properties":{"on_overflow":literal_schema(),"on_negative_length":literal_schema(),"arguments":{"type":"array","items":{"oneOf":[
-        {"type":"object","required":["part","parameter"],"additionalProperties":false,
-            "properties":{"part":{"enum":["address","value"]},"parameter":position}},
-        {"type":"object","required":["part","parameter"],"additionalProperties":false,
-            "properties":{"part":{"const":"length"},"parameter":position,"encoding":{"enum":["size","i32"]}}},
-        {"type":"object","required":["part"],"additionalProperties":false,
-            "properties":{"part":{"const":"resource"}}}
-    ]}}}});
-    fields["result"] = json!({"oneOf":[id,{"type":"object","required":["record","returned","lengths"],"additionalProperties":false,
-        "properties":{"record":id,"returned":id,"lengths":{"type":"array","minItems":1,
-            "items":{"type":"object","required":["parameter","field"],"additionalProperties":false,
-                "properties":{"parameter":{"type":"integer","minimum":0},"field":id}}}}}]});
-    let pack = json!({"type":"object","required":["start","record","fields"],"additionalProperties":false,
-        "properties":{"start":position,"record":id,"fields":{"type":"array","items":id,"minItems":2,"uniqueItems":true}}});
-    fields["delegation"] = json!({"type":"object","additionalProperties":false,
-        "oneOf":[{"required":["function","default"],"maxProperties":2},{"required":["function","argument","value"],"maxProperties":3},
-            {"required":["function","project"],"maxProperties":2},{"required":["function","field"],"maxProperties":2},
-            {"required":["function","pack"],"maxProperties":2},{"required":["function","views"],"maxProperties":2},
-            {"required":["flag","when_false","when_true"],"maxProperties":3}],
-        "properties":{"function":id,"default":literal_schema(),"argument":{"type":"integer","minimum":0},
-            "value":literal_schema(),"project":id,"field":id,"pack":pack,"flag":id,"when_false":id,"when_true":id,
-            "views":{"type":"array","items":{"type":"integer","minimum":0,
-                    "maximum":crate::check::byte_chain::MAX_VIEWS - 1},
-                "maxItems":crate::check::byte_chain::MAX_VIEWS,"uniqueItems":true}}});
-    for name in [
-        "params",
-        "statements",
-        "args",
-        "functions",
-        "exports",
-        "elements",
-    ] {
-        fields[name] = ids.clone();
-    }
-    for name in [
-        "body",
-        "binding",
-        "condition",
-        "array",
-        "index",
-        "buffer",
-        "view",
-        "source",
-        "path",
-        "count",
-        "then_block",
-        "else_block",
-        "left",
-        "right",
-        "function",
-    ] {
-        fields[name] = id.clone();
-    }
-    let mut schema = json!({
-        "type":"object",
-        "description":"A flat SPG node. Use the fields for its kind as shown by describe.",
-        "required":["kind"],
-        "properties":fields,
-        "allOf":[{"if":{"properties":{"kind":{"const":"native_archive"}}},
-                   "then":{"properties":{"targets":archive_targets_schema()},
-                       "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
-                  {"if":{"properties":{"kind":{"const":"requirement"}}},"then":{"properties":{"targets":ids}}}],
-        "additionalProperties":false
-    });
-    wire::apply_nodes(&mut schema);
-    schema
-}
-
-fn file_read_limits_schema(id: &Value) -> Value {
-    let per_read = ReadLimitScope::PerRead;
-    let per_invocation = ReadLimitScope::PerInvocation;
-    json!({
-        "type":"array","minItems":1,"items":{
-            "type":"object","additionalProperties":false,"required":["max_bytes"],
-            "properties":{
-                "parameter":id,
-                "scope":{"enum":[per_read,per_invocation],"default":ReadLimitScope::default()},
-                "max_bytes":{"type":"integer","minimum":0}
-            },
-            "if":{"required":["scope"],"properties":{"scope":{"const":per_invocation}}},
-            "then":{"properties":{"max_bytes":{"maximum":per_invocation.max_bytes()}}},
-            "else":{"properties":{"max_bytes":{"maximum":per_read.max_bytes()}}}
-        }
-    })
+    json!({"type":"string","pattern":crate::history::COMMIT_ID_PATTERN})
 }
 
 fn tool(

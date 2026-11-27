@@ -70,6 +70,7 @@ pub(crate) enum Request {
     },
     CompleteAffine {
         function: Id,
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
         reference_commit: Option<String>,
     },
     CompleteDispatch {
@@ -107,6 +108,7 @@ pub(crate) enum Request {
     },
     ImportCHeader {
         header: String,
+        #[schemars(length(min = 1, max = native::c_interface::MAX_SYMBOLS))]
         imports: Vec<native::c_interface::ImportSpec>,
     },
     UpdateNativeArchive {
@@ -118,11 +120,13 @@ pub(crate) enum Request {
     },
     ExportCHeader {
         header: String,
+        #[schemars(length(min = 1, max = native::c_interface::MAX_SYMBOLS))]
         exports: Vec<native::c_interface::ExportSpec>,
     },
     DeclareCContracts {
         header: String,
         module: String,
+        #[schemars(length(min = 1, max = native::c_interface::MAX_SYMBOLS))]
         contracts: Vec<native::c_interface::contract::ContractSpec>,
     },
     RetainCObservations {
@@ -142,6 +146,7 @@ pub(crate) enum Request {
     },
     RestoreResultFields {
         requirement: Id,
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
         reference_commit: String,
     },
     SetEntry {

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 pub(crate) struct FileReductions {
     function: Id,
     reducers: Vec<Reducer>,
+    #[schemars(range(min = 1, max = crate::model::BYTE_LIMIT))]
     max_buffer_bytes: u32,
 }
 

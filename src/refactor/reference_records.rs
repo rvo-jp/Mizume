@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct ReferenceRecordExamples {
     source_entry: Id,
     function: Id,
+    #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
     pub(crate) reference_commit: String,
     pub(crate) reference_snapshot: String,
     reference_function: Id,

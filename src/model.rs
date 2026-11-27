@@ -14,7 +14,7 @@ pub const USAGE_EXIT: u8 = 64;
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, schemars::JsonSchema,
 )]
 #[serde(transparent)]
-pub struct Id(pub u32);
+pub struct Id(#[schemars(range(min = 1))] pub u32);
 
 impl fmt::Display for Id {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -107,8 +107,10 @@ pub(crate) enum ReadLimitScope {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CallScope {
+    #[schemars(length(min = 1), extend("uniqueItems" = true))]
     pub(crate) modules: Vec<Id>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(extend("uniqueItems" = true))]
     pub(crate) except_callers: Vec<Id>,
 }
 
@@ -122,6 +124,7 @@ pub(crate) struct ParameterSource {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ParameterFlow {
+    #[schemars(length(min = 1))]
     pub(crate) sources: Vec<ParameterSource>,
     pub(crate) target_parameter: Id,
     pub(crate) previous: Literal,
@@ -215,6 +218,7 @@ pub struct CSignature {
 pub struct CBufferResult {
     pub record: Id,
     pub returned: Id,
+    #[schemars(length(min = 1))]
     pub lengths: Vec<CLengthResult>,
 }
 
@@ -256,6 +260,7 @@ pub(crate) fn c_resource_pointer(tag: &str) -> Cow<'_, str> {
 #[serde(deny_unknown_fields)]
 pub struct CReleaseRetry {
     pub retained_result: Literal,
+    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
     pub fallback: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_returns: Option<CAbiType>,
@@ -330,15 +335,6 @@ pub enum NativeTarget {
     LinuxX86_64Gnu,
 }
 
-impl NativeTarget {
-    pub const ALL: [Self; 4] = [
-        Self::MacArm64,
-        Self::MacX86_64,
-        Self::LinuxAarch64Gnu,
-        Self::LinuxX86_64Gnu,
-    ];
-}
-
 pub(crate) type ArchiveTargets = BTreeMap<NativeTarget, String>;
 
 pub(crate) fn archive_targets<'de, D: serde::Deserializer<'de>>(
@@ -364,7 +360,7 @@ impl<'a> ArchiveSource<'a> {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ArchivePin {
-    Digest(String),
+    Digest(#[schemars(regex(pattern = "^[0-9a-f]{64}$"))] String),
     Shared { dependency: Id },
 }
 
@@ -607,6 +603,7 @@ impl Delegation {
 pub struct ArgumentPack {
     pub start: usize,
     pub record: Id,
+    #[schemars(length(min = 2), extend("uniqueItems" = true))]
     pub fields: Vec<Id>,
 }
 
@@ -737,7 +734,7 @@ pub enum Input {
     I32(i32),
     Bool(bool),
     Path(String),
-    Bytes(Arc<[u8]>),
+    Bytes(#[schemars(length(max = BYTE_LIMIT))] Arc<[u8]>),
     Output {
         output: OutputFixture,
     },
@@ -792,8 +789,10 @@ impl Input {
 )]
 #[serde(deny_unknown_fields)]
 pub struct OutputFixture {
+    #[schemars(length(max = BYTE_LIMIT))]
     pub initial: Arc<[u8]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = BYTE_LIMIT))]
     pub expected: Option<Arc<[u8]>>,
 }
 
@@ -801,7 +800,7 @@ pub struct OutputFixture {
 #[serde(untagged)]
 enum FixtureValue {
     Text(String),
-    Bytes(Vec<u8>),
+    Bytes(#[schemars(length(max = BYTE_LIMIT))] Vec<u8>),
     Repeat(RepeatedByte),
 }
 
@@ -809,6 +808,7 @@ enum FixtureValue {
 #[serde(deny_unknown_fields)]
 pub struct RepeatedByte {
     byte: u8,
+    #[schemars(range(max = BYTE_LIMIT))]
     count: usize,
 }
 
@@ -942,6 +942,7 @@ impl Operator {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ApprovedPostcondition {
+    #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
     pub commit: String,
     // This is an allocation in the approved commit, not a current graph edge.
     pub predicate: Id,
@@ -970,12 +971,17 @@ pub enum Node {
         targets: Option<ArchiveTargets>,
     },
     CResource {
+        /// Opaque C struct tag, or void for a handle represented by void *.
+        /// Borrowing still requires the graph resource ID.
+        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         c_tag: String,
+        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         acquire: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         acquire_params: Vec<CAbiType>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         acquire_borrow: Option<CResourceBorrow>,
+        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
@@ -987,6 +993,7 @@ pub enum Node {
         archive: Option<ArchivePin>,
     },
     CImport {
+        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         symbol: String,
         signature: CSignature,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -994,6 +1001,7 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<CBufferResult>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[schemars(extend("uniqueItems" = true))]
         non_null_empty: Vec<usize>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         borrow: Option<CResourceBorrow>,
@@ -1001,6 +1009,7 @@ pub enum Node {
         layout: Option<CArgumentLayout>,
     },
     CExport {
+        #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
         symbol: String,
         function: Id,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1053,6 +1062,7 @@ pub enum Node {
         ty: Type,
         elements: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(range(max = i32::MAX))]
         repeat: Option<u32>,
     },
     StoreElement {
@@ -1186,6 +1196,7 @@ pub enum Node {
         state: Id,
         byte: Id,
         update: Id,
+        #[schemars(range(min = 1, max = BYTE_LIMIT))]
         max_buffer_bytes: u32,
     },
     Binary {
@@ -1212,6 +1223,7 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         preserve_reference: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
         preserve_result_from: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         postcondition: Option<ApprovedPostcondition>,
@@ -1256,7 +1268,7 @@ mod size_value {
     #[serde(untagged)]
     pub(super) enum Wire {
         Integer(u64),
-        Decimal(String),
+        Decimal(#[schemars(regex(pattern = "^(0|[1-9][0-9]{0,19})$"))] String),
     }
 
     pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {

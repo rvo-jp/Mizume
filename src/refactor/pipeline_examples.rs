@@ -11,6 +11,7 @@ use std::{collections::BTreeSet, path::Path};
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Source {
+    #[schemars(regex(pattern = crate::history::COMMIT_ID_PATTERN))]
     commit: String,
     entry: Id,
 }

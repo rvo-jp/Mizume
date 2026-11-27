@@ -2,6 +2,17 @@
 
 Codex CLI と Claude Code は、Mizume をローカルの stdio MCP サーバーとして起動できる。サーバーは設定された一つの SPG を扱う。専用モデルのセットアップは不要。
 
+現在の完全な編集定義とノード一覧は、Kernel が逆シリアライズする Rust の型から生成する。ノード種別ごとに必須項目と値の型を定め、共通の型は各 MCP スキーマ内の `$defs` で共有する。送信前のスキーマ検証で真偽値への整数の指定や整数幅の超過を検出できる。対象 ID の存在や保持条件など、プログラムに依存する判定は Kernel が行う。
+
+同じ11ツールを持つ変更前後では、MCP の `tools/list` が全スキーマ141,297→123,149バイト、既定94,274→81,027バイト、簡潔版42,106→33,760バイトになった。独立した Draft 2020-12 検証器で既存の編集例795件と境界28件を照合した。各方式で不合格の変更は発行せず、合格した候補は実行できた。この計測ではクライアントごとのスキーマ処理とモデルのトークン使用量は測っていない。 [結果](measurements/agent-wire-schema/results.json)
+
+再計測では変更前と現行の実行ファイルを用意する。スキーマ検査には Python の `jsonschema` を使う。
+
+```sh
+python3 -m benchmarks.agents.mcp_catalog --binary /path/to/mizume
+python3 -m benchmarks.agents.mcp_wire_schema /path/to/baseline/mizume /path/to/mizume
+```
+
 Codex CLI 0.171.0-alpha.13 では構造編集からコンパイル・採点まで実測した。Claude Code 2.1.330 は一時設定で `mcp list` の接続を確認した。エージェントの編集比較は Codex CLI の試行に基づく。[比較評価](EVALUATION.md)。
 
 リポジトリのルートで `cargo build --locked` を実行し、次のように登録する。例ではプロジェクトを `demo.spg.json` としている。対象ディレクトリは事前に用意する。

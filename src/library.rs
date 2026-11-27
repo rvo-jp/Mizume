@@ -14,6 +14,8 @@ use std::{
     fmt::Write,
 };
 
+pub(crate) const C_SYMBOL_PATTERN: &str = "^[A-Za-z_][A-Za-z0-9_]*$";
+
 pub fn valid_symbol(symbol: &str) -> bool {
     let mut bytes = symbol.bytes();
     bytes

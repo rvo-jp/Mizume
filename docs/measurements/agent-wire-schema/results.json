@@ -1,0 +1,186 @@
+{
+  "baseline_commit": "c9241c2",
+  "host": "macOS arm64",
+  "baseline": {
+    "binary_sha256": "348df3a32b7891467477f794f66d059a30a0a03f3ebfd5d2ad7508a0c653065b",
+    "protocol": [
+      {
+        "profile": "full",
+        "catalog_bytes": 141297,
+        "full_apply_reply_bytes": 64115,
+        "full_deliver_reply_bytes": 60545,
+        "passed": true
+      },
+      {
+        "profile": "standard",
+        "catalog_bytes": 94274,
+        "full_apply_reply_bytes": 64115,
+        "full_deliver_reply_bytes": 60545,
+        "passed": true
+      },
+      {
+        "profile": "compact",
+        "catalog_bytes": 42106,
+        "full_apply_reply_bytes": 64115,
+        "full_deliver_reply_bytes": 60545,
+        "passed": true
+      }
+    ]
+  },
+  "typed_schema": {
+    "binary_sha256": "8fd200492422eba8f33aec3c1910bd21f2645df97e3c6287db7bb3a2c635c37d",
+    "protocol": [
+      {
+        "profile": "full",
+        "catalog_bytes": 123149,
+        "full_apply_reply_bytes": 58356,
+        "full_deliver_reply_bytes": 54786,
+        "passed": true
+      },
+      {
+        "profile": "standard",
+        "catalog_bytes": 81027,
+        "full_apply_reply_bytes": 58356,
+        "full_deliver_reply_bytes": 54786,
+        "passed": true
+      },
+      {
+        "profile": "compact",
+        "catalog_bytes": 33760,
+        "full_apply_reply_bytes": 58356,
+        "full_deliver_reply_bytes": 54786,
+        "passed": true
+      }
+    ]
+  },
+  "validation": {
+    "validator": "jsonschema 4.25.1 (Draft 2020-12)",
+    "tools_per_profile": 11,
+    "profiles_checked": 3,
+    "accepted_existing_example_edits": {
+      "create.jsonl": 41,
+      "frame-filter.jsonl": 99,
+      "hex.jsonl": 134,
+      "histogram.jsonl": 111,
+      "rle.jsonl": 99,
+      "tally.jsonl": 42,
+      "tsv.jsonl": 265,
+      "update.jsonl": 4
+    },
+    "accepted_existing_example_edits_total": 795,
+    "boundary_cases": {
+      "bool": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "bool_with_integer": {
+        "before_valid": true,
+        "after_valid": false
+      },
+      "i32_boundary": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "i32_overflow": {
+        "before_valid": true,
+        "after_valid": false
+      },
+      "size_full_unsigned": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "size_max_numeric": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "size_overflow_numeric": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "size_bad_text": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "size_leading_zero": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "zero_id": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "valid_symbol": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "invalid_symbol": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "valid_typed_scalar_c_import": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "invalid_c_pointer_return": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "archive_digest": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "archive_target": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "archive_conflicting": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "archive_null_targets": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "archive_unknown_target": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "archive_empty_targets": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "archive_bad_digest": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "default_read_limit": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "default_read_limit_overflow": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "explicit_read_limit_overflow": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "invocation_limit": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "invocation_limit_overflow": {
+        "before_valid": false,
+        "after_valid": false
+      },
+      "full_reference_commit": {
+        "before_valid": true,
+        "after_valid": true
+      },
+      "abbreviated_reference_commit": {
+        "before_valid": false,
+        "after_valid": false
+      }
+    }
+  }
+}

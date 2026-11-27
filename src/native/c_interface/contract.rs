@@ -9,10 +9,12 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Generate a public SPG function that forwards the logical arguments to this C import.
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImportWrapper {
     module: IdOrName,
+    #[schemars(length(min = 1))]
     name: String,
     parameters: Vec<String>,
 }

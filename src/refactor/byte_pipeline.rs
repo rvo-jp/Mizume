@@ -60,6 +60,7 @@ pub(crate) fn compatible_accumulators<'a>(
 pub(crate) struct BytePipelines {
     header: String,
     accumulator: IdOrName,
+    #[schemars(length(min = 1, max = crate::native::c_interface::MAX_SYMBOLS))]
     pipelines: Vec<Pipeline>,
     #[serde(default)]
     retained: bool,
@@ -69,6 +70,7 @@ pub(crate) struct BytePipelines {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Pipeline {
+    #[schemars(regex(pattern = crate::library::C_SYMBOL_PATTERN))]
     symbol: String,
     views: Option<Vec<usize>>,
 }

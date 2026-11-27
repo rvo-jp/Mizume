@@ -57,41 +57,39 @@ fn mcp_handshake_supplies_the_starting_revision_for_a_direct_edit() {
     }
 }
 
+fn schema_variant<'a>(schema: &'a Value, tag: &str, name: &str) -> &'a Value {
+    schema["oneOf"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|variant| variant["properties"][tag]["const"] == name)
+        .unwrap()
+}
+
 #[test]
 fn mcp_describes_accepted_node_and_edit_fields() {
-    fn shape<'a>(schema: &'a Value, tag: &str, name: &str) -> &'a Value {
-        schema["oneOf"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|branch| {
-                let discriminator = &branch["properties"][tag];
-                discriminator["const"] == name
-                    || discriminator["enum"]
-                        .as_array()
-                        .is_some_and(|names| names.iter().any(|value| value == name))
-            })
-            .unwrap()
-    }
-
     let temp = tempfile::tempdir().unwrap();
     let mut session = Session::open_as("mcp", &temp.path().join("project.spg.json"));
     initialize(&mut session, "2025-11-25");
     let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
     assert!(!failed, "{apply}");
     let edits = &apply["inputSchema"]["properties"]["edits"]["items"];
-    assert_eq!(shape(edits, "op", "insert")["required"], json!(["node"]));
     assert_eq!(
-        shape(edits, "op", "set_entry")["required"],
-        json!(["entry"])
+        schema_variant(edits, "op", "insert")["required"],
+        json!(["op", "node"])
+    );
+    assert_eq!(
+        schema_variant(edits, "op", "set_entry")["required"],
+        json!(["op", "entry"])
     );
     assert!(
-        !edits["properties"]["op"]["enum"]
+        edits["oneOf"]
             .as_array()
             .unwrap()
-            .contains(&json!("begin"))
+            .iter()
+            .all(|edit| edit["properties"]["op"]["const"] != "begin")
     );
-    let reductions = shape(edits, "op", "implement_file_reductions");
+    let reductions = schema_variant(edits, "op", "implement_file_reductions");
     for field in ["function", "reducers", "max_buffer_bytes"] {
         assert!(
             reductions["required"]
@@ -101,7 +99,16 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         );
     }
 
-    let resource = shape(&edits["properties"]["node"], "kind", "with_c_resource");
+    let nodes = &apply["inputSchema"]["$defs"]["Node"];
+    assert_eq!(
+        schema_variant(nodes, "kind", "bool")["properties"]["value"],
+        json!({"type":"boolean"})
+    );
+    assert_eq!(
+        schema_variant(nodes, "kind", "i32")["properties"]["value"]["maximum"],
+        i32::MAX
+    );
+    let resource = schema_variant(nodes, "kind", "with_c_resource");
     let (failed, guide) = tool(&mut session, "describe", json!({}));
     assert!(!failed, "{guide}");
     let line = guide["nodes"]
@@ -116,12 +123,7 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         "on_release_retained",
         "release_result",
     ] {
-        assert!(
-            resource["propertyNames"]["enum"]
-                .as_array()
-                .unwrap()
-                .contains(&json!(field))
-        );
+        assert!(resource["properties"].get(field).is_some());
         assert!(
             !resource["required"]
                 .as_array()
@@ -130,12 +132,7 @@ fn mcp_describes_accepted_node_and_edit_fields() {
         );
         assert!(line.contains(&format!("`{field}`")), "{line}");
     }
-    assert!(
-        !resource["propertyNames"]["enum"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("name"))
-    );
+    assert!(resource["properties"].get("name").is_none());
     let (failed, result) = tool(
         &mut session,
         "apply",
@@ -158,8 +155,7 @@ fn mcp_advertises_the_file_read_limits_checked_by_the_kernel() {
     initialize(&mut session, "2025-11-25");
     let (failed, apply) = tool(&mut session, "describe", json!({"tool":"apply"}));
     assert!(!failed, "{apply}");
-    let read_limit = &apply["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"]["properties"]
-        ["file_read_limits"]["items"];
+    let read_limit = &apply["inputSchema"]["$defs"]["FileReadLimit"];
     let per_read = 8 * 1024 * 1024;
     assert_eq!(read_limit["properties"]["scope"]["default"], "per_read");
     assert_eq!(read_limit["if"]["required"], json!(["scope"]));
@@ -235,48 +231,60 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     let listed = rpc(&mut session, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    let edit = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"];
-    let node = &edit["node"];
-    assert_eq!(node["required"], json!(["kind"]));
-    let fields = &node["properties"];
-    assert_eq!(fields["targets"]["oneOf"][0]["type"], "array");
-    assert_eq!(fields["targets"]["oneOf"][1], edit["targets"]);
-    assert_eq!(edit["targets"]["type"], "object");
-    assert!(
-        edit["op"]["enum"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("update_native_archive"))
+    let schema = &tools[3]["inputSchema"];
+    let definitions = &schema["$defs"];
+    let nodes = &definitions["Node"];
+    let edit = schema_variant(
+        &schema["properties"]["edits"]["items"],
+        "op",
+        "update_native_archive",
+    );
+    let archive = schema_variant(nodes, "kind", "native_archive");
+    assert_eq!(archive["properties"]["targets"]["type"], "object");
+    assert_eq!(
+        archive["properties"]["targets"]["properties"],
+        edit["properties"]["targets"]["properties"]
     );
     assert_eq!(
-        fields["result"]["oneOf"][1]["required"],
+        definitions["CBufferResult"]["required"],
         json!(["record", "returned", "lengths"])
     );
     assert!(
-        fields["signature"]["properties"]["params"]["items"]["enum"]
+        definitions["CAbiType"]["enum"]
             .as_array()
             .unwrap()
             .contains(&json!("mutable_u8_bytes"))
     );
-    assert_eq!(fields["non_null_empty"]["uniqueItems"], true);
-    let files = &fields["files"]["properties"];
-    for (field, types) in [
-        ("setup", json!(["string", "array"])),
-        ("expect", json!(["string", "array", "null"])),
-    ] {
-        let options = &files[field]["additionalProperties"]["oneOf"];
-        assert_eq!(
-            options[1]["properties"]["count"]["maximum"],
-            8 * 1024 * 1024
-        );
-        let contents = &options[0];
-        assert_eq!(contents["type"], types);
-        assert_eq!(
-            contents["items"],
-            json!({"type":"integer","minimum":0,"maximum":255})
-        );
-        assert_eq!(contents["maxItems"], 8 * 1024 * 1024);
-    }
+    assert_eq!(
+        definitions["CScalar"]["enum"],
+        json!(["i32", "u32", "size"])
+    );
+    assert_eq!(
+        schema_variant(nodes, "kind", "c_import")["properties"]["non_null_empty"]["uniqueItems"],
+        true
+    );
+    assert_eq!(
+        definitions["RepeatedByte"]["properties"]["count"]["maximum"],
+        8 * 1024 * 1024
+    );
+    let contents = definitions["FileContents"]["anyOf"].as_array().unwrap();
+    assert!(contents.iter().any(|shape| shape["type"] == "string"));
+    let bytes = contents
+        .iter()
+        .find(|shape| shape["type"] == "array")
+        .unwrap();
+    assert_eq!(bytes["maxItems"], 8 * 1024 * 1024);
+    assert_eq!(
+        bytes["items"],
+        json!({"type":"integer","minimum":0,"maximum":255})
+    );
+    assert!(
+        definitions["FileCheck"]["properties"]["expect"]["additionalProperties"]["anyOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|shape| shape["type"] == "null")
+    );
     assert_eq!(
         tools
             .iter()

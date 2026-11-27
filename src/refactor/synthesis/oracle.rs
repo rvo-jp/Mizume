@@ -16,6 +16,7 @@ use std::path::Path;
 pub(crate) struct Oracle {
     file: String,
     header: String,
+    #[schemars(regex(pattern = "^[0-9a-f]{64}$"))]
     sha256: String,
     export: Id,
 }

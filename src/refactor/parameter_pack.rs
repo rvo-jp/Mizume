@@ -28,6 +28,7 @@ pub(crate) struct PackParameters {
 struct PackSelection {
     start: usize,
     record: Id,
+    #[schemars(length(min = 2), extend("uniqueItems" = true))]
     fields: Option<Vec<Id>>,
 }
 

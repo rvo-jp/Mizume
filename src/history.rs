@@ -13,6 +13,8 @@ use std::{
     vec::IntoIter,
 };
 
+pub(crate) const COMMIT_ID_PATTERN: &str = "^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$";
+
 const MAX_COMMITS: usize = 33; // HEAD and at most 32 first parents.
 const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024;
 
