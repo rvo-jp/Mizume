@@ -70,6 +70,22 @@ Git 側にはプロセス起動と圧縮の時間が入り、SQLite 側は接続
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_authority /path/to/mizume
 ```
 
+#### ノード単位の差分を読み書きする試作
+
+検証済みの約6万ノードから、整数リテラル一つを12回変更した。変更済みのデータと版のハッシュを用意した時点から、SQLite への候補格納と条件付き参照更新を測った。読取りは12版目の5試行、格納は12回の中央値で、接続開始を含む。単位はミリ秒。
+
+| 保存データ | 格納と参照更新 | 1ノード取得 | 全体をデータとして復元 | SQLite ファイル |
+| --- | ---: | ---: | ---: | ---: |
+| 全量 JSON | 38.1 | 18.2 | 65.5 | 75.8 MB |
+| 全量 JSONB | 33.1 | 2.9 | 64.5 | 35.9 MB |
+| ノード差分 | 2.0 | 1.4 | 227.5 | 8.6 MB |
+
+差分は版と ID の複合主キーで検索した。独立した枝で、削除済みノードが祖先から復活せず、未確定の枝と親版を復元できることも確認した。同じ13版を保持した Git のオブジェクトは、格納直後6.6 MB、パック後0.44 MBだった。この試作の全体復元は Python でノードごとにデコードする。保存時の差分抽出・ハッシュ計算・検証時間は測定範囲外で、現行 Kernel は起動時に全体を読む。製品に使う判断には、全体読込みを省く局所照会と全体復元の費用を同時に確かめる。 [試行データ](measurements/snapshot-deltas/results.json)・[再現コード](../benchmarks/migration/snapshot_deltas.py)
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_deltas /path/to/mizume
+```
+
 ### ネイティブ出力のアーキテクチャ
 
 macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
