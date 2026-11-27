@@ -1,0 +1,11 @@
+{
+  "bad_references_or_budget_rejected": true,
+  "binary_sha256": "88b86fd714f643394d1577a6a01494e4843596c69cb08ab36ed40fffae4ca82c",
+  "cases": 2,
+  "equivalent_proposals": true,
+  "explicit_request_bytes": 448,
+  "fmt": "10.0.0",
+  "reference_request_bytes": 82,
+  "targets": 4,
+  "verified_examples": 10
+}

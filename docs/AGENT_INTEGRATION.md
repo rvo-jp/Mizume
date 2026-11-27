@@ -213,6 +213,8 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。Kernel は記録元の SPG のハッシュを照合し、各例を一つのトランザクションで追加する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](PROTOCOL.md#旧ライブラリから保持例を準備する)・[zlib の実測](studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
 
+入力を保存済みなら、`cases` に `{"from_requirement":42}` を指定して再利用できる。古い出力期待値を転記する工程は省ける。新しく観測した結果を承認してから保存する。 [再利用の計測](studies/C_HEADER_BINDINGS.md#保存された入力を外部ライブラリで再利用する)
+
 同じ入力で複数の入口を比べるときは、入力ファイルに `exports:[6,12]` と共通の `cases` を指定する。確認後、一つの `retain_c_observations` で入口ごとの例と要求 ID をまとめて取得できる。
 
 ### 変更範囲と検証状況を確認する

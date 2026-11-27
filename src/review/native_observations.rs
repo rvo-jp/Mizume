@@ -4,7 +4,7 @@ use crate::{
     check::{input_values_compatible, return_value_compatible, validate},
     kernel::{Outcome, failure, insert_node},
     library,
-    model::{CSignatureRef, Graph, Id, Input, Literal, ReturnValue, Type},
+    model::{CSignatureRef, Graph, Id, Input, Literal, Node, ReturnValue, Type},
     native,
     refactor::retained_return_example,
     store::{fingerprint, load_snapshot},
@@ -12,6 +12,7 @@ use crate::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::Read,
@@ -26,15 +27,74 @@ const MAX_MANIFEST_BYTES: u64 = 16 * 1_048_576;
 #[derive(Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum Suite {
-    Single { export: Id, cases: Vec<Probe> },
-    Shared { exports: Vec<Id>, cases: Vec<Probe> },
+    Single {
+        export: Id,
+        cases: Vec<ProbeSpec>,
+    },
+    Shared {
+        exports: Vec<Id>,
+        cases: Vec<ProbeSpec>,
+    },
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Probe {
+#[serde(untagged, deny_unknown_fields)]
+enum ProbeSpec {
+    Values {
+        statement: String,
+        inputs: Vec<Input>,
+    },
+    Reference {
+        from_requirement: Id,
+        statement: Option<String>,
+    },
+}
+
+struct Probe<'a> {
     statement: String,
-    inputs: Vec<Input>,
+    inputs: Cow<'a, [Input]>,
+}
+
+impl ProbeSpec {
+    fn resolve(self, graph: &Graph) -> Outcome<Probe<'_>> {
+        let (statement, inputs) = match self {
+            Self::Values { statement, inputs } => (statement, Cow::Owned(inputs)),
+            Self::Reference {
+                from_requirement,
+                statement,
+            } => {
+                let Some(Node::Requirement {
+                    targets,
+                    inputs,
+                    expected_result: Some(_),
+                    substitute: None,
+                    ..
+                }) = graph.nodes.get(&from_requirement)
+                else {
+                    return Err(invalid(format!(
+                        "requirement {from_requirement} is not a direct return example"
+                    )));
+                };
+                if targets.len() != 1 {
+                    return Err(invalid(format!(
+                        "requirement {from_requirement} needs one direct example target"
+                    )));
+                }
+                let statement = statement.unwrap_or_else(|| format!(
+                    "Observe the result and output for the saved input in requirement {from_requirement}"
+                ));
+                (statement, Cow::Borrowed(inputs.as_slice()))
+            }
+        };
+        Ok(Probe { statement, inputs })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FixtureUse {
+    Probe,
+    SavedInput,
+    Recorded,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -83,6 +143,10 @@ pub(crate) fn observe(
         Suite::Shared { exports, cases } => (false, exports, cases),
     };
     validate_scope(&exports, exports.len().saturating_mul(cases.len()))?;
+    let mut cases = cases
+        .into_iter()
+        .map(|case| case.resolve(&graph))
+        .collect::<Outcome<Vec<_>>>()?;
     let statement_bytes: usize = cases
         .iter()
         .map(|case| {
@@ -103,12 +167,31 @@ pub(crate) fn observe(
         bytes += validate_inputs(
             &graph,
             signature,
-            cases
-                .iter()
-                .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
-            false,
+            cases.iter().map(|case| {
+                let phase = match case.inputs {
+                    Cow::Borrowed(_) => FixtureUse::SavedInput,
+                    Cow::Owned(_) => FixtureUse::Probe,
+                };
+                (case.statement.as_str(), case.inputs.as_ref(), phase)
+            }),
         )?;
         validate_fixture_budget(bytes)?;
+    }
+    for probe in &mut cases {
+        if let Cow::Borrowed(inputs) = probe.inputs {
+            probe.inputs = Cow::Owned(
+                inputs
+                    .iter()
+                    .cloned()
+                    .map(|mut input| {
+                        if let Input::Output { output } = &mut input {
+                            output.expected = None;
+                        }
+                        input
+                    })
+                    .collect(),
+            );
+        }
     }
     let graph_sha256 = digest(&graph)?;
     confirm_public_header(&graph, header, exports.iter().copied())?;
@@ -133,7 +216,7 @@ pub(crate) fn observe(
             examples.push((
                 Id((examples.len() + 1) as u32),
                 target.as_slice(),
-                probe.inputs.as_slice(),
+                probe.inputs.as_ref(),
                 placeholder,
             ));
         }
@@ -158,7 +241,7 @@ pub(crate) fn observe(
                 .iter()
                 .zip(checks.by_ref())
                 .map(|(probe, check)| {
-                    let mut inputs = probe.inputs.clone();
+                    let mut inputs = probe.inputs.as_ref().to_vec();
                     for (argument, observed) in check.captured {
                         let Input::Output { output } = &mut inputs[argument] else {
                             unreachable!("captured output fixture index");
@@ -244,11 +327,13 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
         bytes += validate_inputs(
             graph,
             signature,
-            entry
-                .cases
-                .iter()
-                .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
-            true,
+            entry.cases.iter().map(|case| {
+                (
+                    case.statement.as_str(),
+                    case.inputs.as_slice(),
+                    FixtureUse::Recorded,
+                )
+            }),
         )?;
         validate_fixture_budget(bytes)?;
         validate_results(graph, signature, &entry.cases)?;
@@ -352,11 +437,10 @@ fn validate_fixture_budget(bytes: usize) -> Outcome<()> {
 fn validate_inputs<'a>(
     graph: &Graph,
     signature: CSignatureRef<'_>,
-    cases: impl Iterator<Item = (&'a str, &'a [Input])>,
-    retained: bool,
+    cases: impl Iterator<Item = (&'a str, &'a [Input], FixtureUse)>,
 ) -> Outcome<usize> {
     let mut total = 0usize;
-    for (index, (statement, inputs)) in cases.enumerate() {
+    for (index, (statement, inputs, phase)) in cases.enumerate() {
         if statement.trim().is_empty()
             || !signature
                 .params()
@@ -374,22 +458,25 @@ fn validate_inputs<'a>(
                 Input::Bytes(bytes) => bytes.len(),
                 Input::Output { output } => {
                     let length = output.initial.len();
-                    if retained {
-                        if output
-                            .expected
-                            .as_ref()
-                            .is_none_or(|bytes| bytes.len() != length)
+                    match phase {
+                        FixtureUse::Recorded
+                            if output
+                                .expected
+                                .as_ref()
+                                .is_none_or(|bytes| bytes.len() != length) =>
                         {
                             return Err(invalid(format!(
                                 "example {} needs all recorded output bytes",
                                 index + 1
                             )));
                         }
-                    } else if output.expected.is_some() {
-                        return Err(invalid(format!(
-                            "example {} must supply only initial output bytes for recording",
-                            index + 1
-                        )));
+                        FixtureUse::Probe if output.expected.is_some() => {
+                            return Err(invalid(format!(
+                                "example {} must supply only initial output bytes for recording",
+                                index + 1
+                            )));
+                        }
+                        _ => {}
                     }
                     length
                 }

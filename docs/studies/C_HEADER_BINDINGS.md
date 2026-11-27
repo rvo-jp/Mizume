@@ -51,6 +51,17 @@ fmt 10.0.0 の共有ライブラリから、同じ2入力で四つの公開入�
 python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources --capture-wrappers
 ```
 
+### 保存された入力を外部ライブラリで再利用する
+
+fmt 10.0.0 の二つの保存例を参照して、四入口を観測した。明示入力と参照入力で得た候補ファイルは同じで、戻り値と出力バイトを独立に照合した。入力ファイルは448バイトから82バイト。承認後に旧2件と新8件を再実行して合格した。存在しない種類の参照と128組を超える要求は拒否した。 [fmt の実測](../measurements/fmt-reuse-capture.json)
+
+XXH32 の1 MiBの入力とシードを実バイナリで再観測した。入力ファイルは3,743,865バイトから49バイト。戻り値549,617,062と候補ファイルは明示入力の場合と一致した。参照を使っても、同じ入力を二つにすると合計の1 MiBの上限で拒否した。計測したのは入力ファイルの大きさで、承認に使う候補ファイルの内容は通常どおり保存する。再計測ではネイティブ実行の期限を10秒に設定した。 [XXH32 の実測](../measurements/xxhash-native-observation-reference.json)
+
+```sh
+python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources --reuse-capture-inputs
+MIZUME_NATIVE_TIMEOUT_MS=10000 python3 -m benchmarks.xxhash.xxhash_call_synthesis --observe-native-reference
+```
+
 ## CRC32C の公開宣言を生成する
 
 Google CRC32C の公開 C 関数2件と下流レコード関数2件について、Kernel がヘッダーから公開宣言を生成した。エージェント向けの操作では、ヘッダーと C シンボルごとの実装関数 ID を指定する。Kernel が C の符号・幅とバイトビューのポインタ型・長さ位置を取り出し、生成宣言と物理シンボルを Clang で照合する。実行試験では、引数順、書き込み可能性、アセンブラー名、内部リンケージの想定を外れた指定を拒否して確定版を保持した。 [公開操作](../PROTOCOL.md#c-ヘッダーに合う公開宣言を作る)

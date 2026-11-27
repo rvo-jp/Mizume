@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from statistics import median
 import struct
+from subprocess import run as run_process
 from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
@@ -178,7 +179,7 @@ def import_wrappers(root, binary, sources):
     return dict(fmt=ALTERNATE, incorrect_parameter_count_preserved_snapshot=True, modes=mode_results)
 
 
-def capture_wrappers(root, binary, sources):
+def capture_fixture(root, binary, sources):
     _, independent = prepare(root, sources)
     header = bridge_header(root)
     old_library = root / library_name("control")
@@ -194,6 +195,11 @@ def capture_wrappers(root, binary, sources):
     probes = [dict(statement="Preserve the native formatting result", inputs=[
         {"output": {"initial": [0] * CAPACITY}}, list(struct.pack("=d", float(spec["value"]))),
     ]) for spec in INPUTS.values()]
+    return header, old_library, template, exports, probes, independent
+
+
+def capture_wrappers(root, binary, sources):
+    header, old_library, template, exports, probes, independent = capture_fixture(root, binary, sources)
     probe_path, report_path = root / "inputs.json", root / "recorded.json"
     raw = template.read_bytes()
     timings = {mode: [] for mode in ("serial", "batch")}
@@ -260,6 +266,60 @@ def capture_wrappers(root, binary, sources):
                 selected="native_both", modes=modes)
 
 
+def reuse_capture_inputs(root, binary, sources):
+    header, library, project, exports, probes, independent = capture_fixture(root, binary, sources)
+    probe_path = root / "inputs.json"
+    report_path = root / "recorded.json"
+    observe_command = [binary, "observe-library", project, library, header, probe_path]
+
+    def receive(groups, suites):
+        request = json.dumps(dict(groups, cases=suites), separators=(",", ":")).encode()
+        probe_path.write_bytes(request)
+        proposal = json.loads(command(observe_command, root))
+        return len(request), proposal
+
+    _, initial = receive(dict(export=exports["padded"]), probes)
+    report_path.write_text(json.dumps(initial))
+    reply, receipt = call(binary, project, "apply", dict(revision=1, edits=[
+        dict(op="retain_c_observations", observations=report_path.name),
+    ]))
+    assert not reply["isError"], receipt
+    ids = receipt["refactorings"][0]["retained_c_observations"]["requirements"]
+    referenced = [dict(from_requirement=id) for id in ids]
+    described = [dict(case, statement=f"Observe the result and output for the saved input in requirement {id}")
+                 for case,id in zip(probes, ids, strict=True)]
+    before = project.read_bytes()
+    scope = dict(exports=list(exports.values()))
+    raw_bytes, explicit = receive(scope, described)
+    ref_bytes, by_reference = receive(scope, referenced)
+    assert explicit == by_reference and project.read_bytes() == before
+    for entry, (name, expected_cases) in zip(by_reference["exports"], independent.items(), strict=True):
+        assert entry["export"] == exports[name]
+        for row, expected in zip(entry["cases"], expected_cases.values(), strict=True):
+            assert row["expected_result"] == len(expected)
+            assert bytes(row["inputs"][0]["output"]["expected"]) == expected.encode().ljust(CAPACITY, b"\x00")
+    for malformed in (
+        dict(export=exports["plain"],cases=[dict(from_requirement=exports["padded"])]),
+        dict(scope,cases=referenced*17),
+    ):
+        probe_path.write_text(json.dumps(malformed))
+        result = run_process(observe_command, cwd=root, capture_output=True, timeout=15)
+        assert result.returncode == 1 and json.loads(result.stdout)["diagnostics"][0]["code"] == "invalid_library_observations"
+        assert project.read_bytes() == before
+    report_path.write_text(json.dumps(by_reference))
+    reply, confirmed = call(binary, project, "apply", dict(revision=2, edits=[
+        dict(op="retain_c_observations", observations=report_path.name),
+    ]))
+    assert not reply["isError"], confirmed
+    written = confirmed["refactorings"][0]["retained_c_observations"]["exports"]
+    assert sum(len(group["requirements"]) for group in written) == len(exports)*len(probes)
+    verified = json.loads(command([binary,"check-library",project,library,header],root))
+    assert verified["checked_examples"] == 10, verified
+    return dict(fmt=ALTERNATE, binary_sha256=digest(binary), explicit_request_bytes=raw_bytes,
+                reference_request_bytes=ref_bytes, targets=len(exports), cases=len(probes),
+                equivalent_proposals=True, verified_examples=10, bad_references_or_budget_rejected=True)
+
+
 def run(root, binary, sources):
     archive, observed = prepare(root, sources)
 
@@ -314,9 +374,17 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--import-wrappers", action="store_true", help="construct and verify four typed header wrappers")
     modes.add_argument("--capture-wrappers", action="store_true", help="capture and approve four available native exports")
+    modes.add_argument("--reuse-capture-inputs", action="store_true", help="observe several native entries using retained inputs")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-fmt-selection-") as temporary:
-        experiment = capture_wrappers if args.capture_wrappers else import_wrappers if args.import_wrappers else run
+        if args.reuse_capture_inputs:
+            experiment = reuse_capture_inputs
+        elif args.capture_wrappers:
+            experiment = capture_wrappers
+        elif args.import_wrappers:
+            experiment = import_wrappers
+        else:
+            experiment = run
         result = experiment(Path(temporary).resolve(), args.binary.resolve(), args.archives.resolve())
     print(json.dumps(result, sort_keys=True, indent=2))
 

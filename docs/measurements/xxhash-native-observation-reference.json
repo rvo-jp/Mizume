@@ -1,0 +1,12 @@
+{
+  "binary_sha256": "777d9c4c4582df70409f924524a025b6133a21016afbe7678f9754d0dc30c222",
+  "input_bytes": 1048576,
+  "source_requirement": 228,
+  "export": 201,
+  "explicit_request_bytes": 3743865,
+  "reference_request_bytes": 49,
+  "result": 549617062,
+  "equivalent_proposals": true,
+  "aggregate_budget_preserved": true,
+  "native_timeout_ms": 10000
+}

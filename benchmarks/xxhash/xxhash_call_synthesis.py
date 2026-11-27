@@ -5,7 +5,9 @@ from collections import Counter
 import ctypes
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+from subprocess import run as run_process
 from tempfile import TemporaryDirectory
 from time import monotonic
 
@@ -455,6 +457,54 @@ def probe_api_example(binary, root, *, retain=False):
     return report
 
 
+def observe_native_reference(binary, root):
+    graph, _ = workload(root / "application", binary, 0)
+    state = json.loads(graph.read_bytes())
+    target, = [int(id) for id, node in state["nodes"].items() if node.get("symbol") == "XXH32"]
+    length, offset, seed = 1_048_576, 0, 1
+    expected = reference_data()[0][length, offset, seed]
+    payload = bytes(fixture_bytes(length, offset))
+    edits = GraphEdits(state["revision"], state["next_id"])
+    saved = edits.node("requirement", statement="Keep the pinned XXH32 result", targets=[target],
+                       retained=True, inputs=[list(payload),seed], expected_result=expected)
+    edits.commit(binary, graph)
+    before = graph.read_bytes()
+    assert json.loads(before)["format"] == 2 and len(payload) == length
+    artifact = build_library("mizume", graph.parent, root / "captured-library", binary)
+    header = graph.parent / "public.h"
+    response, created = call(binary, graph, "build", dict(artifact="c_header", output=header.name))
+    assert not response["isError"], created
+    manifest = root / "input.json"
+    command = [binary,"observe-library",graph,artifact,header,manifest]
+
+    def observe(probe):
+        request = json.dumps(probe, separators=(",", ":")).encode()
+        manifest.write_bytes(request)
+        result = run_process(command, cwd=root, capture_output=True, timeout=60)
+        assert result.returncode == 0, (result.stderr, result.stdout[:2048])
+        return len(request), json.loads(result.stdout)
+
+    reference = dict(from_requirement=saved)
+    statement = f"Observe the result and output for the saved input in requirement {saved}"
+    bytes_stated, explicit = observe(dict(export=target, cases=[dict(statement=statement, inputs=[list(payload), seed])]))
+    bytes_referenced, indirect = observe(dict(export=target, cases=[reference]))
+    assert explicit == indirect and graph.read_bytes() == before
+    row, = indirect["cases"]
+    assert row["expected_result"] == expected
+    assert bytes(row["inputs"][0]) == payload and row["inputs"][1] == seed
+
+    too_many = dict(export=target, cases=[reference,reference])
+    manifest.write_text(json.dumps(too_many))
+    refused = run_process(command, cwd=root, capture_output=True, timeout=15)
+    assert refused.returncode == 1 and json.loads(refused.stdout)["diagnostics"][0]["code"] == "invalid_library_observations"
+    assert graph.read_bytes() == before
+    return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), input_bytes=len(payload),
+                source_requirement=saved, export=target, explicit_request_bytes=bytes_stated,
+                reference_request_bytes=bytes_referenced, result=row["expected_result"],
+                equivalent_proposals=True, aggregate_budget_preserved=True,
+                native_timeout_ms=int(os.environ.get("MIZUME_NATIVE_TIMEOUT_MS", "2000")))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
@@ -463,12 +513,17 @@ def main():
     parser.add_argument("--alias-example", action="store_true", help="commit a verified alias from that saved input")
     parser.add_argument("--probe-api-example", action="store_true", help="run a saved input at an uncovered API")
     parser.add_argument("--retain-api-example", action="store_true", help="verify and store the approved API case by input reference")
+    parser.add_argument("--observe-native-reference", action="store_true",
+                        help="compare recording 1 MiB by literal input and by retained example")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
         root = Path(temp)
         binary = args.binary.resolve()
+        if args.observe_native_reference:
+            print(json.dumps(observe_native_reference(binary, root), indent=2))
+            return
         if args.alias_example:
             print(json.dumps(alias_example(binary, root), indent=2))
             return
