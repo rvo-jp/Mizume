@@ -98,6 +98,8 @@ C の利用側から調べる場合は `view:"public_c_api"` を使う。`names`
 
 `apply` に `revision` と `edits` を送る。編集の形は [JSON Lines の操作](PROTOCOL.md) の `insert`、`replace`、`remove`、`set_entry`、`set_requirement_retained`、`extract_parameter`、`introduce_variant`、`repair_literal` と共通。対象関数内で値が一意なら `literal:{"value":3}` のように指定できる。定数を引数化すると Kernel が型を決定し、対象の呼び出しを一括更新する。新しい引数と各呼び出しの従来値にも ID を割り当てる。通常の挿入ノードには、`overview` の `next_id` から順に ID が割り当てられる。同じ一括編集の中で、後から挿入するノードも参照できる。成功応答には新しいリビジョンと `inserted` の編集番号・割当 ID が返る。
 
+既存のモジュールに公開関数を加える場合は `export_function` にモジュールと関数の ID を指定する。新規関数の挿入と一緒に適用でき、公開一覧を取得して組み直す作業は Kernel が引き受ける。 [指定と確定時の検査](PROTOCOL.md#モジュールへ公開関数を加える)
+
 既存公開関数を保ち、新しい引数付き API を公開する場合は `introduce_variant` で呼び出し元モジュールを指定する。 [互換性を保つ引数化](PROTOCOL.md#公開関数の互換性を保つ引数化)
 
 連続するスカラー引数を既存レコードのフィールドへ束ねる場合は `pack_parameters` を使う。旧署名を保ち、指定モジュールの呼び出しと保存済みの直接例をまとめて移行できる。 [引数をレコードにまとめる操作](PROTOCOL.md#連続する引数をレコードにまとめる)

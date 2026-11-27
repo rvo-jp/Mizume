@@ -137,6 +137,14 @@ python3 -m benchmarks.files.histogram_role_controls
 python3 -m benchmarks.agents.api_file_policy_scope
 ```
 
+#### 公開関数の一覧を送り直さずに追加する
+
+モジュールの所属と公開の一覧を置換する編集と、`export_function` で新しい関数とモジュールの ID を指定する編集を、同じ200件から比較した。関数自体を含む編集配列は2,441バイトから568バイト。確定した SPG はバイト単位で一致し、両方式で保存例9件に合格した。独立実行では入力を保って出力を更新した。入出力を逆転した候補は両方式で同じモジュール契約が拒否した。 [編集・SPG ハッシュ・実行結果](../measurements/export-function.json)
+
+```sh
+python3 -m benchmarks.agents.api_file_policy_scope --export-function
+```
+
 ## 大きな保存入力を ID で参照する
 
 XXH32 のシード0と1について、上流の期待値を保存した同じ 1 MiB の入力から、二つの公開ラッパーの条件を導出した。候補を確定する前に494件をネイティブ検証した。 `case:{"from_requirement":709}` を付けた照会では `XXH32_record` が `matches`、`XXH32_unseeded` が `differs` を返した。

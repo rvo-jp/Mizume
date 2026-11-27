@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from benchmarks.agents.api_call_compatibility import CONTEXT, seed
+from benchmarks.files.histogram import expected
 from benchmarks.files.histogram_file_paths import PROBE, native_probe
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.recovery.literal_repair_replay import call
@@ -125,12 +126,55 @@ def compare(binary, root, count):
     return dict(public_functions=count, binary_sha256=sha256(binary.read_bytes()).hexdigest(), modes=output)
 
 
+def compare_publication(binary, root):
+    initial = root / "initial" / "project.spg.json"
+    roles, accepted, _ = seed(binary, initial, 200, "covered")
+    assert len(accepted) == len(roles) == 200
+    initial_graph = json.loads(initial.read_bytes())
+    module, node = target_module(initial_graph)
+    rule = dict(kind="requirement", retained=True, statement="Preserve input and output roles",
+                targets=[module], allowed_file_effects=CONTEXT["allowed_file_effects"])
+    reply, stored = apply(binary, initial, [dict(op="insert", node=rule)])
+    assert not reply["isError"], stored
+    approved = initial.read_bytes()
+    snapshot = json.loads(approved)
+    editions = {}
+    ids = []
+    for method in ("replace", "export_function"):
+        work = root / method
+        work.mkdir()
+        project = work / initial.name
+        project.write_bytes(approved)
+        for valid in (False, True):
+            new, _, edits = add_wrapper(snapshot, module, node, valid)
+            if method == "export_function":
+                edits[-1] = dict(op="export_function", module=module, function=new)
+            response, receipt = apply(binary, project, edits)
+            if valid:
+                assert not response["isError"] and len(receipt["verified_requirements"]) == 9, receipt
+            else:
+                assert response["isError"] and project.read_bytes() == approved, receipt
+                assert receipt["diagnostics"][0]["code"] == "file_path_not_allowed", receipt
+        editions[method] = dict(edit_bytes=size(edits), verified_saved_examples=9)
+        ids.append((new, project))
+    assert ids[0][1].read_bytes() == ids[1][1].read_bytes()
+    selected, project = ids[-1]
+    observed = verify_wrapper(binary, project, selected)
+    assert observed["input_hex"] == PROBE.hex() and observed["output_hex"] == expected(PROBE,"repair").hex()
+    return dict(binary_sha256=sha256(binary.read_bytes()).hexdigest(), public_functions=len(roles),
+                final_snapshot_sha256=sha256(ids[0][1].read_bytes()).hexdigest(), modes=editions,
+                both_rejected_the_fault=True, accepted_native=observed)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--export-function", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-api-file-policy-") as temporary:
-        print(json.dumps(compare(args.binary.resolve(), Path(temporary).resolve(), 200), indent=2))
+        binary, root = args.binary.resolve(), Path(temporary).resolve()
+        result = compare_publication(binary, root) if args.export_function else compare(binary, root, 200)
+        print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

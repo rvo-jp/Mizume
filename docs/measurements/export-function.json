@@ -1,0 +1,22 @@
+{
+  "binary_sha256": "af3337e077f90f780a31cc7454f65635280f0fa6cca84e52ab9e80394d7fe509",
+  "public_functions": 200,
+  "final_snapshot_sha256": "8e38e453315a2f2324d4f2f425ee09c81c08baa9b2d4b7ba83c7aa8161608cac",
+  "modes": {
+    "replace": {
+      "edit_bytes": 2441,
+      "verified_saved_examples": 9
+    },
+    "export_function": {
+      "edit_bytes": 568,
+      "verified_saved_examples": 9
+    }
+  },
+  "both_rejected_the_fault": true,
+  "accepted_native": {
+    "exit": 0,
+    "stdout": "",
+    "input_hex": "414241424142414241",
+    "output_hex": "363509350a363609340a"
+  }
+}

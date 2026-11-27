@@ -43,6 +43,10 @@ pub(crate) enum Request {
     Remove {
         id: Id,
     },
+    ExportFunction {
+        module: Id,
+        function: Id,
+    },
     DeriveExample(DerivedExample),
     DeriveCompatibilityPredicate(CompatibilityPredicate),
     InheritReferenceExamples(ReferenceRecordExamples),
@@ -327,6 +331,10 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             let (completion, verified) =
                 kernel.complete_dispatch(function, library, flag, retain_delegation)?;
             return Ok(json!({"completed_dispatch":completion,"verified_requirements":verified}));
+        }
+        Request::ExportFunction { module, function } => {
+            kernel.export_function(module, function)?;
+            return Ok(json!({"exported_function":{"module":module,"function":function}}));
         }
         Request::EnforceFilePolicy { requirement } => {
             return Ok(json!(kernel.enforce_file_policy(requirement)?));

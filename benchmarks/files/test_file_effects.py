@@ -208,6 +208,7 @@ class FileEffectTests(unittest.TestCase):
         members = [good, next_export, wrong_type]
         module_node = dict(kind="module", name="storage", functions=members, exports=[good])
         module = e.node(**module_node)
+        other = e.node("module", name="other", functions=[], exports=[])
         policy = e.node("requirement", statement="Use the designated input and output for every public storage API",
                         targets=[module], retained=True, allowed_file_effects=[
                             dict(effect="read",argument=0), dict(effect="write",argument=1),
@@ -220,7 +221,7 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(self.success("verify", strict=True)["structural"], [policy])
 
         initial = self.graph.read_bytes()
-        pending_export = dict(op="replace", id=module, node=dict(module_node, exports=[good, next_export]))
+        pending_export = dict(op="export_function", module=module, function=next_export)
         failed, result = self.tool("apply", revision=1, edits=[pending_export])
         self.assertTrue(failed, result)
         diagnostic, = result["diagnostics"]
@@ -231,11 +232,16 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(self.graph.read_bytes(), initial)
 
         failed, result = self.tool("apply", revision=1, edits=[
-            dict(pending_export, node=dict(module_node, exports=[good, wrong_type])),
+            dict(pending_export, function=wrong_type),
         ])
         self.assertTrue(failed, result)
         self.assertEqual(result["diagnostics"][0]["code"], "invalid_file_effect_requirement")
         self.assertIn(f"function {wrong_type}", result["diagnostics"][0]["message"])
+        self.assertEqual(self.graph.read_bytes(), initial)
+
+        failed, result = self.tool("apply", revision=1, edits=[dict(pending_export, module=other)])
+        self.assertTrue(failed, result)
+        self.assertEqual(result["diagnostics"][0]["code"], "function_owned_by_module")
         self.assertEqual(self.graph.read_bytes(), initial)
 
         invalid_rule = dict(kind="requirement", statement="An ID cannot apply to all current or future exports",
@@ -249,8 +255,12 @@ class FileEffectTests(unittest.TestCase):
             pending_export, dict(op="enforce_file_policy", requirement=policy),
         ])
         self.assertEqual(repaired["verified_requirements"], [example])
-        self.assertEqual(repaired["refactorings"][0]["routed_file_operations"], 1)
+        published, routed = repaired["refactorings"]
+        self.assertEqual(published["exported_function"], dict(module=module, function=next_export))
+        self.assertEqual(routed["routed_file_operations"], 1)
         graph = json.loads(self.graph.read_bytes())
+        self.assertEqual(graph["nodes"][str(module)]["functions"], members)
+        self.assertEqual(graph["nodes"][str(module)]["exports"], [good,next_export])
         self.assertEqual(graph["nodes"][str(path_of_write)], dict(kind="read", binding=new_params[1]))
         self.assertEqual(self.success("verify", strict=True)["structural"], [policy])
 

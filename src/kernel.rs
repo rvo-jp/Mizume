@@ -728,6 +728,61 @@ impl Kernel {
         }
     }
 
+    pub(crate) fn export_function(&mut self, module: Id, function: Id) -> Outcome<()> {
+        let graph = self.draft_mut()?;
+        match graph.nodes.get(&module) {
+            Some(Node::Module { .. }) => {}
+            Some(_) => {
+                return Err(failure(
+                    "expected_module",
+                    module,
+                    "select a module to add the public function",
+                ));
+            }
+            None => return Err(missing_node(module)),
+        }
+        match graph.nodes.get(&function) {
+            Some(Node::Function { .. }) => {}
+            Some(_) => {
+                return Err(failure(
+                    "expected_function",
+                    function,
+                    "select a function to export",
+                ));
+            }
+            None => return Err(missing_node(function)),
+        }
+        let owner = graph.nodes.iter().find_map(|(&id, node)| {
+            if id != module
+                && matches!(node, Node::Module { functions, .. } if functions.contains(&function))
+            {
+                Some(id)
+            } else {
+                None
+            }
+        });
+        if let Some(owner) = owner {
+            return Err(failure(
+                "function_owned_by_module",
+                function,
+                format!("function is already a member of module {owner}"),
+            ));
+        }
+        let Some(Node::Module {
+            functions, exports, ..
+        }) = graph.nodes.get_mut(&module)
+        else {
+            unreachable!("the target module was checked above");
+        };
+        if !functions.contains(&function) {
+            functions.push(function);
+        }
+        if !exports.contains(&function) {
+            exports.push(function);
+        }
+        Ok(())
+    }
+
     pub fn set_entry(&mut self, entry: Option<Id>) -> Outcome<()> {
         self.draft_mut()?.entry = entry;
         Ok(())
