@@ -97,6 +97,22 @@ def compare(binary, graph, publish, old, new, cases, boundary):
         *candidate(approved_call), *write.requests[1:],
         dict(op="replace", id=function["body"], node=dict(kind="block", statements=[local, reassigned])),
     ]
+    relayed = GraphEdits(state["revision"], edits.next_id)
+    record = boundary["result"]["record"]
+    fields = [{"field": field, "value": relayed.node(node(field)["ty"], value=0)}
+              for field in node(record)["fields"]]
+    initial = relayed.node("record_value", record=record, fields=fields)
+    assign_once = relayed.node("set", binding=local, value=result_id)
+    assigned_once = [
+        *candidate(approved_call), *relayed.requests[1:],
+        dict(op="replace", id=local, node=dict(kind="let", name="decoded", ty=function["returns"], value=initial)),
+        dict(op="replace", id=function["body"], node=dict(kind="block", statements=[local, assign_once])),
+    ]
+    reply, equivalent = run(edits=assigned_once, artifact="dylib",
+                            preserve_from=publish["preserve_from"], baseline_evidence=publish["baseline_evidence"])
+    if (reply["isError"] or equivalent["artifact"]["status"] != "verified"
+            or equivalent["preservation"]["baseline_evidence"]["used"] != len(cases)):
+        raise ValueError("the new API's result should pass the identical compatibility checks", equivalent)
     renamed = dict(op="replace", id=export, node=dict(boundary, symbol="renamed_decode_counts"))
     rejected = {}
     with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
@@ -110,6 +126,11 @@ def compare(binary, graph, publish, old, new, cases, boundary):
                     or graph.read_bytes() != saved or output.exists()):
                 raise ValueError("publication must reject the unproven source before writing", failure)
             rejected[name] = failure["diagnostics"][0]["code"]
+        reply_once, once = run(edits=assigned_once)
+        if (reply_once["isError"] or once["artifact"]["status"] != "verified"
+                or once["preservation"]["baseline_evidence"]["used"] != len(cases)
+                or graph.read_bytes() != saved or output.exists()):
+            raise ValueError("the pinned result check must accept the harmless assignment", once)
         reply, released = run(edits=candidate(approved_call), dry_run=False, export_library_evidence=True)
     expected = [dict(archive=archive, checked_import_symbols=2, checked_export_results=1)]
     if (reply["isError"] or released["artifact"]["status"] != "published"
@@ -119,7 +140,7 @@ def compare(binary, graph, publish, old, new, cases, boundary):
     observers = {name: zlib.grade_counts(output, cases, old["observations"], symbol=name)[name]
                  for name in (symbol, witness)}
     graph.write_bytes(saved)
-    return dict(approval=expected[0], required_return=rules[0],
+    return dict(approval=expected[0], required_return=rules[0], equivalent_assignment=once["artifact"]["status"],
                 prior_checks_on_obsolete=unchecked["preservation"]["baseline_evidence"]["used"],
                 prior_checks_on_release=released["preservation"]["baseline_evidence"]["used"],
                 rejected=rejected, independent_client=observers)

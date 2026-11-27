@@ -1,0 +1,299 @@
+{
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "examples": 117,
+  "mizume": {
+    "after": {
+      "baseline_implementations": [
+        "mizume",
+        "rust"
+      ],
+      "equivalent_assignment": "verified",
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "other_decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "old_compatibility_checks": 117,
+      "processor_sha256": "1a3bb6e9bc6ec3a9a27e810c77cda2f98023a5f4ef94fe0c7ffe0980db8ecc13",
+      "rejected": {
+        "missing_export": "missing_approved_c_export",
+        "obsolete": "unproven_native_export_result",
+        "reassigned": "unproven_native_export_result"
+      }
+    },
+    "before": {
+      "equivalent_assignment": "unproven_native_export_result",
+      "processor_sha256": "35a9a3c9fa15c1051c41a4dafb326e2fe72f42a5ec714a164776eff147495d27"
+    }
+  },
+  "native_target": "Darwin arm64",
+  "native_timeout_ms": 8000,
+  "required_return": {
+    "export": "decode_counts",
+    "import": "uncompress2_z"
+  },
+  "source_controls": {
+    "cpp": {
+      "assigned_once": {
+        "accepted": true,
+        "build_seconds": [
+          0.118801,
+          0.116359
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000156,
+          0.000152
+        ]
+      },
+      "direct": {
+        "accepted": true,
+        "build_seconds": [
+          0.089342,
+          0.08795
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000169,
+          0.000171
+        ]
+      },
+      "extracted": {
+        "accepted": true,
+        "build_seconds": [
+          0.084732,
+          0.082914
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000151,
+          0.000153
+        ]
+      },
+      "missing_export": {
+        "accepted": false,
+        "build_seconds": [
+          0.088112,
+          0.084273
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": null,
+        "old_checks": null,
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000151,
+          0.000138
+        ]
+      },
+      "obsolete": {
+        "accepted": false,
+        "build_seconds": [
+          0.085147,
+          0.083937
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000188,
+          0.000188
+        ]
+      },
+      "reassigned": {
+        "accepted": false,
+        "build_seconds": [
+          0.086325,
+          0.085206
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000195,
+          0.000205
+        ]
+      }
+    },
+    "rust": {
+      "assigned_once": {
+        "accepted": true,
+        "build_seconds": [
+          0.115447,
+          0.112155
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000134,
+          0.000133
+        ]
+      },
+      "direct": {
+        "accepted": true,
+        "build_seconds": [
+          0.099224,
+          0.113366
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000191,
+          0.000168
+        ]
+      },
+      "extracted": {
+        "accepted": true,
+        "build_seconds": [
+          0.0899,
+          0.090192
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2_z",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000153,
+          0.000138
+        ]
+      },
+      "missing_export": {
+        "accepted": false,
+        "build_seconds": [
+          0.083702,
+          0.082419
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": null,
+        "old_checks": null,
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000133,
+          0.000114
+        ]
+      },
+      "obsolete": {
+        "accepted": false,
+        "build_seconds": [
+          0.083481,
+          0.082225
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.000216,
+          0.000184
+        ]
+      },
+      "reassigned": {
+        "accepted": false,
+        "build_seconds": [
+          0.085164,
+          0.085475
+        ],
+        "independent_client": {
+          "failed": 0,
+          "passed": 126
+        },
+        "observed_return_from": "uncompress2",
+        "old_checks": {
+          "rejected": 0,
+          "verified": 117
+        },
+        "other_return_from": "uncompress2_z",
+        "return_check_seconds": [
+          0.00021,
+          0.000201
+        ]
+      }
+    }
+  },
+  "toolchain": {
+    "clang++": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)"
+  }
+}

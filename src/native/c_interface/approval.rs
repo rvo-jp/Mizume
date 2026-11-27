@@ -4,7 +4,7 @@ use crate::{
     history,
     kernel::{Outcome, failure},
     library,
-    model::{ArchivePin, Graph, Id, Node},
+    model::{ArchivePin, Graph, Id, Node, Role},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -168,14 +168,7 @@ fn confirm_export_results(graph: &Graph, approvals: &[Approval]) -> Outcome<()> 
     let exports: BTreeMap<_, _> = library::exports(graph)
         .map(|(id, symbol, function, _)| (symbol, (id, function)))
         .collect();
-    let reassigned: BTreeSet<_> = graph
-        .nodes
-        .values()
-        .filter_map(|node| match node {
-            Node::Set { binding, .. } => Some(*binding),
-            _ => None,
-        })
-        .collect();
+    let mut origins = BTreeMap::new();
     for approval in approvals {
         for rule in &approval.return_from {
             let (id, function) = exports.get(rule.export.as_str()).copied().ok_or_else(|| {
@@ -185,7 +178,7 @@ fn confirm_export_results(graph: &Graph, approvals: &[Approval]) -> Outcome<()> 
                     format!("the release must export {}", rule.export),
                 )
             })?;
-            if !return_import(graph, function, &reassigned).is_some_and(|import| {
+            if !return_import(graph, function, &mut origins).is_some_and(|import| {
                 graph.native_archive_pin(import) == Some(&ArchivePin::Shared { dependency: approval.archive })
                     && matches!(&graph.nodes[&import], Node::CImport { symbol, .. } if symbol == &rule.import)
             }) {
@@ -201,25 +194,118 @@ fn confirm_export_results(graph: &Graph, approvals: &[Approval]) -> Outcome<()> 
     Ok(())
 }
 
-/// Follow only the returned value on a normal return. Calls elsewhere in
-/// the body and possibly reassigned locals supply no evidence for this rule.
-fn return_import(graph: &Graph, function: Id, reassigned: &BTreeSet<Id>) -> Option<Id> {
-    let mut value = function;
+// A return's source is either a direct external call or the return of an
+// internal call. The latter is checked independently of the caller's locals.
+fn return_import(
+    graph: &Graph,
+    function: Id,
+    origins: &mut BTreeMap<Id, Option<Id>>,
+) -> Option<Id> {
+    let mut target = function;
     let mut seen = BTreeSet::new();
-    while seen.insert(value) {
-        value = match graph.nodes.get(&value)? {
-            Node::Function { result, .. } => *result,
-            Node::Call { function, .. } => *function,
-            Node::RecordGet { value, .. } => *value,
-            Node::Read { binding } if !reassigned.contains(binding) => {
-                let Node::Let { value, .. } = graph.nodes.get(binding)? else {
-                    return None;
-                };
-                *value
+    while seen.insert(target) {
+        match graph.nodes.get(&target)? {
+            Node::CImport { .. } => return Some(target),
+            Node::Function { body, result, .. } => {
+                target = (*origins
+                    .entry(target)
+                    .or_insert_with(|| return_source(graph, *body, *result)))?;
             }
-            Node::UnsafeCCall { import, .. } => return Some(*import),
             _ => return None,
-        };
+        }
     }
     None
+}
+
+fn return_source(graph: &Graph, body: Id, result: Id) -> Option<Id> {
+    let Node::Block { statements } = graph.nodes.get(&body)? else {
+        return None;
+    };
+    let mut locals = BTreeMap::new();
+    for &statement in statements {
+        let (binding, value) = match &graph.nodes[&statement] {
+            Node::Let { value, .. } => (statement, *value),
+            Node::Set { binding, value } => (*binding, *value),
+            _ => {
+                forget_conditional_writes(graph, statement, &mut locals);
+                continue;
+            }
+        };
+        // Evaluate using the values at this assignment, before replacing the
+        // destination. A previously saved copy retains its earlier source.
+        if let Some(origin) = value_source(graph, value, &locals) {
+            locals.insert(binding, origin);
+        } else {
+            locals.remove(&binding);
+        }
+    }
+    value_source(graph, result, &locals)
+}
+
+fn value_source(graph: &Graph, mut value: Id, locals: &BTreeMap<Id, Id>) -> Option<Id> {
+    loop {
+        match graph.nodes.get(&value)? {
+            Node::Call { function, .. } => return Some(*function),
+            Node::UnsafeCCall { import, .. } => return Some(*import),
+            Node::Read { binding } => return locals.get(binding).copied(),
+            Node::RecordGet { value: record, .. } => value = *record,
+            _ => return None,
+        }
+    }
+}
+
+fn forget_conditional_writes(graph: &Graph, statement: Id, locals: &mut BTreeMap<Id, Id>) {
+    let mut pending = vec![statement];
+    while let Some(id) = pending.pop() {
+        let node = &graph.nodes[&id];
+        if let Node::Set { binding, .. } = node {
+            locals.remove(binding);
+        }
+        node.children(|child, role| {
+            if matches!(role, Role::Statement | Role::Block) {
+                pending.push(child);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn return_origin_respects_the_time_of_a_copy_and_conditional_overwrites() {
+        let mut graph: Graph = serde_json::from_value(json!({
+            "format": 1,
+            "revision": 0,
+            "next_id": 22,
+            "entry": null,
+            "nodes": {
+                "1": {"kind": "block", "statements": [2, 4, 6]},
+                "2": {"kind": "let", "name": "current", "ty": "i32", "value": 3},
+                "3": {"kind": "unsafe_c_call", "import": 20, "args": []},
+                "4": {"kind": "let", "name": "saved", "ty": "i32", "value": 5},
+                "5": {"kind": "read", "binding": 2},
+                "6": {"kind": "set", "binding": 2, "value": 7},
+                "7": {"kind": "unsafe_c_call", "import": 21, "args": []},
+                "8": {"kind": "read", "binding": 4},
+                "9": {"kind": "read", "binding": 2},
+                "10": {"kind": "if", "condition": 11, "then_block": 12, "else_block": 15},
+                "11": {"kind": "bool", "value": true},
+                "12": {"kind": "block", "statements": [13]},
+                "13": {"kind": "set", "binding": 4, "value": 14},
+                "14": {"kind": "unsafe_c_call", "import": 21, "args": []},
+                "15": {"kind": "block", "statements": []},
+            },
+        }))
+        .unwrap();
+        assert_eq!(return_source(&graph, Id(1), Id(9)), Some(Id(21)));
+        assert_eq!(return_source(&graph, Id(1), Id(8)), Some(Id(20)));
+        let Node::Block { statements } = graph.nodes.get_mut(&Id(1)).unwrap() else {
+            panic!("expected the body block");
+        };
+        statements.push(Id(10));
+        assert_eq!(return_source(&graph, Id(1), Id(8)), None);
+    }
 }

@@ -376,6 +376,14 @@ def collect(binary, repository, root, baseline_arm, from_header, mixed_repair=Fa
         approved_graph.write_bytes(command(["git", "show", f"{approved}:{graph.name}"], root))
         external = check_external(binary, approved_graph, header, root, new, cases, images)
 
+        if result_approval is not None:
+            from benchmarks.review.zlib_source_export_results import compare
+
+            result_approval["source_controls"] = compare(
+                binary, root, approved_graph, header, old, new, cases, result_approval["required_return"],
+                "other_decode_counts",
+            )
+
         healthy = json.loads(graph.read_bytes())
         harmless_to_local_checks = call("apply", revision=upgraded["revision"], edits=[swap], verify=True)
         if len(harmless_to_local_checks["verified_requirements"]) != len(cases):
