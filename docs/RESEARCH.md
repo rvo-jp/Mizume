@@ -25,6 +25,8 @@
 
 Halide は画像処理の計算と実行順序・配置を明示的に分ける。Stream Fusion は消費される中間ストリームを変換し、データ構造の割り当てを省く。Mizume では、処理中に保持できる入力容量を製品の条件とし、順序付きの畳み込みに必要な状態だけを次の区間へ渡す方法を試す。分割の自由は、純粋で有限な一バイト更新を同じ順序で適用することから得られる。外部作用や失敗の順序を変え得る実装には追加の根拠が要る。 [Halide の原論文](https://people.csail.mit.edu/jrk/halide-pldi13.pdf)・[Stream Fusion の原論文](https://www.cs.tufts.edu/~nr/cs257/archive/duncan-coutts/stream-fusion.pdf)・[Mizume での校正](studies/FILE_FOLD_SCHEDULE.md)
 
+Farzan と Nicolet は、順次ループから並列実行に必要な結合関数や補助状態を合成する方法を示した。Mizume の校正では、一バイト更新の意味から、加算またはビット線形の区間要約を導く。証明を小さくするため、候補の一バイト更新の同値性と、その候補から結合規則が従うことを分けて検証する。 [Farzan・Nicolet の原論文](https://www.cs.utoronto.ca/~azadeh/resources/papers/pldi17.pdf)・[区間結合の試作](studies/FILE_FOLD_SCHEDULE.md#更新式だけから区間の結合を導く)
+
 ## 利用契約を照会と検証に共用する
 
 Koka は高階関数も含めて型と作用を推論する。Dafny は事前・事後条件と、読み書きの許されるメモリの範囲を宣言して検証する。LLVM IR の `memory` 属性は、引数が指す領域などについて呼び出しが行い得るメモリアクセスを表す。作用の推論、宣言契約、最適化向けの情報はそれぞれ適用先が異なる。 [Koka の論文](https://arxiv.org/abs/1406.2061)・[Dafny のフレーム仕様](https://dafny.org/dafny/DafnyRef/DafnyRef.html#sec-framing)・[LLVM の関数属性](https://llvm.org/docs/LangRef.html#function-attributes)
