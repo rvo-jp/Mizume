@@ -1,0 +1,86 @@
+{
+  "host": "Darwin arm64",
+  "functions": 20000,
+  "bytes": 5819722,
+  "git": "git version 2.50.1 (Apple Git-155)",
+  "sqlite": "3.50.1",
+  "repetitions": 5,
+  "mizume_sha256": "f3baf73ca6d2babf6ecd1536d31625c642cbebafd6115f6063c2417ee3eb6fe2",
+  "races": {
+    "GitAuthority": {
+      "trials": 3,
+      "accepted": 1,
+      "stale": 1,
+      "recovered_rejected_candidate": true,
+      "preserved_export_after_git_switch": true,
+      "common_retained": true,
+      "distinct_allocations": true
+    },
+    "SqliteAuthority": {
+      "trials": 3,
+      "accepted": 1,
+      "stale": 1,
+      "recovered_rejected_candidate": true,
+      "preserved_export_after_git_switch": true,
+      "common_retained": true,
+      "distinct_allocations": true
+    }
+  },
+  "samples": {
+    "GitAuthority": [
+      {
+        "load_ms": 48.11362491454929,
+        "store_ms": 189.88470907788724,
+        "advance_ms": 47.57458297535777
+      },
+      {
+        "load_ms": 48.771874979138374,
+        "store_ms": 188.48683300893754,
+        "advance_ms": 48.198083066381514
+      },
+      {
+        "load_ms": 48.948500072583556,
+        "store_ms": 189.00579190813005,
+        "advance_ms": 47.55816608667374
+      },
+      {
+        "load_ms": 50.238083000294864,
+        "store_ms": 189.77900000754744,
+        "advance_ms": 48.08420897461474
+      },
+      {
+        "load_ms": 49.40395802259445,
+        "store_ms": 188.55670897755772,
+        "advance_ms": 47.789791016839445
+      }
+    ],
+    "SqliteAuthority": [
+      {
+        "load_ms": 3.729750053025782,
+        "store_ms": 37.96512493863702,
+        "advance_ms": 0.8988339686766267
+      },
+      {
+        "load_ms": 3.465707995928824,
+        "store_ms": 38.576291990466416,
+        "advance_ms": 0.9981250623241067
+      },
+      {
+        "load_ms": 3.5969580058008432,
+        "store_ms": 35.44529201462865,
+        "advance_ms": 0.8452910697087646
+      },
+      {
+        "load_ms": 3.558749915100634,
+        "store_ms": 38.663582992739975,
+        "advance_ms": 0.914667034521699
+      },
+      {
+        "load_ms": 3.595750080421567,
+        "store_ms": 40.23899999447167,
+        "advance_ms": 0.9123749332502484
+      }
+    ]
+  },
+  "baseline_commit": "fc595eb"
+}

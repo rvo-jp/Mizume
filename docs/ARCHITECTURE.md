@@ -51,6 +51,25 @@ MCP を開いて既存 SPG の整数ノードを一つ変更する操作を、�
 python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume
 ```
 
+### 確定版への参照を条件付きで更新する試作
+
+外部操作が書き換えるファイルと、Kernel の確定版を分離する設計を試した。SPG を不変の版として格納し、編集を検証したときの版と現在の参照が一致する場合だけ参照先を進める。Git のオブジェクトと `update-ref`、SQLite の版テーブルと条件付き `UPDATE` を比較した。 [Git の参照更新](https://git-scm.com/docs/git-update-ref)・[SQLite のトランザクション](https://sqlite.org/lang_transaction.html)
+
+各方式で、同じ版から異なる新しい保持例を追加した二候補を、別々の Mizume プロセスで検証した。各候補で同じ数値 ID に異なる割当元が記録された。二つの確定要求を同時に送ると、各3試行で一方だけが成功し、旧版も未確定の候補も回収できた。別途 `git switch` した作業ツリーの SPG ファイルもそのまま残った。これは保存先を分けた試作で、従来の作業ツリーとの同期や複数機器での共有は設計対象として残る。
+
+独立関数2万件、約5.8 MBの SPG で、保存先の読取り・候補の格納・参照更新だけを各5回測った。単位はミリ秒。
+
+| 方式 | 読取り | 格納 | 参照更新 |
+| --- | ---: | ---: | ---: |
+| Git コマンド、圧縮オブジェクトと回収用の参照 | 49.0 | 189.0 | 47.8 |
+| SQLite、全 SPG を一つのデータとして格納 | 3.6 | 38.6 | 0.9 |
+
+Git 側にはプロセス起動と圧縮の時間が入り、SQLite 側は接続を開いてファイルのトランザクションを実行した。保存方式を選ぶには、部分変更の格納と読取り、履歴・承認の持ち運び、障害からの復旧を比較する必要がある。 [測定](measurements/immutable-snapshots/results.json)
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_authority /path/to/mizume
+```
+
 ### ネイティブ出力のアーキテクチャ
 
 macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
