@@ -661,7 +661,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 ### 発行に使う承認を環境で固定する
 
-発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers`・`max_fold_buffer_bytes` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
+発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）、`preserve_from`・`plan_from`・`native_probe`・空でない `native_headers`・`max_fold_buffer_bytes`・`fold_lookup_budget_bytes` のうち少なくとも一つを持つ。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。開発用の `build` と `apply` は従来どおり使える。
 
@@ -676,6 +676,18 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 ```
 
 応答の `max_fold_buffer_bytes` は発行に使った上限。発行環境で固定した場合は、事前検証の SHA-256 が設定と成果物に結び付く。上限を変更したときは再度事前検証する。保存条件と必要な旧版の観測は、上限を適用した同じ候補で検査する。対象は `fold_file` の入力バッファ。 [ネイティブ実測](studies/FILE_FOLD_SCHEDULE.md#配布先の上限で同じ確定版を発行する)
+
+#### 証明できたファイル更新の参照表を生成する
+
+実行ファイルの `deliver` または発行設定に `fold_lookup_budget_bytes` を指定する。生成した表を LLVM へ渡す際の合計バイト数の上限で、入力バッファ用の上限とは独立する。未指定、または表一枚分の1,028バイト未満の場合は元の更新を使う。
+
+```json
+{"format":1,"artifact":"executable","max_fold_buffer_bytes":32768,"fold_lookup_budget_bytes":1028}
+```
+
+`fold_file` の更新式に `(i32, i32) → i32` の関数呼び出しがあり、その第二引数に現在のバイトを直接渡す場合、Kernel が元の更新を観測して表を作る。すべての初期状態と0〜255のバイトについて Z3 で同値と確認できた呼び出しだけを差し替える。同じ更新が複数の対象呼び出しに使われる場合は一枚の表を共有する。通常の呼び出しは元の関数を使い、SPG は変わらない。
+
+応答の `fold_lookup` に予算、使用した表のバイト数、証明できた更新数、置き換えた呼び出し数を返す。同値性が成立しない、証明が不明、ソルバーが利用できないなどの場合は元の更新を使い、`skipped` に理由ごとの件数を返す。発行時の保存例と必要な旧版の観測は、選んだ方式を含む同じ候補で検査する。発行設定に固定した場合は、表の有無を含む成果物と設定を事前検証のハッシュで照合する。 [導出と計測](studies/FILE_FOLD_SCHEDULE.md#元の更新関数から別の更新を導出する)
 
 #### 承認した依存とヘッダー一式を固定する
 

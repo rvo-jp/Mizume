@@ -51,6 +51,10 @@ CRC とバイト値の合計が、同じ一度の読み取りで観測したバ�
 
 導出した CRC32C と元の版は、既知の CRC32C、全バイト値、区間をまたぐ入力など独立した5件に合格した。macOS arm64 で 8 MiB のファイルを各9回処理した実時間の中央値は72.41 msから24.45 ms。コンパイラに渡す表は既定値を含む1,028バイトだった。試作スクリプトが計算方式を構造編集し、既存の同値性検査で照合した。求めたのは探した形の一候補であり、最も速いアルゴリズムや他方式に対する性能を保証する結果ではない。 [全試行](../measurements/derived-file-fold-pilot.json)・[Z3 4.15.4 配布](https://github.com/Z3Prover/z3/releases/tag/z3-4.15.4)
 
+発行処理にも導入した。同じ SPG を表の予算0バイトと1,028バイトで発行し、両成果物で同じ独立5件に合格した。予算を与えると、エージェントによる表や走査の編集なしで、8 MiB の実時間の中央値が73.72 msから24.98 msになった。事前検証と発行でそれぞれ同じ成果物のハッシュを得た。この計測では一回の算術版の発行は0.35秒、表版は0.88秒で、導出と証明の費用を含む。 [全試行と発行レシート](../measurements/derived-file-fold-kernel.json)
+
+実際のバイトが渡る呼び出しだけを、すべての32ビット状態と0〜255の入力について照合する。同じ更新関数の通常の呼び出しに65,536を渡す試験では、元の32ビットの計算を保持した。予算不足、ソルバー不在、加算の反例がある場合は、元の更新で発行した。既存のストリーミング、読み取り上限、保存例を維持したうえで選べる計算方式を広げる結果であり、既存の CRC ライブラリや実エージェントとの比較は別に必要となる。 [発行設定](../PROTOCOL.md#証明できたファイル更新の参照表を生成する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
+
 ## 再現
 
 ```sh
@@ -60,4 +64,5 @@ python3 -m benchmarks.files.file_fold_schedule --kernel --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
 python3 -m benchmarks.files.file_fold_bundle --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel --repetitions 9
 ```

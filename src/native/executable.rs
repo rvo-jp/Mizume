@@ -1,7 +1,7 @@
 //! Native executable checks and reusable observations within one Kernel session.
 use super::{
     Acceptance, CheckRun, Run, StagedBinary, VerifiedExecutable, VerifiedFile, file_matches,
-    host::Host, run,
+    fold_lookup, host::Host, run,
 };
 use crate::{
     check::Buildable,
@@ -14,6 +14,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::Path,
+    sync::Arc,
 };
 
 #[derive(Eq, PartialEq)]
@@ -25,7 +26,7 @@ pub(super) struct Code {
 }
 
 impl Code {
-    pub(super) fn new(program: &Buildable<'_>) -> Self {
+    pub(super) fn new(program: &Buildable<'_>, lookups: Option<&fold_lookup::Plan>) -> Self {
         let target = Host::current();
         let archive_pins = program
             .imports()
@@ -37,7 +38,7 @@ impl Code {
             })
             .collect();
         Self {
-            llvm: lower::llvm(program),
+            llvm: lower::llvm(program, lookups),
             imports: program.imports().clone(),
             archive_pins,
             file_runtime: program
@@ -52,6 +53,7 @@ pub(crate) type Criterion<'a> = (Id, &'a [Input], u8, Option<&'a FileCheck>);
 pub(super) struct Evidence {
     code: Code,
     passed: BTreeMap<Id, Execution>,
+    pub(super) lookups: Option<Arc<fold_lookup::Plan>>,
 }
 
 pub(super) struct Report<'a> {
@@ -74,8 +76,13 @@ pub(super) fn verify<'a>(
     criteria: Vec<Criterion<'a>>,
     reuse: Option<Reuse<'_>>,
     mode: CheckRun,
+    lookup_budget: Option<u32>,
 ) -> Outcome<Report<'a>> {
-    let code = Code::new(program);
+    let lookups = match &reuse {
+        Some(Reuse::Publication(verified)) => verified.evidence.lookups.clone(),
+        _ => lookup_budget.map(|budget| Arc::new(fold_lookup::Plan::derive(program, budget))),
+    };
+    let code = Code::new(program, lookups.as_deref());
     let (previous, publication) = match reuse {
         Some(Reuse::Session(graph, evidence))
             if code.imports.is_empty() && evidence.code == code =>
@@ -219,6 +226,7 @@ pub(super) fn verify<'a>(
         evidence: Evidence {
             code,
             passed: passed_evidence,
+            lookups,
         },
     })
 }

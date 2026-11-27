@@ -3,14 +3,16 @@
 import json
 import os
 from pathlib import Path
+from shutil import which
 from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 from zlib import crc32
 
+from benchmarks.files.derive_fold_lookup import seed as seed_lookup
 from benchmarks.files.file_fold_bundle import seed as seed_bundle
-from benchmarks.files.file_fold_schedule import file_checksum
+from benchmarks.files.file_fold_schedule import POLYNOMIAL, file_checksum
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
 from benchmarks.recovery.literal_repair_replay import call
@@ -282,6 +284,96 @@ class FileFoldTests(unittest.TestCase):
         for payload, exit_code in ((b"", 0), (b"abc", 3), (b"abc\xff", 14), (b"\xffabc", 14)):
             input_path.write_bytes(payload)
             self.assertEqual(run([self.folder / "mixed", input_path], timeout=5).returncode, exit_code)
+
+    def test_fold_lookup_falls_back_without_a_proof_and_keeps_the_source(self):
+        seed_lookup(self.binary, self.project)
+        before = self.project.read_bytes()
+        request = dict(revision=1, edits=[])
+        with patch.dict(os.environ, {"MIZUME_Z3": str(self.folder / "missing-solver")}):
+            small = self.success("deliver", **request, output="small", fold_lookup_budget_bytes=1027)
+            self.assertEqual(small["fold_lookup"], dict(
+                budget_bytes=1027, table_bytes=0, proved_updates=0, specialized_calls=0))
+            fallback = self.success("deliver", **request, output="fallback", fold_lookup_budget_bytes=1028)
+            self.assertEqual(fallback["fold_lookup"]["skipped"], {"solver_unavailable":1}, fallback)
+            self.assertEqual(fallback["artifact"]["status"], "published")
+            self.assertEqual((self.folder / "fallback").read_bytes(), (self.folder / "small").read_bytes())
+        self.assertEqual(before, self.project.read_bytes())
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_fold_lookup_proves_only_octet_calls_and_reuses_the_reviewed_artifact(self):
+        self.seed()
+        initial = self.snapshot()
+        e = GraphEdits(1, self.next_id)
+        body = initial[str(self.entry)]["body"]
+        statements = initial[str(body)]["statements"]
+        buffer = statements[0]
+        line = e.node("append_byte", buffer=buffer, value=e.integer(10))
+        state, byte = 5, 65536
+        octet = e.node("call", function=self.step, args=[e.integer(state), e.integer(byte)])
+        append = e.node("append_i32", buffer=buffer, value=octet)
+        # This direct call is outside the 0..255 domain of the fold body.
+        expected_direct = state ^ byte
+        for _ in range(8):
+            expected_direct = (expected_direct >> 1) ^ (POLYNOMIAL & 0xffffffff if expected_direct & 1 else 0)
+        expected_direct = expected_direct if expected_direct < 2**31 else expected_direct - 2**32
+        e.node("requirement", statement="Keep the full-width helper behavior outside the fold", retained=True,
+               targets=[self.entry], inputs=["input", "output"], exit_code=0,
+               files=dict(setup=dict(input="abc"), expect=dict(output=f"{crc32(b'abc')}\n{expected_direct}")))
+        e.requests.append(dict(op="replace", id=body,
+                               node=dict(kind="block", statements=[*statements[:-1], line, append, statements[-1]])))
+        e.commit(self.binary, self.project)
+        before = self.project.read_bytes()
+        git(self.folder, "init", "--quiet")
+        git(self.folder, "add", "--", self.project.name)
+        git(self.folder, "commit", "--quiet", "-m", "Approve full-width behavior and a file result")
+        base = git(self.folder, "rev-parse", "HEAD").stdout.strip()
+        policy = self.folder / "release.json"
+        request = dict(revision=2, output="lookup", edits=[])
+
+        def configure(budget):
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=base,
+                                             fold_lookup_budget_bytes=budget)), encoding="utf-8")
+
+        with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+            configure(0)
+            disabled = self.success("deliver", **request, dry_run=True)
+            configure(1028)
+            response, stale = self.request("deliver", **request, expected_preflight_sha256=disabled["preflight_sha256"])
+            self.assertTrue(response["isError"], stale)
+            self.assertEqual(stale["diagnostics"][0]["code"], "release_preflight_changed", stale)
+            planned = self.success("deliver", **request, dry_run=True)
+            self.assertEqual(planned["fold_lookup"], dict(
+                budget_bytes=1028, table_bytes=1028, proved_updates=1, specialized_calls=1))
+            self.assertNotEqual(disabled["artifact"]["sha256"], planned["artifact"]["sha256"])
+            published = self.success("deliver", **request, expected_preflight_sha256=planned["preflight_sha256"])
+            self.assertEqual(published["artifact"]["sha256"], planned["artifact"]["sha256"])
+            self.assertEqual(published["verified_requirements"], planned["verified_requirements"])
+            fold = self.snapshot()[str(self.fold)]
+            affected = self.success("deliver", **dict(request, output="next", edits=[
+                dict(op="replace", id=self.fold, node=dict(fold, max_buffer_bytes=1))]), dry_run=True)
+            self.assertEqual(affected["preservation"]["checks"]["old_examples"]["passed"], 1, affected)
+            self.assertEqual(affected["fold_lookup"]["specialized_calls"], 1)
+        self.assertEqual(before, self.project.read_bytes())
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        contents = bytes(range(256)) * 2
+        incoming.write_bytes(contents)
+        result = run([self.folder / "lookup", incoming, outgoing], capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result)
+        checksum, direct = map(int, outgoing.read_text().splitlines())
+        self.assertEqual((checksum & 0xffffffff, direct), (crc32(contents), expected_direct))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_non_equivalent_lookup_does_not_replace_a_reducer(self):
+        seed_lookup(self.binary, self.project, entry_step="sum_byte")
+        release = self.success("deliver", revision=1, edits=[], output="sum", fold_lookup_budget_bytes=1028)
+        self.assertEqual(release["fold_lookup"]["skipped"], {"different_result":1}, release)
+        self.assertEqual(release["fold_lookup"]["table_bytes"], 0)
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        contents = bytes(range(256)) * 2
+        incoming.write_bytes(contents)
+        result = run([self.folder / "sum", incoming, outgoing], capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result)
+        self.assertEqual(int(outgoing.read_text()), sum(contents))
 
 
 if __name__ == "__main__":

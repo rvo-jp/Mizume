@@ -5,6 +5,7 @@ use crate::{
         CArgument, CLengthEncoding, CSignatureRef, FieldValue, Graph, Id, Literal, Node, Operator,
         Type,
     },
+    native::fold_lookup,
 };
 use std::{
     borrow::Cow,
@@ -59,7 +60,7 @@ different:
 }
 "#;
 
-pub fn llvm(program: &Buildable<'_>) -> String {
+pub fn llvm(program: &Buildable<'_>, lookups: Option<&fold_lookup::Plan>) -> String {
     let graph = program.graph();
     let mut module = String::new();
     entry::emit(&mut module, program);
@@ -70,7 +71,25 @@ pub fn llvm(program: &Buildable<'_>) -> String {
         &mut module,
         None,
         program.fold_buffer_cap(),
+        lookups,
     );
+    if let Some(plan) = lookups {
+        let fields = BTreeMap::new();
+        for (function, node) in &plan.graph.nodes {
+            if !matches!(node, Node::Function { .. }) {
+                continue;
+            }
+            Function::emit(
+                &plan.graph,
+                &fields,
+                None,
+                None,
+                node,
+                format_args!("mizume.fold.lookup.{function}"),
+                &mut module,
+            );
+        }
+    }
     module
 }
 
@@ -80,6 +99,7 @@ pub(crate) fn functions<'a>(
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
     fold_buffer_cap: Option<u32>,
+    lookups: Option<&fold_lookup::Plan>,
 ) -> bool {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
     let fields = emit_record_types(graph, module);
@@ -88,14 +108,8 @@ pub(crate) fn functions<'a>(
     let mut compares_views = false;
     let mut uses_folds = false;
     for (id, node) in nodes {
-        if let Node::FoldFile {
-            state,
-            byte,
-            update,
-            ..
-        } = *node
-        {
-            emit_file_fold(graph, &fields, *id, state, byte, update, module);
+        if matches!(node, Node::FoldFile { .. }) {
+            emit_file_fold(graph, &fields, *id, node, lookups, module);
             uses_folds = true;
         }
         if !matches!(node, Node::Function { .. }) {
@@ -146,13 +160,22 @@ fn emit_file_fold(
     graph: &Graph,
     fields: &BTreeMap<Id, FieldLayout>,
     id: Id,
-    state: Id,
-    byte: Id,
-    update: Id,
+    node: &Node,
+    lookups: Option<&fold_lookup::Plan>,
     module: &mut String,
 ) {
+    let Node::FoldFile {
+        state,
+        byte,
+        update,
+        ..
+    } = *node
+    else {
+        unreachable!("only file fold callbacks are emitted here");
+    };
     let ty = llvm_type(fold_state_type(graph, state));
     let mut update_code = Function::new(graph, fields, None, None);
+    update_code.fold_lookup_calls = lookups.map(|plan| &plan.calls);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
     writeln!(
@@ -359,6 +382,7 @@ struct Function<'a> {
     fields: &'a BTreeMap<Id, FieldLayout>,
     probes: Option<&'a BTreeMap<Id, u64>>,
     fold_buffer_cap: Option<u32>,
+    fold_lookup_calls: Option<&'a BTreeMap<Id, Id>>,
     constants: String,
     allocas: String,
     body: String,
@@ -380,6 +404,7 @@ impl<'a> Function<'a> {
             fields,
             probes,
             fold_buffer_cap,
+            fold_lookup_calls: None,
             constants: String::new(),
             allocas: String::new(),
             body: String::new(),
@@ -1268,9 +1293,15 @@ c_done_{id}:
                     let value = self.expression(arg);
                     write!(operands, "{} {value}", llvm_type(ty)).unwrap();
                 }
+                let (prefix, target) = self
+                    .fold_lookup_calls
+                    .and_then(|calls| calls.get(&id))
+                    .map_or(("mizume.fn", function), |generated| {
+                        ("mizume.fold.lookup", generated)
+                    });
                 writeln!(
                     self.body,
-                    "  %v_{id} = call {} @mizume.fn.{function}({operands})",
+                    "  %v_{id} = call {} @{prefix}.{target}({operands})",
                     llvm_type(*returns)
                 )
                 .unwrap();

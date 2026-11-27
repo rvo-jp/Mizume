@@ -256,6 +256,9 @@ pub(super) fn select_release(
     if let Some(cap) = publication.max_fold_buffer_bytes {
         response["max_fold_buffer_bytes"] = json!(cap);
     }
+    if let Some(lookup) = binary.fold_lookup_receipt() {
+        response["fold_lookup"] = json!(lookup);
+    }
     response["artifact"] = match binary.publish(path, Some(&expected)) {
         Ok(()) => {
             response["native_probe"] = json!(probe);

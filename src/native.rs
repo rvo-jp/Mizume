@@ -3,6 +3,7 @@ pub(crate) mod c_interface;
 pub(crate) mod equivalence;
 mod executable;
 mod external_library;
+pub(crate) mod fold_lookup;
 pub(crate) mod history_repair;
 mod host;
 mod literal_repair;
@@ -63,6 +64,10 @@ impl DeliveryArtifact {
         cap.is_none_or(|bytes| {
             self == Self::Executable && bytes != 0 && bytes as usize <= BYTE_LIMIT
         })
+    }
+
+    pub(crate) fn valid_fold_lookup_budget(self, budget: Option<u32>) -> bool {
+        budget.is_none() || self == Self::Executable
     }
 }
 
@@ -219,7 +224,11 @@ pub struct StagedBinary {
 
 impl StagedBinary {
     fn build(program: &Buildable<'_>, parent: Option<&Path>) -> Outcome<Self> {
-        Self::from_code(&executable::Code::new(program), program.graph(), parent)
+        Self::from_code(
+            &executable::Code::new(program, None),
+            program.graph(),
+            parent,
+        )
     }
 
     fn from_code(code: &executable::Code, graph: &Graph, parent: Option<&Path>) -> Outcome<Self> {
@@ -314,6 +323,7 @@ pub(crate) fn run_executable_examples<'a>(
         criteria.to_vec(),
         verified.map(executable::Reuse::Publication),
         CheckRun::Full,
+        None,
     )?;
     Ok(report
         .checks
@@ -571,6 +581,17 @@ fn require_resolved(pending: Option<(Id, PendingCondition)>) -> Outcome<()> {
 }
 
 impl VerifiedArtifact {
+    pub(crate) fn fold_lookup_receipt(&self) -> Option<&fold_lookup::Receipt> {
+        let Self::Executable(executable) = self else {
+            return None;
+        };
+        executable
+            .evidence
+            .lookups
+            .as_ref()
+            .map(|plan| &plan.receipt)
+    }
+
     pub(crate) fn check_call_history(
         &self,
         graph: &Graph,
@@ -768,6 +789,7 @@ pub(crate) fn verified_artifact(
     artifact: DeliveryArtifact,
     export_library_evidence: bool,
     max_fold_buffer_bytes: Option<u32>,
+    fold_lookup_budget_bytes: Option<u32>,
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let directory = parent(output);
     if matches!(artifact, DeliveryArtifact::Dylib) {
@@ -799,6 +821,7 @@ pub(crate) fn verified_artifact(
         Some(ExecutableTarget {
             directory,
             max_fold_buffer_bytes,
+            fold_lookup_budget_bytes,
         }),
         None,
         None,
@@ -830,6 +853,7 @@ pub(crate) fn verified_artifact(
 struct ExecutableTarget<'a> {
     directory: &'a Path,
     max_fold_buffer_bytes: Option<u32>,
+    fold_lookup_budget_bytes: Option<u32>,
 }
 
 fn verify_native<'a>(
@@ -962,10 +986,11 @@ fn verify_native<'a>(
     );
     let executable = executable::verify(
         &program,
-        target.map(|target| target.directory),
+        target.as_ref().map(|target| target.directory),
         criteria,
         previous_executable.map(|(graph, evidence)| executable::Reuse::Session(graph, evidence)),
         mode,
+        target.and_then(|target| target.fold_lookup_budget_bytes),
     )?;
     report.execution = executable.execution;
     report.runs = executable.runs;

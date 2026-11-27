@@ -555,6 +555,7 @@ pub(crate) fn emit_library_functions(
         module,
         probes,
         None,
+        None,
     );
     Ok((imports, compares_views))
 }

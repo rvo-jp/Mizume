@@ -80,6 +80,21 @@ pub(crate) fn proves_same_result(prior: &Graph, candidate: &Graph, target: Id) -
     matches!(comparison(prior, candidate, target), Ok(None))
 }
 
+/// The file runtime zero-extends each byte. The state remains unconstrained.
+pub(super) fn prove_byte_update(
+    original: (&Graph, Id),
+    replacement: (&Graph, Id),
+) -> Result<(), &'static str> {
+    match compare_scalar(original, replacement, smt::Domain::BytesAfterSeed) {
+        Ok(None) => Ok(()),
+        Ok(Some(_)) => Err("different_result"),
+        Err(Equivalence::Unsupported { reason, .. } | Equivalence::Inconclusive { reason }) => {
+            Err(reason)
+        }
+        Err(_) => unreachable!("scalar comparison returns a model or a proof issue"),
+    }
+}
+
 fn comparison(
     prior: &Graph,
     candidate: &Graph,

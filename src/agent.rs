@@ -332,6 +332,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             json!({"revision":revision,"edits":edits,"output":output,"call_policy":policy,"public_migration":migration,"diagnostics":diagnostics,"receipt":receipt,
                 "artifact":{"enum":["executable","dylib"]},"export_library_evidence":{"type":"boolean"},"dry_run":{"type":"boolean"},
                 "max_fold_buffer_bytes":{"type":"integer","minimum":1,"maximum":BYTE_LIMIT},
+                "fold_lookup_budget_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX},
                 "expected_preflight_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
                 "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
@@ -774,6 +775,7 @@ struct Deliver {
     revise_requirements_for: Option<Id>,
     artifact: Option<native::DeliveryArtifact>,
     max_fold_buffer_bytes: Option<u32>,
+    fold_lookup_budget_bytes: Option<u32>,
     #[serde(default)]
     export_library_evidence: bool,
     #[serde(default)]
@@ -793,6 +795,11 @@ impl Deliver {
             &mut self.max_fold_buffer_bytes,
             policy.max_fold_buffer_bytes.as_ref(),
             "max_fold_buffer_bytes",
+        )?;
+        pin(
+            &mut self.fold_lookup_budget_bytes,
+            policy.fold_lookup_budget_bytes.as_ref(),
+            "fold_lookup_budget_bytes",
         )?;
         pin(
             &mut self.preserve_from,
@@ -846,6 +853,7 @@ struct Publication<'a> {
     revise_requirements_for: Option<Id>,
     artifact: native::DeliveryArtifact,
     max_fold_buffer_bytes: Option<u32>,
+    fold_lookup_budget_bytes: Option<u32>,
     export_library_evidence: bool,
 }
 
@@ -1006,6 +1014,13 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                     ),
                 ));
             }
+            if !artifact.valid_fold_lookup_budget(args.fold_lookup_budget_bytes) {
+                return Err(failure(
+                    "invalid_arguments",
+                    None,
+                    "fold_lookup_budget_bytes requires an executable",
+                ));
+            }
             let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();
             if allow_toolchain_change && args.baseline_evidence.is_none() {
                 return Err(failure(
@@ -1093,6 +1108,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 revise_requirements_for: args.revise_requirements_for,
                 artifact,
                 max_fold_buffer_bytes: args.max_fold_buffer_bytes,
+                fold_lookup_budget_bytes: args.fold_lookup_budget_bytes,
                 export_library_evidence: args.export_library_evidence,
             };
             if let Some(selection) = args.selection {
@@ -2285,6 +2301,9 @@ fn apply_checked(
             if let Some(cap) = publication.max_fold_buffer_bytes {
                 response["max_fold_buffer_bytes"] = json!(cap);
             }
+            if let Some(lookup) = binary.fold_lookup_receipt() {
+                response["fold_lookup"] = json!(lookup);
+            }
             if let Some(digest) = publication.policy_sha256 {
                 response["release_policy_sha256"] = json!(digest);
             }
@@ -2400,6 +2419,7 @@ fn stage_release(
         publication.artifact,
         publication.export_library_evidence,
         publication.max_fold_buffer_bytes,
+        publication.fold_lookup_budget_bytes,
     )?;
     let library_evidence = publication
         .export_library_evidence

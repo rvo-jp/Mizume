@@ -4,11 +4,13 @@ import argparse
 import ctypes
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from platform import machine, system
 from statistics import median
 from tempfile import TemporaryDirectory
 from time import monotonic
+from unittest.mock import patch
 
 from benchmarks.compatibility import crc32c_adoption
 from benchmarks.compatibility.crc32c_table_proof import bitwise_step, low_byte, ok, signed
@@ -22,7 +24,7 @@ from benchmarks.native.native_process import measured
 SIZE = 8 * 1024 * 1024
 
 
-def seed(binary, project):
+def seed(binary, project, *, entry_step="checksum"):
     edit = GraphEdits()
     checksum = bitwise_step(edit)
     state, byte = edit.parameters(("state", "byte"))
@@ -37,7 +39,7 @@ def seed(binary, project):
                   signature=dict(params=["u32", "u32"], returns="u32"))
     path, output = [edit.node("parameter", name=name, ty="path") for name in ("path", "output")]
     state, byte = edit.parameters(("state", "byte"))
-    update = edit.node("call", function=boundary["checksum"][0], args=[edit.read(state), edit.read(byte)])
+    update = edit.node("call", function=boundary[entry_step][0], args=[edit.read(state), edit.read(byte)])
     fold = edit.node("fold_file", path=edit.read(path), initial=edit.integer(0), state=state, byte=byte,
                      update=update, max_buffer_bytes=BLOCK)
     buffer = edit.node("byte_buffer", name="text")
@@ -49,7 +51,9 @@ def seed(binary, project):
     edit.node("module", name="experiment", functions=[entry, checksum, sum_byte, *public_steps],
               exports=[entry, *public_steps])
     edit.requests.append(dict(op="set_entry", entry=entry))
-    edit.node("requirement", retained=True, statement="Empty file retains the CRC32C initial state",
+    requirement = ("Empty file retains the CRC32C initial state" if entry_step == "checksum"
+                   else "An empty file has a sum of zero")
+    edit.node("requirement", retained=True, statement=requirement,
               targets=[entry], inputs=["input", "out"], exit_code=0,
               files=dict(setup=dict(input=""), expect=dict(out="0")))
     edit.commit(binary, project)
@@ -113,6 +117,41 @@ def run_study(binary, root, repetitions):
         else:
             assert proof["status"] == "equivalent", proof
     ok(binary, project, "deliver", dict(revision=2, output="derived", edits=[]))
+    return dict(source_sha256=sha256(source).hexdigest(), candidates=outcomes,
+                **measure_images(root, repetitions))
+
+
+def run_release(binary, root, repetitions):
+    project = root / "fold.spg.json"
+    commit, _ = seed(binary, project)
+    source = project.read_bytes()
+    policy = root / "release.json"
+    publication = {}
+    with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+        for name, budget in (("arithmetic", 0), ("derived", 1028)):
+            policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=commit,
+                                              fold_lookup_budget_bytes=budget)), encoding="utf-8")
+            request = dict(revision=1, output=name, edits=[])
+            start = monotonic()
+            dry_run = ok(binary, project, "deliver", dict(request, dry_run=True))
+            preflight_seconds = monotonic() - start
+            start = monotonic()
+            released = ok(binary, project, "deliver",
+                          dict(request, expected_preflight_sha256=dry_run["preflight_sha256"]))
+            release_seconds = monotonic() - start
+            assert released["artifact"]["sha256"] == dry_run["artifact"]["sha256"]
+            assert released["fold_lookup"] == dry_run["fold_lookup"]
+            assert released["fold_lookup"]["table_bytes"] == budget
+            assert released["fold_lookup"]["specialized_calls"] == (1 if budget else 0)
+            assert project.read_bytes() == source
+            publication[name] = dict(lookup=released["fold_lookup"], preflight_seconds=preflight_seconds,
+                                     release_seconds=release_seconds, preflight_sha256=dry_run["preflight_sha256"],
+                                     release_policy_sha256=released["release_policy_sha256"])
+    return dict(source_sha256=sha256(source).hexdigest(), publication=publication,
+                **measure_images(root, repetitions))
+
+
+def measure_images(root, repetitions):
     output = root / "out"
     cases = {
         "empty": b"",
@@ -134,8 +173,7 @@ def run_study(binary, root, repetitions):
         order = tuple(timings) if index % 2 == 0 else tuple(reversed(timings))
         for name in order:
             timings[name].append(observe_file(root / name, root / "large", output, expected["large"]))
-    return dict(platform=system(), machine=machine(), source_sha256=sha256(source).hexdigest(),
-                candidates=outcomes, independently_checked_crc32c=expected, large_bytes=SIZE,
+    return dict(platform=system(), machine=machine(), independently_checked_crc32c=expected, large_bytes=SIZE,
                 images={name: dict(sha256=sha256((root / name).read_bytes()).hexdigest(),
                                    bytes=(root / name).stat().st_size,
                                    median_wall_ns=median(row["wall_ns"] for row in timings[name]),
@@ -146,11 +184,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--repetitions", type=int, default=7)
+    parser.add_argument("--kernel", action="store_true", help="derive and prove at publication without SPG edits")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
     with TemporaryDirectory(prefix="mizume-derived-fold-") as directory:
-        print(json.dumps(run_study(args.binary.resolve(), Path(directory).resolve(), args.repetitions), indent=2))
+        experiment = run_release if args.kernel else run_study
+        print(json.dumps(experiment(args.binary.resolve(), Path(directory).resolve(), args.repetitions), indent=2))
 
 
 if __name__ == "__main__":
