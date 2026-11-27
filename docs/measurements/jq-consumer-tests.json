@@ -1,0 +1,43 @@
+{
+  "arch": "arm64",
+  "python": "3.13.5",
+  "results": {
+    "1.7.1": {
+      "diagnostic": {
+        "exception": "ValueError",
+        "message": "jq: error: syntax error, unexpected INVALID_CHARACTER, expecting end of file (Unix shell quoting issues?) at <top-level>, line 1:\n!\njq: 1 compile error"
+      },
+      "old": {
+        "failed": [],
+        "passed": 66
+      },
+      "updated": {
+        "failed": [],
+        "passed": 66
+      }
+    },
+    "1.8.0": {
+      "diagnostic": {
+        "exception": "ValueError",
+        "message": "jq: error: syntax error, unexpected INVALID_CHARACTER, expecting end of file at <top-level>, line 1, column 1:\n    !\n    ^\njq: 1 compile error"
+      },
+      "old": {
+        "failed": [
+          "tests.jq_old_tests.test_value_error_is_raised_if_program_is_invalid",
+          "tests.jq_tests.test_value_error_is_raised_if_program_is_invalid"
+        ],
+        "passed": 64
+      },
+      "updated": {
+        "failed": [],
+        "passed": 66
+      }
+    }
+  },
+  "system": "Darwin",
+  "tools": {
+    "Cython": "3.1.1",
+    "pytest": "8.3.5",
+    "setuptools": "80.9.0"
+  }
+}

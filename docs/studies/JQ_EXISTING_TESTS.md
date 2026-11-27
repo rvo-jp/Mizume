@@ -29,3 +29,31 @@ macOS arm64、Python 3.11以降、Clang、Rust、Git、make を使う。次の�
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.jq_existing_tests /path/to/jq-artifacts
 ```
+
+## 利用側の既存 CI が配布を止めた事例
+
+Debian の `python-jq` では、システムの libjq を 1.8.0 に更新すると、既存テストが二つ失敗した。公開入口 `jq.compile` と `jq.jq` はどちらも不正な入力 `!` で `ValueError` を送出した。二つの試験が比べていた診断文には、新版で列番号、入力位置を指す記号などが加わっていた。Debian の移行判定は、利用側のテストを実行して、この組み合わせを止めた。jq.py の修正は二つの試験で新版の診断文を許容し、旧版の診断文も残した。 [Debian の障害報告と修正](https://bugs.debian.org/1107782)・[jq.py の実際の変更](https://github.com/mwilliamson/jq.py/commit/b30a191c197a70df22b9b564c910eeb96031c065)
+
+同じ二版の libjq と、jq.py の修正前後のコミットを macOS arm64 で組み合わせた。各組の共有拡張を空の作業ディレクトリでビルドし、既存テストをすべて実行した。
+
+| 既存の jq.py テスト | libjq 1.7.1 | libjq 1.8.0 |
+| --- | ---: | ---: |
+| 修正前 | 66/66 | 64/66 |
+| 修正後 | 66/66 | 66/66 |
+
+Debian の報告は65件、今回の jq.py 上流コミットでは66件を実行した。失敗した二件は一致した。両入口を直接呼ぶと、組み込んだ libjq が同じなら jq.py の修正前後で診断文も一致した。修正後も両入口が `ValueError` を送出し、新旧の実際の文面を受理した。 [全組み合わせの結果](../measurements/jq-consumer-tests.json)
+
+診断を観測に取り込む形式には、文面が契約に含まれるかの判断が必要になる。例外の型だけで照合すれば、今回の文面変更は通る。既存の利用側が全文や特定の位置情報を必要としている場合は、型の確認だけでは要件の逸脱を検出できない。逆に旧文面だけを固定すれば、今回のように新しい文面を受け入れる改訂を明示しなければ配布は止まる。実際の修正で必要だった判断は、新版の文面を両入口に許すことだった。対象の二入口は、既存 CI の失敗箇所に出ていた。この事例では、検出や対象の特定を専用の発行機構に移しても大きな手間を省ける根拠がない。既存 CI でも特定しにくい、複数境界の対応付けや方針の反復適用を調べる。
+
+### 利用側テストの再現
+
+macOS arm64、Python 3.13、Clang、make を使う。下記二つのアーカイブを同じディレクトリへ取得する。同梱の libjq を静的にビルドし、jq.py のシステムライブラリを利用する設定で各組を照合する。既存テストや拡張の実装へのパッチは不要。
+
+- `jqpy-old.tar.gz` [旧版のコミット](https://codeload.github.com/mwilliamson/jq.py/tar.gz/de2b40341bd616a355d1be31e515ba30fecb0d7e)
+- `jqpy-updated.tar.gz` [修正版のコミット](https://codeload.github.com/mwilliamson/jq.py/tar.gz/b30a191c197a70df22b9b564c910eeb96031c065)
+
+```sh
+python3 -m venv /tmp/mizume-jqpy-venv
+/tmp/mizume-jqpy-venv/bin/python -m pip install 'Cython==3.1.1' 'pytest==8.3.5' 'setuptools==80.9.0'
+/tmp/mizume-jqpy-venv/bin/python -m benchmarks.compatibility.jq_consumer_tests /path/to/jqpy-archives
+```
