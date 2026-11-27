@@ -447,7 +447,8 @@ fn classify(node: &Node) -> Option<(Signal, Option<Id>)> {
     match node {
         Node::ByteBuffer {
             source: Some(path), ..
-        } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
+        }
+        | Node::FoldFile { path, .. } => Some((Signal::Effect(FileEffect::Read), Some(*path))),
         Node::SaveBytes { path, .. } => Some((Signal::Effect(FileEffect::Write), Some(*path))),
         Node::ViewWriteByte { .. } => Some((Signal::OutputWrite, None)),
         Node::UnsafeCCall { .. } | Node::WithCResource { .. } => Some((Signal::ExternalCall, None)),

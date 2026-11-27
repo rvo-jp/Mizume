@@ -60,7 +60,7 @@ static int extend(struct bytes *buffer, const void *data, size_t count) {
     return status;
 }
 
-static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
+static int open_regular(const char *path, uint64_t limit, int *opened) {
     int fd = open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0) {
         return io_error;
@@ -70,32 +70,72 @@ static int read_file(struct bytes *buffer, const char *path, uint64_t limit) {
         close(fd);
         return io_error;
     }
-    if (limit > byte_limit) {
-        limit = byte_limit;
-    }
     if ((uint64_t)info.st_size > limit) {
         close(fd);
         return bad_data;
     }
-    unsigned char chunk[16 * 1024];
-    int status = 0;
-    while (status == 0) {
-        size_t remaining = (size_t)limit - buffer->len;
-        size_t requested = remaining < sizeof chunk ? remaining + 1 : sizeof chunk;
-        ssize_t count = read(fd, chunk, requested);
-        if (count < 0 && errno == EINTR) {
-            continue;
+    *opened = fd;
+    return 0;
+}
+
+static int read_checked(int fd, void *buffer, size_t capacity, size_t remaining, size_t *size) {
+    size_t requested = remaining < capacity ? remaining + 1 : capacity;
+    ssize_t count;
+    do {
+        count = read(fd, buffer, requested);
+    } while (count < 0 && errno == EINTR);
+    if (count < 0) {
+        return io_error;
+    }
+    if ((size_t)count > remaining) {
+        return bad_data;
+    }
+    *size = (size_t)count;
+    return 0;
+}
+
+static size_t available_budget(const struct read_budget *budget) {
+    uint64_t limit = byte_limit;
+    if (budget != NULL) {
+        if (budget->per_read < limit) {
+            limit = budget->per_read;
         }
-        if (count == 0) {
+        if (budget->remaining < limit) {
+            limit = budget->remaining;
+        }
+        if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
+            limit = *budget->shared_remaining;
+        }
+    }
+    return (size_t)limit;
+}
+
+static void charge_budget(struct read_budget *budget, size_t consumed) {
+    if (budget == NULL) {
+        return;
+    }
+    if (budget->remaining != UINT64_MAX) {
+        budget->remaining -= consumed;
+    }
+    if (budget->shared_remaining != NULL) {
+        *budget->shared_remaining -= consumed;
+    }
+}
+
+static int read_file(struct bytes *buffer, const char *path, size_t limit) {
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        return status;
+    }
+    unsigned char chunk[16 * 1024];
+    while (status == 0) {
+        size_t count;
+        status = read_checked(fd, chunk, sizeof chunk, limit - buffer->len, &count);
+        if (status != 0 || count == 0) {
             break;
         }
-        if (count < 0) {
-            status = io_error;
-        } else if ((size_t)count > remaining) {
-            status = bad_data;
-        } else {
-            status = extend(buffer, chunk, (size_t)count);
-        }
+        status = extend(buffer, chunk, count);
     }
     if (close(fd) != 0 && status == 0) {
         status = io_error;
@@ -109,27 +149,61 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     if (buffer == NULL) {
         _Exit(no_memory);
     }
-    uint64_t limit = byte_limit;
-    if (budget != NULL) {
-        limit = budget->per_read < budget->remaining ? budget->per_read : budget->remaining;
-        if (budget->shared_remaining != NULL && *budget->shared_remaining < limit) {
-            limit = *budget->shared_remaining;
-        }
-    }
-    int status = path == NULL ? 0 : read_file(buffer, path, limit);
+    int status = path == NULL ? 0 : read_file(buffer, path, available_budget(budget));
     if (status != 0) {
         mizume_bytes_drop(buffer);
         _Exit(status);
     }
-    if (budget != NULL) {
-        if (budget->remaining != UINT64_MAX) {
-            budget->remaining -= buffer->len;
+    charge_budget(budget, buffer->len);
+    return buffer;
+}
+
+typedef int32_t (*fold_chunk)(int32_t, const unsigned char *, size_t);
+
+int32_t mizume_file_fold(const char *path, struct read_budget *budget, int32_t state,
+                         fold_chunk apply, uint32_t capacity) {
+    size_t limit = available_budget(budget);
+    int fd;
+    int status = open_regular(path, limit, &fd);
+    if (status != 0) {
+        _Exit(status);
+    }
+    size_t window = capacity;
+    if (window > limit) {
+        window = limit == 0 ? 1 : limit;
+    }
+    unsigned char *chunk = malloc(window);
+    if (chunk == NULL) {
+        close(fd);
+        _Exit(no_memory);
+    }
+    size_t consumed = 0;
+    size_t used = 0;
+    while (status == 0) {
+        size_t count;
+        status = read_checked(fd, chunk + used, window - used, limit - consumed, &count);
+        if (status != 0 || count == 0) {
+            break;
         }
-        if (budget->shared_remaining != NULL) {
-            *budget->shared_remaining -= buffer->len;
+        consumed += count;
+        used += count;
+        if (used == window) {
+            state = apply(state, chunk, used);
+            used = 0;
         }
     }
-    return buffer;
+    if (close(fd) != 0 && status == 0) {
+        status = io_error;
+    }
+    if (status == 0 && used != 0) {
+        state = apply(state, chunk, used);
+    }
+    free(chunk);
+    if (status != 0) {
+        _Exit(status);
+    }
+    charge_budget(budget, consumed);
+    return state;
 }
 
 int32_t mizume_bytes_len(const struct bytes *buffer) {

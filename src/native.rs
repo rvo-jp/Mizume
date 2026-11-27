@@ -241,6 +241,7 @@ impl StagedBinary {
             "rename",
             "snprintf",
             "mizume_bytes_new",
+            "mizume_file_fold",
             "mizume_bytes_drop",
             "mizume_bytes_len",
             "mizume_bytes_data",

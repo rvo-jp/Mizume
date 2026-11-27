@@ -416,7 +416,7 @@ fn node_schema(id: &Value) -> Value {
     },"additionalProperties":false});
     let kinds = json!({"type":"string","enum":["native_archive","c_export","c_import","c_resource","module","record_type","record_field","record_value","record_get","function","parameter","block","let","set","if",
                 "while","with_c_resource","i32","i32_table","bool","size","size_low_i32","view_len","view_byte","view_u32_le","view_equal","view_write_byte","read","array","load_element","store_element","array_len","binary","call","unsafe_c_call","hole","requirement",
-                "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","append_byte","append_repeated_byte","append_i32","save_bytes"]});
+                "byte_buffer","buffer_view","truncate_bytes","byte_len","byte_at","fold_file","append_byte","append_repeated_byte","append_i32","save_bytes"]});
     let record_literal = json!({"type":"object","properties":{
         "record":id,"fields":{"type":"object","propertyNames":{"pattern":"^[1-9][0-9]*$"},"additionalProperties":literal_schema()}},
         "required":["record","fields"],"additionalProperties":false});
@@ -489,6 +489,12 @@ fn node_schema(id: &Value) -> Value {
     for name in ["c_tag", "acquire", "release"] {
         fields[name] = fields["symbol"].clone();
     }
+    fields["initial"] = id.clone();
+    fields["state"] = id.clone();
+    fields["byte"] = id.clone();
+    fields["update"] = id.clone();
+    fields["max_buffer_bytes"] =
+        json!({"type":"integer","minimum":1,"maximum":crate::model::BYTE_LIMIT});
     fields["c_tag"]["description"] = json!(
         "Opaque C struct tag, or void for a handle represented by void *. The graph resource ID is still required when borrowing."
     );

@@ -42,7 +42,7 @@ impl Code {
             archive_pins,
             file_runtime: program
                 .nodes()
-                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. })),
+                .any(|(_, node)| matches!(node, Node::ByteBuffer { .. } | Node::FoldFile { .. })),
         }
     }
 }

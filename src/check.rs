@@ -1,5 +1,6 @@
 pub(crate) mod byte_chain;
 pub(crate) mod dispatch;
+mod fold;
 pub(crate) mod forwarding;
 pub(crate) mod parameter_flow;
 
@@ -2040,6 +2041,56 @@ impl Checker<'_> {
                 self.expect_buffer(id, *buffer, scope)
             }
             Node::ByteLen { buffer } => self.expect_buffer(id, *buffer, scope),
+            Node::FoldFile {
+                path,
+                initial,
+                state,
+                byte,
+                update,
+                max_buffer_bytes,
+            } => {
+                self.expect(*path, Type::Path, scope);
+                self.expect(*initial, Type::I32, scope);
+                if *max_buffer_bytes == 0 || *max_buffer_bytes as usize > BYTE_LIMIT {
+                    self.analysis.error(
+                        "invalid_fold_buffer_limit",
+                        id,
+                        format!("give an input buffer capacity from 1 to {BYTE_LIMIT} bytes"),
+                    );
+                }
+                let mut update_scope = Scope::new(scope.module);
+                for binding in [state, byte] {
+                    let Node::Parameter { name, ty } = &self.graph.nodes[binding] else {
+                        unreachable!("fold bindings have a validated containment role");
+                    };
+                    self.name(*binding, name);
+                    if *ty != Type::I32 {
+                        self.analysis.error(
+                            "invalid_fold_binding",
+                            *binding,
+                            "the state and byte of a file fold are i32",
+                        );
+                    }
+                    update_scope.bindings.insert(
+                        *binding,
+                        Binding::Scalar {
+                            ty: *ty,
+                            mutable: false,
+                        },
+                    );
+                }
+                self.expect(*update, Type::I32, &update_scope);
+                if let Some(witness) = fold::unsupported(self.graph, *update) {
+                    self.analysis.error(
+                        "invalid_fold_update",
+                        witness,
+                        format!(
+                            "file fold {id} requires a total scalar update without external effects"
+                        ),
+                    );
+                }
+                Some(Type::I32)
+            }
             Node::Binary { op, left, right } => {
                 self.expect(*left, op.operand(), scope);
                 self.expect(*right, op.operand(), scope);

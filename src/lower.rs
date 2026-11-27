@@ -65,6 +65,16 @@ pub fn llvm(program: &Buildable<'_>) -> String {
     entry::emit(&mut module, program);
     declare_imports(graph, program.imports().iter().copied(), &mut module);
     functions(graph, program.nodes(), &mut module, None);
+    let mut folds = program
+        .nodes()
+        .filter_map(|(&id, node)| matches!(node, Node::FoldFile { .. }).then_some(id))
+        .peekable();
+    if folds.peek().is_some() {
+        module.push_str("declare i32 @mizume_file_fold(ptr, ptr, i32, ptr, i32)\n");
+        for fold in folds {
+            emit_file_fold(graph, fold, &mut module);
+        }
+    }
     module
 }
 
@@ -118,6 +128,48 @@ pub(crate) fn functions<'a>(
         view_comparison_runtime(module);
     }
     compares_views
+}
+
+fn emit_file_fold(graph: &Graph, id: Id, module: &mut String) {
+    let Node::FoldFile {
+        state,
+        byte,
+        update,
+        ..
+    } = graph.nodes[&id]
+    else {
+        unreachable!("only file fold updates are emitted here");
+    };
+    let fields = BTreeMap::new();
+    let mut update_code = Function::new(graph, &fields, None);
+    let next_state = update_code.expression(update);
+    module.push_str(&update_code.constants);
+    writeln!(
+        module,
+        r#"
+define internal i32 @mizume.fold.{id}(i32 %seed, ptr %data, i64 %length) {{
+entry:
+  br label %test
+test:
+  %offset = phi i64 [ 0, %entry ], [ %next, %advance ]
+  %param_{state} = phi i32 [ %seed, %entry ], [ {next_state}, %advance ]
+  %remaining = icmp ult i64 %offset, %length
+  br i1 %remaining, label %byte, label %done
+byte:
+  %address = getelementptr i8, ptr %data, i64 %offset
+  %raw = load i8, ptr %address
+  %param_{byte} = zext i8 %raw to i32
+{update_body}  br label %advance
+advance:
+  %next = add i64 %offset, 1
+  br label %test
+done:
+  ret i32 %param_{state}
+}}
+"#,
+        update_body = update_code.body
+    )
+    .unwrap();
 }
 
 pub(crate) fn view_comparison_runtime(module: &mut String) {
@@ -295,6 +347,25 @@ struct Function<'a> {
 }
 
 impl<'a> Function<'a> {
+    fn new(
+        graph: &'a Graph,
+        fields: &'a BTreeMap<Id, FieldLayout>,
+        probes: Option<&'a BTreeMap<Id, u64>>,
+    ) -> Self {
+        Self {
+            graph,
+            fields,
+            probes,
+            constants: String::new(),
+            allocas: String::new(),
+            body: String::new(),
+            arrays: Vec::new(),
+            buffers: Vec::new(),
+            checks_bounds: false,
+            compares_views: false,
+        }
+    }
+
     fn emit(
         graph: &'a Graph,
         fields: &'a BTreeMap<Id, FieldLayout>,
@@ -313,18 +384,7 @@ impl<'a> Function<'a> {
         else {
             unreachable!("only functions can be emitted");
         };
-        let mut function = Self {
-            graph,
-            fields,
-            probes,
-            constants: String::new(),
-            allocas: String::new(),
-            body: String::new(),
-            arrays: Vec::new(),
-            buffers: Vec::new(),
-            checks_bounds: false,
-            compares_views: false,
-        };
+        let mut function = Self::new(graph, fields, probes);
         function.block(*body);
         let result = function.expression(*result);
         function.finish(*returns, &result);
@@ -1109,6 +1169,19 @@ c_done_{id}:
                     "  %v_{id} = call i32 @mizume_bytes_at(ptr %bytes_{id}, i32 {index})"
                 )
                 .unwrap();
+            }
+            Node::FoldFile {
+                path,
+                initial,
+                max_buffer_bytes,
+                ..
+            } => {
+                let path = self.expression(*path);
+                let initial = self.expression(*initial);
+                let path_ty = llvm_type(Type::Path);
+                writeln!(self.body,
+                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  %v_{id} = call i32 @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, i32 {initial}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes})"
+                ).unwrap();
             }
             Node::Binary { op, left, right } => {
                 let left = self.expression(*left);

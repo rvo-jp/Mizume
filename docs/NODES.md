@@ -42,6 +42,7 @@
 | 式 | `load_element` | `array`（配列宣言 ID）、`index`（式 ID） |
 | 式 | `array_len` | `array`（配列宣言 ID） |
 | 式 | `byte_at`、`byte_len` | `buffer`（バッファ宣言 ID）、`byte_at` は `index`（`i32` 式 ID）も指定。戻り値は `i32` |
+| 式 | `fold_file` | `path`（`path` 式 ID）、`initial`（`i32` 式 ID）、`state` と `byte`（この式が包含する `i32` パラメータ ID）、`update`（両パラメータを使う `i32` 式 ID）、`max_buffer_bytes`（入力バッファの確保上限、1～8,388,608 バイト）。読み込み順に状態を更新し最後の状態を返す。 [作成と検証](PROTOCOL.md#保持容量を指定してファイルを畳み込む) |
 | 式 | `binary` | `op`（`add`、`subtract`、`multiply`、`bit_xor`、`logical_shift_right`、`rotate_left`、`less_than`、`equal`、`and`、`or`）、`left`、`right`（式 ID）。`size_add`、`size_subtract`、`size_shift_right`、`size_less_than` は `size` 同士の演算。`and` と `or` の両オペランドは `bool` |
 | 式 | `call` | `function`（関数 ID）、`args`（式 ID 配列） |
 | 式 | `unsafe_c_call` | `import`（C インポート宣言 ID）、`args`（署名と型・順番を合わせる式 ID 配列）。インポートの `result` があれば型付きレコードを返す。資源を借用する呼び出しは、対応する `with_c_resource` の ID を `scope` に指定する。外部リンク用オブジェクト、または版を固定した実行ファイル・動的ライブラリ・関数例で呼び出せる。 |

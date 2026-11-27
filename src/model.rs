@@ -1126,6 +1126,14 @@ pub enum Node {
     ByteLen {
         buffer: Id,
     },
+    FoldFile {
+        path: Id,
+        initial: Id,
+        state: Id,
+        byte: Id,
+        update: Id,
+        max_buffer_bytes: u32,
+    },
     Binary {
         op: Operator,
         left: Id,
@@ -1386,6 +1394,20 @@ macro_rules! node_edges {
             Node::ByteAt { buffer, index } => {
                 $reference!(buffer);
                 $child!(index, Expression);
+            }
+            Node::FoldFile {
+                path,
+                initial,
+                state,
+                byte,
+                update,
+                ..
+            } => {
+                $child!(path, Expression);
+                $child!(initial, Expression);
+                $child!(state, Parameter);
+                $child!(byte, Parameter);
+                $child!(update, Expression);
             }
             Node::If {
                 condition,
@@ -1706,6 +1728,7 @@ impl Node {
             | Self::ArrayLen { .. }
             | Self::ByteAt { .. }
             | Self::ByteLen { .. }
+            | Self::FoldFile { .. }
             | Self::Binary { .. }
             | Self::Call { .. }
             | Self::UnsafeCCall { .. }
