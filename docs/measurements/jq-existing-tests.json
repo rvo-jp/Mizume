@@ -1,0 +1,126 @@
+{
+  "added_outputs": {
+    "jq_3481b275f84966e898b2": {
+      "new": "正",
+      "old": "正xy",
+      "program": ".[:rindex(\"x\")]"
+    },
+    "jq_dc268b712310e95e1dc4": {
+      "new": 14,
+      "old": 27,
+      "program": "index(\"!\")"
+    },
+    "jq_e89c7b928cb72149096d": {
+      "new": [
+        1,
+        2
+      ],
+      "old": [
+        2,
+        3
+      ],
+      "program": "indices(\"o\")"
+    },
+    "jq_fc0ba29e96189cbd9c0c": {
+      "new": [
+        2,
+        3
+      ],
+      "old": [
+        8,
+        9
+      ],
+      "program": "indices(\"o\")"
+    }
+  },
+  "direct": {
+    "1.7.1": {
+      "new_tests": {
+        "passed": 8,
+        "total": 12
+      },
+      "old_tests": {
+        "passed": 8,
+        "total": 8
+      }
+    },
+    "1.8.1": {
+      "new_tests": {
+        "passed": 12,
+        "total": 12
+      },
+      "old_tests": {
+        "passed": 8,
+        "total": 8
+      }
+    }
+  },
+  "mizume": {
+    "add_tests_old": {
+      "case": "jq_3481b275f84966e898b2",
+      "status": "rejected"
+    },
+    "initial": {
+      "cases": 8,
+      "status": "published"
+    },
+    "rollback": {
+      "case": "jq_3481b275f84966e898b2",
+      "status": "rejected"
+    },
+    "upgrade": {
+      "cases": 12,
+      "status": "published"
+    },
+    "upgrade_preserve": {
+      "cases": 8,
+      "status": "verified"
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "1.7.1": {
+        "new_tests": {
+          "passed": 8,
+          "total": 12
+        },
+        "old_tests": {
+          "passed": 8,
+          "total": 8
+        }
+      },
+      "1.8.1": {
+        "new_tests": {
+          "passed": 12,
+          "total": 12
+        },
+        "old_tests": {
+          "passed": 8,
+          "total": 8
+        }
+      }
+    },
+    "rust": {
+      "1.7.1": {
+        "new_tests": {
+          "passed": 8,
+          "total": 12
+        },
+        "old_tests": {
+          "passed": 8,
+          "total": 8
+        }
+      },
+      "1.8.1": {
+        "new_tests": {
+          "passed": 12,
+          "total": 12
+        },
+        "old_tests": {
+          "passed": 8,
+          "total": 8
+        }
+      }
+    }
+  }
+}
