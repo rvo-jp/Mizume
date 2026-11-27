@@ -100,9 +100,28 @@ pub(super) fn prove_modular_byte_update(
     function: Id,
     derive_multiplier: bool,
 ) -> Result<bool, &'static str> {
+    prove_byte_condition(graph, function, |signature| {
+        smt::modular_byte_query(graph, function, signature, derive_multiplier)
+    })
+}
+
+pub(super) fn prove_modular_record_update(
+    graph: &Graph,
+    function: Id,
+    record: Id,
+) -> Result<bool, &'static str> {
+    prove_byte_condition(graph, function, |signature| {
+        smt::modular_record_byte_query(graph, function, record, signature)
+    })
+}
+
+fn prove_byte_condition(
+    graph: &Graph,
+    function: Id,
+    condition: impl FnOnce(&shape::Boundary) -> smt::Lowered<(String, solver::Strategy)>,
+) -> Result<bool, &'static str> {
     let signature = shape::Boundary::for_function(graph, function).map_err(|issue| issue.reason)?;
-    let (query, strategy) = smt::modular_byte_query(graph, function, &signature, derive_multiplier)
-        .map_err(|issue| issue.reason)?;
+    let (query, strategy) = condition(&signature).map_err(|issue| issue.reason)?;
     let counterexample = solver::solve(
         query,
         &signature,

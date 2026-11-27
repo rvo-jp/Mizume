@@ -1,0 +1,39 @@
+{
+  "coupled": {
+    "proof": {
+      "status": "equivalent"
+    },
+    "seconds": 0.10543162503745407,
+    "independent_joins": 100
+  },
+  "nonlinear": {
+    "proof": {
+      "baseline_result": {
+        "fields": {
+          "1": 1792365658,
+          "2": 1431655942
+        },
+        "record": 3
+      },
+      "candidate_result": {
+        "fields": {
+          "1": 1792365659,
+          "2": 1431655942
+        },
+        "record": 3
+      },
+      "inputs": [
+        {
+          "fields": {
+            "1": -1070946048,
+            "2": 1431655765
+          },
+          "record": 3
+        },
+        177
+      ],
+      "status": "different"
+    },
+    "seconds": 1.1120368330739439
+  }
+}

@@ -26,7 +26,12 @@ pub(crate) struct Reducer {
 
 pub(crate) struct Fold {
     pub(crate) ty: Type,
-    pub(crate) reducers: Vec<Reducer>,
+    pub(crate) update: Update,
+}
+
+pub(crate) enum Update {
+    Independent(Vec<Reducer>),
+    Coupled { function: Id, fields: usize },
 }
 
 pub(crate) struct Plan {
@@ -43,6 +48,8 @@ pub(crate) struct Receipt {
     affine_folds: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     record_folds: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coupled_folds: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -62,6 +69,7 @@ impl Plan {
                 linear_folds: 0,
                 affine_folds: None,
                 record_folds: None,
+                coupled_folds: None,
                 skipped: BTreeMap::new(),
             },
         };
@@ -69,6 +77,7 @@ impl Plan {
             return plan;
         }
         let mut examined = BTreeMap::new();
+        let mut record_proofs = BTreeMap::new();
         for (&fold, node) in program.nodes() {
             let Node::FoldFile {
                 state,
@@ -86,25 +95,38 @@ impl Plan {
             let candidate = if cap < MIN_LANE_BYTES * 2 {
                 Err("input_buffer_too_small")
             } else {
-                fold_steps(source, state, byte, update, |call, function| {
-                    *examined.entry(function).or_insert_with(|| {
-                        let table = lookups.and_then(|plan| {
-                            plan.calls.get(&call).map(|found| found.values(&plan.graph))
-                        });
-                        join(source, function, table)
-                    })
-                })
+                fold_steps(
+                    source,
+                    state,
+                    byte,
+                    update,
+                    |call, function| {
+                        *examined.entry(function).or_insert_with(|| {
+                            let table = lookups.and_then(|plan| {
+                                plan.calls.get(&call).map(|found| found.values(&plan.graph))
+                            });
+                            join(source, function, table)
+                        })
+                    },
+                    |function, record| {
+                        *record_proofs.entry(function).or_insert_with(|| {
+                            equivalence::prove_modular_record_update(source, function, record)
+                        })
+                    },
+                )
             };
             match candidate {
                 Ok(schedule) => {
-                    if matches!(schedule.ty, Type::Record(_)) {
-                        *plan.receipt.record_folds.get_or_insert(0) += 1;
-                    } else {
-                        match schedule.reducers[0].join {
+                    match &schedule.update {
+                        Update::Coupled { .. } => *plan.receipt.coupled_folds.get_or_insert(0) += 1,
+                        Update::Independent(_) if matches!(schedule.ty, Type::Record(_)) => {
+                            *plan.receipt.record_folds.get_or_insert(0) += 1;
+                        }
+                        Update::Independent(reducers) => match reducers[0].join {
                             Join::Additive => plan.receipt.additive_folds += 1,
                             Join::LinearXor(_) => plan.receipt.linear_folds += 1,
                             Join::ModularAffine => *plan.receipt.affine_folds.get_or_insert(0) += 1,
-                        }
+                        },
                     }
                     plan.folds.insert(fold, schedule);
                 }
@@ -121,6 +143,7 @@ fn fold_steps(
     byte: Id,
     update: Id,
     mut prove: impl FnMut(Id, Id) -> Result<Join, &'static str>,
+    mut prove_record: impl FnMut(Id, Id) -> Result<bool, &'static str>,
 ) -> Result<Fold, &'static str> {
     const UNSUPPORTED: &str = "unsupported_update_shape";
     let Node::Parameter { ty, .. } = graph.nodes[&state] else {
@@ -128,6 +151,27 @@ fn fold_steps(
     };
     let entries = match (ty, &graph.nodes[&update]) {
         (Type::I32, _) => vec![(None, update)],
+        (Type::Record(record), Node::Call { .. }) => {
+            let fields = graph.record_fields(record).expect("validated fold state");
+            if fields.is_empty()
+                || fields.iter().any(|field| {
+                    !matches!(graph.nodes[field], Node::RecordField { ty: Type::I32, .. })
+                })
+            {
+                return Err(UNSUPPORTED);
+            }
+            let function = step(graph, update, state, byte, None, ty).ok_or(UNSUPPORTED)?;
+            if !prove_record(function, record)? {
+                return Err("nonlinear_transition");
+            }
+            return Ok(Fold {
+                ty,
+                update: Update::Coupled {
+                    function,
+                    fields: fields.len(),
+                },
+            });
+        }
         (Type::Record(expected), Node::RecordValue { record, fields })
             if expected == *record && !fields.is_empty() =>
         {
@@ -142,7 +186,7 @@ fn fold_steps(
     let steps = entries
         .into_iter()
         .map(|(field, call)| {
-            step(graph, call, state, byte, field)
+            step(graph, call, state, byte, field, Type::I32)
                 .map(|function| (field, call, function))
                 .ok_or(UNSUPPORTED)
         })
@@ -158,10 +202,13 @@ fn fold_steps(
             })
         })
         .collect::<Result<_, _>>()?;
-    Ok(Fold { ty, reducers })
+    Ok(Fold {
+        ty,
+        update: Update::Independent(reducers),
+    })
 }
 
-fn step(graph: &Graph, update: Id, state: Id, byte: Id, field: Option<Id>) -> Option<Id> {
+fn step(graph: &Graph, update: Id, state: Id, byte: Id, field: Option<Id>, ty: Type) -> Option<Id> {
     let Node::Call { function, ref args } = graph.nodes[&update] else {
         return None;
     };
@@ -180,7 +227,7 @@ fn step(graph: &Graph, update: Id, state: Id, byte: Id, field: Option<Id>) -> Op
     };
     (matches!(graph.nodes[&source], Node::Read { binding } if binding == state)
         && matches!(graph.nodes[right], Node::Read { binding } if binding == byte)
-        && signature_matches(graph, function, Type::I32, [Type::I32; 2].into_iter()))
+        && signature_matches(graph, function, ty, [ty, Type::I32].into_iter()))
     .then_some(function)
 }
 

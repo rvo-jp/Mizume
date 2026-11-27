@@ -591,6 +591,64 @@ pub(super) fn modular_byte_query(
     ))
 }
 
+pub(super) fn modular_record_byte_query(
+    graph: &Graph,
+    function: Id,
+    record: Id,
+    signature: &Boundary,
+) -> Lowered<(String, Strategy)> {
+    let mut lower = Lower::new(graph, "step");
+    lower.function(function, 0)?;
+    let fields = graph
+        .record_fields(record)
+        .expect("validated update record");
+    let sort = lower.type_sort(Type::Record(record))?;
+    let args = arguments(signature);
+    let [state, byte] = args.as_slice() else {
+        unreachable!("the record update takes a state and an octet");
+    };
+    let mut before = String::new();
+    output_terms(&mut before, BEFORE, &mut lower, function, signature, &args)?;
+    let mut query = preamble(signature, &args, &[&lower.definitions]);
+    writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
+    query.push_str(&before);
+    let step = lower.symbol(function);
+    for row in 0..=fields.len() {
+        let basis = pack(
+            (1..=fields.len())
+                .map(|col| bit_vector(u64::from(row == col), 32))
+                .collect(),
+        );
+        writeln!(
+            query,
+            "(define-fun basis{row} () {sort} ({step} {basis} {byte}))"
+        )
+        .unwrap();
+    }
+    let mut different = Vec::new();
+    for &field in fields {
+        let layout = lower.packed_fields[&field];
+        let origin = layout.extract("basis0");
+        let mut expected = origin.clone();
+        for (index, &source) in fields.iter().enumerate() {
+            let basis = layout.extract(&format!("basis{}", index + 1));
+            let input = field_symbol(state, source);
+            expected = format!("(bvadd {expected} (bvmul {input} (bvsub {basis} {origin})))");
+        }
+        let actual = field_symbol(BEFORE, field);
+        let after = field_symbol(AFTER, field);
+        writeln!(query, "(define-fun {after} () (_ BitVec 32) {expected})").unwrap();
+        different.push(format!("(distinct {actual} {after})"));
+    }
+    writeln!(query, "(assert (or {}))", different.join(" ")).unwrap();
+    let strategy = if lower.uses_tables {
+        Strategy::BitBlast
+    } else {
+        Strategy::Equality
+    };
+    Ok((query, strategy))
+}
+
 pub(super) fn query(
     (prior, before_id): (&Graph, Id),
     (candidate, after_id): (&Graph, Id),

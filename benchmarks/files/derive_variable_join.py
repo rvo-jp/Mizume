@@ -147,7 +147,7 @@ def calibrate(binary, root):
     return findings
 
 
-def publish(binary, graph, baseline, name, lanes, *, revision, edits=()):
+def publish(binary, graph, baseline, name, lanes, *, revision, edits=(), proof_field="affine_folds"):
     policy = graph.with_name("release.json")
     policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=baseline,
                                       fold_parallel_lanes=lanes)), encoding="utf-8")
@@ -158,7 +158,7 @@ def publish(binary, graph, baseline, name, lanes, *, revision, edits=()):
                     dict(request, expected_preflight_sha256=preflight["preflight_sha256"]))
     assert preflight["artifact"]["sha256"] == result["artifact"]["sha256"]
     assert preflight["fold_parallel"] == result["fold_parallel"]
-    assert (result["fold_parallel"].get("affine_folds", 0) == int(lanes > 1)), result
+    assert (result["fold_parallel"].get(proof_field, 0) == int(lanes > 1)), result
     return dict(artifact_sha256=result["artifact"]["sha256"], profile=result["fold_parallel"],
                 preflight_sha256=preflight["preflight_sha256"],
                 verified_requirements=result["verified_requirements"])

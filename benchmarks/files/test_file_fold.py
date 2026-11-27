@@ -11,6 +11,12 @@ from unittest.mock import patch
 from zlib import crc32
 
 from benchmarks.compatibility.crc32c_adoption import checksum as crc32c
+from benchmarks.files.derive_coupled_join import (
+    EXCEPTION_BYTE as COUPLED_WITNESS_BYTE,
+    EXCEPTION_STATE as COUPLED_WITNESS_STATE,
+    reference as coupled_totals,
+    seed as seed_coupled,
+)
 from benchmarks.files.derive_fold_lookup import seed as seed_lookup
 from benchmarks.files.derive_variable_join import (
     HIDDEN_BYTE as AFFINE_WITNESS_BYTE,
@@ -487,6 +493,30 @@ class FileFoldTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result)
             numbers = tuple(int(value) & 0xffffffff for value in outgoing.read_text().splitlines())
             self.assertEqual(numbers, (crc32(contents), sum(contents), fingerprint))
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_coupled_state_joins_in_record_order_and_refuses_a_nonlinear_variant(self):
+        initial = (COUPLED_WITNESS_STATE, 23)
+        contents = bytes([COUPLED_WITNESS_BYTE]) + bytes(range(256)) * 2051
+        for nonlinear in (False, True):
+            with self.subTest(nonlinear=nonlinear):
+                filename = "nonlinear" if nonlinear else "affine"
+                self.project = self.folder / (filename + ".spg.json")
+                seed_coupled(self.binary, self.project, nonlinear=nonlinear, initial_values=initial)
+                source = self.project.read_bytes()
+                result = self.success("deliver", revision=1, output=filename, edits=[], fold_parallel_lanes=4)
+                profile = result["fold_parallel"]
+                self.assertEqual(profile.get("coupled_folds", 0), int(not nonlinear), profile)
+                if nonlinear:
+                    self.assertEqual(profile["skipped"], {"nonlinear_transition":1})
+                incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+                incoming.write_bytes(contents)
+                executed = run([self.folder / filename, incoming, outgoing], capture_output=True, timeout=5)
+                self.assertEqual(executed.returncode, 0, executed)
+                numbers = tuple(int(value) & 0xffffffff for value in outgoing.read_text().splitlines())
+                self.assertEqual(numbers, coupled_totals(initial, contents, nonlinear=nonlinear))
+                self.assertEqual(self.project.read_bytes(), source)
+        self.assertNotEqual(coupled_totals(initial, contents), coupled_totals(initial, contents, nonlinear=True))
 
 
 if __name__ == "__main__":

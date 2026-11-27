@@ -224,74 +224,15 @@ fn emit_fold_schedules(
 ) {
     let mut uses_linear_join = false;
     for (&id, fold) in &plan.folds {
-        let mut columns = Vec::new();
-        let mut updates = Vec::new();
-        let ty = llvm_type(fold.ty);
-        let mut merged_value = "%original".to_owned();
-        writeln!(module,
-            "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
-        ).unwrap();
-        for (index, reducer) in fold.reducers.iter().enumerate() {
-            let slot = updates.len();
-            let symbol = call_symbol(
-                reducer.call,
-                reducer.function,
-                lookups.map(|plan| &plan.calls),
-            );
-            updates.push((symbol, 0));
-            let field = reducer.field.map(|field| fields[&field].index);
-            let previous = if let Some(field) = field {
-                writeln!(
-                    module,
-                    "  %old{index} = extractvalue {ty} %original, {field}"
-                )
-                .unwrap();
-                format!("%old{index}")
-            } else {
-                "%original".to_owned()
-            };
-            writeln!(
-                module,
-                "  %offset_ptr{index} = getelementptr i32, ptr %summary, i64 {slot}\n  %offset{index} = load i32, ptr %offset_ptr{index}"
-            ).unwrap();
-            let value = format!("%joined{index}");
-            match reducer.join {
-                fold_parallel::Join::Additive => {
-                    writeln!(module, "  {value} = add i32 {previous}, %offset{index}").unwrap();
-                }
-                fold_parallel::Join::ModularAffine => {
-                    let second_slot = updates.len();
-                    updates.push((symbol, 1));
-                    writeln!(module,
-                        "  %second_ptr{index} = getelementptr i32, ptr %summary, i64 {second_slot}\n  %second{index} = load i32, ptr %second_ptr{index}\n  %scale{index} = sub i32 %second{index}, %offset{index}\n  %scaled{index} = mul i32 %scale{index}, {previous}\n  {value} = add i32 %scaled{index}, %offset{index}"
-                    ).unwrap();
-                }
-                fold_parallel::Join::LinearXor(matrix) => {
-                    let matrix_index = columns.len();
-                    columns.push(matrix);
-                    writeln!(module,
-                        "  %advanced{index} = call i32 @mizume_fold_linear(ptr %powers, i32 {matrix_index}, i32 {previous}, i64 %length)\n  {value} = xor i32 %advanced{index}, %offset{index}"
-                    ).unwrap();
-                }
+        let (words, columns) = match &fold.update {
+            fold_parallel::Update::Independent(reducers) => {
+                emit_independent_fold(id, fold.ty, fields, lookups, reducers, module)
             }
-            if let Some(field) = field {
-                let next = format!("%merged{index}");
-                writeln!(
-                    module,
-                    "  {next} = insertvalue {ty} {merged_value}, i32 {value}, {field}"
-                )
-                .unwrap();
-                merged_value = next;
-            } else {
-                merged_value = value;
-            }
-        }
-        writeln!(
-            module,
-            "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
-        )
-        .unwrap();
-        emit_fold_summary(id, &updates, module);
+            fold_parallel::Update::Coupled { function, fields } => (
+                emit_coupled_fold(id, fold.ty, *function, *fields, module),
+                Vec::new(),
+            ),
+        };
         let column_ptr = if columns.is_empty() {
             "null".to_owned()
         } else {
@@ -314,7 +255,7 @@ fn emit_fold_schedules(
         writeln!(
             module,
             "@mizume.fold.schedule.{id} = private constant {{ i32, i32, i32, i32, ptr, ptr, ptr }} {{ i32 {}, i32 {}, i32 {}, i32 {}, ptr {column_ptr}, ptr @mizume.fold.summary.{id}, ptr @mizume.fold.merge.{id} }}",
-            plan.receipt.max_lanes, fold_parallel::MIN_LANE_BYTES, updates.len(), columns.len()
+            plan.receipt.max_lanes, fold_parallel::MIN_LANE_BYTES, words, columns.len()
         ).unwrap();
     }
     if uses_linear_join {
@@ -322,14 +263,155 @@ fn emit_fold_schedules(
     }
 }
 
-fn emit_fold_summary(id: Id, updates: &[((&str, Id), i32)], module: &mut String) {
+fn emit_independent_fold(
+    id: Id,
+    state: Type,
+    fields: &BTreeMap<Id, FieldLayout>,
+    lookups: Option<&fold_lookup::Plan>,
+    reducers: &[fold_parallel::Reducer],
+    module: &mut String,
+) -> (usize, Vec<[u32; 32]>) {
+    let mut columns = Vec::new();
+    let mut updates = Vec::new();
+    let ty = llvm_type(state);
+    let mut merged_value = "%original".to_owned();
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    for (index, reducer) in reducers.iter().enumerate() {
+        let slot = updates.len();
+        let symbol = call_symbol(
+            reducer.call,
+            reducer.function,
+            lookups.map(|plan| &plan.calls),
+        );
+        updates.push((symbol, "0".to_owned()));
+        let field = reducer.field.map(|field| fields[&field].index);
+        let previous = if let Some(field) = field {
+            writeln!(
+                module,
+                "  %old{index} = extractvalue {ty} %original, {field}"
+            )
+            .unwrap();
+            format!("%old{index}")
+        } else {
+            "%original".to_owned()
+        };
+        writeln!(
+            module,
+            "  %offset_ptr{index} = getelementptr i32, ptr %summary, i64 {slot}\n  %offset{index} = load i32, ptr %offset_ptr{index}"
+        ).unwrap();
+        let value = format!("%joined{index}");
+        match reducer.join {
+            fold_parallel::Join::Additive => {
+                writeln!(module, "  {value} = add i32 {previous}, %offset{index}").unwrap();
+            }
+            fold_parallel::Join::ModularAffine => {
+                let second_slot = updates.len();
+                updates.push((symbol, "1".to_owned()));
+                writeln!(module,
+                    "  %second_ptr{index} = getelementptr i32, ptr %summary, i64 {second_slot}\n  %second{index} = load i32, ptr %second_ptr{index}\n  %scale{index} = sub i32 %second{index}, %offset{index}\n  %scaled{index} = mul i32 %scale{index}, {previous}\n  {value} = add i32 %scaled{index}, %offset{index}"
+                ).unwrap();
+            }
+            fold_parallel::Join::LinearXor(matrix) => {
+                let matrix_index = columns.len();
+                columns.push(matrix);
+                writeln!(module,
+                    "  %advanced{index} = call i32 @mizume_fold_linear(ptr %powers, i32 {matrix_index}, i32 {previous}, i64 %length)\n  {value} = xor i32 %advanced{index}, %offset{index}"
+                ).unwrap();
+            }
+        }
+        if let Some(field) = field {
+            let next = format!("%merged{index}");
+            writeln!(
+                module,
+                "  {next} = insertvalue {ty} {merged_value}, i32 {value}, {field}"
+            )
+            .unwrap();
+            merged_value = next;
+        } else {
+            merged_value = value;
+        }
+    }
+    writeln!(
+        module,
+        "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
+    )
+    .unwrap();
+    emit_fold_summary(id, Type::I32, 1, &updates, module);
+    (updates.len(), columns)
+}
+
+fn emit_coupled_fold(
+    id: Id,
+    state: Type,
+    function: Id,
+    fields: usize,
+    module: &mut String,
+) -> usize {
+    let ty = llvm_type(state);
+    writeln!(module,
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    for field in 0..fields {
+        writeln!(
+            module,
+            "  %old{field} = extractvalue {ty} %original, {field}"
+        )
+        .unwrap();
+    }
+    let mut record = "%original".to_owned();
+    for row in 0..fields {
+        writeln!(module,
+            "  %origin_ptr{row} = getelementptr i32, ptr %summary, i64 {row}\n  %origin{row} = load i32, ptr %origin_ptr{row}"
+        ).unwrap();
+        let mut value = format!("%origin{row}");
+        for column in 0..fields {
+            let slot = (column + 1) * fields + row;
+            let next = format!("%partial{row}_{column}");
+            writeln!(module,
+                "  %basis_ptr{row}_{column} = getelementptr i32, ptr %summary, i64 {slot}\n  %basis{row}_{column} = load i32, ptr %basis_ptr{row}_{column}\n  %scale{row}_{column} = sub i32 %basis{row}_{column}, %origin{row}\n  %product{row}_{column} = mul i32 %scale{row}_{column}, %old{column}\n  {next} = add i32 {value}, %product{row}_{column}"
+            ).unwrap();
+            value = next;
+        }
+        let next = format!("%merged{row}");
+        writeln!(
+            module,
+            "  {next} = insertvalue {ty} {record}, i32 {value}, {row}"
+        )
+        .unwrap();
+        record = next;
+    }
+    writeln!(module, "  store {ty} {record}, ptr %state\n  ret void\n}}").unwrap();
+    let mut updates = vec![(("mizume.fn", function), "zeroinitializer".to_owned())];
+    for active in 0..fields {
+        let initial: Vec<_> = (0..fields)
+            .map(|field| if field == active { "i32 1" } else { "i32 0" })
+            .collect();
+        updates.push((
+            ("mizume.fn", function),
+            format!("{{ {} }}", initial.join(", ")),
+        ));
+    }
+    emit_fold_summary(id, state, fields, &updates, module);
+    updates.len() * fields
+}
+
+fn emit_fold_summary(
+    id: Id,
+    state: Type,
+    fields: usize,
+    updates: &[((&str, Id), String)],
+    module: &mut String,
+) {
+    let ty = llvm_type(state);
     writeln!(module,
         "define internal void @mizume.fold.summary.{id}(ptr %summary, ptr %data, i64 %length) {{\nentry:\n  br label %test\ntest:\n  %position = phi i64 [ 0, %entry ], [ %next, %byte ]"
     ).unwrap();
     for (slot, (_, initial)) in updates.iter().enumerate() {
         writeln!(
             module,
-            "  %value{slot} = phi i32 [ {initial}, %entry ], [ %next{slot}, %byte ]"
+            "  %value{slot} = phi {ty} [ {initial}, %entry ], [ %next{slot}, %byte ]"
         )
         .unwrap();
     }
@@ -339,15 +421,28 @@ fn emit_fold_summary(id: Id, updates: &[((&str, Id), i32)], module: &mut String)
     for (slot, ((prefix, target), _)) in updates.iter().enumerate() {
         writeln!(
             module,
-            "  %next{slot} = call i32 @{prefix}.{target}(i32 %value{slot}, i32 %octet)"
+            "  %next{slot} = call {ty} @{prefix}.{target}({ty} %value{slot}, i32 %octet)"
         )
         .unwrap();
     }
     module.push_str("  %next = add i64 %position, 1\n  br label %test\ndone:\n");
-    for slot in 0..updates.len() {
-        writeln!(module,
-            "  %dest{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 %value{slot}, ptr %dest{slot}"
-        ).unwrap();
+    for update in 0..updates.len() {
+        for field in 0..fields {
+            let slot = update * fields + field;
+            let value = if matches!(state, Type::Record(_)) {
+                writeln!(
+                    module,
+                    "  %result{slot} = extractvalue {ty} %value{update}, {field}"
+                )
+                .unwrap();
+                format!("%result{slot}")
+            } else {
+                format!("%value{update}")
+            };
+            writeln!(module,
+                "  %dest{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {value}, ptr %dest{slot}"
+            ).unwrap();
+        }
     }
     module.push_str("  ret void\n}\n");
 }

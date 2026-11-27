@@ -97,6 +97,12 @@ CRC、バイトの合計、入力によって倍率を変える指紋を同じ�
 
 指紋の更新に自身の状態の代わりに合計の状態を渡す改訂では、個々の更新関数が同じでも独立性が失われる。Kernel は並列化を適用せず、順次処理で改訂どおりの指紋を返した。 [変更を含むネイティブ回帰試験](../../benchmarks/files/test_file_fold.py)
 
+### 相互依存するフィールドをまとめて結合する
+
+累積値と重み付きの累積値を同時に更新し、二番目の項目が一番目の前回値に依存する例を作った。各項目を個別に証明する方法では合成できない。レコード全体を32ビット剰余演算のベクトルとし、一バイトの更新を成分別の係数行列と加算ベクトルで表せるかを確かめた。フィールドが二つなら、区間を `(0,0)`、`(1,0)`、`(0,1)` から処理する。同じ走査で得た三つの結果から変換全体を復元し、前の区間の状態を渡して合成する。最初の証明には、この三状態から導いた式を、全状態・全バイトについて元の更新と照合した。
+
+同じ確定版から順次と並列を発行し、両方式で独立した6入力に合格した。macOS arm64、8 MiB・各12回で中央値9.12 msから6.63 ms、最大常駐メモリの中央値は2.30 MiBと2.34 MiBだった。独立した100組の結合も一致した。一組の状態だけ別のビットを反転する版は、証明で反例が出て順次処理が残った。利用側に現れるフィールドの順序とノードIDの順序を意図的に変えた試験でも同じ判定を得た。フィールド数が増えると要約用の状態数と結合費用が増えるため、大きな状態での性能は別に評価する。 [ネイティブ実測](../measurements/coupled-record-join-kernel.json)・[全状態の校正](../measurements/coupled-record-join-proof.json)
+
 ## 再現
 
 ```sh
@@ -112,4 +118,6 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-pa
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join --kernel --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.file_fold_bundle --parallel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join --kernel --repetitions 12
 ```
