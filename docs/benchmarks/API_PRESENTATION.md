@@ -62,6 +62,22 @@ SQLite の実行例を保存したまま、入力を `[1]`、期待値を `84` �
 python3 -m benchmarks.agents.api_case_scope
 ```
 
+#### Codex の全範囲照会
+
+60件と200件の同一モジュールについて、一意、複数一致、記録不足を両版で各2回判断した。依頼に使うツールを `overview` に固定し、照会引数はエージェントに任せた。通常版は全 ID の照合を確認し、比較版は全候補の件数を含む判定を得たことを確認した。両版の全24試行で正答、全範囲の照合、SPG の保持を確認した。最初の途中実行では採点器が複数一致の ID 配列を誤読したため、修正後に全件を取り直した。 [全24試行の結果（gzip）](../measurements/api-case-scope-codex.jsonl.gz)
+
+| 候補数 | 照会数の中央値 | 累積入力トークンの中央値 | 応答本文の合計の中央値 | 時間の中央値 |
+| ---: | ---: | ---: | ---: | ---: |
+| 60 | 3 → 1 | 80,661.5 → 58,770.5 | 8,674 → 139バイト | 14.12 → 10.82秒 |
+| 200 | 10 → 1 | 81,668.5 → 58,161.5 | 29,135 → 140バイト | 17.15 → 11.42秒 |
+
+200件では、同じ課題と反復の組の差の中央値で23,514.5入力トークン、5.80秒減った。ページ送りの記録不足1試行では、Codex CLI が57,269件の異なるツール呼び出し ID と約1.67億バイトの応答本文を報告した。主に最後の `next_after:null` を `after:null` として送り、先頭ページから再開する経路を反復した。モデル入力は163,515トークンで、この応答合計とは桁が異なった。反復を組んだ主体は未特定。表は全試行を含む中央値で、対象は合成 SPG の読み取りに限る。
+
+```sh
+python3 -m benchmarks.agents.api_case_scope_agents api-case-scope-agents.jsonl --baseline /path/to/e93435a/mizume --decision /path/to/34e7be2/mizume --baseline-commit e93435a --decision-commit 34e7be2
+gzip -dc docs/measurements/api-case-scope-codex.jsonl.gz | python3 -m benchmarks.agents.api_case_scope_agents /dev/stdin --summarize
+```
+
 ## 大きな保存入力を ID で参照する
 
 XXH32 のシード0と1について、上流の期待値を保存した同じ 1 MiB の入力から、二つの公開ラッパーの条件を導出した。候補を確定する前に494件をネイティブ検証した。 `case:{"from_requirement":709}` を付けた照会では `XXH32_record` が `matches`、`XXH32_unseeded` が `differs` を返した。

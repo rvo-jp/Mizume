@@ -136,11 +136,11 @@ def run_trial(args, work, fixture, pinned, task, *, prompt=None, grade_case=grad
                 alias_calls=sum(item["tool"] == "alias_c_export" for item in trace))
 
 
-def order(repetitions, tasks=TASKS):
+def order(repetitions, tasks=TASKS, modes=MODES):
     rng = random.Random(8039)
     for repetition in range(1, repetitions + 1):
         for name in rng.sample(list(tasks), len(tasks)):
-            for mode in rng.sample(MODES, len(MODES)):
+            for mode in rng.sample(modes, len(modes)):
                 yield repetition, name, mode
 
 
