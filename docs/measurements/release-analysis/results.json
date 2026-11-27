@@ -1,0 +1,1103 @@
+{
+  "baseline_commit": "9510591",
+  "candidate_commit": "ca902ec",
+  "rustc": "1.96.1",
+  "clang": "Apple clang 21.0.0 (clang-2100.1.1.101)",
+  "native_timeout_ms": 8000,
+  "timing": "Optimized binaries. Successful calls were paired in alternating order; each rejection was checked once. An MCP connection and open were included. Project seeding and copies were outside the timer.",
+  "counting": "One additional run per case used instrumented debug binaries from the same two trees. Trace entries give analyze caller file and line, graph revision and node count, including the initial MCP open.",
+  "runs": [
+    {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "functions": 2000,
+      "repetitions": 7,
+      "binary_sha256": [
+        "70036016d170fd527f37b38e4020b3b6193c50ad0da6a6a683e3a42b8d8cafc3",
+        "348df3a32b7891467477f794f66d059a30a0a03f3ebfd5d2ad7508a0c653065b"
+      ],
+      "rows": [
+        {
+          "artifact": "executable",
+          "scenario": "publish",
+          "diagnostic": null,
+          "graph_sha256": "bb4e59c374a8d7c6a5c0889ed48afa3e8ff2af9f945287b90fdd4599407678ad",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.898758,
+              0.315525,
+              0.390386,
+              0.361289,
+              0.298551,
+              0.311008,
+              0.311718
+            ],
+            [
+              0.92102,
+              0.3045,
+              0.311132,
+              0.307764,
+              0.304886,
+              0.386807,
+              0.357459
+            ]
+          ],
+          "median_seconds": [
+            0.315525,
+            0.311132
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6004",
+              "src/native.rs:929 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "approved",
+          "diagnostic": null,
+          "graph_sha256": "bb4e59c374a8d7c6a5c0889ed48afa3e8ff2af9f945287b90fdd4599407678ad",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.535635,
+              0.496492,
+              0.515442,
+              0.504381,
+              0.497347,
+              0.496607,
+              0.507075
+            ],
+            [
+              0.419525,
+              0.429253,
+              0.519156,
+              0.490424,
+              0.503046,
+              0.507676,
+              0.486315
+            ]
+          ],
+          "median_seconds": [
+            0.504381,
+            0.490424
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6004",
+              "src/review.rs:890 revision=1 nodes=6004",
+              "src/review.rs:890 revision=2 nodes=6004",
+              "src/native.rs:929 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6004",
+              "src/review.rs:890 revision=1 nodes=6004",
+              "src/review.rs:890 revision=2 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "approved_affected",
+          "diagnostic": null,
+          "graph_sha256": "1bf96c59c992d0bf313d3659899ce2707baa404d29d446bb3af2887d580e0eee",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.701261,
+              0.757796,
+              1.10463,
+              0.755269,
+              0.73307,
+              0.814916,
+              0.731424
+            ],
+            [
+              0.805405,
+              0.73355,
+              1.040387,
+              0.719735,
+              0.762548,
+              0.749429,
+              0.762187
+            ]
+          ],
+          "median_seconds": [
+            0.755269,
+            0.762187
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6006",
+              "src/review.rs:890 revision=1 nodes=6004",
+              "src/review.rs:890 revision=2 nodes=6006",
+              "src/native.rs:929 revision=1 nodes=6006",
+              "src/check.rs:765 revision=1 nodes=6004",
+              "src/check.rs:765 revision=2 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6006",
+              "src/review.rs:890 revision=1 nodes=6004",
+              "src/review.rs:890 revision=2 nodes=6006",
+              "src/check.rs:788 revision=1 nodes=6004",
+              "src/check.rs:788 revision=2 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "republish",
+          "diagnostic": null,
+          "graph_sha256": "2907fe0824024feb1be34ba8bbde4698d5db3fdf3e01cfe79a3a8dc924afdb5c",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.320932,
+              0.305115,
+              0.400274,
+              0.398935,
+              0.299014,
+              0.311168,
+              0.297737
+            ],
+            [
+              0.297221,
+              0.292632,
+              0.297967,
+              0.295194,
+              0.29789,
+              0.391768,
+              0.35322
+            ]
+          ],
+          "median_seconds": [
+            0.311168,
+            0.29789
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6004",
+              "src/native.rs:929 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "revision_conflict",
+          "diagnostic": "stale_revision",
+          "graph_sha256": "2907fe0824024feb1be34ba8bbde4698d5db3fdf3e01cfe79a3a8dc924afdb5c",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.016414
+            ],
+            [
+              0.014654
+            ]
+          ],
+          "median_seconds": [
+            0.016414,
+            0.014654
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "invalid_type",
+          "diagnostic": "type_mismatch",
+          "graph_sha256": "2907fe0824024feb1be34ba8bbde4698d5db3fdf3e01cfe79a3a8dc924afdb5c",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.017482
+            ],
+            [
+              0.017347
+            ]
+          ],
+          "median_seconds": [
+            0.017482,
+            0.017347
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "rejected_example",
+          "diagnostic": "acceptance_failed",
+          "graph_sha256": "2907fe0824024feb1be34ba8bbde4698d5db3fdf3e01cfe79a3a8dc924afdb5c",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.488076
+            ],
+            [
+              0.289488
+            ]
+          ],
+          "median_seconds": [
+            0.488076,
+            0.289488
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6004",
+              "src/check.rs:589 revision=1 nodes=6004",
+              "src/native.rs:929 revision=1 nodes=6004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6004",
+              "src/check.rs:616 revision=1 nodes=6004"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "publish",
+          "diagnostic": null,
+          "graph_sha256": "583eebc80ba7740153fbcf3a934508eb57d5ae4a5822eebca04388d0d1d35f5a",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              1.227604,
+              0.919675,
+              0.826081,
+              0.77816,
+              0.76837,
+              0.774861,
+              0.761623
+            ],
+            [
+              0.775512,
+              0.89954,
+              0.843443,
+              0.814567,
+              0.764479,
+              0.752719,
+              0.767434
+            ]
+          ],
+          "median_seconds": [
+            0.77816,
+            0.775512
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6006",
+              "src/library.rs:280 revision=1 nodes=6006",
+              "src/native.rs:929 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "approved",
+          "diagnostic": null,
+          "graph_sha256": "583eebc80ba7740153fbcf3a934508eb57d5ae4a5822eebca04388d0d1d35f5a",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              0.988776,
+              0.892113,
+              0.986521,
+              0.926143,
+              0.880876,
+              0.905021,
+              0.880622
+            ],
+            [
+              1.30561,
+              0.899478,
+              0.86714,
+              0.953985,
+              0.860976,
+              0.915571,
+              0.879627
+            ]
+          ],
+          "median_seconds": [
+            0.905021,
+            0.899478
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6006",
+              "src/review.rs:890 revision=1 nodes=6006",
+              "src/review.rs:890 revision=2 nodes=6006",
+              "src/library.rs:280 revision=1 nodes=6006",
+              "src/native.rs:929 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6006",
+              "src/review.rs:890 revision=1 nodes=6006",
+              "src/review.rs:890 revision=2 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "approved_affected",
+          "diagnostic": null,
+          "graph_sha256": "e2d655d5305389a26f58e872ac2dedb30806046a0bf5c04c0a5766f55033759b",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              1.706856,
+              1.723368,
+              2.145803,
+              1.666116,
+              1.67913,
+              1.749066,
+              1.666295
+            ],
+            [
+              1.706207,
+              1.688423,
+              1.663959,
+              1.615664,
+              1.624422,
+              1.701787,
+              1.937054
+            ]
+          ],
+          "median_seconds": [
+            1.706856,
+            1.688423
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6008",
+              "src/review.rs:890 revision=1 nodes=6006",
+              "src/review.rs:890 revision=2 nodes=6008",
+              "src/library.rs:280 revision=1 nodes=6008",
+              "src/native.rs:929 revision=1 nodes=6008",
+              "src/library.rs:280 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6008",
+              "src/review.rs:890 revision=1 nodes=6006",
+              "src/review.rs:890 revision=2 nodes=6008",
+              "src/check.rs:592 revision=1 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "republish",
+          "diagnostic": null,
+          "graph_sha256": "acf07b8c186384877d99e2cc268929fd106ad08c627bbb16adf77cd316367791",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              0.753803,
+              0.86183,
+              0.849028,
+              0.907678,
+              0.776115,
+              0.829395,
+              0.834973
+            ],
+            [
+              0.783079,
+              0.782601,
+              0.848858,
+              0.841815,
+              0.79219,
+              0.821786,
+              0.820867
+            ]
+          ],
+          "median_seconds": [
+            0.834973,
+            0.820867
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6006",
+              "src/library.rs:280 revision=1 nodes=6006",
+              "src/native.rs:929 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "revision_conflict",
+          "diagnostic": "stale_revision",
+          "graph_sha256": "acf07b8c186384877d99e2cc268929fd106ad08c627bbb16adf77cd316367791",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.016158
+            ],
+            [
+              0.015396
+            ]
+          ],
+          "median_seconds": [
+            0.016158,
+            0.015396
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "invalid_type",
+          "diagnostic": "type_mismatch",
+          "graph_sha256": "acf07b8c186384877d99e2cc268929fd106ad08c627bbb16adf77cd316367791",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.018242
+            ],
+            [
+              0.018395
+            ]
+          ],
+          "median_seconds": [
+            0.018242,
+            0.018395
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "rejected_example",
+          "diagnostic": "function_example_failed",
+          "graph_sha256": "acf07b8c186384877d99e2cc268929fd106ad08c627bbb16adf77cd316367791",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              1.124534
+            ],
+            [
+              0.754846
+            ]
+          ],
+          "median_seconds": [
+            1.124534,
+            0.754846
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=6006",
+              "src/check.rs:589 revision=1 nodes=6006",
+              "src/library.rs:280 revision=1 nodes=6006",
+              "src/native.rs:929 revision=1 nodes=6006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=6006",
+              "src/check.rs:616 revision=1 nodes=6006"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+      "functions": 10000,
+      "repetitions": 7,
+      "binary_sha256": [
+        "70036016d170fd527f37b38e4020b3b6193c50ad0da6a6a683e3a42b8d8cafc3",
+        "348df3a32b7891467477f794f66d059a30a0a03f3ebfd5d2ad7508a0c653065b"
+      ],
+      "rows": [
+        {
+          "artifact": "executable",
+          "scenario": "publish",
+          "diagnostic": null,
+          "graph_sha256": "2c268c04ec3e7c3b24df54d71c04733b694aa670628f2786a315aa1e4c6d940e",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.413299,
+              0.497442,
+              0.491883,
+              0.463297,
+              0.435098,
+              0.457014,
+              0.423002
+            ],
+            [
+              0.428607,
+              0.451385,
+              0.488763,
+              0.399279,
+              0.498128,
+              0.551455,
+              0.433698
+            ]
+          ],
+          "median_seconds": [
+            0.457014,
+            0.451385
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30004",
+              "src/native.rs:929 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "approved",
+          "diagnostic": null,
+          "graph_sha256": "2c268c04ec3e7c3b24df54d71c04733b694aa670628f2786a315aa1e4c6d940e",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.604894,
+              0.574876,
+              0.579793,
+              0.661028,
+              0.576315,
+              0.798008,
+              0.591477
+            ],
+            [
+              0.642281,
+              0.58084,
+              0.582853,
+              0.572467,
+              0.5707,
+              0.696046,
+              0.59597
+            ]
+          ],
+          "median_seconds": [
+            0.591477,
+            0.582853
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30004",
+              "src/review.rs:890 revision=1 nodes=30004",
+              "src/review.rs:890 revision=2 nodes=30004",
+              "src/native.rs:929 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30004",
+              "src/review.rs:890 revision=1 nodes=30004",
+              "src/review.rs:890 revision=2 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "approved_affected",
+          "diagnostic": null,
+          "graph_sha256": "5f372da96fbbc63eba4f321cc75f35bd81ea7b752ee27e45548bc4321ea1a596",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.928547,
+              1.003882,
+              0.975217,
+              0.891262,
+              0.906532,
+              0.951435,
+              1.021363
+            ],
+            [
+              0.904728,
+              0.902178,
+              0.926847,
+              0.915433,
+              0.985926,
+              0.871938,
+              1.075415
+            ]
+          ],
+          "median_seconds": [
+            0.951435,
+            0.915433
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30006",
+              "src/review.rs:890 revision=1 nodes=30004",
+              "src/review.rs:890 revision=2 nodes=30006",
+              "src/native.rs:929 revision=1 nodes=30006",
+              "src/check.rs:765 revision=1 nodes=30004",
+              "src/check.rs:765 revision=2 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30006",
+              "src/review.rs:890 revision=1 nodes=30004",
+              "src/review.rs:890 revision=2 nodes=30006",
+              "src/check.rs:788 revision=1 nodes=30004",
+              "src/check.rs:788 revision=2 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "republish",
+          "diagnostic": null,
+          "graph_sha256": "70b066a0947fa6ffaf2068d4349936438676f5828e1128af0380d16c18e3967b",
+          "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+          "seconds": [
+            [
+              0.402385,
+              0.486304,
+              0.393672,
+              0.584553,
+              0.561701,
+              0.405587,
+              0.45278
+            ],
+            [
+              0.392654,
+              0.400608,
+              0.382236,
+              0.385472,
+              0.407348,
+              0.40037,
+              0.386978
+            ]
+          ],
+          "median_seconds": [
+            0.45278,
+            0.392654
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30004",
+              "src/native.rs:929 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "revision_conflict",
+          "diagnostic": "stale_revision",
+          "graph_sha256": "70b066a0947fa6ffaf2068d4349936438676f5828e1128af0380d16c18e3967b",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.061216
+            ],
+            [
+              0.059614
+            ]
+          ],
+          "median_seconds": [
+            0.061216,
+            0.059614
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "invalid_type",
+          "diagnostic": "type_mismatch",
+          "graph_sha256": "70b066a0947fa6ffaf2068d4349936438676f5828e1128af0380d16c18e3967b",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.074325
+            ],
+            [
+              0.072916
+            ]
+          ],
+          "median_seconds": [
+            0.074325,
+            0.072916
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "executable",
+          "scenario": "rejected_example",
+          "diagnostic": "acceptance_failed",
+          "graph_sha256": "70b066a0947fa6ffaf2068d4349936438676f5828e1128af0380d16c18e3967b",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.468153
+            ],
+            [
+              0.370946
+            ]
+          ],
+          "median_seconds": [
+            0.468153,
+            0.370946
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30004",
+              "src/check.rs:589 revision=1 nodes=30004",
+              "src/native.rs:929 revision=1 nodes=30004"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30004",
+              "src/check.rs:616 revision=1 nodes=30004"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "publish",
+          "diagnostic": null,
+          "graph_sha256": "e3533ca6ed3d8789dc688783724345000d24538e3edb6b6f5687155cf6cf44fc",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              0.976218,
+              0.861155,
+              0.974557,
+              0.974584,
+              0.875937,
+              0.887099,
+              0.948214
+            ],
+            [
+              0.895225,
+              0.844675,
+              0.941953,
+              1.16559,
+              0.858624,
+              1.010227,
+              0.89916
+            ]
+          ],
+          "median_seconds": [
+            0.948214,
+            0.89916
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30006",
+              "src/library.rs:280 revision=1 nodes=30006",
+              "src/native.rs:929 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "approved",
+          "diagnostic": null,
+          "graph_sha256": "e3533ca6ed3d8789dc688783724345000d24538e3edb6b6f5687155cf6cf44fc",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              1.071232,
+              1.040102,
+              1.048035,
+              1.061035,
+              1.058709,
+              1.765704,
+              1.140391
+            ],
+            [
+              1.073715,
+              1.423687,
+              1.014952,
+              1.010809,
+              1.016977,
+              1.182181,
+              1.052381
+            ]
+          ],
+          "median_seconds": [
+            1.061035,
+            1.052381
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30006",
+              "src/review.rs:890 revision=1 nodes=30006",
+              "src/review.rs:890 revision=2 nodes=30006",
+              "src/library.rs:280 revision=1 nodes=30006",
+              "src/native.rs:929 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30006",
+              "src/review.rs:890 revision=1 nodes=30006",
+              "src/review.rs:890 revision=2 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "approved_affected",
+          "diagnostic": null,
+          "graph_sha256": "df32828fd486f3ca56d64a6e2182405ec419f46db2d27fc9f044e597e1dbed53",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              2.066398,
+              1.782548,
+              1.857258,
+              2.504713,
+              2.075616,
+              1.855492,
+              2.277452
+            ],
+            [
+              1.969748,
+              1.992128,
+              1.921599,
+              2.841258,
+              1.881781,
+              1.776704,
+              1.764681
+            ]
+          ],
+          "median_seconds": [
+            2.066398,
+            1.921599
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30008",
+              "src/review.rs:890 revision=1 nodes=30006",
+              "src/review.rs:890 revision=2 nodes=30008",
+              "src/library.rs:280 revision=1 nodes=30008",
+              "src/native.rs:929 revision=1 nodes=30008",
+              "src/library.rs:280 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30008",
+              "src/review.rs:890 revision=1 nodes=30006",
+              "src/review.rs:890 revision=2 nodes=30008",
+              "src/check.rs:592 revision=1 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "republish",
+          "diagnostic": null,
+          "graph_sha256": "aa894f7719dbd4ca8ec0790424ef62e0ba4e5ab1d5ef7a1894d71992c9d4cf7d",
+          "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+          "seconds": [
+            [
+              0.831715,
+              0.904778,
+              0.870944,
+              0.86925,
+              0.846599,
+              0.829979,
+              0.882079
+            ],
+            [
+              0.842023,
+              0.973008,
+              1.27008,
+              0.912747,
+              0.82536,
+              0.843141,
+              0.86805
+            ]
+          ],
+          "median_seconds": [
+            0.86925,
+            0.86805
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30006",
+              "src/library.rs:280 revision=1 nodes=30006",
+              "src/native.rs:929 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "revision_conflict",
+          "diagnostic": "stale_revision",
+          "graph_sha256": "aa894f7719dbd4ca8ec0790424ef62e0ba4e5ab1d5ef7a1894d71992c9d4cf7d",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.0568
+            ],
+            [
+              0.056899
+            ]
+          ],
+          "median_seconds": [
+            0.0568,
+            0.056899
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "invalid_type",
+          "diagnostic": "type_mismatch",
+          "graph_sha256": "aa894f7719dbd4ca8ec0790424ef62e0ba4e5ab1d5ef7a1894d71992c9d4cf7d",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.072216
+            ],
+            [
+              0.071903
+            ]
+          ],
+          "median_seconds": [
+            0.072216,
+            0.071903
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30006"
+            ]
+          ]
+        },
+        {
+          "artifact": "dylib",
+          "scenario": "rejected_example",
+          "diagnostic": "function_example_failed",
+          "graph_sha256": "aa894f7719dbd4ca8ec0790424ef62e0ba4e5ab1d5ef7a1894d71992c9d4cf7d",
+          "artifact_sha256": null,
+          "seconds": [
+            [
+              0.835347
+            ],
+            [
+              1.168527
+            ]
+          ],
+          "median_seconds": [
+            0.835347,
+            1.168527
+          ],
+          "analysis_calls": [
+            [
+              "src/check.rs:580 revision=1 nodes=30006",
+              "src/check.rs:589 revision=1 nodes=30006",
+              "src/library.rs:280 revision=1 nodes=30006",
+              "src/native.rs:929 revision=1 nodes=30006"
+            ],
+            [
+              "src/check.rs:592 revision=1 nodes=30006",
+              "src/check.rs:616 revision=1 nodes=30006"
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}
