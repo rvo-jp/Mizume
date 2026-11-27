@@ -332,6 +332,13 @@ impl Kernel {
         crate::refactor::delegation::implement(self.draft_mut()?, requirement, inherit_examples)
     }
 
+    pub(crate) fn implement_file_reductions(
+        &mut self,
+        reductions: crate::refactor::file_reductions::FileReductions,
+    ) -> Outcome<crate::refactor::file_reductions::ImplementedFileReductions> {
+        reductions.apply(self.draft_mut()?)
+    }
+
     pub(crate) fn inherit_c_examples(
         &mut self,
         id: Id,

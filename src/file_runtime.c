@@ -158,10 +158,10 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
     return buffer;
 }
 
-typedef int32_t (*fold_chunk)(int32_t, const unsigned char *, size_t);
+typedef void (*fold_chunk)(void *, const unsigned char *, size_t);
 
-int32_t mizume_file_fold(const char *path, struct read_budget *budget, int32_t state,
-                         fold_chunk apply, uint32_t capacity) {
+void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
+                      fold_chunk apply, uint32_t capacity) {
     size_t limit = available_budget(budget);
     int fd;
     int status = open_regular(path, limit, &fd);
@@ -188,7 +188,7 @@ int32_t mizume_file_fold(const char *path, struct read_budget *budget, int32_t s
         consumed += count;
         used += count;
         if (used == window) {
-            state = apply(state, chunk, used);
+            apply(state, chunk, used);
             used = 0;
         }
     }
@@ -196,14 +196,13 @@ int32_t mizume_file_fold(const char *path, struct read_budget *budget, int32_t s
         status = io_error;
     }
     if (status == 0 && used != 0) {
-        state = apply(state, chunk, used);
+        apply(state, chunk, used);
     }
     free(chunk);
     if (status != 0) {
         _Exit(status);
     }
     charge_budget(budget, consumed);
-    return state;
 }
 
 int32_t mizume_bytes_len(const struct bytes *buffer) {

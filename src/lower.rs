@@ -71,16 +71,6 @@ pub fn llvm(program: &Buildable<'_>) -> String {
         None,
         program.fold_buffer_cap(),
     );
-    let mut folds = program
-        .nodes()
-        .filter_map(|(&id, node)| matches!(node, Node::FoldFile { .. }).then_some(id))
-        .peekable();
-    if folds.peek().is_some() {
-        module.push_str("declare i32 @mizume_file_fold(ptr, ptr, i32, ptr, i32)\n");
-        for fold in folds {
-            emit_file_fold(graph, fold, &mut module);
-        }
-    }
     module
 }
 
@@ -96,7 +86,18 @@ pub(crate) fn functions<'a>(
     let mut uses_arrays = false;
     let mut uses_buffers = false;
     let mut compares_views = false;
+    let mut uses_folds = false;
     for (id, node) in nodes {
+        if let Node::FoldFile {
+            state,
+            byte,
+            update,
+            ..
+        } = *node
+        {
+            emit_file_fold(graph, &fields, *id, state, byte, update, module);
+            uses_folds = true;
+        }
         if !matches!(node, Node::Function { .. }) {
             continue;
         }
@@ -112,6 +113,9 @@ pub(crate) fn functions<'a>(
         uses_arrays |= !function.arrays.is_empty();
         uses_buffers |= !function.buffers.is_empty();
         compares_views |= function.compares_views;
+    }
+    if uses_folds {
+        module.push_str("declare void @mizume_file_fold(ptr, ptr, ptr, ptr, i32)\n");
     }
     if uses_arrays {
         module.push_str(
@@ -138,29 +142,29 @@ pub(crate) fn functions<'a>(
     compares_views
 }
 
-fn emit_file_fold(graph: &Graph, id: Id, module: &mut String) {
-    let Node::FoldFile {
-        state,
-        byte,
-        update,
-        ..
-    } = graph.nodes[&id]
-    else {
-        unreachable!("only file fold updates are emitted here");
-    };
-    let fields = BTreeMap::new();
-    let mut update_code = Function::new(graph, &fields, None, None);
+fn emit_file_fold(
+    graph: &Graph,
+    fields: &BTreeMap<Id, FieldLayout>,
+    id: Id,
+    state: Id,
+    byte: Id,
+    update: Id,
+    module: &mut String,
+) {
+    let ty = llvm_type(fold_state_type(graph, state));
+    let mut update_code = Function::new(graph, fields, None, None);
     let next_state = update_code.expression(update);
     module.push_str(&update_code.constants);
     writeln!(
         module,
         r#"
-define internal i32 @mizume.fold.{id}(i32 %seed, ptr %data, i64 %length) {{
+define internal void @mizume.fold.{id}(ptr %state_address, ptr %data, i64 %length) {{
 entry:
+  %seed = load {ty}, ptr %state_address
   br label %test
 test:
   %offset = phi i64 [ 0, %entry ], [ %next, %advance ]
-  %param_{state} = phi i32 [ %seed, %entry ], [ {next_state}, %advance ]
+  %param_{state} = phi {ty} [ %seed, %entry ], [ {next_state}, %advance ]
   %remaining = icmp ult i64 %offset, %length
   br i1 %remaining, label %byte, label %done
 byte:
@@ -172,12 +176,20 @@ advance:
   %next = add i64 %offset, 1
   br label %test
 done:
-  ret i32 %param_{state}
+  store {ty} %param_{state}, ptr %state_address
+  ret void
 }}
 "#,
         update_body = update_code.body
     )
     .unwrap();
+}
+
+fn fold_state_type(graph: &Graph, state: Id) -> Type {
+    let Node::Parameter { ty, .. } = graph.nodes[&state] else {
+        unreachable!("fold bindings are parameters");
+    };
+    ty
 }
 
 pub(crate) fn view_comparison_runtime(module: &mut String) {
@@ -1186,6 +1198,7 @@ c_done_{id}:
             Node::FoldFile {
                 path,
                 initial,
+                state,
                 max_buffer_bytes,
                 ..
             } => {
@@ -1195,8 +1208,10 @@ c_done_{id}:
                     .fold_buffer_cap
                     .map_or(*max_buffer_bytes, |host| host.min(*max_buffer_bytes));
                 let path_ty = llvm_type(Type::Path);
+                let state_ty = llvm_type(fold_state_type(self.graph, *state));
+                writeln!(self.allocas, "  %fold_state_{id} = alloca {state_ty}").unwrap();
                 writeln!(self.body,
-                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  %v_{id} = call i32 @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, i32 {initial}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes})"
+                    "  %file_source_{id} = extractvalue {path_ty} {path}, 0\n  %file_budget_{id} = extractvalue {path_ty} {path}, 1\n  store {state_ty} {initial}, ptr %fold_state_{id}\n  call void @mizume_file_fold(ptr %file_source_{id}, ptr %file_budget_{id}, ptr %fold_state_{id}, ptr @mizume.fold.{id}, i32 {max_buffer_bytes})\n  %v_{id} = load {state_ty}, ptr %fold_state_{id}"
                 ).unwrap();
             }
             Node::Binary { op, left, right } => {

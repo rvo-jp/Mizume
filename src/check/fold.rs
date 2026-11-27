@@ -2,7 +2,7 @@
 use crate::model::{Graph, Id, Node};
 use std::collections::{BTreeMap, btree_map::Entry};
 
-/// Return the first operation or recursive reference outside the total scalar subset.
+/// Return the first operation or recursive reference outside the total value subset.
 pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
     let mut complete = BTreeMap::new();
     let mut pending = vec![(root, false)];
@@ -35,6 +35,8 @@ pub(super) fn unsupported(graph: &Graph, root: Id) -> Option<Id> {
             | Node::Size { .. }
             | Node::SizeLowI32 { .. }
             | Node::I32Table { .. }
+            | Node::RecordValue { .. }
+            | Node::RecordGet { .. }
             // A reachable Hole still prevents native generation.
             | Node::Hole { .. } => {}
             Node::Call { function, .. } => {

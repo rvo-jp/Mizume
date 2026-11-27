@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 from zlib import crc32
 
+from benchmarks.files.file_fold_bundle import seed as seed_bundle
 from benchmarks.files.file_fold_schedule import file_checksum
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
@@ -212,6 +213,75 @@ class FileFoldTests(unittest.TestCase):
             kind="requirement", statement="Do not call the update", retained=True, targets=[self.step],
             forbid_calls=dict(modules=[self.module]),
         ))])
+
+    def test_reduction_implementations_are_validated_as_one_edit(self):
+        scope = seed_bundle(self.binary, self.project)
+        reducers = scope["reducers"]
+        edit = dict(op="implement_file_reductions", function=scope["analyse"],
+                    reducers=reducers, max_buffer_bytes=3)
+        for code, changes in (
+            ("invalid_file_reducer_field", dict(reducers=[*reducers, reducers[0]])),
+            ("invalid_file_reducer_field", dict(reducers=[dict(reducers[0], field=scope["record"]), reducers[1]])),
+            ("missing_file_reducer", dict(reducers=reducers[:1])),
+            ("invalid_file_reducer_type", dict(reducers=[dict(reducers[0], initial=True), reducers[1]])),
+            ("invalid_file_reducer_type", dict(reducers=[dict(reducers[0], update=scope["analyse"]), reducers[1]])),
+            ("invalid_fold_buffer_limit", dict(max_buffer_bytes=0)),
+            ("invalid_file_reduction_target", dict(function=scope["entry"])),
+        ):
+            self.refuse(code, revision=1, edits=[edit | changes])
+        nodes = self.snapshot()
+        e = GraphEdits(1, scope["next_id"])
+        step = nodes[str(reducers[1]["update"])]
+        loop = e.node("while", condition=e.node("bool", value=True), body=e.node("block", statements=[]))
+        invalid = dict(op="replace", id=step["body"], node=dict(kind="block", statements=[loop]))
+        self.refuse("invalid_fold_update", revision=1, edits=[*e.requests[1:], invalid, edit])
+        response = self.success("apply", revision=1, verify=True,
+                                edits=[dict(edit, reducers=list(reversed(reducers)))])
+        self.assertEqual(response["refactorings"][0]["implemented_file_reductions"], dict(
+            function=scope["analyse"], fold=scope["initial_result"], fields=2))
+        self.assertEqual(self.snapshot()[str(scope["initial_result"])]["kind"], "fold_file")
+        self.refuse("invalid_file_reduction_target", revision=2, edits=[edit])
+
+    def test_record_reducers_keep_boolean_and_size_state_across_chunks(self):
+        e = GraphEdits()
+        bit, byte = e.node("parameter", name="bit", ty="bool"), e.parameters(["byte"])[0]
+        seen = e.binary("or", e.read(bit), e.binary("equal", e.read(byte), e.integer(255)))
+        scan = e.node("function", name="has_marker", params=[bit, byte], returns="bool",
+                      body=e.node("block", statements=[]), result=seen)
+        size, byte = e.node("parameter", name="size", ty="size"), e.parameters(["byte"])[0]
+        plus = e.binary("size_add", e.read(size), e.node("size", value=1))
+        count = e.node("function", name="count_bytes", params=[size, byte], returns="size",
+                       body=e.node("block", statements=[]), result=plus)
+        fields = [e.node("record_field", name="marker", ty="bool"),
+                  e.node("record_field", name="count", ty="size")]
+        record = e.node("record_type", name="Mixed", fields=fields)
+        path = e.node("parameter", name="path", ty="path")
+        analyse = e.node("function", name="analyse", params=[path], returns={"record":record},
+                         body=e.node("block", statements=[]), result=e.node("hole", ty={"record":record}))
+        input_ = e.node("parameter", name="input", ty="path")
+        report = e.node("let", name="report", ty={"record":record},
+                        value=e.node("call", function=analyse, args=[e.read(input_)]))
+        flag = e.node("record_get", value=e.read(report), field=fields[0])
+        count32 = e.node("size_low_i32", value=e.node("record_get", value=e.read(report), field=fields[1]))
+        result = e.node("let", name="result", ty="i32", value=count32)
+        marked = e.node("set", binding=result, value=e.binary("add", e.read(result), e.integer(10)))
+        adjust = e.node("if", condition=flag, then_block=e.node("block", statements=[marked]),
+                        else_block=e.node("block", statements=[]))
+        entry = e.node("function", name="observe", params=[input_], returns="i32",
+                       body=e.node("block", statements=[report, result, adjust]), result=e.read(result))
+        e.requests.append(dict(op="set_entry", entry=entry))
+        e.node("requirement", statement="Pass both scalar fields across two chunks", retained=True,
+               targets=[entry], inputs=["input"], exit_code=13, files=dict(setup=dict(input=[255, 1, 2])))
+        e.commit(self.binary, self.project)
+        self.success("deliver", revision=1, output="mixed", edits=[dict(
+            op="implement_file_reductions", function=analyse, max_buffer_bytes=1,
+            reducers=[dict(field=fields[0], initial=False, update=scan),
+                      dict(field=fields[1], initial={"size":0}, update=count)],
+        )])
+        input_path = self.folder / "probe"
+        for payload, exit_code in ((b"", 0), (b"abc", 3), (b"abc\xff", 14), (b"\xffabc", 14)):
+            input_path.write_bytes(payload)
+            self.assertEqual(run([self.folder / "mixed", input_path], timeout=5).returncode, exit_code)
 
 
 if __name__ == "__main__":

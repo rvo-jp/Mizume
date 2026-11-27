@@ -6,6 +6,7 @@ mod call_argument;
 mod compatibility;
 pub(crate) mod delegation;
 pub(crate) mod dispatch;
+pub(crate) mod file_reductions;
 pub(crate) mod merge;
 pub(crate) mod parameter_flow;
 mod parameter_pack;

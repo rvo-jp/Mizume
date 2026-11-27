@@ -34,6 +34,17 @@
 
 発行担当が上限を固定する試験では、事前検証した上限を変えて旧レシートを送る要求と、担当者の値を上書きする要求を拒否した。再検証後に発行した実行ファイルはレシートのハッシュと一致した。後続の SPG 編集では、指定した上限が適用された候補で、影響する承認版の例を検証できた。 [発行環境の設定](../PROTOCOL.md#配布先に合わせて畳み込みのバッファ上限を固定する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
 
+## 一回の読み取りで複数の集計を作る
+
+CRC とバイト値の合計が、同じ一度の読み取りで観測したバイト列を集計するという要求を試した。既存の更新関数二つと返すフィールドを指定し、Kernel が一つの走査とレコードの状態を作った。比較用の二回読み取り版は、同じ初期値と更新関数を使って個別の走査を記述した。
+
+| 構成 | 空、9 バイト、8 MiB の独立照合 | 読み取り予算 8 MiB で 8 MiB を処理 | 構造編集数 |
+| --- | --- | --- | ---: |
+| 二回の走査 | 3 件合格 | 終了コード 65。既存出力を保持 | 17 |
+| 一回の走査 | 3 件合格 | 成功。CRC と合計が両方一致 | 1 |
+
+観測値は Python の zlib と総和で照合した。macOS arm64 で同じ 8 MiB の入力を各9回測ると、上限なしの二回版は55.21 ms、一回版は54.75 msだった。最大常駐メモリの中央値は両方1.31 MiB。差として確認できたのは必要な読み取り量と構築操作である。編集数は型・戻り値・更新関数を準備した時点から数え、エージェントの開発費や Rust・C++ との性能差は測っていない。一回の走査でも外部から変更されるファイルの原子的なスナップショットは得ない。 [全試行](../measurements/file-fold-bundle.json)・[構築操作](../PROTOCOL.md#一度のファイル読み取りで複数の結果を構築する)
+
 ## 再現
 
 ```sh
@@ -41,4 +52,5 @@ cargo build --release --locked
 python3 -m benchmarks.files.file_fold_schedule --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --kernel --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
+python3 -m benchmarks.files.file_fold_bundle --repetitions 9
 ```

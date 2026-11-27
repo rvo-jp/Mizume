@@ -2061,7 +2061,10 @@ impl Checker<'_> {
                 max_buffer_bytes,
             } => {
                 self.expect(*path, Type::Path, scope);
-                self.expect(*initial, Type::I32, scope);
+                let Node::Parameter { ty: state_ty, .. } = self.graph.nodes[state] else {
+                    unreachable!("fold bindings have a validated containment role");
+                };
+                self.expect(*initial, state_ty, scope);
                 if *max_buffer_bytes == 0 || *max_buffer_bytes as usize > BYTE_LIMIT {
                     self.analysis.error(
                         "invalid_fold_buffer_limit",
@@ -2070,17 +2073,28 @@ impl Checker<'_> {
                     );
                 }
                 let mut update_scope = Scope::new(scope.module);
-                for binding in [state, byte] {
+                for (binding, valid, description) in [
+                    (
+                        state,
+                        state_ty.is_native_scalar() || matches!(state_ty, Type::Record(_)),
+                        "the state of a file fold is a scalar or a record of scalars",
+                    ),
+                    (
+                        byte,
+                        matches!(
+                            self.graph.nodes[byte],
+                            Node::Parameter { ty: Type::I32, .. }
+                        ),
+                        "the byte of a file fold is i32",
+                    ),
+                ] {
                     let Node::Parameter { name, ty } = &self.graph.nodes[binding] else {
                         unreachable!("fold bindings have a validated containment role");
                     };
                     self.name(*binding, name);
-                    if *ty != Type::I32 {
-                        self.analysis.error(
-                            "invalid_fold_binding",
-                            *binding,
-                            "the state and byte of a file fold are i32",
-                        );
+                    if !valid {
+                        self.analysis
+                            .error("invalid_fold_binding", *binding, description);
                     }
                     update_scope.bindings.insert(
                         *binding,
@@ -2090,17 +2104,17 @@ impl Checker<'_> {
                         },
                     );
                 }
-                self.expect(*update, Type::I32, &update_scope);
+                self.expect(*update, state_ty, &update_scope);
                 if let Some(witness) = fold::unsupported(self.graph, *update) {
                     self.analysis.error(
                         "invalid_fold_update",
                         witness,
                         format!(
-                            "file fold {id} requires a total scalar update without external effects"
+                            "file fold {id} requires a total value update without external effects"
                         ),
                     );
                 }
-                Some(Type::I32)
+                Some(state_ty)
             }
             Node::Binary { op, left, right } => {
                 self.expect(*left, op.operand(), scope);

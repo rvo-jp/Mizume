@@ -55,6 +55,7 @@ pub(crate) enum Request {
         #[serde(default)]
         inherit_examples: bool,
     },
+    ImplementFileReductions(crate::refactor::file_reductions::FileReductions),
     CompleteCall {
         function: Id,
         library: Id,
@@ -303,6 +304,11 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
             return Ok(json!(
                 kernel.implement_delegation(requirement, inherit_examples)?
             ));
+        }
+        Request::ImplementFileReductions(spec) => {
+            return Ok(
+                json!({"implemented_file_reductions":kernel.implement_file_reductions(spec)?}),
+            );
         }
         Request::CompleteCall {
             function,
