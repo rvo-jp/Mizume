@@ -132,6 +132,24 @@ python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --baseline /p
 python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --summarize --regrade-read-tools
 ```
 
+### 署名なしで保持契約から選ぶ
+
+引数型と戻り型が依頼に含まれない場合に `for_call.require_retained` を直接使える版を、署名が必要な版と比較した。同じ三条件を各4回試し、通常の MCP ツール定義では `overview` の当該フィールドの説明と必須指定だけを変えた。両版が12/12件で正答し、SPG を保持した。 [全24試行](../measurements/file-optional-agents.jsonl)
+
+| 指標 | 署名が必要 | 署名を省略可能 |
+| --- | ---: | ---: |
+| 最初の照会で保持契約を判定した試行 | 0/12 | 7/12 |
+| 照会回数の中央値 | 2 | 2 |
+| 累積入力トークンの中央値 | 95,944 | 70,233 |
+| キャッシュ外入力トークンの中央値 | 12,566 | 12,344.5 |
+
+最初に一括判定した7試行も、いずれも契約を追加で取得した。依頼では実際の許可範囲を確認するよう求めており、判定は要求 ID を返すが、照合した許可範囲の内訳は返さない。対応する12組の差の中央値は、照会0回、累積入力−25,684.5トークン、キャッシュ外入力−265.5トークン、時間−1.09秒。照会の種別ごとの件数も両版で一致し、`overview` 24回、`nodes` 4回、`verify` 3回だった。記録された累積入力の差の大部分はキャッシュ済み入力に現れた。次は照合した許可範囲と適用対象を保持契約の判定に含めると、同じ依頼で追加照会が減るかを切り分ける。
+
+```sh
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --baseline /path/to/166cbed/mizume --contracts /path/to/d8e6ad5/mizume --infer-signature
+python3 -m benchmarks.agents.api_file_contract_agents report.jsonl --summarize
+```
+
 ### 型付きの Rust・C++ と比べる
 
 Rust と C++ に読み取り用・書き込み用の型を用意し、引数型から候補を選ぶ登録表を作った。実装の呼び出しと登録表は同じ型を使い、C++ のテンプレートと Rust のマクロで登録する。両方式とも200件から同じ候補を一度に選び、複数適合・不明も判定した。選んだ入口から、C で共通実装したバイト頻度表を実行し、同じ独立試験18件に合格した。ファイルの役割を逆順で型付き関数に渡す改変は両コンパイラが拒否した。 [対照の生データ](../measurements/histogram-role-controls.json)
