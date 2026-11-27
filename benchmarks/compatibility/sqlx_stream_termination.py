@@ -102,18 +102,26 @@ def build_worker_backport(project, target, *, offline):
     return sites
 
 
-def run(root, *, offline=False):
-    project, target = root / "project", root / "target"
+def prepare_project(project):
     project.mkdir()
     copytree(FIXTURE / "src", project / "src")
+
+
+def pin_version(project, version):
     manifest = (FIXTURE / "Cargo.toml").read_text()
     assert manifest.count(f'"={OLD}"') == 1
+    (project / "Cargo.toml").write_text(manifest.replace(f'"={OLD}"', f'"={version}"'))
+    copyfile(FIXTURE / f"{OLD}.lock", project / "Cargo.lock")
+    if version == FIXED:
+        command(["git", "apply", "--unidiff-zero", FIXTURE / f"{FIXED}.patch"], project)
+
+
+def run(root, *, offline=False):
+    project, target = root / "project", root / "target"
+    prepare_project(project)
     builds, backport = {}, None
     for version in (OLD, FIXED):
-        (project / "Cargo.toml").write_text(manifest.replace(f'"={OLD}"', f'"={version}"'))
-        copyfile(FIXTURE / f"{OLD}.lock", project / "Cargo.lock")
-        if version == FIXED:
-            command(["git", "apply", "--unidiff-zero", FIXTURE / f"{FIXED}.patch"], project)
+        pin_version(project, version)
         build = ["cargo", "build", "--locked", "--target-dir", target]
         if offline:
             build.append("--offline")

@@ -136,6 +136,15 @@ impl Policy {
         if self
             .native_probe
             .as_ref()
+            .is_some_and(|probe| !probe.valid_events())
+        {
+            return Err(invalid(
+                "define named probe views and producer traces ending once, immediately after any error",
+            ));
+        }
+        if self
+            .native_probe
+            .as_ref()
             .is_some_and(|probe| probe.uses_export_coverage())
             && (self.artifact != DeliveryArtifact::Dylib || self.preserve_from.is_none())
         {

@@ -1,4 +1,8 @@
 //! Run a release host's existing acceptance executable against staged bytes.
+mod events;
+
+pub(crate) use events::Mismatch as EventMismatch;
+
 use super::{file_digest, process};
 use crate::{
     diagnostic::{Diagnostic, Execution},
@@ -24,6 +28,7 @@ pub(crate) struct Approval {
     metrics: bool,
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
+    events: Option<events::Contract>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +52,8 @@ pub(crate) struct Receipt {
     pub(crate) metrics: Option<Metrics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     checked_c_exports: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_event_cases: Option<usize>,
 }
 
 pub(crate) fn valid_metric_name(name: &str) -> bool {
@@ -75,6 +82,10 @@ impl Approval {
                 .sha256
                 .bytes()
                 .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    }
+
+    pub(crate) fn valid_events(&self) -> bool {
+        self.events.as_ref().is_none_or(events::Contract::valid)
     }
 
     pub(crate) fn uses_export_coverage(&self) -> bool {
@@ -195,6 +206,10 @@ impl Approval {
             fs::write(&manifest, symbols.join("\n") + "\n").map_err(probe_io)?;
             arguments.push(probe_argument(&manifest)?);
         }
+        let events_path = work.path().join("events.json");
+        if self.events.is_some() {
+            arguments.push(probe_argument(&events_path)?);
+        }
         let execution = process::execute_native(&probe, arguments, work.path(), Stdio::null())
             .map_err(probe_io)?;
         require_exact(&artifact, &artifact_sha256)?;
@@ -209,12 +224,18 @@ impl Approval {
             diagnostic.release_probe_metrics = report.ok().flatten();
             return Err(vec![diagnostic]);
         }
+        let checked_event_cases = self
+            .events
+            .as_ref()
+            .map(|events| events.check(&events_path))
+            .transpose()?;
         require_exact(candidate, &artifact_sha256)?;
         Ok(Receipt {
             probe_sha256: self.sha256.clone(),
             artifact_sha256,
             metrics: report?,
             checked_c_exports: exports,
+            checked_event_cases,
         })
     }
 }
@@ -272,16 +293,7 @@ fn read_metrics(path: &Path) -> Outcome<Metrics> {
             "the approved probe needs 1 to 16 named finite numbers in a JSON file of at most 4 KiB",
         )
     };
-    if !fs::symlink_metadata(path).is_ok_and(|item| item.is_file()) {
-        return Err(invalid());
-    }
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|file| file.take(LIMIT + 1).read_to_end(&mut bytes))
-        .map_err(|_| invalid())?;
-    if bytes.len() as u64 > LIMIT {
-        return Err(invalid());
-    }
+    let bytes = read_report(path, LIMIT).ok_or_else(invalid)?;
     let report: Metrics = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     if !(1..=16).contains(&report.0.len())
         || !report
@@ -309,4 +321,17 @@ pub(super) fn require_exact(artifact: &Path, expected: &str) -> Outcome<()> {
 
 fn probe_io(error: io::Error) -> crate::kernel::Failure {
     failure("release_probe_unavailable", None, error.to_string())
+}
+
+fn read_report(path: &Path, limit: u64) -> Option<Vec<u8>> {
+    if !fs::symlink_metadata(path).is_ok_and(|item| item.is_file()) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= limit).then_some(bytes)
 }

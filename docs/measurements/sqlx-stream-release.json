@@ -1,0 +1,23 @@
+{
+  "baseline": {
+    "code": "release_probe_event_mismatch",
+    "difference": {
+      "actual": {
+        "code": "1555",
+        "kind": "error"
+      },
+      "case": "error_after_row",
+      "expected": {
+        "kind": "end"
+      },
+      "index": 2,
+      "view": "execute_many"
+    },
+    "sqlx": "0.8.3"
+  },
+  "release": {
+    "checked_event_cases": 20,
+    "sqlx": "0.8.5",
+    "status": "published"
+  }
+}

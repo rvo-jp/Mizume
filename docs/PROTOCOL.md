@@ -650,6 +650,41 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 成功時は `native_probe.checked_c_exports` に検査へ渡したシンボルを返す。発行担当は、対象の入口に共通の振る舞いを確認する検査用実行ファイルを承認する。どの入口で回復や永続化が成功したかは検査用実行ファイルで確認する。構造依存の探索は SPG に現れる範囲を対象とする。外部コードが独自に開始する処理や、共通の検査では扱えない公開 ABI は、発行時に別途確認が必要になる。 [SQLite での検証](studies/C_HEADER_BINDINGS.md#資源を使う新しい公開入口にも保存結果の検査を適用する)
 
+#### 共通の結果列から公開 API の検査を導出する
+
+`native_probe.events` に、処理をすべて観測した場合の期待値 `cases` と、各公開 API で見える結果を表す `views` を設定できる。たとえば、行を一つ返したあとで失敗する処理を次のように指定する。
+
+```json
+{
+  "cases": {
+    "conflict": [
+      {"kind": "value", "channel": "row", "value": 7},
+      {"kind": "error", "code": "conflict"},
+      {"kind": "end"}
+    ]
+  },
+  "views": {
+    "fetch_rows": {"mode": "stream", "channel": "row"},
+    "fetch_all": {"mode": "collect", "channel": "row"},
+    "fetch_first": {"mode": "first", "channel": "row"}
+  }
+}
+```
+
+`value` は符号付き64ビット整数。ケース、ビュー、値のチャネル、エラーコードの名前は1〜48文字の ASCII 英数字とアンダースコアを使う。ケースとビューは一つ以上必要。承認する結果列は `end` で一度終了し、`error` がある場合はその直後に終了する。
+
+| モード | 選んだチャネルから期待する結果 |
+| --- | --- |
+| `stream` | 対象の値、エラー、終了を元の順番で返す |
+| `collect` | 成功時は対象の値の列を返す。失敗時はエラーを一つ返す |
+| `first` | 対象の最初の値か、それより前のエラーを一つ返す。どちらも無い場合は空の列を返す |
+
+`channel` を省略するとすべての値が対象になる。上の例では、`fetch_rows` は値・エラー・終了、`fetch_all` はエラー、`fetch_first` は値を観測する。
+
+承認済みの検査用実行ファイルには、従来の引数に続けて観測ファイルの絶対パスが渡る。候補を観測し、ビュー名からケース名、その観測結果の配列へ対応する JSON を書く。上の例では、`{"fetch_rows":{"conflict":[…]},"fetch_all":{"conflict":[…]},"fetch_first":{"conflict":[…]}}` の形になる。全ビューと全ケースを含め、観測ファイルは512 KiB以内とする。Kernel が期待値を導出して観測と照合し、合格時は `native_probe.checked_event_cases` に検査した組数を返す。不一致の場合は `release_probe_event_mismatch` が、最初の差を `release_probe_events` の `view`、`case`、0始まりの `index`、`expected`、`actual` で返す。結果がその位置まで無い場合は `null`。観測が欠けるか形式が不正なら `invalid_release_probe_events` となる。
+
+ビューの対応付けと、候補から結果を測る手順は発行担当が承認する。Kernel が導出するのは指定したケースとビューでの期待値。全入力や、外部状態の変化を検査する場合は、それに対応する観測も用意する。 [SQLx を含む発行試験](studies/SQLX_STREAM_TERMINATION.md#共通の結果列を発行条件として使う)
+
 #### 承認済みの例を異なる順番で実行する
 
 発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。
