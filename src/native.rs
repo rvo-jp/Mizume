@@ -511,9 +511,9 @@ impl VerifiedArtifact {
     pub(crate) fn check_release_probe(
         &self,
         approval: &release_probe::Approval,
-        exports: Option<Vec<String>>,
+        prepared: release_probe::Prepared,
     ) -> Outcome<release_probe::Receipt> {
-        approval.check(self.staged_path(), exports)
+        approval.check(self.staged_path(), prepared)
     }
 
     pub(crate) fn sha256(&self) -> Outcome<String> {

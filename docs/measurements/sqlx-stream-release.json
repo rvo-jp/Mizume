@@ -15,6 +15,29 @@
     },
     "sqlx": "0.8.3"
   },
+  "follow_exports": {
+    "checked_event_cases": 28,
+    "fixed_list_cases": 20,
+    "inherited": {
+      "fetch_alias": "fetch",
+      "fetch_v2": "fetch"
+    },
+    "rejected": {
+      "ambiguous": "missing_release_probe_view",
+      "changed_arguments": "missing_release_probe_view",
+      "detached": "missing_release_probe_view"
+    }
+  },
+  "registry_controls": {
+    "cpp": {
+      "expanded": 28,
+      "original": 20
+    },
+    "rust": {
+      "expanded": 28,
+      "original": 20
+    }
+  },
   "release": {
     "checked_event_cases": 20,
     "sqlx": "0.8.5",

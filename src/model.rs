@@ -387,6 +387,22 @@ impl<'a> CSignatureRef<'a> {
         }
     }
 
+    pub(crate) fn same_result_mapping(self, other: CSignatureRef<'_>) -> bool {
+        match (self.result(), other.result()) {
+            (None, None) => true,
+            (Some(source), Some(target)) => {
+                source.record == target.record
+                    && source.returned == target.returned
+                    && source.lengths.len() == target.lengths.len()
+                    && source
+                        .lengths
+                        .iter()
+                        .all(|length| target.length_field(length.parameter) == Some(length.field))
+            }
+            _ => false,
+        }
+    }
+
     pub fn passes_length_by_reference(self, parameter: usize) -> bool {
         self.result()
             .and_then(|result| result.length_field(parameter))

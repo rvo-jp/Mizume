@@ -94,7 +94,7 @@ pub(crate) struct ReleaseChecks<'a> {
 pub(crate) struct PreparedRelease {
     commit: PreparedCommit,
     comparison: Option<(String, Comparison)>,
-    probe_exports: Option<Vec<String>>,
+    probe: native::release_probe::Prepared,
     baseline_evidence: Option<(String, evidence::Evidence)>,
     plan: Option<plan::PreparedPlan>,
     revisions: BTreeSet<Id>,
@@ -1190,7 +1190,7 @@ impl Kernel {
         let mut prepared = PreparedRelease {
             commit,
             comparison: None,
-            probe_exports: None,
+            probe: native::release_probe::Prepared::default(),
             baseline_evidence: None,
             plan: None,
             revisions: BTreeSet::new(),
@@ -1237,7 +1237,7 @@ impl Kernel {
                 .comparison
                 .as_ref()
                 .map(|(_, comparison)| comparison.historical());
-            prepared.probe_exports = probe.covered_exports(draft, baseline)?;
+            prepared.probe = probe.prepare(draft, baseline)?;
         }
         if let Some(proposed) = proposed.filter(|_| check_results) {
             prepared.commit.receipt.proofs = proofs::verify(self.store.path(), &proposed, None)?;
@@ -1279,7 +1279,7 @@ impl Kernel {
             }
         }
         let probe = probe
-            .map(|approval| artifact.check_release_probe(approval, prepared.probe_exports))
+            .map(|approval| artifact.check_release_probe(approval, prepared.probe))
             .transpose()?;
         Ok(VerifiedRelease {
             commit: prepared.commit,

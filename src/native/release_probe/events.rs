@@ -1,11 +1,16 @@
 //! Compare the observations of differently shaped APIs with one producer trace.
 use crate::{
+    check::forwarding::transparent_target,
     diagnostic::Diagnostic,
     kernel::{Outcome, failure},
-    model::deserialize_unique_keys,
+    library,
+    model::{Graph, Id, deserialize_unique_keys},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use super::{read_report, valid_metric_name};
 
@@ -35,7 +40,7 @@ struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<Str
 #[serde(transparent)]
 struct Observation(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Cases>);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Mode {
     Stream,
@@ -43,7 +48,7 @@ enum Mode {
     First,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct View {
     mode: Mode,
@@ -56,6 +61,8 @@ pub(super) struct Contract {
     cases: Cases,
     #[serde(deserialize_with = "deserialize_unique_keys")]
     views: BTreeMap<String, View>,
+    #[serde(default)]
+    follow_exports: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,7 +98,66 @@ impl Contract {
             })
     }
 
-    pub(super) fn check(&self, path: &Path) -> Outcome<usize> {
+    pub(super) fn follow_exports(&self) -> bool {
+        self.follow_exports
+    }
+
+    pub(super) fn inherit(
+        &self,
+        graph: &Graph,
+        symbols: &[String],
+    ) -> Outcome<BTreeMap<String, String>> {
+        let exports: BTreeMap<_, _> = library::exports(graph)
+            .map(|(id, symbol, function, abi)| (symbol, (id, function, abi)))
+            .collect();
+        let mut origins = BTreeMap::new();
+        let mut sources: BTreeMap<Id, Vec<&String>> = BTreeMap::new();
+        for name in self.views.keys() {
+            if symbols.binary_search(name).is_err() {
+                return Err(failure(
+                    "invalid_release_probe_coverage",
+                    None,
+                    format!("the approved event view {name} must name a covered C export"),
+                ));
+            }
+            if let Some(function) = origin(graph, exports[name.as_str()].1, &mut origins) {
+                sources.entry(function).or_default().push(name);
+            }
+        }
+        let mut inherited = BTreeMap::new();
+        for symbol in symbols
+            .iter()
+            .filter(|name| !self.views.contains_key(*name))
+        {
+            let (id, function, abi) = exports[symbol.as_str()];
+            let mut matching = origin(graph, function, &mut origins)
+                .and_then(|function| sources.get(&function))
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|name| abi.same_result_mapping(exports[name.as_str()].2));
+            let source = matching
+                .next()
+                .filter(|first| matching.all(|next| self.views[*first] == self.views[next]));
+            let Some(source) = source else {
+                return Err(failure(
+                    "missing_release_probe_view",
+                    id,
+                    format!(
+                        "approve an event view for {symbol}; no unique approved view can be inherited"
+                    ),
+                ));
+            };
+            inherited.insert(symbol.clone(), source.clone());
+        }
+        Ok(inherited)
+    }
+
+    pub(super) fn check(
+        &self,
+        path: &Path,
+        inherited: &BTreeMap<String, String>,
+    ) -> Outcome<usize> {
         const LIMIT: u64 = 512 * 1024;
         let invalid = || {
             failure(
@@ -102,10 +168,16 @@ impl Contract {
         };
         let bytes = read_report(path, LIMIT).ok_or_else(invalid)?;
         let actual: Observation = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        if actual.0.keys().ne(self.views.keys()) {
+        let mut views: BTreeMap<_, _> = self.views.iter().collect();
+        views.extend(
+            inherited
+                .iter()
+                .map(|(name, source)| (name, &self.views[source])),
+        );
+        if actual.0.keys().ne(views.keys().copied()) {
             return Err(invalid());
         }
-        for (name, view) in &self.views {
+        for (name, view) in views {
             let actual = &actual.0[name].0;
             if actual.keys().ne(self.cases.0.keys()) || !actual.values().flatten().all(Event::valid)
             {
@@ -134,8 +206,26 @@ impl Contract {
                 }
             }
         }
-        Ok(self.views.len() * self.cases.0.len())
+        Ok((self.views.len() + inherited.len()) * self.cases.0.len())
     }
+}
+
+fn origin(graph: &Graph, mut function: Id, known: &mut BTreeMap<Id, Option<Id>>) -> Option<Id> {
+    let mut path = BTreeSet::new();
+    let end = loop {
+        if let Some(&end) = known.get(&function) {
+            break end;
+        }
+        if !path.insert(function) {
+            break None;
+        }
+        let Some(target) = transparent_target(graph, function) else {
+            break Some(function);
+        };
+        function = target;
+    };
+    known.extend(path.into_iter().map(|id| (id, end)));
+    end
 }
 
 impl View {

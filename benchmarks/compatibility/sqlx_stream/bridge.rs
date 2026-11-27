@@ -4,13 +4,13 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
     let (Some(&view_name), Some(&case_name)) = (VIEWS.get(view as usize), CASES.get(case as usize)) else {
         return 2;
     };
-    let Ok((version, observed)) = observe(
-        Path::new(&format!("sqlx-{view}-{case}.sqlite")),
-        view_name,
-        case_name,
-    ) else {
+    let filename = format!("sqlx-{case}.sqlite");
+    let Ok((version, observed)) = observe(Path::new(&filename), view_name, case_name) else {
         return 3;
     };
+    if std::fs::remove_file(filename).is_err() {
+        return 6;
+    }
     if version != "3.46.0" {
         return 4;
     }
@@ -33,7 +33,7 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
             });
         }
     }
-    match std::fs::write(format!("trace-{view}-{case}.json"), format!("[{}]", events.join(","))) {
+    match std::fs::write(format!("trace-{case}.json"), format!("[{}]", events.join(","))) {
         Ok(()) => 0,
         Err(_) => 6,
     }

@@ -34,8 +34,24 @@ pub(crate) struct Approval {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExportCoverage {
-    resource: Id,
+    resource: Option<Id>,
+    import: Option<Id>,
     abi_from: Id,
+}
+
+impl ExportCoverage {
+    fn anchor(&self) -> Option<Id> {
+        match (self.resource, self.import) {
+            (Some(id), None) | (None, Some(id)) if id != Id(0) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Prepared {
+    exports: Option<Vec<String>>,
+    inherited_views: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -54,6 +70,8 @@ pub(crate) struct Receipt {
     checked_c_exports: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     checked_event_cases: Option<usize>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    inherited_event_views: BTreeMap<String, String>,
 }
 
 pub(crate) fn valid_metric_name(name: &str) -> bool {
@@ -92,32 +110,46 @@ impl Approval {
         self.c_exports_using.is_some()
     }
 
-    pub(crate) fn covered_exports(
-        &self,
-        candidate: &Graph,
-        baseline: Option<&Graph>,
-    ) -> Outcome<Option<Vec<String>>> {
+    pub(crate) fn valid_coverage(&self) -> bool {
+        self.c_exports_using
+            .as_ref()
+            .is_none_or(|rule| rule.anchor().is_some())
+            && self
+                .events
+                .as_ref()
+                .is_none_or(|events| !events.follow_exports() || self.c_exports_using.is_some())
+    }
+
+    pub(crate) fn prepare(&self, candidate: &Graph, baseline: Option<&Graph>) -> Outcome<Prepared> {
         let Some(rule) = &self.c_exports_using else {
-            return Ok(None);
+            return Ok(Prepared::default());
         };
+        let anchor = rule
+            .anchor()
+            .expect("release policy validated the coverage anchor");
         let Some(baseline) = baseline else {
-            return Err(coverage_error(rule.resource, "select an approved baseline"));
+            return Err(coverage_error(anchor, "select an approved baseline"));
         };
-        let approved_resource = baseline
-            .nodes
-            .get(&rule.resource)
-            .and_then(resource_identity);
-        if approved_resource.is_none()
-            || candidate
-                .nodes
-                .get(&rule.resource)
-                .and_then(resource_identity)
-                != approved_resource
-        {
-            return Err(coverage_error(
-                rule.resource,
-                "retain the approved C resource tag, acquisition, release, and archive binding",
-            ));
+        if rule.resource.is_some() {
+            let approved = baseline.nodes.get(&anchor).and_then(resource_identity);
+            if approved.is_none()
+                || candidate.nodes.get(&anchor).and_then(resource_identity) != approved
+            {
+                return Err(coverage_error(
+                    anchor,
+                    "retain the approved C resource tag, acquisition, release, and archive binding",
+                ));
+            }
+        } else {
+            let approved = baseline.nodes.get(&anchor);
+            if !matches!(approved, Some(Node::CImport { .. }))
+                || candidate.nodes.get(&anchor) != approved
+            {
+                return Err(coverage_error(
+                    anchor,
+                    "retain the approved C import declaration",
+                ));
+            }
         }
         let Some((_, _, approved_abi)) = baseline
             .nodes
@@ -130,18 +162,18 @@ impl Approval {
             ));
         };
 
-        let baseline_users = resource_dependent_nodes(baseline, rule.resource);
+        let baseline_users = dependent_nodes(baseline, anchor);
         if !baseline_users.contains(&rule.abi_from) {
             return Err(coverage_error(
                 rule.abi_from,
-                "the approved ABI must belong to a resource user",
+                "the approved ABI must belong to an export using the coverage anchor",
             ));
         }
         let mut needed: BTreeSet<_> = library::exports(baseline)
             .filter(|(id, _, _, _)| baseline_users.contains(id))
             .map(|(_, symbol, _, _)| symbol)
             .collect();
-        let current_users = resource_dependent_nodes(candidate, rule.resource);
+        let current_users = dependent_nodes(candidate, anchor);
         let mut symbols = Vec::new();
         for (id, symbol, _, abi) in library::exports(candidate) {
             let inherited = needed.remove(symbol);
@@ -166,10 +198,21 @@ impl Approval {
             ));
         }
         symbols.sort_unstable();
-        Ok(Some(symbols))
+        let inherited_views = match &self.events {
+            Some(events) if events.follow_exports() => events.inherit(candidate, &symbols)?,
+            _ => BTreeMap::new(),
+        };
+        Ok(Prepared {
+            exports: Some(symbols),
+            inherited_views,
+        })
     }
 
-    pub(super) fn check(&self, candidate: &Path, exports: Option<Vec<String>>) -> Outcome<Receipt> {
+    pub(super) fn check(&self, candidate: &Path, prepared: Prepared) -> Outcome<Receipt> {
+        let Prepared {
+            exports,
+            inherited_views,
+        } = prepared;
         if !fs::metadata(&self.executable).map_err(probe_io)?.is_file() {
             return Err(failure(
                 "release_probe_unavailable",
@@ -227,7 +270,7 @@ impl Approval {
         let checked_event_cases = self
             .events
             .as_ref()
-            .map(|events| events.check(&events_path))
+            .map(|events| events.check(&events_path, &inherited_views))
             .transpose()?;
         require_exact(candidate, &artifact_sha256)?;
         Ok(Receipt {
@@ -236,6 +279,7 @@ impl Approval {
             metrics: report?,
             checked_c_exports: exports,
             checked_event_cases,
+            inherited_event_views: inherited_views,
         })
     }
 }
@@ -253,13 +297,13 @@ fn resource_identity(node: &Node) -> Option<(&str, &str, &str, Option<&ArchivePi
     }
 }
 
-fn resource_dependent_nodes(graph: &Graph, resource: Id) -> BTreeSet<Id> {
+fn dependent_nodes(graph: &Graph, anchor: Id) -> BTreeSet<Id> {
     let mut users: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
     for (&id, node) in &graph.nodes {
         node.dependencies(|reference| users.entry(reference).or_default().push(id));
     }
-    let mut found = BTreeSet::from([resource]);
-    let mut pending = vec![resource];
+    let mut found = BTreeSet::from([anchor]);
+    let mut pending = vec![anchor];
     while let Some(dependency) = pending.pop() {
         for &user in users.get(&dependency).into_iter().flatten() {
             if found.insert(user) {

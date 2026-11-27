@@ -2,6 +2,25 @@ use super::{MAX_DEPTH, bool_parameter_position, byte_chain, byte_fold_state};
 use crate::model::{ArgumentPack, Delegation, Graph, Id, Literal, Node, Operator, Type};
 use std::collections::BTreeMap;
 
+/// A direct call preserving the argument order and result, with only pure local aliases.
+pub(crate) fn transparent_target(graph: &Graph, wrapper: Id) -> Option<Id> {
+    let Node::Function {
+        body,
+        result,
+        params,
+        ..
+    } = graph.nodes.get(&wrapper)?
+    else {
+        return None;
+    };
+    let Node::Call { function, args } = graph.nodes.get(result)? else {
+        return None;
+    };
+    Forwarding::new(graph, *body)?
+        .forwards(params, args)
+        .then_some(*function)
+}
+
 /// Check explicit forwarding after resolving local aliases and constant arguments.
 pub(crate) fn satisfies(graph: &Graph, wrapper: Id, expected: &Delegation) -> bool {
     let Some(Node::Function {

@@ -363,7 +363,7 @@ pub(crate) fn inherit_c_examples(
             || source_signature.returns() != signature.returns()
             || source_signature.params().ne(signature.params())
             || !source_signature.same_public_layout(signature)
-            || !same_c_result_mapping(source_signature, signature)
+            || !source_signature.same_result_mapping(signature)
         {
             return Err(failure(
                 "incompatible_c_example_source",
@@ -393,25 +393,6 @@ pub(crate) fn inherit_c_examples(
         inherited_examples,
         source_export: from_export.map(|(_, id)| id),
     })
-}
-
-fn same_c_result_mapping(
-    source: crate::model::CSignatureRef<'_>,
-    target: crate::model::CSignatureRef<'_>,
-) -> bool {
-    match (source.result(), target.result()) {
-        (None, None) => true,
-        (Some(source), Some(target)) => {
-            source.record == target.record
-                && source.returned == target.returned
-                && source.lengths.len() == target.lengths.len()
-                && source
-                    .lengths
-                    .iter()
-                    .all(|length| target.length_field(length.parameter) == Some(length.field))
-        }
-        _ => false,
-    }
 }
 
 struct SavedExample<'a> {

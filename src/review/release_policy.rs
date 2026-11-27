@@ -145,6 +145,15 @@ impl Policy {
         if self
             .native_probe
             .as_ref()
+            .is_some_and(|probe| !probe.valid_coverage())
+        {
+            return Err(invalid(
+                "select one C resource or import for export coverage before following exports",
+            ));
+        }
+        if self
+            .native_probe
+            .as_ref()
             .is_some_and(|probe| probe.uses_export_coverage())
             && (self.artifact != DeliveryArtifact::Dylib || self.preserve_from.is_none())
         {
