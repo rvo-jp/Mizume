@@ -131,9 +131,12 @@ impl Policy {
                 "choose an absolute path and lowercase SHA-256 for the native probe",
             ));
         }
-        if !approval::valid(&self.native_headers) {
+        if !approval::valid(
+            &self.native_headers,
+            self.artifact == DeliveryArtifact::Dylib,
+        ) {
             return Err(invalid(
-                "pin up to 16 distinct archives with a digest, exact Git commit and 1 to 64 relative header files each",
+                "pin distinct archives with approved header files and valid, unique result sources for shared-library exports",
             ));
         }
         let revisions: BTreeSet<_> = self.revise_requirements.iter().copied().collect();

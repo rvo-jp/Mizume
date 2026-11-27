@@ -3,10 +3,16 @@ use super::{Host, confirm_archive_imports};
 use crate::{
     history,
     kernel::{Outcome, failure},
+    library,
     model::{ArchivePin, Graph, Id, Node},
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, ffi::OsStr, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsStr,
+    fs,
+    path::Path,
+};
 
 const MAX_HEADER_BYTES: usize = 8 * 1024 * 1024;
 
@@ -18,16 +24,28 @@ pub(crate) struct Approval {
     commit: String,
     header: String,
     files: Vec<String>,
+    #[serde(default)]
+    return_from: Vec<ReturnFrom>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ReturnFrom {
+    export: String,
+    import: String,
 }
 
 #[derive(Serialize)]
 pub(crate) struct Receipt {
     archive: Id,
     checked_import_symbols: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    checked_export_results: Option<usize>,
 }
 
-pub(crate) fn valid(approvals: &[Approval]) -> bool {
+pub(crate) fn valid(approvals: &[Approval], shared_library: bool) -> bool {
     let mut archives = BTreeSet::new();
+    let mut exports = BTreeSet::new();
     approvals.len() <= 16
         && approvals.iter().all(|approval| {
             approval.archive != Id(0)
@@ -41,6 +59,13 @@ pub(crate) fn valid(approvals: &[Approval]) -> bool {
                 && Path::new(&approval.header).extension() == Some(OsStr::new("h"))
                 && (1..=64).contains(&approval.files.len())
                 && approval.files.contains(&approval.header)
+                && (shared_library || approval.return_from.is_empty())
+                && approval.return_from.len() <= super::MAX_SYMBOLS
+                && approval.return_from.iter().all(|rule| {
+                    library::valid_symbol(&rule.export)
+                        && library::valid_symbol(&rule.import)
+                        && exports.insert(&rule.export)
+                })
                 && {
                     let mut files = BTreeSet::new();
                     approval.files.iter().all(|file| {
@@ -73,6 +98,7 @@ pub(crate) fn confirm(
             ));
         }
     }
+    confirm_export_results(graph, approvals)?;
     approvals
         .iter()
         .map(|approval| {
@@ -126,6 +152,74 @@ impl Approval {
         Ok(Receipt {
             archive: self.archive,
             checked_import_symbols,
+            checked_export_results: (!self.return_from.is_empty())
+                .then_some(self.return_from.len()),
         })
     }
+}
+
+fn confirm_export_results(graph: &Graph, approvals: &[Approval]) -> Outcome<()> {
+    if approvals
+        .iter()
+        .all(|approval| approval.return_from.is_empty())
+    {
+        return Ok(());
+    }
+    let exports: BTreeMap<_, _> = library::exports(graph)
+        .map(|(id, symbol, function, _)| (symbol, (id, function)))
+        .collect();
+    let reassigned: BTreeSet<_> = graph
+        .nodes
+        .values()
+        .filter_map(|node| match node {
+            Node::Set { binding, .. } => Some(*binding),
+            _ => None,
+        })
+        .collect();
+    for approval in approvals {
+        for rule in &approval.return_from {
+            let (id, function) = exports.get(rule.export.as_str()).copied().ok_or_else(|| {
+                failure(
+                    "missing_approved_c_export",
+                    approval.archive,
+                    format!("the release must export {}", rule.export),
+                )
+            })?;
+            if !return_import(graph, function, &reassigned).is_some_and(|import| {
+                graph.native_archive_pin(import) == Some(&ArchivePin::Shared { dependency: approval.archive })
+                    && matches!(&graph.nodes[&import], Node::CImport { symbol, .. } if symbol == &rule.import)
+            }) {
+                return Err(failure(
+                    "unproven_native_export_result",
+                    id,
+                    format!("the result of {} must come from {} in approved archive {}",
+                            rule.export, rule.import, approval.archive),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Follow only the returned value on a normal return. Calls elsewhere in
+/// the body and possibly reassigned locals supply no evidence for this rule.
+fn return_import(graph: &Graph, function: Id, reassigned: &BTreeSet<Id>) -> Option<Id> {
+    let mut value = function;
+    let mut seen = BTreeSet::new();
+    while seen.insert(value) {
+        value = match graph.nodes.get(&value)? {
+            Node::Function { result, .. } => *result,
+            Node::Call { function, .. } => *function,
+            Node::RecordGet { value, .. } => *value,
+            Node::Read { binding } if !reassigned.contains(binding) => {
+                let Node::Let { value, .. } = graph.nodes.get(binding)? else {
+                    return None;
+                };
+                *value
+            }
+            Node::UnsafeCCall { import, .. } => return Some(*import),
+            _ => return None,
+        };
+    }
+    None
 }

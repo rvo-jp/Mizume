@@ -363,6 +363,11 @@ def collect(binary, repository, root, baseline_arm, from_header, mixed_repair=Fa
                 or upgraded["preservation"]["baseline_evidence"]["used"] != len(cases)):
             raise ValueError("the upgraded artifact should preserve the independently measured length slots", upgraded)
 
+        result_approval = None
+        if mixed_repair:
+            from benchmarks.review.zlib_release_result import compare
+
+            result_approval = compare(binary, graph, publish, old, new, cases, boundary)
         aliases = inherit_alias(binary, graph, publish, boundary, export, cases, new["observations"])
         images = {arm: source_image(arm, root, new) for arm in ("rust", "cpp")}
         aliases["source_controls"] = source_alias_checks(
@@ -443,7 +448,7 @@ def collect(binary, repository, root, baseline_arm, from_header, mixed_repair=Fa
         partial_evidence=dict(comparison=partial_comparison, rejected=partial_diagnostic["code"]),
         alias_inheritance=aliases,
         external_contract_audit=external,
-        **({"mixed_repair": mixed} if mixed is not None else {}),
+        **({"mixed_repair": mixed, "result_approval": result_approval} if mixed is not None else {}),
         **({"header_declaration": dict(declaration_cost, implementation_edits=len(update))} if from_header else {}),
     )
 
@@ -454,7 +459,8 @@ def main():
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
     parser.add_argument("--baseline", choices=("mizume", "rust", "cpp"), default="mizume")
     parser.add_argument("--from-header", action="store_true", help="approve a contract before implementing its body")
-    parser.add_argument("--mixed-repair", action="store_true", help="compare mixed updates against Git and token repair")
+    parser.add_argument("--mixed-repair", action="store_true",
+                        help="compare mixed repairs and validate approved export results")
     args = parser.parse_args()
     if args.from_header and args.baseline == "mizume":
         parser.error("--from-header needs an already built Rust or C++ baseline")

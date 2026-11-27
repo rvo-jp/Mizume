@@ -1,0 +1,72 @@
+{
+  "archives": {
+    "v1.2.9": "588413e407731ef65eacb17e02e88fdfb96a1e06a587221a6ab3f52ce8205eda",
+    "v1.3.2": "0cc5c0ea770a6c18c51a8849e2d6d27ad161f334684ab4f418e8ed833038044a"
+  },
+  "baseline_implementations": {
+    "mizume": {
+      "approval": {
+        "archive": 132,
+        "checked_export_results": 1,
+        "checked_import_symbols": 2
+      },
+      "approved_commit": "2cadb9c69d94125807cb9c5976cadf06bf687053",
+      "approved_library_sha256": "fd2b3c2e4652f07a56d38fcde1ea91311a17bfb8a90a004fb5fe22f9795b874e",
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "other_decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "prior_checks_on_obsolete": 117,
+      "prior_checks_on_release": 117,
+      "rejected": {
+        "missing_export": "missing_approved_c_export",
+        "obsolete": "unproven_native_export_result",
+        "reassigned": "unproven_native_export_result"
+      },
+      "required_return": {
+        "export": "decode_counts",
+        "import": "uncompress2_z"
+      }
+    },
+    "rust": {
+      "approval": {
+        "archive": 132,
+        "checked_export_results": 1,
+        "checked_import_symbols": 2
+      },
+      "approved_commit": "90ff22d3f725ead3cc0759e91038a67ddde32d56",
+      "approved_library_sha256": "04236d45b9b3bd5b1b046d18569275d10fbe71148daf9015e71272c7486bb821",
+      "independent_client": {
+        "decode_counts": {
+          "failed": 0,
+          "passed": 126
+        },
+        "other_decode_counts": {
+          "failed": 0,
+          "passed": 126
+        }
+      },
+      "prior_checks_on_obsolete": 117,
+      "prior_checks_on_release": 117,
+      "rejected": {
+        "missing_export": "missing_approved_c_export",
+        "obsolete": "unproven_native_export_result",
+        "reassigned": "unproven_native_export_result"
+      },
+      "required_return": {
+        "export": "decode_counts",
+        "import": "uncompress2_z"
+      }
+    }
+  },
+  "examples": 117,
+  "native_target": "Darwin arm64",
+  "native_timeout_ms": 8000,
+  "processor_sha256": "35a9a3c9fa15c1051c41a4dafb326e2fe72f42a5ec714a164776eff147495d27"
+}
