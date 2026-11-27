@@ -1,10 +1,12 @@
 //! Check approved coverage and units without fixing the boundaries of the observations.
 
+mod records;
+
 use super::{read_report, valid_metric_name};
 use crate::{
     diagnostic::Diagnostic,
     history,
-    kernel::{Outcome, failure},
+    kernel::{Failure, Outcome, failure},
     model::deserialize_unique_keys,
 };
 use serde::{Deserialize, Serialize};
@@ -36,6 +38,7 @@ struct Span {
 struct Contract {
     format: u32,
     views: Vec<String>,
+    record_projection: Option<records::Projection>,
     #[serde(deserialize_with = "deserialize_unique_keys")]
     cases: BTreeMap<String, Case>,
 }
@@ -44,6 +47,7 @@ pub(super) struct Approved {
     views: BTreeSet<String>,
     cases: BTreeMap<String, Case>,
     sha256: String,
+    record_projection: Option<records::Projection>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +98,10 @@ impl Approved {
             || views.is_empty()
             || views.len() != view_count
             || !views.iter().all(|name| valid_metric_name(name))
+            || !contract
+                .record_projection
+                .as_ref()
+                .is_none_or(|projection| projection.valid(&views))
             || contract.cases.is_empty()
             || !contract
                 .cases
@@ -106,28 +114,31 @@ impl Approved {
             views,
             cases: contract.cases,
             sha256: format!("{:x}", Sha256::digest(bytes)),
+            record_projection: contract.record_projection,
         })
     }
 
     pub(super) fn check(self, path: &Path) -> Outcome<Receipt> {
         let invalid = || {
-            failure(
-                "invalid_release_probe_partitions",
-                None,
+            invalid_observation(
                 "write interval observations for every approved partition view and case",
             )
         };
         let bytes = read_report(path, 512 * 1024).ok_or_else(invalid)?;
-        let actual: Observation = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-        if actual.0.keys().ne(&self.views) {
-            return Err(invalid());
-        }
-        for (name, observed) in actual.0 {
-            if observed.0.keys().ne(self.cases.keys()) {
+        if let Some(projection) = self.record_projection {
+            projection.check(&bytes, &self.cases)?;
+        } else {
+            let actual: Observation = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+            if actual.0.keys().ne(&self.views) {
                 return Err(invalid());
             }
-            for (case, spans) in observed.0 {
-                self.cases[&case].check_spans(&name, &case, &spans)?;
+            for (name, observed) in actual.0 {
+                if observed.0.keys().ne(self.cases.keys()) {
+                    return Err(invalid());
+                }
+                for (case, spans) in observed.0 {
+                    self.cases[&case].check_spans(&name, &case, &spans)?;
+                }
             }
         }
         Ok(Receipt {
@@ -135,6 +146,10 @@ impl Approved {
             contract_sha256: self.sha256,
         })
     }
+}
+
+fn invalid_observation(message: impl Into<String>) -> Failure {
+    failure("invalid_release_probe_partitions", None, message)
 }
 
 impl Case {

@@ -719,6 +719,32 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
 
 不一致は `release_probe_partition_mismatch` が `release_probe_partitions` にビュー、ケース、0始まりの位置、理由、次に期待した開始位置、承認済みの終点と単位、該当する観測を返す。理由には `discontinuity`（隙間または重複）、`past_end`（範囲外）、`duration`（秒数の不一致）、`incomplete`（末尾までの観測が不足）がある。観測が欠ける場合、その位置の `actual` は `null`。承認コミットの指定漏れやディレクトリを含むパスは `invalid_release_policy`。不正な承認ファイルと観測ファイルは、それぞれ `invalid_release_probe_partition_contract`、`invalid_release_probe_partitions` で止める。成功時は `native_probe.partitions` に検査組数 `checked_cases` と承認ファイルの `contract_sha256` を返す。 [FFmpeg の発行検証](studies/FFPROBE_DURATION.md#一つの承認条件を後続の発行に適用する)
 
+元の JSON レコードを渡す場合は、承認ファイルに `record_projection` を加える。
+
+```json
+{
+  "records": "packets_and_frames",
+  "view": "type",
+  "equals": {"stream_index": 0},
+  "fields": {
+    "frame": {
+      "start": ["pts"],
+      "ticks": ["duration", "pkt_duration"],
+      "seconds": ["duration_time", "pkt_duration_time"]
+    },
+    "packet": {
+      "start": ["pts"],
+      "ticks": ["duration"],
+      "seconds": ["duration_time"]
+    }
+  }
+}
+```
+
+観測器は `{"wav":{"packets_and_frames":[…]}}` のように、承認済みのケース名から JSON オブジェクトへの対応を書き出す。Kernel は `records` の配列だけを読み、各レコードの `view` で承認済みのビューを選ぶ。任意の `equals` はレコード内の指定フィールドを符号付き64ビット整数と照合する。`fields` は承認済みビューすべてに対応し、各役割に一つ以上の名前を指定する。指定する名前は1〜48文字の ASCII 英数字かアンダースコア。レコード内で参照する名前は、ビューごとに異なる役割で共有できない。
+
+`start` と `ticks` は元の JSON 整数を使う。`seconds` は非負の十進秒の文字列で、小数部は付ける場合に1〜6桁。整数マイクロ秒に正確に変換する。各役割で承認した名前のいずれかが必要で、同時に現れた別名は変換後の値がすべて一致する必要がある。ケース名、各ケースの最上位オブジェクト、選択したレコードのキーの重複や、承認外のビュー、別名の不一致は `invalid_release_probe_partitions` で発行を止める。選択に使わない属性は照合の対象外。 [公開名をビューごとに承認する試験](studies/FFPROBE_DURATION.md#観測器から公開名への依存を取り除く)
+
 #### 承認済みの例を異なる順番で実行する
 
 発行環境を `{"format":1,"artifact":"dylib","preserve_from":"<承認済み Git コミットの完全 ID>","history_independent":[42]}` と設定すると、`deliver` は指定した C 公開入口の結果が直前の呼び出しから独立しているかを検査する。`history_independent` には承認版の C 公開入口 ID を最大8件指定できる。候補側も同じ ID、C シンボル、ABI を持つ必要がある。各入口に直接付いた、置換実行指定のない保持例を使う。入口ごとに異なる入力が2件以上必要で、全入口の順序付きペアは合計128件まで。上限を超えると `history_pair_limit`、入力が不足すると `insufficient_history_examples` となる。

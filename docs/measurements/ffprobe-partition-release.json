@@ -1,5 +1,7 @@
 {
   "approval_reused": true,
+  "approved_field_names": 8,
+  "raw_capture": true,
   "releases": {
     "5.1.6": {
       "cpp": {
@@ -72,6 +74,21 @@
         "mismatches": [
           "packet"
         ]
+      }
+    },
+    "packet_field_rename": {
+      "cpp": {
+        "a_global_alias_would_accept": true,
+        "accepted": false
+      },
+      "mizume": {
+        "accepted": false,
+        "diagnostic": "invalid_release_probe_partitions",
+        "view": "packet"
+      },
+      "rust": {
+        "a_global_alias_would_accept": true,
+        "accepted": false
       }
     }
   }

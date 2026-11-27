@@ -23,6 +23,16 @@ def report(*segments):
     return {"playback": {"audio": list(segments), "empty": []}}
 
 
+def projection():
+    return dict(records="rows", view="kind", equals={"stream_index": 0},
+                fields={"playback": dict(start=["pts"], ticks=["duration", "pkt_duration"],
+                                         seconds=["duration_time", "pkt_duration_time"])})
+
+
+def raw_report(*rows):
+    return dict(audio=dict(rows=list(rows), metadata={"build": 7}), empty=dict(rows=[]))
+
+
 class NativeReleasePartitionTests(TestCase):
     binary = ROOT / "target/release/mizume"
 
@@ -83,12 +93,57 @@ class NativeReleasePartitionTests(TestCase):
                 self.assertEqual(graph.read_bytes(), saved)
                 self.assertFalse((root / output).exists())
 
-    def initialize(self, root):
+    def test_approved_projection_handles_only_equal_aliases_and_exact_decimal_seconds(self):
+        modern = dict(kind="playback", stream_index=0, pts=-1, duration=4, duration_time="0.000002")
+        old = dict(kind="playback", stream_index=0, pts=-1, pkt_duration=4, pkt_duration_time="0.000002")
+        both = {**modern, **old, "pkt_duration_time": "00.000002"}
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            graph, commit, _ = self.initialize(root, record_projection=projection())
+            for index, row in enumerate((modern, old, both)):
+                reply, result = self.deliver(root, graph, f"projected{index}", raw_report(row), commit)
+                self.assertFalse(reply["isError"], result)
+                self.assertEqual(result["native_probe"]["partitions"]["checked_cases"], 2)
+            saved = graph.read_bytes()
+            duplicate = json.dumps(raw_report(modern)).replace('"duration": 4', '"duration": 4, "duration": 4')
+            faults = (
+                ("conflict", raw_report(dict(both, pkt_duration=5)), "ticks fields duration and pkt_duration disagree"),
+                ("wrong_view", raw_report(dict(modern, kind="other")), "use an approved view"),
+                ("wrong_stream", raw_report(dict(modern, stream_index=1)), "require stream_index to equal 0"),
+                ("inexact", raw_report(dict(modern, duration_time="0.0000021")), "invalid seconds field"),
+                ("too_large", raw_report(dict(modern, duration_time="18446744073710")), "invalid seconds field"),
+                ("missing", raw_report({key: value for key, value in modern.items() if key != "duration"}),
+                 "missing an approved ticks field"),
+                ("duplicate", duplicate, "record array at rows with unique JSON keys"),
+            )
+            for output, observation, message in faults:
+                with self.subTest(output=output):
+                    reply, result = self.deliver(root, graph, output, observation, commit)
+                    self.assertTrue(reply["isError"], result)
+                    diagnostic, = result["diagnostics"]
+                    self.assertEqual(diagnostic["code"], "invalid_release_probe_partitions")
+                    self.assertIn(message, diagnostic["message"])
+                    self.assertEqual(graph.read_bytes(), saved)
+                    self.assertFalse((root / output).exists())
+
+    def test_rejects_a_projection_assigning_one_field_to_two_roles(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            bad = projection()
+            bad["fields"]["playback"]["start"].append("duration")
+            graph, commit, _ = self.initialize(root, record_projection=bad)
+            reply, result = self.deliver(root, graph, "invalid", raw_report(), commit)
+            self.assertTrue(reply["isError"], result)
+            self.assertEqual(result["diagnostics"][0]["code"], "invalid_release_probe_partition_contract")
+            self.assertFalse((root / "invalid").exists())
+
+    def initialize(self, root, **contract_fields):
         graph = initialized_executable(self.binary, root)
         git(root, "init", "--quiet")
         contract = root / "contract.json"
         case = dict(start=-1, end=3, ticks_per_second=2_000_000)
-        contract.write_text(json.dumps(dict(format=1, views=["playback"], cases=dict(audio=case, empty=dict(case, end=-1)))))
+        contract.write_text(json.dumps(dict(format=1, views=["playback"], cases=dict(audio=case, empty=dict(case, end=-1)),
+                                            **contract_fields)))
         git(root, "add", "--", contract.name)
         return graph, checkpoint(graph, "Approve the interval contract"), sha256(contract.read_bytes()).hexdigest()
 
@@ -97,13 +152,14 @@ class NativeReleasePartitionTests(TestCase):
     FILE *metrics = fopen(argv[2], "wb");
     if (!metrics || fputs("{\"samples\":4}", metrics) == EOF || fclose(metrics)) return 11;
 ''' if metrics else ""
+        observation_json = observation if isinstance(observation, str) else json.dumps(observation)
         source = f'''
 #include <stdio.h>
 int main(int argc, char **argv) {{
     if (argc != {4 if metrics else 3}) return 10;
 {metric_body}
     FILE *report = fopen(argv[argc - 1], "wb");
-    if (!report || fputs({json.dumps(json.dumps(observation))}, report) == EOF || fclose(report)) return 12;
+    if (!report || fputs({json.dumps(observation_json)}, report) == EOF || fclose(report)) return 12;
     return 0;
 }}
 '''
