@@ -11,6 +11,7 @@ from subprocess import PIPE, Popen, run
 import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
+from zipfile import ZipFile
 
 
 RELEASES = {
@@ -19,7 +20,7 @@ RELEASES = {
 }
 CONNECT = 1
 READ = 4
-PHASES = {"tls_handshake": ("https", b"\x16"), "response_headers": ("http", b"GET ")}
+UPLOAD_READ = 2
 
 
 def unpack(root, archives, version, checksum):
@@ -35,17 +36,19 @@ def unpack(root, archives, version, checksum):
     return binary
 
 
-def observe(root, binary, python, protocol, prefix):
+def observe(root, binary, operation, url_options, protocol, prefix):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         listener.settimeout(8)
         port = listener.getsockname()[1]
-        url = f"{protocol}://127.0.0.1:{port}/simple/"
-        env = dict(PATH=os.environ["PATH"], NO_PROXY="*", UV_PYTHON_DOWNLOADS="never",
-                   UV_HTTP_CONNECT_TIMEOUT=str(CONNECT), UV_HTTP_TIMEOUT=str(READ), UV_HTTP_RETRIES="0")
-        args = [binary, "--no-config", "pip", "install", "--no-cache", "--python", python,
-                "--dry-run", "--index-url", url, "mizume-fixture"]
+        url = f"{protocol}://127.0.0.1:{port}/fixture/"
+        env = dict(PATH=os.defpath, NO_PROXY="*", UV_PYTHON_DOWNLOADS="never",
+                   UV_HTTP_CONNECT_TIMEOUT=str(CONNECT), UV_HTTP_TIMEOUT=str(READ),
+                   UV_UPLOAD_HTTP_TIMEOUT=str(UPLOAD_READ), UV_HTTP_RETRIES="0")
+        args = [binary, "--no-config", *operation, "--no-cache"]
+        for option in url_options:
+            args.extend((option, url))
         started = monotonic()
         with Popen(args, cwd=root, env=env, stdout=PIPE, stderr=PIPE, text=True) as process:
             try:
@@ -58,30 +61,51 @@ def observe(root, binary, python, protocol, prefix):
             finally:
                 if process.poll() is None:
                     process.kill()
-    assert process.returncode == 2 and not stdout and "operation timed out" in stderr, (stdout, stderr)
+    assert not stdout and "operation timed out" in stderr, (stdout, stderr)
     return dict(seconds=round(seconds, 3), exit_code=process.returncode, connect_error="(Connect)" in stderr)
+
+
+def make_wheel(root):
+    wheel = root / "mizume_fixture-0.0.0-py3-none-any.whl"
+    metadata = "mizume_fixture-0.0.0.dist-info"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr(f"{metadata}/METADATA", "Metadata-Version: 2.1\nName: mizume-fixture\nVersion: 0.0.0\n\n")
+        archive.writestr(f"{metadata}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n")
+        archive.writestr(f"{metadata}/RECORD", "")
+    return wheel
 
 
 def study(root, archives):
     venv = root / "venv"
     run([sys.executable, "-m", "venv", "--without-pip", venv], check=True)
-    python = venv / "bin/python"
+    install = ["pip", "install", "--python", venv / "bin/python", "--dry-run", "mizume-fixture"]
+    publish = ["publish", "--trusted-publishing", "never", "--no-attestations",
+               "--username", "local", "--password", "dummy", make_wheel(root)]
+    workflows = {
+        "index": (install, ("--index-url",), b"GET ", READ),
+        "publish": (publish, ("--publish-url",), b"POST ", UPLOAD_READ),
+        "publish_check": ([*publish, "--dry-run"], ("--publish-url", "--check-url"), b"GET ", UPLOAD_READ),
+    }
     results = {}
     for version, checksum in RELEASES.items():
         binary = unpack(root, archives, version, checksum)
         rows = {}
-        for phase, (protocol, prefix) in PHASES.items():
-            observation = observe(root, binary, python, protocol, prefix)
-            uses_connect_limit = version == "0.10.0" and phase == "tls_handshake"
-            assert observation["connect_error"] == uses_connect_limit, observation
-            if uses_connect_limit:
-                assert CONNECT - 0.1 <= observation["seconds"] < READ - 0.5, observation
-            else:
-                assert READ - 0.1 <= observation["seconds"], observation
-            rows[phase] = observation
+        for workflow, (operation, url_options, method, read_timeout) in workflows.items():
+            handshake = observe(root, binary, operation, url_options, "https", b"\x16")
+            response = observe(root, binary, operation, url_options, "http", method)
+            uses_connect_limit = version == "0.10.0"
+            handshake_timeout = CONNECT if uses_connect_limit else read_timeout
+            expected_exit = 1 if workflow == "publish_check" else 2
+            for observation, seconds, connect_error in (
+                (handshake, handshake_timeout, uses_connect_limit), (response, read_timeout, False),
+            ):
+                assert observation["exit_code"] == expected_exit, observation
+                assert observation["connect_error"] == connect_error, observation
+                assert seconds - 0.1 <= observation["seconds"] <= seconds + 0.9, observation
+            rows[workflow] = dict(tls_handshake=handshake, response_headers=response)
         results[version] = rows
     return dict(system=platform.system(), arch=platform.machine(), python=platform.python_version(),
-                connect_seconds=CONNECT, read_seconds=READ, results=results)
+                connect_seconds=CONNECT, read_seconds=READ, upload_read_seconds=UPLOAD_READ, results=results)
 
 
 def main():
