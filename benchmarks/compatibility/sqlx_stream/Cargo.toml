@@ -3,6 +3,9 @@ name = "mizume-sqlx-replay"
 version = "0.0.0"
 edition = "2024"
 
+[features]
+lose-state = []
+
 [dependencies]
 sqlx = { version = "=0.8.3", default-features = false, features = ["runtime-tokio", "sqlite"] }
 tokio = { version = "=1.44.2", default-features = false, features = ["rt", "time"] }

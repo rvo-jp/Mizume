@@ -249,6 +249,58 @@ class ReleaseProbeEventsTests(TestCase):
             self.assertEqual(report["native_probe"]["event_contract"]["events"]["cases"],
                              {"original": original, "added": added})
 
+    def test_checks_post_state_for_each_view_and_preserves_its_selection(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            case = dict(input={"batch": "insert"}, trace=[ROW, END], state={"full": [1, 4], "first": [1]})
+            views = dict(all=dict(mode="stream", state="full"), first=dict(mode="first", state="first"))
+            contract = dict(cases={"insert": case}, views=views)
+            file = root / "durable.json"
+            file.write_text(json.dumps(dict(events=contract)))
+            git(root, "add", "--", graph.name, file.name)
+            git(root, "commit", "--quiet", "-m", "Approve full and partial post-state")
+            reference = git(root, "rev-parse", "HEAD").stdout.strip()
+            pinned = dict(baseline=dict(file=file.name))
+            inputs = {"insert": case["input"]}
+            saved = graph.read_bytes()
+            complete = {"insert": dict(trace=[ROW, END], state=[1, 4])}
+            first = {"insert": dict(trace=[ROW], state=[1])}
+            missing_write = {"insert": dict(trace=[ROW, END], state=[1])}
+            select_first_state = dict(views["all"], state="first")
+            for name, events, policy, code in (
+                ("missing_write", dict(all=missing_write, first=first), pinned, "release_probe_event_mismatch"),
+                ("missing_state", dict(all=missing_write, first={"insert": [ROW]}), pinned,
+                 "invalid_release_probe_events"),
+                ("unknown_group", dict(all=complete, first=first), dict(
+                    pinned, set_views={"all": dict(views["all"], state="invalid")}), "release_probe_contract_changed"),
+                ("unapproved_group_change", dict(all=missing_write, first=first), dict(
+                    pinned, set_views={"all": select_first_state}), "release_probe_contract_changed"),
+            ):
+                with self.subTest(name=name):
+                    response, report = self.deliver(root, graph, name, json.dumps(events), policy,
+                                                    preserve_from=reference, expected_inputs=inputs)
+                    self.assertTrue(response["isError"], report)
+                    diagnostic, = report["diagnostics"]
+                    self.assertEqual(diagnostic["code"], code)
+                    self.assertFalse((root / name).exists())
+                    self.assertEqual(graph.read_bytes(), saved)
+                    if name == "missing_write":
+                        self.assertEqual(diagnostic["release_probe_events"],
+                                         dict(view="all", case="insert", index=1, state="full", expected=4, actual=None))
+
+            policy = dict(baseline=dict(file=file.name, revise_views=["all"]), set_views={"all": select_first_state})
+            response, report = self.deliver(root, graph, "approved_group_change",
+                                            json.dumps(dict(all=missing_write, first=first)), policy,
+                                            preserve_from=reference, expected_inputs=inputs, export_contract=True)
+            self.assertFalse(response["isError"], report)
+            self.assertEqual(report["native_probe"]["checked_event_cases"], 2)
+            self.assertEqual(report["native_probe"]["revised_event_views"], ["all"])
+            exported = report["native_probe"]["event_contract"]["events"]
+            self.assertEqual(exported["views"]["all"], select_first_state)
+            self.assertEqual(exported["cases"]["insert"], case)
+
     def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None,
                 export_contract=False, edits=(), dry_run=False, expected_inputs=None, mutate_inputs=False):
         metric_body = r'''

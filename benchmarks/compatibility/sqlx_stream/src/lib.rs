@@ -5,13 +5,6 @@ use sqlx::{
 use std::{path::Path, time::Duration};
 
 const EVENT_LIMIT: usize = 6;
-const OK: &str = "INSERT INTO jobs VALUES (2); SELECT id FROM jobs WHERE id = 2;";
-const FAIL: &str = "INSERT INTO jobs VALUES (1); INSERT INTO jobs VALUES (2);";
-const PARTIAL: &str =
-    "SELECT id FROM jobs WHERE id = 1; INSERT INTO jobs VALUES (1); INSERT INTO jobs VALUES (2);";
-
-const AFTER_WRITE: &str =
-    "INSERT INTO jobs VALUES (2); INSERT INTO jobs VALUES (1); INSERT INTO jobs VALUES (3);";
 
 fn error_event(error: sqlx::Error) -> String {
     let sqlx::Error::Database(details) = error else {
@@ -36,7 +29,7 @@ async fn events<T>(
     observed
 }
 
-async fn run(path: &Path, api: &str, inputs: &str) -> sqlx::Result<(String, Vec<String>)> {
+async fn run(path: &Path, api: &str, sql: &str) -> sqlx::Result<(String, Vec<String>)> {
     let mut db: SqliteConnection = SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(true)
@@ -48,13 +41,6 @@ async fn run(path: &Path, api: &str, inputs: &str) -> sqlx::Result<(String, Vec<
     sqlx::raw_sql("CREATE TABLE jobs(id INTEGER PRIMARY KEY); INSERT INTO jobs VALUES (1);")
         .execute(&mut db)
         .await?;
-    let sql = match inputs {
-        "success" => OK,
-        "first_error" => FAIL,
-        "error_after_row" => PARTIAL,
-        "error_after_write" => AFTER_WRITE,
-        _ => panic!("unknown scenario {inputs}"),
-    };
     let query = sqlx::raw_sql(sql);
     let observed = match api {
         "fetch_many" => {
@@ -90,17 +76,22 @@ async fn run(path: &Path, api: &str, inputs: &str) -> sqlx::Result<(String, Vec<
         },
         _ => panic!("unknown SQLx entry {api}"),
     };
+    // Deliberately drop one committed row without altering the observed SQLx results.
+    #[cfg(feature = "lose-state")]
+    sqlx::query("DELETE FROM jobs WHERE id = 4")
+        .execute(&mut db)
+        .await?;
     db.close().await?;
     Ok((version, observed))
 }
 
-pub fn observe(path: &Path, api: &str, scenario: &str) -> sqlx::Result<(String, Vec<String>)> {
+pub fn observe(path: &Path, api: &str, sql: &str) -> sqlx::Result<(String, Vec<String>)> {
     tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .build()
         .expect("create a local runtime")
         .block_on(async {
-            tokio::time::timeout(Duration::from_secs(4), run(path, api, scenario))
+            tokio::time::timeout(Duration::from_secs(4), run(path, api, sql))
                 .await
                 .expect("bounded SQLx observation timed out")
         })

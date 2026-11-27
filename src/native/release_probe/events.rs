@@ -45,6 +45,12 @@ enum Case {
 struct ParameterizedCase {
     input: CaseInput,
     trace: Vec<Event>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_unique_keys",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    state: BTreeMap<String, Vec<i64>>,
 }
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
@@ -69,6 +75,13 @@ impl Case {
         }
     }
 
+    fn state(&self, group: &str) -> Option<&[i64]> {
+        match self {
+            Self::Trace(_) => None,
+            Self::Parameterized(case) => case.state.get(group).map(Vec::as_slice),
+        }
+    }
+
     fn input(&self) -> Option<&CaseInput> {
         match self {
             Self::Trace(_) => None,
@@ -84,8 +97,31 @@ struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<Str
 #[derive(Deserialize)]
 #[serde(transparent)]
 struct ObservedCases(
-    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<Event>>,
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, ObservedCase>,
 );
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ObservedCase {
+    Trace(Vec<Event>),
+    WithState(ObservedState),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObservedState {
+    trace: Vec<Event>,
+    state: Vec<i64>,
+}
+
+impl ObservedCase {
+    fn parts(&self) -> (&[Event], Option<&[i64]>) {
+        match self {
+            Self::Trace(events) => (events, None),
+            Self::WithState(observation) => (&observation.trace, Some(&observation.state)),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(transparent)]
@@ -107,6 +143,8 @@ struct View {
     mode: Mode,
     #[serde(skip_serializing_if = "Option::is_none")]
     channel: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -159,8 +197,25 @@ pub(crate) struct Mismatch {
     view: String,
     case: String,
     index: usize,
-    expected: Option<Event>,
-    actual: Option<Event>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
+    expected: Option<ObservedValue>,
+    actual: Option<ObservedValue>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+enum ObservedValue {
+    Event(Event),
+    State(i64),
+}
+
+impl Mismatch {
+    fn rejection(self, message: &str) -> crate::kernel::Failure {
+        let mut diagnostic = Diagnostic::new("release_probe_event_mismatch", None, message);
+        diagnostic.release_probe_events = Some(Box::new(self));
+        vec![diagnostic]
+    }
 }
 
 impl Configuration {
@@ -214,6 +269,13 @@ impl Configuration {
         }
         contract.views.extend(changes.set_views.clone());
         contract.baseline = Some(changes.baseline.clone());
+        if !contract.covers_states() {
+            return Err(failure(
+                "release_probe_contract_changed",
+                None,
+                "supply the requested state groups in every approved case",
+            ));
+        }
         Ok(contract)
     }
 }
@@ -234,6 +296,12 @@ impl Cases {
                 && case
                     .input()
                     .is_none_or(|input| input.0.keys().all(|key| valid_metric_name(key)))
+                && match case {
+                    Case::Trace(_) => true,
+                    Case::Parameterized(case) => {
+                        case.state.keys().all(|name| valid_metric_name(name))
+                    }
+                }
                 && matches!(trace.last(), Some(Event::End))
                 && trace[..trace.len() - 1]
                     .iter()
@@ -252,7 +320,9 @@ impl Cases {
 
 fn valid_views(views: &BTreeMap<String, View>) -> bool {
     views.iter().all(|(name, view)| {
-        valid_metric_name(name) && view.channel.as_deref().is_none_or(valid_metric_name)
+        valid_metric_name(name)
+            && view.channel.as_deref().is_none_or(valid_metric_name)
+            && view.state.as_deref().is_none_or(valid_metric_name)
     })
 }
 
@@ -263,6 +333,19 @@ impl Contract {
             && self.baseline.as_ref().is_none_or(Baseline::valid)
             && self.cases.valid()
             && valid_views(&self.views)
+            && self.covers_states()
+    }
+
+    fn covers_states(&self) -> bool {
+        self.views
+            .values()
+            .filter_map(|view| view.state.as_deref())
+            .all(|group| {
+                self.cases
+                    .0
+                    .values()
+                    .all(|case| case.state(group).is_some())
+            })
     }
 
     pub(super) fn input_manifest(&self) -> Option<BTreeMap<&str, &CaseInput>> {
@@ -432,32 +515,54 @@ impl Contract {
         {
             return Err(invalid());
         }
-        if actual.0.values().any(|cases| {
-            cases.0.keys().ne(self.cases.0.keys()) || !cases.0.values().flatten().all(Event::valid)
-        }) {
-            return Err(invalid());
+        for (name, view) in &views {
+            let cases = &actual.0[*name].0;
+            if cases.keys().ne(self.cases.0.keys())
+                || cases.values().any(|case| {
+                    let (trace, state) = case.parts();
+                    !trace.iter().all(Event::valid) || state.is_some() != view.state.is_some()
+                })
+            {
+                return Err(invalid());
+            }
         }
         for (name, view) in views {
             let actual = &actual.0[name].0;
             for (case, expectation) in &self.cases.0 {
                 let expected = view.project(expectation.trace());
-                let observed = &actual[case];
-                for index in 0..expected.len().max(observed.len()) {
-                    let (expected, actual) = (expected.get(index).copied(), observed.get(index));
+                let (trace, state) = actual[case].parts();
+                for index in 0..expected.len().max(trace.len()) {
+                    let (expected, actual) = (expected.get(index).copied(), trace.get(index));
                     if expected != actual {
-                        let mut diagnostic = Diagnostic::new(
-                            "release_probe_event_mismatch",
-                            None,
-                            "the observed events differ from the approved producer trace projected to this API",
-                        );
-                        diagnostic.release_probe_events = Some(Box::new(Mismatch {
+                        return Err(Mismatch {
                             view: name.to_owned(),
                             case: case.clone(),
                             index,
-                            expected: expected.cloned(),
-                            actual: actual.cloned(),
-                        }));
-                        return Err(vec![diagnostic]);
+                            state: None,
+                            expected: expected.cloned().map(ObservedValue::Event),
+                            actual: actual.cloned().map(ObservedValue::Event),
+                        }.rejection("the observed events differ from the approved producer trace projected to this API"));
+                    }
+                }
+                if let Some(group) = &view.state {
+                    let expected = expectation.state(group).expect("approved state group");
+                    let state = state.expect("validated state observation");
+                    for index in 0..expected.len().max(state.len()) {
+                        let (expected, actual) =
+                            (expected.get(index).copied(), state.get(index).copied());
+                        if expected != actual {
+                            return Err(Mismatch {
+                                view: name.to_owned(),
+                                case: case.clone(),
+                                index,
+                                state: Some(group.clone()),
+                                expected: expected.map(ObservedValue::State),
+                                actual: actual.map(ObservedValue::State),
+                            }
+                            .rejection(
+                                "the observed state differs from the approved state for this API",
+                            ));
+                        }
                     }
                 }
             }

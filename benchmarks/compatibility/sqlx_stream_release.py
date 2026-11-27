@@ -1,10 +1,12 @@
 """Apply one producer trace contract to SQLx linked into Mizume release candidates."""
 
 from argparse import ArgumentParser
+from contextlib import closing
 from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
@@ -13,11 +15,21 @@ from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
-from benchmarks.migration.test_release_probe import compile_probe
 from benchmarks.native.native_format import (
     SHARED_COMPILER_OPTIONS, exported_symbols, installed_names, library_identity_flag, library_name, loader_name,
 )
 from benchmarks.recovery.literal_repair_replay import call
+
+
+SQL_ARGUMENT = ["i32", "const_u8_bytes"]
+FAULT = "lost_write"
+NEW_CASE = "write_before_and_after_row"
+CASE_STATEMENTS = {
+    NEW_CASE: (
+        "INSERT INTO jobs VALUES (3);", "SELECT id FROM jobs WHERE id = 3;",
+        "INSERT INTO jobs VALUES (4);", "INSERT INTO jobs VALUES (1);", "INSERT INTO jobs VALUES (5);",
+    ),
+}
 
 
 def prepare_ffi(root, *, offline):
@@ -26,36 +38,44 @@ def prepare_ffi(root, *, offline):
     sqlx.prepare_project(project)
     source = project / "src/lib.rs"
     with source.open("a") as lib:
-        for name, entries in (("VIEWS", sqlx.APIS), ("CASES", sqlx.SCENARIOS)):
-            lib.write(f"\nconst {name}: [&str; {len(entries)}] = {json.dumps(entries)};\n")
+        lib.write(f"\nconst VIEWS: [&str; {len(sqlx.APIS)}] = {json.dumps(sqlx.APIS)};\n")
         lib.write((sqlx.FIXTURE / "bridge.rs").read_text())
     digests = {}
-    for version in (sqlx.OLD, sqlx.FIXED):
+    for name, version in ((sqlx.OLD, sqlx.OLD), (sqlx.FIXED, sqlx.FIXED), (FAULT, sqlx.FIXED)):
         sqlx.pin_version(project, version)
         with (project / "Cargo.toml").open("a") as manifest:
             manifest.write('\n[lib]\ncrate-type = ["staticlib"]\n')
         options = ["--offline"] if offline else []
+        if name == FAULT:
+            options.extend(("--features", "lose-state"))
         command(["cargo", "build", "--lib", "--locked", "--target-dir", target, *options], project)
         archive = target / "debug/libmizume_sqlx_replay.a"
         with archive.open("rb") as handle:
             digest = file_digest(handle, "sha256").hexdigest()
         archive.rename(archives / f"{digest}.a")
-        digests[version] = digest
+        digests[name] = digest
     return archives, digests
+
+
+def observe_parameters(edits):
+    case, = edits.parameters(["case"])
+    return case, edits.node("parameter", name="sql", ty="byte_view")
 
 
 def adapter_graph(binary, graph, digest):
     edits = GraphEdits()
     dependency = edits.node("native_archive", name="SQLx", sha256=digest)
     declaration = edits.node("c_import", symbol="sqlx_observe_events", archive=dict(dependency=dependency),
-                             signature=dict(params=["i32", "i32"], returns="i32"))
+                             signature=dict(params=["i32", *SQL_ARGUMENT], returns="i32"))
     functions = []
     for index, name in enumerate(sqlx.APIS):
-        case, = edits.parameters(["case"])
-        result = edits.node("unsafe_c_call", **{"import": declaration}, args=[edits.integer(index), edits.read(case)])
-        function = edits.function(name, [case], result)
+        params = observe_parameters(edits)
+        result = edits.node("unsafe_c_call", **{"import": declaration},
+                            args=[edits.integer(index), *map(edits.read, params)])
+        function = edits.function(name, list(params), result)
         functions.append(function)
-        export = edits.node("c_export", symbol=name, function=function, arity=1)
+        export = edits.node("c_export", symbol=name, function=function,
+                            signature=dict(params=SQL_ARGUMENT, returns="i32"))
         if name == "fetch":
             abi = export
     sentinel = edits.function("version_api", [], edits.integer(7))
@@ -77,20 +97,53 @@ def event(sequence_value):
     return dict(kind="value", channel=kind, value=int(number))
 
 
+def case_from_reference(statements):
+    def persisted(db):
+        return [row for row, in db.execute("SELECT id FROM jobs ORDER BY id")]
+
+    trace = []
+    first = None
+    with closing(sqlite3.connect(":memory:", isolation_level=None)) as db:
+        db.executescript(sqlx.SETUP)
+        for statement in statements:
+            try:
+                cursor = db.execute(statement)
+            except sqlite3.IntegrityError as error:
+                trace.append(event(f"error:{error.sqlite_errorcode}"))
+                break
+            for row, in cursor.fetchall():
+                if first is None:
+                    first = persisted(db)
+                trace.append(event(f"row:{row}"))
+            (changes,), = db.execute("SELECT changes()").fetchall()
+            trace.append(event(f"changes:{changes}"))
+        final = persisted(db)
+    return dict(input={"sql": " ".join(statements)}, trace=[*trace, dict(kind="end")],
+                state={"all": final, "first": final if first is None else first})
+
+
 def contract():
-    cases = {}
-    for name, prefix in sqlx.PRODUCER_PREFIX.items():
-        trace = [event(item) for item in prefix]
-        if name != "success":
-            trace.append(dict(kind="error", code=sqlx.CONSTRAINT.split(":")[1]))
-        cases[name] = [*trace, dict(kind="end")]
+    cases = {name: case_from_reference(statements) for name, statements in sqlx.STATEMENTS.items()}
+    for name, case in cases.items():
+        assert case["trace"] == [event(item) for item in sqlx.expected_events(sqlx.FIXED, "fetch_many", name)]
     return dict(cases=cases, views={
-        "fetch_many": dict(mode="stream"),
-        "fetch": dict(mode="stream", channel="row"),
-        "execute_many": dict(mode="stream", channel="changes"),
-        "fetch_all": dict(mode="collect", channel="row"),
-        "fetch_optional": dict(mode="first", channel="row"),
+        "fetch_many": dict(mode="stream", state="all"),
+        "fetch": dict(mode="stream", channel="row", state="all"),
+        "execute_many": dict(mode="stream", channel="changes", state="all"),
+        "fetch_all": dict(mode="collect", channel="row", state="all"),
+        "fetch_optional": dict(mode="first", channel="row", state="first"),
     })
+
+
+def projected(case, view):
+    events = [item for item in case["trace"]
+              if item["kind"] != "value" or "channel" not in view or view["channel"] == item["channel"]]
+    if view["mode"] == "first":
+        events = [item for item in events if item["kind"] != "end"][:1]
+    elif view["mode"] == "collect":
+        error = next((item for item in events if item["kind"] == "error"), None)
+        events = [error] if error is not None else [item for item in events if item["kind"] == "value"]
+    return dict(trace=events, state=case["state"][view["state"]])
 
 
 def graph_nodes(snapshot):
@@ -102,13 +155,15 @@ def new_views(snapshot, *, change_argument=False):
     base, = [node for node in nodes.values() if node.get("symbol") == "fetch"]
     module_id, module = next((id_, node) for id_, node in nodes.items() if node["kind"] == "module")
     edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
-    edits.node("c_export", symbol="fetch_alias", function=base["function"], arity=1)
-    case, = edits.parameters(["case"])
+    signature = dict(params=SQL_ARGUMENT, returns="i32")
+    edits.node("c_export", symbol="fetch_alias", function=base["function"], signature=signature)
+    case, query = observe_parameters(edits)
     argument = edits.integer(0) if change_argument else edits.read(case)
-    relay = edits.function("relay", [case], edits.node("call", function=base["function"], args=[argument]))
-    case, = edits.parameters(["case"])
-    wrapper = edits.function("fetch_v2", [case], edits.node("call", function=relay, args=[edits.read(case)]))
-    edits.node("c_export", symbol="fetch_v2", function=wrapper, arity=1)
+    relay = edits.function("relay", [case, query], edits.node("call", function=base["function"],
+                                                            args=[argument, edits.read(query)]))
+    params = observe_parameters(edits)
+    wrapper = edits.function("fetch_v2", list(params), edits.node("call", function=relay, args=list(map(edits.read, params))))
+    edits.node("c_export", symbol="fetch_v2", function=wrapper, signature=signature)
     members = dict(module, functions=[*module["functions"], relay, wrapper], exports=[*module["exports"], wrapper])
     return [*edits.requests[1:], dict(op="replace", id=module_id, node=members)]
 
@@ -118,7 +173,7 @@ def detach_view(snapshot, alternate=None):
     id_, view = next((id_, node) for id_, node in nodes.items() if node.get("symbol") == "fetch_v2")
     module_id, module = next((id_, node) for id_, node in nodes.items() if node["kind"] == "module")
     edits = GraphEdits(snapshot["revision"], snapshot["next_id"])
-    case, = edits.parameters(["case"])
+    params = observe_parameters(edits)
     if alternate is None:
         result = edits.integer(0)
     else:
@@ -126,14 +181,14 @@ def detach_view(snapshot, alternate=None):
         import_id = edits.node("c_import", symbol="sqlx_observe_alternate", archive=archive,
                                signature=nodes[alternate]["signature"])
         result = edits.node("unsafe_c_call", **{"import": import_id},
-                            args=[edits.integer(sqlx.APIS.index("fetch_all")), edits.read(case)])
-    detached = edits.function("detached", [case], result)
+                            args=[edits.integer(sqlx.APIS.index("fetch_all")), *map(edits.read, params)])
+    detached = edits.function("detached", list(params), result)
     members = dict(module, functions=[*module["functions"], detached], exports=[*module["exports"], detached])
     return [*edits.requests[1:], dict(op="replace", id=module_id, node=members),
             dict(op="replace", id=id_, node=dict(view, function=detached))]
 
 
-def check_following(binary, graph, policy, probe, import_id, abi):
+def check_following(binary, graph, policy, probe, import_id, abi, dependency, digests, added):
     git(graph.parent, "init", "--quiet")
     base = checkpoint(graph, "Approve the original SQLx adapters")
     saved = graph.read_bytes()
@@ -159,7 +214,7 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     # With a fixed probe list, adding two entry points leaves the old test count unchanged.
     reply, legacy = call(binary, graph, "deliver", dict(request, edits=new_views(snapshot), dry_run=True))
     assert not reply["isError"] and legacy["native_probe"]["checked_event_cases"] == 20, legacy
-    settings(dict(following, views=dict(following["views"], fetch_alias=dict(mode="collect", channel="row"))))
+    settings(dict(following, views=dict(following["views"], fetch_alias=dict(mode="collect", channel="row", state="all"))))
     ambiguous = refused(new_views(snapshot), "fetch_v2")
     settings(following, export_contract=True)
     changes_arguments = refused(new_views(snapshot, change_argument=True), "fetch_v2")
@@ -213,9 +268,10 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert not reply["isError"] and unpinned["native_probe"]["checked_event_cases"] == 28, unpinned
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
     unapproved = reject_revision(pinned(), "fetch_v2")
-    success = [dict(item, value=99) if i == 0 else item for i, item in enumerate(following["cases"]["success"])]
-    altered_trace = reject_revision(protected("fetch_v2", cases=dict(following["cases"], success=success)), "success")
-    other_view = dict(mode="first", channel="changes")
+    success = following["cases"]["success"]
+    changed = dict(success, trace=[dict(item, value=99) if i == 0 else item for i, item in enumerate(success["trace"])])
+    altered_trace = reject_revision(protected("fetch_v2", cases=dict(following["cases"], success=changed)), "success")
+    other_view = dict(mode="first", channel="changes", state="all")
     unrelated = reject_revision(protected("fetch_v2", views=dict(following["views"], execute_many=other_view)),
                                 "execute_many")
     extra = reject_revision(pinned("fetch_v2", "fetch_alias"), "fetch_alias")
@@ -263,6 +319,33 @@ def check_following(binary, graph, policy, probe, import_id, abi):
     assert "revised_event_views" not in retained
     assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
 
+    request["output"] = library_name("additional_state")
+    fault = dict(op="replace", id=dependency, node=dict(kind="native_archive", name="SQLx", sha256=digests[FAULT]))
+    reply, report = call(binary, graph, "deliver", dict(request, edits=[fault], dry_run=True))
+    assert not reply["isError"] and report["native_probe"]["checked_event_cases"] == 28, report
+    assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+
+    settings(pinned(add_cases=added), export_contract=True)
+    reply, report = call(binary, graph, "deliver", dict(request, edits=[fault]))
+    diagnostic, = report["diagnostics"]
+    assert reply["isError"] and diagnostic["code"] == "release_probe_event_mismatch", report
+    difference = diagnostic["release_probe_events"]
+    assert difference == dict(view="execute_many", case=NEW_CASE, state="all",
+                              index=2, expected=4, actual=None), difference
+    assert graph.read_bytes() == saved and not graph.with_name(request["output"]).exists()
+
+    reply, report = call(binary, graph, "deliver", dict(request, edits=[]))
+    assert not reply["isError"] and report["artifact"]["status"] == "published", report
+    receipt = report["native_probe"]
+    assert receipt["checked_event_cases"] == 35
+    assert receipt["artifact_sha256"] == sha256(graph.with_name(request["output"]).read_bytes()).hexdigest()
+    next_contract = dict(following, cases=dict(following["cases"], **added), views=explicit)
+    base = approve_contract(receipt, next_contract, "Approve the added partial-write case")
+    settings(pinned())
+    reply, inherited = call(binary, graph, "deliver", dict(request, edits=[], dry_run=True,
+                                                        output=library_name("after_state_approval")))
+    assert not reply["isError"] and inherited["native_probe"]["checked_event_cases"] == 35, inherited
+
     event_policy_bytes = {
         task: {name: len(json.dumps(policy, separators=(",", ":")).encode("utf-8"))
                for name, policy in alternatives}
@@ -272,6 +355,8 @@ def check_following(binary, graph, policy, probe, import_id, abi):
         )
     }
     return dict(reused_approval_checked_cases=approval_rounds, event_policy_bytes=event_policy_bytes,
+                added_state_case=dict(previous_cases=28, checked_cases=receipt["checked_event_cases"],
+                                      state_difference=difference, inherited_cases=inherited["native_probe"]["checked_event_cases"]),
                 fixed_list_cases=legacy["native_probe"]["checked_event_cases"],
                 inherited=observed["inherited_event_views"], checked_event_cases=observed["checked_event_cases"],
                 rejected=dict(ambiguous=ambiguous, changed_arguments=changes_arguments, detached=lost_dependency),
@@ -289,26 +374,60 @@ def check_following(binary, graph, policy, probe, import_id, abi):
 
 def registry_source(arm, registry):
     if arm == "cpp":
-        lines = ['extern "C" int sqlx_observe_events(int, int);']
+        lines = ["#include <stddef.h>", "#include <stdint.h>",
+                 'extern "C" int32_t sqlx_observe_events(int32_t, int32_t, const uint8_t *, size_t);']
         for symbol, view in registry.items():
-            lines.append(f'extern "C" int {symbol}(int c) {{ return sqlx_observe_events({sqlx.APIS.index(view)}, c); }}')
+            lines.append(f'extern "C" int32_t {symbol}(int32_t c, const uint8_t *sql, size_t n) {{'
+                         f' return sqlx_observe_events({sqlx.APIS.index(view)}, c, sql, n); }}')
     else:
-        lines = ['unsafe extern "C" { fn sqlx_observe_events(view: i32, case: i32) -> i32; }']
+        lines = ['unsafe extern "C" { fn sqlx_observe_events(view: i32, case: i32, sql: *const u8, n: usize) -> i32; }']
         for symbol, view in registry.items():
             lines += ["#[unsafe(no_mangle)]",
-                      f'pub extern "C" fn {symbol}(case: i32) -> i32 {{',
-                      f'    unsafe {{ sqlx_observe_events({sqlx.APIS.index(view)}, case) }}', '}']
+                      f'pub unsafe extern "C" fn {symbol}(case: i32, sql: *const u8, n: usize) -> i32 {{',
+                      f'    unsafe {{ sqlx_observe_events({sqlx.APIS.index(view)}, case, sql, n) }}', '}']
     return "\n".join(lines) + "\n"
 
 
-def registry_controls(root, archive, probe):
-    counts_by_arm = {}
+def observe_control(arm, work, source, label, archive, probe, entries, cases):
+    with TemporaryDirectory(prefix="candidate-", dir=work) as staging:
+        stage = Path(staging)
+        image = stage / library_name(label)
+        identity = library_identity_flag(image.name)
+        if arm == "rust":
+            command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
+                     "-C", f"link-arg={archive}", "-C", f"link-arg={identity}", "-o", image], work)
+        else:
+            command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
+                     identity, source, archive, "-o", image], work)
+        artifact_sha256 = sha256(image.read_bytes()).hexdigest()
+        assert entries.keys() <= exported_symbols(image), (arm, label)
+        manifest, report, inputs = (stage / name for name in ("exports.txt", "events.json", "inputs.json"))
+        manifest.write_text("\n".join(sorted(entries)) + "\n")
+        inputs.write_text(json.dumps({name: case["input"] for name, case in cases.items()}))
+        command([probe["executable"], image, manifest, report, inputs], stage)
+        observed = json.loads(report.read_text())
+        assert sha256(image.read_bytes()).hexdigest() == artifact_sha256
+        approved_views = contract()["views"]
+        expected = {symbol: {case: projected(spec, approved_views[view]) for case, spec in cases.items()}
+                    for symbol, view in entries.items()}
+        accepted = observed == expected
+        if accepted:
+            published = work / image.name
+            os.link(image, published)
+            assert sha256(published.read_bytes()).hexdigest() == artifact_sha256
+            assert installed_names(published) == [loader_name(published.name)]
+        return observed, accepted
+
+
+def registry_controls(root, archive, faulty, probe, added):
+    counts_by_arm, reused_by_arm, faults = {}, {}, {}
+    template = contract()
     stages = (
-        ("original", {name: name for name in sqlx.APIS}, set()),
-        ("expanded", {"fetch_alias": "fetch", "fetch_v2": "fetch"}, set()),
-        ("revised", {"fetch_v2": "fetch_all"}, {"fetch_v2"}),
+        ("original", {name: name for name in sqlx.APIS}, set(), template["cases"]),
+        ("expanded", {"fetch_alias": "fetch", "fetch_v2": "fetch"}, set(), {}),
+        ("revised", {"fetch_v2": "fetch_all"}, {"fetch_v2"}, {}),
+        ("added_state", {}, set(), added),
     )
-    reused_by_arm = {}
     for arm in ("rust", "cpp"):
         work = root / arm
         work.mkdir()
@@ -318,15 +437,17 @@ def registry_controls(root, archive, probe):
         counts = {}
         approved = None
         reused = []
-        for label, amendments, allowed in stages:
-            prior = {} if approved is None else json.loads(
+        for label, amendments, allowed, new_cases in stages:
+            prior = dict(entries={}, cases={}) if approved is None else json.loads(
                 git(work, "show", f"{approved}:{registry_file.name}").stdout
             )
-            entries = {**prior, **amendments}
+            entries = {**prior["entries"], **amendments}
+            assert not (prior["cases"].keys() & new_cases.keys())
+            cases = {**prior["cases"], **new_cases}
 
             def permitted(candidate, approved_revisions):
-                return prior.keys() <= candidate.keys() and {
-                    name for name, old_view in prior.items() if old_view != candidate[name]
+                return prior["entries"].keys() <= candidate.keys() and {
+                    name for name, old_view in prior["entries"].items() if old_view != candidate[name]
                 } == approved_revisions
 
             assert permitted(entries, allowed)
@@ -334,31 +455,21 @@ def registry_controls(root, archive, probe):
                 assert not permitted(entries, set())
                 assert not permitted(dict(entries, execute_many="fetch_all"), allowed)
             source.write_text(registry_source(arm, entries))
-            with TemporaryDirectory(prefix="candidate-", dir=work) as staging:
-                image = Path(staging) / library_name(label)
-                identity = library_identity_flag(image.name)
-                if arm == "rust":
-                    command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
-                             "-C", f"link-arg={archive}", "-C", f"link-arg={identity}", "-o", image], work)
-                else:
-                    command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
-                             identity, source, archive, "-o", image], work)
-                artifact_sha256 = sha256(image.read_bytes()).hexdigest()
-                assert entries.keys() <= exported_symbols(image), (arm, label)
-                manifest, observed = Path(staging) / "exports.txt", Path(staging) / "events.json"
-                manifest.write_text("\n".join(sorted(entries)) + "\n")
-                command([probe["executable"], image, manifest, observed], work)
-                expected = {symbol: {case: [event(item) for item in sqlx.expected_events(sqlx.FIXED, view, case)]
-                                     for case in sqlx.SCENARIOS}
-                            for symbol, view in entries.items()}
-                assert json.loads(observed.read_text()) == expected, (arm, label)
-                assert sha256(image.read_bytes()).hexdigest() == artifact_sha256
-                published = work / image.name
-                os.link(image, published)
-                assert sha256(published.read_bytes()).hexdigest() == artifact_sha256
-                assert installed_names(published) == [loader_name(published.name)]
-            counts[label] = len(entries) * len(sqlx.SCENARIOS)
-            registry_file.write_text(json.dumps(entries, separators=(",", ":")))
+            observed, accepted = observe_control(arm, work, source, label, archive, probe, entries, cases)
+            assert accepted, (arm, label, observed)
+            if label == "added_state":
+                fault, accepted = observe_control(arm, work, source, FAULT, faulty, probe, entries, cases)
+                assert not accepted and not (work / library_name(FAULT)).exists()
+                streams_match = all(expected["trace"] == fault[view][case]["trace"]
+                                    for view, values in observed.items() for case, expected in values.items())
+                state_mismatches = sorted((view, case) for view, values in observed.items()
+                                          for case, expected in values.items()
+                                          if expected["state"] != fault[view][case]["state"])
+                assert streams_match and state_mismatches == [(view, NEW_CASE) for view in sorted(entries)
+                                                               if view != "fetch_optional"]
+                faults[arm] = dict(matching_streams=streams_match, state_mismatches=len(state_mismatches))
+            counts[label] = len(entries) * len(cases)
+            registry_file.write_text(json.dumps(dict(entries=entries, cases=cases), separators=(",", ":")))
             git(work, "add", "--", registry_file.name, source.name)
             git(work, "commit", "--quiet", "-m", f"Approve {label} source registry")
             if approved is not None:
@@ -367,15 +478,19 @@ def registry_controls(root, archive, probe):
             registry_file.write_text("Ignore this unapproved working-tree registry")
         counts_by_arm[arm] = counts
         reused_by_arm[arm] = reused
-    return counts_by_arm, reused_by_arm
+    return counts_by_arm, reused_by_arm, faults
 
 
 def run(root, binary, *, offline):
     archives, digests = prepare_ffi(root, offline=offline)
     graph, policy = root / "release.spg.json", root / "approval.json"
-    adapter = "".join(f"static const char *{name}[] = {{{', '.join(map(json.dumps, entries))}}};\n"
-                      for name, entries in (("VIEWS", sqlx.APIS), ("CASES", sqlx.SCENARIOS)))
-    probe = compile_probe(root, "sqlx-probe", adapter + (sqlx.FIXTURE / "probe.c").read_text())
+    observer = root / "sqlx-probe"
+    observer.write_text(f"#!/usr/bin/env python3\nDEFAULT_VIEWS = {sqlx.APIS!r}\n"
+                        + (sqlx.FIXTURE / "probe.py").read_text())
+    observer.chmod(0o755)
+    probe = dict(executable=str(observer), sha256=sha256(observer.read_bytes()).hexdigest())
+    added = {name: case_from_reference(statements) for name, statements in CASE_STATEMENTS.items()}
+    assert added[NEW_CASE]["state"] == {"all": [1, 3, 4], "first": [1, 3]}
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(archives)}):
         dependency, import_id, abi = adapter_graph(binary, graph, digests[sqlx.OLD])
         saved = graph.read_bytes()
@@ -396,11 +511,15 @@ def run(root, binary, *, offline):
             count = report["native_probe"]["checked_event_cases"]
             assert count == len(sqlx.APIS) * len(sqlx.SCENARIOS), report
             assert report["native_probe"]["artifact_sha256"] == sha256(graph.with_name(request["output"]).read_bytes()).hexdigest()
-            following = check_following(binary, graph, policy, probe, import_id, abi)
-    controls, reused = registry_controls(root, archives / f"{digests[sqlx.FIXED]}.a", probe)
+            following = check_following(binary, graph, policy, probe, import_id, abi, dependency, digests, added)
+    assert sha256(observer.read_bytes()).hexdigest() == probe["sha256"]
+    controls, reused, faults = registry_controls(
+        root, archives / f"{digests[sqlx.FIXED]}.a", archives / f"{digests[FAULT]}.a", probe, added,
+    )
     return dict(baseline=dict(sqlx=sqlx.OLD, code=rejected["code"], difference=details),
                 release=dict(sqlx=sqlx.FIXED, checked_event_cases=count, status=report["artifact"]["status"]),
-                follow_exports=following, registry_controls=controls, control_registry_reuse=reused)
+                follow_exports=following, registry_controls=controls, control_registry_reuse=reused,
+                control_state_faults=faults, observer_versions=1, added_case_state=added[NEW_CASE]["state"])
 
 
 def main():

@@ -1,16 +1,25 @@
 // Linked into the native publication fixture, beside the ordinary SQLx runner.
 #[unsafe(no_mangle)]
-extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
-    let (Some(&view_name), Some(&case_name)) = (VIEWS.get(view as usize), CASES.get(case as usize)) else {
+unsafe extern "C" fn sqlx_observe_events(
+    view: i32,
+    case: i32,
+    bytes: *const u8,
+    length: usize,
+) -> i32 {
+    let Some(&view) = VIEWS.get(view as usize) else {
+        return 2;
+    };
+    if bytes.is_null() || length > isize::MAX as usize {
+        return 2;
+    }
+    // The observer keeps the SQL buffer readable for the duration of this call.
+    let Ok(sql) = std::str::from_utf8(unsafe { std::slice::from_raw_parts(bytes, length) }) else {
         return 2;
     };
     let filename = format!("sqlx-{case}.sqlite");
-    let Ok((version, observed)) = observe(Path::new(&filename), view_name, case_name) else {
+    let Ok((version, observed)) = observe(Path::new(&filename), view, sql) else {
         return 3;
     };
-    if std::fs::remove_file(filename).is_err() {
-        return 6;
-    }
     if version != "3.46.0" {
         return 4;
     }
@@ -19,7 +28,7 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
     for token in observed {
         if token == "end" {
             events.push(r#"{"kind":"end"}"#.to_owned());
-        } else if token != "limit" {
+        } else if !matches!(token.as_str(), "limit" | "none") {
             let Some((kind @ ("error" | "row" | "changes"), number)) = token.split_once(':') else {
                 return 5;
             };
@@ -33,7 +42,10 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
             });
         }
     }
-    match std::fs::write(format!("trace-{case}.json"), format!("[{}]", events.join(","))) {
+    match std::fs::write(
+        format!("trace-{case}.json"),
+        format!("[{}]", events.join(",")),
+    ) {
         Ok(()) => 0,
         Err(_) => 6,
     }
@@ -41,6 +53,11 @@ extern "C" fn sqlx_observe_events(view: i32, case: i32) -> i32 {
 
 // A second implementation path for the same approved row-collection behavior.
 #[unsafe(no_mangle)]
-extern "C" fn sqlx_observe_alternate(view: i32, case: i32) -> i32 {
-    sqlx_observe_events(view, case)
+unsafe extern "C" fn sqlx_observe_alternate(
+    view: i32,
+    case: i32,
+    bytes: *const u8,
+    length: usize,
+) -> i32 {
+    unsafe { sqlx_observe_events(view, case, bytes, length) }
 }

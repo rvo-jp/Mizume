@@ -1,4 +1,15 @@
 {
+  "added_case_state": {
+    "all": [
+      1,
+      3,
+      4
+    ],
+    "first": [
+      1,
+      3
+    ]
+  },
   "baseline": {
     "code": "release_probe_event_mismatch",
     "difference": {
@@ -18,22 +29,47 @@
   "control_registry_reuse": {
     "cpp": [
       "expanded",
-      "revised"
+      "revised",
+      "added_state"
     ],
     "rust": [
       "expanded",
-      "revised"
+      "revised",
+      "added_state"
     ]
   },
+  "control_state_faults": {
+    "cpp": {
+      "matching_streams": true,
+      "state_mismatches": 6
+    },
+    "rust": {
+      "matching_streams": true,
+      "state_mismatches": 6
+    }
+  },
   "follow_exports": {
+    "added_state_case": {
+      "checked_cases": 35,
+      "inherited_cases": 35,
+      "previous_cases": 28,
+      "state_difference": {
+        "actual": null,
+        "case": "write_before_and_after_row",
+        "expected": 4,
+        "index": 2,
+        "state": "all",
+        "view": "execute_many"
+      }
+    },
     "checked_event_cases": 28,
     "event_policy_bytes": {
       "detach_view": {
-        "inline": 870,
-        "pinned": 122
+        "inline": 1504,
+        "pinned": 136
       },
       "revise_view": {
-        "inline": 834,
+        "inline": 1454,
         "pinned": 72
       }
     },
@@ -50,7 +86,8 @@
     "reused_approval_checked_cases": [
       28,
       28,
-      28
+      28,
+      35
     ],
     "reviewed_revision": {
       "approved": [
@@ -89,13 +126,16 @@
       "unpinned_checked_event_cases": 28
     }
   },
+  "observer_versions": 1,
   "registry_controls": {
     "cpp": {
+      "added_state": 35,
       "expanded": 28,
       "original": 20,
       "revised": 28
     },
     "rust": {
+      "added_state": 35,
       "expanded": 28,
       "original": 20,
       "revised": 28

@@ -21,6 +21,17 @@ LIMIT = 6
 CONSTRAINT = "error:1555"
 APIS = ("fetch_many", "fetch", "execute_many", "fetch_all", "fetch_optional")
 SCENARIOS = ("success", "first_error", "error_after_row", "error_after_write")
+SETUP = "CREATE TABLE jobs(id INTEGER PRIMARY KEY); INSERT INTO jobs VALUES (1);"
+STATEMENTS = {
+    "success": ("INSERT INTO jobs VALUES (2);", "SELECT id FROM jobs WHERE id = 2;"),
+    "first_error": ("INSERT INTO jobs VALUES (1);", "INSERT INTO jobs VALUES (2);"),
+    "error_after_row": (
+        "SELECT id FROM jobs WHERE id = 1;", "INSERT INTO jobs VALUES (1);", "INSERT INTO jobs VALUES (2);",
+    ),
+    "error_after_write": (
+        "INSERT INTO jobs VALUES (2);", "INSERT INTO jobs VALUES (1);", "INSERT INTO jobs VALUES (3);",
+    ),
+}
 # Expected events emitted by the common fetch_many path before error or end.
 PRODUCER_PREFIX = {
     "success": ["changes:1", "row:2", "changes:1"],
@@ -55,7 +66,7 @@ def observe(project, binary, version, *, behavior=None):
     report = {}
     for api, scenario in product(APIS, SCENARIOS):
         path = project / f"{version}-{api}-{scenario}.sqlite"
-        engine, *events = command([binary, path, api, scenario], project).decode().split()
+        engine, *events = command([binary, path, api, " ".join(STATEMENTS[scenario])], project).decode().split()
         assert engine == SQLITE, (version, engine)
         expected = expected_events(behavior or version, api, scenario)
         assert events == expected, (version, api, scenario, events, expected)
