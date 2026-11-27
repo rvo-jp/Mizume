@@ -131,6 +131,31 @@ pub(super) fn proves_mode_reset(
     )
 }
 
+/// An affine table is its value at zero XOR the columns selected by its index.
+/// Check every entry before replacing the lookup with this representation.
+pub(super) fn affine_table_columns(table: &[i32]) -> Option<Vec<u32>> {
+    if !table.len().is_power_of_two() {
+        return None;
+    }
+    let baseline = table[0] as u32;
+    let columns: Vec<_> = (0..table.len().trailing_zeros())
+        .map(|bit| table[1usize << bit] as u32 ^ baseline)
+        .collect();
+    table
+        .iter()
+        .enumerate()
+        .all(|(index, &expected)| {
+            let mut found = baseline;
+            for (bit, &column) in columns.iter().enumerate() {
+                if index & (1 << bit) != 0 {
+                    found ^= column;
+                }
+            }
+            found == expected as u32
+        })
+        .then_some(columns)
+}
+
 fn prove_byte_condition(
     graph: &Graph,
     function: Id,
@@ -417,4 +442,33 @@ fn replay(graph: &Graph, target: Id, inputs: &[Input], expected: &ReturnValue) -
             && matches!(check.result.execution, Execution::Exited { code: 0 }))
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::affine_table_columns;
+
+    #[test]
+    fn compact_table_requires_every_entry_to_follow_the_xor_basis() {
+        let base = 0x9876_5432u32;
+        let columns = [1, 0x8000_0000, 0x4321_0000];
+        let mut table = Vec::new();
+        for index in 0..8 {
+            let mut value = base;
+            for (bit, column) in columns.into_iter().enumerate() {
+                if index & (1 << bit) != 0 {
+                    value ^= column;
+                }
+            }
+            table.push(value as i32);
+        }
+        assert_eq!(
+            affine_table_columns(&table).as_deref(),
+            Some(columns.as_slice())
+        );
+        table[7] ^= 1;
+        assert_eq!(affine_table_columns(&table), None);
+        assert_eq!(affine_table_columns(&table[..7]), None);
+        assert_eq!(affine_table_columns(&[]), None);
+    }
 }

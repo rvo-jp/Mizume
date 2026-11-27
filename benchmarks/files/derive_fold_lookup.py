@@ -169,6 +169,39 @@ def run_release(binary, root, repetitions, *, include_parallel=False, checkout=N
     return dict(result, **measure_images(root, repetitions, images, buffer_bytes))
 
 
+def compare_preflights(binary, reference, root, repetitions):
+    project = root / "fold.spg.json"
+    commit, _ = seed(binary, project)
+    source = project.read_bytes()
+    policy = root / "release.json"
+    policy.write_text(json.dumps(dict(format=1, artifact="executable", preserve_from=commit,
+                                      fold_lookup_budget_bytes=1028)), encoding="utf-8")
+    tools = {"branch_table": reference, "affine_table": binary}
+    results = {name:[] for name in tools}
+    request = dict(revision=1, output="checksum", edits=[], dry_run=True)
+    with patch.dict(os.environ, {"MIZUME_RELEASE_POLICY": str(policy)}):
+        for repeat in range(repetitions):
+            order = tuple(tools)
+            for name in (order if repeat % 2 == 0 else order[::-1]):
+                started = monotonic()
+                observed = ok(tools[name], project, "deliver", request)
+                seconds = monotonic() - started
+                results[name].append(dict(seconds=seconds, **observed["fold_lookup"],
+                                          artifact_sha256=observed["artifact"]["sha256"]))
+    assert project.read_bytes() == source
+    assert all(row["specialized_calls"] == 1 for row in results["affine_table"]), results
+    artifacts = {row["artifact_sha256"] for rows in results.values() for row in rows
+                 if row["specialized_calls"] == 1}
+    assert len(artifacts) == 1, artifacts
+    passing = {name:[row["seconds"] for row in rows if row["specialized_calls"]]
+               for name, rows in results.items()}
+    return dict(platform=system(), machine=machine(), source_sha256=sha256(source).hexdigest(),
+                compiler_sha256={name:sha256(path.read_bytes()).hexdigest() for name, path in tools.items()},
+                preflight_median_passing_seconds={name:median(seconds) if seconds else None
+                                                  for name, seconds in passing.items()},
+                observations=results)
+
+
 def build_controls(checkout, root, buffer_bytes):
     build = root / "upstream"
     crc32c_adoption.build_upstream(checkout, build, shared=False)
@@ -237,6 +270,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--kernel", action="store_true", help="derive and prove at publication without SPG edits")
     modes.add_argument("--kernel-parallel", action="store_true", help="also compare derived parallel joins")
+    modes.add_argument("--compare-proof-to", type=Path, help="compare preflight with the prior table decision tree")
     parser.add_argument("--checkout", type=Path, help="also build C++ and Rust controls using an upstream 1.1.2 checkout")
     args = parser.parse_args()
     if args.repetitions < 1:
@@ -245,7 +279,9 @@ def main():
         parser.error("--checkout requires a kernel release comparison")
     with TemporaryDirectory(prefix="mizume-derived-fold-") as directory:
         root, binary = Path(directory).resolve(), args.binary.resolve()
-        if args.kernel or args.kernel_parallel:
+        if args.compare_proof_to:
+            result = compare_preflights(binary, args.compare_proof_to.resolve(), root, args.repetitions)
+        elif args.kernel or args.kernel_parallel:
             result = run_release(binary, root, args.repetitions, include_parallel=args.kernel_parallel,
                                  checkout=args.checkout.resolve() if args.checkout else None)
         else:

@@ -318,16 +318,11 @@ fn join(graph: &Graph, function: Id, known_table: Option<&[i32]>) -> Result<Join
 /// With a proved lookup update, affinity of its full domain implies
 /// a linear state transformation followed by a byte-dependent XOR.
 fn linear_columns(table: &[i32]) -> Option<[u32; 32]> {
-    let baseline = table[0];
-    for left in 0..table.len() {
-        for right in 0..table.len() {
-            if table[left ^ right] != table[left] ^ table[right] ^ baseline {
-                return None;
-            }
-        }
+    if table.len() != 256 {
+        return None;
     }
+    let columns = equivalence::affine_table_columns(table)?;
     Some(std::array::from_fn(|bit| {
-        let vector = 1u32 << bit;
-        (vector >> 8) ^ (table[(vector & 255) as usize] ^ baseline) as u32
+        ((1u32 << bit) >> 8) ^ columns.get(bit).copied().unwrap_or(0)
     }))
 }

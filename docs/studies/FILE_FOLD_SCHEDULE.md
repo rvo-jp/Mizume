@@ -55,6 +55,12 @@ CRC とバイト値の合計が、同じ一度の読み取りで観測したバ�
 
 実際のバイトが渡る呼び出しだけを、すべての32ビット状態と0〜255の入力について照合する。同じ更新関数の通常の呼び出しに65,536を渡す試験では、元の32ビットの計算を保持した。予算不足、ソルバー不在、加算の反例がある場合は、元の更新で発行した。既存のストリーミング、読み取り上限、保存例を維持したうえで選べる計算方式を広げる結果であり、既存の CRC ライブラリや実エージェントとの比較は別に必要となる。 [発行設定](../PROTOCOL.md#証明できたファイル更新の参照表を生成する)・[回帰試験](../../benchmarks/files/test_file_fold.py)
 
+### アフィン表を証明する式を短くする
+
+256項目の分岐を作る代わりに、全項目がゼロの値と8個のビット基底の XOR で再現できることを調べる。確認した表の証明用の式は、範囲内をビット基底で表し、範囲外の既定値を保つ。項目が一つでも外れる表は従来の分岐で証明する。並列結合でも同じ全項目の検査を使う。
+
+CRC32C の例では Z3 へ渡す式が15,801バイトから3,816バイトになった。既定のソルバー期限では新旧とも12回すべての事前検証で表を選び、生成物のハッシュが一致した。macOS arm64 の事前検証全体の中央値は1.11秒から1.02秒。ソルバーの期限を試験用に100 msにすると、旧版は7回とも時間内に証明を得られず順次の算術更新を選び、現行版は7回すべてで同じ表を生成した。 [事前検証とソルバーの観測](../measurements/affine-table-proof.json)
+
 ## 更新式だけから区間の結合を導く
 
 並列化するには、先行区間の最終状態が確定する前に後続区間を処理し、後で元の順序どおりに結合できる必要がある。CRC32C と加算に、区間境界や結合処理を与えずに試した。
@@ -141,6 +147,8 @@ Mizume は現在のレコードの全計数を検査するため、上限つき�
 
 ## 再現
 
+CRC32C の証明の比較には、分岐で表を翻訳していた旧版（Git リビジョン `f64caab`）のリリースビルドを `--compare-proof-to` に渡す。期限を100 msに固定する対照では、`MIZUME_Z3` が指すラッパーで Z3 の `-t:1000` を `-t:100` に置き換える。
+
 CRLF の3方式比較には、4通りを要約する旧版（Git リビジョン `afa897f`）のリリースビルドを `--reference-binary` に渡す。現行版だけを測る場合は引数を省略する。
 
 ```sh
@@ -151,6 +159,7 @@ python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
 python3 -m benchmarks.files.file_fold_bundle --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --compare-proof-to /path/to/tree-proof-mizume --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_segment_join --repetitions 9
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join

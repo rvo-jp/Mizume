@@ -1,5 +1,6 @@
 //! Translate the total, effect-free fragment to quantifier-free bit vectors.
 use super::{
+    affine_table_columns,
     shape::{Boundary, ValueShape, field_symbol},
     solver::Strategy,
 };
@@ -376,7 +377,10 @@ impl<'a> Lower<'a> {
                 }
                 self.uses_tables = true;
                 let end = bit_vector(table.len() as u64, 32);
-                let selected = table_value(&index, table, 0);
+                let selected = match affine_table_columns(table) {
+                    Some(columns) => affine_table_value(&index, table[0], &columns),
+                    None => table_value(&index, table, 0),
+                };
                 format!("(ite (bvult {index} {end}) {selected} {default})")
             }
             Node::RecordValue { record, fields } => {
@@ -437,6 +441,19 @@ impl<'a> Lower<'a> {
         };
         Ok(values.bind(expression))
     }
+}
+
+fn affine_table_value(index: &str, baseline: i32, columns: &[u32]) -> String {
+    let mut value = literal(Literal::Integer(baseline));
+    for (bit, &column) in columns.iter().enumerate() {
+        if column != 0 {
+            let vector = bit_vector(u64::from(column), 32);
+            value = format!(
+                "(bvxor {value} (ite (= ((_ extract {bit} {bit}) {index}) #b1) {vector} (_ bv0 32)))"
+            );
+        }
+    }
+    value
 }
 
 // Callers already excluded indices outside the table. Unsigned comparison
