@@ -76,7 +76,7 @@ python3 -m benchmarks.xxhash.xxhash_call_synthesis --api-examples
 
 fmt 10.0.0 を使う二つの C ラッパーに `-1e100` を渡した。どちらも8を返すが、`report_number` は `-1.e+100`、`report_column` は `-01e+100` をバッファへ書く。同じ初期バッファから始まる保存例の ID で照会し、書き込み結果が違う入口を `differs`、一致する入口を `matches` と判定した。要求115バイト、応答457バイト。書き込み結果も入力のバイト列も照会に載らない。
 
-同じ保存例を使う `alias_c_export` は、`report_column` の別名を選び、引き継いだ出力例を含む4件を検証して確定した。ビルド後、独立に入力を渡して、新しい名前が既存の書式と一致することを確認した。要求145バイト、応答102バイト。ここでの比較対象は登録済みの一入力。 [実測値](../measurements/fmt-api-alias.json)
+同じ保存例を使う `alias_c_export` は、`report_column` の別名を選び、引き継いだ出力例を含む保存条件4件と、新しい C シンボルでの照合例1件の合格を報告した。ビルド後、独立に入力を渡して、新しい名前が既存の書式と一致することを確認した。要求145バイト、応答244バイト。ここでの比較対象は登録済みの一入力。 [実測値](../measurements/fmt-api-alias.json)
 
 ```sh
 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-sources --check-api-alias
@@ -84,7 +84,7 @@ python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-sources --c
 
 ### 一つずつでは対象を特定できない条件を合わせる
 
-fmt 10.0.0 の四つのラッパーで、狭い入力をゼロ埋めすることと、桁数の多い入力に小数点を付けることを求めた。各入力を個別に使うと候補が二つ残った。二つの保存例の ID を `all_of` で渡すと Kernel が両方を満たす入口を選び、既存46ノードを保持し、8件の保存例を検査して別名を確定した。ビルドした別名を独立に呼び、二入力で選択元と同じ結果を確認した。一意に見える候補でも二つ目の記録を外すと `case_index:1` を返して保留した。ここでは登録済みの入力を使う候補選択を確認した。 [実測値](../measurements/fmt-api-conjunction.json)
+fmt 10.0.0 の四つのラッパーで、狭い入力をゼロ埋めすることと、桁数の多い入力に小数点を付けることを求めた。各入力を個別に使うと候補が二つ残った。二つの保存例の ID を `all_of` で渡すと Kernel が両方を満たす入口を選び、既存46ノードを保持し、保存例8件と新しい C シンボルでの2件を検査して別名を確定した。確定後の別ビルドでも、二入力で選択元と同じ結果を確認した。一意に見える候補でも二つ目の記録を外すと `case_index:1` を返して保留した。ここでは登録済みの入力を使う候補選択を確認した。 [実測値](../measurements/fmt-api-conjunction.json)
 
 ```sh
 python3 -m benchmarks.compatibility.fmt_api_selection /path/to/fmt-sources

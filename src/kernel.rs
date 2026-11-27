@@ -168,9 +168,10 @@ impl Kernel {
         &self,
         graph: &'a Graph,
         reuse: bool,
+        retargeted: Option<&native::RetargetedCExamples>,
     ) -> Outcome<Verification<'a>> {
         let evidence = self.session_evidence.as_ref().filter(|_| reuse);
-        native::verify_in_session(graph, evidence)
+        native::verify_in_session(graph, evidence, retargeted)
     }
 
     pub(crate) fn remember_verification(&mut self, observed: Observations) {

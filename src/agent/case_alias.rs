@@ -6,6 +6,7 @@ use super::{
 use crate::{
     kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Node},
+    native::RetargetedCExamples,
     protocol::Request,
     refactor::IdOrName,
 };
@@ -127,6 +128,10 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
             verify: true,
             diagnostics: args.diagnostics.unwrap_or(ResponseDetail::Summary),
             receipt: ResponseDetail::Summary,
+            retargeted: Some(RetargetedCExamples {
+                export: id,
+                sources: example.ids().to_vec(),
+            }),
             edits,
             ..Apply::default()
         },
@@ -139,6 +144,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
     )?;
     let mut receipt = json!({"status":"applied","revision":result["revision"],"export":id,
                             "source":source,"verified_change":result["verified_change"],
+                            "verified_alias_examples_count":result["verified_alias_examples_count"],
                             "verified_requirements_count":result["verified_requirements_count"]});
     match example {
         MatchingExamples::Single { id } => receipt["example"] = json!(id),
@@ -150,6 +156,57 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(
+        all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        ),
+        all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64"),
+            target_env = "gnu"
+        )
+    ))]
+    #[test]
+    fn native_case_retargeting_tests_the_new_symbol_independently() {
+        let nodes = [
+            json!({"kind":"function","name":"old","params":[],"body":2,"returns":"i32","result":3}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"i32","value":7}),
+            json!({"kind":"function","name":"candidate","params":[],"body":5,"returns":"i32","result":6}),
+            json!({"kind":"block","statements":[]}),
+            json!({"kind":"i32","value":8}),
+            json!({"kind":"module","name":"example","functions":[1,4],"exports":[1,4]}),
+            json!({"kind":"c_export","symbol":"old","function":1,"arity":0}),
+            json!({"kind":"c_export","symbol":"candidate","function":4,"arity":0}),
+            json!({"kind":"requirement","targets":[8],"statement":"Keep the old return","expected_result":7}),
+        ];
+        let graph = Graph {
+            next_id: 11,
+            nodes: (1..)
+                .map(Id)
+                .zip(nodes.map(|node| serde_json::from_value(node).unwrap()))
+                .collect(),
+            ..Graph::default()
+        };
+        let extra = RetargetedCExamples {
+            export: Id(9),
+            sources: vec![Id(10)],
+        };
+        let result = crate::native::verify_in_session(&graph, None, Some(&extra)).unwrap();
+        assert_eq!(result.retargeted_check_count(), 1);
+        let [old] = result.function_checks() else {
+            panic!("one stored result expected")
+        };
+        assert!(old.passed);
+        let diagnostics = result.passed_requirements().unwrap_err();
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(
+            diagnostics[0].function_result.as_ref().unwrap().c_export,
+            Some(Id(9))
+        );
+    }
 
     #[test]
     fn alias_scope_rejects_a_valid_batch_that_changes_old_nodes() {

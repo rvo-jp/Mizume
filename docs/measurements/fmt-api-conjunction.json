@@ -41,6 +41,7 @@
     "revision": 2,
     "source": 43,
     "status": "applied",
+    "verified_alias_examples_count": 2,
     "verified_change": {
       "entry_preserved": true,
       "exact_c_alias": true,

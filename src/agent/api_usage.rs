@@ -144,6 +144,15 @@ pub(super) enum MatchingExamples {
     All { ids: Vec<Id> },
 }
 
+impl MatchingExamples {
+    pub(super) fn ids(&self) -> &[Id] {
+        match self {
+            Self::Single { id } => std::slice::from_ref(id),
+            Self::All { ids } => ids,
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case", tag = "status")]
 pub(super) enum ExampleVerdict {

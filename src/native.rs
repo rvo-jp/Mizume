@@ -336,12 +336,61 @@ pub(crate) fn verify_with_evidence<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Verification<'a>> {
-    Ok(verify_native(graph, None, previous, None, CheckRun::Full, None)?.0)
+    Ok(verify_native(graph, None, previous, None, CheckRun::Full, None, None)?.0)
+}
+
+/// Recheck saved examples through a new C symbol within the same verification run.
+pub(crate) struct RetargetedCExamples {
+    pub export: Id,
+    pub sources: Vec<Id>,
+}
+
+impl RetargetedCExamples {
+    fn cases<'a>(&'a self, graph: &'a Graph) -> Outcome<Vec<FunctionExample<'a>>> {
+        let target = std::slice::from_ref(&self.export);
+        let memberships = graph.function_memberships();
+        self.sources
+            .iter()
+            .map(|&id| {
+                if let Some(Node::Requirement {
+                    targets,
+                    inputs,
+                    expected_result: Some(expected),
+                    substitute: None,
+                    ..
+                }) = graph.nodes.get(&id)
+                    && let [source] = targets.as_slice()
+                    && *source != self.export
+                    && matches!(graph.nodes.get(source), Some(Node::CExport { .. }))
+                    && matches!(graph.nodes.get(&self.export), Some(Node::CExport { .. }))
+                    && crate::check::example_target_matches(
+                        graph,
+                        &memberships,
+                        self.export,
+                        expected.ty(),
+                        inputs,
+                    )
+                {
+                    return Ok((id, target, inputs.as_slice(), expected));
+                }
+                Err(failure(
+                    "invalid_c_case_source",
+                    id,
+                    "use a compatible direct saved C example for the new export",
+                ))
+            })
+            .collect()
+    }
+
+    fn includes(&self, result: &FunctionCheck) -> bool {
+        result.result.c_export == Some(self.export) && self.sources.contains(&result.requirement)
+    }
 }
 
 pub(crate) fn verify_in_session<'a>(
     graph: &'a Graph,
     previous: Option<&SessionEvidence>,
+    retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<Verification<'a>> {
     let functions = previous.and_then(|evidence| evidence.functions.as_ref());
     let executable = previous.and_then(|evidence| {
@@ -350,7 +399,16 @@ pub(crate) fn verify_in_session<'a>(
             .as_ref()
             .map(|exec| (evidence.graph.as_ref(), exec))
     });
-    Ok(verify_native(graph, None, functions, executable, CheckRun::Full, None)?.0)
+    Ok(verify_native(
+        graph,
+        None,
+        functions,
+        executable,
+        CheckRun::Full,
+        None,
+        retargeted,
+    )?
+    .0)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -387,7 +445,7 @@ pub(crate) fn verify_candidate<'a>(
     graph: &'a Graph,
     previous: Option<&FunctionEvidence>,
 ) -> Outcome<Option<Verification<'a>>> {
-    match verify_native(graph, None, previous, None, CheckRun::Candidate, None) {
+    match verify_native(graph, None, previous, None, CheckRun::Candidate, None, None) {
         Ok((report, _)) => Ok(Some(report)),
         Err(diagnostics)
             if diagnostics
@@ -644,7 +702,7 @@ fn run_staged_library<'a>(
     let digest = export_evidence
         .then(|| staged_library_digest(library))
         .transpose()?;
-    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(library))?;
+    let (report, _) = verify_native(graph, None, None, None, CheckRun::Full, Some(library), None)?;
     if let Some(digest) = &digest {
         require_staged_library_digest(library, digest)?;
     }
@@ -707,7 +765,15 @@ pub(crate) fn verified_artifact(
             }),
         ));
     }
-    let (report, binary) = verify_native(graph, Some(directory), None, None, CheckRun::Full, None)?;
+    let (report, binary) = verify_native(
+        graph,
+        Some(directory),
+        None,
+        None,
+        CheckRun::Full,
+        None,
+        None,
+    )?;
     let passed = VerifiedRequirements {
         native: report.passed_requirements()?,
         structural: report.structural,
@@ -735,6 +801,7 @@ fn verify_native<'a>(
     previous_executable: Option<(&Graph, &executable::Evidence)>,
     mode: CheckRun,
     library: Option<&StagedLibrary>,
+    retargeted: Option<&RetargetedCExamples>,
 ) -> Outcome<(Verification<'a>, Option<StagedBinary>)> {
     let mut analysis = analyze(graph, CheckMode::Validate);
     if !analysis.diagnostics.is_empty() {
@@ -808,8 +875,29 @@ fn verify_native<'a>(
         }
     }
 
+    if let Some(retargeted) = retargeted {
+        examples
+            .entry(None)
+            .or_default()
+            .extend(retargeted.cases(graph)?);
+    }
     let (function_checks, reused_function_checks) =
         returns::verify(graph, &examples, previous, mode, library)?;
+    let (retargeted_checks, function_checks) = match retargeted {
+        Some(retargeted) => function_checks
+            .into_iter()
+            .partition(|check| retargeted.includes(check)),
+        None => (Vec::new(), function_checks),
+    };
+    if let Some(retargeted) = retargeted
+        && retargeted_checks.len() != retargeted.sources.len()
+    {
+        return Err(failure(
+            "missing_alias_checks",
+            retargeted.export,
+            "expected one verification through the new C symbol for each matched example",
+        ));
+    }
     let mut report = Verification {
         revision: graph.revision,
         execution: None,
@@ -821,6 +909,7 @@ fn verify_native<'a>(
         pending_delegations,
         literal_repairs: literal_repair::suggest(graph, &function_checks),
         function_checks,
+        retargeted_checks,
         reused_function_checks,
         reused_executable_checks: 0,
         executable_observations: None,
@@ -951,6 +1040,8 @@ pub struct Verification<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     function_checks: Vec<returns::Check>,
     #[serde(skip)]
+    retargeted_checks: Vec<returns::Check>,
+    #[serde(skip)]
     reused_function_checks: usize,
     #[serde(skip)]
     reused_executable_checks: usize,
@@ -961,6 +1052,10 @@ pub struct Verification<'a> {
 }
 
 impl Verification<'_> {
+    pub(crate) fn retargeted_check_count(&self) -> usize {
+        self.retargeted_checks.len()
+    }
+
     pub(crate) fn add_reuse_counts(&self, response: &mut serde_json::Value) {
         response["reused_function_checks"] = serde_json::json!(self.reused_function_checks);
         response["reused_executable_checks"] = serde_json::json!(self.reused_executable_checks);
@@ -1069,6 +1164,7 @@ impl Verification<'_> {
         diagnostics.extend(
             self.function_checks
                 .iter()
+                .chain(&self.retargeted_checks)
                 .filter_map(FunctionCheck::diagnostic),
         );
         if diagnostics.is_empty() {

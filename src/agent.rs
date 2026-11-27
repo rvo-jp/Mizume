@@ -331,7 +331,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "alias_c_export",
-            "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. An applied receipt confirms the exact C alias, preserved existing nodes and entry, and saved checks. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
+            "Call directly with module, symbol and case to select, add and verify a C export alias in one transaction. Checks all module candidates unless names limits them. Commits only when one compatible candidate matches and all others differ. Runs the selected examples through the new C symbol and checks saved requirements. An applied receipt confirms the exact C alias and preserved existing nodes and entry. By default uses the current locked revision; pass revision to pin an earlier preview. Refer to a saved case by requirement ID to include saved output bytes. Set inherit_examples:true to copy retained examples to the alias.",
             json!({"revision":revision,
                    "module":id_or_name,"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES},
                    "case":api_case,"symbol":node["properties"]["symbol"],"inherit_examples":{"type":"boolean"},
@@ -661,6 +661,8 @@ struct Apply {
     diagnostics: ResponseDetail,
     #[serde(default)]
     receipt: ResponseDetail,
+    #[serde(skip)]
+    retargeted: Option<native::RetargetedCExamples>,
     edits: Vec<Request>,
 }
 
@@ -989,6 +991,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 draft: DraftMode::Atomic,
                 diagnostics: args.diagnostics,
                 receipt: args.receipt,
+                retargeted: None,
                 edits: args.edits,
             };
             let publication = Publication {
@@ -2120,7 +2123,12 @@ fn apply_checked(
             )
         } else {
             let observations = if restores_fields || (checks.verify && !verified_edit) {
-                Some(verify_edits(kernel, &checks, &mut response)?)
+                Some(verify_edits(
+                    kernel,
+                    &checks,
+                    &mut response,
+                    args.retargeted.as_ref(),
+                )?)
             } else {
                 None
             };
@@ -2349,8 +2357,9 @@ fn verify_edits(
     kernel: &mut Kernel,
     checks: &EditChecks,
     response: &mut Value,
+    retargeted: Option<&native::RetargetedCExamples>,
 ) -> Outcome<native::Observations> {
-    let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
+    let mut report = kernel.verify_graph(kernel.draft()?, checks.reuse, retargeted)?;
     let mut passed = report.passed_requirements_with_proofs(proofs::has_checks(kernel.draft()?));
     if let Err(diagnostics) = &mut passed
         && checks.repair_from_base
@@ -2373,11 +2382,14 @@ fn verify_edits(
         for (id, restored) in restorations {
             kernel.replace(id, restored)?;
         }
-        report = kernel.verify_graph(kernel.draft()?, checks.reuse)?;
+        report = kernel.verify_graph(kernel.draft()?, checks.reuse, retargeted)?;
         passed = report.passed_requirements();
         response["snapshot_repair"] = json!(repair);
     }
     response["verified_requirements"] = json!(passed?);
+    if retargeted.is_some() {
+        response["verified_alias_examples_count"] = json!(report.retargeted_check_count());
+    }
     if !report.pending_file_effects.is_empty() {
         response["pending_file_effects"] = json!(report.pending_file_effects);
     }

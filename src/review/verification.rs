@@ -106,7 +106,7 @@ pub(crate) fn verify(kernel: &mut Kernel, args: Verify) -> Outcome<Value> {
         let (report, digest) = native::verify_library_for_evidence(graph)?;
         (report, Some(digest))
     } else {
-        (kernel.verify_graph(graph, args.reuse)?, None)
+        (kernel.verify_graph(graph, args.reuse, None)?, None)
     };
     let has_proofs = proofs::has_checks(graph);
     let mut response = if args.summary {

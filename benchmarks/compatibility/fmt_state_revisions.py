@@ -409,6 +409,7 @@ def check_api_alias(root, binary, sources):
         reply, receipt = call(binary, graph, "alias_c_export", request)
         assert not reply["isError"] and receipt["status"] == "applied", receipt
         assert receipt["source"] == exports["report_column"] and receipt["verified_requirements_count"] == 4
+        assert receipt["verified_alias_examples_count"] == 1
         built = root / library_name("alias")
         reply, result = call(binary, graph, "build", dict(artifact="dylib", output=built.name))
         assert not reply["isError"], result

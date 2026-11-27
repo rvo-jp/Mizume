@@ -1,6 +1,6 @@
 {
   "alias_request_bytes": 145,
-  "alias_response_bytes": 102,
+  "alias_response_bytes": 244,
   "case_request_bytes": 115,
   "case_response_bytes": 457,
   "fmt": "10.0.0",
@@ -15,6 +15,13 @@
     "revision": 3,
     "source": 21,
     "status": "applied",
+    "verified_alias_examples_count": 1,
+    "verified_change": {
+      "entry_preserved": true,
+      "exact_c_alias": true,
+      "inherited_examples": 1,
+      "preserved_nodes": 24
+    },
     "verified_requirements_count": 4
   },
   "request": {

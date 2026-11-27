@@ -1151,7 +1151,7 @@ fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
     assert_eq!(
         aliased,
         json!({"status":"applied","revision":2,"export":13,"source":4,
-               "example":10,"verified_requirements_count":3,
+               "example":10,"verified_requirements_count":3,"verified_alias_examples_count":1,
                "verified_change":{"preserved_nodes":12,"entry_preserved":true,
                                   "exact_c_alias":true,"inherited_examples":1}}),
     );
@@ -1202,13 +1202,19 @@ fn mcp_alias_c_export_accepts_only_a_unique_verified_case() {
     assert_eq!(diagnostics.len(), 4);
     assert_eq!(
         diagnostics[0]["native_failure_summary"]["total_examples"],
-        14
+        15
+    );
+    let saved: Value = serde_json::from_slice(&before).unwrap();
+    assert!(
+        diagnostics
+            .iter()
+            .any(|issue| issue["function_result"]["c_export"] == saved["next_id"])
     );
     assert_eq!(fs::read(&path).unwrap(), before);
     req["diagnostics"] = json!("full");
     let (failed, rejected) = tool(&mut session, "alias_c_export", req);
     assert!(failed, "{rejected}");
-    assert_eq!(rejected["diagnostics"].as_array().unwrap().len(), 14);
+    assert_eq!(rejected["diagnostics"].as_array().unwrap().len(), 15);
     assert_eq!(fs::read(&path).unwrap(), before);
     session.close();
 }
@@ -1316,7 +1322,7 @@ fn mcp_api_case_selects_an_alias_by_output_bytes() {
     assert_eq!(
         alias,
         json!({"status":"applied","revision":2,"export":27,"source":20,
-               "example":23,"verified_requirements_count":5,
+               "example":23,"verified_requirements_count":5,"verified_alias_examples_count":1,
                "verified_change":{"preserved_nodes":26,"entry_preserved":true,
                                   "exact_c_alias":true,"inherited_examples":1}})
     );
@@ -1502,6 +1508,7 @@ fn mcp_api_case_combines_saved_observations_before_an_alias() {
     assert_eq!(response["source"], 10);
     assert_eq!(response["examples"], json!([19, 20]));
     assert_eq!(response["verified_requirements_count"], 5);
+    assert_eq!(response["verified_alias_examples_count"], 2);
     session.close();
 }
 

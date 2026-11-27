@@ -129,6 +129,7 @@ def run(root, binary, sources):
             assert receipt["status"] == "applied" and receipt["source"] == exports["both"]
             assert receipt["examples"] == [examples["both", case] for case in INPUTS]
             assert receipt["verified_requirements_count"] == len(examples)
+            assert receipt["verified_alias_examples_count"] == len(cases)
             prior, current = (json.loads(raw)["nodes"] for raw in (before, project.read_bytes()))
             inserted = current.pop(str(receipt["export"]))
             original = current[str(exports["both"])]
