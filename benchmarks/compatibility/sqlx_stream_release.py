@@ -62,7 +62,7 @@ def observe_parameters(edits):
     return case, edits.node("parameter", name="sql", ty="byte_view")
 
 
-def adapter_graph(binary, graph, digest):
+def adapter_graph(binary, graph, digest, *, separate_version=False):
     edits = GraphEdits()
     dependency = edits.node("native_archive", name="SQLx", sha256=digest)
     declaration = edits.node("c_import", symbol="sqlx_observe_events", archive=dict(dependency=dependency),
@@ -79,11 +79,14 @@ def adapter_graph(binary, graph, digest):
         if name == "fetch":
             abi = export
     sentinel = edits.function("version_api", [], edits.integer(7))
-    functions.append(sentinel)
     export = edits.node("c_export", symbol="version_api", function=sentinel, arity=0)
     edits.node("requirement", statement="Keep the compatibility entry point available",
                retained=True, targets=[export], inputs=[], expected_result=7)
+    if not separate_version:
+        functions.append(sentinel)
     edits.node("module", name="SQLx", functions=functions, exports=functions)
+    if separate_version:
+        edits.node("module", name="Compatibility", functions=[sentinel], exports=[sentinel])
     edits.commit(binary, graph)
     return dependency, declaration, abi
 
@@ -423,7 +426,7 @@ def registry_source(arm, registry):
     return "\n".join(lines) + "\n"
 
 
-def observe_control(arm, work, source, label, archive, probe, entries, cases, views):
+def observe_control(arm, work, source, label, archive, probe, entries, cases, views, *, check_all_exports=False):
     with TemporaryDirectory(prefix="candidate-", dir=work) as staging:
         stage = Path(staging)
         image = stage / library_name(label)
@@ -435,7 +438,12 @@ def observe_control(arm, work, source, label, archive, probe, entries, cases, vi
             command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
                      identity, source, archive, "-o", image], work)
         artifact_sha256 = sha256(image.read_bytes()).hexdigest()
-        assert entries.keys() <= exported_symbols(image), (arm, label)
+        exported = exported_symbols(image)
+        assert entries.keys() <= exported, (arm, label)
+        if check_all_exports:
+            unregistered = sorted(exported - entries.keys())
+            if unregistered:
+                return {"unregistered_exports": unregistered}, False
         manifest, report, inputs = (stage / name for name in ("exports.txt", "events.json", "inputs.json"))
         manifest.write_text("\n".join(sorted(entries)) + "\n")
         inputs.write_text(json.dumps({name: case["input"] for name, case in cases.items()}))

@@ -1,0 +1,41 @@
+{
+  "mizume": {
+    "automatic": {
+      "fetch_recent": "fetch"
+    },
+    "dependency_only": 20,
+    "detached_inline": "missing_release_probe_view",
+    "faulty_view": {
+      "actual": {
+        "code": "1555",
+        "kind": "error"
+      },
+      "case": "error_after_row",
+      "expected": {
+        "channel": "row",
+        "kind": "value",
+        "value": 1
+      },
+      "index": 0,
+      "view": "fetch_recent"
+    },
+    "incompatible_abi": "invalid_release_probe_coverage",
+    "module_discovery": "missing_release_probe_view",
+    "retained": 24
+  },
+  "source_controls": {
+    "cpp": {
+      "detected": [
+        "fetch_recent"
+      ],
+      "registered_cases": 24
+    },
+    "rust": {
+      "detected": [
+        "fetch_recent"
+      ],
+      "registered_cases": 24
+    }
+  },
+  "upstream_sqlx": "0.8.5"
+}

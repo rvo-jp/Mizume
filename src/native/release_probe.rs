@@ -48,15 +48,22 @@ struct ExportCoverage {
     resource: Option<Id>,
     #[serde(skip_serializing_if = "Option::is_none")]
     import: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    module: Option<Id>,
     abi_from: Id,
 }
 
 impl ExportCoverage {
     fn anchor(&self) -> Option<Id> {
-        match (self.resource, self.import) {
-            (Some(id), None) | (None, Some(id)) if id != Id(0) => Some(id),
+        match (self.resource, self.import, self.module) {
+            (Some(id), None, None) | (None, Some(id), None) if id != Id(0) => Some(id),
             _ => None,
         }
+    }
+
+    fn valid(&self) -> bool {
+        self.anchor().is_some()
+            || matches!((self.resource, self.import, self.module), (None, None, Some(id)) if id != Id(0))
     }
 }
 
@@ -151,7 +158,7 @@ impl Approval {
     pub(crate) fn valid_coverage(&self) -> bool {
         self.c_exports_using
             .as_ref()
-            .is_none_or(|rule| rule.anchor().is_some())
+            .is_none_or(ExportCoverage::valid)
             && self.events.as_ref().is_none_or(|events| {
                 !events.follows_exports_inline() || self.c_exports_using.is_some()
             })
@@ -195,9 +202,7 @@ impl Approval {
             .map(|configuration| configuration.resolve(prior))
             .transpose()?;
         let retained = prior.filter(|prior| prior.follow_exports());
-        let explicit_detached = events
-            .as_ref()
-            .filter(|events| prior.is_some() && events.follow_exports());
+        let explicit_detached = events.as_ref().filter(|events| events.follow_exports());
         let exports = self.covered_exports(candidate, graph, retained, explicit_detached)?;
         let partitions = self
             .partitions_from
@@ -312,33 +317,44 @@ impl Approval {
         let Some(rule) = &self.c_exports_using else {
             return Ok(None);
         };
-        let anchor = rule
-            .anchor()
-            .expect("release policy validated the coverage anchor");
         let Some(baseline) = baseline else {
-            return Err(coverage_error(anchor, "select an approved baseline"));
+            return Err(coverage_error(rule.abi_from, "select an approved baseline"));
         };
-        if rule.resource.is_some() {
-            let approved = baseline.nodes.get(&anchor).and_then(resource_identity);
-            if approved.is_none()
-                || candidate.nodes.get(&anchor).and_then(resource_identity) != approved
-            {
-                return Err(coverage_error(
-                    anchor,
-                    "retain the approved C resource tag, acquisition, release, and archive binding",
-                ));
-            }
+        let (baseline_users, current_users) = if let Some(module) = rule.module {
+            (
+                module_exports(baseline, module)?,
+                module_exports(candidate, module)?,
+            )
         } else {
-            let approved = baseline.nodes.get(&anchor);
-            if !matches!(approved, Some(Node::CImport { .. }))
-                || candidate.nodes.get(&anchor) != approved
-            {
-                return Err(coverage_error(
-                    anchor,
-                    "retain the approved C import declaration",
-                ));
+            let anchor = rule
+                .anchor()
+                .expect("release policy validated the coverage anchor");
+            if rule.resource.is_some() {
+                let approved = baseline.nodes.get(&anchor).and_then(resource_identity);
+                if approved.is_none()
+                    || candidate.nodes.get(&anchor).and_then(resource_identity) != approved
+                {
+                    return Err(coverage_error(
+                        anchor,
+                        "retain the approved C resource tag, acquisition, release, and archive binding",
+                    ));
+                }
+            } else {
+                let approved = baseline.nodes.get(&anchor);
+                if !matches!(approved, Some(Node::CImport { .. }))
+                    || candidate.nodes.get(&anchor) != approved
+                {
+                    return Err(coverage_error(
+                        anchor,
+                        "retain the approved C import declaration",
+                    ));
+                }
             }
-        }
+            (
+                dependent_nodes(baseline, anchor),
+                dependent_nodes(candidate, anchor),
+            )
+        };
         let Some((_, _, approved_abi)) = baseline
             .nodes
             .get(&rule.abi_from)
@@ -350,11 +366,10 @@ impl Approval {
             ));
         };
 
-        let baseline_users = dependent_nodes(baseline, anchor);
         if !baseline_users.contains(&rule.abi_from) {
             return Err(coverage_error(
                 rule.abi_from,
-                "the approved ABI must belong to an export using the coverage anchor",
+                "the approved ABI must belong to a C export in the selected coverage",
             ));
         }
         let mut needed: BTreeSet<_> = library::exports(baseline)
@@ -364,7 +379,6 @@ impl Approval {
         if let Some(retained) = retained {
             needed.extend(retained.explicit_views());
         }
-        let current_users = dependent_nodes(candidate, anchor);
         let mut symbols = Vec::new();
         for (id, symbol, _, abi) in library::exports(candidate) {
             let inherited = needed.remove(symbol);
@@ -386,7 +400,7 @@ impl Approval {
                         "missing_release_probe_view",
                         id,
                         format!(
-                            "approve an explicit event view for {symbol}; it no longer uses the coverage anchor"
+                            "approve an explicit event view for {symbol}; it is outside the current coverage selection"
                         ),
                     ));
                 }
@@ -538,6 +552,17 @@ fn resource_identity(node: &Node) -> Option<(&str, &str, &str, Option<&ArchivePi
         } => Some((c_tag, acquire, release, archive.as_ref())),
         _ => None,
     }
+}
+
+fn module_exports(graph: &Graph, module: Id) -> Outcome<BTreeSet<Id>> {
+    let Some(Node::Module { functions, .. }) = graph.nodes.get(&module) else {
+        return Err(coverage_error(module, "retain the selected module"));
+    };
+    let functions: BTreeSet<_> = functions.iter().copied().collect();
+    Ok(library::exports(graph)
+        .filter(|(_, _, function, _)| functions.contains(function))
+        .map(|(id, _, _, _)| id)
+        .collect())
 }
 
 fn dependent_nodes(graph: &Graph, anchor: Id) -> BTreeSet<Id> {

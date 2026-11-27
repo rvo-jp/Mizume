@@ -148,7 +148,7 @@ impl Policy {
             .is_some_and(|probe| !probe.valid_coverage())
         {
             return Err(invalid(
-                "select one C resource or import for export coverage before following exports",
+                "select one C resource, import, or module for export coverage before following exports",
             ));
         }
         if self

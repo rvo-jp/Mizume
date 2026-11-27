@@ -58,6 +58,16 @@ Rust・C++ の対照も、公開コードと検査対象に使った登録表を
 
 Rust・C++ の対照も、Git の登録表に状態検査を追加して正しい候補を発行した。故障版では35組すべての通知が一致し、6組の保存行が異なったため発行を止めた。三方式とも同一の検査器を使い、保存行の期待値は独立した SQLite の実行から用意した。 [三方式の結果](../measurements/sqlx-stream-release.json)・[発行条件の形式](../PROTOCOL.md#共通の結果列から公開-api-の検査を導出する)
 
+## モジュールの新しい公開入口を検査に加える
+
+SQLx 0.8.5 を使う共有ライブラリに、試験用の公開入口 `fetch_recent` を追加した。正常な候補は逐次取得の `fetch` に引数をそのまま渡す。故障候補は、同じ SQLx へつながる別の C インポートを使い、一括取得を呼ぶ。元のインポートだけで検査対象を選ぶと、新しい入口が観測対象に入らず、故障候補は既存の20組を通過した。 [実測](../measurements/sqlx-module-release-coverage.json)
+
+発行方針でモジュールを指定すると、Kernel はそのモジュールの関数を公開する C 入口をすべて検査対象にした。故障候補は承認済みビューの継承先が無いため、コンパイル前に対象名を示して拒否した。逐次取得のビューを明記して再試行しても、最初の行を期待する入力で一括取得のエラーが届き、発行しなかった。ABI を変えた新しい入口も拒否した。正常な候補には、`fetch` のビューを追加設定なしで継承し、6入口×4ケースを検査して発行した。異なる ABI のバージョン表示は別モジュールに置いた。 [発行条件の指定](../PROTOCOL.md#c-資源を使う公開入口にネイティブ検査を適用する)
+
+既存の入口を別のモジュールへ移した場合は、発行の初回でもそのビューを明記する必要がある。明記したビューを検査してから承認ファイルに保存し、後続の発行でも24組を検査した。これにより、承認の切り替えによって検査が失われる経路を閉じた。 [実測](../measurements/sqlx-module-release-coverage.json)
+
+Rust・C++ の対照は、SQLx の依存を別ライブラリに分けたうえで、発行するアダプターの全公開シンボルをネイティブ成果物から列挙し、検査の登録表と照合した。両対照とも、登録表にない入口を自動検出し、逐次取得として登録した故障候補は実行時に拒否した。正常な候補は24組に合格した。この比較で Mizume が省けたのは、既存の検査をそのまま継承できる委譲の新規登録。両対照は公開名の検査漏れを防げた。共通の登録表や宣言から検査を自動で組み立てる従来方式と、複数のリリースで維持に必要な費用を測る。 [対照の結果](../measurements/sqlx-module-release-coverage.json)
+
 ## 再現
 
 macOS arm64、Rust 1.96.1、Git、Python 3.11 以降で、リポジトリのルートから実行する。旧版の Cargo.lock と更新差分で、両版の依存を固定する。公開版のビルドとワーカーの編集は一時領域で行う。事前に全依存を取得済みなら `--offline` を付けられる。
@@ -66,4 +76,5 @@ macOS arm64、Rust 1.96.1、Git、Python 3.11 以降で、リポジトリのル�
 python3 -m benchmarks.compatibility.sqlx_stream_termination
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlx_stream_release
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.sqlx_release_coverage
 ```
