@@ -3,9 +3,7 @@ use crate::{
     check::{example_target_matches, return_value_compatible},
     effects::{EffectIndex, FilePolicyResult, assess_file_policy},
     kernel::{Kernel, Outcome, failure},
-    model::{
-        FileEffect, FilePermission, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Type,
-    },
+    model::{FilePermission, Graph, Id, Input, Literal, Membership, Node, ReturnValue, Type},
     native,
 };
 use serde::{Deserialize, Serialize};
@@ -22,19 +20,12 @@ pub(super) const MAX_CALL_PARAMETERS: usize = 32;
 pub(super) const MAX_CALL_PERMISSIONS: usize = MAX_CALL_PARAMETERS * 2 + 2;
 const CALL_SAMPLES: usize = 4;
 
-#[derive(Clone, Copy, Deserialize, Eq, Ord, PartialEq, PartialOrd)]
-#[serde(untagged, deny_unknown_fields)]
-enum CallPermission {
-    Any(FileEffect),
-    Argument { effect: FileEffect, argument: usize },
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct CallContext {
     parameters: Vec<Type>,
     returns: Type,
-    allowed_file_effects: Vec<CallPermission>,
+    allowed_file_effects: Vec<FilePermission>,
 }
 
 impl CallContext {
@@ -59,8 +50,15 @@ impl CallContext {
                     "select each file permission once",
                 ));
             }
-            if let CallPermission::Argument { argument, .. } = permission
-                && self.parameters.get(argument) != Some(&Type::Path)
+            if matches!(permission, FilePermission::Parameter { .. }) {
+                return Err(failure(
+                    "invalid_call_policy",
+                    None,
+                    "give a zero-based argument position instead of a parameter ID for for_call",
+                ));
+            }
+            if let FilePermission::Argument { argument, .. } = permission
+                && self.parameters.get(argument as usize) != Some(&Type::Path)
             {
                 return Err(failure(
                     "invalid_call_policy",
@@ -91,7 +89,7 @@ pub(super) fn call_compatibility(
     let needs_paths = context
         .allowed_file_effects
         .iter()
-        .any(|permission| matches!(permission, CallPermission::Argument { .. }));
+        .any(|permission| matches!(permission, FilePermission::Argument { .. }));
     let mut effects = None;
     let mut coverage = CallCoverage::default();
     let mut compatible = Vec::new();
@@ -124,13 +122,7 @@ pub(super) fn call_compatibility(
         let allowed = context
             .allowed_file_effects
             .iter()
-            .map(|permission| match *permission {
-                CallPermission::Any(effect) => FilePermission::Any(effect),
-                CallPermission::Argument { effect, argument } => FilePermission::Parameter {
-                    effect,
-                    parameter: params[argument],
-                },
-            })
+            .map(|permission| permission.for_parameters(params))
             .collect::<BTreeSet<_>>();
         let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
         match assess_file_policy(index, id, &allowed) {

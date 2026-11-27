@@ -32,6 +32,19 @@ pub(crate) enum FileEffect {
 pub(crate) enum FilePermission {
     Any(FileEffect),
     Parameter { effect: FileEffect, parameter: Id },
+    Argument { effect: FileEffect, argument: u32 },
+}
+
+impl FilePermission {
+    pub(crate) fn for_parameters(self, params: &[Id]) -> Self {
+        match self {
+            Self::Argument { effect, argument } => Self::Parameter {
+                effect,
+                parameter: params[argument as usize],
+            },
+            permission => permission,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

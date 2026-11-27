@@ -1,11 +1,11 @@
-use super::EffectIndex;
+use super::{EffectIndex, PermissionSet, scoped_permissions};
 use crate::{
     check::{CheckMode, analyze, validate},
     kernel::{Outcome, failure},
     model::{FileEffect, FilePermission, Graph, Id, Node, Type},
 };
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub(crate) struct Routing {
@@ -34,8 +34,12 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     let Some(allowed) = allowed_file_effects.take() else {
         return Err(expected_policy(requirement));
     };
-    let targets: BTreeSet<_> = targets.iter().copied().collect();
+    let targets = targets.clone();
     validate(&trial)?;
+    let permissions: BTreeMap<_, _> = scoped_permissions(&trial, &targets, &allowed)
+        .map_err(|message| failure("invalid_file_effect_requirement", requirement, message))?
+        .into_iter()
+        .collect();
     let index = EffectIndex::build(&trial, true);
     let paths = index
         .paths
@@ -45,12 +49,12 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     for use_ in &paths.direct {
         let operation = use_.operation;
         let function = operation.witness.function;
-        if !targets.contains(&function) {
+        let Some(allowed) = permissions.get(&function) else {
             continue;
-        }
+        };
         if let Some(destination) = destination(
             &trial,
-            &allowed,
+            allowed,
             function,
             operation.kind,
             operation.witness.operation,
@@ -60,7 +64,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
             routed += 1;
         }
     }
-    let call_arguments = route_calls(&mut trial, &index, &targets, &allowed)?;
+    let call_arguments = route_calls(&mut trial, &index, &permissions)?;
     let Some(Node::Requirement {
         allowed_file_effects,
         ..
@@ -68,6 +72,7 @@ pub(crate) fn enforce(graph: &mut Graph, requirement: Id) -> Outcome<Routing> {
     else {
         unreachable!("routing preserves the requirement");
     };
+    drop(permissions);
     *allowed_file_effects = Some(allowed);
     let result = analyze(&trial, CheckMode::Validate);
     if !result.diagnostics.is_empty() {
@@ -146,18 +151,21 @@ fn retarget(graph: &mut Graph, path: Id, destination: Id) -> Outcome<()> {
 fn route_calls(
     graph: &mut Graph,
     index: &EffectIndex,
-    targets: &BTreeSet<Id>,
-    allowed: &BTreeSet<FilePermission>,
+    permissions: &BTreeMap<Id, PermissionSet<'_>>,
 ) -> Outcome<usize> {
     let paths = index
         .paths
         .as_ref()
         .expect("the index was built with path origins");
     // A callee that reaches a modified function could acquire a different effect summary.
-    let affected = index.caller_closure(targets.iter().copied());
+    let affected = index.caller_closure(permissions.keys().copied());
     let mut replacements = Vec::new();
     for (&callee, calls) in &index.callers {
-        if affected.contains(&callee) || !calls.iter().any(|(caller, _)| targets.contains(caller)) {
+        if affected.contains(&callee)
+            || !calls
+                .iter()
+                .any(|(caller, _)| permissions.contains_key(caller))
+        {
             continue;
         }
         let Node::Function {
@@ -187,9 +195,9 @@ fn route_calls(
                 _ => continue,
             };
             for &(caller, call) in calls {
-                if !targets.contains(&caller) {
+                let Some(allowed) = permissions.get(&caller) else {
                     continue;
-                }
+                };
                 let Node::Call { args, .. } = &graph.nodes[&call] else {
                     unreachable!("incoming edges identify calls");
                 };

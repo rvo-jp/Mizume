@@ -703,6 +703,7 @@ pub(crate) fn analyze_retired_rule(
     if analysis.diagnostics.is_empty()
         && let Some(allowed) = allowed_file_effects
         && let Some(pending) = effects::check_requirement(
+            graph,
             effects.expect("historical file policies have an effect index"),
             id,
             targets,
@@ -722,28 +723,8 @@ fn check_file_effect_policy(
     allowed: &BTreeSet<FilePermission>,
     analysis: &mut Analysis,
 ) {
-    let valid_targets = !targets.is_empty()
-        && targets
-            .iter()
-            .all(|target| matches!(graph.nodes.get(target), Some(Node::Function { .. })));
-    let valid_parameters = allowed.iter().all(|permission| match permission {
-        FilePermission::Any(_) => true,
-        FilePermission::Parameter { parameter, .. } => {
-            matches!(
-                graph.nodes.get(parameter),
-                Some(Node::Parameter { ty: Type::Path, .. })
-            ) && targets.iter().any(|target| {
-                matches!(graph.nodes.get(target),
-                    Some(Node::Function { params, .. }) if params.contains(parameter))
-            })
-        }
-    });
-    if !valid_targets || !valid_parameters {
-        analysis.error(
-            "invalid_file_effect_requirement",
-            id,
-            "use function targets and scope file effects to their path parameters",
-        );
+    if let Err(message) = effects::scoped_permissions(graph, targets, allowed) {
+        analysis.error("invalid_file_effect_requirement", id, message);
     }
 }
 

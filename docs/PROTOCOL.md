@@ -475,7 +475,15 @@ MCP またはシェルの `overview {"names":["facade"],"include_file_effects":t
 {"kind":"requirement","statement":"入力を読むが書き換えない","targets":[52],"retained":true,"allowed_file_effects":["read"],"exit_code":null}
 ```
 
-`targets` は一つ以上の関数 ID を指定する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。許可リストの項目を `{"effect":"write","parameter":6}` と書くと、対象関数の仮引数 6 を由来とする書き込みに限定する。複数の項目を並べると許可の和集合になる。文字列の `"write"` は引数の由来を問わず書き込みを許可する。許可外の引数を使い得る変更は `file_path_not_allowed` で拒否し、診断にその仮引数 ID を返す。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+`targets` に関数 ID を指定すると、その関数を検査する。空の許可リスト `[]` は読み書きの両方を禁止する。保持した条件は呼び出し先の編集にも適用される。逸脱を含む変更は `file_effect_not_allowed` で拒否する。診断の `file_effect` は対象関数・逸脱の種類・証拠を持つ。許可リストの項目を `{"effect":"write","parameter":6}` と書くと、対象関数の仮引数 6 を由来とする書き込みに限定する。複数の項目を並べると許可の和集合になる。文字列の `"write"` は引数の由来を問わず書き込みを許可する。許可外の引数を使い得る変更は `file_path_not_allowed` で拒否し、診断にその仮引数 ID を返す。`check` と `verify` は、まだ Hole を含む条件を `pending_file_effects` に含める。`verify` の `structural` に入るのは確認できた条件。ネイティブ検証付き編集の `verified_requirements` は従来どおり実行条件を示し、未確定のファイル効果条件があれば別のフィールドに返す。
+
+モジュール ID を `targets` に指定すると、Kernel が各リビジョンの公開関数を選ぶ。将来公開した関数も同じ要求で検査される。複数の関数でパスの役割を共有する場合は、次のように0始まりの位置を使う。指定した位置はすべての対象関数で `path` 型を要する。モジュールを含む要求では、個別の仮引数 ID を使う `parameter` に代えて `argument` または作用の種類を使う。
+
+```json
+{"kind":"requirement","statement":"入力は第1引数から読み、出力は第2引数に書く","targets":[52],"retained":true,"allowed_file_effects":[{"effect":"read","argument":0},{"effect":"write","argument":1}]}
+```
+
+公開が追加された結果、許可外の作用やパス引数の不一致が生じる変更は確定前に拒否する。未完成や外部呼び出しのため確認できない条件は `pending_file_effects` に入り、厳密な検証や発行時は合格として扱わない。モジュールの公開関数が0件の間も要求を保持できる。 [200関数と後続の公開追加](benchmarks/API_PRESENTATION.md#新しい公開関数にも同じ作用の制約を適用する)
 
 `overview` の `include_file_paths:true` は、`file_paths.read` と `file_paths.write` に仮引数ごとの証拠を追加する。各効果の `count` は全由来数、`origins` は最大 8 件。`parameter:null` は由来が未確定。実行時のファイルの同一性はこの照会の対象外。
 

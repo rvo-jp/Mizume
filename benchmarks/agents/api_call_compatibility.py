@@ -30,7 +30,7 @@ def seed(binary, project, size, state):
     candidates, roles, yes, unknown = [], {}, [], []
     for index in range(size):
         params = [edit.node("parameter", name=f"path{n}", ty="path") for n in range(2)]
-        correct = index == size - 1 or (state == "ambiguous" and index == 0)
+        correct = state == "covered" or index == size - 1 or (state == "ambiguous" and index == 0)
         order = (0, 1) if correct else (1, 0)
         if state == "unknown" and index == 0:
             result = edit.node("hole", ty="i32")

@@ -1,0 +1,37 @@
+{
+  "public_functions": 200,
+  "binary_sha256": "630b8ca2b3af60e6a09a2e7e39f749d8360ac1b270ed69dc118f503bca8fcb04",
+  "modes": {
+    "tracked_functions": {
+      "registration_edit_bytes": 15105,
+      "last_export_edits_bytes": 2441,
+      "old_checks": 9,
+      "guarded_without_policy_edit": false,
+      "accepted_export_native": {
+        "exit": 0,
+        "stdout": "",
+        "input_hex": "414241424142414241",
+        "output_hex": "363509350a363609340a"
+      },
+      "policy_maintenance_edits_bytes": 15255,
+      "missed_export_native": {
+        "exit": 0,
+        "stdout": "",
+        "input_hex": "31303109310a31303509310a31313109310a31313209310a31313409310a31313509310a31313709310a31313809310a",
+        "output_hex": "70726576696f7573"
+      }
+    },
+    "public_module": {
+      "registration_edit_bytes": 244,
+      "last_export_edits_bytes": 2441,
+      "old_checks": 9,
+      "guarded_without_policy_edit": true,
+      "accepted_export_native": {
+        "exit": 0,
+        "stdout": "",
+        "input_hex": "414241424142414241",
+        "output_hex": "363509350a363609340a"
+      }
+    }
+  }
+}

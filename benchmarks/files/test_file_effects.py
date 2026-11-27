@@ -157,6 +157,95 @@ class FileEffectTests(unittest.TestCase):
                 self.assertTrue(failed, response)
         self.assertEqual(self.graph.read_bytes(), before)
 
+    def test_module_policy_checks_and_repairs_new_exports_by_position(self):
+        e = GraphEdits()
+
+        def writer(name, destination):
+            params = [e.node("parameter", name=role, ty="path") for role in ("input", "output")]
+            data = e.node("byte_buffer", name="contents", source=e.read(params[0]))
+            path = e.read(params[destination])
+            save = e.node("save_bytes", buffer=data, path=path)
+            native = e.node("function", name=name, returns="i32", params=params,
+                            body=e.node("block", statements=[data, save]), result=e.integer(0))
+            return native, params, path
+
+        good, params, _ = writer("copy", 1)
+        next_export, new_params, path_of_write = writer("publish", 0)
+        wrong_type = e.function("status", [], e.integer(0))
+        members = [good, next_export, wrong_type]
+        module_node = dict(kind="module", name="storage", functions=members, exports=[good])
+        module = e.node(**module_node)
+        policy = e.node("requirement", statement="Use the designated input and output for every public storage API",
+                        targets=[module], retained=True, allowed_file_effects=[
+                            dict(effect="read",argument=0), dict(effect="write",argument=1),
+                        ])
+        e.requests.append(dict(op="set_entry",entry=good))
+        example = e.node("requirement", statement="The input survives the copy", targets=[good], exit_code=0,
+                         inputs=["source","destination"], files={"setup":{"source":"ABC"},
+                             "expect":{"source":"ABC","destination":"ABC"}})
+        e.commit(self.binary, self.graph)
+        self.assertEqual(self.success("verify", strict=True)["structural"], [policy])
+
+        initial = self.graph.read_bytes()
+        pending_export = dict(op="replace", id=module, node=dict(module_node, exports=[good, next_export]))
+        failed, result = self.tool("apply", revision=1, edits=[pending_export])
+        self.assertTrue(failed, result)
+        diagnostic, = result["diagnostics"]
+        self.assertEqual(diagnostic["code"], "file_path_not_allowed")
+        self.assertEqual(diagnostic["node"], policy)
+        self.assertEqual(diagnostic["file_effect"]["target"], next_export)
+        self.assertEqual(diagnostic["file_effect"]["parameter"], new_params[0])
+        self.assertEqual(self.graph.read_bytes(), initial)
+
+        failed, result = self.tool("apply", revision=1, edits=[
+            dict(pending_export, node=dict(module_node, exports=[good, wrong_type])),
+        ])
+        self.assertTrue(failed, result)
+        self.assertEqual(result["diagnostics"][0]["code"], "invalid_file_effect_requirement")
+        self.assertIn(f"function {wrong_type}", result["diagnostics"][0]["message"])
+        self.assertEqual(self.graph.read_bytes(), initial)
+
+        invalid_rule = dict(kind="requirement", statement="An ID cannot apply to all current or future exports",
+                            targets=[module], allowed_file_effects=[dict(effect="read",parameter=params[0])])
+        failed, result = self.tool("apply", revision=1, edits=[dict(op="insert", node=invalid_rule)])
+        self.assertTrue(failed, result)
+        self.assertEqual(result["diagnostics"][0]["code"], "invalid_file_effect_requirement")
+        self.assertEqual(self.graph.read_bytes(), initial)
+
+        repaired = self.success("apply", revision=1, verify=True, edits=[
+            pending_export, dict(op="enforce_file_policy", requirement=policy),
+        ])
+        self.assertEqual(repaired["verified_requirements"], [example])
+        self.assertEqual(repaired["refactorings"][0]["routed_file_operations"], 1)
+        graph = json.loads(self.graph.read_bytes())
+        self.assertEqual(graph["nodes"][str(path_of_write)], dict(kind="read", binding=new_params[1]))
+        self.assertEqual(self.success("verify", strict=True)["structural"], [policy])
+
+    def test_prior_module_policy_checks_an_export_added_after_retirement(self):
+        e = GraphEdits()
+        good = e.function("inspect", [], e.integer(0))
+        path = e.node("parameter", name="path", ty="path")
+        data = e.node("byte_buffer", name="data", source=e.read(path))
+        new = e.node("function", name="inspect_file", params=[path], returns="i32",
+                     body=e.node("block", statements=[data]), result=e.integer(0))
+        module_node = dict(kind="module", name="inspection", functions=[good,new], exports=[good])
+        module = e.node(**module_node)
+        requirement = e.node("requirement", statement="The inspection module does no file I/O",
+                             targets=[module], allowed_file_effects=[], retained=True)
+        e.commit(self.binary, self.graph)
+        old = self.graph.with_name("approved.spg.json")
+        old.write_bytes(self.graph.read_bytes())
+        self.success("apply", revision=1, edits=[
+            dict(op="set_requirement_retained", id=requirement, retained=False),
+            dict(op="remove", id=requirement),
+            dict(op="replace", id=module, node=dict(module_node, exports=[good,new])),
+        ])
+        report = self.success("review", base=old.name, section="prior_rules", revision=2)
+        row, = report["items"]
+        self.assertEqual(row["id"], requirement)
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(row["diagnostics"][0]["file_effect"]["target"], new)
+
     def test_hole_status_propagates_and_resolves_without_weakening_policy(self):
         e = GraphEdits()
         hole = e.node("hole", ty="i32")
