@@ -86,6 +86,8 @@ XXH32 のシード0と1について、上流の期待値を保存した同じ 1 
 
 対象名を含む要求は97バイト、回答は417バイトだった。同じバイト列を空白なしの JSON 数値配列にすると3,743,744バイトになる。この照会は保存した入力の再読・再送を省く。数値はツール本文の量であり、モデル入力トークンとは別の指標。 [XXH32 の実行条件](API_MIGRATION.md#保存例から既存の実装を選ぶ)
 
+同じ入力 ID にシード0で得られる期待値 `-1424674771` を指定すると、`XXH32_unseeded` が `matches` になった。要求は127バイト。入力の用意と戻り値の選択を分けて、同じ大きな入力を別の判断に使えた。 [両照会の内容](../measurements/xxhash-api-expected-result.json)
+
 ```sh
 python3 -m benchmarks.xxhash.xxhash_call_synthesis --api-examples
 ```

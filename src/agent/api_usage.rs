@@ -1,6 +1,6 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
-    check::example_target_matches,
+    check::{example_target_matches, return_value_compatible},
     kernel::{Outcome, failure},
     model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue},
 };
@@ -23,6 +23,7 @@ pub(super) enum ExampleCase {
     },
     Reference {
         from_requirement: Id,
+        expected_result: Option<ReturnValue>,
     },
 }
 
@@ -39,7 +40,10 @@ impl ExampleCase {
                     .collect(),
                 expected: ReturnValue::Scalar(expected_result),
             }),
-            Self::Reference { from_requirement } => match graph.nodes.get(&from_requirement) {
+            Self::Reference {
+                from_requirement,
+                expected_result,
+            } => match graph.nodes.get(&from_requirement) {
                 Some(Node::Requirement {
                     targets,
                     inputs,
@@ -49,9 +53,17 @@ impl ExampleCase {
                 }) if targets.len() == 1
                     && inputs.iter().all(|input| !matches!(input, Input::Path(_))) =>
                 {
+                    let result = expected_result.unwrap_or_else(|| expected.clone());
+                    if result.ty() != expected.ty() || !return_value_compatible(graph, &result) {
+                        return Err(failure(
+                            "invalid_case_result",
+                            from_requirement,
+                            "the requested result needs the saved example's result type and valid fields",
+                        ));
+                    }
                     Ok(ResolvedCase {
                         inputs: inputs.clone(),
-                        expected: expected.clone(),
+                        expected: result,
                     })
                 }
                 _ => Err(failure(

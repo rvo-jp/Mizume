@@ -1573,6 +1573,28 @@ fn mcp_api_case_reuses_bytes_from_a_saved_example_id() {
         json!({"status":"differs","id":11}),
     );
     assert!(view.to_string().len() < 600);
+    let (failed, alternative) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"api",
+            "case":{"from_requirement":10,"expected_result":8}}),
+    );
+    assert!(!failed, "{alternative}");
+    assert_eq!(
+        alternative["functions"][0]["saved_example"],
+        json!({"status":"differs","id":10})
+    );
+    assert_eq!(
+        alternative["functions"][1]["saved_example"],
+        json!({"status":"matches","id":11})
+    );
+    let (failed, invalid) = tool(
+        &mut session,
+        "overview",
+        json!({"view":"public_api","module":"api",
+            "case":{"from_requirement":10,"expected_result":true}}),
+    );
+    assert!(failed && diagnostic(&invalid, "invalid_case_result"));
     let (failed, source) = tool(
         &mut session,
         "overview",

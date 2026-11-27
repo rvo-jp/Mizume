@@ -1,0 +1,119 @@
+{
+  "query": {
+    "view": "public_c_api",
+    "names": [
+      "XXH32_unseeded",
+      "XXH32_record"
+    ],
+    "case": {
+      "from_requirement": 709
+    }
+  },
+  "response": {
+    "exports": [
+      {
+        "function": 214,
+        "id": 215,
+        "module": {
+          "id": 200,
+          "name": "hash"
+        },
+        "saved_example": {
+          "id": 708,
+          "status": "differs"
+        },
+        "signature": {
+          "params": [
+            "const_bytes"
+          ],
+          "returns": "u32"
+        },
+        "symbol": "XXH32_unseeded"
+      },
+      {
+        "function": 223,
+        "id": 224,
+        "module": {
+          "id": 200,
+          "name": "hash"
+        },
+        "saved_example": {
+          "id": 709,
+          "status": "matches"
+        },
+        "signature": {
+          "params": [
+            "const_bytes"
+          ],
+          "returns": "u32"
+        },
+        "symbol": "XXH32_record"
+      }
+    ],
+    "next_after": null,
+    "revision": 11
+  },
+  "query_bytes": 97,
+  "response_bytes": 417,
+  "payload_bytes": 1048576,
+  "byte_array_bytes": 3743744,
+  "alternative": {
+    "query": {
+      "view": "public_c_api",
+      "names": [
+        "XXH32_unseeded",
+        "XXH32_record"
+      ],
+      "case": {
+        "from_requirement": 709,
+        "expected_result": -1424674771
+      }
+    },
+    "response": {
+      "exports": [
+        {
+          "function": 214,
+          "id": 215,
+          "module": {
+            "id": 200,
+            "name": "hash"
+          },
+          "saved_example": {
+            "id": 708,
+            "status": "matches"
+          },
+          "signature": {
+            "params": [
+              "const_bytes"
+            ],
+            "returns": "u32"
+          },
+          "symbol": "XXH32_unseeded"
+        },
+        {
+          "function": 223,
+          "id": 224,
+          "module": {
+            "id": 200,
+            "name": "hash"
+          },
+          "saved_example": {
+            "id": 709,
+            "status": "differs"
+          },
+          "signature": {
+            "params": [
+              "const_bytes"
+            ],
+            "returns": "u32"
+          },
+          "symbol": "XXH32_record"
+        }
+      ],
+      "next_after": null,
+      "revision": 11
+    },
+    "query_bytes": 127
+  },
+  "verified_requirements": 494
+}

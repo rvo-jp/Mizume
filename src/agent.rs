@@ -79,9 +79,9 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let scalar_case = json!({"type":"object","required":["inputs","expected_result"],"additionalProperties":false,
                             "properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}});
     let saved_case = json!({"type":"object","required":["from_requirement"],"additionalProperties":false,
-                           "properties":{"from_requirement":id}});
+                           "properties":{"from_requirement":id,"expected_result":node["properties"]["expected_result"]}});
     let api_case = json!({
-                  "description":"Compare direct saved examples at exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. Use all_of for several distinct inputs with the same signature. Each entry matches if every case has a complete agreeing example, differs if any case has a known difference, and is unrecorded when evidence is missing. Conflicting evidence takes precedence. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
+                  "description":"Compare direct saved examples at exact typed inputs, including output buffer initial bytes. A saved case can require return fields and output bytes. With from_requirement, optionally give expected_result of the same type to reuse the input and request another return value. Use all_of for several distinct inputs with the same signature. Each entry matches if every case has a complete agreeing example, differs if any case has a known difference, and is unrecorded when evidence is missing. Conflicting evidence takes precedence. incompatible means the input or result types do not fit. Substitution and path examples are excluded.",
                   "oneOf":[scalar_case,saved_case,{"type":"object","required":["all_of"],"additionalProperties":false,
                         "properties":{"all_of":{"type":"array","minItems":api_usage::MIN_CASES,
                             "maxItems":api_usage::MAX_CASES,"items":{"oneOf":[scalar_case,saved_case]}}}}]});

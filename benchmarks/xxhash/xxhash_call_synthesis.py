@@ -339,8 +339,10 @@ def api_examples(binary, work):
                if node.get("kind") == "c_export"}
     edits = []
     fixtures = set()
+    results = {}
     for name, seed in WRAPPERS.items():
         requirement, expected = fixture_example(graph, seed)
+        results[name] = expected
         fixture, = snapshot["byte_fixtures"]["requirements"][str(requirement)]
         fixtures.add(fixture["sha256"])
         edits.append(dict(
@@ -363,6 +365,11 @@ def api_examples(binary, work):
     statuses = {row["symbol"]: row["saved_example"]["status"] for row in report.get("exports", [])}
     if reply["isError"] or statuses != {"XXH32_record": "matches", "XXH32_unseeded": "differs"}:
         raise ValueError(report)
+    alternative = dict(query, case=dict(from_requirement=example, expected_result=results["XXH32_unseeded"]))
+    reply, changed = call(binary, graph, "overview", alternative)
+    statuses = {row["symbol"]: row["saved_example"]["status"] for row in changed.get("exports", [])}
+    if reply["isError"] or statuses != {"XXH32_record": "differs", "XXH32_unseeded": "matches"}:
+        raise ValueError(changed)
     payload = b64decode(snapshot["byte_fixtures"]["content"][digest], validate=True)
 
     def encoded_bytes(value):
@@ -371,6 +378,7 @@ def api_examples(binary, work):
     return dict(query=query, response=report, query_bytes=encoded_bytes(query),
                 response_bytes=encoded_bytes(report), payload_bytes=len(payload),
                 byte_array_bytes=encoded_bytes(list(payload)),
+                alternative=dict(query=alternative, response=changed, query_bytes=encoded_bytes(alternative)),
                 verified_requirements=receipt["verified_requirements_count"])
 
 
