@@ -182,5 +182,68 @@
         "after_valid": false
       }
     }
+  },
+  "agent_smoke": {
+    "codex": "codex-cli 0.171.0-alpha.13.2",
+    "model": "gpt-6.2-sol",
+    "conditions": [
+      {
+        "profile": "before",
+        "exit_status": 0,
+        "changed": true,
+        "native_match": true,
+        "seconds": 8.704086166922934,
+        "failure": null,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "input_tokens": 59386,
+        "cached_input_tokens": 52608,
+        "output_tokens": 88,
+        "mizume_trace": [
+          {
+            "tool": "apply",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 84,
+            "requested_revision": 1,
+            "edit_count": 1,
+            "result_bytes": 103,
+            "text_bytes": 28,
+            "committed_revision": 2
+          }
+        ]
+      },
+      {
+        "profile": "after",
+        "exit_status": 0,
+        "changed": true,
+        "native_match": true,
+        "seconds": 8.263993957894854,
+        "failure": null,
+        "tool_calls": 1,
+        "mizume_calls": 1,
+        "input_tokens": 59374,
+        "cached_input_tokens": 52608,
+        "output_tokens": 88,
+        "mizume_trace": [
+          {
+            "tool": "apply",
+            "status": "completed",
+            "diagnostics": [],
+            "argument_bytes": 84,
+            "requested_revision": 1,
+            "edit_count": 1,
+            "result_bytes": 103,
+            "text_bytes": 28,
+            "committed_revision": 2
+          }
+        ]
+      }
+    ],
+    "binaries_sha256": [
+      "348df3a32b7891467477f794f66d059a30a0a03f3ebfd5d2ad7508a0c653065b",
+      "f9bca215c7baa935c1a57ad71a030f786ecd26b3ca8842a0e7f18f59b7961569"
+    ],
+    "task": "Flip a Boolean node in a seeded entry function with one MCP apply; independently build and check exit code 1."
   }
 }

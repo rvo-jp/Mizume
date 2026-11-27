@@ -1,10 +1,12 @@
 """Check published Mizume input schemas with an independent Draft 2020-12 validator."""
 from argparse import ArgumentParser
 from collections import Counter
+from hashlib import sha256
 from importlib.metadata import version
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from jsonschema import Draft202012Validator
 
@@ -100,22 +102,87 @@ def measure(baseline, binary):
         if actual != expected:
             raise ValueError(f"{name}: expected validity {expected}, got {actual}")
         record[name] = {"before_valid": old.is_valid(instance), "after_valid": actual}
-    print(json.dumps({
+    return {
         "validator": f"jsonschema {version('jsonschema')} (Draft 2020-12)",
         "tools_per_profile": len(after),
         "profiles_checked": 3,
         "accepted_existing_example_edits": dict(examples),
         "accepted_existing_example_edits_total": sum(examples.values()),
         "boundary_cases": record,
-    }, indent=2))
+    }
+
+
+def seed_flag(binary, project):
+    from benchmarks.migration.api_migration import GraphEdits
+
+    edit = GraphEdits()
+    zero = edit.integer(0)
+    flag = edit.node("bool", value=False)
+    binding = edit.node("let", name="exit_code", ty="i32", value=zero)
+    assign = edit.node("set", binding=binding, value=edit.integer(1))
+    passed = edit.node("block", statements=[assign])
+    skipped = edit.node("block", statements=[])
+    branch = edit.node("if", condition=flag, then_block=passed, else_block=skipped)
+    block = edit.node("block", statements=[binding, branch])
+    entry = edit.node("function", name="report", params=[], body=block, returns="i32",
+                      result=edit.read(binding))
+    edit.requests.append(dict(op="set_entry", entry=entry))
+    edit.commit(binary, project)
+    return flag
+
+
+def agent_smoke(args):
+    from benchmarks.agents.compare import agent_run, codex_metrics
+    from benchmarks.migration.api_migration import COMPARISON_MODEL
+    from benchmarks.recovery.literal_repair_replay import call
+
+    args.model = COMPARISON_MODEL
+    args.seconds, args.token_budget = 75, 100_000
+    binaries = [args.baseline, args.binary]
+    conditions = []
+    with TemporaryDirectory() as temporary:
+        for profile, binary in zip(("before", "after"), binaries, strict=True):
+            args.binary = binary
+            folder = Path(temporary) / profile
+            folder.mkdir()
+            project = folder / "solution.spg.json"
+            flag = seed_flag(binary, project)
+            expected = json.loads(project.read_bytes())
+            expected["revision"] = 2
+            expected["nodes"][str(flag)] = {"kind": "bool", "value": True}
+            prompt = f"""Use only the connected Mizume apply tool. In a single batch at revision 1,
+replace Boolean node {flag} with the Boolean value true. Send no other edits.
+After success, reply with exactly REVISION=2."""
+            trial = agent_run(args, "mizume", folder, prompt)
+            metrics = codex_metrics(trial, args.token_budget)
+            changed = json.loads(project.read_bytes()) == expected
+            native_match = False
+            if changed:
+                response, _ = call(binary, project, "build", {"output": "published"})
+                if not response["isError"]:
+                    program = subprocess.run([folder / "published"], capture_output=True, timeout=5)
+                    native_match = program.returncode == 1
+            keys = ("failure", "tool_calls", "mizume_calls", "input_tokens", "cached_input_tokens",
+                    "output_tokens", "mizume_trace")
+            conditions.append(dict(profile=profile, exit_status=trial[0], changed=changed,
+                                   native_match=native_match, seconds=trial[3],
+                                   **{key: metrics[key] for key in keys}))
+    return dict(codex=subprocess.check_output([args.codex, "--version"], text=True).strip(),
+                model=args.model, binaries_sha256=[sha256(binary.read_bytes()).hexdigest() for binary in binaries],
+                conditions=conditions)
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--codex", help="Also replay a one-edit smoke test through this Codex CLI executable.")
     args = parser.parse_args()
-    measure(args.baseline.resolve(), args.binary.resolve())
+    args.baseline, args.binary = args.baseline.resolve(), args.binary.resolve()
+    result = measure(args.baseline, args.binary)
+    if args.codex:
+        result["agent_smoke"] = agent_smoke(args)
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":
