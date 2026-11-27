@@ -1996,6 +1996,22 @@ pub struct Graph {
 }
 
 impl Graph {
+    pub(crate) fn shares_structure(&self, other: &Self) -> bool {
+        // Revision and allocation identity are handled by the store and alignment.
+        let Self {
+            format,
+            revision: _,
+            next_id,
+            entry,
+            nodes,
+            tracked_ids: _,
+        } = self;
+        *format == other.format
+            && *next_id == other.next_id
+            && *entry == other.entry
+            && Arc::ptr_eq(&nodes.0, &other.nodes.0)
+    }
+
     pub(crate) fn has_native_imports(&self) -> bool {
         self.nodes
             .values()

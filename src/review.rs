@@ -18,7 +18,7 @@ pub(crate) mod verification;
 
 use self::alignment::AlignedBase;
 use crate::{
-    check::{self, Analysis, CheckMode, dispatch::UnchangedDispatches},
+    check::{self, Analysis, CheckMode, CheckedGraph, dispatch::UnchangedDispatches},
     diagnostic::Diagnostic,
     kernel::{Diff, Outcome, failure},
     model::{Graph, Id, Membership, Node},
@@ -224,9 +224,20 @@ pub(crate) struct Comparison {
 }
 
 impl Comparison {
-    pub(crate) fn prepare(base: Graph, candidate: Arc<Graph>) -> Outcome<Self> {
+    pub(crate) fn prepare(
+        base: Graph,
+        candidate: Arc<Graph>,
+        checked: Option<&CheckedGraph<'_>>,
+    ) -> Outcome<Self> {
         let before = analysis(&base)?;
-        let current = analysis(&candidate)?;
+        let analyzed;
+        let current = match checked.and_then(|checked| checked.analysis_for(&candidate)) {
+            Some(current) => current,
+            None => {
+                analyzed = analysis(&candidate)?;
+                &analyzed
+            }
+        };
         let baseline = AlignedBase::prepare(base, &candidate)?;
         let base = &baseline.graph;
         let diff = Diff::between(base, &candidate);
@@ -269,7 +280,7 @@ impl Comparison {
         let current_affected = affected(&candidate, &seeds);
         let affected_ids: BTreeSet<_> = before_affected.union(&current_affected).copied().collect();
         let before_pending = pending_requirements(&before);
-        let current_pending = pending_requirements(&current);
+        let current_pending = pending_requirements(current);
         let before_links = direct_requirements(base);
         let current_links = direct_requirements(&candidate);
         let mut ids = affected_ids.clone();

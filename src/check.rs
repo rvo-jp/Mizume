@@ -604,6 +604,10 @@ impl<'a> CheckedGraph<'a> {
         self.graph
     }
 
+    pub(crate) fn analysis_for(&self, graph: &Graph) -> Option<&Analysis> {
+        self.graph.shares_structure(graph).then_some(&self.analysis)
+    }
+
     pub(crate) fn into_parts(self) -> (&'a Graph, Analysis) {
         (self.graph, self.analysis)
     }
@@ -2301,5 +2305,32 @@ impl Checker<'_> {
 
     fn can_call(&self, caller_module: Option<Id>, function: Id) -> bool {
         can_call(&self.memberships, caller_module, function)
+    }
+}
+
+#[cfg(test)]
+mod analysis_reuse_tests {
+    use super::*;
+
+    #[test]
+    fn metadata_changes_keep_analysis_but_structure_changes_do_not() {
+        let graph = Graph::default();
+        let checked = CheckedGraph::new(&graph).unwrap();
+        let mut next = graph.clone();
+        next.revision += 1;
+        assert!(checked.analysis_for(&next).is_some());
+
+        next.entry = Some(Id(1));
+        assert!(checked.analysis_for(&next).is_none());
+        next.entry = graph.entry;
+        next.format += 1;
+        assert!(checked.analysis_for(&next).is_none());
+        next.format = graph.format;
+        next.next_id += 1;
+        assert!(checked.analysis_for(&next).is_none());
+        next.next_id = graph.next_id;
+        next.nodes.insert(Id(1), Node::I32 { value: 0 });
+        assert!(checked.analysis_for(&next).is_none());
+        assert!(graph.nodes.is_empty());
     }
 }

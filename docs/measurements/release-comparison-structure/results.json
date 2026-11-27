@@ -1,0 +1,727 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "functions": 20000,
+  "repetitions": 5,
+  "binary_sha256": [
+    "8401937967ae57ec57b183f0a5fbb0dd47db5024c2c0d88784a461262ebac11e",
+    "822cb380040ccbea3885f8a37cdb04975a86f6762e07ed48b87fde8a80442584"
+  ],
+  "rows": [
+    {
+      "artifact": "executable",
+      "scenario": "publish",
+      "diagnostic": null,
+      "graph_sha256": "675408ddf28aa56e4001fe8c33ecc1b6f9728095484fe711fd0d137f41b0160e",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.568175,
+          0.485352,
+          0.397965,
+          0.389036,
+          0.392708
+        ],
+        [
+          1.030688,
+          0.491213,
+          0.397465,
+          0.40956,
+          0.393688
+        ]
+      ],
+      "median_seconds": [
+        0.397965,
+        0.40956
+      ],
+      "peak_rss_bytes": [
+        [
+          88850432,
+          88866816,
+          88866816,
+          88834048,
+          88883200
+        ],
+        [
+          88899584,
+          88915968,
+          88932352,
+          88915968,
+          88899584
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88866816,
+        88915968
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "approved",
+      "diagnostic": null,
+      "graph_sha256": "675408ddf28aa56e4001fe8c33ecc1b6f9728095484fe711fd0d137f41b0160e",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.652187,
+          0.553802,
+          0.574448,
+          0.567599,
+          0.558773
+        ],
+        [
+          0.549924,
+          0.558063,
+          0.547856,
+          0.538582,
+          0.615373
+        ]
+      ],
+      "median_seconds": [
+        0.567599,
+        0.549924
+      ],
+      "peak_rss_bytes": [
+        [
+          133971968,
+          133873664,
+          134266880,
+          133988352,
+          133988352
+        ],
+        [
+          133922816,
+          133988352,
+          133971968,
+          133939200,
+          133971968
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        133988352,
+        133971968
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60004",
+          "src/review.rs:890:18 revision=1 nodes=60004",
+          "src/review.rs:890:18 revision=2 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60004",
+          "src/review.rs:901:18 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "approved_affected",
+      "diagnostic": null,
+      "graph_sha256": "eebe9d3da6d0fdf96a3e13aad4adccb000ed28b93dd6a644dde38e9991072ce9",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.834542,
+          0.799191,
+          0.800779,
+          0.847838,
+          0.812176
+        ],
+        [
+          0.92096,
+          0.798858,
+          0.793793,
+          0.899467,
+          0.912684
+        ]
+      ],
+      "median_seconds": [
+        0.812176,
+        0.899467
+      ],
+      "peak_rss_bytes": [
+        [
+          134152192,
+          134135808,
+          134103040,
+          134103040,
+          134135808
+        ],
+        [
+          134135808,
+          134250496,
+          134250496,
+          134184960,
+          134103040
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        134135808,
+        134184960
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60006",
+          "src/review.rs:890:18 revision=1 nodes=60004",
+          "src/review.rs:890:18 revision=2 nodes=60006",
+          "src/check.rs:787:36 revision=1 nodes=60004",
+          "src/check.rs:787:36 revision=2 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60006",
+          "src/review.rs:901:18 revision=1 nodes=60004",
+          "src/check.rs:791:36 revision=1 nodes=60004",
+          "src/check.rs:791:36 revision=2 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "republish",
+      "diagnostic": null,
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": "dd32d292e65a74fd5a6caaa5569bb80c7c49954136b5c7f1505ad94b489c3eb5",
+      "seconds": [
+        [
+          0.325706,
+          0.340362,
+          0.330806,
+          0.33164,
+          0.348607
+        ],
+        [
+          0.341172,
+          0.368389,
+          0.332629,
+          0.438768,
+          0.33438
+        ]
+      ],
+      "median_seconds": [
+        0.33164,
+        0.341172
+      ],
+      "peak_rss_bytes": [
+        [
+          47136768,
+          47104000,
+          47071232,
+          47136768,
+          47153152
+        ],
+        [
+          47202304,
+          47185920,
+          47185920,
+          47202304,
+          47235072
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        47136768,
+        47202304
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "revision_conflict",
+      "diagnostic": "stale_revision",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.069652
+        ],
+        [
+          0.071521
+        ]
+      ],
+      "median_seconds": [
+        0.069652,
+        0.071521
+      ],
+      "peak_rss_bytes": [
+        [
+          46481408
+        ],
+        [
+          46563328
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        46481408,
+        46563328
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "invalid_type",
+      "diagnostic": "type_mismatch",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.105686
+        ],
+        [
+          0.105492
+        ]
+      ],
+      "median_seconds": [
+        0.105686,
+        0.105492
+      ],
+      "peak_rss_bytes": [
+        [
+          88113152
+        ],
+        [
+          88244224
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88113152,
+        88244224
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "executable",
+      "scenario": "rejected_example",
+      "diagnostic": "acceptance_failed",
+      "graph_sha256": "f5feccbc776eee743919e5d93a13bb7e91097ffcb5c61ad2f426d0e305f8e561",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.521018
+        ],
+        [
+          0.361397
+        ]
+      ],
+      "median_seconds": [
+        0.521018,
+        0.361397
+      ],
+      "peak_rss_bytes": [
+        [
+          88653824
+        ],
+        [
+          88784896
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88653824,
+        88784896
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:616:24 revision=1 nodes=60004"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60004",
+          "src/check.rs:620:24 revision=1 nodes=60004"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "publish",
+      "diagnostic": null,
+      "graph_sha256": "97dbc4421e62df327c0e98de1ff8f05c9c549013e2df916fdc0c16210699ca0b",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          1.005315,
+          0.785397,
+          0.857642,
+          0.750731,
+          0.734616
+        ],
+        [
+          0.827033,
+          0.739715,
+          0.739949,
+          0.781914,
+          0.738343
+        ]
+      ],
+      "median_seconds": [
+        0.785397,
+        0.739949
+      ],
+      "peak_rss_bytes": [
+        [
+          89276416,
+          89260032,
+          88784896,
+          89276416,
+          89276416
+        ],
+        [
+          89194496,
+          89227264,
+          89210880,
+          89243648,
+          89227264
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        89276416,
+        89227264
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "approved",
+      "diagnostic": null,
+      "graph_sha256": "97dbc4421e62df327c0e98de1ff8f05c9c549013e2df916fdc0c16210699ca0b",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          0.921134,
+          0.973452,
+          0.901316,
+          0.90874,
+          0.96061
+        ],
+        [
+          0.963024,
+          0.890781,
+          0.889429,
+          0.961056,
+          0.887659
+        ]
+      ],
+      "median_seconds": [
+        0.921134,
+        0.890781
+      ],
+      "peak_rss_bytes": [
+        [
+          134234112,
+          134348800,
+          134283264,
+          134201344,
+          134201344
+        ],
+        [
+          134234112,
+          134201344,
+          134365184,
+          134217728,
+          134316032
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        134234112,
+        134234112
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60006",
+          "src/review.rs:890:18 revision=1 nodes=60006",
+          "src/review.rs:890:18 revision=2 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60006",
+          "src/review.rs:901:18 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "approved_affected",
+      "diagnostic": null,
+      "graph_sha256": "8f99cb0c84049f77debd42e610a62354e417ea6a7f00f3c837f36693a16400cc",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          1.844434,
+          1.556146,
+          1.542708,
+          1.561404,
+          1.700189
+        ],
+        [
+          1.526732,
+          1.540543,
+          1.763536,
+          1.535832,
+          1.557695
+        ]
+      ],
+      "median_seconds": [
+        1.561404,
+        1.540543
+      ],
+      "peak_rss_bytes": [
+        [
+          134397952,
+          134447104,
+          134774784,
+          134397952,
+          134414336
+        ],
+        [
+          134414336,
+          134676480,
+          134496256,
+          134348800,
+          134316032
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        134414336,
+        134414336
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60008",
+          "src/review.rs:890:18 revision=1 nodes=60006",
+          "src/review.rs:890:18 revision=2 nodes=60008",
+          "src/check.rs:592:36 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60008",
+          "src/review.rs:901:18 revision=1 nodes=60006",
+          "src/check.rs:592:36 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "republish",
+      "diagnostic": null,
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": "013de887c12539f0a3188b7dd87febfa1394f4ac8d48b3edaffae8b01d5f926d",
+      "seconds": [
+        [
+          0.705401,
+          0.758648,
+          0.684251,
+          0.684525,
+          0.676637
+        ],
+        [
+          0.682001,
+          0.718575,
+          0.684407,
+          0.672012,
+          0.672175
+        ]
+      ],
+      "median_seconds": [
+        0.684525,
+        0.682001
+      ],
+      "peak_rss_bytes": [
+        [
+          47562752,
+          47546368,
+          47529984,
+          47611904,
+          47562752
+        ],
+        [
+          47480832,
+          47497216,
+          47497216,
+          47513600,
+          47497216
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        47562752,
+        47497216
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "revision_conflict",
+      "diagnostic": "stale_revision",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.069258
+        ],
+        [
+          0.072613
+        ]
+      ],
+      "median_seconds": [
+        0.069258,
+        0.072613
+      ],
+      "peak_rss_bytes": [
+        [
+          46645248
+        ],
+        [
+          46661632
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        46645248,
+        46661632
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "invalid_type",
+      "diagnostic": "type_mismatch",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.097515
+        ],
+        [
+          0.100414
+        ]
+      ],
+      "median_seconds": [
+        0.097515,
+        0.100414
+      ],
+      "peak_rss_bytes": [
+        [
+          88244224
+        ],
+        [
+          88342528
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        88244224,
+        88342528
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60006"
+        ]
+      ]
+    },
+    {
+      "artifact": "dylib",
+      "scenario": "rejected_example",
+      "diagnostic": "function_example_failed",
+      "graph_sha256": "1e2ed0f1bfba465c786669b5e0629890d5506da89e14c8aa583b31ef79010832",
+      "artifact_sha256": null,
+      "seconds": [
+        [
+          0.940405
+        ],
+        [
+          0.700717
+        ]
+      ],
+      "median_seconds": [
+        0.940405,
+        0.700717
+      ],
+      "peak_rss_bytes": [
+        [
+          89128960
+        ],
+        [
+          89112576
+        ]
+      ],
+      "median_peak_rss_bytes": [
+        89128960,
+        89112576
+      ],
+      "analysis_calls": [
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:616:24 revision=1 nodes=60006"
+        ],
+        [
+          "src/check.rs:592:36 revision=1 nodes=60006",
+          "src/check.rs:620:24 revision=1 nodes=60006"
+        ]
+      ]
+    }
+  ]
+}
