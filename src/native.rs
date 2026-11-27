@@ -994,7 +994,7 @@ fn verify_native<'a>(
                 inputs,
                 files,
                 ..
-            } => criteria.push((id, inputs.as_slice(), *code, files.as_ref())),
+            } => criteria.push((id, inputs.as_slice(), *code, files.as_deref())),
             Node::Requirement {
                 expected_result: Some(expected),
                 substitute,

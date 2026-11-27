@@ -131,7 +131,7 @@ impl Propagation {
                         allowed_file_effects: None,
                         file_read_limits: None,
                         forbid_calls: None,
-                        parameter_flow: Some(flow),
+                        parameter_flow: Some(Box::new(flow)),
                         statement,
                         targets: vec![self.target],
                         expected_result: None,

@@ -1233,10 +1233,12 @@ pub enum Node {
         allowed_file_effects: Option<FileEffectPolicy>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         file_read_limits: Option<Vec<FileReadLimit>>,
+        // Sparse requirements keep their larger fields out of line. The
+        // largest inline variant determines the allocation size of every Node.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        forbid_calls: Option<CallScope>,
+        forbid_calls: Option<Box<CallScope>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        parameter_flow: Option<ParameterFlow>,
+        parameter_flow: Option<Box<ParameterFlow>>,
         statement: String,
         targets: Vec<Id>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1247,7 +1249,7 @@ pub enum Node {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         inputs: Vec<Input>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        files: Option<FileCheck>,
+        files: Option<Box<FileCheck>>,
     },
 }
 
@@ -1360,7 +1362,7 @@ macro_rules! archive_reference {
 }
 
 macro_rules! node_edges {
-    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident) => {
+    ($node:expr, $child:ident, $reference:ident, $permissions:ident, $literal_fields:ident, $borrow:ident) => {
         match $node {
             Node::Module {
                 functions, exports, ..
@@ -1682,7 +1684,7 @@ macro_rules! node_edges {
                     sources,
                     target_parameter,
                     ..
-                }) = parameter_flow
+                }) = parameter_flow.$borrow()
                 {
                     $reference!(target_parameter);
                     for ParameterSource {
@@ -1697,7 +1699,7 @@ macro_rules! node_edges {
                 if let Some(CallScope {
                     modules,
                     except_callers,
-                }) = forbid_calls
+                }) = forbid_calls.$borrow()
                 {
                     for module in modules {
                         $reference!(module);
@@ -1835,7 +1837,7 @@ impl Node {
                 let _ = $id;
             };
         }
-        node_edges!(self, child, ignore, ignore, ignore);
+        node_edges!(self, child, ignore, ignore, ignore, as_deref);
     }
 
     pub(crate) fn dependencies(&self, mut visit: impl FnMut(Id)) {
@@ -1887,7 +1889,14 @@ impl Node {
                 }
             };
         }
-        node_edges!(self, child, reference, permissions, literal_fields);
+        node_edges!(
+            self,
+            child,
+            reference,
+            permissions,
+            literal_fields,
+            as_deref
+        );
     }
 
     pub(crate) fn map_ids(&mut self, mut map: impl FnMut(Id) -> Id) {
@@ -1922,7 +1931,14 @@ impl Node {
                     .collect();
             };
         }
-        node_edges!(self, child, reference, permissions, literal_fields);
+        node_edges!(
+            self,
+            child,
+            reference,
+            permissions,
+            literal_fields,
+            as_deref_mut
+        );
     }
 }
 

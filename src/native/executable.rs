@@ -139,7 +139,7 @@ pub(super) fn verify<'a>(
             let matches_current = |&(id, inputs, expected, files): &Criterion<'_>| {
                 matches!(program.graph().nodes.get(&id), Some(Node::Requirement {
                     inputs: current_inputs, exit_code: Some(code), files: current_files, ..
-                }) if current_inputs == inputs && *code == expected && current_files.as_ref() == files)
+                }) if current_inputs == inputs && *code == expected && current_files.as_deref() == files)
             };
             let passed = &verified.evidence.passed;
             passed.get(&first).copied().filter(|execution| {

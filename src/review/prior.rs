@@ -483,7 +483,7 @@ pub(super) fn run(
                     .as_ref()
                     .is_some_and(|types| executable_inputs_match(types, inputs, *expected))
             {
-                executable.push((id, inputs, *expected, files.as_ref()));
+                executable.push((id, inputs, *expected, files.as_deref()));
             } else {
                 rows.push(unavailable(
                     id,

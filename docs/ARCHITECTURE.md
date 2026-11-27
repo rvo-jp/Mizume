@@ -32,6 +32,16 @@ macOS arm64 で独立関数2,000件と1万件を用意し、成功条件ごと�
 
 再計測には、基準版 `9510591` と変更版を `cargo build --release --locked` で個別に作成し、リポジトリのルートで `python3 -m benchmarks.migration.release_analysis /path/to/baseline /path/to/candidate --functions 10000 --repetitions 7` を実行する。回数の照合では `check::analyze` に `#[track_caller]` を付け、呼び出し元・リビジョン・ノード件数を `MIZUME_ANALYSIS ` で始まる行として標準エラーに出力した。両版の計数用バイナリは `--trace` に渡せる。
 
+### SPG のノードが占めるメモリ
+
+Rust の列挙型では、整数ノードも最大の変種と同じ大きさの領域を使う。保持要求にだけ入る呼び出し範囲、引数伝播、ファイル試験の三つを、実際に存在する場合だけ別に確保する。macOS arm64 の Rust 1.96.1 では、`Node` が432バイトから304バイトになった。
+
+MCP を開いて既存 SPG の整数ノードを一つ変更する操作を、新旧で各5回ずつ計測した。60,001ノードの最大常駐メモリの中央値は106.1→84.2 MiB、ファイル試験2,000件を含む62,000ノードでは112.4→90.0 MiB。26,000ノードのうち20,000件がファイル試験の場合も76.1→68.6 MiBだった。応答と保存済み SPG は各比較で一致し、完全な MCP スキーマも一致した。60,001ノードの経過時間の中央値は両版とも約121 msで、改善として確認できたのはメモリ使用量。 [各試行と処理系のハッシュ](measurements/graph-node-memory/results.json)
+
+```sh
+python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume
+```
+
 ### ネイティブ出力のアーキテクチャ
 
 macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
