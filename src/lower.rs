@@ -173,6 +173,7 @@ pub(crate) fn declare_imports(
         if let Node::CResource {
             acquire,
             acquire_params,
+            acquire_borrow,
             release,
             release_returns,
             release_retry,
@@ -181,11 +182,14 @@ pub(crate) fn declare_imports(
         {
             let result =
                 release_returns.map_or(Cow::Borrowed("void"), |ty| llvm_type(ty.graph_type()));
-            let parameters = acquire_params
+            let mut parameters = acquire_params
                 .iter()
                 .map(|ty| llvm_type(ty.graph_type()))
-                .collect::<Vec<_>>()
-                .join(", ");
+                .collect::<Vec<_>>();
+            if let Some(borrow) = acquire_borrow {
+                parameters.insert(borrow.argument.unwrap_or(0), Cow::Borrowed("ptr"));
+            }
+            let parameters = parameters.join(", ");
             writeln!(
                 module,
                 "declare ptr @{acquire}({parameters})\ndeclare {result} @{release}(ptr)"
@@ -736,6 +740,7 @@ write_done_{id}:"#
     fn with_c_resource(&mut self, scope: Id) {
         let Node::WithCResource {
             resource,
+            acquire_scope,
             ref args,
             body,
             on_unavailable,
@@ -748,6 +753,7 @@ write_done_{id}:"#
         let Node::CResource {
             acquire,
             acquire_params,
+            acquire_borrow,
             release,
             release_returns,
             release_retry,
@@ -756,15 +762,22 @@ write_done_{id}:"#
         else {
             unreachable!("resource scope was validated");
         };
-        let arguments = acquire_params
+        let mut arguments = acquire_params
             .iter()
             .zip(args)
             .map(|(ty, &argument)| {
                 let value = self.expression(argument);
                 format!("{} {value}", llvm_type(ty.graph_type()))
             })
-            .collect::<Vec<_>>()
-            .join(", ");
+            .collect::<Vec<_>>();
+        if let Some(borrow) = acquire_borrow {
+            let owner = acquire_scope.expect("parent acquisition scope was validated");
+            arguments.insert(
+                borrow.argument.unwrap_or(0),
+                format!("ptr %resource_{owner}"),
+            );
+        }
+        let arguments = arguments.join(", ");
         writeln!(
             self.body,
             r#"  %resource_{scope} = call ptr @{acquire}({arguments})

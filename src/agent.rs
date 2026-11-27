@@ -438,6 +438,7 @@ fn node_schema(id: &Value) -> Value {
     for name in [
         "resource",
         "scope",
+        "acquire_scope",
         "on_unavailable",
         "release_result",
         "on_release_retained",
@@ -452,6 +453,7 @@ fn node_schema(id: &Value) -> Value {
     fields["acquire_params"] = json!({"type":"array","items":{"enum":["i32","u32","size"]}});
     fields["borrow"] = json!({"type":"object","required":["resource"],"additionalProperties":false,
         "properties":{"resource":id,"argument":{"type":"integer","minimum":0}}});
+    fields["acquire_borrow"] = fields["borrow"].clone();
     let position = json!({"type":"integer","minimum":0});
     fields["layout"] = json!({"type":"object","required":["arguments"],"additionalProperties":false,
     "properties":{"on_overflow":literal_schema(),"on_negative_length":literal_schema(),"arguments":{"type":"array","items":{"oneOf":[
@@ -1589,6 +1591,14 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
             return Some("binding");
         }
+        Node::CResource {
+            acquire_borrow: Some(borrow),
+            ..
+        } if borrow.resource == target => return Some("acquire_borrow"),
+        Node::WithCResource {
+            acquire_scope: Some(owner),
+            ..
+        } if *owner == target => return Some("acquire_scope"),
         Node::WithCResource {
             release_result: Some(binding),
             ..

@@ -887,6 +887,8 @@ pub enum Node {
         acquire: String,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         acquire_params: Vec<CAbiType>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        acquire_borrow: Option<CResourceBorrow>,
         release: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         release_returns: Option<CAbiType>,
@@ -1008,6 +1010,8 @@ pub enum Node {
     },
     WithCResource {
         resource: Id,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        acquire_scope: Option<Id>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         args: Vec<Id>,
         body: Id,
@@ -1364,6 +1368,7 @@ macro_rules! node_edges {
             }
             Node::WithCResource {
                 resource,
+                acquire_scope,
                 args,
                 body,
                 on_unavailable,
@@ -1371,6 +1376,9 @@ macro_rules! node_edges {
                 on_release_retained,
             } => {
                 $reference!(resource);
+                if let Some(owner) = acquire_scope {
+                    $reference!(owner);
+                }
                 if let Some(binding) = release_result {
                     $reference!(binding);
                 }
@@ -1562,7 +1570,16 @@ macro_rules! node_edges {
                     $reference!(resource);
                 }
             }
-            Node::CResource { archive, .. } => archive_reference!(archive, $reference),
+            Node::CResource {
+                archive,
+                acquire_borrow,
+                ..
+            } => {
+                archive_reference!(archive, $reference);
+                if let Some(CResourceBorrow { resource, .. }) = acquire_borrow {
+                    $reference!(resource);
+                }
+            }
             Node::NativeArchive { .. }
             | Node::Size { .. }
             | Node::I32 { .. }

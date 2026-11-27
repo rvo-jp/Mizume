@@ -1113,6 +1113,7 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
             Node::CResource {
                 c_tag,
                 acquire_params,
+                acquire_borrow,
                 release_returns,
                 require_release_result,
                 release_retry,
@@ -1139,6 +1140,22 @@ fn structure(graph: &Graph, memberships: &BTreeMap<Id, Membership>, analysis: &m
                         "invalid_c_resource",
                         id,
                         "provide an opaque C struct tag or void, scalar acquisition parameters and a void or scalar release result",
+                    );
+                }
+                if let Some(borrow) = acquire_borrow
+                    && (borrow.resource == id
+                        || !matches!(
+                            graph.nodes.get(&borrow.resource),
+                            Some(Node::CResource { .. })
+                        )
+                        || borrow
+                            .argument
+                            .is_some_and(|position| position > acquire_params.len()))
+                {
+                    analysis.error(
+                        "invalid_c_acquire_borrow",
+                        id,
+                        "select a different declared parent resource and a valid pointer position",
                     );
                 }
                 if *require_release_result && release_returns.is_none() {
@@ -1736,6 +1753,7 @@ impl Checker<'_> {
                 }
                 Node::WithCResource {
                     resource,
+                    acquire_scope,
                     args,
                     body,
                     on_unavailable,
@@ -1745,12 +1763,19 @@ impl Checker<'_> {
                     match self.graph.nodes.get(resource) {
                         Some(Node::CResource {
                             acquire_params,
+                            acquire_borrow,
                             release_returns,
                             require_release_result,
                             release_retry,
                             ..
                         }) => {
                             self.c_arguments(statement, args, acquire_params, scope);
+                            self.c_resource_scope(
+                                statement,
+                                *acquire_borrow,
+                                *acquire_scope,
+                                scope,
+                            );
                             self.c_release_result(
                                 statement,
                                 *release_result,
@@ -2078,6 +2103,21 @@ impl Checker<'_> {
             }
             return None;
         };
+        self.c_resource_scope(id, *borrow, resource_scope, scope);
+        self.c_arguments(id, args, &signature.params, scope);
+        Some(result.as_ref().map_or_else(
+            || signature.returns.graph_type(),
+            |result| Type::Record(result.record),
+        ))
+    }
+
+    fn c_resource_scope(
+        &mut self,
+        id: Id,
+        borrow: Option<CResourceBorrow>,
+        resource_scope: Option<Id>,
+        scope: &Scope,
+    ) {
         let compatible_scope = match (borrow, resource_scope) {
             (None, None) => true,
             (Some(borrow), Some(owner)) => scope.resources.get(&owner) == Some(&borrow.resource),
@@ -2090,11 +2130,6 @@ impl Checker<'_> {
                 "use the matching resource inside its active scope",
             );
         }
-        self.c_arguments(id, args, &signature.params, scope);
-        Some(result.as_ref().map_or_else(
-            || signature.returns.graph_type(),
-            |result| Type::Record(result.record),
-        ))
     }
 
     fn c_arguments(&mut self, id: Id, args: &[Id], params: &[CAbiType], scope: &Scope) {

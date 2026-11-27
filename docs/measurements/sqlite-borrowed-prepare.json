@@ -1,0 +1,77 @@
+{
+  "mizume": {
+    "checked": 4,
+    "diagnostics": {
+      "invalid_position": "invalid_c_acquire_borrow",
+      "missing_scope": "invalid_c_resource_scope",
+      "other_function": "invalid_c_resource_scope",
+      "persistent_applied_to_short": [
+        "function_example_failed"
+      ],
+      "self_scope": "invalid_c_resource_scope"
+    },
+    "values": {
+      "prepare_once": [
+        -7,
+        142
+      ],
+      "prepare_reused": [
+        -7,
+        84
+      ]
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "mutated_values": {
+        "prepare_once": [
+          -7,
+          42
+        ],
+        "prepare_reused": [
+          -7,
+          84
+        ]
+      },
+      "policy_mismatches": [
+        "prepare_once"
+      ],
+      "values": {
+        "prepare_once": [
+          -7,
+          142
+        ],
+        "prepare_reused": [
+          -7,
+          84
+        ]
+      }
+    },
+    "rust": {
+      "mutated_values": {
+        "prepare_once": [
+          -7,
+          42
+        ],
+        "prepare_reused": [
+          -7,
+          84
+        ]
+      },
+      "policy_mismatches": [
+        "prepare_once"
+      ],
+      "values": {
+        "prepare_once": [
+          -7,
+          142
+        ],
+        "prepare_reused": [
+          -7,
+          84
+        ]
+      }
+    }
+  },
+  "sqlite": "3.20.0"
+}

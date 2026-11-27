@@ -54,7 +54,7 @@ enum CDeclaration<'a> {
         resource_tag: Option<&'a str>,
         arguments: Cow<'a, [CArgument]>,
     },
-    Acquire(&'a str, &'a [CAbiType]),
+    Acquire(&'a str, &'a [CAbiType], Option<(usize, &'a str)>),
     Release(&'a str, Option<CAbiType>),
 }
 
@@ -129,6 +129,7 @@ fn render_c_header(
                     c_tag,
                     acquire,
                     acquire_params,
+                    acquire_borrow,
                     release,
                     release_returns,
                     release_retry,
@@ -137,9 +138,21 @@ fn render_c_header(
                     if c_tag != C_VOID_RESOURCE_TAG {
                         tags.insert(c_tag);
                     }
+                    let parent = acquire_borrow.map(|borrow| {
+                        let Node::CResource {
+                            c_tag: parent_tag, ..
+                        } = &graph.nodes[&borrow.resource]
+                        else {
+                            unreachable!("native acquisition borrow was validated");
+                        };
+                        if parent_tag != C_VOID_RESOURCE_TAG {
+                            tags.insert(parent_tag);
+                        }
+                        (borrow.argument.unwrap_or(0), parent_tag.as_str())
+                    });
                     declarations.insert(
                         acquire.as_str(),
-                        CDeclaration::Acquire(c_tag, acquire_params),
+                        CDeclaration::Acquire(c_tag, acquire_params, parent),
                     );
                     declarations.insert(
                         release.as_str(),
@@ -196,18 +209,23 @@ fn render_c_header(
                 signature.returns().c_spelling().to_owned(),
                 c_parameters(signature, resource_tag, &arguments),
             ),
-            CDeclaration::Acquire(tag, params) => (
-                c_resource_pointer(tag).into_owned(),
-                if params.is_empty() {
-                    "void".into()
-                } else {
-                    params
-                        .iter()
-                        .map(|ty| ty.c_spelling())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                },
-            ),
+            CDeclaration::Acquire(tag, params, parent) => {
+                let mut arguments: Vec<_> = params
+                    .iter()
+                    .map(|ty| Cow::Borrowed(ty.c_spelling()))
+                    .collect();
+                if let Some((position, parent)) = parent {
+                    arguments.insert(position, c_resource_pointer(parent));
+                }
+                (
+                    c_resource_pointer(tag).into_owned(),
+                    if arguments.is_empty() {
+                        "void".into()
+                    } else {
+                        arguments.join(", ")
+                    },
+                )
+            }
             CDeclaration::Release(tag, output) => (
                 output.map_or("void", CAbiType::c_spelling).to_owned(),
                 c_resource_pointer(tag).into_owned(),
