@@ -237,9 +237,9 @@ fn emit_fold_schedules(
             fold_parallel::Update::Finite {
                 function,
                 fields,
-                phase,
+                mode,
             } => (
-                emit_finite_fold(id, fold.ty, *function, *fields, *phase, module),
+                emit_finite_fold(id, fold.ty, *function, *fields, mode, module),
                 Vec::new(),
             ),
         };
@@ -348,7 +348,7 @@ fn emit_independent_fold(
         "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
     )
     .unwrap();
-    emit_fold_summary(id, Type::I32, 1, None, &updates, module);
+    emit_fold_summary(id, Type::I32, 1, &[], &updates, module);
     (updates.len(), columns)
 }
 
@@ -403,7 +403,7 @@ fn emit_coupled_fold(
             format!("{{ {} }}", initial.join(", ")),
         ));
     }
-    emit_fold_summary(id, state, fields, None, &updates, module);
+    emit_fold_summary(id, state, fields, &[], &updates, module);
     updates.len() * fields
 }
 
@@ -412,19 +412,29 @@ fn emit_finite_fold(
     state: Type,
     function: Id,
     fields: usize,
-    phase: usize,
+    mode: &[usize],
     module: &mut String,
 ) -> usize {
     let ty = llvm_type(state);
     writeln!(module,
-        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state\n  %phase = extractvalue {ty} %original, {phase}\n  %start = select i1 %phase, i64 {fields}, i64 0\n  %selected = getelementptr i32, ptr %summary, i64 %start"
+        "define internal void @mizume.fold.merge.{id}(ptr %state, ptr %summary, i64 %length, ptr %powers) {{\nentry:\n  %original = load {ty}, ptr %state"
+    ).unwrap();
+    let mut mode_index = "0".to_owned();
+    for (bit, &field) in mode.iter().enumerate() {
+        writeln!(module,
+            "  %flag{bit} = extractvalue {ty} %original, {field}\n  %bit{bit} = zext i1 %flag{bit} to i64\n  %shifted{bit} = shl i64 %bit{bit}, {bit}\n  %mode{bit} = or i64 {mode_index}, %shifted{bit}"
+        ).unwrap();
+        mode_index = format!("%mode{bit}");
+    }
+    writeln!(module,
+        "  %start = mul i64 {mode_index}, {fields}\n  %selected = getelementptr i32, ptr %summary, i64 %start"
     ).unwrap();
     let mut record = "%original".to_owned();
     for field in 0..fields {
         writeln!(module,
             "  %part_ptr{field} = getelementptr i32, ptr %selected, i64 {field}\n  %part{field} = load i32, ptr %part_ptr{field}"
         ).unwrap();
-        let field_ty = if field == phase {
+        let field_ty = if mode.contains(&field) {
             writeln!(module, "  %joined{field} = trunc i32 %part{field} to i1").unwrap();
             "i1"
         } else {
@@ -442,17 +452,25 @@ fn emit_finite_fold(
         record = next;
     }
     writeln!(module, "  store {ty} {record}, ptr %state\n  ret void\n}}").unwrap();
-    let initial: Vec<_> = (0..fields)
-        .map(|field| if field == phase { "i1 true" } else { "i32 0" })
+    let modes = 1usize << mode.len();
+    let updates: Vec<_> = (0..modes)
+        .map(|index| {
+            let initial: Vec<_> = (0..fields)
+                .map(
+                    |field| match mode.iter().position(|&mode_field| mode_field == field) {
+                        Some(bit) if index & (1 << bit) != 0 => "i1 true",
+                        Some(_) => "i1 false",
+                        None => "i32 0",
+                    },
+                )
+                .collect();
+            (
+                ("mizume.fn", function),
+                format!("{{ {} }}", initial.join(", ")),
+            )
+        })
         .collect();
-    let updates = [
-        (("mizume.fn", function), "zeroinitializer".to_owned()),
-        (
-            ("mizume.fn", function),
-            format!("{{ {} }}", initial.join(", ")),
-        ),
-    ];
-    emit_fold_summary(id, state, fields, Some(phase), &updates, module);
+    emit_fold_summary(id, state, fields, mode, &updates, module);
     updates.len() * fields
 }
 
@@ -460,7 +478,7 @@ fn emit_fold_summary(
     id: Id,
     state: Type,
     fields: usize,
-    phase: Option<usize>,
+    mode: &[usize],
     updates: &[((&str, Id), String)],
     module: &mut String,
 ) {
@@ -499,7 +517,7 @@ fn emit_fold_summary(
             } else {
                 format!("%value{update}")
             };
-            if phase == Some(field) {
+            if mode.contains(&field) {
                 writeln!(module, "  %flag{slot} = zext i1 {value} to i32").unwrap();
                 value = format!("%flag{slot}");
             }

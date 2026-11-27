@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 pub(crate) const MAX_LANES: u8 = 4;
 pub(crate) const MIN_LANE_BYTES: u32 = 256 * 1024;
+// Bound the number of starting modes evaluated in each segment.
+const MAX_MODE_BITS: usize = 2;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Join {
@@ -38,7 +40,7 @@ pub(crate) enum Update {
     Finite {
         function: Id,
         fields: usize,
-        phase: usize,
+        mode: Vec<usize>,
     },
 }
 
@@ -119,9 +121,9 @@ impl Plan {
                             join(source, function, table)
                         })
                     },
-                    |function, record, phase| {
+                    |function, record, mode| {
                         *record_proofs.entry(function).or_insert_with(|| {
-                            equivalence::prove_record_byte_update(source, function, record, phase)
+                            equivalence::prove_record_byte_update(source, function, record, mode)
                         })
                     },
                 )
@@ -155,7 +157,7 @@ fn fold_steps(
     byte: Id,
     update: Id,
     mut prove: impl FnMut(Id, Id) -> Result<Join, &'static str>,
-    mut prove_record: impl FnMut(Id, Id, Option<Id>) -> Result<bool, &'static str>,
+    mut prove_record: impl FnMut(Id, Id, &[Id]) -> Result<bool, &'static str>,
 ) -> Result<Fold, &'static str> {
     const UNSUPPORTED: &str = "unsupported_update_shape";
     let Node::Parameter { ty, .. } = graph.nodes[&state] else {
@@ -168,32 +170,34 @@ fn fold_steps(
             if fields.is_empty() {
                 return Err(UNSUPPORTED);
             }
-            let mut phase = None;
+            let mut mode = Vec::new();
             for (index, field) in fields.iter().enumerate() {
                 match graph.nodes[field] {
                     Node::RecordField { ty: Type::I32, .. } => {}
-                    Node::RecordField { ty: Type::Bool, .. } if phase.is_none() => {
-                        phase = Some(index);
+                    Node::RecordField { ty: Type::Bool, .. } if mode.len() < MAX_MODE_BITS => {
+                        mode.push(index);
                     }
                     _ => return Err(UNSUPPORTED),
                 }
             }
             let function = step(graph, update, state, byte, None, ty).ok_or(UNSUPPORTED)?;
-            if !prove_record(function, record, phase.map(|index| fields[index]))? {
-                return Err(if phase.is_some() {
-                    "counter_dependent_transition"
-                } else {
+            let mode_fields: Vec<_> = mode.iter().map(|&index| fields[index]).collect();
+            if !prove_record(function, record, &mode_fields)? {
+                return Err(if mode.is_empty() {
                     "nonlinear_transition"
+                } else {
+                    "counter_dependent_transition"
                 });
             }
             let fields = fields.len();
-            let update = match phase {
-                Some(phase) => Update::Finite {
+            let update = if mode.is_empty() {
+                Update::Coupled { function, fields }
+            } else {
+                Update::Finite {
                     function,
                     fields,
-                    phase,
-                },
-                None => Update::Coupled { function, fields },
+                    mode,
+                }
             };
             return Ok(Fold { ty, update });
         }

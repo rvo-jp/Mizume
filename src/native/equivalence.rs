@@ -109,10 +109,10 @@ pub(super) fn prove_record_byte_update(
     graph: &Graph,
     function: Id,
     record: Id,
-    phase: Option<Id>,
+    mode: &[Id],
 ) -> Result<bool, &'static str> {
     prove_byte_condition(graph, function, |signature| {
-        smt::record_byte_query(graph, function, record, signature, phase)
+        smt::record_byte_query(graph, function, record, signature, mode)
     })
 }
 

@@ -596,7 +596,7 @@ pub(super) fn record_byte_query(
     function: Id,
     record: Id,
     signature: &Boundary,
-    phase: Option<Id>,
+    mode: &[Id],
 ) -> Lowered<(String, Strategy)> {
     let mut lower = Lower::new(graph, "step");
     lower.function(function, 0)?;
@@ -614,12 +614,12 @@ pub(super) fn record_byte_query(
     writeln!(query, "(assert (bvult {byte} (_ bv256 32)))").unwrap();
     query.push_str(&before);
     let step = lower.symbol(function);
-    if let Some(phase) = phase {
+    if !mode.is_empty() {
         let reset = pack(
             fields
                 .iter()
                 .map(|&field| {
-                    if field == phase {
+                    if mode.contains(&field) {
                         bit_term(Type::Bool, field_symbol(state, field))
                     } else {
                         bit_vector(0, 32)
@@ -650,25 +650,24 @@ pub(super) fn record_byte_query(
     for &field in fields {
         let layout = lower.packed_fields[&field];
         let origin = layout.extract("basis0");
-        let expected = match phase {
-            Some(phase) if phase == field => origin,
-            Some(_) => format!("(bvadd {} {origin})", field_symbol(state, field)),
-            None => fields
+        let mode_field = mode.contains(&field);
+        let expected = if mode.is_empty() {
+            fields
                 .iter()
                 .enumerate()
                 .fold(origin.clone(), |expected, (index, &source)| {
                     let basis = layout.extract(&format!("basis{}", index + 1));
                     let input = field_symbol(state, source);
                     format!("(bvadd {expected} (bvmul {input} (bvsub {basis} {origin})))")
-                }),
+                })
+        } else if mode_field {
+            origin
+        } else {
+            format!("(bvadd {} {origin})", field_symbol(state, field))
         };
         let actual = field_symbol(BEFORE, field);
         let after = field_symbol(AFTER, field);
-        let output_sort = if phase == Some(field) {
-            "Bool"
-        } else {
-            "(_ BitVec 32)"
-        };
+        let output_sort = if mode_field { "Bool" } else { "(_ BitVec 32)" };
         writeln!(query, "(define-fun {after} () {output_sort} {expected})").unwrap();
         different.push(format!("(distinct {actual} {after})"));
     }

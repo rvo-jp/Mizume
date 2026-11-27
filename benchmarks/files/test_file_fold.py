@@ -17,6 +17,7 @@ from benchmarks.files.derive_coupled_join import (
     reference as coupled_totals,
     seed as seed_coupled,
 )
+from benchmarks.files.derive_crlf_join import boundary_case, observe as observe_crlf, seed as seed_crlf
 from benchmarks.files.derive_fold_lookup import seed as seed_lookup
 from benchmarks.files.derive_finite_join import (
     EXCEPTION_BYTE as FINITE_WITNESS_BYTE,
@@ -550,6 +551,22 @@ class FileFoldTests(unittest.TestCase):
                     self.assertEqual(status.returncode, 0, status)
                     self.assertEqual(tuple(map(int, outgoing.read_text().splitlines())), (FINITE_WITNESS_COUNT, 1))
                 self.assertEqual(self.project.read_bytes(), source)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_finite_join_keeps_both_flags_across_parallel_ranges(self):
+        seed_crlf(self.binary, self.project)
+        result = self.success("deliver", revision=1, output="crlf", edits=[], fold_parallel_lanes=4)
+        self.assertEqual(result["fold_parallel"]["finite_folds"], 1)
+        window = 1024 * 1024
+        contents = boundary_case(window // 4)
+        contents += b"2,x," + b"y" * (window - len(contents) - 6) + b"\r\n"
+        program = self.folder / "crlf"
+        observe_crlf(program, contents, (False, True, 0), (2, 0, 0))
+        contents = b"\n" + b"x" * (window - 3) + b"\r\n"
+        for quoted in (False, True):
+            for previous_cr in (False, True):
+                expected_rows = 37 if quoted else 38 + int(previous_cr)
+                observe_crlf(program, contents, (quoted, previous_cr, 37), (expected_rows, quoted, 0))
 
 
 if __name__ == "__main__":
