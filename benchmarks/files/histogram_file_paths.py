@@ -163,6 +163,63 @@ def recover_destination(binary, work):
                 downstream_passed=checked, later_regression=body["diagnostics"][0])
 
 
+
+def review_file_roles(binary, work):
+    results = {}
+    for variant in ("changed_route", "unchanged_roles", "unknown_origin"):
+        path = work / variant / "candidate.spg.json"
+        target, source, output = fixture(path)
+        require(binary, path, target, source, output, False)
+        approved = path.with_name("before.spg.json")
+        approved.write_bytes(path.read_bytes())
+        revision, change, save = edits(path, source, output)
+        if variant != "changed_route":
+            rewritten = False
+            for edit in change:
+                if edit["op"] == "insert" and edit["node"] == dict(kind="read", binding=source):
+                    assert not rewritten
+                    edit["node"] = (dict(kind="read", binding=output) if variant == "unchanged_roles"
+                                    else dict(kind="hole", ty="path"))
+                    rewritten = True
+            assert rewritten
+        run, receipt = call(binary, path, "apply", dict(revision=revision, edits=change,
+                                                       verify=variant != "unknown_origin"))
+        if run["isError"]:
+            raise ValueError(receipt)
+        before = path.read_bytes()
+        response, review = call(binary, path, "review", dict(base=approved.name,
+                            section="file_effect_changes", revision=receipt["revision"]))
+        assert not response["isError"] and review["next_after"] is None, review
+        assert review["revision"] == receipt["revision"] and review["base_revision"] == revision
+        assert path.read_bytes() == before
+        summary = review["file_effect_changes"]
+        assert summary["affected_boundaries"] == 1 and summary["unknown_before"] == 0, summary
+        if variant == "unchanged_roles":
+            assert summary["with_access_changes"] == summary["unknown_after"] == 0 and not review["items"]
+        else:
+            row, = review["items"]
+            assert row["id"] == target and row["removed_possible_access"]["count"] == 0
+            delta, = row["added_possible_access"]["samples"]
+            assert delta["effect"] == "write" and delta["witness"] == dict(function=target, operation=save)
+            assert summary["with_access_changes"] == row["added_possible_access"]["count"] == 1
+            if variant == "changed_route":
+                assert delta["argument"] == 0 and summary["unknown_after"] == 0
+            else:
+                assert delta["argument"] is None and summary["unknown_after"] == 1
+                assert set(row["unknown_after"]) == {"hole", "write_origin"}
+        record = dict(file_effect_changes=summary, items=review["items"],
+                      saved_checks=len(receipt.get("verified_requirements", [])))
+        if variant != "unknown_origin":
+            before_output = native_probe(binary, path)
+            assert record["saved_checks"] == 9
+            good_result = expected(PROBE, "change").hex()
+            assert before_output["exit"] == 0
+            assert before_output["input_hex"] == (good_result if variant == "changed_route" else PROBE.hex())
+            assert before_output["output_hex"] == (b"previous".hex() if variant == "changed_route" else good_result)
+            record["withheld_native"] = before_output
+        results[variant] = record
+    return results
+
 def typed_controls(work):
     work.mkdir()
     sources = {
@@ -219,12 +276,15 @@ def main():
     selector = parser.add_mutually_exclusive_group()
     selector.add_argument("--coarse-only",action="store_true")
     selector.add_argument("--repair-only",action="store_true")
+    selector.add_argument("--review-only",action="store_true")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with tempfile.TemporaryDirectory(prefix="mizume-histogram-file-policy-") as temp:
         work = Path(temp).resolve()
         out = dict(archive_sha256=sha256(ARCHIVE.read_bytes()).hexdigest(), probe_bytes=len(PROBE))
-        if args.repair_only:
+        if args.review_only:
+            out["effect_review"] = review_file_roles(binary, work)
+        elif args.repair_only:
             out["repair"] = recover_destination(binary,work/"repair")
         else:
             out["kind_only"] = trial(binary,work/"coarse",False)

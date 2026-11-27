@@ -3,6 +3,7 @@ mod alignment;
 mod c_abi;
 pub(crate) mod evidence;
 mod fields;
+mod file_effects;
 mod impact;
 pub(crate) mod native_observations;
 pub(crate) mod plan;
@@ -26,6 +27,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
+    cell::OnceCell,
     collections::{BTreeMap, BTreeSet},
     ops::Bound::{Excluded, Unbounded},
     sync::Arc,
@@ -51,6 +53,7 @@ pub(crate) enum Section {
     ImpactPath,
     Preservation,
     Boundaries,
+    FileEffectChanges,
     Functions,
     Equivalence,
     Postcondition,
@@ -212,6 +215,7 @@ pub(crate) struct Comparison {
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,
     functions: BTreeMap<Id, Change>,
     pending_checks: usize,
+    file_effect_changes: OnceCell<file_effects::Comparison>,
     unchanged_dispatch_examples: BTreeSet<Id>,
     shared_library_examples: usize,
     baseline_observations: replay_cache::Observations,
@@ -428,6 +432,7 @@ impl Comparison {
             boundaries,
             functions,
             pending_checks: current.holes.len() + current_pending.len(),
+            file_effect_changes: OnceCell::new(),
             unchanged_dispatch_examples,
             shared_library_examples,
             baseline_observations: Default::default(),
@@ -642,6 +647,7 @@ impl Comparison {
         let mut retained_scope = None;
         let mut c_abi_summary = None;
         let mut preservation_summary = None;
+        let mut file_effect_summary = None;
         let mut reused_examples = None;
         let mut shared_function_examples = 0;
         let mut recorded_baseline = 0;
@@ -780,6 +786,22 @@ impl Comparison {
                 |_| true,
                 |id, row| declaration_row(base, candidate, id, row.change, row),
             ),
+            Section::FileEffectChanges => {
+                let changes = self
+                    .file_effect_changes
+                    .get_or_init(|| file_effects::compare(baseline, candidate, boundaries));
+                file_effect_summary = Some(&changes.summary);
+                page(
+                    &changes.items,
+                    after,
+                    |_| true,
+                    |id, row| {
+                        let mut item = json!(row);
+                        item["id"] = json!(id);
+                        item
+                    },
+                )
+            }
             Section::Functions => page(
                 functions,
                 after,
@@ -816,6 +838,9 @@ impl Comparison {
         }
         if let Some(scope) = retained_scope {
             response["example_scope"] = scope;
+        }
+        if let Some(summary) = file_effect_summary {
+            response["file_effect_changes"] = json!(summary);
         }
         if let Some(summary) = c_abi_summary {
             response["prior_c_abi"] = json!(summary);

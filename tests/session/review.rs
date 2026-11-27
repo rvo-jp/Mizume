@@ -290,6 +290,99 @@ fn review_pages_affected_requirements_and_identifies_pending_static_checks() {
 }
 
 #[test]
+fn review_pages_changed_file_arguments_and_keeps_foreign_effects_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("candidate.spg.json");
+    let base = dir.path().join("base.spg.json");
+    let mut seed = Session::open(&path);
+    seed.ok(json!({"op":"begin","revision":0}));
+    let parameter =
+        |s: &mut Session, name| s.insert(json!({"kind":"parameter","name":name,"ty":"path"}));
+    let left = parameter(&mut seed, "left");
+    let right = parameter(&mut seed, "right");
+    let file = seed.insert(json!({"kind":"read","binding":left}));
+    let buffer = seed.insert(json!({"kind":"byte_buffer","name":"contents","source":file}));
+    let body = seed.insert(json!({"kind":"block","statements":[buffer]}));
+    let len = seed.insert(json!({"kind":"byte_len","buffer":buffer}));
+    let helper = seed.insert(
+        json!({"kind":"function","name":"read_length","params":[left,right],
+                                  "returns":"i32","body":body,"result":len}),
+    );
+    let mut exports = Vec::new();
+    let mut calls = Vec::new();
+    for index in 0..21 {
+        let params = [parameter(&mut seed, "a"), parameter(&mut seed, "b")];
+        let args = params
+            .iter()
+            .map(|id| seed.insert(json!({"kind":"read","binding":id})))
+            .collect::<Vec<_>>();
+        let call = seed.insert(json!({"kind":"call","function":helper,"args":args}));
+        let body = empty_block(&mut seed);
+        exports.push(seed.insert(
+            json!({"kind":"function","name":format!("entry{index}"),"params":params,
+                                       "returns":"i32","body":body,"result":call}),
+        ));
+        calls.push(call);
+    }
+    let result = seed.insert(json!({"kind":"i32","value":0}));
+    let body = empty_block(&mut seed);
+    let native = seed.insert(json!({"kind":"function","name":"native","params":[],
+                                  "returns":"i32","body":body,"result":result}));
+    let functions = [vec![helper.clone(), native.clone()], exports.clone()].concat();
+    let public = [exports.clone(), vec![native.clone()]].concat();
+    seed.insert(json!({"kind":"module","name":"boundary","functions":functions,"exports":public}));
+    let symbol = seed
+        .insert(json!({"kind":"c_export","symbol":"native_status","function":native,"arity":0}));
+    let imported = seed.insert(json!({"kind":"c_import","symbol":"external_status",
+                                      "signature":{"params":[],"returns":"i32"}}));
+    seed.ok(json!({"op":"commit"}));
+    seed.close();
+    fs::copy(&path, &base).unwrap();
+
+    let mut mcp = Session::open_as("mcp", &path);
+    initialize(&mut mcp, "2025-06-18");
+    let (error, receipt) = tool(
+        &mut mcp,
+        "apply",
+        json!({"revision":1,"edits":[
+            {"op":"replace","id":file,"node":{"kind":"read","binding":right}},
+            {"op":"replace","id":result,"node":{"kind":"unsafe_c_call","import":imported,"args":[]}}
+        ]}),
+    );
+    assert!(!error, "{receipt}");
+    let before = fs::read(&path).unwrap();
+    let args = json!({"base":"base.spg.json","revision":2,"section":"file_effect_changes"});
+    let (error, first) = tool(&mut mcp, "review", args.clone());
+    assert!(!error, "{first}");
+    let counts = json!({"affected_boundaries":23,"with_access_changes":21,"unknown_before":0,"unknown_after":2});
+    assert_eq!(first["file_effect_changes"], counts);
+    let row = |ordinal: usize| {
+        let evidence = |argument| {
+            json!({"count":1,"samples":[{"effect":"read","argument":argument,
+            "witness":{"function":helper,"operation":buffer,"first_call":calls[ordinal]}}]})
+        };
+        json!({"id":exports[ordinal],"added_possible_access":evidence(1),"removed_possible_access":evidence(0)})
+    };
+    assert_eq!(first["items"], json!((0..20).map(row).collect::<Vec<_>>()));
+    assert_eq!(first["next_after"], exports[19]);
+    let mut page = args;
+    page["after"] = first["next_after"].clone();
+    let (error, second) = tool(&mut mcp, "review", page);
+    assert!(!error, "{second}");
+    assert_eq!(second["file_effect_changes"], counts);
+    let unresolved = |id| {
+        json!({"id":id,"unknown_after":["external_call"],
+        "added_possible_access":{"count":0,"samples":[]},"removed_possible_access":{"count":0,"samples":[]}})
+    };
+    assert_eq!(
+        second["items"],
+        json!([row(20), unresolved(native), unresolved(symbol)])
+    );
+    assert_eq!(second["next_after"], Value::Null);
+    assert_eq!(fs::read(path).unwrap(), before);
+}
+
+#[test]
 fn review_surfaces_runtime_limit_changes_without_a_function_edit() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("candidate.spg.json");

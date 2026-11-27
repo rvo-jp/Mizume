@@ -1,0 +1,94 @@
+{
+  "archive_sha256": "1abcbb83bd15bac22794d770ebf661fed095c48516075d9b725b19ec039fbdd7",
+  "probe_bytes": 9,
+  "effect_review": {
+    "changed_route": {
+      "file_effect_changes": {
+        "affected_boundaries": 1,
+        "unknown_after": 0,
+        "unknown_before": 0,
+        "with_access_changes": 1
+      },
+      "items": [
+        {
+          "added_possible_access": {
+            "count": 1,
+            "samples": [
+              {
+                "argument": 0,
+                "effect": "write",
+                "witness": {
+                  "function": 203,
+                  "operation": 193
+                }
+              }
+            ]
+          },
+          "id": 203,
+          "removed_possible_access": {
+            "count": 0,
+            "samples": []
+          }
+        }
+      ],
+      "saved_checks": 9,
+      "withheld_native": {
+        "exit": 0,
+        "stdout": "",
+        "input_hex": "363509350a363609340a",
+        "output_hex": "70726576696f7573"
+      }
+    },
+    "unchanged_roles": {
+      "file_effect_changes": {
+        "affected_boundaries": 1,
+        "unknown_after": 0,
+        "unknown_before": 0,
+        "with_access_changes": 0
+      },
+      "items": [],
+      "saved_checks": 9,
+      "withheld_native": {
+        "exit": 0,
+        "stdout": "",
+        "input_hex": "414241424142414241",
+        "output_hex": "363509350a363609340a"
+      }
+    },
+    "unknown_origin": {
+      "file_effect_changes": {
+        "affected_boundaries": 1,
+        "unknown_after": 1,
+        "unknown_before": 0,
+        "with_access_changes": 1
+      },
+      "items": [
+        {
+          "added_possible_access": {
+            "count": 1,
+            "samples": [
+              {
+                "argument": null,
+                "effect": "write",
+                "witness": {
+                  "function": 203,
+                  "operation": 193
+                }
+              }
+            ]
+          },
+          "id": 203,
+          "removed_possible_access": {
+            "count": 0,
+            "samples": []
+          },
+          "unknown_after": [
+            "hole",
+            "write_origin"
+          ]
+        }
+      ],
+      "saved_checks": 0
+    }
+  }
+}
