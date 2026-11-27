@@ -16,7 +16,7 @@ use crate::{
         Baseline, ExampleScope, Projection, Section as ReviewSection,
         plan::MAX_REQUIREMENT_REVISIONS,
         proofs,
-        verification::{add_proof_reuse_counts, verify},
+        verification::{Verify, add_proof_reuse_counts, verify},
     },
 };
 use release_selection::{MAX_RELEASE_CANDIDATES, ReleaseSelection, select_release};
@@ -292,8 +292,10 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "verify",
-            "Run saved acceptance conditions. Use strict:true to fail if saved checks fail or remain unresolved. Use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed native observations and approved proofs of unchanged functions in this session. For an approved baseline, export_baseline_evidence records pure observations and export_library_evidence also records C return values and output assertions from a verified library.",
-            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"strict":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"},"export_library_evidence":{"type":"boolean"}}),
+            "Run saved acceptance conditions. Send api_case:{target,case,revision?} alone to run specific cases against one public API without storing examples. Targeted checks require a complete implementation without file or external effects. Use strict:true to fail if saved checks fail or remain unresolved. Use summary:true for counts and a few counterexamples. Supply reference:filename.spg.json when an earlier passing snapshot is available. A unique passing edit is returned in suggested_call; alternatives are in snapshot_diagnostics. Apply the revision-bound suggestion if it matches the intended change. Omit summary for all checks. Set reuse:true to reuse completed native observations and approved proofs of unchanged functions in this session. For an approved baseline, export_baseline_evidence records pure observations and export_library_evidence also records C return values and output assertions from a verified library.",
+            json!({"reference":{"type":"string"},"summary":{"type":"boolean"},"strict":{"type":"boolean"},"reuse":{"type":"boolean"},"export_baseline_evidence":{"type":"boolean"},"export_library_evidence":{"type":"boolean"},
+                "api_case":{"type":"object","additionalProperties":false,"required":["target","case"],
+                    "properties":{"target":id,"case":api_case,"revision":revision}}}),
             &[],
             true
         ),
@@ -566,6 +568,13 @@ fn tool(
 enum OverviewView {
     PublicApi,
     PublicCApi,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum VerificationRequest {
+    ApiCase { api_case: api_usage::NativeCase },
+    Saved(Verify),
 }
 
 #[derive(Deserialize)]
@@ -1031,7 +1040,10 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             apply(edits, kernel, Some(publication))
         }),
         "build" => with_args(args, |args| build(args, kernel)),
-        "verify" => with_args(args, |args| verify(kernel, args)),
+        "verify" => with_args(args, |args| match args {
+            VerificationRequest::ApiCase { api_case } => api_usage::observe_case(kernel, api_case),
+            VerificationRequest::Saved(saved) => verify(kernel, saved),
+        }),
         "review" => with_args(args, |args: Review| {
             if args.allow_toolchain_change && args.baseline_evidence.is_none() {
                 return Err(failure(

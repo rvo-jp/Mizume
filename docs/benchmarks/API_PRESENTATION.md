@@ -92,6 +92,12 @@ XXH32 のシード0と1について、上流の期待値を保存した同じ 1 
 python3 -m benchmarks.xxhash.xxhash_call_synthesis --api-examples
 ```
 
+実行例を登録していない `XXH32_probe_target` を追加し、同じ1 MiBの入力を `verify.api_case` に ID で渡した。保存例の照会は両方 `unrecorded`。実行ではシード0の期待値に `matches`、もとのシード1の期待値に `differs` を返した。後者では実測した戻り値も得た。前後の SPG はバイト単位で一致した。 [照会と実行の応答](../measurements/xxhash-api-native-case.json)
+
+```sh
+python3 -m benchmarks.xxhash.xxhash_call_synthesis --probe-api-example
+```
+
 ### 同じ戻り値で出力内容が異なる場合
 
 fmt 10.0.0 を使う二つの C ラッパーに `-1e100` を渡した。どちらも8を返すが、`report_number` は `-1.e+100`、`report_column` は `-01e+100` をバッファへ書く。同じ初期バッファから始まる保存例の ID で照会し、書き込み結果が違う入口を `differs`、一致する入口を `matches` と判定した。要求115バイト、応答457バイト。書き込み結果も入力のバイト列も照会に載らない。

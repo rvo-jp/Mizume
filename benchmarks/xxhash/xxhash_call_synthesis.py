@@ -405,12 +405,45 @@ def alias_example(binary, root):
     return dict(request=request, receipt=receipt, native=rows)
 
 
+def probe_api_example(binary, root):
+    projection = api_examples(binary, root)
+    graph = root / "application" / "solution.spg.json"
+    snapshot = json.loads(graph.read_bytes())
+    source, = [node for node in snapshot["nodes"].values() if node.get("symbol") == "XXH32_unseeded"]
+    name = "XXH32_probe_target"
+    reply, inserted = call(binary, graph, "apply", dict(revision=snapshot["revision"],
+        edits=[dict(op="insert", node=dict(source, symbol=name))]))
+    if reply["isError"]:
+        raise ValueError(inserted)
+    revision, target = inserted["revision"], inserted["inserted"][0]["id"]
+    before = graph.read_bytes()
+    results = {}
+    cases = dict(matching=projection["alternative"]["query"]["case"], differing=projection["query"]["case"])
+    for expected, case in cases.items():
+        selector = dict(view="public_c_api", names=[name], case=case, case_decision=True)
+        listed, saved = call(binary, graph, "overview", selector)
+        if listed["isError"] or saved["status"] != "unrecorded":
+            raise ValueError(saved)
+        request = dict(api_case=dict(target=target, revision=revision, case=case))
+        reply, observation = call(binary, graph, "verify", request)
+        result = {"case_index":0, "status":"matches"} if expected == "matching" else {
+            "case_index":0, "status":"differs", "actual_result":cases["matching"]["expected_result"],
+        }
+        if reply["isError"] or observation != dict(revision=revision, target=target, status="checked", cases=[result]):
+            raise ValueError(observation)
+        results[expected] = dict(saved=saved, request=request, result=observation)
+    if graph.read_bytes() != before:
+        raise ValueError("observing a case changed the saved program")
+    return dict(read_only=True, payload_bytes=projection["payload_bytes"], observations=results)
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--dispatch", action="store_true", help="select two functions using both values of a flag")
     parser.add_argument("--api-examples", action="store_true", help="compare APIs using a saved 1 MiB input by ID")
     parser.add_argument("--alias-example", action="store_true", help="commit a verified alias from that saved input")
+    parser.add_argument("--probe-api-example", action="store_true", help="run a saved input at an uncovered API")
     parser.add_argument("--compare-dispatch-review", type=Path, metavar="BEFORE",
                         help="compare branch-specific example selection with a binary using whole graph scope")
     args = parser.parse_args()
@@ -422,6 +455,9 @@ def main():
             return
         if args.api_examples:
             print(json.dumps(api_examples(binary, root), indent=2))
+            return
+        if args.probe_api_example:
+            print(json.dumps(probe_api_example(binary, root), indent=2))
             return
         if args.compare_dispatch_review is not None:
             assembled, saved = dispatch(binary, root)

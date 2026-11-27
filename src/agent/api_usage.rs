@@ -1,8 +1,10 @@
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
     check::{example_target_matches, return_value_compatible},
-    kernel::{Outcome, failure},
+    effects::EffectIndex,
+    kernel::{Kernel, Outcome, failure},
     model::{Graph, Id, Input, Literal, Membership, Node, ReturnValue},
+    native,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -432,6 +434,85 @@ pub(super) fn decision(
     result["coverage"] = json!(coverage);
     result["revision"] = json!(graph.revision);
     Ok(result)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NativeCase {
+    target: Id,
+    revision: Option<u32>,
+    case: ExampleQuery,
+}
+
+pub(super) fn observe_case(kernel: &Kernel, args: NativeCase) -> Outcome<Value> {
+    let graph = kernel.committed();
+    kernel.require_revision(args.revision.unwrap_or(graph.revision))?;
+    let cases = args.case.resolve(graph)?;
+    let first = &cases[0];
+    let target = args.target;
+    if !example_target_matches(
+        graph,
+        &graph.function_memberships(),
+        target,
+        first.expected.ty(),
+        &first.inputs,
+    ) {
+        return Err(failure(
+            "incompatible_api_case",
+            target,
+            "choose a public API with matching input and result types",
+        ));
+    }
+    let function = match graph.nodes[&target] {
+        Node::CExport { function, .. } => function,
+        _ => target,
+    };
+    let effects = EffectIndex::build(graph, false).report(function);
+    if effects.read.is_some()
+        || effects.write.is_some()
+        || effects.external_call.is_some()
+        || effects.pending.is_some()
+    {
+        return Ok(
+            json!({"revision":graph.revision,"target":target,"status":"blocked_effects","effects":effects}),
+        );
+    }
+    let requests: Vec<_> = cases
+        .iter()
+        .map(|case| {
+            (
+                target,
+                std::slice::from_ref(&target),
+                case.inputs.as_slice(),
+                &case.expected,
+            )
+        })
+        .collect();
+    let Some(observations) = native::probe_return_examples(graph, &requests)? else {
+        return Ok(json!({"revision":graph.revision,"target":target,"status":"inconclusive"}));
+    };
+    if observations.len() != cases.len() {
+        return Err(failure(
+            "invalid_native_result",
+            target,
+            "expected one observation per requested case",
+        ));
+    }
+    let observed: Vec<_> = observations.into_iter().enumerate().map(|(index, observation)| {
+        let mut row = json!({"case_index":index,"status":if observation.passed {"matches"} else {"differs"}});
+        if !observation.passed {
+            if let Some(actual) = observation.result.actual.and_then(|result| result.scalar())
+                && Some(actual) != cases[index].expected.scalar()
+            {
+                row["actual_result"] = json!(actual);
+            }
+            if let Some(output) = observation.result.outputs.iter().find(|output| output.first_difference.is_some()) {
+                row["output_difference"] = json!(output);
+            }
+        }
+        row
+    }).collect();
+    Ok(json!({"revision":graph.revision,"target":target,"status":"checked","cases":observed}))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]

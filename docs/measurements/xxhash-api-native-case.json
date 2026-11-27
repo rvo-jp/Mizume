@@ -1,0 +1,76 @@
+{
+  "read_only": true,
+  "payload_bytes": 1048576,
+  "observations": {
+    "matching": {
+      "saved": {
+        "coverage": {
+          "conflicting": 0,
+          "differs": 0,
+          "incompatible": 0,
+          "matches": 0,
+          "unrecorded": 1
+        },
+        "export": 710,
+        "revision": 12,
+        "status": "unrecorded"
+      },
+      "request": {
+        "api_case": {
+          "target": 710,
+          "revision": 12,
+          "case": {
+            "from_requirement": 709,
+            "expected_result": -1424674771
+          }
+        }
+      },
+      "result": {
+        "cases": [
+          {
+            "case_index": 0,
+            "status": "matches"
+          }
+        ],
+        "revision": 12,
+        "status": "checked",
+        "target": 710
+      }
+    },
+    "differing": {
+      "saved": {
+        "coverage": {
+          "conflicting": 0,
+          "differs": 0,
+          "incompatible": 0,
+          "matches": 0,
+          "unrecorded": 1
+        },
+        "export": 710,
+        "revision": 12,
+        "status": "unrecorded"
+      },
+      "request": {
+        "api_case": {
+          "target": 710,
+          "revision": 12,
+          "case": {
+            "from_requirement": 709
+          }
+        }
+      },
+      "result": {
+        "cases": [
+          {
+            "actual_result": -1424674771,
+            "case_index": 0,
+            "status": "differs"
+          }
+        ],
+        "revision": 12,
+        "status": "checked",
+        "target": 710
+      }
+    }
+  }
+}

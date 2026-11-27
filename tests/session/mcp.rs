@@ -1499,6 +1499,19 @@ fn mcp_api_case_combines_saved_observations_before_an_alias() {
         ]
     );
     let before = fs::read(&path).unwrap();
+    let (failed, observed) = tool(
+        &mut session,
+        "verify",
+        json!({"api_case":{"target":15,"revision":1,"case":combined}}),
+    );
+    assert!(!failed, "{observed}");
+    assert_eq!(
+        observed,
+        json!({"revision":1,"target":15,"status":"checked","cases":[
+            {"case_index":0,"status":"differs","actual_result":2},
+            {"case_index":1,"status":"matches"}
+        ]})
+    );
     for (case, wanted) in [
         (json!({"all_of":[]}), "invalid_case_count"),
         (
@@ -1530,6 +1543,33 @@ fn mcp_api_case_combines_saved_observations_before_an_alias() {
     assert_eq!(response["examples"], json!([19, 20]));
     assert_eq!(response["verified_requirements_count"], 5);
     assert_eq!(response["verified_alias_examples_count"], 2);
+    session.close();
+}
+
+#[test]
+fn mcp_native_case_marks_incomplete_implementations_as_blocked() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let edits = [
+        json!({"kind":"function","name":"unfilled","params":[],"body":2,"returns":"i32","result":3}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"hole","ty":"i32"}),
+        json!({"kind":"module","name":"api","functions":[1],"exports":[1]}),
+    ].map(insert);
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+    let before = fs::read(&path).unwrap();
+    let mut query = json!({"api_case":{"target":1,"case":{"inputs":[],"expected_result":8}}});
+    let (failed, observed) = tool(&mut session, "verify", query.clone());
+    assert!(!failed, "{observed}");
+    assert_eq!(observed["status"], "blocked_effects");
+    assert_eq!(observed["effects"]["pending"]["operation"], 3);
+    query["api_case"]["revision"] = json!(0);
+    let (failed, stale) = tool(&mut session, "verify", query);
+    assert!(failed && diagnostic(&stale, "stale_revision"));
+    assert_eq!(fs::read(&path).unwrap(), before);
     session.close();
 }
 
