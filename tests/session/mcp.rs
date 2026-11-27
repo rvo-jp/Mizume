@@ -945,6 +945,64 @@ fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
 }
 
 #[test]
+fn mcp_api_case_compares_scalar_types_without_rounding_sizes() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let size = json!({"size":"9007199254740993"});
+    let edits = [
+        json!({"kind":"function","name":"measure","params":[2,3],"body":4,
+               "returns":"size","result":5}),
+        json!({"kind":"parameter","name":"n","ty":"size"}),
+        json!({"kind":"parameter","name":"flag","ty":"bool"}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"read","binding":2}),
+        json!({"kind":"module","name":"api","functions":[1],"exports":[1]}),
+        json!({"kind":"requirement","targets":[1],"statement":"Preserve the size",
+               "inputs":[size,true],"expected_result":size}),
+    ]
+    .map(insert);
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!failed, "{receipt}");
+
+    let schema = tool(&mut session, "describe", json!({"tool":"overview"})).1;
+    assert!(
+        schema["inputSchema"]["properties"]["case"]["description"]
+            .as_str()
+            .unwrap()
+            .contains("every direct saved scalar example")
+    );
+    for (inputs, expected, verdict) in [
+        (
+            json!([size, true]),
+            size.clone(),
+            json!({"status":"matches","id":7}),
+        ),
+        (
+            json!([size, true]),
+            json!({"size":"9007199254740992"}),
+            json!({"status":"differs","id":7}),
+        ),
+        (
+            json!([size, 1]),
+            size.clone(),
+            json!({"status":"unrecorded"}),
+        ),
+    ] {
+        let (failed, view) = tool(
+            &mut session,
+            "overview",
+            json!({"view":"public_api","names":["measure"],
+                   "case":{"inputs":inputs,"expected_result":expected}}),
+        );
+        assert!(!failed, "{view}");
+        assert_eq!(view["functions"][0]["saved_example"], verdict);
+    }
+    session.close();
+}
+
+#[test]
 fn mcp_overview_keeps_complete_subtrees_within_its_byte_budget() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
