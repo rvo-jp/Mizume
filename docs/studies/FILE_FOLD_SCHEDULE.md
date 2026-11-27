@@ -45,6 +45,12 @@ CRC とバイト値の合計が、同じ一度の読み取りで観測したバ�
 
 観測値は Python の zlib と総和で照合した。macOS arm64 で同じ 8 MiB の入力を各9回測ると、上限なしの二回版は55.21 ms、一回版は54.75 msだった。最大常駐メモリの中央値は両方1.31 MiB。差として確認できたのは必要な読み取り量と構築操作である。編集数は型・戻り値・更新関数を準備した時点から数え、エージェントの開発費や Rust・C++ との性能差は測っていない。一回の走査でも外部から変更されるファイルの原子的なスナップショットは得ない。 [全試行](../measurements/file-fold-bundle.json)・[構築操作](../PROTOCOL.md#一度のファイル読み取りで複数の結果を構築する)
 
+## 元の更新関数から別の更新を導出する
+
+別方式の更新もエージェントが書く必要があるなら、発行時に選び直せても構築の負担は残る。CRC32C の算術更新 `f` だけを出発点に、`f(i, 0)` を `i = 0..255` で一回ずつ観測し、その256値を表にした。試作は、状態の上位24ビットと、状態と入力の下位8ビットを使う表から更新を作った。256件は表の候補を組み立てるためにだけ使い、採用は Z3 による元の関数との全入力の同値性で判定した。合計の更新にも同じ手順を試し、ネイティブで結果の違う反例が確認できた候補は破棄した。
+
+導出した CRC32C と元の版は、既知の CRC32C、全バイト値、区間をまたぐ入力など独立した5件に合格した。macOS arm64 で 8 MiB のファイルを各9回処理した実時間の中央値は72.41 msから24.45 ms。コンパイラに渡す表は既定値を含む1,028バイトだった。試作スクリプトが計算方式を構造編集し、既存の同値性検査で照合した。求めたのは探した形の一候補であり、最も速いアルゴリズムや他方式に対する性能を保証する結果ではない。 [全試行](../measurements/derived-file-fold-pilot.json)・[Z3 4.15.4 配布](https://github.com/Z3Prover/z3/releases/tag/z3-4.15.4)
+
 ## 再現
 
 ```sh
@@ -53,4 +59,5 @@ python3 -m benchmarks.files.file_fold_schedule --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --kernel --repetitions 9
 python3 -m benchmarks.files.file_fold_schedule --deployment --repetitions 9
 python3 -m benchmarks.files.file_fold_bundle --repetitions 9
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --repetitions 9
 ```
