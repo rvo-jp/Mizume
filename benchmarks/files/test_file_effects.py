@@ -202,6 +202,8 @@ class FileEffectTests(unittest.TestCase):
         self.assertEqual(proof["status"], "unknown")
         item, = proof["unknown"]
         self.assertEqual(item["file_contract"], retained)
+        self.assertEqual(item["file_policy_evidence"], dict(
+            target=module, allowed_file_effects=[dict(effect="read", argument=0)], permission_count=1))
         self.assertEqual(item["pending"]["target"], second)
 
     def test_retained_call_proof_distinguishes_positions_from_node_identity(self):
@@ -222,7 +224,9 @@ class FileEffectTests(unittest.TestCase):
         positional = self.success("overview", **args, for_call=dict(use, allowed_file_effects=[dict(effect="read",argument=0)]))
         self.assertEqual(positional["status"], "unique")
         self.assertEqual(positional["entry"], dict(id=stable_position, module=one, name="start",
-                                                  module_name="position", file_contract=policy))
+                                                  module_name="position", file_contract=policy,
+                                                  file_policy_evidence=dict(target=one, permission_count=1,
+                                                      allowed_file_effects=[dict(effect="read", argument=0)])))
         self.assertEqual(positional["coverage"]["missing_retained_file_policy"], 1)
         without_type = self.success("overview", **args, for_call=dict(
             require_retained=True, allowed_file_effects=[dict(effect="read",argument=0)]))
@@ -233,11 +237,32 @@ class FileEffectTests(unittest.TestCase):
         any_read = self.success("overview", **args, for_call=dict(use, allowed_file_effects=["read"]))
         self.assertEqual(any_read["status"], "ambiguous")
         self.assertEqual(any_read["coverage"]["missing_retained_file_policy"], 0)
+        direct = next(item["file_policy_evidence"] for item in any_read["compatible"]
+                      if item["id"] == stable_identity)
+        self.assertEqual(direct, dict(target=stable_identity, permission_count=1,
+                                     allowed_file_effects=[dict(effect="read", parameter=b)]))
         no_files = self.success("overview", **args, for_call=dict(use, allowed_file_effects=[]))
         self.assertEqual(no_files["status"], "no_match")
         self.assertEqual(no_files["coverage"]["missing_retained_file_policy"], 2)
         inferred = self.success("overview", **args, for_call=dict(use, require_retained=False, allowed_file_effects=[]))
         self.assertEqual(inferred["status"], "ambiguous")
+
+    def test_retained_call_proof_bounds_the_projected_permissions(self):
+        e = GraphEdits()
+        params = [e.node("parameter", name=f"input{i}", ty="path") for i in range(9)]
+        function = e.function("process", params, e.integer(0))
+        e.node("module", name="files", functions=[function], exports=[function])
+        allowed = [dict(effect="read", argument=i) for i in range(len(params))]
+        requirement = e.node("requirement", statement="Only read through arguments",
+                             targets=[function], retained=True, allowed_file_effects=allowed)
+        e.commit(self.binary, self.graph)
+
+        decision = self.success("overview", view="public_api", names=["process"],
+                                for_call=dict(allowed_file_effects=["read"], require_retained=True))
+        self.assertEqual(decision["status"], "unique")
+        self.assertEqual(decision["entry"]["file_contract"], requirement)
+        self.assertEqual(decision["entry"]["file_policy_evidence"], dict(
+            target=function, permission_count=9, allowed_file_effects=allowed[:8]))
 
     def test_module_policy_checks_and_repairs_new_exports_by_position(self):
         e = GraphEdits()

@@ -110,7 +110,7 @@ impl CallContext {
         graph: &Graph,
         id: Id,
         module: Id,
-        requirement: Option<Id>,
+        file_policy: Option<file_proofs::Scope>,
         parameter_budget: &mut usize,
     ) -> Value {
         let Node::Function {
@@ -140,8 +140,9 @@ impl CallContext {
                 entry["parameter_count"] = json!(params.len());
             }
         }
-        if let Some(requirement) = requirement {
-            entry["file_contract"] = json!(requirement);
+        if let Some(scope) = file_policy {
+            entry["file_contract"] = json!(scope.requirement);
+            entry["file_policy_evidence"] = json!(scope.evidence(graph));
             let Node::Module { name, .. } = &graph.nodes[&module] else {
                 unreachable!("membership references a module");
             };
@@ -200,20 +201,15 @@ pub(super) fn call_compatibility(
         }
         let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
         let module = memberships[&id].module;
-        let mut requirement = None;
+        let mut file_policy = None;
         if let Some(proofs) = &mut proofs {
             match proofs.find(graph, index, id, module)? {
-                file_proofs::Verdict::Checked(id) => requirement = Some(id),
-                file_proofs::Verdict::Pending(pending) => {
+                file_proofs::Verdict::Checked(scope) => file_policy = Some(scope),
+                file_proofs::Verdict::Pending(scope, pending) => {
                     coverage.unknown_file_effect += 1;
                     if unknown.len() < CALL_SAMPLES {
-                        let mut item = context.entry(
-                            graph,
-                            id,
-                            module,
-                            Some(pending.requirement),
-                            &mut parameter_budget,
-                        );
+                        let mut item =
+                            context.entry(graph, id, module, Some(scope), &mut parameter_budget);
                         item["reason"] = json!("pending_retained_file_policy");
                         item["pending"] = json!(pending);
                         unknown.push(item);
@@ -242,7 +238,7 @@ pub(super) fn call_compatibility(
                         graph,
                         id,
                         module,
-                        requirement,
+                        file_policy,
                         &mut parameter_budget,
                     ));
                 }

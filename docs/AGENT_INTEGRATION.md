@@ -126,7 +126,11 @@ mizume call project.spg.json overview '{"view":"public_api","module":"processing
 
 全候補を一度に評価し、`coverage` に適合・署名の不一致・許可外の作用・未確認の件数を返す。一意なら `status:"unique"` と `entry`、複数の適合なら `ambiguous` と最大4件を返す。未確認候補があり適合が一意に確定しない場合は `unknown` と根拠を返す。候補が全件不適合なら `no_match` と、ファイル作用で除外した候補の根拠を最大4件返す。由来が引数なら、許可範囲から外れた引数の位置 `argument` も表示する。長い関数名は省略し、ID で照会できる。
 
-後続リビジョンでも同じ上限を守る必要があれば、`for_call` に `require_retained:true` を加える。Kernel は現在の実装を照合し、同じ制約か、より狭い許可を持つ保持契約が一つあり、現行の全対象を検証できる候補を選ぶ。成功時の `entry.file_contract` は根拠の要求 ID。`entry.module_name` でモジュール名を取得できる。該当する保持契約が見つからない候補は `coverage.missing_retained_file_policy` に数え、該当しても確認できない契約は `unknown` と理由を返す。複数の異なる保持契約の組み合わせによる証明はこの照会の範囲外。
+後続リビジョンでも同じ上限を守る必要があれば、`for_call` に `require_retained:true` を加える。Kernel は現在の実装を照合し、同じ制約か、より狭い許可を持つ保持契約が一つあり、現行の全対象を検証できる候補を選ぶ。
+
+成功時の `entry.file_contract` は根拠の要求 ID。`entry.module_name` でモジュール名を取得できる。適合・未確認候補の `file_policy_evidence` は、契約がその候補を覆う `target` と宣言済みの許可を最大8件返す。`permission_count` は宣言した許可の総数で、省略された許可は要求 ID から取得できる。未確認の理由に含まれる `pending.target` は、同じ契約の検証が残る入口であり、適用対象のモジュール ID と区別する。
+
+該当する保持契約が見つからない候補は `coverage.missing_retained_file_policy` に数え、該当しても確認できない契約は `unknown` と理由を返す。複数の異なる保持契約の組み合わせによる証明はこの照会の範囲外。
 
 引数位置で要求した制約には、位置で宣言した保持契約か、同じ作用を禁止した契約を照合する。仮引数 ID に結び付いた宣言には、引数の並べ替え後も同じ ID に作用を許す意味がある。
 

@@ -3,11 +3,48 @@ use crate::{
     kernel::Outcome,
     model::{FilePermission, Graph, Id, Node},
 };
+use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
+const MAX_POLICY_PERMISSIONS: usize = 8;
+
+#[derive(Clone, Copy)]
+pub(super) struct Scope {
+    pub requirement: Id,
+    target: Id,
+}
+
+#[derive(Serialize)]
+pub(super) struct PolicyEvidence {
+    target: Id,
+    allowed_file_effects: Vec<FilePermission>,
+    permission_count: usize,
+}
+
+impl Scope {
+    pub(super) fn evidence(self, graph: &Graph) -> PolicyEvidence {
+        let Node::Requirement {
+            allowed_file_effects: Some(allowed),
+            ..
+        } = &graph.nodes[&self.requirement]
+        else {
+            unreachable!("proof evidence refers to a retained file policy");
+        };
+        PolicyEvidence {
+            target: self.target,
+            allowed_file_effects: allowed
+                .iter()
+                .take(MAX_POLICY_PERMISSIONS)
+                .copied()
+                .collect(),
+            permission_count: allowed.len(),
+        }
+    }
+}
+
 pub(super) enum Verdict<'a> {
-    Checked(Id),
-    Pending(&'a PendingFileEffects),
+    Checked(Scope),
+    Pending(Scope, &'a PendingFileEffects),
     Absent,
 }
 
@@ -55,11 +92,19 @@ impl Proofs {
         function: Id,
         module: Id,
     ) -> Outcome<Verdict<'_>> {
-        let requirements = [function, module]
-            .into_iter()
-            .flat_map(|target| self.by_target.get(&target).into_iter().flatten());
+        let requirements = [function, module].into_iter().flat_map(|target| {
+            self.by_target
+                .get(&target)
+                .into_iter()
+                .flatten()
+                .map(move |&requirement| Scope {
+                    target,
+                    requirement,
+                })
+        });
         let mut pending = None;
-        for &id in requirements {
+        for scope in requirements {
+            let id = scope.requirement;
             let check = match self.checks.entry(id) {
                 Entry::Occupied(proof) => proof.into_mut(),
                 Entry::Vacant(proof) => {
@@ -81,13 +126,14 @@ impl Proofs {
                 }
             };
             if check.is_none() {
-                return Ok(Verdict::Checked(id));
+                return Ok(Verdict::Checked(scope));
             }
-            pending.get_or_insert(id);
+            pending.get_or_insert(scope);
         }
         Ok(match pending {
-            Some(id) => Verdict::Pending(
-                self.checks[&id]
+            Some(scope) => Verdict::Pending(
+                scope,
+                self.checks[&scope.requirement]
                     .as_ref()
                     .expect("a pending policy was checked"),
             ),

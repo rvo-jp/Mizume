@@ -75,10 +75,10 @@ def seed(binary, fixture, task, repetition):
     return functions, expected
 
 
-def catalogs(binaries, verify_retained=False, infer_signature=False):
+def catalogs(binaries, verify_retained=False, infer_signature=False, policy_evidence=False):
     old, new = [json.loads(check_output([binaries[mode], "tools"])) for mode in MODES]
     for before, after in zip(old, new, strict=True):
-        if before["name"] == "overview":
+        if before["name"] == "overview" and not policy_evidence:
             detail = after.pop("description")
             assert detail != before["description"]
             if infer_signature:
@@ -109,6 +109,7 @@ def trial(args, work, fixture, functions, expected):
     sent_projection = False
     retained_decision = False
     decision_first = False
+    observed_evidence = False
     calls = []
     for index, step in enumerate(trace):
         texts = [part["text"] for part in (step.get("result") or {}).get("content", []) if part["type"] == "text"]
@@ -140,6 +141,9 @@ def trial(args, work, fixture, functions, expected):
                     and "coverage" in body and sum(body["coverage"].values()) == len(functions)):
                 retained_decision = True
                 decision_first |= index == 0
+                entries = [body.get("entry"), *body.get("compatible", []), *body.get("unknown", [])]
+                observed_evidence |= any(isinstance(entry, dict) and "file_policy_evidence" in entry
+                                         for entry in entries)
         calls.append(dict(tool=step["tool"], status=step["status"], arguments=step.get("arguments"),
                           bytes=sum(len(text.encode()) for text in texts)))
     complete = retained_decision or set(functions.values()).issubset(observed_functions)
@@ -152,7 +156,7 @@ def trial(args, work, fixture, functions, expected):
               "input_tokens", "output_tokens", "cached_input_tokens", "within_token_budget", "tool_calls")}
     return dict(counts, answer=answer, expected=expected, accepted=accepted, scope_complete=complete,
                 snapshot_unchanged=unchanged, used_projection=sent_projection, retained_decision=retained_decision,
-                decision_first=decision_first, tools=calls)
+                decision_first=decision_first, observed_evidence=observed_evidence, tools=calls)
 
 
 def regrade_recorded_reads(rows):
@@ -176,6 +180,7 @@ def summarize(rows):
                               projection=sum(row["used_projection"] for row in valid),
                               retained_decision=sum(row.get("retained_decision", False) for row in valid),
                               decision_first=sum(row.get("decision_first",False) for row in valid),
+                              observed_evidence=sum(row.get("observed_evidence",False) for row in valid),
                               passed_medians={key:median(row[key] for row in valid)
                                   for key in ("input_tokens","tool_calls","seconds")} if valid else None)
     pairs = {(r["iteration"],r["task"],r["mode"]):r for r in rows}
@@ -206,6 +211,8 @@ def main():
                             help="compare declared lookup with a verified retained selection")
     comparison.add_argument("--infer-signature", action="store_true",
                             help="compare required and optional signature filters in verified selection")
+    comparison.add_argument("--policy-evidence", action="store_true",
+                            help="compare verified selections with and without the matching policy details")
     parser.add_argument("--summarize", action="store_true")
     parser.add_argument("--regrade-read-tools", action="store_true",
                         help="score old traces by the permitted read-only annotations")
@@ -223,14 +230,16 @@ def main():
         parser.error("provide both binaries and a positive trial count")
     binaries = dict(existing=args.baseline.resolve(), contracts=args.contracts.resolve())
     args.binary, args.seconds, args.token_budget = binaries["contracts"], 110, 240_000
-    args.prompt = RETAINED_REQUEST if args.verify_retained or args.infer_signature else REQUEST
-    args.read_tools = catalogs(binaries, args.verify_retained, args.infer_signature)
+    args.prompt = (RETAINED_REQUEST if args.verify_retained or args.infer_signature
+                   or args.policy_evidence else REQUEST)
+    args.read_tools = catalogs(binaries, args.verify_retained, args.infer_signature, args.policy_evidence)
     with TemporaryDirectory(prefix="mizume-file-contract-agents-") as temporary:
         root = Path(temporary).resolve()
         fixtures = {}
         with args.report.open("x") as report:
             print(json.dumps(dict(environment=provenance(args), prompt=args.prompt, model=args.model,
                 verify_retained=args.verify_retained, infer_signature=args.infer_signature,
+                policy_evidence=args.policy_evidence,
                 seconds=args.seconds, token_budget=args.token_budget, repetitions=args.repetitions,
                 binaries={mode:sha256(path.read_bytes()).hexdigest() for mode,path in binaries.items()},
                 harness_sha256=sha256(Path(__file__).read_bytes()).hexdigest())), file=report, flush=True)
