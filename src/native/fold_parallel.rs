@@ -41,7 +41,14 @@ pub(crate) enum Update {
         function: Id,
         fields: usize,
         mode: Vec<usize>,
+        reset_bit: Option<usize>,
     },
+}
+
+#[derive(Clone, Copy)]
+struct RecordProof {
+    valid: bool,
+    reset_bit: Option<usize>,
 }
 
 pub(crate) struct Plan {
@@ -62,6 +69,8 @@ pub(crate) struct Receipt {
     coupled_folds: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     finite_folds: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reset_mode_folds: Option<usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     skipped: BTreeMap<&'static str, usize>,
 }
@@ -83,6 +92,7 @@ impl Plan {
                 record_folds: None,
                 coupled_folds: None,
                 finite_folds: None,
+                reset_mode_folds: None,
                 skipped: BTreeMap::new(),
             },
         };
@@ -123,7 +133,19 @@ impl Plan {
                     },
                     |function, record, mode| {
                         *record_proofs.entry(function).or_insert_with(|| {
-                            equivalence::prove_record_byte_update(source, function, record, mode)
+                            let valid = equivalence::prove_record_byte_update(
+                                source, function, record, mode,
+                            )?;
+                            let reset_bit = if valid && mode.len() == MAX_MODE_BITS {
+                                mode.iter().position(|&field| {
+                                    equivalence::proves_mode_reset(
+                                        source, function, record, mode, field,
+                                    )
+                                })
+                            } else {
+                                None
+                            };
+                            Ok(RecordProof { valid, reset_bit })
                         })
                     },
                 )
@@ -132,7 +154,12 @@ impl Plan {
                 Ok(schedule) => {
                     match &schedule.update {
                         Update::Coupled { .. } => *plan.receipt.coupled_folds.get_or_insert(0) += 1,
-                        Update::Finite { .. } => *plan.receipt.finite_folds.get_or_insert(0) += 1,
+                        Update::Finite { reset_bit, .. } => {
+                            *plan.receipt.finite_folds.get_or_insert(0) += 1;
+                            if reset_bit.is_some() {
+                                *plan.receipt.reset_mode_folds.get_or_insert(0) += 1;
+                            }
+                        }
                         Update::Independent(_) if matches!(schedule.ty, Type::Record(_)) => {
                             *plan.receipt.record_folds.get_or_insert(0) += 1;
                         }
@@ -157,7 +184,7 @@ fn fold_steps(
     byte: Id,
     update: Id,
     mut prove: impl FnMut(Id, Id) -> Result<Join, &'static str>,
-    mut prove_record: impl FnMut(Id, Id, &[Id]) -> Result<bool, &'static str>,
+    mut prove_record: impl FnMut(Id, Id, &[Id]) -> Result<RecordProof, &'static str>,
 ) -> Result<Fold, &'static str> {
     const UNSUPPORTED: &str = "unsupported_update_shape";
     let Node::Parameter { ty, .. } = graph.nodes[&state] else {
@@ -182,7 +209,8 @@ fn fold_steps(
             }
             let function = step(graph, update, state, byte, None, ty).ok_or(UNSUPPORTED)?;
             let mode_fields: Vec<_> = mode.iter().map(|&index| fields[index]).collect();
-            if !prove_record(function, record, &mode_fields)? {
+            let proof = prove_record(function, record, &mode_fields)?;
+            if !proof.valid {
                 return Err(if mode.is_empty() {
                     "nonlinear_transition"
                 } else {
@@ -197,6 +225,7 @@ fn fold_steps(
                     function,
                     fields,
                     mode,
+                    reset_bit: proof.reset_bit,
                 }
             };
             return Ok(Fold { ty, update });

@@ -597,6 +597,7 @@ pub(super) fn record_byte_query(
     record: Id,
     signature: &Boundary,
     mode: &[Id],
+    reset_mode: Option<Id>,
 ) -> Lowered<(String, Strategy)> {
     let mut lower = Lower::new(graph, "step");
     lower.function(function, 0)?;
@@ -619,7 +620,9 @@ pub(super) fn record_byte_query(
             fields
                 .iter()
                 .map(|&field| {
-                    if mode.contains(&field) {
+                    if reset_mode == Some(field) {
+                        bit_vector(0, 1)
+                    } else if mode.contains(&field) {
                         bit_term(Type::Bool, field_symbol(state, field))
                     } else {
                         bit_vector(0, 32)
@@ -669,7 +672,9 @@ pub(super) fn record_byte_query(
         let after = field_symbol(AFTER, field);
         let output_sort = if mode_field { "Bool" } else { "(_ BitVec 32)" };
         writeln!(query, "(define-fun {after} () {output_sort} {expected})").unwrap();
-        different.push(format!("(distinct {actual} {after})"));
+        if reset_mode.is_none() || mode_field {
+            different.push(format!("(distinct {actual} {after})"));
+        }
     }
     writeln!(query, "(assert (or {}))", different.join(" ")).unwrap();
     let strategy = if lower.uses_tables {

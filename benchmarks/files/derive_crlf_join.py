@@ -22,7 +22,7 @@ CR, LF, QUOTE = 13, 10, 34
 COUNTER_EXCEPTION = 7
 
 
-def make_update(edit, record, fields, nonlinear):
+def make_update(edit, record, fields, nonlinear, sticky):
     state_type = {"record": record}
     quoted_field, count_field, prior_field = fields
     state = edit.node("parameter", name="state", ty=state_type)
@@ -45,9 +45,15 @@ def make_update(edit, record, fields, nonlinear):
     open_quote = assign(quoted, edit.node("bool", value=True))
     toggle = condition(edit, edit.read(quoted), [clear_quote], [open_quote])
     update_mode = condition(edit, matches(QUOTE), [toggle])
-    capture_cr = assign(prior, matches(CR))
     clear_cr = assign(prior, edit.node("bool", value=False))
-    next_prior = condition(edit, edit.read(quoted), [clear_cr], [capture_cr])
+    if sticky:
+        set_cr = assign(prior, edit.node("bool", value=True))
+        toggle_cr = condition(edit, edit.read(prior), [clear_cr], [set_cr])
+        cr_only = condition(edit, matches(CR), [toggle_cr])
+        next_prior = condition(edit, edit.read(quoted), [], [cr_only])
+    else:
+        capture_cr = assign(prior, matches(CR))
+        next_prior = condition(edit, edit.read(quoted), [clear_cr], [capture_cr])
     statements = [quoted, count, prior, keep_row, update_mode, next_prior]
     if nonlinear:
         at_limit = edit.binary("equal", edit.read(count), edit.integer(COUNTER_EXCEPTION))
@@ -57,16 +63,17 @@ def make_update(edit, record, fields, nonlinear):
     return function(edit, "scan_byte", [state, byte], result, state_type, statements=statements)
 
 
-def seed(binary, graph, *, nonlinear=False):
+def seed(binary, graph, *, nonlinear=False, sticky=False, swap_mode_fields=False):
     edit = GraphEdits()
     # Keep field IDs and layout in a different order to exercise mode bit assignment.
     count = edit.node("record_field", name="rows", ty="i32")
     prior = edit.node("record_field", name="previous_cr", ty="bool")
     quote = edit.node("record_field", name="quoted", ty="bool")
     fields = [quote, count, prior]
-    record = edit.node("record_type", name="CrlfState", fields=fields)
+    layout = list(reversed(fields)) if swap_mode_fields else fields
+    record = edit.node("record_type", name="CrlfState", fields=layout)
     state_type = {"record": record}
-    step = make_update(edit, record, fields, nonlinear)
+    step = make_update(edit, record, fields, nonlinear, sticky)
     incoming, outgoing, quoted, previous, initial = [
         edit.node("parameter", name=name, ty=ty)
         for name, ty in (("input", "path"), ("output", "path"),
@@ -91,7 +98,7 @@ def seed(binary, graph, *, nonlinear=False):
     edit.requests.append(dict(op="set_entry", entry=entry))
     edit.node("requirement", statement="CRLF inside a quoted field is not a record separator",
               retained=True, targets=[entry], inputs=["input", "output", False, False, 0], exit_code=0,
-              files=dict(setup=dict(input='1,"a\r\nb",c\r\n'), expect=dict(output="1\n0\n0")))
+              files=dict(setup=dict(input='1,"a\r\nb",c\r\n'), expect=dict(output=f"1\n0\n{int(sticky)}")))
     edit.commit(binary, graph)
 
 
@@ -147,7 +154,7 @@ def observe(program, data, initial, expected):
     return sample
 
 
-def study(binary, directory, repetitions):
+def study(binary, directory, repetitions, reference_binary):
     graph = directory / "rows.spg.json"
     seed(binary, graph)
     source = graph.read_bytes()
@@ -155,6 +162,12 @@ def study(binary, directory, repetitions):
     baseline = approve(graph)
     variants = {name: publish(binary, graph, baseline, name, lanes, revision=1, proof_field="finite_folds")
                 for name, lanes in (("serial", 1), ("parallel", 4))}
+    assert variants["parallel"]["profile"]["reset_mode_folds"] == 1
+    if reference_binary is not None:
+        reference = publish(reference_binary, graph, baseline, "previous_parallel", 4, revision=1,
+                            proof_field="finite_folds")
+        assert "reset_mode_folds" not in reference["profile"], reference
+        variants["previous_parallel"] = reference
     assert graph.read_bytes() == source
     scenarios = inputs()
     for data, initial, expected in scenarios.values():
@@ -180,8 +193,22 @@ def study(binary, directory, repetitions):
     assert reasons == {"counter_dependent_transition": 1}, fallback
     observe(refusing / "fallback", b"\r\nS\n", (False, False, COUNTER_EXCEPTION - 1),
             (COUNTER_EXCEPTION + 1, 0, 0))
+    sticky = directory / "sticky_cr"
+    sticky.mkdir()
+    sticky_graph = sticky / graph.name
+    seed(binary, sticky_graph, sticky=True)
+    git(sticky, "init", "--quiet")
+    sticky_baseline = approve(sticky_graph)
+    sticky_release = publish(binary, sticky_graph, sticky_baseline, "sticky", 4, revision=1,
+                             proof_field="finite_folds")
+    assert "reset_mode_folds" not in sticky_release["profile"], sticky_release
+    initial_lf = b"\n" + b"x" * (CAPACITY - 1)
+    for quoted in (False, True):
+        for prior in (False, True):
+            rows = 37 + int(prior and not quoted)
+            observe(sticky / "sticky", initial_lf, (quoted, prior, 37), (rows, quoted, prior))
     return dict(platform=system(), machine=machine(), source_sha256=sha256(source).hexdigest(),
-                capacity=CAPACITY, publication=variants, fallback=fallback,
+                capacity=CAPACITY, publication=variants, fallback=fallback, no_reset=sticky_release,
                 independent={name: dict(bytes=len(data), initial=initial, expected=expected)
                              for name, (data, initial, expected) in scenarios.items()},
                 medians_ms={name: median(row["wall_ns"] for row in rows) / 1e6 for name, rows in durations.items()},
@@ -191,12 +218,15 @@ def study(binary, directory, repetitions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
+    parser.add_argument("--reference-binary", type=Path,
+                        help="also compare the prior two-flag compiler without mode reuse")
     parser.add_argument("--repetitions", type=int, default=12)
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
     with TemporaryDirectory(prefix="mizume-crlf-join-") as directory:
-        report = study(args.binary.resolve(), Path(directory).resolve(), args.repetitions)
+        reference = args.reference_binary.resolve() if args.reference_binary else None
+        report = study(args.binary.resolve(), Path(directory).resolve(), args.repetitions, reference)
         print(json.dumps(report, indent=2))
 
 

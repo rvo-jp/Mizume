@@ -115,6 +115,12 @@ CSV の引用符の外にある改行を数える。引用符内の改行は同�
 
 独立したパーサーで正しい CSV の行数を照合し、CR と LF が区間境界をまたぐ二条件、4通りの初期状態、EOF で残る真偽値と符号付き32ビットの折り返しを含む計20入力を検査した。同じ SPG の 8 MiB を macOS arm64 で各12回処理した中央値は、順次19.00 ms、最大4並列12.73 ms。計数によって直前の CR の状態を変える対照は結合を適用せず、順次の結果を保った。 [全試行と発行レシート](../measurements/two-flag-record-join.json)
 
+### 先頭バイトの後で状態が合流する場合
+
+直前の CR の真偽値は先頭バイトの計数に影響するが、次の真偽値が二つとも一致すれば、それ以降の計数増分は同じになる。Kernel が初期状態の一ビットを変えた一バイト更新を照合し、その性質を全状態と全バイトで確認した。4通りの初期状態のうち代表の2通りだけを区間全体で処理し、残りは先頭バイトでの計数差を加えて復元する。真偽値が両方とも以前の状態に依存し続ける対照では、4通りを保持した。
+
+同じ SPG、1 MiBの読み取りバッファ、macOS arm64 で8 MiB を順序交互に各24回実行した。中央値は順次18.99 ms、4通りの要約を使う旧並列版12.71 ms、2通りを共有する並列版10.50 msだった。三方式を20入力で照合した。計数が真偽値に影響する対照は順次処理を使い、二つの真偽値を共有できない対照も4初期状態から正しい値を返した。今回の測定は一機種と一種類の入力についての実行時間。追加の証明にかかる発行時間の差は調べていない。 [全試行と証明結果](../measurements/shared-mode-record-join.json)
+
 ### ソース言語で同じ条件を証明する
 
 Rust の Kani 0.68.0 と C++ の CBMC 6.11.0 にも、計数値をゼロにした更新結果から一バイト更新を復元できるか、全入力について照合するハーネスを用意した。三方式で同じファイルランタイムと1 MiBの入力バッファを使った。計数値によって引用符を開く改訂は、三方式とも一つの真偽値を変えるだけで施せた。いずれも初版を並列、改訂版を順次と判定し、独立した6入力すべてに合格した。 [Kani の固定配布版](https://github.com/model-checking/kani/releases/tag/kani-0.68.0)・[三方式の実測](../measurements/finite-join-source-comparison.json)
@@ -135,6 +141,8 @@ Mizume は現在のレコードの全計数を検査するため、上限つき�
 
 ## 再現
 
+CRLF の3方式比較には、4通りを要約する旧版（Git リビジョン `afa897f`）のリリースビルドを `--reference-binary` に渡す。現行版だけを測る場合は引数を省略する。
+
 ```sh
 cargo build --release --locked
 python3 -m benchmarks.files.file_fold_schedule --repetitions 9
@@ -152,7 +160,7 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_coupled_join --kernel --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_finite_join --kernel --repetitions 12
-MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_crlf_join --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_crlf_join --reference-binary /path/to/two-flag-mizume --repetitions 24
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.source_finite_join --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.source_finite_shape --cbmc /path/to/kani/bin/cbmc --kani /path/to/kani/bin/kani-driver
 ```

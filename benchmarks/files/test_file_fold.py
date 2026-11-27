@@ -554,19 +554,25 @@ class FileFoldTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
     def test_finite_join_keeps_both_flags_across_parallel_ranges(self):
-        seed_crlf(self.binary, self.project)
-        result = self.success("deliver", revision=1, output="crlf", edits=[], fold_parallel_lanes=4)
-        self.assertEqual(result["fold_parallel"]["finite_folds"], 1)
         window = 1024 * 1024
-        contents = boundary_case(window // 4)
-        contents += b"2,x," + b"y" * (window - len(contents) - 6) + b"\r\n"
-        program = self.folder / "crlf"
-        observe_crlf(program, contents, (False, True, 0), (2, 0, 0))
+        spanning = boundary_case(window // 4)
+        spanning += b"2,x," + b"y" * (window - len(spanning) - 6) + b"\r\n"
         contents = b"\n" + b"x" * (window - 3) + b"\r\n"
-        for quoted in (False, True):
-            for previous_cr in (False, True):
-                expected_rows = 37 if quoted else 38 + int(previous_cr)
-                observe_crlf(program, contents, (quoted, previous_cr, 37), (expected_rows, quoted, 0))
+        for swap_mode_fields in (False, True):
+            with self.subTest(swap_mode_fields=swap_mode_fields):
+                name = "reordered" if swap_mode_fields else "crlf"
+                self.project = self.folder / f"{name}.spg.json"
+                seed_crlf(self.binary, self.project, swap_mode_fields=swap_mode_fields)
+                result = self.success("deliver", revision=1, output=name, edits=[], fold_parallel_lanes=4)
+                profile = result["fold_parallel"]
+                self.assertEqual(profile["finite_folds"], 1)
+                self.assertEqual(profile["reset_mode_folds"], 1)
+                program = self.folder / name
+                observe_crlf(program, spanning, (False, True, 0), (2, 0, 0))
+                for quoted in (False, True):
+                    for previous_cr in (False, True):
+                        expected_rows = 37 if quoted else 38 + int(previous_cr)
+                        observe_crlf(program, contents, (quoted, previous_cr, 37), (expected_rows, quoted, 0))
 
 
 if __name__ == "__main__":

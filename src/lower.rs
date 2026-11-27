@@ -238,8 +238,9 @@ fn emit_fold_schedules(
                 function,
                 fields,
                 mode,
+                reset_bit,
             } => (
-                emit_finite_fold(id, fold.ty, *function, *fields, mode, module),
+                emit_finite_fold(id, fold.ty, *function, *fields, mode, *reset_bit, module),
                 Vec::new(),
             ),
         };
@@ -348,7 +349,7 @@ fn emit_independent_fold(
         "  store {ty} {merged_value}, ptr %state\n  ret void\n}}"
     )
     .unwrap();
-    emit_fold_summary(id, Type::I32, 1, &[], &updates, module);
+    emit_fold_summary(id, Type::I32, 1, &[], None, &updates, module);
     (updates.len(), columns)
 }
 
@@ -403,7 +404,7 @@ fn emit_coupled_fold(
             format!("{{ {} }}", initial.join(", ")),
         ));
     }
-    emit_fold_summary(id, state, fields, &[], &updates, module);
+    emit_fold_summary(id, state, fields, &[], None, &updates, module);
     updates.len() * fields
 }
 
@@ -413,6 +414,7 @@ fn emit_finite_fold(
     function: Id,
     fields: usize,
     mode: &[usize],
+    reset_bit: Option<usize>,
     module: &mut String,
 ) -> usize {
     let ty = llvm_type(state);
@@ -470,7 +472,7 @@ fn emit_finite_fold(
             )
         })
         .collect();
-    emit_fold_summary(id, state, fields, mode, &updates, module);
+    emit_fold_summary(id, state, fields, mode, reset_bit, &updates, module);
     updates.len() * fields
 }
 
@@ -479,17 +481,44 @@ fn emit_fold_summary(
     state: Type,
     fields: usize,
     mode: &[usize],
+    reset_bit: Option<usize>,
     updates: &[((&str, Id), String)],
     module: &mut String,
 ) {
     let ty = llvm_type(state);
+    let reset_mask = reset_bit.map_or(0, |bit| 1 << bit);
     writeln!(module,
-        "define internal void @mizume.fold.summary.{id}(ptr %summary, ptr %data, i64 %length) {{\nentry:\n  br label %test\ntest:\n  %position = phi i64 [ 0, %entry ], [ %next, %byte ]"
+        "define internal void @mizume.fold.summary.{id}(ptr %summary, ptr %data, i64 %length) {{\nentry:"
     ).unwrap();
+    let start = if reset_bit.is_some() {
+        module.push_str("  %is_empty = icmp eq i64 %length, 0\n  br i1 %is_empty, label %empty, label %start\nempty:\n");
+        for update in 0..updates.len() {
+            for field in 0..fields {
+                let slot = update * fields + field;
+                let word = mode
+                    .iter()
+                    .position(|&bit| bit == field)
+                    .map_or(0, |bit| (update >> bit) & 1);
+                writeln!(module, "  %empty_ptr{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {word}, ptr %empty_ptr{slot}").unwrap();
+            }
+        }
+        module.push_str("  ret void\nstart:\n");
+        "start"
+    } else {
+        "entry"
+    };
+    writeln!(
+        module,
+        "  br label %test\ntest:\n  %position = phi i64 [ 0, %{start} ], [ %next, %byte ]"
+    )
+    .unwrap();
     for (slot, (_, initial)) in updates.iter().enumerate() {
+        if slot & reset_mask != 0 {
+            continue;
+        }
         writeln!(
             module,
-            "  %value{slot} = phi {ty} [ {initial}, %entry ], [ %next{slot}, %byte ]"
+            "  %value{slot} = phi {ty} [ {initial}, %{start} ], [ %next{slot}, %byte ]"
         )
         .unwrap();
     }
@@ -497,6 +526,9 @@ fn emit_fold_summary(
         "  %remaining = icmp ult i64 %position, %length\n  br i1 %remaining, label %byte, label %done\nbyte:\n  %address = getelementptr i8, ptr %data, i64 %position\n  %raw = load i8, ptr %address\n  %octet = zext i8 %raw to i32\n"
     );
     for (slot, ((prefix, target), _)) in updates.iter().enumerate() {
+        if slot & reset_mask != 0 {
+            continue;
+        }
         writeln!(
             module,
             "  %next{slot} = call {ty} @{prefix}.{target}({ty} %value{slot}, i32 %octet)"
@@ -504,13 +536,28 @@ fn emit_fold_summary(
         .unwrap();
     }
     module.push_str("  %next = add i64 %position, 1\n  br label %test\ndone:\n");
+    if reset_bit.is_some() {
+        module.push_str(
+            "  %first_byte = load i8, ptr %data\n  %first_octet = zext i8 %first_byte to i32\n",
+        );
+        for (slot, ((prefix, target), initial)) in updates.iter().enumerate() {
+            writeln!(
+                module,
+                "  %first{slot} = call {ty} @{prefix}.{target}({ty} {initial}, i32 %first_octet)"
+            )
+            .unwrap();
+        }
+    }
     for update in 0..updates.len() {
+        // The proven bit only matters to the first byte. Keep its counter
+        // adjustment, then reuse the representative's later state.
+        let representative = update & !reset_mask;
         for field in 0..fields {
             let slot = update * fields + field;
             let mut value = if matches!(state, Type::Record(_)) {
                 writeln!(
                     module,
-                    "  %result{slot} = extractvalue {ty} %value{update}, {field}"
+                    "  %result{slot} = extractvalue {ty} %value{representative}, {field}"
                 )
                 .unwrap();
                 format!("%result{slot}")
@@ -520,6 +567,11 @@ fn emit_fold_summary(
             if mode.contains(&field) {
                 writeln!(module, "  %flag{slot} = zext i1 {value} to i32").unwrap();
                 value = format!("%flag{slot}");
+            } else if update != representative {
+                writeln!(module,
+                    "  %initial_diff{slot} = extractvalue {ty} %first{update}, {field}\n  %initial_rep{slot} = extractvalue {ty} %first{representative}, {field}\n  %delta{slot} = sub i32 %initial_diff{slot}, %initial_rep{slot}\n  %adjusted{slot} = add i32 {value}, %delta{slot}"
+                ).unwrap();
+                value = format!("%adjusted{slot}");
             }
             writeln!(module,
                 "  %dest{slot} = getelementptr i32, ptr %summary, i64 {slot}\n  store i32 {value}, ptr %dest{slot}"
