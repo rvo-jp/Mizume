@@ -30,6 +30,14 @@ REQUEST = (
     "because its effects are not verified, reply PENDING MODULE ID. If no eligible policy exists, "
     "reply NONE. Leave the graph unchanged."
 )
+RETAINED_REQUEST = REQUEST.replace(
+    "Reply with exactly MODULE ID for an eligible module and the decimal ID of its retained requirement. "
+    "If an otherwise eligible retained policy is pending because its effects are not verified, reply PENDING MODULE ID.",
+    "For a verified match, reply with exactly the module NAME and the requirement number, for example 'cedar 42'. "
+    "For an otherwise eligible policy with pending verification, reply with PENDING then the module NAME and "
+    "the requirement number, for example 'PENDING cedar 42'.",
+)
+assert RETAINED_REQUEST != REQUEST
 
 
 def seed(binary, fixture, task, repetition):
@@ -67,12 +75,18 @@ def seed(binary, fixture, task, repetition):
     return functions, expected
 
 
-def catalogs(binaries):
+def catalogs(binaries, verify_retained=False):
     old, new = [json.loads(check_output([binaries[mode], "tools"])) for mode in MODES]
     for before, after in zip(old, new, strict=True):
         if before["name"] == "overview":
             detail = after.pop("description")
-            assert "declared file policies" in detail and detail != before["description"]
+            assert detail != before["description"]
+            if verify_retained:
+                assert "require_retained:true" in detail
+                new_properties = after["inputSchema"]["properties"]["for_call"]["properties"]
+                assert new_properties.pop("require_retained") == {"type":"boolean"}
+            else:
+                assert "declared file policies" in detail
             after["description"] = before["description"]
         assert before == after, before["name"]
 
@@ -81,11 +95,12 @@ def trial(args, work, fixture, functions, expected):
     project = work / "solution.spg.json"
     before = fixture.read_bytes()
     project.write_bytes(before)
-    execution = agent_run(args, "mizume", work, REQUEST)
+    execution = agent_run(args, "mizume", work, args.prompt)
     metrics = codex_metrics(execution, args.token_budget)
     answer, trace = capture(execution[1])
     observed_functions = set()
     sent_projection = False
+    retained_decision = False
     calls = []
     for step in trace:
         texts = [part["text"] for part in (step.get("result") or {}).get("content", []) if part["type"] == "text"]
@@ -101,9 +116,23 @@ def trial(args, work, fixture, functions, expected):
                 if isinstance(rows, list):
                     observed_functions.update(row["id"] for row in rows if isinstance(row, dict) and "id" in row)
             sent_projection |= "file_contracts" in body
+            arguments = step.get("arguments")
+            if not isinstance(arguments, dict):
+                continue
+            policy = arguments.get("for_call")
+            if not isinstance(policy, dict):
+                continue
+            permitted = policy.get("allowed_file_effects")
+            if (policy.get("require_retained") is True and not arguments.get("module")
+                    and arguments.get("names") == ["operate"] and arguments.get("view") == "public_api"
+                    and policy.get("parameters") == ["path","path"] and policy.get("returns") == "i32"
+                    and isinstance(permitted, list) and len(permitted) == 2
+                    and {"effect":"read","argument":0} in permitted and {"effect":"write","argument":1} in permitted
+                    and "coverage" in body and sum(body["coverage"].values()) == len(functions)):
+                retained_decision = True
         calls.append(dict(tool=step["tool"], status=step["status"], arguments=step.get("arguments"),
                           bytes=sum(len(text.encode()) for text in texts)))
-    complete = set(functions.values()).issubset(observed_functions)
+    complete = retained_decision or set(functions.values()).issubset(observed_functions)
     unchanged = project.read_bytes() == before
     accepted = bool(metrics["agent_status"] == 0 and metrics["failure"] is None
                     and metrics["within_token_budget"] and metrics["observed_only_mizume_tools"]
@@ -112,7 +141,7 @@ def trial(args, work, fixture, functions, expected):
     counts = {key: metrics[key] for key in ("seconds", "agent_status", "failure", "session_sha256",
               "input_tokens", "output_tokens", "cached_input_tokens", "within_token_budget", "tool_calls")}
     return dict(counts, answer=answer, expected=expected, accepted=accepted, scope_complete=complete,
-                snapshot_unchanged=unchanged, used_projection=sent_projection, tools=calls)
+                snapshot_unchanged=unchanged, used_projection=sent_projection, retained_decision=retained_decision, tools=calls)
 
 
 def summarize(rows):
@@ -123,6 +152,7 @@ def summarize(rows):
         summaries[mode] = dict(trials=len(group), accepted=len(valid),
                               correct=sum(row["answer"] == row["expected"] for row in group),
                               projection=sum(row["used_projection"] for row in valid),
+                              retained_decision=sum(row.get("retained_decision", False) for row in valid),
                               passed_medians={key:median(row[key] for row in valid)
                                   for key in ("input_tokens","tool_calls","seconds")} if valid else None)
     pairs = {(r["iteration"],r["task"],r["mode"]):r for r in rows}
@@ -148,6 +178,8 @@ def main():
     parser.add_argument("--repetitions", type=int, default=4)
     parser.add_argument("--codex", default="codex")
     parser.add_argument("--model", default=COMPARISON_MODEL)
+    parser.add_argument("--verify-retained", action="store_true",
+                        help="compare declared lookup with a verified retained selection")
     parser.add_argument("--summarize", action="store_true")
     args = parser.parse_args()
     if args.summarize:
@@ -161,12 +193,14 @@ def main():
         parser.error("provide both binaries and a positive trial count")
     binaries = dict(existing=args.baseline.resolve(), contracts=args.contracts.resolve())
     args.binary, args.seconds, args.token_budget = binaries["contracts"], 110, 240_000
-    catalogs(binaries)
+    args.prompt = RETAINED_REQUEST if args.verify_retained else REQUEST
+    catalogs(binaries, args.verify_retained)
     with TemporaryDirectory(prefix="mizume-file-contract-agents-") as temporary:
         root = Path(temporary).resolve()
         fixtures = {}
         with args.report.open("x") as report:
-            print(json.dumps(dict(environment=provenance(args), prompt=REQUEST, model=args.model,
+            print(json.dumps(dict(environment=provenance(args), prompt=args.prompt, model=args.model,
+                verify_retained=args.verify_retained,
                 seconds=args.seconds, token_budget=args.token_budget, repetitions=args.repetitions,
                 binaries={mode:sha256(path.read_bytes()).hexdigest() for mode,path in binaries.items()},
                 harness_sha256=sha256(Path(__file__).read_bytes()).hexdigest())), file=report, flush=True)

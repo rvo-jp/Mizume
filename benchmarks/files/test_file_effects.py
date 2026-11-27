@@ -189,6 +189,44 @@ class FileEffectTests(unittest.TestCase):
         self.assertNotIn(retained, self.success("verify").get("structural", []))
         # The first page describes the declaration even while an affected export is pending.
         self.assertIn(retained, {row["requirement"] for row in self.success("verify")["pending_file_effects"]})
+        eligible = dict(parameters=["path"], returns="i32", allowed_file_effects=[dict(effect="read",argument=0)])
+        analyzed = self.success("overview", view="public_api", names=["process"], for_call=eligible)
+        self.assertEqual(analyzed["status"], "unique")
+        proof = self.success("overview", view="public_api", names=["process"],
+                             for_call=dict(eligible, require_retained=True))
+        self.assertEqual(proof["status"], "unknown")
+        item, = proof["unknown"]
+        self.assertEqual(item["file_contract"], retained)
+        self.assertEqual(item["pending"]["target"], second)
+
+    def test_retained_call_proof_distinguishes_positions_from_node_identity(self):
+        e = GraphEdits()
+        a = e.node("parameter", name="input", ty="path")
+        b = e.node("parameter", name="input", ty="path")
+        stable_position = e.function("start", [a], e.integer(0))
+        stable_identity = e.function("start", [b], e.integer(0))
+        one = e.node("module", name="position", functions=[stable_position], exports=[stable_position])
+        e.node("module", name="identity", functions=[stable_identity], exports=[stable_identity])
+        policy = e.node("requirement", statement="Read the first path position", targets=[one],
+                        retained=True, allowed_file_effects=[dict(effect="read",argument=0)])
+        e.node("requirement", statement="Read the original path parameter", targets=[stable_identity],
+               retained=True, allowed_file_effects=[dict(effect="read",parameter=b)])
+        e.commit(self.binary, self.graph)
+        args = dict(view="public_api", names=["start"])
+        use = dict(parameters=["path"], returns="i32", require_retained=True)
+        positional = self.success("overview", **args, for_call=dict(use, allowed_file_effects=[dict(effect="read",argument=0)]))
+        self.assertEqual(positional["status"], "unique")
+        self.assertEqual(positional["entry"], dict(id=stable_position, module=one, name="start",
+                                                  module_name="position", file_contract=policy))
+        self.assertEqual(positional["coverage"]["missing_retained_file_policy"], 1)
+        any_read = self.success("overview", **args, for_call=dict(use, allowed_file_effects=["read"]))
+        self.assertEqual(any_read["status"], "ambiguous")
+        self.assertEqual(any_read["coverage"]["missing_retained_file_policy"], 0)
+        no_files = self.success("overview", **args, for_call=dict(use, allowed_file_effects=[]))
+        self.assertEqual(no_files["status"], "no_match")
+        self.assertEqual(no_files["coverage"]["missing_retained_file_policy"], 2)
+        inferred = self.success("overview", **args, for_call=dict(use, require_retained=False, allowed_file_effects=[]))
+        self.assertEqual(inferred["status"], "ambiguous")
 
     def test_module_policy_checks_and_repairs_new_exports_by_position(self):
         e = GraphEdits()

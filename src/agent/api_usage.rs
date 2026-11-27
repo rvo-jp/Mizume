@@ -1,3 +1,5 @@
+mod file_proofs;
+
 use super::{OVERVIEW_PARAMETER_BYTES, overview_parameters};
 use crate::{
     check::{example_target_matches, return_value_compatible},
@@ -26,6 +28,8 @@ pub(super) struct CallContext {
     parameters: Vec<Type>,
     returns: Type,
     allowed_file_effects: Vec<FilePermission>,
+    #[serde(default)]
+    require_retained: bool,
 }
 
 impl CallContext {
@@ -77,6 +81,8 @@ struct CallCoverage {
     incompatible_signature: usize,
     forbidden_file_effect: usize,
     unknown_file_effect: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    missing_retained_file_policy: Option<usize>,
 }
 
 pub(super) fn call_compatibility(
@@ -90,8 +96,15 @@ pub(super) fn call_compatibility(
         .allowed_file_effects
         .iter()
         .any(|permission| matches!(permission, FilePermission::Argument { .. }));
+    let mut proofs = context
+        .require_retained
+        .then(|| file_proofs::Proofs::collect(graph, &context.allowed_file_effects));
+    let needs_paths = needs_paths || proofs.as_ref().is_some_and(|proofs| proofs.needs_paths);
     let mut effects = None;
-    let mut coverage = CallCoverage::default();
+    let mut coverage = CallCoverage {
+        missing_retained_file_policy: context.require_retained.then_some(0),
+        ..CallCoverage::default()
+    };
     let mut compatible = Vec::new();
     let mut forbidden = Vec::new();
     let mut unknown = Vec::new();
@@ -119,24 +132,42 @@ pub(super) fn call_compatibility(
             coverage.incompatible_signature += 1;
             continue;
         }
+        let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
+        let module = memberships[&id].module;
+        let mut requirement = None;
+        if let Some(proofs) = &mut proofs {
+            match proofs.find(graph, index, id, module)? {
+                file_proofs::Verdict::Checked(id) => requirement = Some(id),
+                file_proofs::Verdict::Pending(pending) => {
+                    coverage.unknown_file_effect += 1;
+                    if unknown.len() < CALL_SAMPLES {
+                        let mut item =
+                            call_entry(graph, id, name, module, Some(pending.requirement));
+                        item["reason"] = json!("pending_retained_file_policy");
+                        item["pending"] = json!(pending);
+                        unknown.push(item);
+                    }
+                    continue;
+                }
+                file_proofs::Verdict::Absent => {
+                    *coverage
+                        .missing_retained_file_policy
+                        .as_mut()
+                        .expect("count proof gaps") += 1;
+                    continue;
+                }
+            }
+        }
         let allowed = context
             .allowed_file_effects
             .iter()
             .map(|permission| permission.for_parameters(params))
             .collect::<BTreeSet<_>>();
-        let index = effects.get_or_insert_with(|| EffectIndex::build(graph, needs_paths));
         match assess_file_policy(index, id, &allowed) {
             FilePolicyResult::Satisfied => {
                 coverage.compatible += 1;
                 if compatible.len() < CALL_SAMPLES {
-                    let module = memberships[&id].module;
-                    let mut entry = json!({"id":id,"module":module});
-                    if name.len() <= 160 {
-                        entry["name"] = json!(name);
-                    } else {
-                        entry["name_omitted"] = json!(true);
-                    }
-                    compatible.push(entry);
+                    compatible.push(call_entry(graph, id, name, module, requirement));
                 }
             }
             FilePolicyResult::Violated(evidence) => {
@@ -179,6 +210,25 @@ pub(super) fn call_compatibility(
     result["coverage"] = json!(coverage);
     result["revision"] = json!(graph.revision);
     Ok(result)
+}
+
+fn call_entry(graph: &Graph, id: Id, name: &str, module: Id, requirement: Option<Id>) -> Value {
+    let mut entry = json!({"id":id,"module":module});
+    if name.len() <= 160 {
+        entry["name"] = json!(name);
+    } else {
+        entry["name_omitted"] = json!(true);
+    }
+    if let Some(requirement) = requirement {
+        entry["file_contract"] = json!(requirement);
+        let Node::Module { name, .. } = &graph.nodes[&module] else {
+            unreachable!("membership references a module");
+        };
+        if name.len() <= 160 {
+            entry["module_name"] = json!(name);
+        }
+    }
+    entry
 }
 
 #[derive(Deserialize)]
