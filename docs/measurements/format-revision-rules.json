@@ -1,0 +1,87 @@
+{
+  "fmt": {
+    "inputs": {
+      "count": 61711,
+      "ieee754_bits_sha256": "f34a2a01f3d56e04435bd0d7c5a9c376f08a2036ba69911841340e77d51aa091"
+    },
+    "revisions": {
+      "alternate_integral": {
+        "{:#}": {
+          "expected_changes": 16501,
+          "mismatches": 0,
+          "observed_changes": 16501
+        },
+        "{:08}": {
+          "expected_changes": 0,
+          "mismatches": 0,
+          "observed_changes": 0
+        }
+      },
+      "carry_forward": {
+        "{:#}": {
+          "expected_changes": 0,
+          "mismatches": 0,
+          "observed_changes": 0
+        },
+        "{:08}": {
+          "expected_changes": 0,
+          "mismatches": 0,
+          "observed_changes": 0
+        }
+      },
+      "nonfinite_padding": {
+        "{:#}": {
+          "expected_changes": 0,
+          "mismatches": 0,
+          "observed_changes": 0
+        },
+        "{:08}": {
+          "expected_changes": 11,
+          "mismatches": 0,
+          "observed_changes": 11
+        }
+      },
+      "unrelated_fault": {
+        "{:#}": {
+          "expected_changes": 16501,
+          "first_mismatch": {
+            "actual": "2.e+23",
+            "baseline": "1.e+23",
+            "bits": "44b52d02c7e14af6",
+            "expected": "1.e+23"
+          },
+          "mismatches": 1,
+          "observed_changes": 16502
+        },
+        "{:08}": {
+          "expected_changes": 0,
+          "mismatches": 0,
+          "observed_changes": 0
+        }
+      }
+    }
+  },
+  "sqlite": {
+    "inputs": {
+      "count": 40006,
+      "ieee754_bits_sha256": "ff2ce1cfc323cb618aa1ff1012d6314d84c112d25c03a507bc18ceb3bb5daf2c"
+    },
+    "revisions": {
+      "%#.2f": {
+        "expected_changes": 500,
+        "mismatches": 0,
+        "observed_changes": 500
+      },
+      "%+#.2f": {
+        "expected_changes": 0,
+        "mismatches": 0,
+        "observed_changes": 0
+      },
+      "%.2f": {
+        "expected_changes": 0,
+        "mismatches": 0,
+        "observed_changes": 0
+      }
+    }
+  }
+}

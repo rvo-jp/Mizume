@@ -19,6 +19,21 @@ Mizume は Git の承認済み条件に `revise_states` の差分を適用した
 
 Rust・C++ の対照には、入口と状態グループの共通登録表、同じ期待値の差分、同じ観測器を与えた。両対照も同じ判定で、検査したバイナリを発行できた。承認した条件を Git に保存し、次の発行時に読み直した。Mizume では、別名に適用する契約、承認ファイルの参照、検査と発行が処理系に組み込まれる。対照では今回の登録表と検査で同じ手順を構成できた。改訂の意図から該当する三入力・四入力を特定する仕事は、三方式とも残る。エージェントの作業時間、契約の作成費、実行性能は測定していない。 [判定と不一致の記録](../measurements/fmt-state-revisions.json)
 
+## 旧版の出力から改訂対象と期待値を導く
+
+候補を観測する前に、対象書式と旧出力に適用する規則を定めた。fmt の幅8の書式では非有限値に付いたゼロだけを空白へ変える。代替書式では、末尾が `.0` のときだけ `0` を除く。どちらも別の書式では旧出力をそのまま使う。SQLite 3.51 系では、`#` があり `+` がなく、表示上すべてゼロの負数で先頭の負号が消える。小数部2桁の3書式を比較し、`%#.2f` で旧出力が `-0.00` の場合だけ `0.00` を期待値とした。SQLite では公開 C API の `sqlite3_mprintf` を実行した。 [SQLite 3.51 系の変更](https://sqlite.org/releaselog/3_51_2.html)
+
+| 公開版の変更 | 入力の種類数 | 検査した書式 | 規則から導いた改訂件数 | 正常版での不一致 |
+| --- | ---: | ---: | ---: | ---: |
+| fmt 7.1.3 → 8.0.0 | 61,711 | 2 | 11 | 0 |
+| fmt 8.0.0 → 9.1.0 | 61,711 | 2 | 0 | 0 |
+| fmt 9.1.0 → 10.0.0 | 61,711 | 2 | 16,501 | 0 |
+| SQLite 3.50.4 → 3.51.2 | 40,006 | 3 | 500 | 0 |
+
+fmt の入力には、正負の整数、二進の各指数と隣の表現、固定シードで生成したビット列が含まれる。NaN の異なるビット表現は、別の入力として数えた。SQLite ではゼロ近傍を十進の刻みで生成し、丸め境界の直前と直後を含めた。結果の網羅範囲はこの標本に限る。前節と同じ指数表記の故障を fmt 10.0.0 に混ぜると、規則が導出した16,501件に加えて1件が変化し、不許可の差として検出された。候補から期待値を一括再生成する方式では、その1件も新しい期待値に入る。 [入力ハッシュ・件数・故障例](../measurements/format-revision-rules.json)
+
+変わるケース名と新しい値を列挙する必要は、どちらの製品でもなくなった。規則の内容と適用する書式は依然として製品判断であり、既存方式でも同じ独立検査器をビルドや CI から呼べる。ここで使った短い変換のために Kernel 専用の規則言語を追加する根拠は得られなかった。処理系で改訂を導く次の候補は、仕様変更が公開入口の対応、実装の生成、保持条件の再検証に同時に伝播し、既存の登録表と独立検査器を使っても追跡作業が残る案件とする。
+
 ## 再現
 
 四版の公式ソースアーカイブを取得し、`fmt-7.1.3.tar.gz`、`fmt-8.0.0.tar.gz`、`fmt-9.1.0.tar.gz`、`fmt-10.0.0.tar.gz` として同じディレクトリに置く。スクリプトは SHA-256 を照合し、一時ディレクトリでビルドする。Clang、Rust、Git、Python 3.11以降を使う。実測環境は macOS arm64。 [7.1.3](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/7.1.3)・[8.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/8.0.0)・[9.1.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/9.1.0)・[10.0.0](https://codeload.github.com/fmtlib/fmt/tar.gz/refs/tags/10.0.0)
@@ -26,4 +41,11 @@ Rust・C++ の対照には、入口と状態グループの共通登録表、同
 ```sh
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.fmt_state_revisions /path/to/fmt-archives
+```
+
+広域試験は、上記の fmt に加え、SQLite の公式アマルガメーションを取得して実行する。スクリプトは SQLite のアーカイブも SHA-256 で照合する。 [SQLite 3.50.4](https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip)・[SQLite 3.51.2](https://www.sqlite.org/2026/sqlite-amalgamation-3510200.zip)
+
+```sh
+python3 -m benchmarks.compatibility.format_revision_rules \
+  --fmt /path/to/fmt-archives --sqlite /path/to/sqlite-archives
 ```
