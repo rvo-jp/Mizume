@@ -685,13 +685,17 @@ class NativeLibraryTests(unittest.TestCase):
                     *written = produced;
                 #ifdef UNSTABLE
                     return (int)getpid();
+                #elif defined(UPDATED)
+                    if (produced) dst[0] ^= 0x0f;
+                    return produced ? 19 : -3;
                 #else
                     return produced ? 17 : -3;
                 #endif
                 }
             """)
             versions = {}
-            for name, options in (("old", []), ("unstable", ["-DUNSTABLE"])):
+            for name, options in (("old", []), ("unstable", ["-DUNSTABLE"]),
+                                  ("updated", ["-DUPDATED"])):
                 image = root / library_name(name)
                 code, _, error, _ = run(["clang", "-O2", *SHARED_COMPILER_OPTIONS,
                                          *options, source, "-o", image], root, 30)
@@ -749,6 +753,18 @@ class NativeLibraryTests(unittest.TestCase):
             self.assertEqual(self.call(graph, "apply", revision=applied["revision"],
                                        edits=[edit])["diagnostics"][0]["code"],
                              "invalid_library_observations")
+
+            before = graph.read_bytes()
+            explicit = observe(versions["updated"], 0)
+            probes.write_text(json.dumps(dict(export=export, cases=[
+                dict(from_requirement=requirement, statement=case["statement"])
+                for requirement, case in zip(imported["requirements"], cases, strict=True)
+            ])))
+            observed = observe(versions["updated"], 0)
+            self.assertEqual(observed, explicit)
+            revised, _ = observed["cases"]
+            self.assertEqual(revised["inputs"][1]["output"]["expected"], [240, 199, 0])
+            self.assertEqual(revised["expected_result"]["fields"][str(expected_fields[0])], 19)
 
 
     def test_external_bundle_keeps_private_runtime_paths_and_evidence(self):
