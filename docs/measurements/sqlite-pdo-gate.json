@@ -1,0 +1,191 @@
+{
+  "mizume": {
+    "alias_cases": 136,
+    "approval_bytes": 15796,
+    "approved_cases": 68,
+    "focused": 6,
+    "inherited": {
+      "insert_compat": "insert_sequence"
+    },
+    "isolated": 4,
+    "rejects": {
+      "alias_reset": {
+        "actual": {
+          "channel": "status",
+          "kind": "value",
+          "value": 21
+        },
+        "case": "keys_0_111",
+        "expected": {
+          "channel": "status",
+          "kind": "value",
+          "value": 19
+        },
+        "index": 2,
+        "view": "insert_compat"
+      },
+      "extra_seeded_pairs": "invalid_release_event_contract_export",
+      "missing_reset": {
+        "actual": {
+          "channel": "status",
+          "kind": "value",
+          "value": 21
+        },
+        "case": "keys_0_111",
+        "expected": {
+          "channel": "status",
+          "kind": "value",
+          "value": 19
+        },
+        "index": 2,
+        "view": "insert_sequence"
+      },
+      "missing_row": {
+        "actual": null,
+        "case": "keys_0_113",
+        "expected": 3,
+        "index": 1,
+        "state": "rows",
+        "view": "insert_sequence"
+      },
+      "missing_view": "missing_release_probe_view"
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "alias": {
+        "cases": 136,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "alias_fault": {
+        "cases": 136,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_compat"
+        },
+        "mismatches": {
+          "state": 19,
+          "trace": 31
+        }
+      },
+      "detached_alias": {
+        "unregistered": [
+          "insert_compat"
+        ]
+      },
+      "expected": {
+        "cases": 68,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "isolated_fault": {
+        "cases": 4,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "reset_fault": {
+        "cases": 68,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 19,
+          "trace": 31
+        }
+      },
+      "state_fault": {
+        "cases": 68,
+        "first_mismatch": {
+          "case": "keys_0_113",
+          "kind": "state",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 11,
+          "trace": 0
+        }
+      }
+    },
+    "rust": {
+      "alias": {
+        "cases": 136,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "alias_fault": {
+        "cases": 136,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_compat"
+        },
+        "mismatches": {
+          "state": 19,
+          "trace": 31
+        }
+      },
+      "detached_alias": {
+        "unregistered": [
+          "insert_compat"
+        ]
+      },
+      "expected": {
+        "cases": 68,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "isolated_fault": {
+        "cases": 4,
+        "first_mismatch": null,
+        "mismatches": {
+          "state": 0,
+          "trace": 0
+        }
+      },
+      "reset_fault": {
+        "cases": 68,
+        "first_mismatch": {
+          "case": "keys_0_111",
+          "kind": "trace",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 19,
+          "trace": 31
+        }
+      },
+      "state_fault": {
+        "cases": 68,
+        "first_mismatch": {
+          "case": "keys_0_113",
+          "kind": "state",
+          "view": "insert_sequence"
+        },
+        "mismatches": {
+          "state": 11,
+          "trace": 0
+        }
+      }
+    }
+  },
+  "sqlite": "3.45.3"
+}
