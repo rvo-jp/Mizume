@@ -832,6 +832,10 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
             json!({"kind":"requirement","targets":[4],"statement":statement}),
         ));
     }
+    edits.push(insert(
+        json!({"kind":"requirement","targets":[4],"statement":"No file I/O",
+                             "allowed_file_effects":[],"retained":true}),
+    ));
     let (failed, receipt) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{receipt}");
 
@@ -841,13 +845,14 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
         json!({"revision":1,"next_after":null,"functions":[
             {"id":4,"module":{"id":5,"name":"atlas"},"name":"normalize",
              "parameters":[{"name":"n","type":"i32"}],"returns":"i32",
-             "shared_requirements":[19],"requirements_omitted":true,"requirements":[
+              "shared_requirements":[19],"requirements_omitted":true,"requirements":[
+                 {"id":23,"retained":true,"evidence":"saved_condition","occurrences":1,
+                  "statement":"No file I/O"},
                  {"id":16,"retained":true,"evidence":"saved_example","occurrences":2,
                   "statement":"Preserve the input"},
                  {"id":18,"retained":false,"evidence":"statement","occurrences":1,
                   "statement_omitted":true},
-                 {"id":20,"retained":false,"evidence":"statement","occurrences":1,"statement":"Third"},
-                 {"id":21,"retained":false,"evidence":"statement","occurrences":1,"statement":"Fourth"}
+                 {"id":20,"retained":false,"evidence":"statement","occurrences":1,"statement":"Third"}
              ]},
             {"id":9,"module":{"id":10,"name":"birch"},"name":"normalize",
              "parameters":[{"name":"n","type":"i32"}],"returns":"i32","requirements":[],

@@ -105,6 +105,16 @@ struct Requirement<'a> {
     occurrences: usize,
 }
 
+impl Requirement<'_> {
+    fn display_order(&self) -> (bool, bool, Id) {
+        (
+            self.evidence != Evidence::SavedCondition,
+            !self.retained,
+            self.id,
+        )
+    }
+}
+
 #[derive(Default)]
 struct Requirements<'a> {
     groups: Vec<Requirement<'a>>,
@@ -133,10 +143,13 @@ impl<'a> Requirements<'a> {
                 && group.retained == requirement.retained
         }) {
             group.occurrences += 1;
-        } else if self.groups.len() < MAX_REQUIREMENTS {
-            self.groups.push(requirement);
         } else {
-            self.omitted = true;
+            self.groups.push(requirement);
+            self.groups.sort_by_key(Requirement::display_order);
+            if self.groups.len() > MAX_REQUIREMENTS {
+                self.groups.pop();
+                self.omitted = true;
+            }
         }
     }
 }
