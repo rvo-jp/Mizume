@@ -1,0 +1,735 @@
+{
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "processes": 3,
+  "processor_sha256": "1a3bb6e9bc6ec3a9a27e810c77cda2f98023a5f4ef94fe0c7ffe0980db8ecc13",
+  "releases": {
+    "3.0.0": {
+      "archive_sha256": "0c858d5e8cd927c1fbe5152f1bf263434198a5aecc186030186ba5ddf30b8a63",
+      "comparisons": {
+        "large_steady": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 323768.75,
+            "run_medians_ns": [
+              323768.75,
+              321250.0,
+              324212.5
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 319600.0,
+            "run_medians_ns": [
+              319600.0,
+              323087.5,
+              319112.5
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 323156.25,
+            "run_medians_ns": [
+              328931.25,
+              323031.25,
+              323156.25
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 328150.0,
+            "run_medians_ns": [
+              325000.0,
+              328150.0,
+              328481.25
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 326906.25,
+            "run_medians_ns": [
+              327900.0,
+              326906.25,
+              325562.5
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 324681.25,
+            "run_medians_ns": [
+              325443.75,
+              324681.25,
+              324212.5
+            ]
+          }
+        },
+        "large_switch": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 595975.0,
+            "run_medians_ns": [
+              595975.0,
+              593862.5,
+              596568.75
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 590025.0,
+            "run_medians_ns": [
+              590025.0,
+              589550.0,
+              591406.25
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 555406.25,
+            "run_medians_ns": [
+              555237.5,
+              555406.25,
+              555806.25
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 589325.0,
+            "run_medians_ns": [
+              592650.0,
+              589325.0,
+              588468.75
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 600481.25,
+            "run_medians_ns": [
+              599387.5,
+              602025.0,
+              600481.25
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 554275.0,
+            "run_medians_ns": [
+              554643.75,
+              553031.25,
+              554275.0
+            ]
+          }
+        },
+        "tiny_steady": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19095.38,
+            "run_medians_ns": [
+              19095.38,
+              19079.23,
+              19113.08
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19116.15,
+            "run_medians_ns": [
+              19116.15,
+              19090.0,
+              19245.38
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19284.62,
+            "run_medians_ns": [
+              19284.62,
+              19121.54,
+              19455.38
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19165.38,
+            "run_medians_ns": [
+              19165.38,
+              19157.69,
+              19357.69
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19224.62,
+            "run_medians_ns": [
+              19224.62,
+              19081.54,
+              19603.08
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19329.23,
+            "run_medians_ns": [
+              19329.23,
+              19023.08,
+              19365.38
+            ]
+          }
+        },
+        "tiny_switch": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 19724.62,
+            "run_medians_ns": [
+              19715.38,
+              19724.62,
+              19800.0
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17759.23,
+            "run_medians_ns": [
+              17730.77,
+              17759.23,
+              17887.69
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 19783.08,
+            "run_medians_ns": [
+              19783.08,
+              19673.85,
+              19799.23
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17822.31,
+            "run_medians_ns": [
+              17822.31,
+              17783.85,
+              18116.92
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 20064.62,
+            "run_medians_ns": [
+              20064.62,
+              19886.15,
+              20073.08
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17921.54,
+            "run_medians_ns": [
+              17921.54,
+              17749.23,
+              17956.92
+            ]
+          }
+        }
+      },
+      "eligible_artifacts": {
+        "cpp/recreate_on_change": "b367ab649ca5774a944aaa7df21f6df8ed5cb4cf423fa8bf714fc60f31a6b487",
+        "cpp/recreate_on_disable": "6ba8edf113af56921e032f0effbb1dd2045c0a58e9e4e1fb84b4b50f7023e90d",
+        "mizume/recreate_on_change": "6383ba21237510f8ebd638d17a4ff77f4446f2df4a3b65db2540f8211ac9d1ed",
+        "mizume/recreate_on_disable": "86f2e2c07a306ffce5fe9ff3d4b87c6a3b9e44e1d61bbb7b599fe705a7a4a62a",
+        "rust/recreate_on_change": "fe4e618b95a41888ed5655c10c3a451b40fe7e454c7a604a342fcfe672fccd49",
+        "rust/recreate_on_disable": "c2ab91a1c5a53e9f1bc3856c7c583257133c2e2d7da9a1d112e3082e3d0b5d70"
+      },
+      "rejected": {
+        "cpp/reuse": {
+          "boundary_checks": 3,
+          "encoder_acquisitions": 12,
+          "passed": 30,
+          "wrong_mode": 12
+        },
+        "mizume/reuse": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 30.0,
+          "wrong_mode": 12.0
+        },
+        "rust/reuse": {
+          "boundary_checks": 3,
+          "encoder_acquisitions": 12,
+          "passed": 30,
+          "wrong_mode": 12
+        }
+      }
+    },
+    "3.1.0": {
+      "archive_sha256": "405fb3f62d5952846a5313c28db1de2629525749ed5985129bd6c90afde00097",
+      "comparisons": {
+        "large_steady": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 321537.5,
+            "run_medians_ns": [
+              321537.5,
+              320943.75,
+              325887.5
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 324275.0,
+            "run_medians_ns": [
+              321937.5,
+              324275.0,
+              324962.5
+            ]
+          },
+          "cpp/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 323450.0,
+            "run_medians_ns": [
+              326581.25,
+              323393.75,
+              323450.0
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 322112.5,
+            "run_medians_ns": [
+              320787.5,
+              322112.5,
+              326243.75
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 321712.5,
+            "run_medians_ns": [
+              321712.5,
+              320293.75,
+              329687.5
+            ]
+          },
+          "mizume/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 323618.75,
+            "run_medians_ns": [
+              323618.75,
+              322987.5,
+              327437.5
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 324125.0,
+            "run_medians_ns": [
+              324125.0,
+              320206.25,
+              328125.0
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 326431.25,
+            "run_medians_ns": [
+              326431.25,
+              324925.0,
+              327093.75
+            ]
+          },
+          "rust/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "716bba0d08265afd",
+            "iterations": 80,
+            "median_ns": 323912.5,
+            "run_medians_ns": [
+              322787.5,
+              323912.5,
+              335437.5
+            ]
+          }
+        },
+        "large_switch": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 547137.5,
+            "run_medians_ns": [
+              544668.75,
+              547137.5,
+              551737.5
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 564581.25,
+            "run_medians_ns": [
+              564581.25,
+              564075.0,
+              568950.0
+            ]
+          },
+          "cpp/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 570193.75,
+            "run_medians_ns": [
+              569218.75,
+              570681.25,
+              570193.75
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 589818.75,
+            "run_medians_ns": [
+              589156.25,
+              589818.75,
+              592406.25
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 575968.75,
+            "run_medians_ns": [
+              575968.75,
+              575587.5,
+              578462.5
+            ]
+          },
+          "mizume/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 546156.25,
+            "run_medians_ns": [
+              541993.75,
+              546156.25,
+              550243.75
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 595068.75,
+            "run_medians_ns": [
+              595068.75,
+              594662.5,
+              598131.25
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 550243.75,
+            "run_medians_ns": [
+              549543.75,
+              552418.75,
+              550243.75
+            ]
+          },
+          "rust/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "f090b47c1aecbd05",
+            "iterations": 80,
+            "median_ns": 595500.0,
+            "run_medians_ns": [
+              594668.75,
+              595500.0,
+              603731.25
+            ]
+          }
+        },
+        "tiny_steady": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19137.69,
+            "run_medians_ns": [
+              19071.54,
+              19137.69,
+              19257.69
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19213.08,
+            "run_medians_ns": [
+              19289.23,
+              19090.77,
+              19213.08
+            ]
+          },
+          "cpp/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19088.46,
+            "run_medians_ns": [
+              19177.69,
+              19058.46,
+              19088.46
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19046.15,
+            "run_medians_ns": [
+              19274.62,
+              19046.15,
+              19007.69
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19191.54,
+            "run_medians_ns": [
+              19237.69,
+              19026.15,
+              19191.54
+            ]
+          },
+          "mizume/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19273.85,
+            "run_medians_ns": [
+              19273.85,
+              19062.31,
+              19280.0
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19062.31,
+            "run_medians_ns": [
+              19103.85,
+              19010.0,
+              19062.31
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19045.38,
+            "run_medians_ns": [
+              19381.54,
+              19045.38,
+              19043.85
+            ]
+          },
+          "rust/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "c7bb4d2910b5fe65",
+            "iterations": 650,
+            "median_ns": 19108.46,
+            "run_medians_ns": [
+              19238.46,
+              19053.85,
+              19108.46
+            ]
+          }
+        },
+        "tiny_switch": {
+          "cpp/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 19631.54,
+            "run_medians_ns": [
+              19631.54,
+              19627.69,
+              19836.15
+            ]
+          },
+          "cpp/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17818.46,
+            "run_medians_ns": [
+              17818.46,
+              17815.38,
+              17873.08
+            ]
+          },
+          "cpp/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 16793.08,
+            "run_medians_ns": [
+              16793.08,
+              16758.46,
+              16800.0
+            ]
+          },
+          "mizume/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 19708.46,
+            "run_medians_ns": [
+              19708.46,
+              19693.85,
+              19773.08
+            ]
+          },
+          "mizume/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17786.92,
+            "run_medians_ns": [
+              17786.92,
+              17753.85,
+              17825.38
+            ]
+          },
+          "mizume/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 16784.62,
+            "run_medians_ns": [
+              16784.62,
+              16775.38,
+              17020.0
+            ]
+          },
+          "rust/recreate_on_change": {
+            "acquisitions": 4,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 19668.46,
+            "run_medians_ns": [
+              19668.46,
+              19626.15,
+              19753.85
+            ]
+          },
+          "rust/recreate_on_disable": {
+            "acquisitions": 2,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 17696.92,
+            "run_medians_ns": [
+              17696.92,
+              17650.0,
+              17720.0
+            ]
+          },
+          "rust/reuse": {
+            "acquisitions": 1,
+            "fingerprint": "8e3be8836f1d8405",
+            "iterations": 650,
+            "median_ns": 16878.46,
+            "run_medians_ns": [
+              16895.38,
+              16878.46,
+              16870.77
+            ]
+          }
+        }
+      },
+      "eligible_artifacts": {
+        "cpp/recreate_on_change": "928d1b403e64bf080896488525b8b2eb99deeaa46ca02ac037b53889c1724b22",
+        "cpp/recreate_on_disable": "43fd1feece47c04ffbb9f5e1245605e808220a65475f9a748c7442ff541c131e",
+        "cpp/reuse": "1c8b306d28e9d91de9617015348f56cbfed39ad555df086b771ec1195bad4df4",
+        "mizume/recreate_on_change": "758d72d334a820768c113552ef825f2e0bb47574620f386bc979991a607813d7",
+        "mizume/recreate_on_disable": "62480958ab05df62c90182d8ef78b82dee539489114a6f3c66bcac02653e7536",
+        "mizume/reuse": "dc24522da435baeb8f6498f77cdb7e284a85fd4ef54fe972199a93b054789103",
+        "rust/recreate_on_change": "6d4fb77e5138e19930cfd0b7c745bc1543cf10a15a0ae84cf3f22318aa076de3",
+        "rust/recreate_on_disable": "73a0541e53bf7ddcdb11b61a6b842c10ac25fe6fbe50ed71815123922ba6d9e0",
+        "rust/reuse": "953d7cf7cb5a90678c1d93427c59700fdefca6c6acaeab0f7ae9240d5e7748a0"
+      },
+      "rejected": {}
+    }
+  },
+  "rounds": 18,
+  "target": "Darwin arm64"
+}

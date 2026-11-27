@@ -4,7 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { SLOT_BYTES = 4096, PREFIX_BYTES = 3, STEPS = 4 };
+#ifndef JPEG_MAX_SIDE
+#define JPEG_MAX_SIDE 16
+#endif
+#ifndef JPEG_SLOT_BYTES
+#define JPEG_SLOT_BYTES 4096
+#endif
+
+enum { SLOT_BYTES = JPEG_SLOT_BYTES, PREFIX_BYTES = 3, STEPS = 4 };
 
 #ifdef __cplusplus
 extern "C" {

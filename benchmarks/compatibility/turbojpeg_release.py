@@ -28,12 +28,12 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def bind_archive(upstream, include, assets):
+def bind_archive(upstream, include, assets, *, geometry=()):
     directory = upstream.parent
     shim = directory / "adapter.o"
     combined = directory / "adapter.a"
     command(["clang", "-std=c17", "-O2", "-fPIC", "-Wall", "-Wextra", "-Werror", "-I", include,
-             "-c", BRIDGE, "-o", shim], directory)
+             *geometry, "-c", BRIDGE, "-o", shim], directory)
     if LINUX:
         instructions = f"create {combined.name}\naddlib {upstream.name}\naddmod {shim.name}\nsave\nend\n"
         command(["ar", "-M"], directory, stdin=instructions.encode())
@@ -132,21 +132,27 @@ def preview(binary, graph, request):
                 metrics=report["native_probe"]["metrics"])
 
 
+def compile_control(language, index, archive, artifact):
+    root = artifact.parent
+    extension = {"cpp": "cpp", "rust": "rs"}[language]
+    source = BRIDGE.with_name(f"turbojpeg_release_control.{extension}")
+    if language == "cpp":
+        command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
+                 f"-DENCODER_POLICY={index}", source, archive, "-o", artifact], root)
+    else:
+        command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
+                 "-C", f"link-arg={archive}", "-o", artifact], root,
+                env={**os.environ, "MIZUME_BENCHMARK_JPEG_POLICY": str(index)})
+
+
 def controls(root, archive, probe, trials):
     root.mkdir()
     result = {}
-    for language, extension in (("cpp", "cpp"), ("rust", "rs")):
-        source = BRIDGE.with_name(f"turbojpeg_release_control.{extension}")
+    for language in ("cpp", "rust"):
         observed = {}
         for index, policy in enumerate(POLICIES):
             artifact = root / library_name(f"{language}-{policy}")
-            if language == "cpp":
-                command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
-                         f"-DENCODER_POLICY={index}", source, archive, "-o", artifact], root)
-            else:
-                command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
-                         "-C", f"link-arg={archive}", "-o", artifact], root,
-                        env={**os.environ, "MIZUME_BENCHMARK_JPEG_POLICY": str(index)})
+            compile_control(language, index, archive, artifact)
             report = root / f"{language}-{policy}.json"
             checked = subprocess.run([probe, artifact, report], cwd=root, timeout=90, capture_output=True)
             expected = trials[policy]

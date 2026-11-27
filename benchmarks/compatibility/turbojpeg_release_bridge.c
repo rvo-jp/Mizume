@@ -32,7 +32,7 @@ int32_t image_encoder_step(struct image_encoder *encoder, int32_t step, int32_t 
                            int32_t width, int32_t height, const uint8_t *rgb, size_t length,
                            uint8_t *output, size_t capacity) {
     if (step < 0 || step > 3 || (lossless != 0 && lossless != 1) ||
-        width < 1 || width > 16 || height < 1 || height > 16 ||
+        width < 1 || width > JPEG_MAX_SIDE || height < 1 || height > JPEG_MAX_SIDE ||
         (size_t)(width * height * 3) != length || !rgb || !output ||
         capacity < (size_t)(step + 1) * SLOT_BYTES) return -2;
 
