@@ -187,6 +187,8 @@ mizume call contract.spg.json apply '{"revision":1,"edits":[{"op":"retain_c_obse
 
 旧版が仕様を満たすと判断できる入力と、出力領域の全体を比較できる例を選ぶ。候補 JSON の結果を確認してから、出力に含まれる確定リビジョンを `apply` に指定する。Kernel は記録元の SPG のハッシュを照合し、各例を一つのトランザクションで追加する。登録後の承認記録は `check-library` で取得できる。 [件数とサイズの上限](PROTOCOL.md#旧ライブラリから保持例を準備する)・[zlib の実測](studies/ZLIB_COUNTS.md#旧バイナリが返す値を保持例にする)
 
+同じ入力で複数の入口を比べるときは、入力ファイルに `exports:[6,12]` と共通の `cases` を指定する。確認後、一つの `retain_c_observations` で入口ごとの例と要求 ID をまとめて取得できる。
+
 ### 変更範囲と検証状況を確認する
 
 たとえば `mizume call candidate.spg.json review '{"base_commit":"HEAD","revision":2}'` で、作業ツリーの SPG を Git に保存した同じパスの版と比較できる。基準にする完全なコミット ID も指定できる。続きの照会では応答の `base_commit` を再指定して比較対象を固定する。Git の履歴がない場合は `{"base":"before.spg.json"}` を使い、同じディレクトリに基準版を置く。MCP にも同じ引数を渡せる。

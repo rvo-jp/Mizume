@@ -4,8 +4,10 @@ from argparse import ArgumentParser
 import json
 import os
 from pathlib import Path
+from statistics import median
 import struct
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from benchmarks.compatibility.fmt_state_probe import CAPACITY, observe
@@ -100,13 +102,18 @@ def record_case(edit, target, case, expected):
                      inputs=[{"output":output}, value])
 
 
-def import_wrappers(root, binary, sources):
-    archive, observed = prepare(root, sources)
+def bridge_header(root):
     header = root / "bridge.h"
     header.write_text("#include <stddef.h>\n#include <stdint.h>\n" + "\n".join(
         f"int32_t native_{name}(uint8_t *out, size_t capacity, const uint8_t *in, size_t length);"
         for name in FORMATS
     ))
+    return header
+
+
+def import_wrappers(root, binary, sources):
+    archive, observed = prepare(root, sources)
+    header = bridge_header(root)
     mode_results = {}
     for mode in ("explicit", "generated"):
         project = root / f"{mode}.spg.json"
@@ -171,6 +178,88 @@ def import_wrappers(root, binary, sources):
     return dict(fmt=ALTERNATE, incorrect_parameter_count_preserved_snapshot=True, modes=mode_results)
 
 
+def capture_wrappers(root, binary, sources):
+    _, independent = prepare(root, sources)
+    header = bridge_header(root)
+    old_library = root / library_name("control")
+    template = root / "initial.spg.json"
+    arguments = [dict(kind="bytes", address=0, length=1), dict(kind="bytes", address=2, length=3)]
+    edit = dict(op="declare_c_contracts", header=header.name, module="formatters", contracts=[
+        dict(symbol=f"native_{name}", arguments=arguments) for name in FORMATS
+    ])
+    reply, declared = call(binary, template, "apply", dict(revision=0, edits=[edit]))
+    assert not reply["isError"], declared
+    entries = declared["refactorings"][0]["declared_contracts"]
+    exports = {entry["symbol"].removeprefix("native_"): entry["export"] for entry in entries}
+    probes = [dict(statement="Preserve the native formatting result", inputs=[
+        {"output": {"initial": [0] * CAPACITY}}, list(struct.pack("=d", float(spec["value"]))),
+    ]) for spec in INPUTS.values()]
+    probe_path, report_path = root / "inputs.json", root / "recorded.json"
+    raw = template.read_bytes()
+    timings = {mode: [] for mode in ("serial", "batch")}
+    modes = {}
+    reference_records = None
+    batch_proposal = None
+    orders = (("serial", "batch"), ("batch", "serial"))
+    schedule = ((index, mode) for index in range(6) for mode in orders[index % 2])
+    for index, mode in schedule:
+        project = root / f"{mode}-{index}.spg.json"
+        project.write_bytes(raw)
+        revision, native_records, approval_ids = 1, {}, {}
+        requests = [dict(export=id) for id in exports.values()] if mode == "serial" else [dict(exports=list(exports.values()))]
+        started = monotonic()
+        for request in requests:
+            probe_path.write_text(json.dumps(dict(request, cases=probes), separators=(",", ":")))
+            proposal = json.loads(command([binary, "observe-library", project, old_library, header, probe_path], root))
+            groups = ([dict(export=proposal["export"], cases=proposal["cases"])]
+                      if mode == "serial" else proposal["exports"])
+            native_records.update((group["export"], group["cases"]) for group in groups)
+            if mode == "batch":
+                batch_proposal = proposal
+            report_path.write_text(json.dumps(proposal, separators=(",", ":")))
+            reply, receipt = call(binary, project, "apply", dict(revision=revision, edits=[dict(
+                op="retain_c_observations", observations=report_path.name,
+            )]))
+            assert not reply["isError"], receipt
+            inserted = receipt["refactorings"][0]["retained_c_observations"]
+            groups = [inserted] if mode == "serial" else inserted["exports"]
+            approval_ids.update((group["export"], group["requirements"]) for group in groups)
+            revision = receipt["revision"]
+        elapsed = monotonic() - started
+        verification = json.loads(command([binary, "check-library", project, old_library, header], root))
+        assert verification["checked_examples"] == len(exports) * len(probes)
+        for name, entry in exports.items():
+            for (case, expected), row in zip(independent[name].items(), native_records[entry], strict=True):
+                assert row["expected_result"] == len(expected), (case, row)
+                assert bytes(row["inputs"][0]["output"]["expected"]) == expected.encode().ljust(CAPACITY, b"\x00")
+        case = dict(all_of=[dict(from_requirement=approval_ids[exports["padded"]][0]),
+                            dict(from_requirement=approval_ids[exports["alternate"]][1])])
+        reply, selected = call(binary, project, "overview", dict(view="public_c_api", module="formatters",
+                                                                    case=case, case_decision=True))
+        assert not reply["isError"] and selected["status"] == "unique" and selected["entry"]["id"] == exports["both"]
+        if reference_records is None:
+            reference_records = native_records
+        assert native_records == reference_records
+        if index > 0:
+            timings[mode].append(elapsed)
+        modes[mode] = dict(captures=len(requests), approvals=len(requests),
+                           verified_examples=verification["checked_examples"],
+                           final_revision=revision)
+    for mode, times in timings.items():
+        modes[mode].update(median_seconds=median(times), seconds=times)
+    refused_project = root / "refused.spg.json"
+    refused_project.write_bytes(raw)
+    batch_proposal["exports"][-1]["cases"][0]["expected_result"] = True
+    report_path.write_text(json.dumps(batch_proposal))
+    reply, refused = call(binary, refused_project, "apply", dict(revision=1, edits=[dict(
+        op="retain_c_observations", observations=report_path.name,
+    )]))
+    assert reply["isError"] and refused["diagnostics"][0]["code"] == "invalid_library_observations"
+    assert refused_project.read_bytes() == raw
+    return dict(fmt=ALTERNATE, binary_sha256=digest(binary), invalid_batch_preserved_snapshot=True,
+                selected="native_both", modes=modes)
+
+
 def run(root, binary, sources):
     archive, observed = prepare(root, sources)
 
@@ -222,10 +311,12 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archives", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
-    parser.add_argument("--import-wrappers", action="store_true", help="construct and verify four typed header wrappers")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--import-wrappers", action="store_true", help="construct and verify four typed header wrappers")
+    modes.add_argument("--capture-wrappers", action="store_true", help="capture and approve four available native exports")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-fmt-selection-") as temporary:
-        experiment = import_wrappers if args.import_wrappers else run
+        experiment = capture_wrappers if args.capture_wrappers else import_wrappers if args.import_wrappers else run
         result = experiment(Path(temporary).resolve(), args.binary.resolve(), args.archives.resolve())
     print(json.dumps(result, sort_keys=True, indent=2))
 

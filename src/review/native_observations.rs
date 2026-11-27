@@ -12,7 +12,7 @@ use crate::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::Read,
     path::Path,
@@ -24,10 +24,10 @@ const MAX_FIXTURE_BYTES: usize = 1_048_576;
 const MAX_MANIFEST_BYTES: u64 = 16 * 1_048_576;
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Suite {
-    export: Id,
-    cases: Vec<Probe>,
+#[serde(untagged, deny_unknown_fields)]
+enum Suite {
+    Single { export: Id, cases: Vec<Probe> },
+    Shared { exports: Vec<Id>, cases: Vec<Probe> },
 }
 
 #[derive(Deserialize)]
@@ -46,6 +46,17 @@ struct Proposal {
     library_sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     runtime_bundle_sha256: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    export: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cases: Option<Vec<Example>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exports: Option<Vec<ExportExamples>>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ExportExamples {
     export: Id,
     cases: Vec<Example>,
 }
@@ -67,72 +78,124 @@ pub(crate) fn observe(
     let graph =
         load_snapshot(contract).map_err(|error| failure("load_failed", None, error.to_string()))?;
     validate(&graph)?;
-    let Suite { export, cases } = read_manifest(probes)?;
-    let signature = signature(&graph, export)?;
-    validate_inputs(
-        &graph,
-        signature,
-        cases.len(),
-        cases
-            .iter()
-            .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
-        false,
-    )?;
-    let graph_sha256 = digest(&graph)?;
-    confirm_public_header(&graph, header, [export])?;
-
-    let targets = [export];
-    // A typed placeholder selects the record to decode. Capture ignores its value.
-    let placeholder = match signature.graph_returns() {
-        Type::I32 => Literal::Integer(0).into(),
-        Type::Size => Literal::Size { size: 0 }.into(),
-        Type::Record(record) => ReturnValue::Record {
-            record,
-            fields: BTreeMap::new(),
-        },
-        _ => unreachable!("validated C result types"),
+    let (single, exports, cases) = match read_manifest(probes)? {
+        Suite::Single { export, cases } => (true, vec![export], cases),
+        Suite::Shared { exports, cases } => (false, exports, cases),
     };
-    let examples: Vec<_> = cases
+    validate_scope(&exports, exports.len().saturating_mul(cases.len()))?;
+    let statement_bytes: usize = cases
         .iter()
-        .enumerate()
-        .map(|(index, probe)| {
-            (
-                Id((index + 1) as u32),
-                targets.as_slice(),
-                probe.inputs.as_slice(),
-                &placeholder,
-            )
+        .map(|case| {
+            serde_json::to_string(&case.statement)
+                .expect("serialize a string")
+                .len()
+        })
+        .sum();
+    if statement_bytes.saturating_mul(exports.len()) as u64 >= MAX_MANIFEST_BYTES {
+        return Err(invalid("the observation JSON must fit in 16 MiB"));
+    }
+    let signatures = exports
+        .iter()
+        .map(|&id| signature(&graph, id))
+        .collect::<Outcome<Vec<_>>>()?;
+    let mut bytes = 0;
+    for &signature in &signatures {
+        bytes += validate_inputs(
+            &graph,
+            signature,
+            cases
+                .iter()
+                .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
+            false,
+        )?;
+        validate_fixture_budget(bytes)?;
+    }
+    let graph_sha256 = digest(&graph)?;
+    confirm_public_header(&graph, header, exports.iter().copied())?;
+
+    let targets: Vec<_> = exports.iter().map(|&id| [id]).collect();
+    // A typed placeholder selects the result to decode. Capture ignores its value.
+    let placeholders: Vec<_> = signatures
+        .iter()
+        .map(|signature| match signature.graph_returns() {
+            Type::I32 => Literal::Integer(0).into(),
+            Type::Size => Literal::Size { size: 0 }.into(),
+            Type::Record(record) => ReturnValue::Record {
+                record,
+                fields: BTreeMap::new(),
+            },
+            _ => unreachable!("validated C result types"),
         })
         .collect();
+    let mut examples = Vec::with_capacity(exports.len() * cases.len());
+    for (target, placeholder) in targets.iter().zip(&placeholders) {
+        for probe in &cases {
+            examples.push((
+                Id((examples.len() + 1) as u32),
+                target.as_slice(),
+                probe.inputs.as_slice(),
+                placeholder,
+            ));
+        }
+    }
 
     let (checks, source) = native::capture_external_library(&graph, image, &examples)?;
-    let cases: Vec<_> = cases
+    if checks.len() != examples.len()
+        || checks.iter().zip(&examples).any(|(check, example)| {
+            check.requirement != example.0 || check.result.c_export != Some(example.1[0])
+        })
+    {
+        return Err(invalid(
+            "the recorded checks must cover every selected export and input",
+        ));
+    }
+    let mut checks = checks.into_iter();
+    let mut recorded: Vec<_> = exports
         .into_iter()
-        .zip(checks)
-        .map(|(probe, check)| {
-            let mut inputs = probe.inputs;
-            for (argument, observed) in check.captured {
-                let Input::Output { output } = &mut inputs[argument] else {
-                    unreachable!("captured output fixture index");
-                };
-                output.expected = Some(observed);
-            }
-            Example {
-                statement: probe.statement,
-                inputs,
-                expected_result: check.result.actual.expect("validated capture"),
-            }
+        .map(|export| ExportExamples {
+            export,
+            cases: cases
+                .iter()
+                .zip(checks.by_ref())
+                .map(|(probe, check)| {
+                    let mut inputs = probe.inputs.clone();
+                    for (argument, observed) in check.captured {
+                        let Input::Output { output } = &mut inputs[argument] else {
+                            unreachable!("captured output fixture index");
+                        };
+                        output.expected = Some(observed);
+                    }
+                    Example {
+                        statement: probe.statement.clone(),
+                        inputs,
+                        expected_result: check.result.actual.expect("validated capture"),
+                    }
+                })
+                .collect(),
         })
         .collect();
-    Ok(json!(Proposal {
+    let mut proposal = Proposal {
         format: FORMAT,
         revision: graph.revision,
         graph_sha256,
         library_sha256: source.sha256,
         runtime_bundle_sha256: source.runtime_bundle_sha256,
-        export,
-        cases,
-    }))
+        export: None,
+        cases: None,
+        exports: None,
+    };
+    if single {
+        let entry = recorded.pop().expect("one export in a single capture");
+        proposal.export = Some(entry.export);
+        proposal.cases = Some(entry.cases);
+    } else {
+        proposal.exports = Some(recorded);
+    }
+    let output = json!(proposal);
+    if output.to_string().len() as u64 >= MAX_MANIFEST_BYTES {
+        return Err(invalid("the observation JSON must fit in 16 MiB"));
+    }
+    Ok(output)
 }
 
 pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Outcome<Value> {
@@ -161,18 +224,76 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
             "the observation file was generated for a different structure revision",
         ));
     }
-    let signature = signature(graph, proposal.export)?;
-    validate_inputs(
-        graph,
-        signature,
-        proposal.cases.len(),
-        proposal
+    let (single, groups) = match (proposal.export, proposal.cases, proposal.exports) {
+        (Some(export), Some(cases), None) => (true, vec![ExportExamples { export, cases }]),
+        (None, None, Some(groups)) => (false, groups),
+        _ => {
+            return Err(invalid(
+                "use export and cases for one entry or exports for a batch",
+            ));
+        }
+    };
+    let exports: Vec<_> = groups.iter().map(|entry| entry.export).collect();
+    validate_scope(&exports, groups.iter().map(|entry| entry.cases.len()).sum())?;
+    let mut bytes = 0;
+    for entry in &groups {
+        if entry.cases.is_empty() {
+            return Err(invalid("every selected export needs recorded cases"));
+        }
+        let signature = signature(graph, entry.export)?;
+        bytes += validate_inputs(
+            graph,
+            signature,
+            entry
+                .cases
+                .iter()
+                .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
+            true,
+        )?;
+        validate_fixture_budget(bytes)?;
+        validate_results(graph, signature, &entry.cases)?;
+    }
+
+    let mut trial = graph.clone();
+    let mut inserted = Vec::new();
+    for entry in groups {
+        let ids = entry
             .cases
-            .iter()
-            .map(|case| (case.statement.as_str(), case.inputs.as_slice())),
-        true,
-    )?;
-    for case in &proposal.cases {
+            .into_iter()
+            .map(|case| {
+                insert_node(
+                    &mut trial,
+                    retained_return_example(
+                        entry.export,
+                        case.statement,
+                        case.inputs,
+                        case.expected_result,
+                    ),
+                )
+            })
+            .collect::<Outcome<Vec<_>>>()?;
+        inserted.push((entry.export, ids));
+    }
+    validate(&trial)?;
+    *graph = trial;
+    let mut receipt = json!({"library_sha256":proposal.library_sha256});
+    if single {
+        let (export, requirements) = inserted.pop().expect("one export was retained");
+        receipt["export"] = json!(export);
+        receipt["requirements"] = json!(requirements);
+    } else {
+        receipt["exports"] =
+            json!(inserted.into_iter().map(|(export, requirements)|
+            json!({"export":export,"requirements":requirements})).collect::<Vec<_>>());
+    }
+    if let Some(bundle) = proposal.runtime_bundle_sha256 {
+        receipt["runtime_bundle_sha256"] = json!(bundle);
+    }
+    Ok(receipt)
+}
+
+fn validate_results(graph: &Graph, signature: CSignatureRef<'_>, cases: &[Example]) -> Outcome<()> {
+    for case in cases {
         if case.expected_result.ty() != signature.graph_returns()
             || !return_value_compatible(graph, &case.expected_result)
         {
@@ -190,30 +311,7 @@ pub(crate) fn retain(graph: &mut Graph, directory: &Path, filename: &str) -> Out
             ));
         }
     }
-
-    let mut trial = graph.clone();
-    let ids: Vec<_> = proposal
-        .cases
-        .into_iter()
-        .map(|case| {
-            insert_node(
-                &mut trial,
-                retained_return_example(
-                    proposal.export,
-                    case.statement,
-                    case.inputs,
-                    case.expected_result,
-                ),
-            )
-        })
-        .collect::<Outcome<_>>()?;
-    validate(&trial)?;
-    *graph = trial;
-    let mut receipt = json!({"export":proposal.export,"library_sha256":proposal.library_sha256,"requirements":ids});
-    if let Some(bundle) = proposal.runtime_bundle_sha256 {
-        receipt["runtime_bundle_sha256"] = json!(bundle);
-    }
-    Ok(receipt)
+    Ok(())
 }
 
 fn signature(graph: &Graph, export: Id) -> Outcome<CSignatureRef<'_>> {
@@ -225,16 +323,38 @@ fn signature(graph: &Graph, export: Id) -> Outcome<CSignatureRef<'_>> {
     Ok(signature)
 }
 
+fn validate_scope(exports: &[Id], count: usize) -> Outcome<()> {
+    if !(1..=native::c_interface::MAX_SYMBOLS).contains(&exports.len())
+        || exports.iter().collect::<BTreeSet<_>>().len() != exports.len()
+    {
+        return Err(invalid(format!(
+            "select 1 to {} distinct C exports",
+            native::c_interface::MAX_SYMBOLS
+        )));
+    }
+    if !(1..=MAX_CASES).contains(&count) {
+        return Err(invalid(format!(
+            "select 1 to {MAX_CASES} export and example combinations"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_fixture_budget(bytes: usize) -> Outcome<()> {
+    if bytes > MAX_FIXTURE_BYTES {
+        return Err(invalid(
+            "cap the total input and initial output bytes across observations at 1 MiB",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_inputs<'a>(
     graph: &Graph,
     signature: CSignatureRef<'_>,
-    count: usize,
     cases: impl Iterator<Item = (&'a str, &'a [Input])>,
     retained: bool,
-) -> Outcome<()> {
-    if !(1..=MAX_CASES).contains(&count) {
-        return Err(invalid(format!("select 1 to {MAX_CASES} examples")));
-    }
+) -> Outcome<usize> {
     let mut total = 0usize;
     for (index, (statement, inputs)) in cases.enumerate() {
         if statement.trim().is_empty()
@@ -276,14 +396,10 @@ fn validate_inputs<'a>(
                 _ => 0,
             };
             total = total.saturating_add(bytes);
-            if total > MAX_FIXTURE_BYTES {
-                return Err(invalid(
-                    "cap the total input and initial output bytes at 1 MiB",
-                ));
-            }
+            validate_fixture_budget(total)?;
         }
     }
-    Ok(())
+    Ok(total)
 }
 
 fn read_manifest<T: DeserializeOwned>(path: &Path) -> Outcome<T> {

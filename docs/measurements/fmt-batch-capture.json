@@ -1,0 +1,36 @@
+{
+  "binary_sha256": "32d6a7eb0a93cacedb9979e28da4d0257e433e516a1f55653babbebbf92f4b0d",
+  "fmt": "10.0.0",
+  "invalid_batch_preserved_snapshot": true,
+  "modes": {
+    "batch": {
+      "approvals": 1,
+      "captures": 1,
+      "final_revision": 2,
+      "median_seconds": 0.8470756659517065,
+      "seconds": [
+        0.8412670410471037,
+        0.8621021250728518,
+        0.9941637079464272,
+        0.7970337499864399,
+        0.8470756659517065
+      ],
+      "verified_examples": 8
+    },
+    "serial": {
+      "approvals": 4,
+      "captures": 4,
+      "final_revision": 5,
+      "median_seconds": 3.1792888750787824,
+      "seconds": [
+        3.144956958014518,
+        3.2052199590252712,
+        3.428037125035189,
+        3.1792888750787824,
+        3.0678662499412894
+      ],
+      "verified_examples": 8
+    }
+  },
+  "selected": "native_both"
+}
