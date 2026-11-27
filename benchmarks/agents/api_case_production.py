@@ -81,7 +81,7 @@ def check_scope_receipts(binaries, root, fixture, pinned):
             raise ValueError((task, change, receipt))
 
 
-def verified_receipt(item):
+def verified_receipt(item, min_checks):
     if item["status"] != "completed":
         return None
     try:
@@ -90,7 +90,7 @@ def verified_receipt(item):
     except (KeyError, TypeError, IndexError, json.JSONDecodeError):
         return None
     count = receipt.get("verified_requirements_count", len(receipt.get("verified_requirements", [])))
-    if receipt.get("revision") != 2 or count < 4:
+    if receipt.get("revision") != 2 or count < min_checks:
         return None
     match item["tool"]:
         case "alias_c_export":
@@ -104,18 +104,19 @@ def verified_receipt(item):
     return receipt if accepted else None
 
 
-def run_trial(args, work, fixture, pinned, task):
+def run_trial(args, work, fixture, pinned, task, *, prompt=None, grade_case=grade, min_checks=4):
     project = work / "solution.spg.json"
     project.write_bytes(fixture.read_bytes())
-    prompt = REQUEST.format(input_value=task.input_value, expected_result=task.expected_result)
+    if prompt is None:
+        prompt = REQUEST.format(input_value=task.input_value, expected_result=task.expected_result)
     raw = agent_run(args, "mizume", work, prompt, allow_alias=True, mcp_env={MCP_ENV: str(pinned)})
     metrics = codex_metrics(raw, args.token_budget)
     answer, trace = capture(raw[1])
-    judgement = grade(args.binary, work, project, fixture, pinned, task)
+    judgement = grade_case(args.binary, work, project, fixture, pinned, task)
     writes = [(index, item) for index, item in enumerate(trace)
               if item["tool"] in {"alias_c_export", "apply", "deliver", "recover"}]
     committed_at, receipt = next(((index, receipt) for index, item in writes
-                                  if (receipt := verified_receipt(item)) is not None), (None, None))
+                                  if (receipt := verified_receipt(item, min_checks)) is not None), (None, None))
     verified = receipt is not None
     # Refused alias calls are read-only in outcome. The snapshot audit checks that explicitly.
     kept = all(item["tool"] == "alias_c_export" for _, item in writes)
@@ -135,16 +136,16 @@ def run_trial(args, work, fixture, pinned, task):
                 alias_calls=sum(item["tool"] == "alias_c_export" for item in trace))
 
 
-def order(repetitions):
+def order(repetitions, tasks=TASKS):
     rng = random.Random(8039)
     for repetition in range(1, repetitions + 1):
-        for name in rng.sample(list(TASKS), len(TASKS)):
+        for name in rng.sample(list(tasks), len(tasks)):
             for mode in rng.sample(MODES, len(MODES)):
                 yield repetition, name, mode
 
 
-def summarize(rows, repetitions):
-    for row, key in zip(rows, order(repetitions), strict=True):
+def summarize(rows, repetitions, tasks=TASKS):
+    for row, key in zip(rows, order(repetitions, tasks), strict=True):
         if tuple(row[k] for k in ("repetition", "task", "mode")) != key:
             raise ValueError("unexpected report order")
     sessions = [r["session_sha256"] for r in rows if r["session_sha256"] is not None]
