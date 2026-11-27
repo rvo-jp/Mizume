@@ -113,6 +113,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         {"if":{"properties":{"op":{"const":"bind_c_argument"}}},"then":{"required":["symbol","variant","argument","value"]}},
         {"if":{"properties":{"op":{"const":"inherit_c_examples"}}},"then":{"required":["id"]}},
         {"if":{"properties":{"op":{"const":"import_c_header"}}},"then":{"required":["header","imports"]}},
+        {"if":{"properties":{"op":{"const":"update_native_archive"}}},"then":{"required":["id","header"],
+            "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
         {"if":{"properties":{"op":{"const":"export_c_header"}}},"then":{"required":["header","exports"]}},
         {"if":{"properties":{"op":{"const":"declare_c_contracts"}}},"then":{"required":["header","module","contracts"]}},
         {"if":{"properties":{"op":{"const":"retain_c_observations"}}},"then":{"required":["observations"]}},
@@ -134,7 +136,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     let mut edits = json!({"type":"array","minItems":0,"maxItems":MAX_EDITS,
                 "items":{"type":"object","required":["op"],"properties":{
-                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","enforce_parameter_flow","implement_delegation","complete_call","complete_affine","complete_dispatch","extract_parameter","propagate_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","export_c_header","declare_c_contracts","retain_c_observations","export_c_byte_pipelines","plan_c_byte_pipeline","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
+                    "op":{"enum":["insert","replace","remove","set_entry","set_requirement_retained","derive_example","derive_compatibility_predicate","inherit_reference_examples","enforce_file_policy","enforce_call_scope","enforce_parameter_flow","implement_delegation","complete_call","complete_affine","complete_dispatch","extract_parameter","propagate_parameter","introduce_variant","pack_parameters","expose_return_details","bind_c_argument","inherit_c_examples","import_c_header","update_native_archive","export_c_header","declare_c_contracts","retain_c_observations","export_c_byte_pipelines","plan_c_byte_pipeline","change_call_argument","repair_literal","repair_from_snapshot","restore_result_fields","merge_literals"]},
                     "symbol":{"type":"string"},"argument":{"type":"integer","minimum":0},"value":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
                     "from_requirement":id,"requirement":id,"library":id,"statement":{"type":"string"},"inputs":derived_inputs,"expected_result":node["properties"]["expected_result"],"substitute":node["properties"]["substitute"],
                     "reference":{"type":"string"},"retain_example":reference_example,"base":{"type":"string"},"incoming":{"type":"string"},"caller":id_or_name,"callee":id_or_name,"parameter":id_or_name,"from":literal,"to":literal,
@@ -167,6 +169,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         "required":["file","header","sha256","export"],"properties":{"file":{"type":"string"},
             "header":{"type":"string"},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"export":id}});
     edits["items"]["properties"]["header"] = json!({"type":"string"});
+    edits["items"]["properties"]["sha256"] = node["properties"]["sha256"].clone();
+    edits["items"]["properties"]["targets"] = archive_targets_schema();
     edits["items"]["properties"]["accumulator"] = id_or_name;
     edits["items"]["properties"]["example_source"] = json!({"type":"object","required":["commit","entry"],
         "properties":{"commit":git_commit,"entry":id},"additionalProperties":false});
@@ -329,6 +333,11 @@ fn commit_schema() -> Value {
     json!({"type":"string","pattern":"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$"})
 }
 
+fn archive_targets_schema() -> Value {
+    json!({"type":"object","minProperties":1,"propertyNames":{"enum":NativeTarget::ALL},
+        "additionalProperties":{"type":"string","pattern":"^[0-9a-f]{64}$"}})
+}
+
 fn literal_schema() -> Value {
     json!({"type":["integer","boolean","object"],"minimum":i32::MIN,"maximum":i32::MAX,
         "properties":{"size":size_schema()},"required":["size"],"additionalProperties":false})
@@ -407,8 +416,7 @@ fn node_schema(id: &Value) -> Value {
     fields["archive"] = json!({"oneOf":[digest,{"type":"object","required":["dependency"],
         "additionalProperties":false,"properties":{"dependency":id}}]});
     fields["sha256"] = digest.clone();
-    fields["targets"] = json!({"type":"object","minProperties":1,
-        "propertyNames":{"enum":NativeTarget::ALL},"additionalProperties":digest});
+    fields["targets"] = json!({"oneOf":[ids, archive_targets_schema()]});
     for name in ["c_tag", "acquire", "release"] {
         fields[name] = fields["symbol"].clone();
     }
@@ -449,7 +457,6 @@ fn node_schema(id: &Value) -> Value {
         "params",
         "statements",
         "args",
-        "targets",
         "functions",
         "exports",
         "elements",
@@ -481,7 +488,9 @@ fn node_schema(id: &Value) -> Value {
         "required":["kind"],
         "properties":fields,
         "allOf":[{"if":{"properties":{"kind":{"const":"native_archive"}}},
-                   "then":{"required":["name"],"oneOf":[{"required":["sha256"]},{"required":["targets"]}]}}],
+                   "then":{"required":["name"],"properties":{"targets":archive_targets_schema()},
+                       "oneOf":[{"required":["sha256"]},{"required":["targets"]}]}},
+                  {"if":{"properties":{"kind":{"const":"requirement"}}},"then":{"properties":{"targets":ids}}}],
         "additionalProperties":false
     })
 }
@@ -1719,6 +1728,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                     | Request::BindCArgument(_)
                     | Request::InheritCExamples { .. }
                     | Request::ImportCHeader { .. }
+                    | Request::UpdateNativeArchive { .. }
                     | Request::ExportCHeader { .. }
                     | Request::DeclareCContracts { .. }
                     | Request::RetainCObservations { .. }
@@ -1780,6 +1790,7 @@ fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>)
                         || result.get("inherited_examples").is_some()
                         || result.get("delegation_requirement").is_some()
                         || result.get("declared_imports").is_some()
+                        || result.get("checked_import_symbols").is_some()
                         || result.get("propagated_parameter").is_some()
                         || result.get("parameter_flow_repair").is_some()
                         || result.get("declared_exports").is_some()

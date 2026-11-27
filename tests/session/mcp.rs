@@ -73,9 +73,19 @@ fn mcp_discovers_tools_and_atomically_applies_edit_batches() {
     );
     let listed = rpc(&mut session, "tools/list", json!({}));
     let tools = listed["result"]["tools"].as_array().unwrap();
-    let node = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"]["node"];
+    let edit = &tools[3]["inputSchema"]["properties"]["edits"]["items"]["properties"];
+    let node = &edit["node"];
     assert_eq!(node["required"], json!(["kind"]));
     let fields = &node["properties"];
+    assert_eq!(fields["targets"]["oneOf"][0]["type"], "array");
+    assert_eq!(fields["targets"]["oneOf"][1], edit["targets"]);
+    assert_eq!(edit["targets"]["type"], "object");
+    assert!(
+        edit["op"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("update_native_archive"))
+    );
     assert_eq!(
         fields["result"]["oneOf"][1]["required"],
         json!(["record", "returned", "lengths"])

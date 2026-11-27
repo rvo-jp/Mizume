@@ -2,7 +2,7 @@ use crate::{
     call_policy::CallPolicy,
     check::{CheckMode, analyze},
     kernel::{DerivedExample, Kernel, Outcome, failure},
-    model::{Graph, Id, Node},
+    model::{ArchiveTargets, Graph, Id, Node, archive_targets},
     native,
     refactor::{
         BindCArgument, BytePipelines, CallArgumentChange, CompatibilityPredicate,
@@ -98,6 +98,13 @@ pub(crate) enum Request {
     ImportCHeader {
         header: String,
         imports: Vec<native::c_interface::ImportSpec>,
+    },
+    UpdateNativeArchive {
+        id: Id,
+        header: String,
+        sha256: Option<String>,
+        #[serde(default, deserialize_with = "archive_targets")]
+        targets: Option<ArchiveTargets>,
     },
     ExportCHeader {
         header: String,
@@ -253,6 +260,15 @@ pub(crate) fn execute(request: Request, kernel: &mut Kernel) -> Outcome<Value> {
                 .map(|(symbol, id)| json!({"symbol":symbol,"id":id}))
                 .collect();
             return Ok(json!({"declared_imports":imports}));
+        }
+        Request::UpdateNativeArchive {
+            id,
+            header,
+            sha256,
+            targets,
+        } => {
+            let checked = kernel.update_native_archive(id, &header, sha256, targets)?;
+            return Ok(json!({"native_archive":id,"checked_import_symbols":checked}));
         }
         Request::ExportCHeader { header, exports } => {
             let exports: Vec<_> = kernel

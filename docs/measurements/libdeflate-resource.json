@@ -30,6 +30,7 @@
       ],
       "mizume": {
         "artifact_sha256": "a57a5c795ebec0912604e33f007cedac1f83168e2d75094af534dfe0a6d2e7cd",
+        "checked_import_symbols": 3,
         "independent_cases": 336,
         "revision": 2
       },

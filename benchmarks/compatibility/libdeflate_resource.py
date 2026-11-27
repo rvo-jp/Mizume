@@ -240,8 +240,13 @@ def observe(binary, graph, probe, revision, name, edits=()):
     cases = int(command([probe, artifact], graph.parent))
     if result["native_probe"]["metrics"] != dict(passed=cases):
         raise ValueError(result)
-    return dict(independent_cases=cases,
-                artifact_sha256=digest(artifact), revision=result["revision"])
+    receipt = dict(independent_cases=cases, artifact_sha256=digest(artifact), revision=result["revision"])
+    if edits:
+        check, = result["refactorings"]
+        if check != dict(edit=0, native_archive=edits[0]["id"], checked_import_symbols=3):
+            raise ValueError("the update should confirm acquisition, compression, and release", check)
+        receipt["checked_import_symbols"] = check["checked_import_symbols"]
+    return receipt
 
 
 def experiment(binary, repositories, root):
@@ -270,8 +275,10 @@ def experiment(binary, repositories, root):
                     raise ValueError(header)
                 edits = []
             else:
-                edits = [dict(op="replace", id=dependency, node=dict(
-                    kind="native_archive", name="libdeflate", sha256=archive.stem))]
+                release_header = project / "dependency.h"
+                shutil.copyfile(source / "libdeflate.h", release_header)
+                edits = [dict(op="update_native_archive", id=dependency, header=release_header.name,
+                              sha256=archive.stem)]
 
             client = cohort / "headers.c"
             client.write_text('#include "libdeflate.h"\n#include "imports.h"\n')

@@ -288,7 +288,7 @@ def check_header(binary, graph, source, name):
                  "-include",source/"lib/zstd.h","-include",graph.parent/name,os.devnull], graph.parent)
 
 
-def run(binary, repository, root, shared_archive, from_header):
+def run(binary, repository, root, shared_archive, from_header, check_update_header=False):
     assets = root / "archives"
     assets.mkdir()
     builds = [build(repository,version,commit,root/version,assets) for version,commit in RELEASES.items()]
@@ -312,6 +312,11 @@ def run(binary, repository, root, shared_archive, from_header):
         for index, (source,digest,archive,_) in enumerate(builds):
             if reference is None:
                 edits = [dict(op="inherit_c_examples",id=boundary)]
+            elif check_update_header:
+                header = project / "update.h"
+                shutil.copyfile(source / "lib/zstd.h", header)
+                shutil.copyfile(source / "lib/zstd_errors.h", project / "zstd_errors.h")
+                edits = [dict(op="update_native_archive", id=dependency, header=header.name, sha256=digest)]
             elif dependency is not None:
                 edits = [dict(op="replace",id=dependency,node=dict(kind="native_archive",name="Zstandard",sha256=digest))]
             else:
@@ -326,10 +331,15 @@ def run(binary, repository, root, shared_archive, from_header):
             passed = grade_image(project/name,cases,observed[index])
             controls = grade_controls(source,archive,cases,observed[index])
             check_header(binary,graph,source,f"imports-{index}.h")
-            receipts.append(dict(version=source.name,archive_sha256=digest,public_cases=passed,
-                                 publication_edits=len(edits),publication_request_bytes=wire,
-                                 verified_examples=len(result["verified_requirements"]),
-                                 sources=controls))
+            receipt = dict(version=source.name, archive_sha256=digest, public_cases=passed,
+                           publication_edits=len(edits), publication_request_bytes=wire,
+                           verified_examples=len(result["verified_requirements"]), sources=controls)
+            if edits[0]["op"] == "update_native_archive":
+                check, = result["refactorings"]
+                if check != dict(edit=0, native_archive=dependency, checked_import_symbols=4):
+                    raise ValueError("confirm acquisition, release, borrowing, and the independent import", check)
+                receipt["checked_import_symbols"] = check["checked_import_symbols"]
+            receipts.append(receipt)
             revision = result["revision"]
             reference = checkpoint(graph, f"Approve {source.name} and the resource lifetime")
     result = {"mizume_sha256":sha256(binary.read_bytes()).hexdigest(),"cases":len(cases),
@@ -347,10 +357,13 @@ def main():
     parser.add_argument("--binary",type=Path,default=ROOT/"target/release/mizume")
     parser.add_argument("--shared-archive",action="store_true")
     parser.add_argument("--from-header",action="store_true")
+    parser.add_argument("--check-update-header", action="store_true")
     args = parser.parse_args()
+    if args.check_update_header and not args.shared_archive:
+        parser.error("--check-update-header requires --shared-archive")
     with TemporaryDirectory(prefix="mizume-zstd-resources-") as work:
         result = run(args.binary.resolve(),args.repository.resolve(),Path(work).resolve(),
-                     args.shared_archive,args.from_header)
+                     args.shared_archive,args.from_header,args.check_update_header)
     print(json.dumps(result,indent=2,sort_keys=True))
 
 

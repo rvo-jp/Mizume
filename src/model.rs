@@ -243,9 +243,9 @@ impl NativeTarget {
     ];
 }
 
-type ArchiveTargets = BTreeMap<NativeTarget, String>;
+pub(crate) type ArchiveTargets = BTreeMap<NativeTarget, String>;
 
-fn archive_targets<'de, D: serde::Deserializer<'de>>(
+pub(crate) fn archive_targets<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<ArchiveTargets>, D::Error> {
     deserialize_unique_keys(deserializer).map(Some)
@@ -1696,7 +1696,7 @@ impl Graph {
             .any(|node| matches!(node, Node::CImport { .. } | Node::CResource { .. }))
     }
 
-    pub(crate) fn native_archive(&self, id: Id) -> Option<ArchiveSource<'_>> {
+    pub(crate) fn native_archive_pin(&self, id: Id) -> Option<&ArchivePin> {
         let declaration = match self.nodes.get(&id)? {
             Node::CImport {
                 borrow: Some(borrow),
@@ -1704,11 +1704,14 @@ impl Graph {
             } => self.nodes.get(&borrow.resource)?,
             node => node,
         };
-        let pin = match declaration {
-            Node::CImport { archive, .. } | Node::CResource { archive, .. } => archive.as_ref()?,
-            _ => return None,
-        };
-        match pin {
+        match declaration {
+            Node::CImport { archive, .. } | Node::CResource { archive, .. } => archive.as_ref(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn native_archive(&self, id: Id) -> Option<ArchiveSource<'_>> {
+        match self.native_archive_pin(id)? {
             ArchivePin::Digest(digest) => Some(ArchiveSource::Single(digest)),
             ArchivePin::Shared { dependency } => match self.nodes.get(dependency) {
                 Some(Node::NativeArchive {

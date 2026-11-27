@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from platform import machine
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -347,8 +348,23 @@ class NativeArchiveTests(unittest.TestCase):
             before = graph.read_bytes()
             baseline = graph.with_name("base.spg.json")
             baseline.write_bytes(before)
-            update = dict(op="replace",id=dependency,node=dict(version,sha256=second))
+            header = root / "provider.h"
+            declarations_in_header = "int host_first(void);\nint host_second(void);\n"
+            update = dict(op="update_native_archive", id=dependency, sha256=second, header=header.name)
             with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES":str(assets)}):
+                for invalid_header, code in (
+                    ("int host_first(void);\n", "c_header_binding_mismatch"),
+                    (declarations_in_header.replace("int host_second", "long host_second"), "c_header_binding_mismatch"),
+                    (declarations_in_header.replace("host_second(void);", 'host_second(void) __asm__("different");'),
+                     "c_header_binding_mismatch"),
+                    (declarations_in_header.replace("host_second(void);", "host_second();"), "unsupported_c_prototype"),
+                ):
+                    header.write_text(invalid_header)
+                    reply, rejected = call(self.binary, graph, "apply", dict(revision=1, edits=[update]))
+                    self.assertTrue(reply["isError"], rejected)
+                    self.assertEqual(rejected["diagnostics"][0]["code"], code)
+                    self.assertEqual(graph.read_bytes(), before)
+                header.write_text(declarations_in_header)
                 reply, verified = call(self.binary,graph,"verify",{})
                 self.assertFalse(reply["isError"],verified)
                 self.assertTrue(all(row["passed"] for row in verified["function_checks"]))
@@ -364,6 +380,7 @@ class NativeArchiveTests(unittest.TestCase):
                 self.assertEqual(refused["diagnostics"][0]["code"],"invalid_native_archive_reference")
                 reply, updated = call(self.binary,graph,"apply",dict(revision=1,edits=[update]))
                 self.assertFalse(reply["isError"],updated)
+                self.assertEqual(updated["refactorings"], [dict(edit=0, native_archive=dependency, checked_import_symbols=2)])
                 reply, review = call(self.binary,graph,"review",dict(
                     base=baseline.name,section="prior_examples",example_scope="affected",compare_baseline=True,
                 ))
@@ -377,6 +394,15 @@ class NativeArchiveTests(unittest.TestCase):
                     self.assertFalse(reply["isError"],evidence)
                     self.assertEqual(evidence["items"][0]["after"]["steps"][-1],
                                      {"id":dependency,"name":"provider"})
+                architecture = "aarch64" if machine() in ("arm64", "aarch64") else "x86_64"
+                target = architecture + ("-unknown-linux-gnu" if LINUX else "-apple-darwin")
+                mapped_update = {key: value for key, value in update.items() if key != "sha256"}
+                mapped_update["targets"] = {target: second}
+                reply, mapped = call(self.binary, graph, "apply", dict(revision=2, edits=[mapped_update]))
+                self.assertFalse(reply["isError"], mapped)
+                self.assertEqual(mapped["refactorings"][0]["checked_import_symbols"], 2)
+                self.assertEqual(json.loads(graph.read_bytes())["nodes"][str(dependency)]["targets"],
+                                 {target: second})
 
     def test_c_import_observes_buffer_length_pointers_and_return_status(self):
         with TemporaryDirectory() as tmp:

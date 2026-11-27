@@ -185,8 +185,12 @@ fn inspect_prototypes(
             String::from_utf8_lossy(&result.stderr),
         ));
     }
+    read_prototypes(&result.stdout, symbols)
+}
+
+fn read_prototypes(output: &[u8], symbols: &[impl AsRef<str>]) -> Outcome<Vec<Prototype>> {
     let mut nodes = vec![Value::Null; symbols.len()];
-    for ast in serde_json::Deserializer::from_slice(&result.stdout).into_iter::<Value>() {
+    for ast in serde_json::Deserializer::from_slice(output).into_iter::<Value>() {
         let ast =
             ast.map_err(|error| failure("invalid_c_header_probe", None, error.to_string()))?;
         let index = ast["name"]
@@ -209,7 +213,7 @@ fn inspect_prototypes(
     symbols
         .iter()
         .zip(&nodes)
-        .map(|(symbol, node)| prototype(symbol, node))
+        .map(|(symbol, node)| prototype(symbol.as_ref(), node))
         .collect()
 }
 
@@ -220,33 +224,83 @@ pub(crate) fn confirm(
     imports: bool,
     ids: impl IntoIterator<Item = Id>,
 ) -> Outcome<()> {
-    let source = project_header(directory, header)?;
     let ids: Vec<_> = ids.into_iter().collect();
     let declaration = crate::library::selected_c_header(graph, imports, ids.iter().copied())?;
+    let exports = if imports {
+        Vec::new()
+    } else {
+        ids.into_iter()
+            .map(|id| {
+                let Node::CExport { symbol, .. } = &graph.nodes[&id] else {
+                    unreachable!("only confirmed C exports are selected");
+                };
+                symbol.as_str()
+            })
+            .collect()
+    };
+    confirm_declarations(directory, header, &declaration, &exports)
+}
+
+pub(crate) fn confirm_archive_imports(
+    directory: &Path,
+    header: &str,
+    graph: &Graph,
+    archive: Id,
+) -> Outcome<usize> {
+    let ids: Vec<_> = graph.nodes.keys().copied().filter(|&id| {
+        matches!(graph.native_archive_pin(id), Some(ArchivePin::Shared { dependency }) if *dependency == archive)
+    }).collect();
+    if ids.is_empty() {
+        return Err(failure(
+            "no_native_archive_imports",
+            archive,
+            "select an archive referenced by at least one C import or resource",
+        ));
+    }
+    let symbols: BTreeSet<_> = ids
+        .iter()
+        .flat_map(|id| graph.nodes[id].native_symbols())
+        .collect();
+    let symbols: Vec<_> = symbols.into_iter().collect();
+    let declaration = crate::library::selected_c_header(graph, true, ids)?;
+    confirm_declarations(directory, header, &declaration, &symbols)?;
+    Ok(symbols.len())
+}
+
+fn confirm_declarations(
+    directory: &Path,
+    header: &str,
+    declaration: &str,
+    symbols: &[&str],
+) -> Outcome<()> {
+    let source = project_header(directory, header)?;
     let mut generated = tempfile::NamedTempFile::new().map_err(probe_io)?;
-    generated
-        .write_all(declaration.as_bytes())
-        .map_err(probe_io)?;
-    if !imports {
-        // A compatible type can still name a different object-file symbol.
-        // Check the platform label and make any declaration with internal linkage
-        // require a definition.
+    if !symbols.is_empty() {
+        // Resolve each name in the supplied header before adding our declarations.
+        // A compatible C type can still name a different object-file symbol.
         let prefix = Host::required()?.symbol_prefix();
-        for (index, id) in ids.into_iter().enumerate() {
-            let Node::CExport { symbol, .. } = &graph.nodes[&id] else {
-                unreachable!("only confirmed C exports are selected");
-            };
+        for (index, symbol) in symbols.iter().enumerate() {
             writeln!(
                 generated,
-                "extern __typeof__({symbol}) {symbol} __asm__(\"{prefix}{symbol}\");\nstatic __typeof__({symbol}) *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
+                "#ifdef {symbol}\n#error \"Mizume C symbol {symbol} conflicts with a macro\"\n#endif\ntypedef __typeof__({symbol}) {PROBE_PREFIX}{index};\nextern {PROBE_PREFIX}{index} {symbol} __asm__(\"{prefix}{symbol}\");\nstatic {PROBE_PREFIX}{index} *const mizume_abi_address_{index} __attribute__((used)) = &{symbol};"
             )
             .map_err(probe_io)?;
         }
     }
+    generated
+        .write_all(declaration.as_bytes())
+        .map_err(probe_io)?;
     generated.flush().map_err(probe_io)?;
     let mut clang = super::clang_command();
-    if !imports {
-        clang.args(["-Werror=undefined-internal", "-Werror=ignored-attributes"]);
+    if !symbols.is_empty() {
+        clang.args([
+            "-Werror=undefined-internal",
+            "-Werror=ignored-attributes",
+            "-Xclang",
+            "-ast-dump=json",
+            "-Xclang",
+            "-ast-dump-filter=mizume_abi_probe_",
+        ]);
     }
     let result = clang
         .current_dir(directory)
@@ -271,6 +325,9 @@ pub(crate) fn confirm(
             None,
             String::from_utf8_lossy(&result.stderr),
         ));
+    }
+    if !symbols.is_empty() {
+        read_prototypes(&result.stdout, symbols)?;
     }
     Ok(())
 }

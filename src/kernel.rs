@@ -3,7 +3,7 @@ use crate::{
     check::{validate, validate_transition},
     diagnostic::{Diagnostic, RevisionConflict},
     identity::{self, TrackedIds},
-    model::{Graph, Id, Input, Node, ReturnValue, Substitution},
+    model::{ArchiveTargets, Graph, Id, Input, Node, ReturnValue, Substitution},
     native::{self, Observations, SessionEvidence, Verification},
     refactor::{
         BindCArgument, BoundCArgument, BytePipelines, CallArgumentChange, CallArgumentReceipt,
@@ -368,6 +368,36 @@ impl Kernel {
         )?;
         *self.draft_mut()? = trial;
         Ok(declared)
+    }
+
+    pub(crate) fn update_native_archive(
+        &mut self,
+        id: Id,
+        header: &str,
+        sha256: Option<String>,
+        targets: Option<ArchiveTargets>,
+    ) -> Outcome<usize> {
+        let mut trial = self.draft()?.clone();
+        let Some(Node::NativeArchive { name, .. }) = trial.nodes.get(&id) else {
+            return Err(failure(
+                "invalid_native_archive_reference",
+                id,
+                "select an existing native archive dependency",
+            ));
+        };
+        trial.nodes.insert(
+            id,
+            Node::NativeArchive {
+                name: name.clone(),
+                sha256,
+                targets,
+            },
+        );
+        validate(&trial)?;
+        let checked =
+            native::c_interface::confirm_archive_imports(self.directory(), header, &trial, id)?;
+        *self.draft_mut()? = trial;
+        Ok(checked)
     }
 
     pub(crate) fn export_c_header(

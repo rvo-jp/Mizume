@@ -10,6 +10,8 @@ v1.5.5 と v1.5.7 を固定し、上流の通常の展開関数で独立に期�
 
 資源と独立したエラー判定を同じ `native_archive` に結び付けると、アーカイブ更新は 2 編集から 1 編集、MCP 要求は 868 バイトから 589 バイトになった。公開・保持例・利用側の結果は同じだった。二つの C 関数の振る舞いがともに変わる別の試験では、共有した依存を更新すると旧例が両方とも回帰を検出し、それぞれの変更経路がその依存の ID を示した。 [版共有の再実測](../measurements/zstd-shared-archive.json)・[依存更新の回帰試験](../../benchmarks/native/test_native_archive.py)
 
+macOS arm64 で `update_native_archive` に切り替えると、v1.5.7 の `zstd.h` とその付随ヘッダーから、取得・展開・解放・エラー判定の4シンボルを Kernel が一括照合した。同じ一編集で発行し、旧版の26件を再検証した。独立の13件は Mizume・Rust・C++ で一致した。新版のヘッダーを単独で置いた試行では、必要な `zstd_errors.h` が見つからず確定前に拒否された。 [検査付き発行の記録](../measurements/zstd-checked-archive-update.json)・[依存更新の操作](../PROTOCOL.md#外部アーカイブの版を固定する)
+
 ## 解放順と故障
 
 別の外部ライブラリで、二重に取得したハンドルを内側から解放する順序と、通常値・エラー値の両方を返す場合の解放を記録した。ヌルを返す取得には、解放もハンドルの貸し出しも発生しなかった。閉じた範囲の外で借用する編集、取得失敗のブロックで借用する編集、借用先だけ違うアーカイブに変える編集は確定前に拒否された。 [資源と解放順の回帰試験](../../benchmarks/native/test_native_archive.py)
@@ -27,4 +29,5 @@ cargo build --release --locked
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive
 python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header
+python3 -m benchmarks.compatibility.zstd_resources /path/to/zstd --shared-archive --from-header --check-update-header
 ```
