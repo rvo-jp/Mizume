@@ -412,19 +412,33 @@ impl Approval {
             diagnostic.release_probe_metrics = report.ok().flatten();
             return Err(vec![diagnostic]);
         }
-        let checked_event_cases = self
+        let metrics = report?;
+        let event_result = self
             .events
             .as_ref()
             .map(|events| events.check(&events_path, &inherited_views))
-            .transpose()?;
-        let partitions = partitions
+            .transpose();
+        let partition_result = partitions
             .map(|contract| contract.check(&partitions_path))
-            .transpose()?;
+            .transpose();
         require_exact(candidate, &artifact_sha256)?;
+        let (checked_event_cases, partitions) = match (event_result, partition_result) {
+            (Ok(events), Ok(partitions)) => (events, partitions),
+            (events, partitions) => {
+                let mut failures = events.err().unwrap_or_default();
+                failures.extend(partitions.err().into_iter().flatten());
+                if failures.iter().all(Diagnostic::failed_release_observation)
+                    && let Some(first) = failures.first_mut()
+                {
+                    first.release_probe_metrics = metrics;
+                }
+                return Err(failures);
+            }
+        };
         Ok(Receipt {
             probe_sha256: self.sha256.clone(),
             artifact_sha256,
-            metrics: report?,
+            metrics,
             checked_c_exports: exports,
             checked_event_cases,
             inherited_event_views: inherited_views,

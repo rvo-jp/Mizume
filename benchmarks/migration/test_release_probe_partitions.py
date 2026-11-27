@@ -115,6 +115,8 @@ class NativeReleasePartitionTests(TestCase):
                 ("missing", raw_report({key: value for key, value in modern.items() if key != "duration"}),
                  "missing an approved ticks field"),
                 ("duplicate", duplicate, "record array at rows with unique JSON keys"),
+                ("malformed_after_mismatch", dict(raw_report(dict(modern, duration_time="0.000003")),
+                                                   empty={"rows": None}), "case empty needs a record array"),
             )
             for output, observation, message in faults:
                 with self.subTest(output=output):

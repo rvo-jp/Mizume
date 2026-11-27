@@ -640,7 +640,7 @@ Kernel は関数の戻り式を辿り、内部関数への呼び出し、レコ�
 
 承認ファイルと実行ファイルを発行担当が管理する。検査の開始前に承認したハッシュを照合し、終了コードまたは期限で不合格となった場合は、確定版と発行先を保持する。候補のコピーを検査が変更した場合も確定を拒否する。試験の期限は `MIZUME_NATIVE_TIMEOUT_MS` を使い、既定は2秒。macOS と Linux では期限を超えた検査のプロセスグループを停止する。発行に成功すると、`native_probe` に検査用実行ファイルと実際に発行した成果物の SHA-256 を返す。 [結果とファイルの検査](../benchmarks/migration/test_release_probe.py)
 
-`native_probe` に `metrics:true` を指定すると、第2引数に計測値の出力ファイルのパスを渡す。`{"runtime_ratio":1.2,"maximum_ratio":3}` のように、名前と有限の数値の組を1〜16件、4 KiB以内の JSON で書く。名前は1〜48文字の ASCII 英数字とアンダースコア。成功時は `native_probe.metrics`、有効な計測値を伴う不合格時は `release_probe_metrics` で返す。合否は終了状態で決まり、合格時に有効な計測値がない場合は `invalid_release_probe_metrics` で止まる。 [計測値と実行ログの試験](../benchmarks/migration/test_release_probe_metrics.py)
+`native_probe` に `metrics:true` を指定すると、第2引数に計測値の出力ファイルのパスを渡す。`{"runtime_ratio":1.2,"maximum_ratio":3}` のように、名前と有限の数値の組を1〜16件、4 KiB以内の JSON で書く。名前は1〜48文字の ASCII 英数字とアンダースコア。成功時は `native_probe.metrics`、有効な計測値を伴う不合格時は `release_probe_metrics` で返す。終了状態と設定した観測条件を確認する。正常終了時に有効な計測値がない場合は `invalid_release_probe_metrics` で止まる。 [計測値と実行ログの試験](../benchmarks/migration/test_release_probe_metrics.py)
 
 #### C 資源を使う公開入口にネイティブ検査を適用する
 
@@ -772,7 +772,7 @@ Kernel は確定候補の構造依存と関数呼び出しをたどり、直接�
    {"name":"split","edits":[{"op":"replace","id":27,"node":{"kind":"i32","value":1}}]}]}}
 ```
 
-各候補で通常の発行条件を検査する。検査が正常に終了し、不合格の終了コードと指定した計測値を返した候補は、比較から除く。検証エラー、計測値の欠落、異常終了、期限切れでは選択を中止する。合格候補がなければ `release_selection_rejected`、首位が同点なら `release_selection_tied` となる。発行直前に承認ファイルと確定版、候補のハッシュを照合し、検証した候補のバイナリをそのまま使う。応答の `release_selection` には各候補の判定と計測値、選択した名前と値が入る。`dry_run` と `expected_preflight_sha256` はこの操作と併用しない。計測値を得る負荷や計測のばらつきは、承認した検査側で決める。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)
+各候補で通常の発行条件を検査する。検査用実行ファイルが不合格の終了コードと指定した計測値を返した候補は、比較から除く。検査用実行ファイルが正常に終了し、必要な観測と計測値がそろった候補は、Kernel が結果列や区間の契約違反を確認した場合も比較から除く。その候補の `diagnostics` に不一致の位置と観測を返す。観測の欠落や形式不良、計測値の欠落、構造や型の検証エラー、異常終了、期限切れでは選択を中止する。合格候補がなければ `release_selection_rejected`、首位が同点なら `release_selection_tied` となる。発行直前に承認ファイルと確定版、候補のハッシュを照合し、検証した候補のバイナリをそのまま使う。応答の `release_selection` には各候補の判定と計測値、選択した名前と値が入る。`dry_run` と `expected_preflight_sha256` はこの操作と併用しない。計測値を得る負荷や計測のばらつきは、承認した検査側で決める。 [選択と発行の試験](../benchmarks/migration/test_release_selection.py)
 
 ### 承認した戻り値の互換性を発行条件にする
 

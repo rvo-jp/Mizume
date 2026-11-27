@@ -67,6 +67,7 @@ impl Projection {
                 "report exactly the approved partition cases",
             ));
         }
+        let mut first_mismatch = None;
         for (case, Document(document)) in documents {
             let rows = document
                 .get(&self.records)
@@ -104,11 +105,13 @@ impl Projection {
                 }
                 spans.push(fields.read(&row).map_err(rejected)?);
             }
-            for (view, (_, spans)) in observations {
-                cases[&case].check_spans(view, &case, &spans)?;
+            if first_mismatch.is_none() {
+                first_mismatch = observations.into_iter().find_map(|(view, (_, spans))| {
+                    cases[&case].check_spans(view, &case, &spans).err()
+                });
             }
         }
-        Ok(())
+        first_mismatch.map_or(Ok(()), Err)
     }
 }
 

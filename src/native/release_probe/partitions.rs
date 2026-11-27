@@ -132,10 +132,14 @@ impl Approved {
             if actual.0.keys().ne(&self.views) {
                 return Err(invalid());
             }
+            if actual
+                .0
+                .values()
+                .any(|view| view.0.keys().ne(self.cases.keys()))
+            {
+                return Err(invalid());
+            }
             for (name, observed) in actual.0 {
-                if observed.0.keys().ne(self.cases.keys()) {
-                    return Err(invalid());
-                }
                 for (case, spans) in observed.0 {
                     self.cases[&case].check_spans(&name, &case, &spans)?;
                 }

@@ -9,7 +9,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from benchmarks.compatibility.zlib_count_workflow import checkpoint
 from benchmarks.migration.api_migration import GraphEdits, ROOT
+from benchmarks.migration.concurrent_git import git
 from benchmarks.migration.test_release_probe import compile_probe
 from benchmarks.native.native_format import library_name
 from benchmarks.recovery.literal_repair_replay import call
@@ -110,6 +112,96 @@ int main(int argc, char **argv) {{
                 reply, output = self.deliver(factors)
                 self.assertTrue(reply["isError"], output)
                 self.assertEqual(output["diagnostics"][0]["code"], expected)
+                self.assertEqual(self.graph.read_bytes(), self.original)
+                self.assertFalse((self.root / library_name("winner")).exists())
+
+    def check_observations(self):
+        git(self.root, "init", "--quiet")
+        contract = self.root / "approved-partitions.json"
+        contract.write_text(json.dumps(dict(format=1, views=["chunks"],
+                                            cases=dict(query=dict(start=0, end=1, ticks_per_second=1)))))
+        git(self.root, "add", "--", contract.name)
+        base = checkpoint(self.graph, "Approve the observed release behavior")
+
+        def trace(value):
+            return [dict(kind="value", channel="matches", value=value), dict(kind="end")]
+
+        passed = {"first": {"query": trace(7)}, "last": {"query": trace(7)}}
+        event_mismatch = dict(passed, first={"query": trace(8)})
+        missing_case = dict(event_mismatch, last={})
+        end = {"chunks": {"query": [dict(start=0, ticks=1, microseconds=1_000_000)]}}
+        data = {name: json.dumps(json.dumps(value)) for name, value in
+                (("passed", passed), ("mismatch", event_mismatch), ("missing", missing_case),
+                 ("end", end), ("short", {"chunks": {"query": []}}), ("invalid", {"chunks": {}}))}
+        probe = compile_probe(self.root, "observations", f"""
+#include <dlfcn.h>
+#include <stdint.h>
+#include <stdio.h>
+
+static int emit(const char *name, const char *text) {{
+    FILE *file = fopen(name, "wb");
+    return file && fputs(text, file) >= 0 && fclose(file) == 0;
+}}
+
+int main(int argc, char **argv) {{
+    if (argc != 5) return 10;
+    void *image = dlopen(argv[1], RTLD_LOCAL | RTLD_NOW);
+    if (!image) return 11;
+    int32_t (*value)(int32_t) = (int32_t (*)(int32_t))dlsym(image, "value");
+    if (!value) return 12;
+    int score = value(5);
+    FILE *metric = fopen(argv[2], "wb");
+    if (!metric || fprintf(metric, "{{\\"cost\\":%d}}", 100-score) < 0 || fclose(metric))
+        return 13;
+    const char *events = score == 30 ? {data["missing"]}
+                       : score >= 20 ? {data["mismatch"]} : {data["passed"]};
+    const char *partitions = score == 25 ? {data["invalid"]}
+                           : score == 20 ? {data["short"]} : {data["end"]};
+    return emit(argv[3], events) && emit(argv[4], partitions) ? 0 : 14;
+}}
+""")
+        self.policy.write_text(json.dumps(dict(format=1, artifact="dylib", preserve_from=base,
+                                              native_probe=dict(probe, metrics=True, partitions_from=contract.name,
+                                                                events=dict(views={
+                                                                    "first": {"mode": "stream"},
+                                                                    "last": {"mode": "stream"},
+                                                                }, cases={"query": trace(7)})))))
+
+    def test_complete_observation_failures_exclude_only_the_failing_candidate(self):
+        self.check_observations()
+        reply, result = self.deliver((2, 3, 4))
+        self.assertFalse(reply["isError"], result)
+        self.assertEqual(result["artifact"]["status"], "published")
+        comparison = result["release_selection"]
+        self.assertEqual(comparison["selected"], "candidate_1")
+        self.assertEqual(comparison["value"], 85)
+        rejected = comparison["candidates"][2]
+        self.assertEqual(rejected["status"], "rejected")
+        self.assertEqual(rejected["metrics"]["cost"], 80)
+        self.assertEqual([issue["code"] for issue in rejected["diagnostics"]],
+                         ["release_probe_event_mismatch", "release_probe_partition_mismatch"])
+        self.assertEqual(rejected["diagnostics"][0]["release_probe_events"]["view"], "first")
+        self.assertEqual(rejected["diagnostics"][1]["release_probe_partitions"]["reason"], "incomplete")
+
+    def test_all_observed_failures_preserve_the_saved_release(self):
+        self.check_observations()
+        reply, result = self.deliver((4, 4))
+        self.assertTrue(reply["isError"], result)
+        failed, = result["diagnostics"]
+        self.assertEqual(failed["code"], "release_selection_rejected")
+        trials = failed["release_selection"]["candidates"]
+        self.assertEqual([row["status"] for row in trials], ["rejected", "rejected"])
+        self.assertTrue(all(row["diagnostics"][0]["release_probe_events"] for row in trials))
+        self.assertEqual(self.graph.read_bytes(), self.original)
+        self.assertFalse((self.root / library_name("winner")).exists())
+
+    def test_malformed_observations_abort_even_after_a_valid_mismatch(self):
+        self.check_observations()
+        for factor, expected in ((5, "invalid_release_probe_partitions"), (6, "invalid_release_probe_events")):
+            with self.subTest(factor=factor):
+                reply, result = self.deliver((2, factor))
+                self.assertTrue(reply["isError"], result)
+                self.assertIn(expected, [issue["code"] for issue in result["diagnostics"]])
                 self.assertEqual(self.graph.read_bytes(), self.original)
                 self.assertFalse((self.root / library_name("winner")).exists())
 

@@ -1,7 +1,7 @@
 //! Select and publish an already-verified artifact in one release request.
 use super::{Apply, MAX_EDITS, Publication, ResponseDetail, StagedRelease, stage_release};
 use crate::{
-    diagnostic::{Execution, summarize_native_failures},
+    diagnostic::{Diagnostic, Execution, summarize_native_failures},
     kernel::{EditChecks, Kernel, Outcome, failure},
     model::Graph,
     protocol::{Request, execute},
@@ -115,14 +115,27 @@ pub(super) fn select_release(
         let staged = match staged {
             Ok(staged) => staged,
             Err(mut diagnostics) => {
-                if let [issue] = diagnostics.as_slice()
-                    && issue.code == "release_probe_failed"
-                    && matches!(issue.release_probe_execution, Some(Execution::Exited { code }) if code != 0)
-                    && let Some(metrics) = &issue.release_probe_metrics
-                    && metrics.get(&selection.metric).is_some()
+                if let Some(metrics) = diagnostics
+                    .first()
+                    .and_then(|issue| issue.release_probe_metrics.as_ref())
+                    .filter(|metrics| metrics.get(&selection.metric).is_some())
                 {
-                    trials.push(json!({"name":name,"status":"rejected","metrics":metrics}));
-                    continue;
+                    if diagnostics
+                        .iter()
+                        .all(Diagnostic::failed_release_observation)
+                    {
+                        trials.push(json!({
+                            "name":name,"status":"rejected","metrics":metrics,"diagnostics":diagnostics,
+                        }));
+                        continue;
+                    }
+                    if let [issue] = diagnostics.as_slice()
+                        && issue.code == "release_probe_failed"
+                        && matches!(issue.release_probe_execution, Some(Execution::Exited { code }) if code != 0)
+                    {
+                        trials.push(json!({"name":name,"status":"rejected","metrics":metrics}));
+                        continue;
+                    }
                 }
                 format_error(&mut diagnostics);
                 for diagnostic in &mut diagnostics {

@@ -1,0 +1,212 @@
+{
+  "approved_cases": 16,
+  "phases": {
+    "initial": {
+      "cpp": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "mizume": {
+        "rejected": {
+          "actual": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 0
+          },
+          "case": "file_0_query_0",
+          "expected": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 1
+          },
+          "index": 0,
+          "view": "queries"
+        },
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16.0
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15.0
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1.0
+          }
+        }
+      },
+      "rust": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "version": "59.0.0"
+    },
+    "rollback": {
+      "cpp": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "mizume": {
+        "rejected": {
+          "actual": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 0
+          },
+          "case": "file_0_query_0",
+          "expected": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 1
+          },
+          "index": 0,
+          "view": "queries"
+        },
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16.0
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15.0
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1.0
+          }
+        }
+      },
+      "rust": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 15
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "version": "59.0.0"
+    },
+    "upgrade": {
+      "cpp": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 13
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "mizume": {
+        "rejected": {
+          "actual": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 0
+          },
+          "case": "file_0_query_0",
+          "expected": {
+            "channel": "matches",
+            "kind": "value",
+            "value": 1
+          },
+          "index": 0,
+          "view": "queries"
+        },
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16.0
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 13.0
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1.0
+          }
+        }
+      },
+      "rust": {
+        "selected": "ordered",
+        "trials": {
+          "full": {
+            "eligible": true,
+            "reads": 16
+          },
+          "ordered": {
+            "eligible": true,
+            "reads": 13
+          },
+          "unchecked": {
+            "eligible": false,
+            "reads": 1
+          }
+        }
+      },
+      "version": "60.2.0"
+    }
+  }
+}

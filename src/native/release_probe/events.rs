@@ -273,12 +273,13 @@ impl Contract {
         {
             return Err(invalid());
         }
+        if actual.0.values().any(|cases| {
+            cases.0.keys().ne(self.cases.0.keys()) || !cases.0.values().flatten().all(Event::valid)
+        }) {
+            return Err(invalid());
+        }
         for (name, view) in views {
             let actual = &actual.0[name].0;
-            if actual.keys().ne(self.cases.0.keys()) || !actual.values().flatten().all(Event::valid)
-            {
-                return Err(invalid());
-            }
             for (case, trace) in &self.cases.0 {
                 let expected = view.project(trace);
                 let observed = &actual[case];

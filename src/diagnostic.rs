@@ -75,6 +75,10 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    pub(crate) fn failed_release_observation(&self) -> bool {
+        self.release_probe_events.is_some() || self.release_probe_partitions.is_some()
+    }
+
     pub fn new(
         code: &'static str,
         node: impl Into<Option<Id>>,
