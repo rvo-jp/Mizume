@@ -1,0 +1,181 @@
+{
+  "keys": [
+    "baZ",
+    "cBa",
+    "bYXa",
+    "AbCd",
+    "abc",
+    "aZ",
+    "Xc",
+    "Zbca"
+  ],
+  "mizume": {
+    "after_alias": 24,
+    "assumed_alias": {
+      "sort_sensitive": "sort_folded"
+    },
+    "assumed_cases": 16,
+    "corrected_cases": 16,
+    "explicit_alias_error": {
+      "actual": 97,
+      "case": "keys_0",
+      "expected": 90,
+      "index": 0,
+      "state": "sensitive",
+      "view": "sort_sensitive"
+    },
+    "unclassified": "missing_release_probe_view",
+    "upstream_faults": {
+      "1.5.0": {
+        "actual": 97,
+        "case": "keys_0",
+        "expected": 90,
+        "index": 0,
+        "state": "sensitive",
+        "view": "sort_sensitive"
+      },
+      "1.7.8": {
+        "actual": 97,
+        "case": "keys_0",
+        "expected": 90,
+        "index": 0,
+        "state": "sensitive",
+        "view": "sort_sensitive"
+      }
+    }
+  },
+  "source_controls": {
+    "cpp": {
+      "added": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [],
+          "sort_sensitive_compat": []
+        },
+        "published": true
+      },
+      "corrected": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": []
+        },
+        "published": true
+      },
+      "original": {
+        "mismatches": {
+          "sort_folded": []
+        },
+        "published": true
+      },
+      "still_broken": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "wrong_alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_6",
+            "keys_7"
+          ]
+        },
+        "published": false
+      }
+    },
+    "rust": {
+      "added": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [],
+          "sort_sensitive_compat": []
+        },
+        "published": true
+      },
+      "corrected": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": []
+        },
+        "published": true
+      },
+      "original": {
+        "mismatches": {
+          "sort_folded": []
+        },
+        "published": true
+      },
+      "still_broken": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "wrong_alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_6",
+            "keys_7"
+          ]
+        },
+        "published": false
+      }
+    }
+  }
+}
