@@ -89,6 +89,14 @@ macOS arm64 で実行順を回し、各12回測定した。エージェントは
 
 校正では二つの正当な更新について100組ずつ独立に結合を試し、一組だけ非線形に変えた更新には、該当する状態・バイトの反例を得た。その版を発行すると元の順次処理が残り、反例を含むファイルの結果も保持した。ここで確認したのは、結合方法を実装し直さずに更新の変更を取り込める範囲と、同等性を証明できない版での挙動である。既存言語に同じ汎用の結合器と自動検証を用意した場合の総費用は測定を続ける。 [証明の校正](../measurements/variable-affine-join-proof.json)・[非線形の回帰試験](../../benchmarks/files/test_file_fold.py)
 
+### 異なる結合規則を使う三つの集計を一回で行う
+
+CRC、バイトの合計、入力によって倍率を変える指紋を同じバイト列から求めた。構築操作に既存の三つの更新とその初期値を渡すと、Kernel が一つの走査を作り、発行時に更新ごとの結合規則を調べた。並列版は各区間を一度走査し、三つの要約を計算する。集計の内容と確定 SPG を維持したまま、発行設定で順次と並列を選んだ。
+
+独立した6入力で全出力を照合した。三回読む対照は8 MiB の照合で読み取り上限に達し、終了コード65を返して既存出力を保持した。一回読む二方式は同じ上限で成功した。macOS arm64 の8 MiB・各12回では、順次は中央値25.48 ms、最大4並列は9.67 ms。入力用に1 MiBを確保し、プロセス全体の最大常駐メモリの中央値は2.30 MiBと2.34 MiBだった。 [全試行と発行レシート](../measurements/parallel-file-fold-bundle.json)
+
+指紋の更新に自身の状態の代わりに合計の状態を渡す改訂では、個々の更新関数が同じでも独立性が失われる。Kernel は並列化を適用せず、順次処理で改訂どおりの指紋を返した。 [変更を含むネイティブ回帰試験](../../benchmarks/files/test_file_fold.py)
+
 ## 再現
 
 ```sh
@@ -103,4 +111,5 @@ MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_segment_join --repetiti
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_fold_lookup --kernel-parallel --checkout /path/to/crc32c --repetitions 12
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join
 MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.derive_variable_join --kernel --repetitions 12
+MIZUME_Z3=/path/to/z3 python3 -m benchmarks.files.file_fold_bundle --parallel --repetitions 12
 ```

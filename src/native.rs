@@ -313,7 +313,7 @@ impl StagedBinary {
             "mizume_bytes_save",
         ];
         if code.file_runtime == FileRuntime::Parallel {
-            reserved.extend(["pthread_create", "pthread_join"]);
+            reserved.extend(["pthread_create", "pthread_join", "mizume_fold_linear"]);
         }
         let libraries = archives::stage(graph, &code.imports, &location, &reserved)?;
         let binary = generate(

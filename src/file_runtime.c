@@ -162,16 +162,25 @@ struct bytes *mizume_bytes_new(struct bytes *old, const char *path, struct read_
 }
 
 typedef void (*fold_chunk)(void *, const unsigned char *, size_t);
+typedef void (*fold_merge)(void *, const uint32_t *, size_t, const void *);
 
 struct fold_schedule {
     uint32_t lanes;
     uint32_t grain;
+    uint32_t summary_words;
+    uint32_t matrix_count;
     const uint32_t *columns;
-    fold_chunk pair;
+    fold_chunk summarize;
+    fold_merge merge;
 };
 
-enum { fold_width = 32, fold_size_bits = sizeof(size_t) * 8 };
+enum { fold_width = 32, fold_size_bits = sizeof(size_t) * 8, fold_max_lanes = 4 };
 typedef uint32_t fold_matrix[fold_width];
+
+struct fold_workspace {
+    uint32_t *summaries;
+    fold_matrix *powers;
+};
 
 #ifdef MIZUME_FILE_PARALLEL
 static uint32_t fold_apply_matrix(const fold_matrix columns, uint32_t value) {
@@ -194,7 +203,8 @@ static void fold_powers(fold_matrix *powers, const uint32_t *columns) {
     }
 }
 
-static uint32_t fold_advance(const fold_matrix *powers, uint32_t state, size_t count) {
+uint32_t mizume_fold_linear(const void *workspace, uint32_t matrix, uint32_t state, size_t count) {
+    const fold_matrix *powers = (const fold_matrix *)workspace + matrix * (size_t)fold_size_bits;
     for (size_t bit = 0; count != 0; ++bit, count >>= 1) {
         if (count & 1) {
             state = fold_apply_matrix(powers[bit], state);
@@ -204,47 +214,67 @@ static uint32_t fold_advance(const fold_matrix *powers, uint32_t state, size_t c
 }
 
 struct fold_part {
-    fold_chunk apply;
-    fold_chunk pair;
+    fold_chunk summarize;
     const unsigned char *bytes;
     size_t count;
-    uint32_t state;
-    uint32_t scale;
+    uint32_t *summary;
 };
 
 static void *fold_summarize(void *data) {
     struct fold_part *part = data;
-    if (part->pair == NULL) {
-        part->apply(&part->state, part->bytes, part->count);
-        part->scale = 1;
-    } else {
-        uint32_t seeds[2] = {0, 1};
-        part->pair(seeds, part->bytes, part->count);
-        part->state = seeds[0];
-        part->scale = seeds[1] - seeds[0];
-    }
+    part->summarize(part->summary, part->bytes, part->count);
     return NULL;
 }
 
-static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *chunk,
-                            size_t length, size_t lanes, fold_chunk pair, const fold_matrix *powers) {
-    enum { max_lanes = 4 };
-    struct fold_part parts[max_lanes] = {0};
-    pthread_t threads[max_lanes];
-    int started[max_lanes] = {0};
-    if (lanes > max_lanes) {
-        lanes = max_lanes;
+static int fold_prepare(const struct fold_schedule *schedule, struct fold_workspace *workspace,
+                        size_t window) {
+    if (schedule->lanes < 2 || schedule->lanes > fold_max_lanes || schedule->grain == 0
+        || window / schedule->grain < 2 || schedule->summary_words == 0) {
+        return 0;
     }
+    const size_t matrix_bytes = sizeof(fold_matrix) * fold_size_bits;
+    const size_t word_bytes = sizeof(uint32_t) * schedule->lanes;
+    if (schedule->summary_words > SIZE_MAX / word_bytes
+        || schedule->matrix_count > SIZE_MAX / matrix_bytes) {
+        return 0;
+    }
+    workspace->summaries = malloc(schedule->summary_words * word_bytes);
+    if (workspace->summaries == NULL) {
+        return 0;
+    }
+    if (schedule->matrix_count != 0) {
+        workspace->powers = malloc(schedule->matrix_count * matrix_bytes);
+        if (workspace->powers == NULL) {
+            free(workspace->summaries);
+            workspace->summaries = NULL;
+            return 0;
+        }
+        for (size_t i = 0; i < schedule->matrix_count; ++i) {
+            fold_powers(workspace->powers + i * fold_size_bits, schedule->columns + i * fold_width);
+        }
+    }
+    return 1;
+}
+
+static void fold_join_parts(void *state, const unsigned char *chunk, size_t length, size_t lanes,
+                            const struct fold_schedule *schedule, const struct fold_workspace *workspace) {
+    struct fold_part parts[fold_max_lanes] = {0};
+    pthread_t threads[fold_max_lanes];
+    int started[fold_max_lanes] = {0};
     size_t start = 0;
     for (size_t lane = 0; lane < lanes; ++lane) {
         size_t count = length / lanes + (lane < length % lanes);
-        parts[lane] = (struct fold_part){.apply = apply, .pair = pair, .bytes = chunk + start, .count = count};
+        parts[lane] = (struct fold_part){
+            .summarize = schedule->summarize,
+            .bytes = chunk + start,
+            .count = count,
+            .summary = workspace->summaries + lane * schedule->summary_words,
+        };
         start += count;
         if (lane != 0) {
             started[lane] = pthread_create(&threads[lane], NULL, fold_summarize, &parts[lane]) == 0;
         }
     }
-    uint32_t result = *(uint32_t *)state;
     for (size_t lane = 0; lane < lanes; ++lane) {
         if (started[lane]) {
             if (pthread_join(threads[lane], NULL) != 0) {
@@ -253,17 +283,13 @@ static void fold_join_parts(void *state, fold_chunk apply, const unsigned char *
         } else {
             fold_summarize(&parts[lane]);
         }
-        uint32_t summary = parts[lane].state;
-        result = powers == NULL
-            ? result * parts[lane].scale + summary
-            : fold_advance(powers, result, parts[lane].count) ^ summary;
+        schedule->merge(state, parts[lane].summary, parts[lane].count, workspace->powers);
     }
-    *(uint32_t *)state = result;
 }
 #endif
 
 static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk, size_t length,
-                       const struct fold_schedule *schedule, const fold_matrix *powers) {
+                       const struct fold_schedule *schedule, const struct fold_workspace *workspace) {
 #ifdef MIZUME_FILE_PARALLEL
     if (schedule != NULL) {
         size_t lanes = length / schedule->grain;
@@ -271,13 +297,13 @@ static void fold_apply(void *state, fold_chunk apply, const unsigned char *chunk
             lanes = schedule->lanes;
         }
         if (lanes > 1) {
-            fold_join_parts(state, apply, chunk, length, lanes, schedule->pair, powers);
+            fold_join_parts(state, chunk, length, lanes, schedule, workspace);
             return;
         }
     }
 #else
     (void)schedule;
-    (void)powers;
+    (void)workspace;
 #endif
     apply(state, chunk, length);
 }
@@ -299,18 +325,10 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         close(fd);
         _Exit(no_memory);
     }
-    fold_matrix *powers = NULL;
+    struct fold_workspace workspace = {0};
 #ifdef MIZUME_FILE_PARALLEL
-    if (schedule != NULL && (schedule->grain == 0 || window / schedule->grain < 2)) {
+    if (schedule != NULL && !fold_prepare(schedule, &workspace, window)) {
         schedule = NULL;
-    }
-    if (schedule != NULL && schedule->columns != NULL) {
-        powers = malloc(fold_size_bits * sizeof(fold_matrix));
-        if (powers != NULL) {
-            fold_powers(powers, schedule->columns);
-        } else {
-            schedule = NULL;
-        }
     }
 #endif
     size_t consumed = 0;
@@ -324,7 +342,7 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         consumed += count;
         used += count;
         if (used == window) {
-            fold_apply(state, apply, chunk, used, schedule, powers);
+            fold_apply(state, apply, chunk, used, schedule, &workspace);
             used = 0;
         }
     }
@@ -332,9 +350,10 @@ void mizume_file_fold(const char *path, struct read_budget *budget, void *state,
         status = io_error;
     }
     if (status == 0 && used != 0) {
-        fold_apply(state, apply, chunk, used, schedule, powers);
+        fold_apply(state, apply, chunk, used, schedule, &workspace);
     }
-    free(powers);
+    free(workspace.powers);
+    free(workspace.summaries);
     free(chunk);
     if (status != 0) {
         _Exit(status);

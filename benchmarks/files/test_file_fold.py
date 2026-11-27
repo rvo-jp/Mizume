@@ -15,6 +15,7 @@ from benchmarks.files.derive_fold_lookup import seed as seed_lookup
 from benchmarks.files.derive_variable_join import (
     HIDDEN_BYTE as AFFINE_WITNESS_BYTE,
     HIDDEN_STATE as AFFINE_WITNESS_STATE,
+    INITIAL as AFFINE_INITIAL,
     MODE_CHANGE as AFFINE_MULTIPLIER_DELTA,
     reference as variable_fingerprint,
     seed as seed_variable,
@@ -453,6 +454,39 @@ class FileFoldTests(unittest.TestCase):
         run_result = run([self.folder / "unmodified", incoming, outgoing], capture_output=True, timeout=5)
         self.assertEqual(run_result.returncode, 0, run_result)
         self.assertEqual(int(outgoing.read_text()) & 0xffffffff, expected)
+
+    @unittest.skipUnless(os.environ.get("MIZUME_Z3") or which("z3"), "requires Z3")
+    def test_record_parallel_join_requires_each_reducer_to_read_its_own_state(self):
+        scope = seed_bundle(self.binary, self.project, variable=True)
+        operation = dict(op="implement_file_reductions", function=scope["analyse"],
+                         reducers=scope["reducers"], max_buffer_bytes=1024 * 1024)
+        built = self.success("deliver", revision=1, edits=[operation], output="independent",
+                             fold_parallel_lanes=4, fold_lookup_budget_bytes=1028)
+        self.assertEqual(built["fold_parallel"]["record_folds"], 1, built)
+        self.assertEqual(built["fold_lookup"]["proved_updates"], 1, built)
+        nodes = self.snapshot()
+        fold = nodes[str(scope["initial_result"])]
+        update = nodes[str(fold["update"])]
+        values = {item["field"]:item["value"] for item in update["fields"]}
+        fingerprint_call = nodes[str(values[scope["reducers"][2]["field"]])]
+        old_state_read = fingerprint_call["args"][0]
+        field_read = nodes[str(old_state_read)]
+        cross = dict(op="replace", id=old_state_read, node=dict(field_read, field=scope["reducers"][1]["field"]))
+        revised = self.success("deliver", revision=2, edits=[cross], output="dependent",
+                               fold_parallel_lanes=4, fold_lookup_budget_bytes=1028)
+        self.assertEqual(revised["fold_parallel"]["skipped"], {"unsupported_update_shape":1}, revised)
+        self.assertNotIn("record_folds", revised["fold_parallel"])
+        incoming, outgoing = self.folder / "native-in", self.folder / "native-out"
+        contents = bytes(range(256)) * 2049
+        incoming.write_bytes(contents)
+        for name, fingerprint in (
+            ("independent", variable_fingerprint(AFFINE_INITIAL, contents, AFFINE_MULTIPLIER_DELTA)),
+            ("dependent", variable_fingerprint(sum(contents[:-1]), contents[-1:], AFFINE_MULTIPLIER_DELTA)),
+        ):
+            result = run([self.folder / name, incoming, outgoing], capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result)
+            numbers = tuple(int(value) & 0xffffffff for value in outgoing.read_text().splitlines())
+            self.assertEqual(numbers, (crc32(contents), sum(contents), fingerprint))
 
 
 if __name__ == "__main__":
