@@ -65,11 +65,23 @@ struct Requirement<'a> {
 #[derive(Default)]
 struct Requirements<'a> {
     groups: Vec<Requirement<'a>>,
+    shared: Vec<Id>,
     omitted: bool,
     example: ExampleEvidence,
 }
 
 impl<'a> Requirements<'a> {
+    fn add_shared(&mut self, id: Id) {
+        if self.shared.last() == Some(&id) {
+            return;
+        }
+        if self.shared.len() < MAX_REQUIREMENTS {
+            self.shared.push(id);
+        } else {
+            self.omitted = true;
+        }
+    }
+
     fn add(&mut self, requirement: Requirement<'a>) {
         if let Some(group) = self.groups.iter_mut().find(|group| {
             requirement.evidence == Evidence::SavedExample
@@ -132,6 +144,13 @@ pub(super) fn project(
             continue;
         };
         let [target] = targets.as_slice() else {
+            if case.is_none() {
+                for target in targets {
+                    if let Some(requirements) = selected.get_mut(target) {
+                        requirements.add_shared(id);
+                    }
+                }
+            }
             continue;
         };
         let Some(requirements) = selected.get_mut(target) else {
@@ -207,6 +226,9 @@ pub(super) fn project(
                     };
                 object.insert("saved_example".into(), evidence);
                 return summary;
+            }
+            if !requirements.shared.is_empty() {
+                object.insert("shared_requirements".into(), json!(requirements.shared));
             }
             if requirements.omitted {
                 object.insert("requirements_omitted".into(), json!(true));

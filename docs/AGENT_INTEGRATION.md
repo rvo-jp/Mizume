@@ -53,6 +53,8 @@ MCP の `initialize` 応答の `instructions` に、接続時点の `revision` �
 
 `matching` に `{"name":"digits"}` または `{"literal":9}` を指定すると、部分木から宣言名またはリテラルが完全一致するノードを取得する。リテラルは `i32` と真偽値に対応し、初期化式などへの参照 ID は照合対象から外れる。各結果の `parent` には部分木内で直近の包含親の `{id, node}` が付き、ルート自身の親は `null` になる。`max_depth` と組み合わせられ、ページ送りでは同じルート、深さ、照合条件を使う。
 
+参照元を調べる場合に `incoming_kind:"requirement"` を加えると、要件への参照だけに絞ってからページを区切る。`call` や `c_export` など、同じ照会で返る参照の種類を指定できる。続きの取得では同じ種類と `next_after` を指定する。
+
 `incoming_to` と併せて `incoming_context: true` を指定すると、そのページの各参照元に `node` と `parent` が付く。`node` は参照元の SPG ノード、`parent` は直近の包含親の `{id, node}`。包含親のない参照元では `parent` は `null`。局所変数の読取りを含む比較式などを、参照元の ID から個別に再取得せずに確認できる。
 
 API の使い方を調べる場合は `overview` に `view:"public_api"` と関数名またはモジュール名・ID を指定する。モジュールの公開関数について、現在のリビジョン、モジュール名と ID、関数の署名と ID、関数を単独で直接指定した要求を返す。必要なら `include_file_effects:true` や `include_file_paths:true` を加える。読み書きで対象を探す場合は `file_effect` で絞れる。実装は ID を指定した `nodes` で取得できる。
@@ -63,7 +65,7 @@ mizume call project.spg.json overview '{"view":"public_api","names":["normalize"
 
 C の利用側から調べる場合は `view:"public_c_api"` を使う。`names` は C シンボル名で照合し、`module` は実装関数が属するモジュールを選ぶ。`exports` に C 宣言、対応する関数 ID、C 公開宣言を直接指定した要求が入る。同じ関数を別名で公開していても、別名への要求は各 C 公開宣言で個別に表示する。
 
-`requirements` の各行には根拠の種類 `evidence` が付く。`saved_example` は保存した実行例、`saved_condition` は結果互換性や呼び出し制約などの保存条件、`statement` は記述した要求。照会自体は例や条件を実行しない。同じ文と保持状態を持つ実行例は代表 ID と `occurrences` にまとめる。各関数は最大4行。追加の行がある場合は `requirements_omitted:true` を返し、長い文やページの文量上限を超える文には `statement_omitted:true` を返す。詳細は `nodes` に要求 ID、全参照元は関数 ID を `incoming_to` に指定する。空の配列は該当する直接要求が登録されていないことを示す。
+`requirements` の各行には根拠の種類 `evidence` が付く。`saved_example` は保存した実行例、`saved_condition` は結果互換性や呼び出し制約などの保存条件、`statement` は記述した要求。照会自体は例や条件を実行しない。同じ文と保持状態を持つ実行例は代表 ID と `occurrences` にまとめる。各関数は最大4行。複数の対象に結び付いた要求がある場合は、`shared_requirements` に最大4件の ID を返す。追加の行や ID がある場合は `requirements_omitted:true` を返し、長い文やページの文量上限を超える文には `statement_omitted:true` を返す。詳細は `nodes` に要求 ID、全参照元は関数 ID を `incoming_to` に指定する。`requirements` の空配列は、その入口だけを対象とする要求が登録されていないことを示す。
 
 指定した入力・結果の組が保存されている入口を探す場合は、API 照会に `case:{"inputs":[1],"expected_result":84}` を加える。入力と期待値はいずれも `i32`・`bool`・`size` のリテラル。要求一覧の代わりに `saved_example` を返す。同じ型付き入力を持つ直接例が一致すれば `matches`、異なれば `differs`、両方あれば `conflicting`、なければ `unrecorded`。署名と入力・結果の型が合わない入口には `incompatible` を返す。該当する例の ID を取得できる。関数を差し替える試験は対象外。保存済み期待値の照会なので、実測や未登録入力への一般化には別の検証が要る。
 

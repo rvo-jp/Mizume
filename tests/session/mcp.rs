@@ -331,6 +331,56 @@ fn create_paged_graph(session: &mut Session) -> Vec<usize> {
 }
 
 #[test]
+fn mcp_incoming_filters_before_paging() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    create_paged_graph(&mut session);
+    let edits: Vec<_> = (0..22)
+        .map(|i| insert(json!({"kind":"requirement","targets":[1],"statement":format!("R{i}")})))
+        .collect();
+    let (failed, receipt) = tool(&mut session, "apply", json!({"revision":1,"edits":edits}));
+    assert!(!failed, "{receipt}");
+
+    let (_, mixed) = tool(&mut session, "nodes", json!({"incoming_to":1}));
+    assert!(
+        mixed["incoming"]["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|source| source["kind"] == "call")
+    );
+    let (_, first) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":1,"incoming_kind":"requirement"}),
+    );
+    assert_eq!(first["incoming"]["sources"].as_array().unwrap().len(), 20);
+    assert_eq!(first["incoming"]["sources"][0]["id"], 133);
+    assert_eq!(first["incoming"]["next_after"], 152);
+    let (_, last) = tool(
+        &mut session,
+        "nodes",
+        json!({"incoming_to":1,"incoming_kind":"requirement",
+               "after":first["incoming"]["next_after"],"incoming_context":true}),
+    );
+    let tail = last["incoming"]["sources"].as_array().unwrap();
+    assert_eq!(tail.len(), 2);
+    assert_eq!(tail[0]["id"], 153);
+    assert_eq!(tail[1]["node"]["statement"], "R21");
+    assert!(last["incoming"]["next_after"].is_null());
+
+    let (failed, response) = tool(
+        &mut session,
+        "nodes",
+        json!({"ids":[1],"incoming_kind":"requirement"}),
+    );
+    assert!(failed && diagnostic(&response, "invalid_arguments"));
+    session.close();
+}
+
+#[test]
 fn mcp_queries_use_stable_bounded_pages() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("sample.spg.json");
@@ -776,7 +826,7 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
     edits.push(insert(json!({"kind":"requirement","targets":[4],
                              "statement":"詳".repeat(481)})));
     edits.push(insert(json!({"kind":"requirement","targets":[4,9],
-                             "statement":"Only shown when inspecting both functions"})));
+                             "statement":"A shared requirement"})));
     for statement in ["Third", "Fourth", "Fifth"] {
         edits.push(insert(
             json!({"kind":"requirement","targets":[4],"statement":statement}),
@@ -791,7 +841,7 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
         json!({"revision":1,"next_after":null,"functions":[
             {"id":4,"module":{"id":5,"name":"atlas"},"name":"normalize",
              "parameters":[{"name":"n","type":"i32"}],"returns":"i32",
-             "requirements_omitted":true,"requirements":[
+             "shared_requirements":[19],"requirements_omitted":true,"requirements":[
                  {"id":16,"retained":true,"evidence":"saved_example","occurrences":2,
                   "statement":"Preserve the input"},
                  {"id":18,"retained":false,"evidence":"statement","occurrences":1,
@@ -800,7 +850,8 @@ fn mcp_public_api_groups_saved_examples_and_keeps_their_details_available() {
                  {"id":21,"retained":false,"evidence":"statement","occurrences":1,"statement":"Fourth"}
              ]},
             {"id":9,"module":{"id":10,"name":"birch"},"name":"normalize",
-             "parameters":[{"name":"n","type":"i32"}],"returns":"i32","requirements":[]}
+             "parameters":[{"name":"n","type":"i32"}],"returns":"i32","requirements":[],
+             "shared_requirements":[19]}
         ]}),
     );
     let exact = tool(&mut session, "nodes", json!({"ids":[16]})).1;

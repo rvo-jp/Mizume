@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use release_selection::{MAX_RELEASE_CANDIDATES, ReleaseSelection, select_release};
-use serde::{Deserialize, Serializer, ser::SerializeMap};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -235,7 +235,7 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures and requirements directly attached to each public entry. Use case:{inputs,expected_result} to check direct scalar examples on an API view. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check direct scalar examples on an API view. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
             json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":{"type":"object","required":["inputs","expected_result"],
                    "description":"For each returned API entry, saved_example covers every direct saved scalar example at these exact typed inputs. matches means all recorded results agree, differs means all differ, conflicting means both, unrecorded means no eligible example, and incompatible means the signature cannot accept those input and result types. Substitution tests are excluded.",
                    "additionalProperties":false,"properties":{"inputs":{"type":"array","items":literal},"expected_result":literal}},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
@@ -244,13 +244,13 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
         ),
         tool(
             "nodes",
-            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact scalar literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. For requirement metadata without file or byte fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
+            "Read nodes by ID or within a subtree. Use subtree with matching:{name:...} for a named declaration or matching:{literal:...} for an exact scalar literal. Matches include the parent within the subtree. Use max_depth:2 to inspect the function outline, or incoming_to with incoming_context:true to trace a binding. Use incoming_kind:requirement to read requirements without paging through callers. For requirement metadata without file or byte fixture contents use file_sizes_only:true. Use subtrees for several roots. A subtree page has at most 128 nodes; continue with next_after.",
             json!({"ids":{"type":"array","items":id,"maxItems":MAX_NODES},"subtree":id,
                 "max_depth":depth,"matching":matching,
                 "subtrees":{"type":"array","minItems":1,"maxItems":MAX_SUBTREES,
                     "items":{"type":"object","properties":{"root":id,"after":id,"max_depth":depth,"matching":matching},"required":["root"],"additionalProperties":false}},
                 "subtree_limit":{"type":"integer","minimum":1,"maximum":MAX_SUBTREE_PAGE},
-                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_context":{"type":"boolean"},"after":id}),
+                "file_sizes_only":{"type":"boolean"},"draft":{"type":"boolean"},"incoming_to":id,"incoming_kind":{"enum":IncomingKind::ALL},"incoming_context":{"type":"boolean"},"after":id}),
             &[],
             true
         ),
@@ -577,6 +577,7 @@ struct Nodes {
     subtrees: Option<Vec<Subtree>>,
     subtree_limit: Option<usize>,
     incoming_to: Option<Id>,
+    incoming_kind: Option<IncomingKind>,
     #[serde(default)]
     incoming_context: bool,
     #[serde(default)]
@@ -1430,11 +1431,11 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
             "max_depth and matching require subtree at the top level",
         ));
     }
-    if args.incoming_context && args.incoming_to.is_none() {
+    if (args.incoming_context || args.incoming_kind.is_some()) && args.incoming_to.is_none() {
         return Err(failure(
             "invalid_arguments",
             None,
-            "incoming_context requires incoming_to",
+            "incoming_context and incoming_kind require incoming_to",
         ));
     }
     let paged = args.incoming_to.is_some() || args.subtree.is_some();
@@ -1501,7 +1502,12 @@ fn nodes(args: Nodes, kernel: &Kernel) -> Outcome<Value> {
         let mut neighbors: Vec<_> = graph
             .nodes
             .range(after)
-            .filter_map(|(&id, node)| incoming_edge(target, node).map(|edge| (id, edge)))
+            .filter_map(|(&id, node)| {
+                let edge = incoming_edge(target, node)?;
+                args.incoming_kind
+                    .is_none_or(|kind| edge == kind)
+                    .then_some((id, edge))
+            })
             .take(PAGE + 1)
             .collect();
         let next = page(&mut neighbors);
@@ -1654,31 +1660,61 @@ fn subtree_page(
     json!({"root":query.root,"nodes":nodes,"next_after":next})
 }
 
-fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum IncomingKind {
+    Binding,
+    AcquireBorrow,
+    AcquireScope,
+    ReleaseResult,
+    CExport,
+    Call,
+    Requirement,
+    Type,
+    Field,
+    Containment,
+}
+
+impl IncomingKind {
+    const ALL: [Self; 10] = [
+        Self::Binding,
+        Self::AcquireBorrow,
+        Self::AcquireScope,
+        Self::ReleaseResult,
+        Self::CExport,
+        Self::Call,
+        Self::Requirement,
+        Self::Type,
+        Self::Field,
+        Self::Containment,
+    ];
+}
+
+fn incoming_edge(target: Id, node: &Node) -> Option<IncomingKind> {
     match node {
         Node::Read { binding } | Node::Set { binding, .. } if *binding == target => {
-            return Some("binding");
+            return Some(IncomingKind::Binding);
         }
         Node::CResource {
             acquire_borrow: Some(borrow),
             ..
-        } if borrow.resource == target => return Some("acquire_borrow"),
+        } if borrow.resource == target => return Some(IncomingKind::AcquireBorrow),
         Node::WithCResource {
             acquire_scope: Some(owner),
             ..
-        } if *owner == target => return Some("acquire_scope"),
+        } if *owner == target => return Some(IncomingKind::AcquireScope),
         Node::WithCResource {
             release_result: Some(binding),
             ..
         } if *binding == target => {
-            return Some("release_result");
+            return Some(IncomingKind::ReleaseResult);
         }
         Node::LoadElement { array, .. }
         | Node::StoreElement { array, .. }
         | Node::ArrayLen { array }
             if *array == target =>
         {
-            return Some("binding");
+            return Some(IncomingKind::Binding);
         }
         Node::ByteAt { buffer, .. }
         | Node::ByteLen { buffer }
@@ -1688,26 +1724,28 @@ fn incoming_edge(target: Id, node: &Node) -> Option<&'static str> {
         | Node::SaveBytes { buffer, .. }
             if *buffer == target =>
         {
-            return Some("binding");
+            return Some(IncomingKind::Binding);
         }
-        Node::CExport { function, .. } if *function == target => return Some("c_export"),
-        Node::Call { function, .. } if *function == target => return Some("call"),
+        Node::CExport { function, .. } if *function == target => {
+            return Some(IncomingKind::CExport);
+        }
+        Node::Call { function, .. } if *function == target => return Some(IncomingKind::Call),
         Node::Requirement { .. } => {
             let mut referenced = false;
             node.dependencies(|id| referenced |= id == target);
-            return referenced.then_some("requirement");
+            return referenced.then_some(IncomingKind::Requirement);
         }
-        Node::RecordValue { record, .. } if *record == target => return Some("type"),
+        Node::RecordValue { record, .. } if *record == target => return Some(IncomingKind::Type),
         Node::RecordValue { fields, .. } if fields.iter().any(|entry| entry.field == target) => {
-            return Some("field");
+            return Some(IncomingKind::Field);
         }
-        Node::RecordGet { field, .. } if *field == target => return Some("field"),
-        _ if node.declared_type() == Some(Type::Record(target)) => return Some("type"),
+        Node::RecordGet { field, .. } if *field == target => return Some(IncomingKind::Field),
+        _ if node.declared_type() == Some(Type::Record(target)) => return Some(IncomingKind::Type),
         _ => {}
     }
     let mut matches = false;
     node.children(|child, _| matches |= child == target);
-    matches.then_some("containment")
+    matches.then_some(IncomingKind::Containment)
 }
 
 fn cursor(after: Option<Id>) -> Outcome<(std::ops::Bound<Id>, std::ops::Bound<Id>)> {
