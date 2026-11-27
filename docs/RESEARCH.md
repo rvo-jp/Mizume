@@ -21,6 +21,10 @@
 
 成果物を一度構築し、そのハッシュを承認に結び付けて配布する仕組みは既存の CI でも使える。SLSA の検証要約は、成果物のハッシュとの対応と署名の検証を求める。Mizume の比較では同じバイナリを再利用できる対照を認め、候補の構築、変更した製品条件に基づく再検証、承認を取り直す作業を測る。 [SLSA の検証要約](https://slsa.dev/spec/v1.2/verification_summary)・[再現可能ビルドの定義](https://reproducible-builds.org/docs/definition/)
 
+## 計算の意味から入出力の実装を選ぶ
+
+Halide は画像処理の計算と実行順序・配置を明示的に分ける。Stream Fusion は消費される中間ストリームを変換し、データ構造の割り当てを省く。Mizume では、処理中に保持できる入力容量を製品の条件とし、順序付きの畳み込みに必要な状態だけを次の区間へ渡す方法を試す。分割の自由は、純粋で有限な一バイト更新を同じ順序で適用することから得られる。外部作用や失敗の順序を変え得る実装には追加の根拠が要る。 [Halide の原論文](https://people.csail.mit.edu/jrk/halide-pldi13.pdf)・[Stream Fusion の原論文](https://www.cs.tufts.edu/~nr/cs257/archive/duncan-coutts/stream-fusion.pdf)・[Mizume での校正](studies/FILE_FOLD_SCHEDULE.md)
+
 ## 利用契約を照会と検証に共用する
 
 Koka は高階関数も含めて型と作用を推論する。Dafny は事前・事後条件と、読み書きの許されるメモリの範囲を宣言して検証する。LLVM IR の `memory` 属性は、引数が指す領域などについて呼び出しが行い得るメモリアクセスを表す。作用の推論、宣言契約、最適化向けの情報はそれぞれ適用先が異なる。 [Koka の論文](https://arxiv.org/abs/1406.2061)・[Dafny のフレーム仕様](https://dafny.org/dafny/DafnyRef/DafnyRef.html#sec-framing)・[LLVM の関数属性](https://llvm.org/docs/LangRef.html#function-attributes)

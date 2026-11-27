@@ -1,0 +1,182 @@
+{
+  "environment": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+  },
+  "file_limit": 33554432,
+  "mizume_sha256": "ca5f31b06a366eda86e03b9d5237fbf3682fcf09f4cc44e8ccac5821256faf04",
+  "spg_sha256": "c081e38c9aa51d4d72e6e52029e37aa5778664fdbf3e341265adecc54195cfbb",
+  "fold_object_sha256": "7f9f07a98f7c182718574379d995113342ffac589e12accbaeeba958ce865eca",
+  "cases": [
+    {
+      "input": "empty",
+      "status": 0,
+      "crc32": 0
+    },
+    {
+      "input": "nul",
+      "status": 0,
+      "crc32": 3523407757
+    },
+    {
+      "input": "reference",
+      "status": 0,
+      "crc32": 3421780262
+    },
+    {
+      "input": "one_before",
+      "status": 0,
+      "crc32": 3434641389
+    },
+    {
+      "input": "exact_block",
+      "status": 0,
+      "crc32": 561456818
+    },
+    {
+      "input": "one_after",
+      "status": 0,
+      "crc32": 1229412891
+    },
+    {
+      "input": "two_blocks",
+      "status": 0,
+      "crc32": 3089176068
+    },
+    {
+      "input": "file_limit",
+      "status": 0,
+      "crc32": 822969127
+    },
+    {
+      "input": "too_large",
+      "status": 65,
+      "crc32": null
+    },
+    {
+      "input": "absent",
+      "status": 74,
+      "crc32": null
+    },
+    {
+      "input": "directory",
+      "status": 74,
+      "crc32": null
+    }
+  ],
+  "repetitions": 9,
+  "variants": {
+    "whole": {
+      "mode": "materialize",
+      "budget": 33554432,
+      "buffer": 33554432,
+      "peak_rss_median": 34897920,
+      "seconds_median": 0.21048237499780953
+    },
+    "bounded": {
+      "mode": "stream",
+      "budget": 32768,
+      "buffer": 32768,
+      "peak_rss_median": 1327104,
+      "seconds_median": 0.20728487498126924
+    }
+  },
+  "observations": {
+    "whole": [
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21047570800874382
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21016424999106675
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21026874997187406
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21066808293107897
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21086345904041082
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21776808297727257
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.21048237499780953
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.22287458390928805
+      },
+      {
+        "buffer": 33554432,
+        "rss_bytes": 34897920,
+        "seconds": 0.20984045800287277
+      }
+    ],
+    "bounded": [
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.20756733301095665
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.20742612495087087
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.2070617499994114
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.20728487498126924
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.20714199997019023
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.2139302499126643
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.207159582991153
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.20734779199119657
+      },
+      {
+        "buffer": 32768,
+        "rss_bytes": 1327104,
+        "seconds": 0.2071535000577569
+      }
+    ]
+  },
+  "zero_buffer": "no_candidate"
+}
