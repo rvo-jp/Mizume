@@ -552,6 +552,7 @@ pub(crate) fn emit_library_functions(
     let compares_views = lower::functions(
         graph,
         functions.iter().map(|id| (id, &graph.nodes[id])),
+        graph.nodes.iter(),
         module,
         probes,
         lower::FileFoldCode::default(),

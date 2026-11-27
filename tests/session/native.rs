@@ -112,6 +112,60 @@ fn executable_builds_only_the_dependencies_of_its_entry() {
 }
 
 #[test]
+fn executable_observations_depend_on_reachable_record_layouts() {
+    let _native = native_process_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = Session::open_as("mcp", &temp.path().join("sample.spg.json"));
+    initialize(&mut session, "2025-11-25");
+    let edits = vec![
+        insert(json!({"kind":"record_field","name":"code","ty":"i32"})),
+        insert(json!({"kind":"record_field","name":"ok","ty":"bool"})),
+        insert(json!({"kind":"record_type","name":"Result","fields":[1,2]})),
+        insert(json!({"kind":"i32","value":6})),
+        insert(json!({"kind":"bool","value":true})),
+        insert(json!({"kind":"record_value","record":3,
+            "fields":[{"field":1,"value":4},{"field":2,"value":5}]})),
+        insert(json!({"kind":"record_get","value":6,"field":1})),
+        insert(json!({"kind":"block","statements":[]})),
+        insert(
+            json!({"kind":"function","name":"entry","params":[],"body":8,"result":7,"returns":"i32"}),
+        ),
+        json!({"op":"set_entry","entry":9}),
+        insert(
+            json!({"kind":"requirement","statement":"The executable keeps its result.",
+            "targets":[9],"exit_code":6,"retained":true}),
+        ),
+    ];
+    let (error, report) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
+    assert!(!error, "{report}");
+    let (error, report) = tool(&mut session, "verify", json!({"strict":true,"reuse":true}));
+    assert!(!error, "{report}");
+    assert_eq!(report["reused_executable_checks"], 0);
+    assert_eq!(report["checks"][0]["passed"], true);
+
+    let edits = vec![
+        insert(json!({"kind":"record_field","name":"count","ty":"size"})),
+        insert(json!({"kind":"record_type","name":"Draft","fields":[11]})),
+    ];
+    let (error, report) = tool(&mut session, "apply", json!({"revision":1,"edits":edits}));
+    assert!(!error, "{report}");
+    let (error, report) = tool(&mut session, "verify", json!({"strict":true,"reuse":true}));
+    assert!(!error, "{report}");
+    assert_eq!(report["reused_executable_checks"], 1);
+    assert_eq!(report["checks"][0]["passed"], true);
+
+    let edits = vec![json!({"op":"replace","id":3,
+        "node":{"kind":"record_type","name":"Result","fields":[2,1]}})];
+    let (error, report) = tool(&mut session, "apply", json!({"revision":2,"edits":edits}));
+    assert!(!error, "{report}");
+    let (error, report) = tool(&mut session, "verify", json!({"strict":true,"reuse":true}));
+    assert!(!error, "{report}");
+    assert_eq!(report["reused_executable_checks"], 0);
+    assert_eq!(report["checks"][0]["passed"], true);
+    session.close();
+}
+
+#[test]
 fn native_verification_bounds_nonterminating_programs() {
     let _native = native_process_guard();
     let temp = tempfile::tempdir().unwrap();

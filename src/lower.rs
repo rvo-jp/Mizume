@@ -70,6 +70,7 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
     functions(
         graph,
         program.nodes(),
+        program.nodes(),
         &mut module,
         None,
         FileFoldCode {
@@ -101,13 +102,14 @@ pub fn llvm(program: &Buildable<'_>, folds: Option<&FoldPlan>) -> String {
 pub(crate) fn functions<'a>(
     graph: &'a Graph,
     nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+    record_nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
     module: &mut String,
     probes: Option<&'a BTreeMap<Id, u64>>,
     fold_code: FileFoldCode<'_>,
     lookups: Option<&fold_lookup::Plan>,
 ) -> bool {
     module.push_str("declare i32 @llvm.fshl.i32(i32, i32, i32)\n");
-    let fields = emit_record_types(graph, module);
+    let fields = emit_record_types(graph, record_nodes, module);
     let mut uses_arrays = false;
     let mut uses_buffers = false;
     let mut compares_views = false;
@@ -668,9 +670,13 @@ struct FieldLayout {
     ty: Type,
 }
 
-fn emit_record_types(graph: &Graph, module: &mut String) -> BTreeMap<Id, FieldLayout> {
+fn emit_record_types<'a>(
+    graph: &Graph,
+    nodes: impl Iterator<Item = (&'a Id, &'a Node)>,
+    module: &mut String,
+) -> BTreeMap<Id, FieldLayout> {
     let mut layouts = BTreeMap::new();
-    for (&record, node) in &graph.nodes {
+    for (&record, node) in nodes {
         let Node::RecordType { fields, .. } = node else {
             continue;
         };
