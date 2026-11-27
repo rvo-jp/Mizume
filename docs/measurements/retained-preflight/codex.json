@@ -1,0 +1,40 @@
+{
+  "model": "gpt-6.2-sol",
+  "codex": "codex-cli 0.171.0-alpha.13.2",
+  "binary_sha256": "d853f77bf317d40804552507829a67b2a3ceb8ed5458f29fabd1933745fb5f35",
+  "exact_graph": true,
+  "native_match": true,
+  "seconds": 10.234423791058362,
+  "tool_calls": 2,
+  "mizume_calls": 2,
+  "input_tokens": 57342,
+  "output_tokens": 185,
+  "cached_input_tokens": 51584,
+  "observed_only_mizume_tools": true,
+  "mizume_trace": [
+    {
+      "tool": "deliver",
+      "status": "completed",
+      "diagnostics": [],
+      "argument_bytes": 183,
+      "requested_revision": 1,
+      "edit_count": 1,
+      "result_bytes": 694,
+      "text_bytes": 577,
+      "committed_revision": 1,
+      "artifact_status": "verified",
+      "verified_requirement_count": 1
+    },
+    {
+      "tool": "deliver",
+      "status": "completed",
+      "diagnostics": [],
+      "argument_bytes": 95,
+      "result_bytes": 642,
+      "text_bytes": 529,
+      "committed_revision": 2,
+      "artifact_status": "published",
+      "verified_requirement_count": 1
+    }
+  ]
+}

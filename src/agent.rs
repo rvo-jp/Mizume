@@ -1,9 +1,11 @@
 mod api_usage;
 mod case_alias;
 mod catalog;
+mod preflight;
 mod release_selection;
 
 pub(crate) use catalog::{Catalog, tools};
+pub(crate) use preflight::RetainedPreflight;
 
 use crate::{
     call_policy::CallPolicy,
@@ -23,6 +25,7 @@ use crate::{
         verification::{Verify, add_proof_reuse_counts, verify},
     },
 };
+use preflight::{preflight_requires_session, require_policy, retention_unavailable};
 use release_selection::{ReleaseSelection, select_release};
 use serde::{Deserialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json};
@@ -197,6 +200,8 @@ struct Build {
 #[serde(deny_unknown_fields)]
 struct Deliver {
     revision: u32,
+    #[serde(default)]
+    retain_preflight: bool,
     snapshot_sha256: Option<String>,
     call_policy: Option<CallPolicy>,
     public_migration: Option<PublicMigration>,
@@ -224,6 +229,12 @@ struct Deliver {
     diagnostics: ResponseDetail,
     #[serde(default)]
     receipt: ResponseDetail,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConfirmPreflight {
+    publish_preflight_sha256: String,
 }
 
 impl Deliver {
@@ -317,17 +328,7 @@ impl Publication<'_> {
     }
 
     fn require_current_policy(&self) -> Outcome<()> {
-        if let Some(expected) = self.policy_sha256
-            && !crate::review::release_policy::load()?
-                .is_some_and(|policy| policy.sha256 == expected)
-        {
-            return Err(failure(
-                "release_policy_changed",
-                None,
-                "the approval changed during release verification",
-            ));
-        }
-        Ok(())
+        self.policy_sha256.map_or(Ok(()), require_policy)
     }
 }
 
@@ -449,7 +450,12 @@ fn inspect_c_header(args: InspectCHeader, kernel: &Kernel) -> Outcome<Value> {
     Ok(response)
 }
 
-pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Value>> {
+pub fn call(
+    name: &str,
+    args: Value,
+    kernel: &mut Kernel,
+    retained: Option<&mut Option<RetainedPreflight>>,
+) -> Option<Outcome<Value>> {
     use crate::native::equivalence::proof_receipt;
     let previous_hits = proof_receipt::hits();
     let mut result = match name {
@@ -469,6 +475,11 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
             guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
             apply(args, kernel, None)
         }),
+        "deliver" if args.get("publish_preflight_sha256").is_some() => {
+            with_args(args, |request: ConfirmPreflight| {
+                RetainedPreflight::confirm(retained, kernel, &request.publish_preflight_sha256)
+            })
+        }
         "deliver" => with_args(args, |mut args: Deliver| {
             guard_snapshot(kernel, args.revision, args.snapshot_sha256.as_deref())?;
             let release_policy = crate::review::release_policy::load()?;
@@ -558,19 +569,7 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 ));
             }
             let path = output_path(kernel, &args.output)?;
-            match std::fs::symlink_metadata(&path) {
-                Ok(_) => {
-                    return Err(failure(
-                        "output_exists",
-                        None,
-                        "choose a new executable filename",
-                    ));
-                }
-                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(failure("output_failed", None, error.to_string()));
-                }
-                Err(_) => {}
-            }
+            require_output_available(&path)?;
             let edits = Apply {
                 revision: args.revision,
                 snapshot_sha256: None,
@@ -614,6 +613,21 @@ pub fn call(name: &str, args: Value, kernel: &mut Kernel) -> Option<Outcome<Valu
                 },
                 export_library_evidence: args.export_library_evidence,
             };
+            if args.retain_preflight {
+                let slot = retained.ok_or_else(preflight_requires_session)?;
+                if !publication.dry_run
+                    || publication.policy_sha256.is_none()
+                    || !matches!(publication.artifact, native::DeliveryArtifact::Executable)
+                    || publication.native_probe.is_some()
+                    || !publication.native_headers.is_empty()
+                    || publication.preserve_from.is_some()
+                    || publication.plan_from.is_some()
+                    || args.selection.is_some()
+                {
+                    return Err(retention_unavailable());
+                }
+                return apply_checked(edits, kernel, Some(publication), Some(slot), |_, _| Ok(()));
+            }
             if let Some(selection) = args.selection {
                 return select_release(kernel, edits, publication, selection);
             }
@@ -1420,13 +1434,14 @@ fn page<T>(items: &mut Vec<(Id, T)>) -> Option<Id> {
 }
 
 fn apply(args: Apply, kernel: &mut Kernel, publication: Option<Publication<'_>>) -> Outcome<Value> {
-    apply_checked(args, kernel, publication, |_, _| Ok(()))
+    apply_checked(args, kernel, publication, None, |_, _| Ok(()))
 }
 
 fn apply_checked(
     args: Apply,
     kernel: &mut Kernel,
     publication: Option<Publication<'_>>,
+    retained: Option<&mut Option<RetainedPreflight>>,
     check: impl FnOnce(&Kernel, &mut Value) -> Outcome<()>,
 ) -> Outcome<Value> {
     let mode = args.draft;
@@ -1632,6 +1647,12 @@ fn apply_checked(
             response["refactorings"] = json!(refactorings);
         }
         let (commit, staged) = if let Some(publication) = &publication {
+            if retained.is_some() {
+                let candidate = kernel.draft()?;
+                if candidate.has_native_imports() || proofs::has_checks(candidate) {
+                    return Err(retention_unavailable());
+                }
+            }
             let StagedRelease {
                 release,
                 artifact,
@@ -1667,6 +1688,36 @@ fn apply_checked(
             }
             check(kernel, &mut response)?;
             publication.require_current_policy()?;
+            if let Some(slot) = retained {
+                let preflight = preflight.expect("retention requires an approved preflight");
+                let commit = release.receipt();
+                merge_commit_receipt(&mut response, commit);
+                response["revision"] = json!(args.revision);
+                response["candidate_revision"] = json!(commit.revision);
+                artifact.report(
+                    publication,
+                    None,
+                    Some(&preflight.artifact_sha256),
+                    &mut response,
+                );
+                add_preflight_receipt(&mut response, &preflight);
+                summarize_edit_receipt(args.receipt, &mut response);
+                response["retained_preflight"] = json!(true);
+                let draft = kernel.detach_release_draft()?;
+                *slot = Some(RetainedPreflight {
+                    draft,
+                    release,
+                    artifact,
+                    preflight,
+                    policy: publication
+                        .policy_sha256
+                        .expect("retention requires a policy")
+                        .to_owned(),
+                    output: publication.path.to_owned(),
+                    preview: response.clone(),
+                });
+                return Ok(response);
+            }
             let (commit, probe) = kernel.finish_release(release, publication.dry_run)?;
             (commit, Some((publication, artifact, probe, preflight)))
         } else {
@@ -1693,10 +1744,7 @@ fn apply_checked(
             }
             (commit, None)
         };
-        response
-            .as_object_mut()
-            .expect("edit receipt is an object")
-            .append(json!(commit).as_object_mut().expect("commit is an object"));
+        merge_commit_receipt(&mut response, &commit);
         let dry_run = publication.as_ref().is_some_and(|release| release.dry_run);
         if dry_run {
             response["revision"] = json!(args.revision);
@@ -1719,31 +1767,10 @@ fn apply_checked(
                 &mut response,
             ) && let Some(preflight) = preflight
             {
-                response["preflight_sha256"] = json!(preflight.sha256);
-                if let Some(nonce) = preflight.preflight_allocation_nonce {
-                    response["preflight_allocation_nonce"] = json!(nonce);
-                }
+                add_preflight_receipt(&mut response, &preflight);
             }
         }
-        if matches!(args.receipt, ResponseDetail::Summary) {
-            for (requirements, count) in [
-                ("verified_requirements", "verified_requirements_count"),
-                (
-                    "verified_result_equivalence",
-                    "verified_result_equivalence_count",
-                ),
-                ("verified_postconditions", "verified_postconditions_count"),
-            ] {
-                if let Some(confirmed) = response.as_object_mut().unwrap().remove(requirements) {
-                    response[count] = json!(
-                        confirmed
-                            .as_array()
-                            .expect("verified requirements are IDs")
-                            .len()
-                    );
-                }
-            }
-        }
+        summarize_edit_receipt(args.receipt, &mut response);
         Ok(response)
     })();
     if let Err(diagnostics) = &mut result {
@@ -1764,6 +1791,45 @@ fn apply_checked(
     result
 }
 
+fn merge_commit_receipt(response: &mut Value, commit: &crate::kernel::Commit) {
+    response
+        .as_object_mut()
+        .expect("edit receipt is an object")
+        .append(json!(commit).as_object_mut().expect("commit is an object"));
+}
+
+fn add_preflight_receipt(
+    response: &mut Value,
+    preflight: &crate::review::release_policy::Preflight,
+) {
+    response["preflight_sha256"] = json!(preflight.sha256);
+    if let Some(nonce) = preflight.preflight_allocation_nonce {
+        response["preflight_allocation_nonce"] = json!(nonce);
+    }
+}
+
+fn summarize_edit_receipt(detail: ResponseDetail, response: &mut Value) {
+    if matches!(detail, ResponseDetail::Summary) {
+        for (requirements, count) in [
+            ("verified_requirements", "verified_requirements_count"),
+            (
+                "verified_result_equivalence",
+                "verified_result_equivalence_count",
+            ),
+            ("verified_postconditions", "verified_postconditions_count"),
+        ] {
+            if let Some(confirmed) = response.as_object_mut().unwrap().remove(requirements) {
+                response[count] = json!(
+                    confirmed
+                        .as_array()
+                        .expect("verified requirements are IDs")
+                        .len()
+                );
+            }
+        }
+    }
+}
+
 struct StagedRelease {
     release: VerifiedRelease,
     artifact: ReleaseArtifact,
@@ -1776,8 +1842,17 @@ struct ReleaseArtifact {
 }
 
 impl ReleaseArtifact {
+    fn publish(&self, path: &Path, digest: Option<&str>, response: &mut Value) -> bool {
+        if let Err(diagnostics) = self.binary.publish(path, digest) {
+            response["artifact"] =
+                json!({"status":"failed","output":path,"diagnostics":diagnostics});
+            return false;
+        }
+        true
+    }
+
     fn report(
-        self,
+        &self,
         publication: &Publication<'_>,
         probe: Option<native::release_probe::Receipt>,
         reported_sha256: Option<&str>,
@@ -1801,13 +1876,11 @@ impl ReleaseArtifact {
         if !publication.dry_run {
             let digest = reported_sha256
                 .or_else(|| probe.as_ref().map(|probe| probe.artifact_sha256.as_str()));
-            if let Err(diagnostics) = self.binary.publish(path, digest) {
-                response["artifact"] =
-                    json!({"status":"failed","output":path,"diagnostics":diagnostics});
+            if !self.publish(path, digest, response) {
                 return false;
             }
         }
-        if let Some(evidence) = self.library_evidence {
+        if let Some(evidence) = &self.library_evidence {
             response["baseline_evidence"] = json!(evidence);
         }
         if let Some(probe) = probe {
@@ -1875,6 +1948,18 @@ fn stage_release(
         },
         verified_requirements: verified.native,
     })
+}
+
+fn require_output_available(path: &Path) -> Outcome<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Err(failure(
+            "output_exists",
+            None,
+            "choose a new executable filename",
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(failure("output_failed", None, error.to_string())),
+    }
 }
 
 fn output_path(kernel: &Kernel, output: &str) -> Outcome<PathBuf> {

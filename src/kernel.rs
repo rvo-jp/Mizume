@@ -108,6 +108,12 @@ pub(crate) struct VerifiedRelease {
     pub(crate) probe: Option<native::release_probe::Receipt>,
 }
 
+impl VerifiedRelease {
+    pub(crate) fn receipt(&self) -> &Commit {
+        &self.commit.receipt
+    }
+}
+
 struct PreparedCommit {
     receipt: Commit,
     preflight_allocation_nonce: Option<identity::Tag>,

@@ -57,9 +57,10 @@ pub(crate) fn session(
         }
     };
     let mut state = State::New;
+    let mut retained = None;
     let mut line = Vec::new();
     while input.read_until(b'\n', &mut line)? != 0 {
-        if let Some(response) = process(&line, &mut state, &mut kernel, catalog) {
+        if let Some(response) = process(&line, &mut state, &mut kernel, catalog, &mut retained) {
             serde_json::to_writer(&mut output, &response)?;
             writeln!(output)?;
             output.flush()?;
@@ -69,7 +70,13 @@ pub(crate) fn session(
     Ok(true)
 }
 
-fn process(line: &[u8], state: &mut State, kernel: &mut Kernel, catalog: Catalog) -> Option<Value> {
+fn process(
+    line: &[u8],
+    state: &mut State,
+    kernel: &mut Kernel,
+    catalog: Catalog,
+    retained: &mut Option<agent::RetainedPreflight>,
+) -> Option<Value> {
     let message: Value = match serde_json::from_slice(line) {
         Ok(message) => message,
         Err(_) => return Some(error(Value::Null, -32700, "Parse error")),
@@ -90,7 +97,7 @@ fn process(line: &[u8], state: &mut State, kernel: &mut Kernel, catalog: Catalog
         }
         return None;
     };
-    let result = dispatch(method, params.cloned(), state, kernel, catalog);
+    let result = dispatch(method, params.cloned(), state, kernel, catalog, retained);
     Some(match result {
         Ok(result) => json!({"jsonrpc":"2.0","id":id,"result":result}),
         Err((code, message)) => error(id.clone(), code, message),
@@ -106,6 +113,7 @@ fn dispatch(
     state: &mut State,
     kernel: &mut Kernel,
     catalog: Catalog,
+    retained: &mut Option<agent::RetainedPreflight>,
 ) -> Result<Value, RpcError> {
     match method {
         "initialize" if *state == State::New => {
@@ -149,8 +157,8 @@ fn dispatch(
             if !request.arguments.is_object() {
                 return Err(INVALID_PARAMS);
             }
-            let result =
-                agent::call(&request.name, request.arguments, kernel).ok_or(INVALID_PARAMS)?;
+            let result = agent::call(&request.name, request.arguments, kernel, Some(retained))
+                .ok_or(INVALID_PARAMS)?;
             let (body, is_error) = match result {
                 Ok(result) => (result, false),
                 Err(diagnostics) => (json!({"diagnostics":diagnostics}), true),

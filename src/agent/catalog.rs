@@ -184,12 +184,14 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
                 "fold_lookup_budget_bytes":{"type":"integer","minimum":0,"maximum":u32::MAX},
                 "fold_parallel_lanes":{"type":"integer","minimum":1,"maximum":native::fold_parallel::MAX_LANES},
                 "expected_preflight_sha256":{"type":"string","pattern":sha256_pattern},
+                "retain_preflight":{"type":"boolean","description":"With dry_run, keep one supported executable candidate in this MCP connection."},
+                "publish_preflight_sha256":{"type":"string","pattern":sha256_pattern,"description":"Send this field alone to publish the retained preflight from this connection."},
                 "preflight_allocation_nonce":{"type":"string","pattern":"^[A-Za-z0-9_-]{21}[AQgw]$"},
                 "selection":release_selection_schema,
                 "preserve_from":git_commit,"baseline_evidence":{"type":"string"},"allow_toolchain_change":{"type":"boolean"},"plan_from":git_commit,
                 "revise_requirements":{"type":"array","items":id,"maxItems":MAX_REQUIREMENT_REVISIONS,"uniqueItems":true},
                 "revise_requirements_for":id}),
-            &["revision", "edits", "output"],
+            &[],
             false
         ),
         tool(
@@ -228,10 +230,11 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     ]);
     for tool in tools.as_array_mut().expect("the catalog is an array") {
         let name = tool["name"].as_str().expect("every tool has a name");
-        if (name == "deliver" && catalog != Catalog::Full)
+        let is_delivery = name == "deliver";
+        if (is_delivery && catalog != Catalog::Full)
             || (name == "apply" && catalog == Catalog::Compact)
         {
-            let description = if name == "deliver" {
+            let description = if is_delivery {
                 "Commit and publish the tested executable or dylib using apply edits. Set dry_run:true to preflight a candidate. Requires a saved example for the emitted artifact. Use describe with tool:deliver for the complete schema."
             } else {
                 "Validate ordered edits against a revision and commit atomically. Use verify:true to run saved examples. Use describe with tool:apply for typed edit fields."
@@ -240,6 +243,12 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
             *item =
                 json!({"type":"object","required":["op"],"properties":{"op":wire::edit_names()}});
             tool["description"] = json!(description);
+        }
+        if is_delivery {
+            tool["inputSchema"]["oneOf"] = json!([
+                {"required":["revision","edits","output"],"not":{"required":["publish_preflight_sha256"]}},
+                {"required":["publish_preflight_sha256"],"maxProperties":1}
+            ]);
         }
         wire::attach_definitions(&mut tool["inputSchema"]);
     }

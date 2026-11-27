@@ -137,6 +137,7 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
         },
         kernel,
         None,
+        None,
         |kernel, response| {
             response["verified_change"] = checked_change(kernel, id, &node, args.inherit_examples)?;
             Ok(())
@@ -255,6 +256,7 @@ mod tests {
                 ..Apply::default()
             },
             &mut kernel,
+            None,
             None,
             |kernel, _| checked_change(kernel, Id(6), &node, false).map(|_| ()),
         );

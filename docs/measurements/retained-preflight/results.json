@@ -1,0 +1,84 @@
+{
+  "host": "Darwin arm64",
+  "functions": 10000,
+  "edits": 200,
+  "binaries_sha256": [
+    "822cb380040ccbea3885f8a37cdb04975a86f6762e07ed48b87fde8a80442584",
+    "d853f77bf317d40804552507829a67b2a3ceb8ed5458f29fabd1933745fb5f35"
+  ],
+  "trials": [
+    [
+      {
+        "preview_ms": 372.387083,
+        "approval_ms": 251.394792,
+        "approval_bytes": 12382
+      },
+      {
+        "preview_ms": 247.026,
+        "approval_ms": 25.112209,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 284.961917,
+        "approval_ms": 266.951708,
+        "approval_bytes": 12382
+      },
+      {
+        "preview_ms": 278.9465,
+        "approval_ms": 21.487791,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 255.15175,
+        "approval_ms": 267.252958,
+        "approval_bytes": 12382
+      },
+      {
+        "preview_ms": 264.147042,
+        "approval_ms": 22.470167,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 283.302042,
+        "approval_ms": 276.429583,
+        "approval_bytes": 12382
+      },
+      {
+        "preview_ms": 264.503708,
+        "approval_ms": 21.463209,
+        "approval_bytes": 95
+      }
+    ],
+    [
+      {
+        "preview_ms": 272.257041,
+        "approval_ms": 262.162833,
+        "approval_bytes": 12382
+      },
+      {
+        "preview_ms": 272.421167,
+        "approval_ms": 21.715792,
+        "approval_bytes": 95
+      }
+    ]
+  ],
+  "controls": {
+    "wrong_digest_refused": true,
+    "policy_change_refused": true,
+    "occupied_path_preserved": true,
+    "altered_artifact_refused": true,
+    "held_draft_preserved": true,
+    "rebuild_failed_with_compiler_disabled": true,
+    "retained_publication_passed": true,
+    "exact_tracked_allocation_retained": true,
+    "consumed_only_once": true,
+    "reconnect_discards_preflight": true,
+    "same_revision_change_refused": true
+  }
+}

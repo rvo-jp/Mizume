@@ -173,6 +173,8 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 計画条件の消失や書き換えは、ネイティブコンパイラを起動する前の `stage:"plan"` で検出する。`matched` は候補にそのまま残る条件数。この段階で止まったときは実行検証済みの `satisfied` は 0 件。残った条件の合否は `stage:"verification"` で確認する。 [早期拒否を計測する試験](../benchmarks/migration/test_release_plan.py)
 
+同じ MCP 接続で発行候補を検証してから承認する場合は、対象を満たす実行ファイルを `retain_preflight:true` で保持できる。承認後の `deliver` には、検証結果のハッシュを `publish_preflight_sha256` に指定する。 [同じ接続で保持した候補の発行](PROTOCOL.md#同じ接続で保持した候補を発行する)
+
 旧契約の一部を意図して改訂する場合は、両コミットに加えて候補版の要求 ID を `revise_requirements` に最大 64 件指定する。各 ID に対し、旧版の保持条件と、同じ対象・検査種別で内容を更新し承認済み計画どおりに合格した保持条件を照合する。発行結果の `preservation.approved_revisions` に対象を記録する。ほかの旧契約と C 公開宣言にも通常の照合を適用する。対象の除去、検査種別の変更、未確認の条件はこの操作では承認できない。 [許可した改訂と対象外の回帰を区別する試験](../benchmarks/migration/test_release_plan.py)・[LZ4 の再発行](studies/LZ4_COMPATIBILITY.md#固定値の正当な改訂を発行する)
 
 1つの対象に結び付く多数の条件をまとめて承認する場合は、両コミットに加えて `revise_requirements_for` に候補版の関数・公開宣言などの対象 ID を一つ渡す。Kernel が旧版でその対象だけに結び付いた保持要求から、承認計画で内容が変わった条件を選ぶ。対象と検査種別が同じで、候補の条件が計画に含まれて検証に合格することを要求する。対象内の削除や検査種別変更、該当条件がない指定は拒否する。両方の選択方法を併用できない。結果の `preservation.approved_revision_scope` は対象、件数、先頭4件までの要求 ID を返す。 [大量の改訂と別対象の回帰を区別する試験](../benchmarks/migration/test_release_plan.py)

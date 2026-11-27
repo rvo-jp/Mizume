@@ -91,7 +91,7 @@ fn call(path: &Path, name: &OsStr, arguments: &OsStr) -> Outcome<Value> {
         ));
     }
     let mut kernel = Kernel::open(path)?;
-    agent::call(name, args, &mut kernel).ok_or_else(|| failure("unknown_tool", None, name))?
+    agent::call(name, args, &mut kernel, None).ok_or_else(|| failure("unknown_tool", None, name))?
 }
 
 fn session(path: &Path, catalog: Option<Catalog>) -> ExitCode {
