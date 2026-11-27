@@ -326,6 +326,93 @@ pub(super) fn compare_cases(
     Ok(verdicts)
 }
 
+fn at_case(mut receipt: Value, case_index: Option<usize>) -> Value {
+    if let Some(index) = case_index {
+        receipt["case_index"] = json!(index);
+    }
+    receipt
+}
+
+pub(super) fn select_case(
+    verdicts: &BTreeMap<Id, ExampleVerdict>,
+) -> Result<(Id, &MatchingExamples), Value> {
+    for (id, verdict) in verdicts {
+        if let ExampleVerdict::Conflicting {
+            matching,
+            different,
+            case_index,
+        } = verdict
+        {
+            return Err(at_case(
+                json!({"status":"conflicting","export":id,"matching":matching,"different":different}),
+                *case_index,
+            ));
+        }
+    }
+    for (id, verdict) in verdicts {
+        if let ExampleVerdict::Unrecorded { case_index } = verdict {
+            return Err(at_case(
+                json!({"status":"unrecorded","export":id}),
+                *case_index,
+            ));
+        }
+    }
+    let mut matching = verdicts.iter().filter_map(|(&id, verdict)| match verdict {
+        ExampleVerdict::Matches { examples } => Some((id, examples)),
+        _ => None,
+    });
+    match (matching.next(), matching.next()) {
+        (None, _) => Err(json!({"status":"no_match"})),
+        (Some((first, _)), Some((second, _))) => {
+            Err(json!({"status":"ambiguous","exports":[first,second]}))
+        }
+        (Some(entry), None) => Ok(entry),
+    }
+}
+
+#[derive(Default, Serialize)]
+struct CaseCoverage {
+    matches: usize,
+    differs: usize,
+    conflicting: usize,
+    unrecorded: usize,
+    incompatible: usize,
+}
+
+pub(super) fn decision(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    entries: impl IntoIterator<Item = Id>,
+    case: ExampleQuery,
+    summary: impl FnOnce(Id) -> Value,
+) -> Outcome<Value> {
+    let comparisons = compare_cases(graph, memberships, entries, case)?;
+    let mut coverage = CaseCoverage::default();
+    for verdict in comparisons.values() {
+        let count = match verdict {
+            ExampleVerdict::Matches { .. } => &mut coverage.matches,
+            ExampleVerdict::Differs { .. } => &mut coverage.differs,
+            ExampleVerdict::Conflicting { .. } => &mut coverage.conflicting,
+            ExampleVerdict::Unrecorded { .. } => &mut coverage.unrecorded,
+            ExampleVerdict::Incompatible => &mut coverage.incompatible,
+        };
+        *count += 1;
+    }
+    let mut result = match select_case(&comparisons) {
+        Ok((id, _)) => {
+            let mut parameter_budget = OVERVIEW_PARAMETER_BYTES;
+            let mut entry =
+                project_entry(graph, memberships, id, summary(id), &mut parameter_budget);
+            entry["saved_example"] = json!(comparisons[&id]);
+            json!({"status":"unique","entry":entry})
+        }
+        Err(receipt) => receipt,
+    };
+    result["coverage"] = json!(coverage);
+    result["revision"] = json!(graph.revision);
+    Ok(result)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Evidence {
@@ -454,6 +541,37 @@ fn collect_requirements(
     selected
 }
 
+fn project_entry(
+    graph: &Graph,
+    memberships: &BTreeMap<Id, Membership>,
+    id: Id,
+    mut summary: Value,
+    parameter_budget: &mut usize,
+) -> Value {
+    let object = summary.as_object_mut().expect("summary is an object");
+    object.remove("kind");
+    let function = match &graph.nodes[&id] {
+        Node::Function { params, .. } => {
+            object.remove("exported");
+            if let Some((parameters, bytes)) = overview_parameters(graph, params, *parameter_budget)
+            {
+                object.remove("parameter_count");
+                object.insert("parameters".into(), json!(parameters));
+                *parameter_budget -= bytes;
+            }
+            id
+        }
+        Node::CExport { function, .. } => *function,
+        _ => unreachable!("API views include only functions and C exports"),
+    };
+    let module = memberships[&function].module;
+    let Node::Module { name, .. } = &graph.nodes[&module] else {
+        unreachable!("a function membership refers to a module");
+    };
+    object.insert("module".into(), json!({"id":module,"name":name}));
+    summary
+}
+
 pub(super) fn project(
     graph: &Graph,
     memberships: &BTreeMap<Id, Membership>,
@@ -480,29 +598,9 @@ pub(super) fn project(
     let mut statement_budget = STATEMENT_BUDGET;
     let entries: Vec<_> = roots
         .into_iter()
-        .map(|(id, mut summary)| {
+        .map(|(id, summary)| {
+            let mut summary = project_entry(graph, memberships, id, summary, &mut parameter_budget);
             let object = summary.as_object_mut().expect("summary is an object");
-            object.remove("kind");
-            let function = match &graph.nodes[&id] {
-                Node::Function { params, .. } => {
-                    object.remove("exported");
-                    if let Some((parameters, bytes)) =
-                        overview_parameters(graph, params, parameter_budget)
-                    {
-                        object.remove("parameter_count");
-                        object.insert("parameters".into(), json!(parameters));
-                        parameter_budget -= bytes;
-                    }
-                    id
-                }
-                Node::CExport { function, .. } => *function,
-                _ => unreachable!("API views include only functions and C exports"),
-            };
-            let module = memberships[&function].module;
-            let Node::Module { name, .. } = &graph.nodes[&module] else {
-                unreachable!("a function membership refers to a module");
-            };
-            object.insert("module".into(), json!({"id":module,"name":name}));
             if let Some(comparisons) = &comparisons {
                 object.insert("saved_example".into(), json!(comparisons[&id]));
                 return summary;

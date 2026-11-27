@@ -245,8 +245,8 @@ pub(crate) fn tools(catalog: Catalog) -> Value {
     let mut tools = json!([
         tool(
             "overview",
-            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue. next_id is allocated by the first insert of an apply on this revision.",
-            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
+            "Get revision, entry, and root summaries. Use names for exact function matches with parameter names and types, or a module name or ID to list its functions. With view:public_api (SPG functions) or view:public_c_api (C symbols) and a selector, get signatures, per-entry requirements, and IDs of requirements shared across entries. Use case:{inputs,expected_result} to check supplied scalar values or case:{from_requirement} to reuse a saved example by ID. With case_decision:true, get a unique match or the reason selection is blocked across the entire selected scope. Use nodes to inspect details. Use include_file_effects:true for reachable file reads/writes, or include_file_paths:true for path argument origins. file_effect:read or write filters functions. For body details use nodes for specific IDs or a targeted subtree. Use include_nodes:true only when you need complete bodies for the selected roots (up to 12 KiB of node data per page). Set include_node_guide:true if you need node shapes. Use next_after to continue paged views. next_id is allocated by the first insert of an apply on this revision.",
+            json!({"after":id,"module":id_or_name,"view":{"enum":["public_api","public_c_api"]},"case":api_case,"case_decision":{"type":"boolean"},"include_nodes":{"type":"boolean"},"include_node_guide":{"type":"boolean"},"include_file_effects":{"type":"boolean"},"include_file_paths":{"type":"boolean"},"file_effect":{"enum":["read","write"]},"names":{"type":"array","items":{"type":"string"},"maxItems":MAX_NAMES}}),
             &[],
             true
         ),
@@ -569,6 +569,8 @@ enum OverviewView {
 struct Overview {
     view: Option<OverviewView>,
     case: Option<api_usage::ExampleQuery>,
+    #[serde(default)]
+    case_decision: bool,
     #[serde(default)]
     include_node_guide: bool,
     #[serde(default)]
@@ -1141,6 +1143,13 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             "case requires a public API view",
         ));
     }
+    if args.case_decision && (args.case.is_none() || args.after.is_some()) {
+        return Err(failure(
+            "invalid_arguments",
+            None,
+            "case_decision requires a case and evaluates the entire selector without a cursor",
+        ));
+    }
     if public_api
         && ((args.names.is_empty() && args.module.is_none() && args.file_effect.is_none())
             || args.include_nodes
@@ -1188,9 +1197,14 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             }
         }
     };
-    let mut roots: Vec<_> = graph.nodes.range(after).filter_map(|(&id, node)| {
+    let summarize = |id, node: &Node| {
         let summary = match node {
-            Node::Function { name, returns, params, .. } if !c_api && matches_scope(id, name) => {
+            Node::Function {
+                name,
+                returns,
+                params,
+                ..
+            } if !c_api && matches_scope(id, name) => {
                 let mut value = json!({
                     "id":id,"kind":"function","name":name,"returns":returns,"parameter_count":params.len()
                 });
@@ -1201,35 +1215,102 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
                 }
                 value
             }
-            Node::CExport { symbol, function, .. } if c_api && matches_scope(*function, symbol) => {
+            Node::CExport {
+                symbol, function, ..
+            } if c_api && matches_scope(*function, symbol) => {
                 let mut value = json!(node);
                 value["id"] = json!(id);
                 add_effects(*function, &mut value);
                 value
             }
-            Node::CExport { .. } | Node::CImport { .. } | Node::CResource { .. } | Node::NativeArchive { .. } if roots_only => {
+            Node::CExport { .. }
+            | Node::CImport { .. }
+            | Node::CResource { .. }
+            | Node::NativeArchive { .. }
+                if roots_only =>
+            {
                 let mut value = json!(node);
                 value["id"] = json!(id);
                 value
-            },
-            Node::Module { name, functions, exports } if roots_only => json!({
+            }
+            Node::Module {
+                name,
+                functions,
+                exports,
+            } if roots_only => json!({
                 "id":id,"kind":"module","name":name,"function_count":functions.len(),
                 "export_count":exports.len()
             }),
             Node::RecordType { name, fields } if roots_only => json!({
                 "id":id,"kind":"record_type","name":name,"field_count":fields.len()
             }),
-            Node::Requirement { retained, preserve_result_from, postcondition, .. } if roots_only => {
+            Node::Requirement {
+                retained,
+                preserve_result_from,
+                postcondition,
+                ..
+            } if roots_only => {
                 let mut summary = json!({"id":id,"kind":"requirement"});
-                if *retained { summary["retained"] = json!(true); }
-                if preserve_result_from.is_some() { summary["result_equivalence"] = json!(true); }
-                if postcondition.is_some() { summary["postcondition"] = json!(true); }
+                if *retained {
+                    summary["retained"] = json!(true);
+                }
+                if preserve_result_from.is_some() {
+                    summary["result_equivalence"] = json!(true);
+                }
+                if postcondition.is_some() {
+                    summary["postcondition"] = json!(true);
+                }
                 summary
-            },
+            }
             _ => return None,
         };
         Some((id, summary))
-    }).take(PAGE + 1).collect();
+    };
+    if args.case_decision {
+        let mut missing = names.clone();
+        let candidates: Vec<_> = graph
+            .nodes
+            .iter()
+            .filter_map(|(&id, node)| {
+                let (function, name) = match node {
+                    Node::Function { name, .. } if !c_api => (id, name),
+                    Node::CExport {
+                        function, symbol, ..
+                    } if c_api => (*function, symbol),
+                    _ => return None,
+                };
+                if !matches_scope(function, name) {
+                    return None;
+                }
+                missing.remove(name.as_str());
+                Some(id)
+            })
+            .collect();
+        if let Some(name) = missing.first() {
+            return Err(failure(
+                "name_not_found",
+                module,
+                format!("no public API matching {:.80} in the selected scope", name),
+            ));
+        }
+        return api_usage::decision(
+            graph,
+            &memberships,
+            candidates,
+            args.case.expect("case was validated"),
+            |id| {
+                summarize(id, &graph.nodes[&id])
+                    .expect("selected API has a summary")
+                    .1
+            },
+        );
+    }
+    let mut roots: Vec<_> = graph
+        .nodes
+        .range(after)
+        .filter_map(|(&id, node)| summarize(id, node))
+        .take(PAGE + 1)
+        .collect();
     let next = page(&mut roots);
     if public_api {
         return api_usage::project(graph, &memberships, roots, next, c_api, args.case);

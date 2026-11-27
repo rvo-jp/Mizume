@@ -1,0 +1,122 @@
+[
+  {
+    "candidates": 2,
+    "state": "unique",
+    "pages": 1,
+    "first_page_bytes": 326,
+    "paged_bytes": 326,
+    "decision_bytes": 267,
+    "paged_milliseconds": 0.035333,
+    "decision_milliseconds": 0.031084
+  },
+  {
+    "candidates": 2,
+    "state": "ambiguous",
+    "pages": 1,
+    "first_page_bytes": 326,
+    "paged_bytes": 326,
+    "decision_bytes": 137,
+    "paged_milliseconds": 0.03175,
+    "decision_milliseconds": 0.025667
+  },
+  {
+    "candidates": 2,
+    "state": "unrecorded",
+    "pages": 1,
+    "first_page_bytes": 321,
+    "paged_bytes": 321,
+    "decision_bytes": 133,
+    "paged_milliseconds": 0.036042,
+    "decision_milliseconds": 0.02575
+  },
+  {
+    "candidates": 20,
+    "state": "unique",
+    "pages": 1,
+    "first_page_bytes": 2882,
+    "paged_bytes": 2882,
+    "decision_bytes": 268,
+    "paged_milliseconds": 0.1625,
+    "decision_milliseconds": 0.060542
+  },
+  {
+    "candidates": 20,
+    "state": "ambiguous",
+    "pages": 1,
+    "first_page_bytes": 2882,
+    "paged_bytes": 2882,
+    "decision_bytes": 138,
+    "paged_milliseconds": 0.164292,
+    "decision_milliseconds": 0.049292
+  },
+  {
+    "candidates": 20,
+    "state": "unrecorded",
+    "pages": 1,
+    "first_page_bytes": 2877,
+    "paged_bytes": 2877,
+    "decision_bytes": 134,
+    "paged_milliseconds": 0.204167,
+    "decision_milliseconds": 0.063958
+  },
+  {
+    "candidates": 200,
+    "state": "unique",
+    "pages": 10,
+    "first_page_bytes": 2880,
+    "paged_bytes": 29135,
+    "decision_bytes": 271,
+    "paged_milliseconds": 1.422083,
+    "decision_milliseconds": 0.095833
+  },
+  {
+    "candidates": 200,
+    "state": "ambiguous",
+    "pages": 10,
+    "first_page_bytes": 2880,
+    "paged_bytes": 29135,
+    "decision_bytes": 140,
+    "paged_milliseconds": 1.174542,
+    "decision_milliseconds": 0.074541
+  },
+  {
+    "candidates": 200,
+    "state": "unrecorded",
+    "pages": 10,
+    "first_page_bytes": 2880,
+    "paged_bytes": 29129,
+    "decision_bytes": 136,
+    "paged_milliseconds": 1.181417,
+    "decision_milliseconds": 0.075792
+  },
+  {
+    "candidates": 2000,
+    "state": "unique",
+    "pages": 100,
+    "first_page_bytes": 2880,
+    "paged_bytes": 295288,
+    "decision_bytes": 274,
+    "paged_milliseconds": 14.765042,
+    "decision_milliseconds": 0.549042
+  },
+  {
+    "candidates": 2000,
+    "state": "ambiguous",
+    "pages": 100,
+    "first_page_bytes": 2880,
+    "paged_bytes": 295288,
+    "decision_bytes": 142,
+    "paged_milliseconds": 14.832417,
+    "decision_milliseconds": 0.549333
+  },
+  {
+    "candidates": 2000,
+    "state": "unrecorded",
+    "pages": 100,
+    "first_page_bytes": 2880,
+    "paged_bytes": 295281,
+    "decision_bytes": 138,
+    "paged_milliseconds": 14.801375,
+    "decision_milliseconds": 0.548208
+  }
+]

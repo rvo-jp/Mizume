@@ -1010,6 +1010,97 @@ fn mcp_public_c_api_keeps_alias_requirements_at_the_abi_boundary() {
     session.close();
 }
 
+#[test]
+fn mcp_api_case_decision_checks_candidates_beyond_the_first_page() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.spg.json");
+    let mut session = Session::open_as("mcp", &path);
+    initialize(&mut session, "2025-11-25");
+    let mut edits = vec![
+        json!({"kind":"function","name":"ordinary","params":[],"body":2,"returns":"i32","result":3}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":7}),
+        json!({"kind":"function","name":"distinct","params":[],"body":5,"returns":"i32","result":6}),
+        json!({"kind":"block","statements":[]}),
+        json!({"kind":"i32","value":8}),
+        json!({"kind":"module","name":"api","functions":[1,4],"exports":[1,4]}),
+    ];
+    for index in 0..26 {
+        let function = if index == 25 { 4 } else { 1 };
+        edits.push(
+            json!({"kind":"c_export","symbol":format!("candidate_{index:02}"),
+                          "function":function,"arity":0}),
+        );
+    }
+    for index in 0..26 {
+        let result = if index == 25 { 8 } else { 7 };
+        edits.push(
+            json!({"kind":"requirement","targets":[8+index],"statement":"Keep result",
+                          "expected_result":result}),
+        );
+    }
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":0,
+        "edits":edits.into_iter().map(insert).collect::<Vec<_>>() }),
+    );
+    assert!(!failed, "{receipt}");
+    let mut query =
+        json!({"view":"public_c_api","module":"api","case":{"inputs":[],"expected_result":8}});
+    let (_, first_page) = tool(&mut session, "overview", query.clone());
+    assert_eq!(first_page["exports"].as_array().unwrap().len(), 20);
+    assert!(!first_page["next_after"].is_null());
+    assert!(
+        first_page["exports"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["saved_example"]["status"] == "differs")
+    );
+
+    query["case_decision"] = json!(true);
+    let (failed, decision) = tool(&mut session, "overview", query.clone());
+    assert!(!failed, "{decision}");
+    assert_eq!(
+        decision,
+        json!({"revision":1,"status":"unique",
+        "coverage":{"matches":1,"differs":25,"conflicting":0,"unrecorded":0,"incompatible":0},
+        "entry":{"id":33,"symbol":"candidate_25","function":4,"arity":0,
+                 "module":{"id":7,"name":"api"},"saved_example":{"status":"matches","id":59}}})
+    );
+    assert!(decision.to_string().len() < first_page.to_string().len());
+
+    let mut invalid = query.clone();
+    invalid["names"] = json!(["candidate_25", "misspelled"]);
+    let (failed, mismatch) = tool(&mut session, "overview", invalid);
+    assert!(failed && diagnostic(&mismatch, "name_not_found"));
+    let mut invalid = query.clone();
+    invalid["after"] = first_page["next_after"].clone();
+    let (failed, mismatch) = tool(&mut session, "overview", invalid);
+    assert!(failed && diagnostic(&mismatch, "invalid_arguments"));
+
+    let (failed, receipt) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[
+        insert(json!({"kind":"c_export","symbol":"unknown","function":1,"arity":0}))]}),
+    );
+    assert!(!failed, "{receipt}");
+    let (_, blocked) = tool(&mut session, "overview", query.clone());
+    assert_eq!(blocked["status"], "unrecorded");
+    assert_eq!(blocked["coverage"]["matches"], 1);
+    assert_eq!(blocked["coverage"]["unrecorded"], 1);
+    assert_eq!(blocked["export"], 60);
+    assert!(blocked.get("entry").is_none());
+
+    query["view"] = json!("public_api");
+    let (_, spg) = tool(&mut session, "overview", query);
+    assert_eq!(spg["status"], "unrecorded");
+    assert_eq!(spg["coverage"]["unrecorded"], 2);
+    session.close();
+}
+
 #[cfg(any(
     all(
         target_os = "macos",

@@ -1,6 +1,6 @@
 use super::{
     Apply, MAX_NAMES, ResponseDetail,
-    api_usage::{ExampleQuery, ExampleVerdict, MatchingExamples, compare_cases},
+    api_usage::{ExampleQuery, MatchingExamples, compare_cases, select_case},
     apply_checked, resolve_module,
 };
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -55,52 +55,6 @@ fn candidates(graph: &Graph, module: Id, names: &[String]) -> Outcome<Vec<Id>> {
         ));
     }
     Ok(selected)
-}
-
-fn at_case(mut receipt: Value, case_index: Option<usize>) -> Value {
-    if let Some(index) = case_index {
-        receipt["case_index"] = json!(index);
-    }
-    receipt
-}
-
-fn selection(
-    verdicts: &BTreeMap<Id, ExampleVerdict>,
-    revision: u32,
-) -> Result<(Id, &MatchingExamples), Value> {
-    for (id, verdict) in verdicts {
-        if let ExampleVerdict::Conflicting {
-            matching,
-            different,
-            case_index,
-        } = verdict
-        {
-            return Err(at_case(
-                json!({"status":"conflicting","revision":revision,"export":id,
-                                      "matching":matching,"different":different}),
-                *case_index,
-            ));
-        }
-    }
-    for (id, verdict) in verdicts {
-        if let ExampleVerdict::Unrecorded { case_index } = verdict {
-            return Err(at_case(
-                json!({"status":"unrecorded","revision":revision,"export":id}),
-                *case_index,
-            ));
-        }
-    }
-    let mut matched = verdicts.iter().filter_map(|(&id, verdict)| match verdict {
-        ExampleVerdict::Matches { examples } => Some((id, examples)),
-        _ => None,
-    });
-    match (matched.next(), matched.next()) {
-        (None, _) => Err(json!({"status":"no_match","revision":revision})),
-        (Some((first, _)), Some((second, _))) => {
-            Err(json!({"status":"ambiguous","revision":revision,"exports":[first,second]}))
-        }
-        (Some(entry), None) => Ok(entry),
-    }
 }
 
 fn checked_change(
@@ -147,9 +101,12 @@ pub(super) fn alias(kernel: &mut Kernel, args: Alias) -> Outcome<Value> {
     let module = resolve_module(graph, &args.module)?;
     let entries = candidates(graph, module, &args.names)?;
     let comparisons = compare_cases(graph, &graph.function_memberships(), entries, args.case)?;
-    let (source, example) = match selection(&comparisons, revision) {
+    let (source, example) = match select_case(&comparisons) {
         Ok(selected) => selected,
-        Err(receipt) => return Ok(receipt),
+        Err(mut receipt) => {
+            receipt["revision"] = json!(revision);
+            return Ok(receipt);
+        }
     };
     let id = Id(graph.next_id);
     let mut node = graph.nodes[&source].clone();
