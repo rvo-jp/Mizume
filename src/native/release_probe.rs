@@ -456,8 +456,30 @@ impl Approval {
         if partitions.is_some() {
             arguments.push(probe_argument(&partitions_path)?);
         }
+        let inputs = events
+            .as_ref()
+            .and_then(events::Contract::input_manifest)
+            .map(|inputs| -> Outcome<_> {
+                let path = work.path().join("event-inputs.json");
+                let bytes = serde_json::to_vec(&inputs)
+                    .map_err(io::Error::other)
+                    .map_err(probe_io)?;
+                fs::write(&path, &bytes).map_err(probe_io)?;
+                arguments.push(probe_argument(&path)?);
+                Ok((path, bytes))
+            })
+            .transpose()?;
         let execution = process::execute_native(&probe, arguments, work.path(), Stdio::null())
             .map_err(probe_io)?;
+        if let Some((path, expected)) = inputs
+            && read_report(&path, expected.len() as u64).as_deref() != Some(expected.as_slice())
+        {
+            return Err(failure(
+                "release_probe_inputs_changed",
+                None,
+                "the approved probe inputs changed during the check",
+            ));
+        }
         require_exact(&artifact, &artifact_sha256)?;
         let report = self.metrics.then(|| read_metrics(&report_path)).transpose();
         if !matches!(execution, Execution::Exited { code: 0 }) {

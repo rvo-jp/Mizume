@@ -32,15 +32,17 @@ def command(args, cwd):
     return proc.stdout.decode()
 
 
+def build_cpp_reader(work, wheels, version):
+    directory = wheels / f"cpp-{version}" / "pyarrow"
+    parquet, arrow = (next(directory.glob(f"lib{library}.*.dylib")) for library in ("parquet", "arrow"))
+    binary = work / f"cpp-{version}"
+    command(["clang++", "-std=c++20", "-O2", "-I", directory / "include", SOURCE / "reader.cpp",
+             parquet, arrow, "-Wl,-rpath," + str(directory), "-o", binary], work)
+    return binary
+
+
 def build_readers(work, wheels, *, offline):
-    readers = {}
-    for version in CPP_VERSIONS:
-        directory = wheels / f"cpp-{version}" / "pyarrow"
-        parquet, arrow = (next(directory.glob(f"lib{library}.*.dylib")) for library in ("parquet", "arrow"))
-        binary = work / f"cpp-{version}"
-        command(["clang++", "-std=c++20", "-O2", "-I", directory / "include", SOURCE / "reader.cpp",
-                 parquet, arrow, "-Wl,-rpath," + str(directory), "-o", binary], work)
-        readers[binary.name] = binary
+    readers = {f"cpp-{version}": build_cpp_reader(work, wheels, version) for version in CPP_VERSIONS}
     project = work / "rust-reader"
     project.mkdir()
     for name in ("Cargo.toml", "Cargo.lock", "reader.rs"):

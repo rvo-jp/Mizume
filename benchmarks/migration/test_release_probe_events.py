@@ -205,18 +205,79 @@ class ReleaseProbeEventsTests(TestCase):
             self.assertEqual(graph.read_bytes(), saved)
             self.assertFalse((root / "oversized").exists())
 
+    def test_approved_case_inputs_are_delivered_and_preserved(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            git(root, "init", "--quiet")
+            original = dict(input={"needle": -(2**63), "query": "old", "strict": True}, trace=[ROW, END])
+            added = dict(input={"needle": 2**63 - 1, "query": "new", "strict": False}, trace=[END])
+            contract = dict(cases={"original": original}, views={"all": {"mode": "stream"}})
+            approved = root / "case-inputs.json"
+            approved.write_text(json.dumps(dict(events=contract)))
+            git(root, "add", "--", graph.name, approved.name)
+            git(root, "commit", "--quiet", "-m", "Approve the first input and expected trace")
+            reference = git(root, "rev-parse", "HEAD").stdout.strip()
+            saved = graph.read_bytes()
+            baseline = dict(file=approved.name)
+            extended = dict(baseline=baseline, add_cases={"added": added})
+            inputs = {"original": original["input"], "added": added["input"]}
+            observed = {"all": {"original": original["trace"], "added": added["trace"]}}
+            drift = dict(original, input=dict(original["input"], query="unapproved"))
+            for name, events, policy, mutate, code in (
+                ("changed_input", observed, dict(contract, cases={"original": drift}, baseline=baseline),
+                 False, "release_probe_contract_changed"),
+                ("mixed_mode", observed, dict(baseline=baseline, add_cases={"added": [END]}),
+                 False, "release_probe_contract_changed"),
+                ("mutated_file", observed, extended, True, "release_probe_inputs_changed"),
+                ("unobserved_input", {"all": {"original": original["trace"]}}, extended,
+                 False, "invalid_release_probe_events"),
+            ):
+                with self.subTest(name=name):
+                    response, report = self.deliver(root, graph, name, json.dumps(events), policy,
+                                                    preserve_from=reference, expected_inputs=inputs,
+                                                    mutate_inputs=mutate, export_contract=True)
+                    self.assertTrue(response["isError"], report)
+                    self.assertEqual([row["code"] for row in report["diagnostics"]], [code])
+                    self.assertNotIn("native_probe", report)
+                    self.assertFalse((root / name).exists())
+                    self.assertEqual(graph.read_bytes(), saved)
+            response, report = self.deliver(root, graph, "parameterized", json.dumps(observed), extended,
+                                            preserve_from=reference, expected_inputs=inputs, export_contract=True)
+            self.assertFalse(response["isError"], report)
+            self.assertEqual(report["native_probe"]["checked_event_cases"], 2)
+            self.assertEqual(report["native_probe"]["event_contract"]["events"]["cases"],
+                             {"original": original, "added": added})
+
     def deliver(self, root, graph, output, events, contract, *, metrics=False, preserve_from=None,
-                export_contract=False, edits=(), dry_run=False):
+                export_contract=False, edits=(), dry_run=False, expected_inputs=None, mutate_inputs=False):
         metric_body = r'''
     FILE *metrics = fopen(argv[2], "wb");
     if (!metrics || fputs("{\"scenarios\":2}", metrics) == EOF || fclose(metrics)) return 11;
 ''' if metrics else ""
+        input_body = ""
+        if expected_inputs is not None:
+            expected = json.dumps(expected_inputs, sort_keys=True, separators=(",", ":"))
+            input_body = f'''
+    FILE *inputs = fopen(argv[argc - 1], "rb");
+    if (!inputs) return 13;
+    char input[{len(expected) + 1}] = {{0}};
+    if (fread(input, 1, {len(expected)}, inputs) != {len(expected)} ||
+        fgetc(inputs) != EOF || fclose(inputs) || strcmp(input, {json.dumps(expected)})) return 14;
+'''
+            if mutate_inputs:
+                input_body += '''
+    inputs = fopen(argv[argc - 1], "wb");
+    if (!inputs || fputs("{}", inputs) == EOF || fclose(inputs)) return 15;
+'''
         source = f'''
 #include <stdio.h>
+#include <string.h>
 int main(int argc, char **argv) {{
-    if (argc != {4 if metrics else 3}) return 10;
+    if (argc != {3 + metrics + (expected_inputs is not None)}) return 10;
 {metric_body}
-    FILE *report = fopen(argv[argc - 1], "wb");
+{input_body}
+    FILE *report = fopen(argv[argc - {1 if expected_inputs is None else 2}], "wb");
     if (!report || fputs({json.dumps(events)}, report) == EOF || fclose(report)) return 12;
     return 0;
 }}

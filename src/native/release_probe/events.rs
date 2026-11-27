@@ -33,13 +33,65 @@ impl Event {
     }
 }
 
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(untagged)]
+enum Case {
+    Trace(Vec<Event>),
+    Parameterized(ParameterizedCase),
+}
+
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ParameterizedCase {
+    input: CaseInput,
+    trace: Vec<Event>,
+}
+
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(transparent)]
+pub(super) struct CaseInput(
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Argument>,
+);
+
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(untagged)]
+enum Argument {
+    Integer(i64),
+    Boolean(bool),
+    Text(String),
+}
+
+impl Case {
+    fn trace(&self) -> &[Event] {
+        match self {
+            Self::Trace(trace) => trace,
+            Self::Parameterized(case) => &case.trace,
+        }
+    }
+
+    fn input(&self) -> Option<&CaseInput> {
+        match self {
+            Self::Trace(_) => None,
+            Self::Parameterized(case) => Some(&case.input),
+        }
+    }
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(transparent)]
-struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<Event>>);
+struct Cases(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Case>);
 
 #[derive(Deserialize)]
 #[serde(transparent)]
-struct Observation(#[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Cases>);
+struct ObservedCases(
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, Vec<Event>>,
+);
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+struct Observation(
+    #[serde(deserialize_with = "deserialize_unique_keys")] BTreeMap<String, ObservedCases>,
+);
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -142,7 +194,8 @@ impl Configuration {
         let mut contract = approved
             .expect("a pinned configuration loads an approved contract")
             .clone();
-        for (name, trace) in &changes.add_cases.0 {
+        let uses_inputs = contract.cases.uses_inputs();
+        for (name, case) in &changes.add_cases.0 {
             if contract.cases.0.contains_key(name) {
                 return Err(failure(
                     "release_probe_contract_changed",
@@ -150,7 +203,14 @@ impl Configuration {
                     format!("case {name} already has an approved producer trace"),
                 ));
             }
-            contract.cases.0.insert(name.clone(), trace.clone());
+            if case.input().is_some() != uses_inputs {
+                return Err(failure(
+                    "release_probe_contract_changed",
+                    None,
+                    format!("case {name} must use the input mode of the approved event contract"),
+                ));
+            }
+            contract.cases.0.insert(name.clone(), case.clone());
         }
         contract.views.extend(changes.set_views.clone());
         contract.baseline = Some(changes.baseline.clone());
@@ -159,9 +219,21 @@ impl Configuration {
 }
 
 impl Cases {
+    fn uses_inputs(&self) -> bool {
+        self.0
+            .first_key_value()
+            .is_some_and(|(_, case)| case.input().is_some())
+    }
+
     fn valid(&self) -> bool {
-        self.0.iter().all(|(name, trace)| {
+        let uses_inputs = self.uses_inputs();
+        self.0.iter().all(|(name, case)| {
+            let trace = case.trace();
             valid_metric_name(name)
+                && case.input().is_some() == uses_inputs
+                && case
+                    .input()
+                    .is_none_or(|input| input.0.keys().all(|key| valid_metric_name(key)))
                 && matches!(trace.last(), Some(Event::End))
                 && trace[..trace.len() - 1]
                     .iter()
@@ -193,6 +265,21 @@ impl Contract {
             && valid_views(&self.views)
     }
 
+    pub(super) fn input_manifest(&self) -> Option<BTreeMap<&str, &CaseInput>> {
+        self.cases.uses_inputs().then(|| {
+            self.cases
+                .0
+                .iter()
+                .map(|(name, case)| {
+                    (
+                        name.as_str(),
+                        case.input().expect("all approved cases have inputs"),
+                    )
+                })
+                .collect()
+        })
+    }
+
     pub(super) fn follow_exports(&self) -> bool {
         self.follow_exports
     }
@@ -211,10 +298,10 @@ impl Contract {
         if baseline.follow_exports && !self.follow_exports {
             return Err(changed("keep following the covered C exports".to_owned()));
         }
-        for (name, trace) in &baseline.cases.0 {
-            if self.cases.0.get(name) != Some(trace) {
+        for (name, case) in &baseline.cases.0 {
+            if self.cases.0.get(name) != Some(case) {
                 return Err(changed(format!(
-                    "retain the approved producer trace for case {name}"
+                    "retain the approved inputs and producer trace for case {name}"
                 )));
             }
         }
@@ -352,8 +439,8 @@ impl Contract {
         }
         for (name, view) in views {
             let actual = &actual.0[name].0;
-            for (case, trace) in &self.cases.0 {
-                let expected = view.project(trace);
+            for (case, expectation) in &self.cases.0 {
+                let expected = view.project(expectation.trace());
                 let observed = &actual[case];
                 for index in 0..expected.len().max(observed.len()) {
                     let (expected, actual) = (expected.get(index).copied(), observed.get(index));

@@ -15,20 +15,37 @@ use parquet::{
 use std::{error::Error, fs::File, path::Path};
 
 type Timestamp = (i32, i64);
-const TIMESTAMPS: [Timestamp; 6] = [
-    (2440588, 86_399_999_999_999),
-    (2440589, 0),
-    (2440000, 123),
-    (2440588, 1000),
-    (2439999, 0),
-    (2440590, 0),
-];
-
 #[derive(Clone, Copy, PartialEq)]
 enum Strategy {
     Full,
     Ordered,
     Unchecked,
+    WrongRow,
+}
+
+#[derive(Clone, Copy)]
+enum Comparison {
+    Equal,
+    Less,
+    AtLeast,
+}
+
+impl Comparison {
+    fn matches<T: PartialOrd>(self, row: T, value: T) -> bool {
+        match self {
+            Self::Equal => row == value,
+            Self::Less => row < value,
+            Self::AtLeast => row >= value,
+        }
+    }
+
+    fn possible<T: PartialOrd>(self, min: Option<T>, max: Option<T>, value: T) -> bool {
+        match self {
+            Self::Equal => min.is_none_or(|min| min <= value) && max.is_none_or(|max| value <= max),
+            Self::Less => min.is_none_or(|min| min < value),
+            Self::AtLeast => max.is_none_or(|max| value <= max),
+        }
+    }
 }
 
 fn timestamp(value: &Int96) -> Timestamp {
@@ -64,6 +81,7 @@ fn timestamp_possible(
     strategy: Strategy,
     order: ColumnOrder,
     statistics: Option<&Statistics>,
+    cmp: Comparison,
     value: Timestamp,
 ) -> bool {
     let Some(Statistics::Int96(bounds)) = statistics else {
@@ -73,63 +91,77 @@ fn timestamp_possible(
         return true;
     };
     match strategy {
-        Strategy::Full => true,
         Strategy::Ordered if chronological(order) => {
-            timestamp(lower) <= value && value <= timestamp(upper)
+            cmp.possible(Some(timestamp(lower)), Some(timestamp(upper)), value)
         }
-        Strategy::Ordered => true,
-        Strategy::Unchecked => {
-            encoded(timestamp(lower)) <= encoded(value)
-                && encoded(value) <= encoded(timestamp(upper))
-        }
+        Strategy::Unchecked => cmp.possible(
+            Some(encoded(timestamp(lower))),
+            Some(encoded(timestamp(upper))),
+            encoded(value),
+        ),
+        _ => true,
     }
 }
 
 fn decimal_possible(
     strategy: Strategy,
     statistics: Option<&Statistics>,
-    value: Option<f64>,
+    cmp: Comparison,
+    value: f64,
 ) -> bool {
-    let (Some(Statistics::Double(bounds)), Some(value)) = (statistics, value) else {
+    let Some(Statistics::Double(bounds)) = statistics else {
         return true;
     };
-    let valid = |bound: &&f64| strategy == Strategy::Unchecked || !bound.is_nan();
-    strategy == Strategy::Full
-        || (bounds
-            .min_opt()
-            .filter(valid)
-            .is_none_or(|min| *min <= value)
-            && bounds
-                .max_opt()
-                .filter(valid)
-                .is_none_or(|max| value <= *max))
+    if matches!(strategy, Strategy::Full | Strategy::WrongRow) {
+        return true;
+    }
+    let usable = |bound: &&f64| strategy == Strategy::Unchecked || !bound.is_nan();
+    cmp.possible(
+        bounds.min_opt().filter(usable).copied(),
+        bounds.max_opt().filter(usable).copied(),
+        value,
+    )
 }
 
-fn count<T: DataType>(
+fn matching_rows<T: DataType>(
     mut reader: ColumnReaderImpl<T>,
     rows: usize,
     matches: impl Fn(&T::T) -> bool,
-) -> Result<i32, Box<dyn Error>> {
+) -> Result<u32, Box<dyn Error>> {
     let mut values = Vec::new();
     let mut levels = Vec::new();
     let (records, count, _) = reader.read_records(rows, Some(&mut levels), None, &mut values)?;
     if records != rows || count != rows || values.len() != rows {
         return Err("expected one decoded value per row".into());
     }
-    Ok(i32::try_from(
-        values.iter().filter(|value| matches(value)).count(),
-    )?)
+    Ok(values
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| matches(row))
+        .fold(0, |mask, (index, _)| mask | 1 << index))
 }
 
-fn query(strategy: Strategy, case: usize, ordinal: usize) -> Result<i32, Box<dyn Error>> {
-    let file = [
+fn query(
+    strategy: Strategy,
+    file: usize,
+    operation: i32,
+    day: i32,
+    bits: u64,
+) -> Result<i32, Box<dyn Error>> {
+    let fixture = [
         "int96.parquet",
         "legacy_int96.parquet",
         "legacy_nan.parquet",
     ]
-    .get(case)
+    .get(file)
     .ok_or("unknown fixture")?;
-    let path = Path::new(env!("MIZUME_PARQUET_FIXTURES")).join(file);
+    let cmp = match operation {
+        0 | 3 => Comparison::Equal,
+        1 => Comparison::Less,
+        2 => Comparison::AtLeast,
+        _ => return Err("unknown query operation".into()),
+    };
+    let path = Path::new(env!("MIZUME_PARQUET_FIXTURES")).join(fixture);
     let reader = SerializedFileReader::new(File::open(path)?)?;
     let metadata = reader.metadata();
     if metadata.num_row_groups() != 1 || metadata.row_group(0).num_columns() != 1 {
@@ -138,11 +170,12 @@ fn query(strategy: Strategy, case: usize, ordinal: usize) -> Result<i32, Box<dyn
     let group = metadata.row_group(0);
     let stats = group.column(0).statistics();
     let rows = usize::try_from(group.num_rows())?;
-    let matches = if case == 2 {
-        let &value = [Some(1.0), Some(0.5), Some(2.0), None]
-            .get(ordinal)
-            .ok_or("unknown decimal query")?;
-        if !decimal_possible(strategy, stats, value) {
+    if rows > 30 {
+        return Err("row identity bitset holds at most 30 rows".into());
+    }
+    let matches = if file == 2 {
+        let value = f64::from_bits(bits);
+        if operation != 3 && !decimal_possible(strategy, stats, cmp, value) {
             return Ok(0);
         }
         let ColumnReader::DoubleColumnReader(column) =
@@ -150,15 +183,23 @@ fn query(strategy: Strategy, case: usize, ordinal: usize) -> Result<i32, Box<dyn
         else {
             return Err("expected a DOUBLE column".into());
         };
-        count(column, rows, |row| {
-            value.map_or_else(|| row.is_nan(), |value| *row == value)
+        matching_rows(column, rows, |row| {
+            if operation == 3 {
+                row.is_nan()
+            } else {
+                cmp.matches(*row, value)
+            }
         })?
     } else {
-        let &value = TIMESTAMPS.get(ordinal).ok_or("unknown timestamp query")?;
+        if operation == 3 {
+            return Err("NaN requires a DOUBLE column".into());
+        }
+        let value = (day, bits as i64);
         if !timestamp_possible(
             strategy,
             metadata.file_metadata().column_order(0),
             stats,
+            cmp,
             value,
         ) {
             return Ok(0);
@@ -168,19 +209,33 @@ fn query(strategy: Strategy, case: usize, ordinal: usize) -> Result<i32, Box<dyn
         else {
             return Err("expected an INT96 column".into());
         };
-        count(column, rows, |row| timestamp(row) == value)?
+        matching_rows(column, rows, |row| cmp.matches(timestamp(row), value))?
     };
-    // Bit zero records an actual row-group read and the upper bits carry the result count.
-    Ok(matches * 2 + 1)
+    let matches = if strategy == Strategy::WrongRow && rows > 1 {
+        ((matches << 1) | (matches >> (rows - 1))) & ((1 << rows) - 1)
+    } else {
+        matches
+    };
+    // Bit zero marks the read. The remaining bits identify the individual matching rows.
+    Ok(i32::try_from(matches * 2 + 1)?)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn run_parquet_query(strategy: i32, case: i32, ordinal: i32) -> i32 {
+pub extern "C" fn run_parquet_query(
+    strategy: i32,
+    file: i32,
+    operation: i32,
+    day: i32,
+    low: i32,
+    high: i32,
+) -> i32 {
     let strategy = match strategy {
         0 => Strategy::Full,
         1 => Strategy::Ordered,
         2 => Strategy::Unchecked,
+        3 => Strategy::WrongRow,
         _ => return -1,
     };
-    query(strategy, case as usize, ordinal as usize).unwrap_or(-1)
+    let bits = (u64::from(high as u32) << 32) | u64::from(low as u32);
+    query(strategy, file as usize, operation, day, bits).unwrap_or(-1)
 }

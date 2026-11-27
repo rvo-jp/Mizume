@@ -1,11 +1,13 @@
 {
-  "approved_cases": 16,
+  "approved_cases_added": 5,
   "event_policy_bytes": {
-    "inline": 1395,
+    "inline": 2280,
     "pinned": 51
   },
+  "observer_versions": 1,
   "phases": {
     "initial": {
+      "checked_cases": 16,
       "cpp": {
         "selected": "ordered",
         "trials": {
@@ -20,24 +22,43 @@
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 16
           }
         }
       },
       "mizume": {
         "rejected": {
-          "actual": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 0
+          "unchecked": {
+            "actual": {
+              "kind": "end"
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
           },
-          "case": "file_0_query_0",
-          "expected": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 1
-          },
-          "index": 0,
-          "view": "queries"
+          "wrong_row": {
+            "actual": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 1
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
+          }
         },
         "selected": "ordered",
         "trials": {
@@ -52,6 +73,10 @@
           "unchecked": {
             "eligible": false,
             "reads": 1.0
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 16.0
           }
         }
       },
@@ -69,58 +94,86 @@
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 16
           }
         }
       },
       "version": "59.0.0"
     },
     "rollback": {
+      "checked_cases": 21,
       "cpp": {
         "selected": "ordered",
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16
+            "reads": 21
           },
           "ordered": {
             "eligible": true,
-            "reads": 15
+            "reads": 19
           },
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21
           }
         }
       },
       "mizume": {
         "rejected": {
-          "actual": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 0
+          "unchecked": {
+            "actual": {
+              "kind": "end"
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
           },
-          "case": "file_0_query_0",
-          "expected": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 1
-          },
-          "index": 0,
-          "view": "queries"
+          "wrong_row": {
+            "actual": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 1
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
+          }
         },
         "selected": "ordered",
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16.0
+            "reads": 21.0
           },
           "ordered": {
             "eligible": true,
-            "reads": 15.0
+            "reads": 19.0
           },
           "unchecked": {
             "eligible": false,
             "reads": 1.0
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21.0
           }
         }
       },
@@ -129,67 +182,95 @@
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16
+            "reads": 21
           },
           "ordered": {
             "eligible": true,
-            "reads": 15
+            "reads": 19
           },
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21
           }
         }
       },
       "version": "59.0.0"
     },
     "upgrade": {
+      "checked_cases": 21,
       "cpp": {
         "selected": "ordered",
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16
+            "reads": 21
           },
           "ordered": {
             "eligible": true,
-            "reads": 13
+            "reads": 16
           },
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21
           }
         }
       },
       "mizume": {
         "rejected": {
-          "actual": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 0
+          "unchecked": {
+            "actual": {
+              "kind": "end"
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
           },
-          "case": "file_0_query_0",
-          "expected": {
-            "channel": "matches",
-            "kind": "value",
-            "value": 1
-          },
-          "index": 0,
-          "view": "queries"
+          "wrong_row": {
+            "actual": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 1
+            },
+            "case": "file_0_query_0",
+            "expected": {
+              "channel": "row_index",
+              "kind": "value",
+              "value": 0
+            },
+            "index": 0,
+            "view": "queries"
+          }
         },
         "selected": "ordered",
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16.0
+            "reads": 21.0
           },
           "ordered": {
             "eligible": true,
-            "reads": 13.0
+            "reads": 16.0
           },
           "unchecked": {
             "eligible": false,
             "reads": 1.0
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21.0
           }
         }
       },
@@ -198,23 +279,24 @@
         "trials": {
           "full": {
             "eligible": true,
-            "reads": 16
+            "reads": 21
           },
           "ordered": {
             "eligible": true,
-            "reads": 13
+            "reads": 16
           },
           "unchecked": {
             "eligible": false,
             "reads": 1
+          },
+          "wrong_row": {
+            "eligible": false,
+            "reads": 21
           }
         }
       },
       "version": "60.2.0"
     }
   },
-  "reused_approval_after": [
-    "initial",
-    "upgrade"
-  ]
+  "reference": "Arrow C++ 26.0.1 full scan"
 }
