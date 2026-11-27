@@ -40,6 +40,21 @@ Mizume では承認済みの検査を `deliver` に組み込み、同じ確定�
 
 同点、全候補不合格、計測値欠落、検査中断、承認内容の変更は確定前に拒否する。今回減らせたのは Mizume の発行手順内の要求数と再検証。Rust・C++ の CI でも同じ選択を自動化できるため、検査や候補の準備を含む総費用は別に比較する。 [二版の結果](../measurements/turbojpeg-selection.json)・[選択操作の仕様](../PROTOCOL.md#確定前に発行候補を比較する)
 
+### 自動発行を対照にして更新とロールバックを比べる
+
+先の比較に使っていない 3.0.4 を追加し、3.0.0 → 3.0.4 → 3.1.0 → 3.0.4 の順で発行した。実在する依存版を使い、ロールバックは試験のために設定した。候補と取得回数を最小にする基準は全段階で同じ。Mizume は確定版を基準に `deliver.selection` を使った。Rust・C++ では同じ三候補を登録した CI 相当のローカルジョブを実行した。ジョブは検査の承認ハッシュと依存アーカイブのファイル名に固定したハッシュを確認し、合格した候補から単独首位を選び、検査済みのファイルを新しい発行先に配置する。Mizume の選択結果はジョブの入力に使わず、発行してから候補ごとの判定も照合した。 [3.0.4 の上流タグ](https://github.com/libjpeg-turbo/libjpeg-turbo/tree/3.0.4)
+
+| 発行段階 | 依存版 | 三方式が選んだ方針 | 選んだ候補の取得回数 | 再利用候補のモード違い |
+| --- | --- | --- | ---: | ---: |
+| 初回 | 3.0.0 | 可逆から非可逆へ戻すときに再取得 | 21 | 12 |
+| パッチ更新 | 3.0.4 | 可逆から非可逆へ戻すときに再取得 | 21 | 12 |
+| 更新 | 3.1.0 | ハンドルを再利用 | 12 | 0 |
+| ロールバック | 3.0.4 | 可逆から非可逆へ戻すときに再取得 | 21 | 12 |
+
+各方式とも一段階あたり1要求で三候補をビルドして検査し、選んだ候補の SHA-256 が発行前後で一致した。発行先から別途実行した検査では各成果物が42枚の出力と3件の入力境界を通り、以前の成果物も保持された。途中で選択基準の変更や旧版向けの分岐の追加は不要だった。Mizume は承認済みの旧 SPG の保存例も検証した。対照は同じ空系列の期待を共通の検査で確認した。Rust・C++ でも配布時のライブラリ名を明示して、一時領域の絶対パスの埋め込みを防いだ。異なる作業領域で繰り返した二回の結果は、成果物のハッシュを含めて一致した。 [四段階の記録](../measurements/turbojpeg-maintenance.json)
+
+あらかじめ候補と検査が揃った依存更新では、Mizume の一括発行は対照と同じ要求数だった。候補や検査の初回作成費用、既存 CI への導入費用、エージェントの時間とトークンは測定範囲外。三方式とも固定した出力契約を毎回検査しており、ロールバック時にキャッシュ済みバイナリを再配布する方式は測っていない。次に比較する価値があるのは、既存の候補や検査のままでは新しい要求を満たせず、候補・契約の更新が実際に必要になる変更である。
+
 ### 取得回数と実行時間を比較する
 
 同じ公開 C 入口を使う計測用のバイナリで、7×5 と96×96の RGB 画像を比較した。各サイズについて、非可逆を4回続ける系列と、非可逆・可逆を交互に指定する系列を実行した。96×96に対応するため、共通の C アダプターは出力区画を広げて別にビルドした。発行検査に合格した候補を取り込み、各負荷について JPEG のモード、寸法、可逆圧縮時の画素を確認した。同じ依存版で比較する全候補の圧縮バイト列も照合した。旧版で可逆の解除に失敗する再利用候補は計時から除いた。
@@ -66,5 +81,6 @@ python3 -m benchmarks.compatibility.turbojpeg_mode_state /path/to/libjpeg-turbo
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --one-request
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_release /path/to/libjpeg-turbo --maintenance
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.turbojpeg_runtime /path/to/libjpeg-turbo
 ```

@@ -13,15 +13,24 @@ from benchmarks.compatibility.turbojpeg_mode_state import POLICIES, RELEASES, bu
 from benchmarks.compatibility.zlib_count_contract import command
 from benchmarks.migration.api_migration import GraphEdits, ROOT
 from benchmarks.migration.concurrent_git import git
-from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, library_name
+from benchmarks.native.native_format import LINUX, SHARED_COMPILER_OPTIONS, installed_names, library_name, loader_name
 from benchmarks.recovery.literal_repair_replay import call
 
 
 VERSIONS = ("3.0.0", "3.1.0")
+MAINTENANCE_PIN = "f29eda648547b36aa594c4116c7764a6c8a079b9"
+MAINTENANCE_STAGES = {
+    "initial": "3.0.0",
+    "patch": "3.0.4",
+    "upgrade": "3.1.0",
+    "rollback": "3.0.4",
+}
 BRIDGE = Path(__file__).with_name("turbojpeg_release_bridge.c")
 PROBE = Path(__file__).with_name("turbojpeg_release_probe.c")
 BYTE_TYPES = ["const_u8_bytes", "mutable_u8_bytes"]
 ARCHIVE_NAME = "TurboJPEG"
+CANDIDATE_METRIC = "encoder_acquisitions"
+SOURCE_LANGUAGES = ("rust", "cpp")
 
 
 def digest(path):
@@ -132,44 +141,104 @@ def preview(binary, graph, request):
                 metrics=report["native_probe"]["metrics"])
 
 
-def compile_control(language, index, archive, artifact):
+def compile_control(language, index, archive, artifact, *, delivery_name=None):
     root = artifact.parent
     extension = {"cpp": "cpp", "rust": "rs"}[language]
     source = BRIDGE.with_name(f"turbojpeg_release_control.{extension}")
+    linker_flags = []
+    if delivery_name is not None:
+        flag = "-soname" if LINUX else "-install_name"
+        linker_flags.append(f"-Wl,{flag},{loader_name(delivery_name)}")
     if language == "cpp":
         command(["clang++", "-std=c++20", "-O2", *SHARED_COMPILER_OPTIONS,
-                 f"-DENCODER_POLICY={index}", source, archive, "-o", artifact], root)
+                 f"-DENCODER_POLICY={index}", source, archive, *linker_flags, "-o", artifact], root)
     else:
+        link_args = [option for flag in linker_flags for option in ("-C", f"link-arg={flag}")]
         command(["rustc", "--edition=2024", "--crate-type=cdylib", "-O", source,
-                 "-C", f"link-arg={archive}", "-o", artifact], root,
+                 "-C", f"link-arg={archive}", *link_args, "-o", artifact], root,
                 env={**os.environ, "MIZUME_BENCHMARK_JPEG_POLICY": str(index)})
 
 
 def controls(root, archive, probe, trials):
     root.mkdir()
     result = {}
-    for language in ("cpp", "rust"):
+    for language in SOURCE_LANGUAGES:
         observed = {}
         for index, policy in enumerate(POLICIES):
             artifact = root / library_name(f"{language}-{policy}")
-            compile_control(language, index, archive, artifact)
-            report = root / f"{language}-{policy}.json"
-            checked = subprocess.run([probe, artifact, report], cwd=root, timeout=90, capture_output=True)
+            candidate = probe_control(language, index, archive, probe, artifact, root / f"{language}-{policy}.json")
             expected = trials[policy]
-            if checked.returncode != (19 if "rejected" in expected else 0):
-                raise ValueError("the source candidate failed in a different way", language, policy, checked.stderr)
-            metrics = json.loads(report.read_text())
-            if metrics != expected["metrics"]:
-                raise ValueError("the source candidate differs from the Mizume observation", language, policy, metrics)
-            observed[policy] = dict(eligible=checked.returncode == 0, metrics=metrics, artifact_sha256=digest(artifact))
+            if candidate["eligible"] != ("rejected" not in expected) or candidate["metrics"] != expected["metrics"]:
+                raise ValueError("the source candidate differs from the Mizume observation", language, policy, candidate)
+            observed[policy] = candidate
         chosen = min((policy for policy in POLICIES if observed[policy]["eligible"]),
-                     key=lambda policy: observed[policy]["metrics"]["encoder_acquisitions"])
+                     key=lambda policy: observed[policy]["metrics"][CANDIDATE_METRIC])
         result[language] = dict(selected=chosen, trials=observed)
     return result
 
 
+def automate_control(language, archive, probe, output):
+    """A source CI job chooses from the retained configurations and publishes tested bytes."""
+    root = output.parent
+    probe_sha256 = (root / "approved-probe").read_text()
+    if digest(probe) != probe_sha256:
+        raise ValueError("the probe does not match its approved hash")
+    if archive.stem != digest(archive):
+        raise ValueError("the staged dependency does not match its pinned hash")
+    with TemporaryDirectory(dir=root) as staging:
+        work = Path(staging)
+        observed = {}
+        candidates = {}
+        for index, name in enumerate(POLICIES):
+            artifact = work / library_name(name)
+            observed[name] = probe_control(language, index, archive, probe, artifact, work / f"{name}.json",
+                                           delivery_name=output.name)
+            if observed[name]["eligible"]:
+                candidates[name] = artifact
+        if not candidates:
+            raise ValueError("no eligible source candidate")
+        best = min(observed[name]["metrics"][CANDIDATE_METRIC] for name in candidates)
+        winners = [name for name in candidates if observed[name]["metrics"][CANDIDATE_METRIC] == best]
+        if len(winners) != 1:
+            raise ValueError("no unique source candidate", winners)
+        chosen, = winners
+        checked = observed[chosen]["artifact_sha256"]
+        if digest(candidates[chosen]) != checked or digest(probe) != probe_sha256:
+            raise ValueError("a staged input changed before publication")
+        if installed_names(candidates[chosen]) != [loader_name(output.name)]:
+            raise ValueError("the staged candidate needs the published library name")
+        os.link(candidates[chosen], output)
+    if digest(output) != checked:
+        raise ValueError("source CI published a different artifact")
+    return dict(selected=chosen, trials=observed, release_requests=1, candidate_compilations=len(observed),
+                candidate_probes=len(observed), artifact_sha256=checked)
+
+
+def inspect_candidate(probe, artifact, report):
+    checked = subprocess.run([probe, artifact, report], cwd=artifact.parent, timeout=90, capture_output=True)
+    if checked.returncode not in (0, 19):
+        raise ValueError("candidate probe stopped without a verdict", artifact, checked.returncode, checked.stderr)
+    metrics = json.loads(report.read_text())
+    if (set(metrics) != {"passed", "wrong_mode", "encoder_acquisitions", "boundary_checks"}
+            or any(type(value) is not int or value < 0 for value in metrics.values())
+            or metrics["passed"] + metrics["wrong_mode"] != 42
+            or metrics["boundary_checks"] != 3
+            or (metrics["wrong_mode"] == 0) != (checked.returncode == 0)):
+        raise ValueError("invalid output probe report", artifact, metrics)
+    return metrics, checked.returncode
+
+
+def probe_control(language, index, archive, probe, artifact, report, *, delivery_name=None):
+    compile_control(language, index, archive, artifact, delivery_name=delivery_name)
+    expected = digest(artifact)
+    metrics, status = inspect_candidate(probe, artifact, report)
+    if digest(artifact) != expected:
+        raise ValueError("the probe modified its candidate", artifact)
+    return dict(eligible=status == 0, metrics=metrics, artifact_sha256=expected)
+
+
 def select_release(binary, graph, revision, output, requests):
-    selection = dict(metric="encoder_acquisitions", candidates=[
+    selection = dict(metric=CANDIDATE_METRIC, candidates=[
         dict(name=name, edits=request["edits"]) for name, request in requests.items()
     ])
     reply, selected = call(binary, graph, "deliver", dict(
@@ -184,12 +253,12 @@ def select_release(binary, graph, revision, output, requests):
     }
     chosen = result["selected"]
     expected = dict(metrics=trials[chosen]["metrics"], artifact_sha256=selected["artifact"]["sha256"])
-    if result["value"] != expected["metrics"]["encoder_acquisitions"]:
+    if result["value"] != expected["metrics"][CANDIDATE_METRIC]:
         raise ValueError("the winning metric must belong to the published bytes", selected)
     return trials, chosen, expected, selected
 
 
-def experiment(binary, root, builds, *, one_request=False):
+def experiment(binary, root, builds, *, one_request=False, maintenance=False):
     assets = root / "archives"
     assets.mkdir()
     archives = {version: bind_archive(*built, assets) for version, built in builds.items()}
@@ -203,11 +272,19 @@ def experiment(binary, root, builds, *, one_request=False):
     policy = root / "release.json"
     reports = {}
     installed = {}
+    if maintenance:
+        approved_probe = digest(probe)
+        for language in SOURCE_LANGUAGES:
+            host = root / language
+            host.mkdir()
+            (host / "approved-probe").write_text(approved_probe)
+    stages = MAINTENANCE_STAGES if maintenance else {version: version for version in VERSIONS}
     with patch.dict(os.environ, {"MIZUME_NATIVE_ARCHIVES": str(assets), "MIZUME_RELEASE_POLICY": str(policy)}):
         dependency, split = program(binary, graph, archives["3.0.0"].stem)
         git(project, "init", "--quiet")
-        for version, archive in archives.items():
-            output = library_name(f"encoder-{version}")
+        for stage, version in stages.items():
+            archive = archives[version]
+            output = library_name(f"encoder-{stage}")
             git(project, "add", "--", graph.name)
             git(project, "commit", "--quiet", "-m", f"Approve the encoder before evaluating {version}")
             baseline = git(project, "rev-parse", "HEAD").stdout.strip()
@@ -232,7 +309,7 @@ def experiment(binary, root, builds, *, one_request=False):
                     if graph.read_bytes() != before or artifact.exists():
                         raise ValueError("a preview changed the published state")
                 allowed = [name for name, report in trials.items() if "preflight_sha256" in report]
-                chosen = min(allowed, key=lambda key: trials[key]["metrics"]["encoder_acquisitions"])
+                chosen = min(allowed, key=lambda key: trials[key]["metrics"][CANDIDATE_METRIC])
                 expected = trials[chosen]
                 alternative = next(policy for policy in allowed if policy != chosen)
                 changed, refusal = call(binary, graph, "deliver",
@@ -254,20 +331,40 @@ def experiment(binary, root, builds, *, one_request=False):
             if any(digest(path) != hash_value for path, hash_value in installed.items()):
                 raise ValueError("publication changed an earlier artifact")
             installed[artifact] = expected["artifact_sha256"]
-            wanted = "recreate_on_disable" if version == "3.0.0" else "reuse"
             prior_checked = published["preservation"]["checks"]["old_examples"]["passed"]
             checked_examples = len(published["verified_requirements"])
-            if (prior_checked != int(version != "3.0.0") or checked_examples != 1
-                    or chosen != wanted or expected["metrics"]["passed"] != 42
+            if (prior_checked != int(bool(reports)) or checked_examples != 1
+                    or expected["metrics"]["passed"] != 42
                     or expected["metrics"]["boundary_checks"] != 3):
-                raise ValueError("unexpected outcome for the two actual dependency versions", version, chosen, published)
-            reports[version] = dict(archive_sha256=archive.stem, revision=published["revision"], selected=chosen,
-                                    previous_examples=prior_checked, verified_examples=checked_examples,
-                                    trials=trials, native_probe=published["native_probe"],
-                                    release_requests=1 if one_request else len(requests) + 1,
-                                    **({} if one_request else {
-                                        "different_candidate_refused": refusal["diagnostics"][0]["code"]}),
-                                    source_controls=controls(root / f"controls-{version}", archive, probe, trials))
+                raise ValueError("an actual dependency release failed the preserved output contract", stage, chosen, published)
+            if maintenance:
+                source_controls = {}
+                for language in SOURCE_LANGUAGES:
+                    path = root / language / output
+                    control = automate_control(language, archive, probe, path)
+                    metrics, code = inspect_candidate(probe, path, root / "observed.json")
+                    if (code != 0 or control["selected"] != chosen or metrics != expected["metrics"]
+                            or any(record["metrics"] != trials[name]["metrics"]
+                                   or record["eligible"] != ("rejected" not in trials[name])
+                                   for name, record in control["trials"].items())):
+                        raise ValueError("the automated source CI diverged from the Mizume release", stage, language)
+                    installed[path] = control["artifact_sha256"]
+                    source_controls[language] = control
+            else:
+                wanted = "recreate_on_disable" if version == "3.0.0" else "reuse"
+                if chosen != wanted:
+                    raise ValueError("the selected policy diverged from the two-version calibration", version, chosen)
+                source_controls = controls(root / f"controls-{version}", archive, probe, trials)
+            reports[stage] = dict(archive_sha256=archive.stem, revision=published["revision"], selected=chosen,
+                                  previous_examples=prior_checked, verified_examples=checked_examples,
+                                  trials=trials, native_probe=published["native_probe"],
+                                  release_requests=1 if one_request else len(requests) + 1,
+                                  **({"version": version} if maintenance else {}),
+                                  **({} if one_request else {
+                                      "different_candidate_refused": refusal["diagnostics"][0]["code"]}),
+                                  source_controls=source_controls)
+        if any(digest(path) != hash_value for path, hash_value in installed.items()):
+            raise ValueError("a later publication changed an earlier artifact")
     return dict(processor_sha256=digest(binary), probe_sha256=digest(probe), releases=reports)
 
 
@@ -275,13 +372,19 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("--binary", type=Path, default=ROOT / "target/release/mizume")
-    parser.add_argument("--one-request", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--one-request", action="store_true")
+    mode.add_argument("--maintenance", action="store_true", help="compare automated publishing along a four-stage release sequence")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="mizume-turbojpeg-release-") as temporary:
         root = Path(temporary).resolve()
-        builds = {version: build(args.repository.resolve(), version, RELEASES[version], root / version, static=True)
-                  for version in VERSIONS}
-        report = experiment(args.binary.resolve(), root, builds, one_request=args.one_request)
+        pins = {version: RELEASES[version] for version in VERSIONS}
+        if args.maintenance:
+            pins["3.0.4"] = MAINTENANCE_PIN
+        builds = {version: build(args.repository.resolve(), version, revision, root / version, static=True)
+                  for version, revision in pins.items()}
+        report = experiment(args.binary.resolve(), root, builds, one_request=args.one_request or args.maintenance,
+                            maintenance=args.maintenance)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

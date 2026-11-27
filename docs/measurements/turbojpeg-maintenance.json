@@ -1,0 +1,199 @@
+{
+  "independent_runs_with_matching_reports": 2,
+  "metric": "encoder_acquisitions",
+  "mizume_native_timeout_ms": 8000,
+  "platform": "Darwin arm64",
+  "probe_sha256": "b1d9bc1965c40b935840061946e855733d374e90a3a5704c3f7e591609c11191",
+  "processor_sha256": "e72bb619109fc05d1d6a60eec33ec8f9b76f573f25024c6103e6c4e0bf24fcdb",
+  "stages": [
+    {
+      "archive_sha256": "00dd9aa1194b24b8fc57792fef0c400056b1127a9b29e96f37c48126d9fd1942",
+      "candidates": {
+        "recreate_on_change": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 27.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "recreate_on_disable": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "reuse": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 30.0,
+          "wrong_mode": 12.0
+        }
+      },
+      "dependency": "3.0.0",
+      "publication": {
+        "cpp": {
+          "artifact_sha256": "0d06062123dd3a892d53cacc750008ed27ed4511720276955b371c992d668a75",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "mizume": {
+          "artifact_sha256": "cfa25c092d19fe13bde935a80b267874f83ee8ac3c11d020fba4b2adc176d648",
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "rust": {
+          "artifact_sha256": "317690a3f6677f5e5a6355b3aa1c29906bb30828b516d97d4d840767854ce3a7",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        }
+      },
+      "stage": "initial"
+    },
+    {
+      "archive_sha256": "b022ff90051f1eafa98c22a66bd3f7634c39753d0f9a7b57c126c049e68df372",
+      "candidates": {
+        "recreate_on_change": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 27.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "recreate_on_disable": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "reuse": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 30.0,
+          "wrong_mode": 12.0
+        }
+      },
+      "dependency": "3.0.4",
+      "publication": {
+        "cpp": {
+          "artifact_sha256": "0a6397baa20d35fe78a2285f4a4e156f7be214477b0ca0306cdef6cc26b107d8",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "mizume": {
+          "artifact_sha256": "67dcedd8a338c227135bde93b3359e42751fae7574a795289cce7b61dae75f0c",
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "rust": {
+          "artifact_sha256": "4b4d33f5bc5fbd1e98967a5a0a0bfe06f1bbcdcf9bead6523d8e31fe9b177019",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        }
+      },
+      "stage": "patch"
+    },
+    {
+      "archive_sha256": "f1ccf9666168a7089438d2b1cb9e0e5f76a3bf28de7ff34a9c18c24ed9bef93e",
+      "candidates": {
+        "recreate_on_change": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 27.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "recreate_on_disable": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "reuse": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        }
+      },
+      "dependency": "3.1.0",
+      "publication": {
+        "cpp": {
+          "artifact_sha256": "175b7a6df063cd41d516eae3a798a80e7acbb1d9a2e3822039eed7216d01d85e",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "reuse"
+        },
+        "mizume": {
+          "artifact_sha256": "cc55a231cae86020a3314cb5204be8fd654b77ed27bd34f4965399501f5b2ffc",
+          "release_requests": 1,
+          "selected": "reuse"
+        },
+        "rust": {
+          "artifact_sha256": "f315795ad3e0c0d573b18e208c4f71f7c07826965afec5d592b10c53ef6d95bc",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "reuse"
+        }
+      },
+      "stage": "upgrade"
+    },
+    {
+      "archive_sha256": "b022ff90051f1eafa98c22a66bd3f7634c39753d0f9a7b57c126c049e68df372",
+      "candidates": {
+        "recreate_on_change": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 27.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "recreate_on_disable": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 21.0,
+          "passed": 42.0,
+          "wrong_mode": 0.0
+        },
+        "reuse": {
+          "boundary_checks": 3.0,
+          "encoder_acquisitions": 12.0,
+          "passed": 30.0,
+          "wrong_mode": 12.0
+        }
+      },
+      "dependency": "3.0.4",
+      "publication": {
+        "cpp": {
+          "artifact_sha256": "b3896670c22bc69cb4f3ca1627ae47656ef06e64c327caec287537c608fb880c",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "mizume": {
+          "artifact_sha256": "dadd6e8537ee12b8d2a23aa097da5b205137478e719602e6a64600f5dc7cb313",
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        },
+        "rust": {
+          "artifact_sha256": "b8fda108add304cac6c4410891312ec54c938d52e22239d50f7a4b124dfbf337",
+          "candidate_compilations": 3,
+          "candidate_probes": 3,
+          "release_requests": 1,
+          "selected": "recreate_on_disable"
+        }
+      },
+      "stage": "rollback"
+    }
+  ],
+  "upstream_commits": {
+    "3.0.0": "6c87537f60941f3c265c339fe60d1e31d2a42ccf",
+    "3.0.4": "f29eda648547b36aa594c4116c7764a6c8a079b9",
+    "3.1.0": "20ade4dea9589515a69793e447a6c6220b464535"
+  }
+}
