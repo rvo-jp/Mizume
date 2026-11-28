@@ -77,6 +77,7 @@ pub(crate) struct EditChecks {
     pub migration: Option<PublicMigration>,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct ReleaseChecks<'a> {
     pub(crate) allocation: identity::AllocationMode,
     pub(crate) native_headers: &'a [approval::Approval],

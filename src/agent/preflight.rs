@@ -1,5 +1,7 @@
 //! Hold one verified native artifact and its draft for approval in the same MCP connection.
-use super::{Publication, ReleaseArtifact, add_preflight_receipt, require_output_available};
+use super::delivery::{
+    Publication, ReleaseArtifact, add_preflight_receipt, require_output_available,
+};
 use crate::{
     digest::is_sha256,
     kernel::{Failure, Kernel, Outcome, VerifiedRelease, failure},
@@ -191,7 +193,13 @@ impl RetainedPreflight {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{agent::stage_release, kernel::EditChecks, model::Node, native};
+    use crate::{
+        agent::delivery::stage_release,
+        identity::AllocationMode,
+        kernel::{EditChecks, ReleaseChecks},
+        model::Node,
+        native,
+    };
     use std::{collections::BTreeSet, fs, process::Command};
 
     #[test]
@@ -229,19 +237,21 @@ mod tests {
         let publication = Publication {
             path: &output,
             dry_run: true,
-            retain_preflight: true,
             expected_preflight_sha256: None,
-            preflight_allocation_nonce: None,
             policy_sha256: Some(&policy),
-            native_probe: None,
-            native_headers: &[],
+            checks: ReleaseChecks {
+                allocation: AllocationMode::Preview,
+                native_probe: None,
+                native_headers: &[],
+                baseline: None,
+                baseline_evidence: None,
+                allow_toolchain_change: false,
+                plan: None,
+                revise_requirements: &BTreeSet::new(),
+                revise_requirements_for: None,
+                retain_preflight: true,
+            },
             history_independent: &[],
-            preserve_from: None,
-            baseline_evidence: None,
-            allow_toolchain_change: false,
-            plan_from: None,
-            revise_requirements: &BTreeSet::new(),
-            revise_requirements_for: None,
             artifact: native::DeliveryArtifact::Executable,
             max_fold_buffer_bytes: None,
             fold_options: native::FoldOptions::default(),

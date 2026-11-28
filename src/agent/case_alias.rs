@@ -242,7 +242,6 @@ mod tests {
                 ..Apply::default()
             },
             &mut kernel,
-            None,
         )
         .unwrap();
         let before = std::fs::read(&path).unwrap();

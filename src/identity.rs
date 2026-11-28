@@ -102,6 +102,7 @@ impl TrackedIds {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum AllocationMode {
     Fresh,
     Preview,

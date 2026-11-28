@@ -1,6 +1,7 @@
 //! Select and publish an already-verified artifact in one release request.
 use super::{
-    Apply, MAX_EDITS, Publication, ResponseDetail, RetainedPreflight, StagedRelease, stage_release,
+    Apply, MAX_EDITS, ResponseDetail, RetainedPreflight,
+    delivery::{Publication, StagedRelease, stage_release},
 };
 use crate::{
     diagnostic::{Diagnostic, Execution, summarize_native_failures},
@@ -48,10 +49,13 @@ pub(super) fn select_release(
 
     let metric = selection.metric.as_deref();
     let direction = selection.direction.unwrap_or_default();
-    let approved = publication.native_probe.is_some_and(|probe| match metric {
-        Some(name) => valid_metric_name(name) && probe.records_metrics(),
-        None => selection.direction.is_none() && probe.checks_observations(),
-    });
+    let approved = publication
+        .checks
+        .native_probe
+        .is_some_and(|probe| match metric {
+            Some(name) => valid_metric_name(name) && probe.records_metrics(),
+            None => selection.direction.is_none() && probe.checks_observations(),
+        });
     if publication.dry_run != retained.is_some()
         || publication.expected_preflight_sha256.is_some()
         || !approved
