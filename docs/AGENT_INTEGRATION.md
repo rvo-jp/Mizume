@@ -150,7 +150,7 @@ mizume call sqlite.spg.json alias_c_export '{"module":"SQLite","symbol":"prepare
 
 ### 検証した成果物を発行する
 
-`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
+`deliver` は `revision`、`apply` と共通の `edits` と任意の `call_policy`、`build` と共通の `output` を受け取る。既定の `artifact:"executable"` には終了コード条件が少なくとも 1 件、`artifact:"dylib"` と `artifact:"static_archive"` には C 公開宣言を対象にした実行例が少なくとも 1 件必要。静的アーカイブは、その `.a` をリンクして検査する。 [静的アーカイブの発行](PROTOCOL.md#確定版の-c-公開関数を静的アーカイブにする)指定した成果物を作業領域で作り、全ネイティブ試験が合格すると確定する。応答には `revision`、`inserted`、`verified_requirements`、確定前後の構造差分 `changes`、発行結果 `artifact` が入る。`artifact.status` が `published` なら `artifact.output` に検証した成果物がある。開始時に出力名が使用済みの場合、検証に失敗した場合、SPG を保存できなかった場合は、その編集を取り消す。
 
 承認済みのリリースを継承する場合は `preserve_from` にその完全な Git コミット ID を指定する。今回の保存条件の検査に加え、確定予定の版に対して `preservation` と同じ旧契約の検査を行い、`passed` の場合に発行する。基準版からの回帰があれば `release_preservation_failed`、条件の改訂や未確認事項が残れば `release_preservation_needs_review` を返し、編集も発行も取り消す。診断には基準 ID、件数、少数の事例が入る。
 

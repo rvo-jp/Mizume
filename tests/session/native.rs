@@ -1169,6 +1169,10 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
         insert(json!({"kind":"module","name":"provider","functions":[6],"exports":[6]})),
         insert(json!({"kind":"c_export","symbol":"shifted","function":6,
             "signature":{"params":["i32"],"returns":"i32"}})),
+        insert(
+            json!({"kind":"requirement","statement":"The C caller sees the approved offset",
+            "targets":[8],"retained":true,"inputs":[-3],"expected_result":14}),
+        ),
     ];
     let (failed, result) = tool(&mut session, "apply", json!({"revision":0,"edits":edits}));
     assert!(!failed, "{result}");
@@ -1197,6 +1201,43 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
     );
     assert!(failed && diagnostic(&result, "output_exists"), "{result}");
     assert_eq!(fs::read(&archive).unwrap(), contents);
+    let publish = |session: &mut Session, edits, dry_run| {
+        tool(
+            session,
+            "deliver",
+            json!({"artifact":"static_archive","output":"verified.a",
+            "revision":1,"edits":edits,"dry_run":dry_run,"export_library_evidence":true}),
+        )
+    };
+    let before = fs::read(&source).unwrap();
+    let error = json!([{"op":"replace","id":3,"node":{"kind":"i32","value":18}}]);
+    let (failed, rejected) = publish(&mut session, error, false);
+    assert!(
+        failed && diagnostic(&rejected, "function_example_failed"),
+        "{rejected}"
+    );
+    assert_eq!(fs::read(&source).unwrap(), before);
+    assert!(!root.join("verified.a").exists());
+    let (failed, preview) = publish(&mut session, json!([]), true);
+    assert!(
+        !failed && preview["artifact"]["status"] == "verified",
+        "{preview}"
+    );
+    assert_eq!(preview["verified_requirements"], json!([9]));
+    assert_eq!(preview["artifact"]["sha256"], receipt["archive_sha256"]);
+    assert!(!root.join("verified.a").exists());
+    let (failed, release) = publish(&mut session, json!([]), false);
+    assert!(
+        !failed && release["artifact"]["status"] == "published",
+        "{release}"
+    );
+    assert_eq!(release["artifact"]["sha256"], receipt["archive_sha256"]);
+    assert_eq!(
+        release["baseline_evidence"]["library"]["sha256"],
+        receipt["archive_sha256"]
+    );
+    assert_eq!(fs::read(root.join("verified.a")).unwrap(), contents);
+    assert_eq!(fs::read(&source).unwrap(), before);
     let (failed, result) = tool(
         &mut session,
         "build",
@@ -1236,7 +1277,7 @@ fn static_archive_rebuilds_exact_bytes_and_links_with_cxx() {
     }
     let result = build
         .current_dir(root)
-        .args(["-std=c++17", "client.cpp", "libprovider.a", "-o", "client"])
+        .args(["-std=c++17", "client.cpp", "verified.a", "-o", "client"])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");

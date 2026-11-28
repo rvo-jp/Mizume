@@ -54,15 +54,21 @@ pub(crate) enum Artifact {
     CImportHeader,
 }
 
-#[derive(Clone, Copy, Default, serde::Deserialize, PartialEq)]
+#[derive(Clone, Copy, Default, serde::Deserialize, schemars::JsonSchema, PartialEq)]
+#[schemars(inline)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DeliveryArtifact {
     #[default]
     Executable,
     Dylib,
+    StaticArchive,
 }
 
 impl DeliveryArtifact {
+    pub(crate) fn is_library(self) -> bool {
+        matches!(self, Self::Dylib | Self::StaticArchive)
+    }
+
     pub(crate) fn fold_limit_error(self, cap: Option<u32>, options: FoldOptions) -> Option<String> {
         let executable = self == Self::Executable;
         if cap.is_some_and(|bytes| !executable || bytes == 0 || bytes as usize > BYTE_LIMIT) {
@@ -252,7 +258,29 @@ fn require_suffix(name: &OsStr, suffix: &str) -> Outcome<()> {
 
 pub(crate) struct StagedLibrary {
     artifact: StagedBinary,
+    linked_archive: Option<LinkedArchive>,
     has_external: bool,
+}
+
+struct LinkedArchive {
+    image: PathBuf,
+    image_sha256: String,
+    archive_sha256: String,
+}
+
+impl StagedLibrary {
+    fn loadable_path(&self) -> &Path {
+        self.linked_archive
+            .as_ref()
+            .map_or(&self.artifact.binary, |linked| linked.image.as_path())
+    }
+
+    fn require_checked_image(&self) -> Outcome<()> {
+        if let Some(linked) = &self.linked_archive {
+            require_artifact_digest(&linked.image, &linked.image_sha256)?;
+        }
+        Ok(())
+    }
 }
 
 fn stage_library(
@@ -292,7 +320,35 @@ fn stage_library(
     }
     Ok(StagedLibrary {
         artifact: StagedBinary { binary, directory },
+        linked_archive: None,
         has_external: !imports.is_empty(),
+    })
+}
+
+fn link_staged_archive(graph: &Graph, archive: &StagedBinary) -> Outcome<LinkedArchive> {
+    let archive_sha256 = file_digest(&archive.binary)?;
+    let directory = archive
+        .directory
+        .path()
+        .canonicalize()
+        .map_err(output_failure)?;
+    let host = Host::required()?;
+    let filename = format!("archive-check{}", host.library_suffix());
+    let image = directory.join(&filename);
+    let exports = directory.join("exports.txt");
+    let names = host.export_list(crate::library::exports(graph).map(|(_, symbol, _, _)| symbol));
+    fs::write(&exports, names).map_err(output_failure)?;
+    let mut command = clang_command();
+    host.shared_library(&mut command, &filename, &exports);
+    let name = archive.binary.file_name().expect("staged archive filename");
+    host.include_archive(&mut command, &directory.join(name));
+    run_backend(command.arg("-o").arg(&image))?;
+    require_artifact_digest(&archive.binary, &archive_sha256)?;
+    let image_sha256 = file_digest(&image)?;
+    Ok(LinkedArchive {
+        image,
+        image_sha256,
+        archive_sha256,
     })
 }
 
@@ -694,7 +750,7 @@ impl VerifiedLibrary {
 
 pub(crate) enum VerifiedArtifact {
     Executable(VerifiedExecutable),
-    Dylib(VerifiedLibrary),
+    Library(VerifiedLibrary),
 }
 
 pub(crate) struct VerifiedRequirements {
@@ -755,11 +811,11 @@ impl VerifiedArtifact {
         approved: &Graph,
         exports: &[Id],
     ) -> Outcome<Vec<HistoryReceipt>> {
-        let Self::Dylib(artifact) = self else {
+        let Self::Library(artifact) = self else {
             return Err(failure(
                 "invalid_release_policy",
                 None,
-                "call history requires a shared library",
+                "call history requires a library",
             ));
         };
         let receipts = returns::history::verify(graph, approved, exports, &artifact.library)?;
@@ -770,7 +826,7 @@ impl VerifiedArtifact {
     fn staged(&self) -> &StagedBinary {
         match self {
             Self::Executable(executable) => &executable.binary,
-            Self::Dylib(verified) => &verified.library.artifact,
+            Self::Library(verified) => &verified.library.artifact,
         }
     }
 
@@ -785,7 +841,7 @@ impl VerifiedArtifact {
     pub(crate) fn sha256(&self) -> &str {
         match self {
             Self::Executable(executable) => &executable.sha256,
-            Self::Dylib(verified) => &verified.sha256,
+            Self::Library(verified) => &verified.sha256,
         }
     }
 
@@ -794,13 +850,17 @@ impl VerifiedArtifact {
     }
 
     pub(crate) fn require_unchanged(&self) -> Outcome<()> {
-        require_artifact_digest(&self.staged().binary, self.sha256())
+        require_artifact_digest(&self.staged().binary, self.sha256())?;
+        if let Self::Library(verified) = self {
+            verified.library.require_checked_image()?;
+        }
+        Ok(())
     }
 
     pub(crate) fn library_observations(
         &self,
     ) -> Option<(&str, impl Iterator<Item = &FunctionCheck> + Clone)> {
-        let Self::Dylib(artifact) = self else {
+        let Self::Library(artifact) = self else {
             return None;
         };
         Some((&artifact.sha256, artifact.checks.values()))
@@ -902,7 +962,10 @@ fn run_staged_library<'a>(
     library: &StagedLibrary,
 ) -> Outcome<(Verification<'a>, String)> {
     let path = &library.artifact.binary;
-    let digest = file_digest(path)?;
+    let digest = match &library.linked_archive {
+        Some(linked) => linked.archive_sha256.clone(),
+        None => file_digest(path)?,
+    };
     let (report, _) = verify_native(
         checked,
         None,
@@ -913,6 +976,7 @@ fn run_staged_library<'a>(
         None,
     )?;
     require_artifact_digest(path, &digest)?;
+    library.require_checked_image()?;
     Ok((report, digest))
 }
 
@@ -947,13 +1011,21 @@ pub(crate) fn verified_artifact(
 ) -> Outcome<(VerifiedRequirements, VerifiedArtifact)> {
     let graph = checked.graph();
     let directory = parent(output);
-    if matches!(artifact, DeliveryArtifact::Dylib) {
+    if artifact.is_library() {
         let name = output
             .file_name()
             .ok_or_else(|| failure("invalid_output", None, "output needs a file name"))?;
-        let filename = shared_library_name(name)?;
+        let output = if artifact == DeliveryArtifact::StaticArchive {
+            require_suffix(name, ".a")?;
+            LibraryOutput::StaticArchive
+        } else {
+            LibraryOutput::Shared(shared_library_name(name)?)
+        };
         require_c_examples(graph)?;
-        let library = stage_library(&checked, directory, LibraryOutput::Shared(filename))?;
+        let mut library = stage_library(&checked, directory, output)?;
+        if artifact == DeliveryArtifact::StaticArchive {
+            library.linked_archive = Some(link_staged_archive(graph, &library.artifact)?);
+        }
         let (mut report, sha256) = run_staged_library(checked, &library)?;
         let passed = report.for_delivery(graph)?;
         let checks = report
@@ -964,7 +1036,7 @@ pub(crate) fn verified_artifact(
             .collect();
         return Ok((
             passed,
-            VerifiedArtifact::Dylib(VerifiedLibrary {
+            VerifiedArtifact::Library(VerifiedLibrary {
                 library,
                 checks,
                 sha256,
@@ -1225,11 +1297,16 @@ fn generate(
             .args(archives)
             .arg(host.cxx_runtime());
     }
+    run_backend(&mut command)?;
+    Ok(binary)
+}
+
+fn run_backend(command: &mut Command) -> Outcome<()> {
     let compilation = command
         .output()
         .map_err(|error| failure("backend_unavailable", None, error.to_string()))?;
     if compilation.status.success() {
-        Ok(binary)
+        Ok(())
     } else {
         Err(failure(
             "backend_failed",

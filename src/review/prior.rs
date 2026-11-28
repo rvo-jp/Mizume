@@ -450,7 +450,7 @@ pub(super) fn run(
         same_slice: BTreeMap::new(),
     });
     let dylib = match verified {
-        Some(VerifiedArtifact::Dylib(library)) => Some(library),
+        Some(VerifiedArtifact::Library(library)) => Some(library),
         _ => None,
     };
     let has_c_examples = examples.iter().any(|(_, node)| {

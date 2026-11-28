@@ -110,6 +110,19 @@ impl Host {
         }
     }
 
+    pub(super) fn include_archive(self, command: &mut Command, archive: &Path) {
+        if self.is_linux() {
+            command
+                .arg("-Wl,--whole-archive")
+                .arg(archive)
+                .arg("-Wl,--no-whole-archive");
+        } else {
+            command
+                .args(["-Xlinker", "-force_load", "-Xlinker"])
+                .arg(archive);
+        }
+    }
+
     pub(super) fn archive_nm(self) -> Command {
         let mut command = Command::new("nm");
         if let Some(arch) = self.macos_architecture() {

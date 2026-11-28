@@ -254,6 +254,8 @@ simdutf の二つのリリースでは、上流を別パスでビルドしても
 
 生成した位置独立オブジェクトを、GNU/Linux では GNU `ar`、macOS では Apple `libtool` の決定的な形式でまとめる。既存の出力ファイルがある場合は `output_exists` を返す。公開関数が外部インポートに到達する場合は `static_archive_requires_self_contained_library` を返す。依存のあるライブラリを組み立てる場合は、`object` の出力を利用側のビルドでリンクする。 [GNU ar の形式](https://sourceware.org/binutils/docs/binutils/ar-cmdline.html)・[Apple libtool の形式](https://github.com/apple-oss-distributions/cctools/blob/main/misc/libtool.c)
 
+`deliver` でも `artifact:"static_archive"` を指定できる。少なくとも一つの保存済み C 公開関数の実行例が必要。Kernel は候補の `.a` の全メンバーを検証用の共有ライブラリへリンクし、その入口を実行する。合格した場合は、リンクに使った `.a` を発行し、`artifact.sha256` にそのハッシュを返す。承認済みの外部検査を設定した場合は、発行候補の `.a` が検査プログラムに渡る。 [GNU ld の全メンバー指定](https://sourceware.org/binutils/docs/ld/Options.html#index-_002d_002dwhole_002darchive)・[Apple ld のアーカイブ指定](https://github.com/apple-oss-distributions/ld64/blob/main/doc/man/man1/ld-classic.1)・[発行と C++ リンクの試験](../tests/session/native.rs)
+
 ## C の資源を範囲内で使う
 
 `c_resource` にポインタの種類 `c_tag`、ポインタを返す `acquire`、同じポインタを受け取る `release` を指定する。`c_tag` には C の構造体タグを使う。TurboJPEG の `tjhandle` のように宣言を解決すると `void *` になる場合は `"c_tag":"void"` を使う。借用には引き続き対応する資源の ID と有効なスコープが必要となる。`import_c_header` は `void *` と構造体ポインタや `const void *` を区別する。 [TurboJPEG の直接接続](studies/TURBOJPEG_MODE_STATE.md#ハンドル内に移った画像ヘッダー情報)
@@ -707,7 +709,7 @@ Kernel は構造・型・参照と承認条件を通常どおり照合し、判�
 
 ### 発行に使う承認を環境で固定する
 
-発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable` または `dylib`）と、承認条件またはファイル畳み込みの資源上限を少なくとも一つ持つ。承認条件は `preserve_from`、`plan_from`、`native_probe`、空でない `native_headers`。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
+発行専用のプロセスで `MIZUME_RELEASE_POLICY` に JSON ファイルのパスを指定する。設定は `format:1`、`artifact`（`executable`、`dylib`、`static_archive`）と、承認条件またはファイル畳み込みの資源上限を少なくとも一つ持つ。承認条件は `preserve_from`、`plan_from`、`native_probe`、空でない `native_headers`。旧版と計画の承認は完全な Git コミット ID で指定する。同じファイルに `baseline_evidence`、`allow_toolchain_change`、`revise_requirements` または `revise_requirements_for` も設定できる。ファイルは16 KiBまで。
 
 `deliver` が承認や成果物の種別を省略したときは設定から補う。指定した値が設定と異なると `release_policy_conflict` を返す。承認した改訂が設定に含まれる場合、同じ改訂だけを実施できる。応答には適用したファイルの `release_policy_sha256` が入る。通常発行・事前検証・候補選択は、検証後に設定を再読込みする。ハッシュが変わっていれば `release_policy_changed` を返して確定と発行を中止する。設定したファイルの読込み・構文・承認指定の失敗は `invalid_release_policy` として発行を止める。
 
@@ -1067,7 +1069,7 @@ Kernel は承認した出力との差をネイティブ実行で確認できた�
 
 C 公開入口の結果を引き継ぐ場合、承認側で `verify` に `export_library_evidence:true` を指定する。処理系が検証用の共有ライブラリを組み立て、その同じファイルの SHA-256 と合格した保持例の ID を `baseline_evidence.library` に返す。対象は結果を照合し、出力バッファがある場合はすべてに期待するバイト列を指定した C 公開入口。C が更新する長さをレコードで受ける場合は、例で指定したレコードのフィールドと出力バイトを記録する。旧例を候補に適用する際の長さの対応は C の引数位置で決まり、内部フィールドの並び順とは独立している。旧版に固定した外部アーカイブが後の環境で使えない場合も、その検証時点の結果を比較に引用できる。 `review` は旧例に `baseline_recorded:true`、記録全体に `baseline_evidence.library_sha256` を返し、候補の C 入口を実行する。最新環境で旧版を再現できるかの確認には、記録を使わない通常の比較を使用する。発行する実ファイルは `deliver` で検証する。
 
-発行したファイルの記録が必要な場合は、`deliver` に `artifact:"dylib"` と `export_library_evidence:true` を指定する。発行に成功した応答に、実ファイルの SHA-256 と、発行後に保存されたリビジョンの SPG に対する `baseline_evidence` が含まれる。対象となる保持例がそろわなければ確定前に失敗する。承認側は SPG と記録を同じコミットに保存し、配布ファイルを別の場所から取得した際は `library.sha256` と照合する。
+発行したファイルの記録が必要な場合は、`deliver` にライブラリの `artifact` と `export_library_evidence:true` を指定する。発行に成功した応答に、実ファイルの SHA-256 と、発行後に保存されたリビジョンの SPG に対する `baseline_evidence` が含まれる。対象となる保持例がそろわなければ確定前に失敗する。承認側は SPG と記録を同じコミットに保存し、配布ファイルを別の場所から取得した際は `library.sha256` と照合する。
 
 発行時に旧観測を適用するには、`deliver` の `preserve_from` に承認済みコミットの完全な ID、`baseline_evidence` にそのコミットに保存した JSON ファイル名を指定する。発行条件は旧観測に含まれる例を引用し、候補として発行するライブラリで条件を照合する。承認版の ABI、構造条件、追加の発行計画は通常どおり検査する。使用した記録と件数は `preservation.baseline_evidence` に入り、今回の発行物の新しい記録を出力する場合は `export_library_evidence:true` を併用できる。
 

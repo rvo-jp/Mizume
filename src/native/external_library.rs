@@ -98,6 +98,7 @@ pub(super) fn stage(source: Source<'_>) -> Outcome<Staged> {
     let staged = Staged {
         library: StagedLibrary {
             artifact: StagedBinary { binary, directory },
+            linked_archive: None,
             has_external: true,
         },
         fingerprint,

@@ -186,11 +186,11 @@ pub(super) fn deliver(
         if let Some(message) = artifact.fold_limit_error(args.max_fold_buffer_bytes, fold_options) {
             return Err(failure("invalid_arguments", None, message));
         }
-        if args.export_library_evidence && !matches!(artifact, native::DeliveryArtifact::Dylib) {
+        if args.export_library_evidence && !artifact.is_library() {
             return Err(failure(
                 "invalid_arguments",
                 None,
-                "library evidence requires artifact:dylib",
+                "library evidence requires artifact:dylib or artifact:static_archive",
             ));
         }
         let allow_toolchain_change = args.allow_toolchain_change.unwrap_or_default();

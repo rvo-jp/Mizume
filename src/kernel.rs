@@ -1266,7 +1266,7 @@ impl Kernel {
         artifact: &native::VerifiedArtifact,
     ) -> Outcome<evidence::Evidence> {
         let (digest, checked) = artifact.library_observations().ok_or_else(|| {
-            evidence::invalid("record observations from a verified shared-library artifact")
+            evidence::invalid("record observations from a verified native library artifact")
         })?;
         let graph = self.prepared_graph(&prepared.commit, self.draft()?);
         evidence::Evidence::observe(

@@ -131,12 +131,12 @@ pub(super) fn delivery_constraints(schema: &mut Value) {
                 {"if":enabled("dry_run"),"then":enabled("retain_preflight")} ]}
         },
         {
-            "if":{"required":["artifact"],"properties":{"artifact":{"const":"dylib"}}},
+            "if":{"required":["artifact"],"properties":{"artifact":{"not":{"const":"executable"}}}},
             "then":fold_options
         },
         {
             "if":enabled("export_library_evidence"),
-            "then":{"properties":{"artifact":{"const":"dylib"}}}
+            "then":{"properties":{"artifact":{"not":{"const":"executable"}}}}
         },
         {
             "if":{"required":["revise_requirements"],"properties":{"revise_requirements":{"minItems":1}}},

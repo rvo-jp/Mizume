@@ -197,10 +197,10 @@ impl Policy {
             .native_probe
             .as_ref()
             .is_some_and(|probe| probe.uses_export_coverage())
-            && (self.artifact != DeliveryArtifact::Dylib || self.preserve_from.is_none())
+            && (!self.artifact.is_library() || self.preserve_from.is_none())
         {
             return Err(invalid(
-                "C export probe coverage requires a shared library and an approved baseline",
+                "C export probe coverage requires a library and an approved baseline",
             ));
         }
         if self.preserve_from.is_none()
@@ -222,10 +222,7 @@ impl Policy {
                 "partition observations require a JSON file at the approved Git baseline",
             ));
         }
-        if !approval::valid(
-            &self.native_headers,
-            self.artifact == DeliveryArtifact::Dylib,
-        ) {
+        if !approval::valid(&self.native_headers, self.artifact.is_library()) {
             return Err(invalid(
                 "pin distinct archive and digest pairs with approved headers and one archive owner for each result source",
             ));
@@ -237,7 +234,7 @@ impl Policy {
         }
         let histories = BTreeSet::from_iter(self.history_independent.iter().copied());
         if !histories.is_empty()
-            && (self.artifact != DeliveryArtifact::Dylib
+            && (!self.artifact.is_library()
                 || self.preserve_from.is_none()
                 || histories.contains(&Id(0))
                 || histories.len() != self.history_independent.len()

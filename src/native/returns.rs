@@ -413,7 +413,7 @@ fn run_linked_batch(
     if let Some(library) = staged_library {
         c_abi::loader(
             &mut ir,
-            &library.artifact.binary,
+            library.loadable_path(),
             boundaries.iter().map(|(&id, &(symbol, _, _))| (id, symbol)),
             Host::required()?.dlopen_flags(),
         );
