@@ -128,6 +128,27 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_authority
 
 差分は版と ID の複合主キーで検索した。独立した枝で、削除済みノードが祖先から復活せず、未確定の枝と親版を復元できることも確認した。同じ13版を保持した Git のオブジェクトは、格納直後6.6 MB、パック後0.44 MBだった。この試作の全体復元は Python でノードごとにデコードする。保存時の差分抽出・ハッシュ計算・検証時間は測定範囲外で、現行 Kernel は起動時に全体を読む。製品に使う判断には、全体読込みを省く局所照会と全体復元の費用を同時に確かめる。 [試行データ](measurements/snapshot-deltas/results.json)・[再現コード](../benchmarks/migration/snapshot_deltas.py)
 
+#### 内容のハッシュでノード区間を共有する試作
+
+SQLite に区間ごとの内容と、その SHA-256 を列挙するマニフェストを格納した。確定参照はマニフェストを指し、一ノードの照会は対応する区間を取得する。マニフェストと読み出した区間のハッシュを照合する。書き込みは変更した区間だけを作り直す。
+
+約6万ノードの SPG を実際の Kernel で12回編集し、同じノードと版を各方式に格納した。保存と確定参照更新の中央値は次のとおり。単位はミリ秒。
+
+| 一回に変える区間 | JSON全体 | JSONB全体 | ノード差分 | 区間共有 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 23.18 | 20.88 | 1.43 | 2.31 |
+| 8 | 21.15 | 20.26 | 1.44 | 12.43 |
+| 59 | 19.76 | 20.08 | 1.58 | 89.17 |
+
+12版目の一ノード照会は区間共有で1.07〜1.13 ms、ノード差分で0.69〜0.71 msだった。全体復元は区間共有で44〜47 ms、ノード差分で123〜125 ms、JSONB全体で39〜40 ms。区間共有の保存量は1区間変更で4.16 MB、全59区間変更で47.30 MB。ノード差分は8.6〜8.7 MBだった。1区間変更の同じ履歴を Git でパックすると0.44 MBだった。
+
+全12版の復元を元の SPG と照合し、復元した最終版の保持例をネイティブ実行した。古い版から確定する操作と、読み出したマニフェスト・区間の破損を拒否した。区間共有は局所変更と全体復元を組み合わせる余地がある。広範囲の更新にかかる書き込みと、確定参照を保護する設計を含めて評価する。計測は入力となる変更を Kernel が確定した後の、Python と SQLite による格納・復元の範囲。 [1区間](measurements/snapshot-deltas/pages-1.json)・[8区間](measurements/snapshot-deltas/pages-8.json)・[59区間](measurements/snapshot-deltas/pages-59.json)
+
+```sh
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_deltas \
+  target/release/mizume --pages-per-edit 8
+```
+
 ```sh
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_deltas /path/to/mizume
 ```
