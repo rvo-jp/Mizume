@@ -1,0 +1,32 @@
+{
+  "source_archive": {
+    "commit": "3950a4a888e953b59ac51e0f82eec6766cc7a633",
+    "tar_sha256": "d9ccb3b3ed5d676df61772b050be7f284a674770a9f5cbe609e59ee7a7943d1b"
+  },
+  "compiler": "rustc 1.89.0 (29483883e 2025-08-04)",
+  "mizume_version": "mizume 0.1.0",
+  "macos_arm64": {
+    "os_version": "26.6.2",
+    "cargo_build": "cargo +1.89.0 build --release --locked",
+    "separate_source_directories": 2,
+    "binary_bytes": 9489808,
+    "sha256": "e823ead2c7cb5707ad2ea10c54637e73af5bc3b85eb658acfd6128baf0dd4029",
+    "same_bytes": true,
+    "demo_exit_codes": [
+      30,
+      56
+    ],
+    "legacy_snapshots_read": [
+      "hex-handoff-504aeb6d.spg.json",
+      "rle-bulk-c8ebeb30.spg.json",
+      "rle-handoff-cffcfd5f.spg.json"
+    ]
+  },
+  "debian_aarch64": {
+    "debian": "13",
+    "cargo_test": "cargo +1.89.0 test --locked -j1",
+    "rust_passed": 93,
+    "unit": 26,
+    "integration": 67
+  }
+}
