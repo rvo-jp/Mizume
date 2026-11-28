@@ -177,6 +177,20 @@ MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.snapshot_deltas \
   /path/to/mizume --pages-per-edit 8
 ```
 
+#### ノード区間をファイルとして保存する試作
+
+ノード表のID区間を一ファイルずつ保存し、確定版のファイルは各区間の SHA-256 を記録する。変更した区間の内容を同期してから確定版を置き換える。確定の競合、区間の破損・欠落を拒否し、後の版を保存しても前の参照から同じグラフを復元できた。各比較では同じ処理系で、従来の整形済み JSON、同じ圧縮規則を使う空白の少ない JSON、区間ファイルを切り替えた。応答と読み直したグラフは一致した。
+
+| SPG と編集 | 整形 JSON | コンパクト JSON | 区間ファイル |
+| --- | ---: | ---: | ---: |
+| 約6万ノード、12回 | 385.7 ms | 311.4 ms | 335.7 ms |
+| 約15万ノード、12回 | 1,030.2 ms | 845.7 ms | 762.9 ms |
+| ID がまばらな約1,200ノード、8回 | 53.2 ms | 46.7 ms | 273.4 ms |
+
+macOS arm64 で各5回の中央値。先に各形式で一版保存し、MCP の開始から一連の確定が終わるまでを測った。毎回の結果は別に読み直した。約1.8万ノードの疎な SPG では、最初の変換が35秒の上限に達した。8 KiB の同じバイト入力を16件持つ版では、既存のコンパクト JSON が15.2 kB、区間ファイルの合計が470.9 kBになった。少数の変更時に書くノードを減らせるが、独立ファイルの同期と、バイト入力共有の扱いに課題があるため、本体へ取り込まなかった。 [測定とタイムアウト](measurements/page-file-store/results.json)
+
+ローカル研究ブランチ `research/page-file-store` の `114bce4` で処理系をビルドし、`python3 -m benchmarks.migration.paged_store target/release/mizume --repetitions 5` を実行する。
+
 ## ネイティブ出力のアーキテクチャ
 
 macOS の arm64・x86_64 では Clang に処理系のアーキテクチャを渡し、GNU/Linux では `aarch64-unknown-linux-gnu` または `x86_64-unknown-linux-gnu` を渡す。実行ファイル・オブジェクト・動的ライブラリの生成、試験用ビルド、C ヘッダーの照合が同じターゲットを使う。外部の静的アーカイブはハッシュを固定する。OS ごとに別のアーカイブを使う場合も、共有依存の同じ ID に各ハッシュを登録できる。macOS のユニバーサル静的アーカイブはハッシュの確認後に該当部分を選ぶ。Linux は ELF のシンボル表を照合し、動的ライブラリに宣言済みの C シンボルだけを公開する。 [CRC32C の macOS 検証](benchmarks/CRC32C_BENCHMARK.md#macos-の両アーキテクチャで依存を共有する)・[Linux の外部依存](benchmarks/CRC32C_BENCHMARK.md#linux-aarch64-で既存の-c-利用側を使う)
