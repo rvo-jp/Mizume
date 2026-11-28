@@ -1,7 +1,7 @@
 mod incoming;
 mod node_table;
 
-pub(crate) use node_table::NodeTable;
+pub(crate) use node_table::{DeclarationKind, NodeTable};
 
 use crate::check::Analysis;
 use serde::{Deserialize, Serialize};
@@ -2101,30 +2101,12 @@ impl Graph {
         sites
     }
 
-    pub fn function_memberships(&self) -> BTreeMap<Id, Membership> {
-        let mut memberships = BTreeMap::new();
-        for (&module, node) in &self.nodes {
-            if let Node::Module {
-                functions, exports, ..
-            } = node
-            {
-                let exports: BTreeSet<_> = exports.iter().collect();
-                for function in functions {
-                    memberships.insert(
-                        *function,
-                        Membership {
-                            module,
-                            exported: exports.contains(function),
-                        },
-                    );
-                }
-            }
-        }
-        memberships
+    pub fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
+        self.nodes.function_memberships()
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Membership {
     pub module: Id,
     pub exported: bool,

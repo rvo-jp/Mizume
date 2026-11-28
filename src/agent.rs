@@ -16,7 +16,7 @@ use crate::{
     digest::is_sha256,
     effects::EffectIndex,
     kernel::{EditChecks, Kernel, Outcome, failure},
-    model::{EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
+    model::{DeclarationKind, EdgeKind, FileEffect, Graph, Id, Input, Literal, Node},
     native,
     protocol::{Reply, Request, execute},
     refactor::{IdOrName, PublicMigration, resolve_module},
@@ -32,7 +32,7 @@ use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsStr,
-    ops::Bound::{Excluded, Unbounded},
+    ops::Bound::{self, Excluded, Unbounded},
     path::PathBuf,
 };
 
@@ -679,11 +679,32 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
         };
         Some((id, summary))
     };
+    let named;
+    let rows: Box<dyn Iterator<Item = (&Id, &Node)>> = if names.is_empty() {
+        Box::new(graph.nodes.range_from(after))
+    } else {
+        let kind = if c_api {
+            DeclarationKind::CExport
+        } else {
+            DeclarationKind::Function
+        };
+        let mut ids: Vec<_> = names
+            .iter()
+            .flat_map(|name| graph.nodes.named(kind, name))
+            .copied()
+            .collect();
+        ids.sort_unstable();
+        let start = match after {
+            Bound::Included(limit) => ids.partition_point(|id| *id < limit),
+            Bound::Excluded(limit) => ids.partition_point(|id| *id <= limit),
+            Bound::Unbounded => 0,
+        };
+        named = ids;
+        Box::new(named[start..].iter().map(|id| (id, &graph.nodes[id])))
+    };
     if args.case_decision || args.for_call.is_some() {
         let mut missing = names.clone();
-        let candidates: Vec<_> = graph
-            .nodes
-            .iter()
+        let candidates: Vec<_> = rows
             .filter_map(|(&id, node)| {
                 let (function, name) = match node {
                     Node::Function { name, .. } if !c_api => (id, name),
@@ -721,9 +742,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
             },
         );
     }
-    let mut roots: Vec<_> = graph
-        .nodes
-        .range_from(after)
+    let mut roots: Vec<_> = rows
         .filter_map(|(&id, node)| summarize(id, node))
         .take(PAGE + 1)
         .collect();

@@ -1604,7 +1604,7 @@ struct Checker<'a> {
     graph: &'a Graph,
     analysis: Analysis,
     functions: Option<FunctionCandidates>,
-    memberships: BTreeMap<Id, Membership>,
+    memberships: Arc<BTreeMap<Id, Membership>>,
 }
 
 #[derive(Default)]

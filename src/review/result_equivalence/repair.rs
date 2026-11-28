@@ -287,8 +287,8 @@ fn authorize_module_restoration(
     // C exports already require membership in a public module.
     let mut uncovered: BTreeSet<_> = graph
         .function_memberships()
-        .into_iter()
-        .filter_map(|(function, member)| member.exported.then_some(function))
+        .iter()
+        .filter_map(|(&function, member)| member.exported.then_some(function))
         .chain(graph.entry)
         .filter(|function| affected.contains(function))
         .collect();

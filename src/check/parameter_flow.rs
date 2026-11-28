@@ -29,8 +29,8 @@ impl CallIndex {
         }
         let mut public: BTreeSet<_> = graph
             .function_memberships()
-            .into_iter()
-            .filter_map(|(function, member)| member.exported.then_some(function))
+            .iter()
+            .filter_map(|(&function, member)| member.exported.then_some(function))
             .collect();
         public.extend(graph.entry);
         Self {

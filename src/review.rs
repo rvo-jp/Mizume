@@ -208,8 +208,8 @@ impl<T: Copy> Item<T> {
 pub(crate) struct Comparison {
     baseline: AlignedBase,
     candidate: Arc<Graph>,
-    base_members: BTreeMap<Id, Membership>,
-    current_members: BTreeMap<Id, Membership>,
+    base_members: Arc<BTreeMap<Id, Membership>>,
+    current_members: Arc<BTreeMap<Id, Membership>>,
     seeds: BTreeSet<Id>,
     requirements: BTreeMap<Id, Item<Requirement>>,
     boundaries: BTreeMap<Id, Item<BoundaryEvidence>>,

@@ -1267,6 +1267,21 @@ fn mcp_named_overview_projects_signatures_and_keeps_large_details_on_demand() {
     let expanded = tool(&mut session, "overview", explicit).1;
     assert_eq!(expanded["nodes"]["2"]["name"], long_name);
     assert!(expanded["roots"][1].get("parameters").is_none());
+
+    let (failed, renamed) = tool(
+        &mut session,
+        "apply",
+        json!({"revision":1,"edits":[{"op":"replace","id":5,"node":{
+            "kind":"function","name":"check_packet","params":[6,7],"body":8,"returns":"bool","result":9
+        }}]}),
+    );
+    assert!(!failed, "{renamed}");
+    let names = json!(["process_packet", "check_packet", "large"]);
+    let (failed, current) = tool(&mut session, "overview", json!({"names":names,"after":1}));
+    assert!(!failed, "{current}");
+    assert_eq!(current["roots"].as_array().unwrap().len(), 1);
+    assert_eq!(current["roots"][0]["name"], "check_packet");
+    assert_eq!(current["roots"][0]["id"], 5);
     session.close();
 }
 

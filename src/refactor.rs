@@ -22,8 +22,8 @@ use crate::{
     kernel::{Outcome, failure, insert_node},
     library,
     model::{
-        ApprovedPostcondition, CAbiType, CArgument, CExportLayout, CSignature, Delegation, Graph,
-        Id, Input, Literal, Membership, Node, ReturnValue,
+        ApprovedPostcondition, CAbiType, CArgument, CExportLayout, CSignature, DeclarationKind,
+        Delegation, Graph, Id, Input, Literal, Membership, Node, ReturnValue,
     },
 };
 pub(crate) use audit::MigrationReceipt;
@@ -36,10 +36,7 @@ pub(crate) use pipeline_plan::{PipelinePlan, PlannedPipeline};
 pub(crate) use reference_records::{InheritedReferenceExamples, ReferenceRecordExamples};
 pub(crate) use result_details::{ExposeResultDetails, ExposedResultDetails};
 use serde::{Deserialize, Serialize};
-use std::{
-    cell::LazyCell,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(untagged, deny_unknown_fields)]
@@ -667,12 +664,11 @@ pub(crate) fn resolve_module(graph: &Graph, selector: &IdOrName) -> Outcome<Id> 
         IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
         IdOrName::Id(id) => Err(failure("invalid_module", *id, "expected a module ID")),
         IdOrName::Name(name) => unique_named(
-            graph.nodes.iter().filter_map(|(&id, node)| match node {
-                Node::Module {
-                    name: candidate, ..
-                } if candidate == name => Some(id),
-                _ => None,
-            }),
+            graph
+                .nodes
+                .named(DeclarationKind::Module, name)
+                .iter()
+                .copied(),
             "module",
             name,
             None,
@@ -685,27 +681,8 @@ fn public_targets(
     function: &PublicFunction,
     caller_modules: &[IdOrName],
 ) -> Outcome<(Id, BTreeSet<Id>)> {
-    // With stable IDs the existing path needs no display-name index.
-    let named_modules = LazyCell::new(|| {
-        let mut names: BTreeMap<&str, Vec<Id>> = BTreeMap::new();
-        for (&id, node) in &graph.nodes {
-            if let Node::Module { name, .. } = node {
-                names.entry(name).or_default().push(id);
-            }
-        }
-        names
-    });
     let resolve_module = |selection: &IdOrName, invalid: &'static str| match selection {
-        IdOrName::Name(name) => unique_named(
-            named_modules
-                .get(name.as_str())
-                .into_iter()
-                .flatten()
-                .copied(),
-            "module",
-            name,
-            None,
-        ),
+        IdOrName::Name(_) => resolve_module(graph, selection),
         IdOrName::Id(id) if matches!(graph.nodes.get(id), Some(Node::Module { .. })) => Ok(*id),
         IdOrName::Id(id) => Err(failure(invalid, *id, "expected an existing module ID")),
     };

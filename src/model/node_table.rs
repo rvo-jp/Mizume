@@ -1,10 +1,10 @@
 //! Keep immutable node pages shared when a draft changes only part of a graph.
 
-use super::{Id, Node, StructuralInputs, incoming::Incoming};
+use super::{Id, Membership, Node, StructuralInputs, incoming::Incoming};
 use crate::{check::Analysis, effects::EffectIndex};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
 use std::{
-    collections::{BTreeMap, btree_map},
+    collections::{BTreeMap, BTreeSet, btree_map},
     fmt,
     iter::{FlatMap, Map},
     ops::{Bound, Index},
@@ -30,6 +30,42 @@ struct Storage {
     incoming: OnceLock<Incoming>,
     analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
     effects: OnceLock<Arc<EffectIndex>>,
+    memberships: OnceLock<Arc<BTreeMap<Id, Membership>>>,
+    names: OnceLock<DeclarationNames>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum DeclarationKind {
+    Function,
+    CExport,
+    Module,
+}
+
+#[derive(Debug, Default)]
+struct DeclarationNames {
+    functions: BTreeMap<String, Vec<Id>>,
+    c_exports: BTreeMap<String, Vec<Id>>,
+    modules: BTreeMap<String, Vec<Id>>,
+}
+
+impl DeclarationNames {
+    fn collect(nodes: &NodeTable) -> Self {
+        let mut names = Self::default();
+        for (&id, node) in nodes {
+            let (index, name) = match node {
+                Node::Function { name, .. } => (&mut names.functions, name),
+                Node::CExport { symbol, .. } => (&mut names.c_exports, symbol),
+                Node::Module { name, .. } => (&mut names.modules, name),
+                _ => continue,
+            };
+            if let Some(ids) = index.get_mut(name) {
+                ids.push(id);
+            } else {
+                index.insert(name.clone(), vec![id]);
+            }
+        }
+        names
+    }
 }
 
 impl Clone for Storage {
@@ -52,7 +88,43 @@ impl NodeTable {
         storage.incoming.take();
         storage.analysis.take();
         storage.effects.take();
+        storage.memberships.take();
+        storage.names.take();
         storage
+    }
+
+    pub(crate) fn named(&self, kind: DeclarationKind, name: &str) -> &[Id] {
+        let names = self.0.names.get_or_init(|| DeclarationNames::collect(self));
+        let index = match kind {
+            DeclarationKind::Function => &names.functions,
+            DeclarationKind::CExport => &names.c_exports,
+            DeclarationKind::Module => &names.modules,
+        };
+        index.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn function_memberships(&self) -> Arc<BTreeMap<Id, Membership>> {
+        Arc::clone(self.0.memberships.get_or_init(|| {
+            let mut memberships = BTreeMap::new();
+            for (&module, node) in self {
+                if let Node::Module {
+                    functions, exports, ..
+                } = node
+                {
+                    let exports: BTreeSet<_> = exports.iter().collect();
+                    for function in functions {
+                        memberships.insert(
+                            *function,
+                            Membership {
+                                module,
+                                exported: exports.contains(function),
+                            },
+                        );
+                    }
+                }
+            }
+            Arc::new(memberships)
+        }))
     }
 
     pub(crate) fn effect_index(
