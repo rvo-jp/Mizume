@@ -9,9 +9,9 @@ from unittest.mock import patch
 from benchmarks.migration.api_migration import ARTIFACTS
 from benchmarks.support import ROOT
 from benchmarks.agents.compare import record_mizume_result
-from benchmarks.migration.migration_replay import restore
-from benchmarks.recovery.recovery_examples import ORIGIN, SOURCE_DIR, handoffs
-from benchmarks.recovery.recovery_trials import (AUDIT_SHA256, COMPARISON_MODEL, EXPECTED, ORIGIN_SHA256, REPAIR_BINARIES, audited_inputs,
+from benchmarks.migration.migration_replay import digest, restore, sources
+from benchmarks.recovery.recovery_examples import ORIGIN, SOURCE_DIR, handoffs, install
+from benchmarks.recovery.recovery_trials import (AUDIT_SHA256, CASES, COMPARISON_MODEL, EXPECTED, ORIGIN_SHA256, REPAIR_BINARIES, audited_inputs,
                              check_repair_receipts, conditions, passed, repair_usage, schedule, summarize, trial)
 
 
@@ -38,13 +38,29 @@ class RecoveryTrialTests(unittest.TestCase):
                     "output_tokens": 80, "seconds": 1, "tool_calls": 2, "within_token_budget": True,
                     "observed_only_mizume_tools": arm == "mizume", "mizume_trace": [{"committed_revision": 9}]}
 
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            archived, current = work / "archived", work / "current"
+            key = (1, "mizume", True)
+            restore(SOURCE_DIR, inputs[key], archived)
+            restore(SOURCE_DIR, inputs[1, "mizume", False], current)
+            install("mizume", current, binary, CASES)
+            files = sources(current, "mizume")
+            artifact = ARTIFACTS["mizume"]
+            self.assertEqual(json.loads(files[artifact]), json.loads((archived / artifact).read_bytes()))
+            # Historical reports still require the original byte digest. The live trial uses this build's bytes.
+            live_inputs = {**inputs, key: digest(files)}
+
         with tempfile.TemporaryDirectory() as tmp, patch("benchmarks.recovery.recovery_trials.launch", side_effect=repair):
             directory = Path(tmp)
+            if live_inputs[1, "mizume", True] != inputs[1, "mizume", True]:
+                with self.assertRaisesRegex(ValueError, "agent input differs"):
+                    trial(args, (1, "mizume", True), inputs, Path("lsp_query.py"), directory)
             samples = {}
             for arm in ARTIFACTS:
                 for supplied in (False, True):
                     key = (1, arm, supplied)
-                    row = trial(args, key, inputs, Path("lsp_query.py"), directory)
+                    row = trial(args, key, live_inputs, Path("lsp_query.py"), directory)
                     self.assertTrue(row["passed"], row)
                     if supplied:
                         self.assertEqual(row["example_results"], EXPECTED)
