@@ -284,7 +284,7 @@ pub(crate) fn retention_unavailable() -> crate::kernel::Failure {
     failure(
         "preflight_retention_unavailable",
         None,
-        "retain a preview without external probes, observation files, or approved solver receipts. Static native dependencies require host approval",
+        "retain a preview without external observation files or approved solver receipts. Static native dependencies and native probes require host opt-in",
     )
 }
 

@@ -1462,7 +1462,7 @@ impl Kernel {
 
     pub(crate) fn finish_release(
         &mut self,
-        mut release: VerifiedRelease,
+        release: VerifiedRelease,
         dry_run: bool,
     ) -> Outcome<(Commit, Option<native::release_probe::Receipt>)> {
         let commit = if dry_run || release.commit.receipt.revision == self.committed.revision {
@@ -1474,9 +1474,6 @@ impl Kernel {
         } else {
             self.save_commit(release.commit)?
         };
-        if dry_run && let Some(probe) = &mut release.probe {
-            probe.event_contract = None;
-        }
         Ok((commit, release.probe))
     }
 

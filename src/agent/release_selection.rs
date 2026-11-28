@@ -241,7 +241,7 @@ pub(super) fn select_release(
         }
     }
     response["release_selection"] = comparison;
-    artifact.report(&publication, probe, Some(&expected), &mut response);
+    artifact.report(&publication, probe.as_ref(), Some(&expected), &mut response);
     Ok(response)
 }
 

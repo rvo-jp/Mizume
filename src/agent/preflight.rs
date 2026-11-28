@@ -87,7 +87,7 @@ impl RetainedPreflight {
             mut preview,
             ..
         } = slot.take().expect("the retained request matched");
-        let (commit, _) = kernel.finish_detached_release(draft, release)?;
+        let (commit, probe) = kernel.finish_detached_release(draft, release)?;
         let receipt = preview
             .as_object_mut()
             .expect("preflight receipt is an object");
@@ -96,12 +96,21 @@ impl RetainedPreflight {
         preview["revision"] = json!(commit.revision);
         if artifact.publish(&output, Some(&preflight.artifact_sha256), &mut preview) {
             preview["artifact"]["status"] = json!("published");
+            if let Some(probe) = probe {
+                preview["native_probe"] = json!(probe);
+            }
         } else {
-            preview.as_object_mut().unwrap().remove("preflight_sha256");
-            preview
+            let receipt = preview
                 .as_object_mut()
-                .unwrap()
-                .remove("preflight_allocation_nonce");
+                .expect("preflight receipt is an object");
+            for field in [
+                "preflight_sha256",
+                "preflight_allocation_nonce",
+                "native_probe",
+                "baseline_evidence",
+            ] {
+                receipt.remove(field);
+            }
         }
         Ok(preview)
     }

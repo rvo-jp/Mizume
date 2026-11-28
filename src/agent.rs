@@ -654,7 +654,9 @@ pub fn call(
                     .is_some_and(|policy| policy.fields.retain_native_preflight);
                 if !publication.dry_run
                     || publication.policy_sha256.is_none()
-                    || publication.native_probe.is_some()
+                    || publication
+                        .native_probe
+                        .is_some_and(|probe| !probe.retain_preflight)
                     || (!publication.native_headers.is_empty() && !retain_native)
                     || !publication.history_independent.is_empty()
                     || publication.baseline_evidence.is_some()
@@ -1697,7 +1699,7 @@ fn apply_checked(
                 response["candidate_revision"] = json!(commit.revision);
                 artifact.report(
                     publication,
-                    None,
+                    release.probe.as_ref(),
                     Some(&preflight.artifact_sha256),
                     &mut response,
                 );
@@ -1761,7 +1763,7 @@ fn apply_checked(
         if let Some((publication, artifact, probe, preflight)) = staged {
             if artifact.report(
                 publication,
-                probe,
+                probe.as_ref(),
                 preflight
                     .as_ref()
                     .map(|value| value.artifact_sha256.as_str()),
@@ -1855,7 +1857,7 @@ impl ReleaseArtifact {
     fn report(
         &self,
         publication: &Publication<'_>,
-        probe: Option<native::release_probe::Receipt>,
+        probe: Option<&native::release_probe::Receipt>,
         reported_sha256: Option<&str>,
         response: &mut Value,
     ) -> bool {
@@ -1875,8 +1877,8 @@ impl ReleaseArtifact {
         let path = publication.path;
         // The graph has already been committed. A conflicting output must not undo it.
         if !publication.dry_run {
-            let digest = reported_sha256
-                .or_else(|| probe.as_ref().map(|probe| probe.artifact_sha256.as_str()));
+            let digest =
+                reported_sha256.or_else(|| probe.map(|probe| probe.artifact_sha256.as_str()));
             if !self.publish(path, digest, response) {
                 return false;
             }
@@ -1885,7 +1887,11 @@ impl ReleaseArtifact {
             response["baseline_evidence"] = json!(evidence);
         }
         if let Some(probe) = probe {
-            response["native_probe"] = json!(probe);
+            let mut receipt = json!(probe);
+            if publication.dry_run {
+                receipt.as_object_mut().unwrap().remove("event_contract");
+            }
+            response["native_probe"] = receipt;
         }
         let status = if publication.dry_run {
             "verified"

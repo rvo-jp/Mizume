@@ -1,14 +1,17 @@
 """Validate event contracts with actual probes and the publication transaction."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+from subprocess import run
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
 from benchmarks.migration.api_migration import ROOT
 from benchmarks.migration.concurrent_git import git
+from benchmarks.migration.retained_preflight import confirmation, project
 from benchmarks.migration.test_release_probe import compile_probe, initialized_executable
 from benchmarks.recovery.literal_repair_replay import call
 
@@ -48,6 +51,60 @@ class ReleaseProbeEventsTests(TestCase):
             self.assertEqual(report["native_probe"]["checked_event_cases"], 8)
             self.assertEqual(report["native_probe"]["metrics"], {"scenarios": 2})
             self.assertNotIn("event_contract", report["native_probe"])
+
+    def test_retained_probe_exports_the_contract_only_on_publication(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            graph = initialized_executable(self.binary, root)
+            saved = graph.read_bytes()
+            marker = root / "probe-invocations"
+            observer = compile_probe(root, "observer", f"""
+#include <stdio.h>
+int main(int argc, char **argv) {{
+    if (argc != 3) return 10;
+    FILE *run = fopen({json.dumps(str(marker))}, "ab");
+    if (!run || fputc('1', run) == EOF || fclose(run)) return 11;
+    FILE *report = fopen(argv[2], "wb");
+    if (!report || fputs({json.dumps(json.dumps(OBSERVED))}, report) == EOF || fclose(report)) return 12;
+    return 0;
+}}
+""")
+            policy = root / "policy.json"
+            probe = dict(observer, events=EVENTS, export_event_contract=True)
+            fields = dict(format=1, artifact="executable", native_probe=probe)
+            policy.write_text(json.dumps(fields))
+            destination = root / "verified"
+            proposal = dict(revision=1, edits=[], output=destination.name, dry_run=True,
+                            retain_preflight=True)
+            with project(self.binary, graph, policy) as exchange:
+                exchange(proposal, code="preflight_retention_unavailable")
+                self.assertFalse(marker.exists())
+                probe["retain_preflight"] = True
+                approved = json.dumps(fields)
+                policy.write_text(approved)
+                preview, _ = exchange(proposal)
+                self.assertTrue(preview["retained_preflight"])
+                self.assertEqual(preview["native_probe"]["checked_event_cases"], 8)
+                self.assertNotIn("event_contract", preview["native_probe"])
+                self.assertEqual(graph.read_bytes(), saved)
+                self.assertFalse(destination.exists())
+
+                policy.write_text(approved + "\n")
+                exchange(confirmation(preview), code="release_policy_changed")
+                self.assertFalse(destination.exists())
+                policy.write_text(approved)
+                Path(observer["executable"]).unlink()
+                accepted, _ = exchange(confirmation(preview))
+                exchange(confirmation(preview), code="preflight_not_retained")
+            self.assertEqual(marker.read_bytes(), b"1")
+            self.assertEqual(graph.read_bytes(), saved)
+            self.assertEqual(accepted["artifact"]["status"], "published")
+            native = accepted["native_probe"]
+            contract = native.pop("event_contract")
+            self.assertEqual(native, preview["native_probe"])
+            self.assertEqual(contract["events"], dict(EVENTS, follow_exports=False))
+            self.assertEqual(native["artifact_sha256"], sha256(destination.read_bytes()).hexdigest())
+            self.assertEqual(run([destination], check=False, timeout=5).returncode, 17)
 
     def test_rejects_incomplete_duplicate_and_ill_formed_reports(self):
         invalid_policy = dict(EVENTS, cases={"failed": [ERROR, ROW, END]})

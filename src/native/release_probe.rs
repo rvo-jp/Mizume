@@ -36,6 +36,8 @@ pub(crate) struct Approval {
     executable: PathBuf,
     sha256: String,
     #[serde(default)]
+    pub(crate) retain_preflight: bool,
+    #[serde(default)]
     metrics: bool,
     #[serde(default)]
     c_exports_using: Option<ExportCoverage>,
@@ -125,7 +127,7 @@ pub(crate) struct Receipt {
     #[serde(skip_serializing_if = "Option::is_none")]
     checked_event_cases: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) event_contract: Option<Box<RawValue>>,
+    event_contract: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     inherited_event_views: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
