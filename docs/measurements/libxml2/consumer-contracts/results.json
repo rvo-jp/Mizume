@@ -1,0 +1,151 @@
+{
+  "libxml2": {
+    "2.13.8": "eb0a2f2b91566384f378d870ffcd69c0a24162cc",
+    "2.14.6": "d23960a130c5bb82779c9405fbbf85e65fb3c57c",
+    "2.15.0": "0bea77c8289324483c0504d36ac730bb03f6a70b"
+  },
+  "libxslt": "71be7a32637760d769b193d95e0c745ecb86b679",
+  "lxml": "283d02ec8966c0e99f4666dc7bdd936479e97246",
+  "observations": {
+    "2.13.8": {
+      "libxml": [
+        2,
+        13,
+        8
+      ],
+      "libxslt": [
+        1,
+        1,
+        43
+      ],
+      "html": {
+        "tail": "\r\n",
+        "inner_text": "\r\n",
+        "with_tail": "<div><p>Some text<i>\r\n</i></p></div>\r\n",
+        "without_tail": "<div><p>Some text<i>\r\n</i></p></div>"
+      },
+      "xpath": {
+        "class": "XPathEvalError",
+        "category": "XPATH_UNDEF_PREFIX_ERROR",
+        "message": "Undefined namespace prefix"
+      },
+      "input": {
+        "fixture.xml": {
+          "false": {
+            "title": "Native"
+          },
+          "true": {
+            "title": "Native"
+          }
+        },
+        "fixture.xml.gz": {
+          "false": {
+            "title": "Native"
+          },
+          "true": {
+            "title": "Native"
+          }
+        }
+      },
+      "gzip_output": {
+        "format": "1f8b08",
+        "html": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n<html><head>\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n<title>Foo</title>\n</head></html>\n",
+        "title": "Foo"
+      }
+    },
+    "2.14.6": {
+      "libxml": [
+        2,
+        14,
+        6
+      ],
+      "libxslt": [
+        1,
+        1,
+        43
+      ],
+      "html": {
+        "tail": "\n",
+        "inner_text": "\n",
+        "with_tail": "<div><p>Some text<i>\n</i></p></div>\n",
+        "without_tail": "<div><p>Some text<i>\n</i></p></div>"
+      },
+      "xpath": {
+        "class": "XPathEvalError",
+        "category": "XPATH_UNDEF_PREFIX_ERROR",
+        "message": "Undefined namespace prefix"
+      },
+      "input": {
+        "fixture.xml": {
+          "false": {
+            "title": "Native"
+          },
+          "true": {
+            "title": "Native"
+          }
+        },
+        "fixture.xml.gz": {
+          "false": {
+            "title": "Native"
+          },
+          "true": {
+            "title": "Native"
+          }
+        }
+      },
+      "gzip_output": {
+        "format": "1f8b08",
+        "html": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n<html><head>\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n<title>Foo</title>\n</head></html>\n",
+        "title": "Foo"
+      }
+    },
+    "2.15.0": {
+      "libxml": [
+        2,
+        15,
+        0
+      ],
+      "libxslt": [
+        1,
+        1,
+        43
+      ],
+      "html": {
+        "tail": "\n",
+        "inner_text": "\n",
+        "with_tail": "<div><p>Some text<i>\n</i></p></div>\n",
+        "without_tail": "<div><p>Some text<i>\n</i></p></div>"
+      },
+      "xpath": {
+        "class": "XPathEvalError",
+        "category": "XPATH_UNDEF_PREFIX_ERROR",
+        "message": "Undefined namespace prefix: unknown"
+      },
+      "input": {
+        "fixture.xml": {
+          "false": {
+            "title": "Native"
+          },
+          "true": {
+            "title": "Native"
+          }
+        },
+        "fixture.xml.gz": {
+          "false": {
+            "class": "XMLSyntaxError",
+            "category": "ERR_DOCUMENT_EMPTY",
+            "message": "Start tag expected, '<' not found"
+          },
+          "true": {
+            "title": "Native"
+          }
+        }
+      },
+      "gzip_output": {
+        "format": "1f8b08",
+        "html": "<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n<html><head>\n<meta charset=\"UTF-8\">\n<title>Foo</title>\n</head></html>\n",
+        "title": "Foo"
+      }
+    }
+  }
+}
