@@ -1114,7 +1114,7 @@ MCP またはシェルで `recover {}` を呼ぶと、Kernel が現在の確定�
 
 複数のモジュール条件で回帰を直す場合は、`repair_independent:true` を指定できる。保持例と直接の同値条件が開始時に合格している場合に限り、モジュール条件ごとに一意な演算子・リテラル修復を探す。修復先から呼び出し元に向かって辿った関数集合が重ならない場合は、まとめて検証し、一つのトランザクションで確定する。共有の呼び出し元がある場合はスナップショットを保って `overlapping_expression_recovery` を返す。成功時は `restored_expressions` に各修復と参照コミットが入る。
 
-確定前に残るすべての実行条件と証明を確認する。共有関数の修復で依存モジュールの証明も通れば一度に確定できる。他の関数に独立した故障が残れば確定を拒否する。成功応答は `revision`、`anchor_commit`、`reference_commit`、選んだ修復、`verified_requirements` と確認した証明の要求 ID を含む。 [PNG の局所復旧](studies/RESULT_POSTCONDITIONS.md#保存例を通る故障を同じ関数内で復旧する)・[SQLite の式の再構築](studies/AFFINE_SYNTHESIS.md#保存例を通る回帰から復旧する)
+確定前に残るすべての実行条件と証明を確認する。保存例・証明のどちらから復旧した場合も、確定直前に保存済み SPG と Git HEAD の変化を検査する。変化を検出した場合は確定を拒否する。共有関数の修復で依存モジュールの証明も通れば一度に確定できる。他の関数に独立した故障が残れば確定を拒否する。成功応答は `revision`、`anchor_commit`、`reference_commit`、選んだ修復、`verified_requirements` と確認した証明の要求 ID を含む。 [PNG の局所復旧](studies/RESULT_POSTCONDITIONS.md#保存例を通る故障を同じ関数内で復旧する)・[SQLite の式の再構築](studies/AFFINE_SYNTHESIS.md#保存例を通る回帰から復旧する)
 
 独立した複数の故障を個別に調べられる場合は、解が複数残った組の診断をまとめて返す。同じ `repair_group` を持つ候補は、同じ組で選ぶ選択肢。過去または現在の保存入力を参照できる場合は `retain_example` に `reference_commit` と `examples`（2〜4 件）を指定し、すべての回答を一度に渡せる。入力の参照先は承認前の確定版または選んだ過去版。候補と新しい例をまとめて検証し、全条件を通る一意の復元と確定した例の ID を `snapshot_repair.retained_examples` に返す。一部の組しか決まらなければ確定せず、残った組を返す。単数の場合は `example` と `retained_example` を使う。 [二つの公開関数での検証](benchmarks/HISTORY_RECOVERY.md#独立した複数の質問を一度に解く)
 

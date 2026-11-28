@@ -1164,13 +1164,7 @@ impl Kernel {
                 let id = self.insert(example)?;
                 debug_assert_eq!(id, expected);
             }
-            let proofs = self.verify_draft_proofs(false)?;
-            self.require_recovery_anchor(&receipt.anchor_commit)?;
-            Ok(RecoveryReceipt {
-                recovery: RecoveryDetails::Snapshot(receipt),
-                revision: self.commit(None, None)?.revision,
-                proofs,
-            })
+            self.finish_recovery(RecoveryDetails::Snapshot(receipt))
         })();
         if result.is_err() {
             self.rollback().expect("failed recovery retains its draft");
@@ -1298,36 +1292,39 @@ impl Kernel {
         restoration: ProofRestoration,
         verified_requirements: Vec<Id>,
     ) -> Outcome<RecoveryReceipt> {
-        let proofs = self.verify_draft_proofs(false)?;
-        self.require_recovery_anchor(&anchor_commit)?;
-        Ok(RecoveryReceipt {
-            recovery: RecoveryDetails::Proof(ProofRecovery {
-                anchor_commit,
-                reference_commit: reference.map(str::to_owned),
-                restoration,
-                verified_requirements,
-            }),
-            revision: self.commit(None, None)?.revision,
-            proofs,
-        })
+        self.finish_recovery(RecoveryDetails::Proof(ProofRecovery {
+            anchor_commit,
+            reference_commit: reference.map(str::to_owned),
+            restoration,
+            verified_requirements,
+        }))
     }
 
-    fn require_recovery_anchor(&self, anchor: &str) -> Outcome<()> {
-        let unchanged = self.store.load().map_err(|_| {
+    fn finish_recovery(&mut self, recovery: RecoveryDetails) -> Outcome<RecoveryReceipt> {
+        let proofs = self.verify_draft_proofs(false)?;
+        let anchor = match &recovery {
+            RecoveryDetails::Snapshot(receipt) => &receipt.anchor_commit,
+            RecoveryDetails::Proof(receipt) => &receipt.anchor_commit,
+        };
+        let current = self.store.load().map_err(|_| {
             failure(
                 "history_anchor_changed",
                 None,
                 "could not re-read the locked snapshot",
             )
-        })? == *self.committed;
-        if !unchanged || crate::history::head(self.directory())? != anchor {
+        })?;
+        if current != *self.committed || crate::history::head(self.directory())? != *anchor {
             return Err(failure(
                 "history_anchor_changed",
                 None,
                 "the snapshot or Git HEAD changed during recovery",
             ));
         }
-        Ok(())
+        Ok(RecoveryReceipt {
+            recovery,
+            revision: self.commit(None, None)?.revision,
+            proofs,
+        })
     }
 
     pub fn merge_literals(

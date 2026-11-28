@@ -80,6 +80,35 @@ class HistoryRecoveryTests(unittest.TestCase):
         anchor = self.checkpoint()
         faulty = self.state()
         self.refusal("stale_revision", revision=faulty["revision"] - 1)
+
+        moved_head = self.git("commit-tree", f"{anchor}^{{tree}}", "-p", anchor,
+                              "-m", "Concurrent metadata-only commit")
+        shim = self.repo / "tools"
+        shim.mkdir()
+        git_shim = shim / "git"
+        git_shim.write_text(
+            """#!/bin/sh
+if [ "${3-}" = rev-parse ] && [ "${5-}" = 'HEAD^{commit}' ]; then
+    if [ -f "$MIZUME_TEST_ANCHOR_READ" ]; then
+        "$MIZUME_TEST_REAL_GIT" update-ref HEAD "$MIZUME_TEST_NEW_HEAD" || exit
+    else
+        : > "$MIZUME_TEST_ANCHOR_READ" || exit
+    fi
+fi
+exec "$MIZUME_TEST_REAL_GIT" "$@"
+"""
+        )
+        git_shim.chmod(0o755)
+        with patch.dict(os.environ, {
+            "PATH": str(shim) + os.pathsep + os.environ["PATH"],
+            "MIZUME_TEST_ANCHOR_READ": str(shim / "anchor-read"),
+            "MIZUME_TEST_NEW_HEAD": moved_head,
+            "MIZUME_TEST_REAL_GIT": which("git"),
+        }):
+            self.refusal("history_anchor_changed")
+        self.assertEqual(self.git("rev-parse", "HEAD"), moved_head)
+        self.git("update-ref", "HEAD", anchor, moved_head)
+
         envelope, result = self.recover()
         self.assertFalse(envelope["isError"], result)
         self.assertEqual(result["anchor_commit"], anchor)
