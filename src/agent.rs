@@ -459,6 +459,7 @@ pub fn call(
     retained: Option<&mut Option<RetainedPreflight>>,
 ) -> Option<Outcome<Value>> {
     use crate::native::equivalence::proof_receipt;
+    let _proofs = proof_receipt::request_scope();
     let previous_hits = proof_receipt::hits();
     let mut result = match name {
         "overview" => with_args(args, |args: Overview| {

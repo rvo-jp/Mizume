@@ -13,9 +13,44 @@ use std::{
 
 const MAX_OBLIGATIONS: usize = 16_384;
 const MAX_RECEIPT_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_REQUEST_PROOFS: usize = 256;
+type RequestKeys = BTreeSet<[u8; 32]>;
 
 thread_local! {
     static PROOFS: RefCell<Option<Run>> = const { RefCell::new(None) };
+    static REQUEST_PROOFS: RefCell<Option<RequestKeys>> = const { RefCell::new(None) };
+}
+
+pub(crate) struct RequestScope(Option<RequestKeys>);
+
+impl Drop for RequestScope {
+    fn drop(&mut self) {
+        REQUEST_PROOFS.with(|slot| slot.replace(self.0.take()));
+    }
+}
+
+pub(crate) fn request_scope() -> RequestScope {
+    RequestScope(REQUEST_PROOFS.with(|slot| slot.replace(Some(BTreeSet::new()))))
+}
+
+pub(super) fn request_obligation(query: &str) -> Option<([u8; 32], bool)> {
+    REQUEST_PROOFS.with(|slot| {
+        let state = slot.borrow();
+        let proofs = state.as_ref()?;
+        let key = Sha256::digest(query.as_bytes()).into();
+        Some((key, proofs.contains(&key)))
+    })
+}
+
+pub(super) fn remember_request_proof(key: [u8; 32]) {
+    REQUEST_PROOFS.with(|slot| {
+        let mut state = slot.borrow_mut();
+        if let Some(proofs) = state.as_mut()
+            && proofs.len() < MAX_REQUEST_PROOFS
+        {
+            proofs.insert(key);
+        }
+    });
 }
 
 struct Run {
@@ -174,4 +209,29 @@ fn io_error(error: io::Error) -> crate::kernel::Failure {
 
 fn invalid(message: impl Into<String>) -> crate::kernel::Failure {
     failure("invalid_proof_receipt", None, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn request_proofs_do_not_escape_their_request() {
+        assert!(request_obligation("first").is_none());
+        {
+            let _request = request_scope();
+            let (key, false) = request_obligation("first").unwrap() else {
+                panic!("the request reused another request's proof");
+            };
+            remember_request_proof(key);
+            assert_eq!(request_obligation("first"), Some((key, true)));
+            assert!(matches!(request_obligation("changed"), Some((_, false))));
+            {
+                let _nested = request_scope();
+                assert_eq!(request_obligation("first"), Some((key, false)));
+            }
+            assert_eq!(request_obligation("first"), Some((key, true)));
+        }
+        assert!(request_obligation("first").is_none());
+    }
 }

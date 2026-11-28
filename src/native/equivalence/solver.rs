@@ -43,6 +43,12 @@ pub(super) fn solve(
     budget: Budget,
 ) -> Result<Option<Counterexample>, &'static str> {
     let executable = solver()?;
+    // Verification can reuse a proven formula across strategies. Optional fold
+    // planning still uses its own bounded strategy to choose the native plan.
+    let obligation = match budget {
+        Budget::Verification => proof_receipt::request_obligation(&query),
+        Budget::FoldPlanning => None,
+    };
     // Equivalent expressions benefit from arithmetic normalization.
     query.push_str(match strategy {
         Strategy::Equality => {
@@ -63,6 +69,9 @@ pub(super) fn solve(
     });
     let (reused, record) = proof_receipt::lookup(&query);
     if reused {
+        return Ok(None);
+    }
+    if record.is_none() && obligation.is_some_and(|(_, proved)| proved) {
         return Ok(None);
     }
     let args = arguments(signature);
@@ -88,6 +97,9 @@ pub(super) fn solve(
         "unsat" => {
             if let Some(key) = record {
                 proof_receipt::discharged(key);
+            }
+            if let Some((key, _)) = obligation {
+                proof_receipt::remember_request_proof(key);
             }
             Ok(None)
         }
