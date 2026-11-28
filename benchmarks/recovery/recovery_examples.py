@@ -126,8 +126,8 @@ def observe(arm, root, binary, cases, identities):
         return actual
 
     if arm == "rust":
-        code, stdout, stderr, _ = run(["cargo", "test", "--offline", "--test", "public_examples",
-                                       "--", "--nocapture", "--test-threads=1"], root, 60)
+        code, stdout, stderr, _ = run(["cargo", "test", "--offline", "--target-dir", "target",
+                                       "--test", "public_examples", "--", "--nocapture", "--test-threads=1"], root, 60)
     else:
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp).resolve() / "public-examples"
