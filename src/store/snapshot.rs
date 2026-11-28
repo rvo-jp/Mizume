@@ -1,4 +1,6 @@
-use crate::model::{BYTE_LIMIT, FORMAT, Graph, Id, Input, Node, deserialize_unique_keys};
+use crate::model::{
+    BYTE_LIMIT, FORMAT, Graph, Id, Input, Node, NodeTable, deserialize_unique_keys,
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,8 +21,7 @@ struct Snapshot<N> {
     revision: u32,
     next_id: u32,
     entry: Option<Id>,
-    #[serde(deserialize_with = "deserialize_unique_keys")]
-    nodes: BTreeMap<Id, N>,
+    nodes: N,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     byte_fixtures: Option<ByteFixtures>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -124,13 +125,13 @@ pub(crate) fn write(output: impl Write, graph: &Graph) -> io::Result<()> {
 }
 
 pub(crate) fn read(input: impl Read) -> io::Result<Graph> {
-    let disk: Snapshot<Node> = serde_json::from_reader(input)?;
+    let disk: Snapshot<NodeTable> = serde_json::from_reader(input)?;
     let mut graph = Graph {
         format: disk.format,
         revision: disk.revision,
         next_id: disk.next_id,
         entry: disk.entry,
-        nodes: disk.nodes.into(),
+        nodes: disk.nodes,
         tracked_ids: disk.tracked_ids,
     };
     match (disk.format, disk.byte_fixtures) {
@@ -301,7 +302,7 @@ mod tests {
         assert_eq!(read(encoded(&small).as_slice()).unwrap(), small);
 
         let bytes = encoded(&graph);
-        let disk: Snapshot<Node> = serde_json::from_slice(&bytes).unwrap();
+        let disk: Snapshot<NodeTable> = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(disk.format, SHARED_FIXTURE_FORMAT);
         assert_eq!(disk.byte_fixtures.unwrap().content.len(), 2);
 

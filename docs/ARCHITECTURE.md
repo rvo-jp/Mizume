@@ -56,18 +56,34 @@ MCP を開いて既存 SPG の整数ノードを一つ変更する操作を、�
 python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume
 ```
 
-ノード表は確定版、未編集の作業版、リビジョンと割当情報を設定した発行候補で共有する。最初にノードを編集すると作業版の表だけを複製する。約6万ノード、前後各5回の macOS arm64 試験で、実行ファイルの再発行は最大常駐メモリが84.7→44.9 MiB、承認済み基準版を照合する発行は167.3→127.8 MiBだった。動的ライブラリでも同程度減った。既存ノード一つを編集して確定する試験は84.3→84.2 MiBだった。応答・確定済み SPG・成果物のハッシュを照合し、型・保存例・リビジョン違反で同じ診断を確認した。測定した経過時間の変化は発行条件によって異なる。 [発行](measurements/shared-node-table/releases.json)・[編集](measurements/shared-node-table/edits.json)
+ノード表は確定版、作業版、発行候補で共有する。表をIDの1,024件分の区間に分け、作業版では変更した区間だけを複製する。各区間には割り当て済みノードだけを格納し、新しい区間の容量は1件から始める。SPG の保存と照会には従来と同じID順と形式を使う。ノードを挿入・変更する時点で、作業版の構造解析と逆向き索引を破棄する。 [ノード表の実装](../src/model/node_table.rs)
+
+macOS arm64 でノード表全体を複製していた処理系と、区間ごとに共有する処理系を各5回比較した。約6万ノードの測定では、応答、確定済み SPG、成果物、拒否診断が一致した。表の時間は処理系の起動と保存または発行を含む中央値。
+
+| 条件 | 最大常駐メモリ | 実時間 |
+| --- | ---: | ---: |
+| 連続IDで整数一箇所を変更 | 84.3 → 24.6 MiB | 117 → 84 ms |
+| 承認済み基準版を照合して実行ファイルを発行 | 126.9 → 46.2 MiB | 538 → 469 ms |
+| IDを32,768ずつ空けたグラフで一箇所を変更 | 68.4 → 29.4 MiB | 127 → 122 ms |
+
+IDがまばらなデータでは、別の測定で編集時間が118→125 msとなり、メモリの減少だけが両方で再現した。共有は同じプロセスが扱う版に適用される。変更を保存するときは SPG 全体を書き出す。 [密なグラフの編集](measurements/shared-node-pages/edits.json)・[まばらなグラフの照会と編集](measurements/shared-node-pages/sparse.json)・[発行](measurements/shared-node-pages/releases.json)
 
 ```sh
+python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume
+python3 -m benchmarks.native.graph_memory /path/to/baseline/mizume /path/to/mizume --sparse
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.migration.release_analysis \
   /path/to/baseline/mizume /path/to/mizume --functions 20000 --repetitions 5
 ```
+
+表の基準版は `07c1df5`。表全体を共有する方式を導入した時点の比較も保存されている。 [全体共有を導入した時点の発行](measurements/shared-node-table/releases.json)・[編集](measurements/shared-node-table/edits.json)
 
 ### 参照元と包含親の索引
 
 確定版の参照元の照会と変更レビューの影響分析は、ノードの辺から作る同じ逆向きの索引を使う。照会は対象 ID とページ位置から参照元を選び、必要な場合だけ包含親のノードを返す。索引は必要になったときに作り、ノード表を共有する版で再利用する。ノード表を編集すると索引を破棄する。
 
 macOS arm64 で、対象の呼び出し2,000件と無関係な関数5万件を含む SPG を使い、各方式を5回計測した。接続開始を含め、呼び出し元と包含親を100ページ取得する中央値は595→204 ms。最初の1ページだけの照会は、参照元のみで183→190 ms、包含親付きで188→191 msだった。100ページの最大常駐メモリは110.6→112.8 MiB。ページ本文は一致し、同じ接続で参照先を変更した後の照会とレビューも一致した。 [測定](measurements/incoming-index/results.json)・[再現コード](../benchmarks/review/incoming_index.py)
+
+API 移行の呼び出し元もこの索引から取得する試作は、呼び出し200件・無関係な関数2万件の初回移行で143→144 ms、呼び出し1万件・無関係な関数1万件で217→220 msだった。後者では最大常駐メモリも119.5→121.8 MiBになった。両規模で応答、SPG、対象を抽出したネイティブ検査が一致した。移行には関数本体から直接呼び出し元を得る走査を使う。
 
 構造検査の確認では、収録例とセッション試験から得た136版で、既存ノードが参照する ID を未割当の ID に差し替えた。サンプルに含まれるノード種別と辺の種類45組、6,597変更のすべてが拒否された。検査範囲は、用意したグラフに現れた参照。
 

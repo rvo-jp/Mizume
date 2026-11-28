@@ -1,0 +1,296 @@
+//! Keep immutable node pages shared when a draft changes only part of a graph.
+
+use super::{Id, Node, StructuralInputs, incoming::Incoming};
+use crate::check::Analysis;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
+use std::{
+    collections::{BTreeMap, btree_map},
+    fmt,
+    iter::{FlatMap, Map},
+    ops::{Bound, Index},
+    slice,
+    sync::{Arc, OnceLock},
+};
+
+const PAGE_BITS: u32 = 10;
+type Row = (Id, Node);
+type Page = Vec<Row>;
+type PageIter<'a> = slice::Iter<'a, Row>;
+type Pages<'a> = btree_map::Values<'a, u32, Arc<Page>>;
+type Rows<'a> = FlatMap<Pages<'a>, PageIter<'a>, fn(&'a Arc<Page>) -> PageIter<'a>>;
+type Iter<'a> = Map<Rows<'a>, fn(&'a Row) -> (&'a Id, &'a Node)>;
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct NodeTable(Arc<Storage>);
+
+#[derive(Debug, Default)]
+struct Storage {
+    pages: BTreeMap<u32, Arc<Page>>,
+    len: usize,
+    incoming: OnceLock<Incoming>,
+    analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
+}
+
+impl Clone for Storage {
+    fn clone(&self) -> Self {
+        Self {
+            pages: self.pages.clone(),
+            len: self.len,
+            ..Self::default()
+        }
+    }
+}
+
+impl NodeTable {
+    fn page_number(id: Id) -> u32 {
+        id.0 >> PAGE_BITS
+    }
+
+    fn storage_mut(&mut self) -> &mut Storage {
+        let storage = Arc::make_mut(&mut self.0);
+        storage.incoming.take();
+        storage.analysis.take();
+        storage
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.0.len
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(crate) fn get(&self, id: &Id) -> Option<&Node> {
+        let page = self.0.pages.get(&Self::page_number(*id))?;
+        let index = page.binary_search_by_key(id, |(key, _)| *key).ok()?;
+        Some(&page[index].1)
+    }
+
+    pub(crate) fn contains_key(&self, id: &Id) -> bool {
+        self.get(id).is_some()
+    }
+
+    pub(crate) fn get_mut(&mut self, id: &Id) -> Option<&mut Node> {
+        let storage = self.storage_mut();
+        let page = storage.pages.get_mut(&Self::page_number(*id))?;
+        let index = page.binary_search_by_key(id, |(key, _)| *key).ok()?;
+        Some(&mut Arc::make_mut(page)[index].1)
+    }
+
+    pub(crate) fn insert(&mut self, id: Id, node: Node) -> Option<Node> {
+        let storage = self.storage_mut();
+        let page = storage
+            .pages
+            .entry(Self::page_number(id))
+            .or_insert_with(|| Arc::new(Vec::with_capacity(1)));
+        let page = Arc::make_mut(page);
+        match page.binary_search_by_key(&id, |(key, _)| *key) {
+            Ok(index) => Some(std::mem::replace(&mut page[index].1, node)),
+            Err(index) => {
+                page.insert(index, (id, node));
+                storage.len += 1;
+                None
+            }
+        }
+    }
+
+    pub(crate) fn remove(&mut self, id: &Id) -> Option<Node> {
+        let number = Self::page_number(*id);
+        let storage = self.storage_mut();
+        let page = storage.pages.get_mut(&number)?;
+        let index = page.binary_search_by_key(id, |(key, _)| *key).ok()?;
+        let (_, node) = Arc::make_mut(page).remove(index);
+        if page.is_empty() {
+            storage.pages.remove(&number);
+        }
+        storage.len -= 1;
+        Some(node)
+    }
+
+    pub(crate) fn iter(&self) -> Iter<'_> {
+        self.into_iter()
+    }
+
+    pub(crate) fn keys(&self) -> impl Iterator<Item = &Id> {
+        self.iter().map(|(id, _)| id)
+    }
+
+    pub(crate) fn values(&self) -> impl Iterator<Item = &Node> {
+        self.iter().map(|(_, node)| node)
+    }
+
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Node> {
+        self.storage_mut()
+            .pages
+            .values_mut()
+            .flat_map(|page| Arc::make_mut(page).iter_mut().map(|(_, node)| node))
+    }
+
+    pub(crate) fn range_from(&self, bound: Bound<Id>) -> impl Iterator<Item = (&Id, &Node)> {
+        let page = match bound {
+            Bound::Included(id) | Bound::Excluded(id) => Self::page_number(id),
+            Bound::Unbounded => 0,
+        };
+        self.0.pages.range(page..).flat_map(move |(_, page)| {
+            let start = match bound {
+                Bound::Included(id) => page.partition_point(|(key, _)| *key < id),
+                Bound::Excluded(id) => page.partition_point(|(key, _)| *key <= id),
+                Bound::Unbounded => 0,
+            };
+            page[start..].iter().map(|(key, node)| (key, node))
+        })
+    }
+
+    pub(crate) fn last_key_value(&self) -> Option<(&Id, &Node)> {
+        let (id, node) = self.0.pages.last_key_value()?.1.last()?;
+        Some((id, node))
+    }
+
+    pub(crate) fn extend(&mut self, nodes: impl IntoIterator<Item = Row>) {
+        for (id, node) in nodes {
+            self.insert(id, node);
+        }
+    }
+
+    pub(crate) fn append_from(&mut self, other: Self) {
+        for page in Arc::unwrap_or_clone(other.0).pages.into_values() {
+            self.extend(Arc::unwrap_or_clone(page));
+        }
+    }
+
+    pub(super) fn incoming(&self) -> &Incoming {
+        self.0.incoming.get_or_init(|| Incoming::new(self))
+    }
+
+    pub(super) fn cached_analysis(&self, inputs: &StructuralInputs) -> Option<Arc<Analysis>> {
+        let (cached, analysis) = self.0.analysis.get()?;
+        (cached == inputs).then(|| Arc::clone(analysis))
+    }
+
+    pub(super) fn cache_analysis(&self, inputs: StructuralInputs, analysis: &Arc<Analysis>) {
+        let _ = self.0.analysis.set((inputs, Arc::clone(analysis)));
+    }
+}
+
+impl<'a> IntoIterator for &'a NodeTable {
+    type Item = (&'a Id, &'a Node);
+    type IntoIter = Iter<'a>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        let records: fn(&'a Arc<Page>) -> PageIter<'a> = |page| page.iter();
+        let parts: fn(&'a Row) -> (&'a Id, &'a Node) = |(id, node)| (id, node);
+        self.0.pages.values().flat_map(records).map(parts)
+    }
+}
+
+impl Index<&Id> for NodeTable {
+    type Output = Node;
+
+    fn index(&self, id: &Id) -> &Self::Output {
+        self.get(id).expect("node ID is present")
+    }
+}
+
+impl PartialEq for NodeTable {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+            || (self.len() == other.len() && self.0.pages == other.0.pages)
+    }
+}
+
+impl Eq for NodeTable {}
+
+impl From<BTreeMap<Id, Node>> for NodeTable {
+    fn from(nodes: BTreeMap<Id, Node>) -> Self {
+        let mut contents = Self::default();
+        contents.extend(nodes);
+        contents
+    }
+}
+
+impl Serialize for NodeTable {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.len()))?;
+        for (key, node) in self {
+            map.serialize_entry(key, node)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for NodeTable {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        struct Nodes;
+
+        impl<'de> serde::de::Visitor<'de> for Nodes {
+            type Value = NodeTable;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("an object with unique node IDs")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                mut map: M,
+            ) -> Result<NodeTable, M::Error> {
+                let mut nodes = NodeTable::default();
+                while let Some((id, node)) = map.next_entry()? {
+                    if nodes.insert(id, node).is_some() {
+                        return Err(serde::de::Error::custom("duplicate object key"));
+                    }
+                }
+                Ok(nodes)
+            }
+        }
+
+        input.deserialize_map(Nodes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_edits_and_ranges_preserve_snapshot_isolation() {
+        let last_in_page = Id((1 << PAGE_BITS) - 1);
+        let first_in_next = Id(1 << PAGE_BITS);
+        let distant = Id(u32::MAX - 1);
+        let mut base = NodeTable::default();
+        for id in [distant, last_in_page, first_in_next] {
+            base.insert(id, Node::I32 { value: 17 });
+        }
+        let mut next = base.clone();
+        let first_page = &base.0.pages[&NodeTable::page_number(last_in_page)];
+        assert_eq!(next.remove(&first_in_next), Some(Node::I32 { value: 17 }));
+        assert_eq!(
+            next.insert(distant, Node::I32 { value: 31 }),
+            Some(Node::I32 { value: 17 })
+        );
+        assert!(Arc::ptr_eq(
+            first_page,
+            &next.0.pages[&NodeTable::page_number(last_in_page)]
+        ));
+        assert_eq!(base.len(), 3);
+        assert_eq!(next.len(), 2);
+        assert_eq!(base[&distant], Node::I32 { value: 17 });
+        assert_eq!(next[&distant], Node::I32 { value: 31 });
+        assert_eq!(
+            base.range_from(Bound::Excluded(last_in_page))
+                .map(|(&id, _)| id)
+                .collect::<Vec<_>>(),
+            [first_in_next, distant]
+        );
+        assert_eq!(
+            next.range_from(Bound::Included(first_in_next))
+                .map(|(&id, _)| id)
+                .next(),
+            Some(distant)
+        );
+        assert!(next.range_from(Bound::Excluded(distant)).next().is_none());
+        let json = serde_json::to_vec(&next).unwrap();
+        assert_eq!(serde_json::from_slice::<NodeTable>(&json).unwrap(), next);
+    }
+}

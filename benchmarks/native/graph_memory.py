@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from platform import machine, system
+from random import Random
 from statistics import median
 from tempfile import TemporaryDirectory
 
@@ -29,41 +30,63 @@ def seed(binary, folder, functions, fixtures):
     return graph.read_bytes(), nodes[-1][0]
 
 
-def measure(baseline, candidate, sizes, repetitions):
+def sparse_ids(original, last, stride):
+    graph = json.loads(original)
+    entries = []
+    for key, node in graph["nodes"].items():
+        for field in ("body", "result"):
+            if field in node:
+                node[field] *= stride
+        if "targets" in node:
+            node["targets"] = [target * stride for target in node["targets"]]
+        entries.append((str(int(key) * stride), node))
+    Random(901).shuffle(entries)
+    graph["nodes"] = dict(entries)
+    graph["entry"] *= stride
+    graph["next_id"] *= stride
+    return json.dumps(graph, separators=(",", ":")).encode(), last * stride
+
+
+def measure(baseline, candidate, sizes, repetitions, *, stride=1):
     binaries = [baseline, candidate]
     records = []
     with TemporaryDirectory() as directory:
         root = Path(directory)
         for functions, fixtures in sizes:
             original, last = seed(baseline, root / f"seed-{functions}-{fixtures}", functions, fixtures)
-            responses = []
-            measurements = [[], []]
-            for trial in range(repetitions):
-                outcomes = [None, None]
-                for arm in (trial % 2, 1 - trial % 2):
-                    folder = root / f"runs-{functions}-{fixtures}-{trial}-{arm}"
-                    folder.mkdir()
-                    graph = folder / "graph.spg.json"
-                    graph.write_bytes(original)
-                    reply, metrics = host_call(
-                        binaries[arm], graph, "mcp", "apply",
-                        {"revision": 1, "edits": [{"op":"replace", "id":last,
-                                                   "node":{"kind":"i32", "value":-1}}]},
-                    )
-                    if reply["revision"] != 2:
-                        raise ValueError(reply)
-                    outcomes[arm] = (reply, sha256(graph.read_bytes()).hexdigest())
-                    measurements[arm].append(metrics)
-                if outcomes[0] != outcomes[1] or responses and outcomes[0] != responses[0]:
-                    raise ValueError("the measured binaries disagreed about the edit or snapshot")
-                responses.append(outcomes[0])
-            records.append(dict(
-                functions=functions, nodes=len(json.loads(original)["nodes"]), fixtures=fixtures,
-                original_spg_bytes=len(original), result_sha256=responses[0][1],
-                measurements=measurements,
-                median_rss_bytes=[median(row["max_rss_bytes"] for row in arm) for arm in measurements],
-                median_wall_ns=[median(row["wall_ns"] for row in arm) for arm in measurements],
-            ))
+            if stride != 1:
+                original, last = sparse_ids(original, last, stride)
+            actions = [("apply", {"revision": 1, "edits": [{"op": "replace", "id": last,
+                                                            "node": {"kind": "i32", "value": -1}}]}, 2)]
+            if stride != 1:
+                actions.append(("overview", {"after": last - stride * 16}, 1))
+            for tool, request, revision in actions:
+                responses = []
+                measurements = [[], []]
+                for trial in range(repetitions):
+                    outcomes = [None, None]
+                    for arm in (trial % 2, 1 - trial % 2):
+                        folder = root / f"runs-{functions}-{fixtures}-{tool}-{trial}-{arm}"
+                        folder.mkdir()
+                        graph = folder / "graph.spg.json"
+                        graph.write_bytes(original)
+                        reply, metrics = host_call(binaries[arm], graph, "mcp", tool, request)
+                        saved = graph.read_bytes()
+                        if reply["revision"] != revision or (tool == "overview" and saved != original):
+                            raise ValueError(reply)
+                        outcomes[arm] = (reply, sha256(saved).hexdigest())
+                        measurements[arm].append(metrics)
+                    if outcomes[0] != outcomes[1] or responses and outcomes[0] != responses[0]:
+                        raise ValueError("the measured binaries disagreed about the response or snapshot")
+                    responses.append(outcomes[0])
+                records.append(dict(
+                    functions=functions, nodes=len(json.loads(original)["nodes"]), fixtures=fixtures,
+                    original_spg_bytes=len(original), result_sha256=responses[0][1],
+                    measurements=measurements,
+                    median_rss_bytes=[median(row["max_rss_bytes"] for row in arm) for arm in measurements],
+                    median_wall_ns=[median(row["wall_ns"] for row in arm) for arm in measurements],
+                    **({"tool": tool, "id_stride": stride} if stride != 1 else {}),
+                ))
     return dict(host=f"{system()} {machine()}", repetitions=repetitions,
                 binaries_sha256=[sha256(binary.read_bytes()).hexdigest() for binary in binaries], records=records)
 
@@ -73,11 +96,14 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--repetitions", type=int, default=5)
+    parser.add_argument("--sparse", action="store_true",
+                        help="Measure an edit and a late page of a graph whose IDs are spaced 32,768 apart.")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
-    result = measure(args.baseline.resolve(), args.candidate.resolve(),
-                     [(2_000, 1), (20_000, 1), (20_000, 2_000), (2_000, 20_000)], args.repetitions)
+    sizes = [(20_000, 1)] if args.sparse else [(2_000, 1), (20_000, 1), (20_000, 2_000), (2_000, 20_000)]
+    result = measure(args.baseline.resolve(), args.candidate.resolve(), sizes, args.repetitions,
+                     stride=32768 if args.sparse else 1)
     print(json.dumps(result, indent=2))
 
 

@@ -1,13 +1,15 @@
 mod incoming;
+mod node_table;
+
+pub(crate) use node_table::NodeTable;
 
 use crate::check::Analysis;
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet, btree_map},
+    collections::{BTreeMap, BTreeSet},
     fmt,
-    ops::{Deref, DerefMut},
-    sync::{Arc, OnceLock},
+    sync::Arc,
 };
 
 pub const FORMAT: u32 = 1;
@@ -1936,82 +1938,6 @@ impl Node {
     }
 }
 
-/// Immutable snapshots share their node table until an edit needs to change it.
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(transparent)]
-pub(crate) struct NodeTable(Arc<NodeStorage>);
-
-#[derive(Debug, Default, Serialize)]
-#[serde(transparent)]
-struct NodeStorage {
-    values: BTreeMap<Id, Node>,
-    #[serde(skip)]
-    incoming: OnceLock<incoming::Incoming>,
-    #[serde(skip)]
-    analysis: OnceLock<(StructuralInputs, Arc<Analysis>)>,
-}
-
-impl From<BTreeMap<Id, Node>> for NodeStorage {
-    fn from(values: BTreeMap<Id, Node>) -> Self {
-        Self {
-            values,
-            ..Self::default()
-        }
-    }
-}
-
-impl Clone for NodeStorage {
-    fn clone(&self) -> Self {
-        self.values.clone().into()
-    }
-}
-
-impl PartialEq for NodeTable {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.values == other.0.values
-    }
-}
-
-impl Eq for NodeTable {}
-
-impl From<BTreeMap<Id, Node>> for NodeTable {
-    fn from(nodes: BTreeMap<Id, Node>) -> Self {
-        Self(Arc::new(nodes.into()))
-    }
-}
-
-impl<'de> Deserialize<'de> for NodeTable {
-    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        deserialize_unique_keys(input).map(Self::from)
-    }
-}
-
-impl Deref for NodeTable {
-    type Target = BTreeMap<Id, Node>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0.values
-    }
-}
-
-impl DerefMut for NodeTable {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        let inner = Arc::make_mut(&mut self.0);
-        inner.incoming.take();
-        inner.analysis.take();
-        &mut inner.values
-    }
-}
-
-impl<'a> IntoIterator for &'a NodeTable {
-    type Item = (&'a Id, &'a Node);
-    type IntoIter = btree_map::Iter<'a, Id, Node>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.iter()
-    }
-}
-
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Graph {
@@ -2033,10 +1959,7 @@ struct StructuralInputs {
 
 impl Graph {
     pub(crate) fn incoming(&self) -> &incoming::Incoming {
-        self.nodes
-            .0
-            .incoming
-            .get_or_init(|| incoming::Incoming::new(&self.nodes))
+        self.nodes.incoming()
     }
 
     fn structural_inputs(&self) -> StructuralInputs {
@@ -2057,16 +1980,12 @@ impl Graph {
     }
 
     pub(crate) fn cached_analysis(&self) -> Option<Arc<Analysis>> {
-        let (inputs, analysis) = self.nodes.0.analysis.get()?;
-        (*inputs == self.structural_inputs()).then(|| Arc::clone(analysis))
+        self.nodes.cached_analysis(&self.structural_inputs())
     }
 
     pub(crate) fn cache_analysis(&self, analysis: &Arc<Analysis>) {
-        let _ = self
-            .nodes
-            .0
-            .analysis
-            .set((self.structural_inputs(), Arc::clone(analysis)));
+        self.nodes
+            .cache_analysis(self.structural_inputs(), analysis);
     }
 
     pub(crate) fn has_native_imports(&self) -> bool {

@@ -1,0 +1,176 @@
+{
+  "host": "Darwin arm64",
+  "repetitions": 5,
+  "binaries_sha256": [
+    "558dd2711fb61dc8a6b2ab2b71766921b7be94da9f3f2f8ca51f270631cc8c8d",
+    "f5e946180c31e3e88c2a982aaf699d3dee87f6c0cac806eb86f17db21f18c325"
+  ],
+  "records": [
+    {
+      "functions": 20000,
+      "nodes": 60001,
+      "fixtures": 1,
+      "original_spg_bytes": 4021601,
+      "result_sha256": "8cd6637d319f9bcc9d2343d6473dac80df02bd59e24c7ecffe8aab54b63c2e47",
+      "measurements": [
+        [
+          {
+            "wall_ns": 137305125,
+            "user_seconds": 0.09471199999999999,
+            "system_seconds": 0.019726999999999998,
+            "max_rss_bytes": 71761920
+          },
+          {
+            "wall_ns": 126964666,
+            "user_seconds": 0.097797,
+            "system_seconds": 0.016527,
+            "max_rss_bytes": 71729152
+          },
+          {
+            "wall_ns": 121619250,
+            "user_seconds": 0.092164,
+            "system_seconds": 0.016607,
+            "max_rss_bytes": 71729152
+          },
+          {
+            "wall_ns": 120728042,
+            "user_seconds": 0.092485,
+            "system_seconds": 0.01663,
+            "max_rss_bytes": 71745536
+          },
+          {
+            "wall_ns": 126614167,
+            "user_seconds": 0.092207,
+            "system_seconds": 0.018696,
+            "max_rss_bytes": 71745536
+          }
+        ],
+        [
+          {
+            "wall_ns": 138151000,
+            "user_seconds": 0.102917,
+            "system_seconds": 0.012152,
+            "max_rss_bytes": 30900224
+          },
+          {
+            "wall_ns": 122350500,
+            "user_seconds": 0.10167699999999999,
+            "system_seconds": 0.009405,
+            "max_rss_bytes": 30834688
+          },
+          {
+            "wall_ns": 121573333,
+            "user_seconds": 0.100906,
+            "system_seconds": 0.009524999999999999,
+            "max_rss_bytes": 30867456
+          },
+          {
+            "wall_ns": 122848250,
+            "user_seconds": 0.10230099999999999,
+            "system_seconds": 0.009408999999999999,
+            "max_rss_bytes": 30900224
+          },
+          {
+            "wall_ns": 121601875,
+            "user_seconds": 0.101765,
+            "system_seconds": 0.009783,
+            "max_rss_bytes": 30834688
+          }
+        ]
+      ],
+      "median_rss_bytes": [
+        71745536,
+        30867456
+      ],
+      "median_wall_ns": [
+        126614167,
+        122350500
+      ],
+      "tool": "apply",
+      "id_stride": 32768
+    },
+    {
+      "functions": 20000,
+      "nodes": 60001,
+      "fixtures": 1,
+      "original_spg_bytes": 4021601,
+      "result_sha256": "fdb962b0b12158879c65fdd9adfcdaa6f2259650c14d350a2b0293a9bf5a51bc",
+      "measurements": [
+        [
+          {
+            "wall_ns": 72000667,
+            "user_seconds": 0.063279,
+            "system_seconds": 0.00551,
+            "max_rss_bytes": 38207488
+          },
+          {
+            "wall_ns": 69422542,
+            "user_seconds": 0.062695,
+            "system_seconds": 0.005095,
+            "max_rss_bytes": 38207488
+          },
+          {
+            "wall_ns": 69552834,
+            "user_seconds": 0.062877,
+            "system_seconds": 0.005013999999999999,
+            "max_rss_bytes": 38223872
+          },
+          {
+            "wall_ns": 73131166,
+            "user_seconds": 0.062329999999999997,
+            "system_seconds": 0.007267,
+            "max_rss_bytes": 38223872
+          },
+          {
+            "wall_ns": 69779125,
+            "user_seconds": 0.062103,
+            "system_seconds": 0.005937,
+            "max_rss_bytes": 38191104
+          }
+        ],
+        [
+          {
+            "wall_ns": 74098375,
+            "user_seconds": 0.068268,
+            "system_seconds": 0.004232,
+            "max_rss_bytes": 29065216
+          },
+          {
+            "wall_ns": 73358459,
+            "user_seconds": 0.067661,
+            "system_seconds": 0.004118999999999999,
+            "max_rss_bytes": 29097984
+          },
+          {
+            "wall_ns": 73437708,
+            "user_seconds": 0.06776,
+            "system_seconds": 0.004102,
+            "max_rss_bytes": 29048832
+          },
+          {
+            "wall_ns": 74396958,
+            "user_seconds": 0.06868099999999999,
+            "system_seconds": 0.004109,
+            "max_rss_bytes": 29081600
+          },
+          {
+            "wall_ns": 73823250,
+            "user_seconds": 0.067541,
+            "system_seconds": 0.004615,
+            "max_rss_bytes": 29065216
+          }
+        ]
+      ],
+      "median_rss_bytes": [
+        38207488,
+        29065216
+      ],
+      "median_wall_ns": [
+        69779125,
+        73823250
+      ],
+      "tool": "overview",
+      "id_stride": 32768
+    }
+  ]
+}

@@ -955,7 +955,7 @@ fn overview(args: Overview, kernel: &Kernel) -> Outcome<Value> {
     }
     let mut roots: Vec<_> = graph
         .nodes
-        .range(after)
+        .range_from(after)
         .filter_map(|(&id, node)| summarize(id, node))
         .take(PAGE + 1)
         .collect();
@@ -1401,15 +1401,15 @@ fn request_cursor<'de, D: serde::Deserializer<'de>>(
     Ok(Some(id))
 }
 
-fn cursor(after: Option<Id>) -> Outcome<(std::ops::Bound<Id>, std::ops::Bound<Id>)> {
+fn cursor(after: Option<Id>) -> Outcome<std::ops::Bound<Id>> {
     match after {
         Some(Id(0)) => Err(failure(
             "invalid_arguments",
             None,
             "cursor must be a positive ID",
         )),
-        Some(id) => Ok((Excluded(id), Unbounded)),
-        None => Ok((Unbounded, Unbounded)),
+        Some(id) => Ok(Excluded(id)),
+        None => Ok(Unbounded),
     }
 }
 

@@ -90,7 +90,7 @@ impl TrackedIds {
             && self.start_id.0 <= graph.next_id
             && graph
                 .nodes
-                .range(self.start_id..)
+                .range_from(std::ops::Bound::Included(self.start_id))
                 .map(|(id, _)| id)
                 .eq(self.origins.keys())
             && self
@@ -162,7 +162,7 @@ fn stamp_allocations(
         return Ok(None);
     };
     ids.origins.retain(|id, _| graph.nodes.contains_key(id));
-    let mut inserted = graph.nodes.range(first_id..);
+    let mut inserted = graph.nodes.range_from(std::ops::Bound::Included(first_id));
     if let Some((&first, _)) = inserted.next() {
         let transaction = transaction()?;
         for allocated_as in std::iter::once(first).chain(inserted.map(|(&id, _)| id)) {

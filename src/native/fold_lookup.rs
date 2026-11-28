@@ -98,14 +98,14 @@ impl Plan {
             self.skip("table_budget_exhausted");
             return None;
         }
-        let (mut candidate, generated) = match proved_table(source, function, self.graph.next_id) {
+        let (candidate, generated) = match proved_table(source, function, self.graph.next_id) {
             Ok(result) => result,
             Err(reason) => {
                 self.skip(reason);
                 return None;
             }
         };
-        self.graph.nodes.append(&mut candidate.nodes);
+        self.graph.nodes.append_from(candidate.nodes);
         self.graph.next_id = candidate.next_id;
         self.receipt.table_bytes += TABLE_BYTES;
         self.receipt.proved_updates += 1;

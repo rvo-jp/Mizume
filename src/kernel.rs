@@ -19,12 +19,7 @@ use crate::{
     store::{SaveError, Store, fingerprint, load_snapshot},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    cell::OnceCell,
-    collections::{BTreeSet, btree_map::Entry},
-    path::Path,
-    sync::Arc,
-};
+use std::{cell::OnceCell, collections::BTreeSet, path::Path, sync::Arc};
 
 pub type Failure = Vec<Diagnostic>;
 pub type Outcome<T> = Result<T, Failure>;
@@ -733,17 +728,14 @@ impl Kernel {
     }
 
     pub fn remove(&mut self, id: Id) -> Outcome<()> {
-        match self.draft_mut()?.nodes.entry(id) {
-            Entry::Occupied(entry)
-                if matches!(entry.get(), Node::Requirement { retained: true, .. }) =>
-            {
-                Err(retained_requirement(id))
-            }
-            Entry::Occupied(entry) => {
-                entry.remove();
+        let nodes = &mut self.draft_mut()?.nodes;
+        match nodes.get(&id) {
+            Some(Node::Requirement { retained: true, .. }) => Err(retained_requirement(id)),
+            Some(_) => {
+                nodes.remove(&id);
                 Ok(())
             }
-            Entry::Vacant(_) => Err(missing_node(id)),
+            None => Err(missing_node(id)),
         }
     }
 
