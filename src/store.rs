@@ -6,13 +6,12 @@ use crate::{
     digest::{Sha256Writer, encode_sha256, read_sha256_bytes},
     model::Graph,
 };
-#[cfg(test)]
 use sha2::{Digest, Sha256};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
-    io::{self, BufReader, BufWriter, Write},
+    io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -39,18 +38,28 @@ enum SnapshotVersion {
 
 impl SnapshotVersion {
     fn read(path: &Path) -> io::Result<Self> {
-        let Some(metadata) = regular_file_metadata(path)? else {
-            return Ok(Self::Missing);
-        };
         // A same-size write can share the file's change timestamp on Linux.
-        let digest = read_sha256_bytes(File::open(path)?)?;
+        let snapshot = Self::read_with(path, |file| Ok(((), read_sha256_bytes(file)?)))?;
+        Ok(snapshot.map_or(Self::Missing, |(_, version)| version))
+    }
+
+    fn read_with<T>(
+        path: &Path,
+        read: impl FnOnce(&mut File) -> io::Result<(T, [u8; 32])>,
+    ) -> io::Result<Option<(T, Self)>> {
+        let Some(metadata) = regular_file_metadata(path)? else {
+            return Ok(None);
+        };
+        let mut file = File::open(path)?;
+        let (value, digest) = read(&mut file)?;
         let version = Self::from_metadata(&metadata, digest);
-        if !regular_file_metadata(path)?
-            .is_some_and(|latest| Self::from_metadata(&latest, digest) == version)
+        if Self::from_metadata(&file.metadata()?, digest) != version
+            || !regular_file_metadata(path)?
+                .is_some_and(|latest| Self::from_metadata(&latest, digest) == version)
         {
             return Err(io::Error::other("the saved snapshot changed while reading"));
         }
-        Ok(version)
+        Ok(Some((value, version)))
     }
 
     #[cfg(unix)]
@@ -117,8 +126,7 @@ impl Store {
     }
 
     pub fn load_initial(&mut self) -> io::Result<Graph> {
-        let version = SnapshotVersion::read(&self.path)?;
-        let graph = self.load()?;
+        let (graph, version) = load_versioned_snapshot(&self.path)?;
         if SnapshotVersion::read(&self.path)? != version {
             return Err(io::Error::other("the saved snapshot changed while opening"));
         }
@@ -144,9 +152,9 @@ impl Store {
             return Ok(Some(version));
         }
         // An equivalent rewrite (for example formatting) can preserve the base.
-        // Check the file version again after reading it.
-        let current = self.load()? == *committed && SnapshotVersion::read(&self.path)? == version;
-        Ok(current.then_some(version))
+        // Require both the decoded graph and the exact bytes from that read.
+        let (current, decoded) = load_versioned_snapshot(&self.path)?;
+        Ok((current == *committed && decoded == version).then_some(version))
     }
 
     pub(crate) fn save(&mut self, committed: &Graph, candidate: &Graph) -> Result<(), SaveError> {
@@ -215,6 +223,31 @@ pub(crate) fn fingerprint(graph: &Graph) -> io::Result<String> {
     Ok(encode_sha256(digest.finish()))
 }
 
+struct SnapshotReader<'a> {
+    file: &'a mut File,
+    digest: Sha256,
+}
+
+impl Read for SnapshotReader<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let read = self.file.read(buffer)?;
+        self.digest.update(&buffer[..read]);
+        Ok(read)
+    }
+}
+
+fn load_versioned_snapshot(path: &Path) -> io::Result<(Graph, SnapshotVersion)> {
+    let snapshot = SnapshotVersion::read_with(path, |file| {
+        let mut reader = SnapshotReader {
+            file,
+            digest: Sha256::new(),
+        };
+        let graph = read_snapshot(BufReader::new(&mut reader))?;
+        Ok((graph, reader.digest.finalize().into()))
+    })?;
+    Ok(snapshot.unwrap_or_else(|| (Graph::default(), SnapshotVersion::Missing)))
+}
+
 pub fn load_snapshot(path: &Path) -> io::Result<Graph> {
     regular_file_metadata(path)?;
     read_snapshot(BufReader::new(File::open(path)?))
@@ -248,6 +281,34 @@ fn regular_file_metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn consistent_snapshot_reads_accept_equivalent_reformatting() {
+        let project = tempfile::tempdir().unwrap();
+        let path = project.path().join("program.spg.json");
+        let expected = Graph {
+            revision: 2,
+            ..Graph::default()
+        };
+        save_snapshot(&path, &expected).unwrap();
+        let mut store = Store::open(&path).unwrap();
+        let graph = store.load_initial().unwrap();
+        assert!(graph == expected);
+
+        let mut reordered = serde_json::to_vec(&expected).unwrap();
+        reordered.extend(std::iter::repeat_n(b' ', 20_000));
+        fs::write(&path, &reordered).unwrap();
+        let (graph, version) = load_versioned_snapshot(&path).unwrap();
+        assert!(graph == expected && store.is_current(&graph));
+        assert!(version == SnapshotVersion::read(&path).unwrap());
+
+        let updated = Graph {
+            revision: 3,
+            ..graph.clone()
+        };
+        assert!(store.save(&graph, &updated).is_ok());
+        assert!(store.load().unwrap() == updated);
+    }
 
     #[test]
     fn detects_in_place_edits_with_the_same_size_and_mtime() {
