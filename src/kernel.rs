@@ -881,11 +881,8 @@ impl Kernel {
     }
 
     pub fn replace(&mut self, id: Id, node: Node) -> Outcome<()> {
-        let old = self
-            .draft_mut()?
-            .nodes
-            .get_mut(&id)
-            .ok_or_else(|| missing_node(id))?;
+        let graph = self.draft_mut()?;
+        let old = graph.nodes.get(&id).ok_or_else(|| missing_node(id))?;
         if old.role() != node.role() {
             return Err(failure(
                 "wrong_replacement_kind",
@@ -896,7 +893,8 @@ impl Kernel {
         if matches!(old, Node::Requirement { retained: true, .. }) && *old != node {
             return Err(retained_requirement(id));
         }
-        *old = node;
+        native::c_interface::require_unchanged_invalidation(graph, id, old, &node)?;
+        graph.nodes.insert(id, node);
         Ok(())
     }
 

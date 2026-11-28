@@ -1291,6 +1291,7 @@ class NativeArchiveTests(unittest.TestCase):
                 int poll_pool(void) { ticks = state.active ? -1 : ticks + 1; return 0; }
                 int pool_ticks(void) { return ticks; }
                 int peek_pool(void) { return ticks; }
+                int peek_active_pool(struct pool *pool) { return poll_pool(); }
             """
             digest = self.make_archive(root, root, "pool", provider)
             newer = self.make_archive(root, root, "next_pool", provider.replace(
@@ -1304,6 +1305,7 @@ class NativeArchiveTests(unittest.TestCase):
                 int poll_pool(void);
                 int pool_ticks(void);
                 int peek_pool(void);
+                int peek_active_pool(struct pool *);
             """)
             graph = root / "program.spg.json"
             e = GraphEdits()
@@ -1337,7 +1339,20 @@ class NativeArchiveTests(unittest.TestCase):
             reply, applied = call(self.binary, graph, "apply", dict(revision=1, edits=[rebound]))
             self.assertFalse(reply["isError"], applied)
             original = graph.read_bytes()
-            self.assertEqual(json.loads(original)["nodes"][str(poll)]["invalidates"], [pool])
+            nodes = json.loads(original)["nodes"]
+            poll_node = nodes[str(poll)]
+            self.assertEqual(poll_node["invalidates"], [pool])
+            for target, node in (
+                (poll, {key: value for key, value in poll_node.items() if key != "invalidates"}),
+                (poll, dict(poll_node, symbol="peek_pool")),
+                (dependency, dict(nodes[str(dependency)], sha256=newer)),
+            ):
+                raw_replace = dict(op="replace", id=target, node=node)
+                reply, rejected = call(self.binary, graph, "apply", dict(revision=2, edits=[raw_replace]))
+                self.assertTrue(reply["isError"], rejected)
+                [issue] = rejected["diagnostics"]
+                self.assertEqual((issue["code"], issue["node"]), ("c_import_invalidation_unconfirmed", poll))
+                self.assertEqual(graph.read_bytes(), original)
             for resources in ([pool, pool], [entry]):
                 invalid_import = dict(rebound["imports"][0], invalidates=resources)
                 invalid = dict(rebound, imports=[invalid_import])
@@ -1410,6 +1425,24 @@ class NativeArchiveTests(unittest.TestCase):
             self.assertTrue(reply["isError"], rejected)
             self.assertEqual(rejected["diagnostics"][0]["code"], "active_c_resource_invalidated")
             self.assertEqual(graph.read_bytes(), saved)
+
+            borrowed_poll = dict(kind="c_import", symbol="peek_active_pool", invalidates=[pool],
+                                 borrow=dict(resource=pool, argument=0),
+                                 signature=dict(params=[], returns="i32"))
+            reply, applied = call(self.binary, graph, "apply",
+                                  dict(revision=4, edits=[dict(op="insert", node=borrowed_poll)]))
+            self.assertFalse(reply["isError"], applied)
+            [borrowed] = applied["inserted"]
+            borrowed_id = borrowed["id"]
+            original = graph.read_bytes()
+            resource = json.loads(original)["nodes"][str(pool)]
+            reply, rejected = call(self.binary, graph, "apply", dict(
+                revision=5, edits=[dict(op="replace", id=pool, node=dict(resource, archive=digest))],
+            ))
+            self.assertTrue(reply["isError"], rejected)
+            [issue] = rejected["diagnostics"]
+            self.assertEqual((issue["code"], issue["node"]), ("c_import_invalidation_unconfirmed", borrowed_id))
+            self.assertEqual(graph.read_bytes(), original)
 
     def test_scoped_c_resources_release_in_order_and_never_lend_a_null_handle(self):
         with TemporaryDirectory() as tmp:

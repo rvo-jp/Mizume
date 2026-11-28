@@ -250,6 +250,92 @@ pub(crate) struct ImportInvalidation {
     invalidates: Vec<Id>,
 }
 
+fn annotated_imports(graph: &Graph) -> impl Iterator<Item = (Id, Option<Id>)> + '_ {
+    graph.nodes.iter().filter_map(|(&id, node)| match node {
+        Node::CImport {
+            invalidates,
+            borrow,
+            ..
+        } if !invalidates.is_empty() => Some((id, borrow.map(|binding| binding.resource))),
+        _ => None,
+    })
+}
+
+pub(crate) fn require_unchanged_invalidation(
+    graph: &Graph,
+    id: Id,
+    previous: &Node,
+    replacement: &Node,
+) -> Outcome<()> {
+    let missing = match (previous, replacement) {
+        (
+            Node::CImport {
+                symbol,
+                archive,
+                borrow,
+                invalidates,
+                ..
+            },
+            Node::CImport {
+                symbol: next_symbol,
+                archive: next_archive,
+                borrow: next_borrow,
+                invalidates: next_invalidates,
+                ..
+            },
+        ) if !invalidates.is_empty()
+            && (invalidates != next_invalidates
+                || symbol != next_symbol
+                || archive != next_archive
+                || borrow.map(|binding| binding.resource)
+                    != next_borrow.map(|binding| binding.resource)) =>
+        {
+            Some((
+                id,
+                "use import_c_header with explicit invalidates to change this import's resource contract",
+            ))
+        }
+        (
+            Node::NativeArchive {
+                sha256, targets, ..
+            },
+            Node::NativeArchive {
+                sha256: next_sha256,
+                targets: next_targets,
+                ..
+            },
+        ) if sha256 != next_sha256 || targets != next_targets => {
+            let pin = ArchivePin::Shared { dependency: id };
+            annotated_imports(graph)
+                .find(|(import, _)| graph.native_archive_pin(*import) == Some(&pin))
+                .map(|(import, _)| (import, "use update_native_archive with import_invalidations to change this dependency"))
+        }
+        (
+            Node::CResource { archive, .. },
+            Node::CResource {
+                archive: next_archive,
+                ..
+            },
+        ) if archive != next_archive => annotated_imports(graph)
+            .find(|(_, resource)| *resource == Some(id))
+            .map(|(import, _)| {
+                (
+                    import,
+                    "use import_c_header with invalidates:[] before rebinding this resource",
+                )
+            }),
+        _ => None,
+    };
+    match missing {
+        Some((import, message)) => Err(failure(
+            "c_import_invalidation_unconfirmed",
+            import,
+            message,
+        )),
+        None => Ok(()),
+    }
+}
+
 pub(crate) fn refresh_invalidations(
     graph: &mut Graph,
     archive: Id,
@@ -278,11 +364,8 @@ pub(crate) fn refresh_invalidations(
         *invalidates = update.invalidates;
     }
     if changed_version
-        && let Some((&import, _)) = graph.nodes.iter().find(|(id, node)| {
-            matches!(node, Node::CImport { invalidates, .. } if !invalidates.is_empty())
-                && !explicit.contains(*id)
-                && graph.native_archive_pin(**id) == Some(&pin)
-        })
+        && let Some((import, _)) = annotated_imports(graph)
+            .find(|(id, _)| !explicit.contains(id) && graph.native_archive_pin(*id) == Some(&pin))
     {
         return Err(failure(
             "c_import_invalidation_unconfirmed",
