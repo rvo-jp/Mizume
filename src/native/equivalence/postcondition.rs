@@ -70,13 +70,24 @@ pub(crate) fn verify_postcondition(
         Ok(query) => query,
         Err((side, issue)) => return Ok(unsupported(side, issue)),
     };
-    match solver::solve(
-        query,
+    let outputs = [(AFTER, &signature.returns)];
+    let outcome = match solver::solve(
+        query.clone(),
         &signature,
-        &[(AFTER, &signature.returns)],
+        &outputs,
         solver::Strategy::Postcondition,
         solver::Budget::Verification,
     ) {
+        Err("solver_unknown") => solver::solve(
+            query,
+            &signature,
+            &outputs,
+            solver::Strategy::BitBlast,
+            solver::Budget::Verification,
+        ),
+        outcome => outcome,
+    };
+    match outcome {
         Ok(None) => Ok(Postcondition::Satisfied),
         Ok(Some(model)) => {
             let [result]: [ReturnValue; 1] =

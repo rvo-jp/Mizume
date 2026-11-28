@@ -22,8 +22,8 @@ use crate::{
     kernel::{Outcome, failure, insert_node},
     library,
     model::{
-        CAbiType, CArgument, CExportLayout, CSignature, Delegation, Graph, Id, Input, Literal,
-        Membership, Node, ReturnValue,
+        ApprovedPostcondition, CAbiType, CArgument, CExportLayout, CSignature, Delegation, Graph,
+        Id, Input, Literal, Membership, Node, ReturnValue,
     },
 };
 pub(crate) use audit::MigrationReceipt;
@@ -497,10 +497,23 @@ fn copy_retained_examples(
     Ok(count)
 }
 
-fn retain_result_equivalence(graph: &mut Graph, function: Id, commit: &str) -> Outcome<Id> {
+fn retain_result_contract(
+    graph: &mut Graph,
+    function: Id,
+    commit: &str,
+    predicate: Option<Id>,
+) -> Outcome<Id> {
+    let approved = predicate.map(|predicate| ApprovedPostcondition {
+        commit: commit.to_owned(),
+        predicate,
+    });
     if let Some((&id, _)) = graph.nodes.iter().find(|(_, node)| {
-        matches!(node, Node::Requirement { targets, retained: true, preserve_result_from: Some(source), .. }
-            if targets.as_slice() == [function] && source == commit)
+        matches!(node, Node::Requirement {
+            targets, retained: true, preserve_result_from, postcondition, ..
+        } if targets.as_slice() == [function] && match &approved {
+            Some(approved) => postcondition.as_ref() == Some(approved),
+            None => preserve_result_from.as_deref() == Some(commit),
+        })
     }) {
         return Ok(id);
     }
@@ -509,14 +522,19 @@ fn retain_result_equivalence(graph: &mut Graph, function: Id, commit: &str) -> O
         Node::Requirement {
             retained: true,
             preserve_reference: false,
-            preserve_result_from: Some(commit.to_owned()),
-            postcondition: None,
+            preserve_result_from: predicate.is_none().then(|| commit.to_owned()),
+            postcondition: approved,
             delegation: None,
             allowed_file_effects: None,
             file_read_limits: None,
             forbid_calls: None,
             parameter_flow: None,
-            statement: "Preserve every return of the approved implementation".into(),
+            statement: if predicate.is_some() {
+                "Satisfy the approved result predicate"
+            } else {
+                "Preserve every return of the approved implementation"
+            }
+            .into(),
             targets: vec![function],
             expected_result: None,
             substitute: None,

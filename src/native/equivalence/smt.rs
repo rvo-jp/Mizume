@@ -904,16 +904,39 @@ fn preamble(signature: &Boundary, args: &[String], definitions: &[&str]) -> Stri
 pub(super) struct IntegerTemplate {
     definition: String,
     function: String,
+    predicate: Option<String>,
+}
+
+#[derive(Eq, PartialEq)]
+pub(super) struct IntegerExample {
+    pub(super) inputs: Vec<i32>,
+    pub(super) expected: Option<i32>,
 }
 
 impl IntegerTemplate {
-    pub(super) fn lower(graph: &Graph, target: Id, holes: &[Id]) -> Lowered<Self> {
+    pub(super) fn lower(
+        graph: &Graph,
+        target: Id,
+        holes: &[Id],
+        approved: Option<(&Graph, Id)>,
+    ) -> Lowered<Self> {
         let mut lower = Lower::new(graph, "template");
         lower.integer_holes = holes;
         lower.function(target, 0)?;
+        let function = lower.symbol(target);
+        let mut definition = lower.definitions;
+        let predicate = if let Some((graph, predicate)) = approved {
+            let mut rule = Lower::new(graph, "predicate");
+            rule.function(predicate, 0)?;
+            definition.push_str(&rule.definitions);
+            Some(rule.symbol(predicate))
+        } else {
+            None
+        };
         Ok(Self {
-            function: lower.symbol(target),
-            definition: lower.definitions,
+            function,
+            definition,
+            predicate,
         })
     }
 
@@ -922,7 +945,7 @@ impl IntegerTemplate {
         values: &Boundary,
         min: i32,
         max: i32,
-        examples: &[(Vec<i32>, i32)],
+        examples: &[IntegerExample],
     ) -> String {
         let slots = arguments(values);
         let mut query = preamble(values, &slots, &[]);
@@ -936,14 +959,24 @@ impl IntegerTemplate {
             )
             .unwrap();
         }
-        for (inputs, expected) in examples {
-            let inputs: Vec<_> = inputs
+        for example in examples {
+            let mut inputs: Vec<_> = example
+                .inputs
                 .iter()
                 .map(|&input| literal(Literal::Integer(input)))
                 .collect();
             let application = invoke(&self.function, &inputs);
-            let result = literal(Literal::Integer(*expected));
-            writeln!(query, "(assert (= {application} {result}))").unwrap();
+            let condition = if let Some(expected) = example.expected {
+                let result = literal(Literal::Integer(expected));
+                format!("(= {application} {result})")
+            } else {
+                inputs.push(application);
+                invoke(
+                    self.predicate.as_deref().expect("example for a predicate"),
+                    &inputs,
+                )
+            };
+            writeln!(query, "(assert {condition})").unwrap();
         }
         query
     }

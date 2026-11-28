@@ -1,9 +1,10 @@
-//! Fit bounded integers in a pure expression using counterexamples to equivalence.
+//! Fit bounded integers in a pure function using counterexamples to its approved contract.
 use super::{
-    compare_scalar, is_public_function,
+    Postcondition, compare_scalar, is_public_function,
     shape::{Boundary, ValueShape},
-    smt::{Domain, IntegerTemplate},
+    smt::{Domain, IntegerExample, IntegerTemplate},
     solver::{self, Budget, Strategy},
+    verify_postcondition,
 };
 use crate::{
     kernel::{Outcome, failure},
@@ -12,6 +13,7 @@ use crate::{
 use serde::Serialize;
 use std::{
     collections::BTreeSet,
+    ops::RangeInclusive,
     time::{Duration, Instant},
 };
 
@@ -31,8 +33,8 @@ pub(crate) fn fit_integer_holes(
     draft: &Graph,
     function: Id,
     holes: &[Id],
-    min: i32,
-    max: i32,
+    bounds: RangeInclusive<i32>,
+    predicate: Option<Id>,
 ) -> Outcome<(Graph, Vec<Assignment>, usize)> {
     let invalid = || {
         failure(
@@ -41,26 +43,39 @@ pub(crate) fn fit_integer_holes(
             "select distinct i32 holes in one public scalar function and use an ordered value range",
         )
     };
-    let scalar_signature = |graph| {
-        Boundary::for_function(graph, function)
-            .ok()
-            .filter(|shape| {
-                shape.params.len() <= MAX_INPUTS
-                    && shape
-                        .params
-                        .iter()
-                        .all(|value| matches!(value, ValueShape::Scalar(Type::I32)))
-                    && matches!(shape.returns, ValueShape::Scalar(Type::I32))
-            })
-    };
+    let signature = Boundary::for_function(draft, function).map_err(|_| invalid())?;
     if !(1..=MAX_HOLES).contains(&holes.len())
-        || min > max
+        || bounds.is_empty()
         || holes.iter().collect::<BTreeSet<_>>().len() != holes.len()
         || !is_public_function(draft, function)
-        || !is_public_function(approved, function)
-        || scalar_signature(draft)
-            .is_none_or(|candidate| scalar_signature(approved) != Some(candidate))
+        || signature.params.len() > MAX_INPUTS
+        || signature.returns != ValueShape::Scalar(Type::I32)
+        || signature
+            .params
+            .iter()
+            .any(|ty| *ty != ValueShape::Scalar(Type::I32))
     {
+        return Err(invalid());
+    }
+    let reference = predicate.unwrap_or(function);
+    let approved_signature = Boundary::for_function(approved, reference).ok();
+    let matches = approved_signature.is_some_and(|contract| {
+        if predicate.is_some() {
+            contract.returns == ValueShape::Scalar(Type::Bool)
+                && contract.params.split_last()
+                    == Some((&signature.returns, signature.params.as_slice()))
+        } else {
+            contract == signature
+        }
+    });
+    if !is_public_function(approved, reference) || !matches {
+        if predicate.is_some() {
+            return Err(failure(
+                "invalid_integer_hole_predicate",
+                reference,
+                "select an approved public predicate taking the function inputs and its i32 result",
+            ));
+        }
         return Err(invalid());
     }
     let parents = draft.incoming();
@@ -72,8 +87,13 @@ pub(crate) fn fit_integer_holes(
             return Err(invalid());
         }
     }
-    let template = IntegerTemplate::lower(draft, function, holes)
-        .map_err(|issue| failure("integer_holes_unsupported", issue.node, issue.reason))?;
+    let template = IntegerTemplate::lower(
+        draft,
+        function,
+        holes,
+        predicate.map(|rule| (approved, rule)),
+    )
+    .map_err(|issue| failure("integer_holes_unsupported", issue.node, issue.reason))?;
     let values = Boundary {
         params: holes
             .iter()
@@ -82,13 +102,17 @@ pub(crate) fn fit_integer_holes(
         returns: ValueShape::Scalar(Type::I32),
     };
     let unresolved = |message| failure("integer_holes_unresolved", function, message);
-    let mut examples = Vec::new();
+    let mut examples = if predicate.is_some() {
+        direct_examples(draft, function)
+    } else {
+        Vec::new()
+    };
     let start = Instant::now();
     for round in 1..=MAX_ROUNDS {
         if start.elapsed() >= SEARCH_TIME {
             break;
         }
-        let query = template.query(&values, min, max, &examples);
+        let query = template.query(&values, *bounds.start(), *bounds.end(), &examples);
         let Some(model) = solver::solve(
             query,
             &values,
@@ -101,7 +125,11 @@ pub(crate) fn fit_integer_holes(
             return Err(failure(
                 "integer_holes_incompatible",
                 function,
-                "the specified values cannot reproduce the approved returns",
+                if predicate.is_some() {
+                    "the specified values cannot satisfy the approved predicate and direct examples"
+                } else {
+                    "the specified values cannot reproduce the approved returns"
+                },
             ));
         };
         let assignments: Option<Vec<_>> = holes
@@ -111,7 +139,7 @@ pub(crate) fn fit_integer_holes(
                 let Input::I32(value) = *input else {
                     return None;
                 };
-                (min..=max)
+                bounds
                     .contains(&value)
                     .then_some(Assignment { hole, value })
             })
@@ -128,37 +156,55 @@ pub(crate) fn fit_integer_holes(
                 },
             );
         }
+        let Some(example) = counterexample(approved, &candidate, function, predicate)? else {
+            return Ok((candidate, assignments, round));
+        };
+        if examples.contains(&example) {
+            return Err(unresolved(
+                "the candidate did not satisfy an earlier example",
+            ));
+        }
+        examples.push(example);
+    }
+    Err(unresolved(
+        "search budget ended before the approved contract was established",
+    ))
+}
+
+fn counterexample(
+    approved: &Graph,
+    candidate: &Graph,
+    function: Id,
+    predicate: Option<Id>,
+) -> Outcome<Option<IntegerExample>> {
+    let unresolved = |message| failure("integer_holes_unresolved", function, message);
+    let (inputs, expected) = if let Some(predicate) = predicate {
+        match verify_postcondition(approved, predicate, candidate, function)? {
+            Postcondition::Satisfied => return Ok(None),
+            Postcondition::Violated { inputs, .. } => (inputs, None),
+            issue => {
+                let mut diagnostics = unresolved("could not verify the approved predicate");
+                diagnostics[0].postcondition = Some(Box::new(serde_json::json!(issue)));
+                return Err(diagnostics);
+            }
+        }
+    } else {
         match compare_scalar(
             (approved, function),
-            (&candidate, function),
+            (candidate, function),
             Domain::All,
             Budget::Verification,
         ) {
-            Ok(None) => return Ok((candidate, assignments, round)),
+            Ok(None) => return Ok(None),
             Ok(Some(witness)) => {
-                let point = match witness.outputs.as_slice() {
+                let value = match witness.outputs.as_slice() {
                     [
                         ReturnValue::Scalar(Literal::Integer(before)),
                         ReturnValue::Scalar(Literal::Integer(after)),
                     ] if before != after => *before,
                     _ => return Err(unresolved("expected a distinguishing integer result")),
                 };
-                let inputs: Option<Vec<_>> = witness
-                    .inputs
-                    .iter()
-                    .map(|input| match *input {
-                        Input::I32(value) => Some(value),
-                        _ => None,
-                    })
-                    .collect();
-                let inputs =
-                    inputs.ok_or_else(|| unresolved("expected integer counterexample inputs"))?;
-                if examples.iter().any(|(previous, _)| previous == &inputs) {
-                    return Err(unresolved(
-                        "the candidate did not satisfy an earlier example",
-                    ));
-                }
-                examples.push((inputs, point));
+                (witness.inputs, Some(value))
             }
             Err(issue) => {
                 let mut diagnostics = unresolved("could not compare the full input domain");
@@ -166,8 +212,39 @@ pub(crate) fn fit_integer_holes(
                 return Err(diagnostics);
             }
         }
-    }
-    Err(unresolved(
-        "search budget ended before equivalence was established",
-    ))
+    };
+    let inputs = scalar_inputs(&inputs)
+        .ok_or_else(|| unresolved("expected integer counterexample inputs"))?;
+    Ok(Some(IntegerExample { inputs, expected }))
+}
+
+fn direct_examples(graph: &Graph, function: Id) -> Vec<IntegerExample> {
+    graph
+        .nodes
+        .values()
+        .filter_map(|node| match node {
+            Node::Requirement {
+                targets,
+                inputs,
+                substitute: None,
+                expected_result: Some(ReturnValue::Scalar(Literal::Integer(value))),
+                ..
+            } if targets.as_slice() == [function] => Some(IntegerExample {
+                inputs: scalar_inputs(inputs)?,
+                expected: Some(*value),
+            }),
+            _ => None,
+        })
+        .take(MAX_ROUNDS)
+        .collect()
+}
+
+fn scalar_inputs(inputs: &[Input]) -> Option<Vec<i32>> {
+    inputs
+        .iter()
+        .map(|input| match input {
+            Input::I32(value) => Some(*value),
+            _ => None,
+        })
+        .collect()
 }

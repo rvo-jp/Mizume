@@ -11,10 +11,22 @@ macOS arm64 で各5回、接続開始から API の確定までを測った。�
 
 分類表は連続する同じ値を走査するだけでも区間を決められる。同じ表から Rust と C++ の分岐を生成した対照も、各12,051入力に合格した。この測定では実装の骨格と承認版を事前に用意している。複数の構造で同じ処理を再利用できることを確認した範囲で、導入費や実エージェントの開発費の差は次の比較に残る。
 
+## 出力条件から新規関数の同点規則を決める
+
+PNG の Paeth 予測では、近さが同じときに左、上、左上の順で優先する。公開する予測関数を作る前に、この条件を承認版に保存した。現在の作業版には距離の計算と選択の構造を置き、三つの比較が同点を含むかどうかを未定にした。Kernel は二つの反例から三つの値を決め、承認版の出力条件を後続の確定にも適用する要求として保存した。 [PNG 第三版の規則](https://www.w3.org/TR/png/#filter-type-4-paeth)
+
+macOS arm64、Z3 4.15.4 で各5回、API の確定までの中央値は7.29秒。各生成ライブラリは libpng 1.6.49 による4,096件の照合と、独立した C 判定器による16,777,216通りの正規化済み入力を通った。許容値を狭めて同点を扱えなくした試験は確定を拒否した。後から同点の扱いを壊す編集も、単発の保存例に合格した状態で条件違反として拒否した。C++ と Rust の直接実装も両方の判定を通った。測定には出力条件・実装の骨格を準備する費用や実エージェントの費用を含めていない。 [実測](../measurements/integer-hole-synthesis/png.json)
+
+最初の全入力照会は、すべての比較で同点を除いた候補について1秒で未判定となった。同じ式を簡略化とビット展開で処理すると、約0.10秒で反例を得た。未判定時にはこの戦略も使い、返った反例は両方の関数をネイティブ実行して照合する。最終版では全入力に対する同じ条件を証明した。 [事後条件の検証方法](RESULT_POSTCONDITIONS.md#qoi-の出力条件)
+
 ## 再現
 
 ```sh
 cargo build --release --locked
 MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
   python3 -m benchmarks.recovery.complete_integer_holes target/release/mizume /path/to/utf8proc
+MIZUME_Z3=/path/to/z3 MIZUME_NATIVE_TIMEOUT_MS=8000 \
+  python3 -m benchmarks.compatibility.png_paeth_holes target/release/mizume
 ```
+
+Paeth の照合には `pkg-config` で参照できる libpng の開発環境を使う。

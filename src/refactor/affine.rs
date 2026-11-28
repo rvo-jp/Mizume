@@ -1,6 +1,6 @@
 //! Construct a wrapping i32 affine expression from retained examples.
 use super::{
-    clear_function_body, retain_result_equivalence, retained_examples, retained_return_example,
+    clear_function_body, retain_result_contract, retained_examples, retained_return_example,
     validate,
 };
 use crate::{
@@ -145,7 +145,7 @@ pub(crate) fn from_reference(
         return Err(issues);
     }
 
-    let requirement = retain_result_equivalence(&mut trial, function, &commit)?;
+    let requirement = retain_result_contract(&mut trial, function, &commit, None)?;
     validate(&trial)?;
     completed.reference = Some(Reference {
         commit,

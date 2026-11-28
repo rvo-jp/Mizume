@@ -19,6 +19,46 @@ from benchmarks.qoi.qoi_record_proof import checked
 class PostconditionSynthesisTests(unittest.TestCase):
     binary = ROOT/"target/release/mizume"
 
+    def test_integer_holes_use_direct_examples_with_an_approved_predicate(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            graph = root / "integer.spg.json"
+            rule = GraphEdits()
+            output, = rule.parameters(["output"])
+            predicate = rule.node("function", name="below_nine", params=[output], returns="bool",
+                                  body=rule.node("block", statements=[]),
+                                  result=rule.binary("less_than", rule.read(output), rule.integer(9)))
+            rule.node("module", name="rules", functions=[predicate], exports=[predicate])
+            rule.commit(self.binary, graph)
+            git(root, "init", "--quiet")
+            approved = checkpoint(graph, "Approve the result range before constructing the API")
+
+            edit = GraphEdits(revision=1, next_id=rule.next_id)
+            hole = edit.node("hole", ty="i32")
+            function = edit.function("value", [], hole)
+            edit.node("module", name="api", functions=[function], exports=[function])
+            example = dict(kind="requirement", statement="Return the selected value",
+                           targets=[function], expected_result=7)
+            requirement = edit.node(**example)
+            edit.commit(self.binary, graph)
+            saved = graph.read_bytes()
+            completion = dict(op="complete_integer_holes", function=function, holes=[hole], min=0,
+                              max=9, reference_commit=approved, predicate=predicate)
+            checked(self.binary, graph, "apply", dict(revision=2, edits=[
+                dict(op="replace", id=requirement, node=dict(example, expected_result=9)),
+            ]))
+            contradictory = graph.read_bytes()
+            reply, error = call(self.binary, graph, "apply", dict(revision=3, edits=[completion]))
+            self.assertTrue(reply["isError"], error)
+            self.assertEqual(error["diagnostics"][0]["code"], "integer_holes_incompatible")
+            self.assertEqual(graph.read_bytes(), contradictory)
+
+            graph.write_bytes(saved)
+            result = checked(self.binary, graph, "apply", dict(revision=2, edits=[completion]))
+            self.assertEqual(result["completed_integer_holes"]["assignments"], [dict(hole=hole, value=7)])
+            self.assertIn(requirement, result["verified_requirements"])
+            self.assertEqual(result["verified_postconditions"], [result["completed_integer_holes"]["requirement"]])
+
     def test_selects_without_examples_and_preserves_ambiguous_or_unresolved_choices(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()
