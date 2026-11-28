@@ -1,0 +1,143 @@
+{
+  "host": "Darwin-arm64",
+  "binary_sha256": "c58be0216963d6dadc3e9e056195135d4f1c2c27f104fb50ec36811f9809dde7",
+  "release_archives": {
+    "previous": "08937e15a918397a92d5c729eed82aae97dd94e827dde8b3e3784eadc3c524a7",
+    "current": "d3bfbb4b441a7207121b0dfbc73456082431cdf182fb1f36db4141625a43b3ea",
+    "fault": "122cabd0ec412c1bab397bee65b44b44412fd87d0db99557c402a7d44250d550"
+  },
+  "binding_policy": {
+    "old_name": "source_adjust",
+    "new_name": "source_adjust_next",
+    "export": 14,
+    "signature": {
+      "params": [
+        "i32"
+      ],
+      "returns": "i32"
+    },
+    "approved_commit": "d2ad9b0d0ad39dccd597ffd298ebe69331b10c11",
+    "candidate_graph_sha256": "9952c6683a5e454a048f0dd85ac0fbd1c768ef62f7ee30549b620bb1c78f5bb8",
+    "proof": {
+      "status": "equivalent"
+    },
+    "baseline_archive_sha256": "08937e15a918397a92d5c729eed82aae97dd94e827dde8b3e3784eadc3c524a7",
+    "candidate_archive_sha256": "d3bfbb4b441a7207121b0dfbc73456082431cdf182fb1f36db4141625a43b3ea",
+    "candidate_header_sha256": "262d1f72bcd57158795f38f0938cceb20bf9c736f816de08f0d4000a36608812"
+  },
+  "provider_equivalence_ms": 85.242792,
+  "rare_counterexample": {
+    "baseline_result": 314159306,
+    "candidate_result": 17,
+    "inputs": [
+      314159265
+    ],
+    "status": "different"
+  },
+  "rejected_other_lineage": true,
+  "rejected_sibling_reallocation": 15,
+  "source_proofs": {
+    "rust": {
+      "correct": {
+        "status": "equivalent"
+      },
+      "fault": {
+        "status": "different",
+        "input": 314159265
+      },
+      "ir_sha256": {
+        "baseline": "d3a96aed657ea862ceefcbfb37cb338663342c4c3834c72f9aa85d88bbac23b8",
+        "rename": "d3a96aed657ea862ceefcbfb37cb338663342c4c3834c72f9aa85d88bbac23b8",
+        "rare_fault": "ef468b3cda78f1f02aa7aa38141465dd0d70018633b9d6165e557e0dd73d4075"
+      }
+    },
+    "cpp": {
+      "correct": {
+        "status": "equivalent"
+      },
+      "fault": {
+        "status": "different",
+        "input": 314159265
+      },
+      "ir_sha256": {
+        "baseline": "82be3da8cabaaeff408c80e42c0b99755f915c3cca0aa5025f398d1cd752042c",
+        "rename": "5b768dd97722928c225c0fd8fca7409d21ae766d65abc045f7c20f1221f58dd9",
+        "rare_fault": "5ee1f5b755cc594b988538d18e9805c8417778079e4fb0d7374859b59a6b20b4"
+      }
+    }
+  },
+  "consumers": [
+    {
+      "callers": 2,
+      "native_outputs_per_checked_product": 14,
+      "unchanged_call_nodes": 2,
+      "changed_schema_nodes": [
+        1,
+        2
+      ],
+      "naive_symbol_reuse_rejected": true,
+      "emitted_header_sha256": "262d1f72bcd57158795f38f0938cceb20bf9c736f816de08f0d4000a36608812",
+      "stale_consumer_rejected": true,
+      "out_of_suite_faults": 2,
+      "final_build_ms": {
+        "mizume": 756.984791,
+        "rust": 164.186458,
+        "cpp": 68.694417
+      }
+    },
+    {
+      "callers": 8,
+      "native_outputs_per_checked_product": 56,
+      "unchanged_call_nodes": 8,
+      "changed_schema_nodes": [
+        1,
+        2
+      ],
+      "naive_symbol_reuse_rejected": true,
+      "emitted_header_sha256": "262d1f72bcd57158795f38f0938cceb20bf9c736f816de08f0d4000a36608812",
+      "stale_consumer_rejected": true,
+      "out_of_suite_faults": 8,
+      "final_build_ms": {
+        "mizume": 886.466667,
+        "rust": 112.18475,
+        "cpp": 86.277792
+      }
+    },
+    {
+      "callers": 24,
+      "native_outputs_per_checked_product": 168,
+      "unchanged_call_nodes": 24,
+      "changed_schema_nodes": [
+        1,
+        2
+      ],
+      "naive_symbol_reuse_rejected": true,
+      "emitted_header_sha256": "262d1f72bcd57158795f38f0938cceb20bf9c736f816de08f0d4000a36608812",
+      "stale_consumer_rejected": true,
+      "out_of_suite_faults": 24,
+      "final_build_ms": {
+        "mizume": 881.057583,
+        "rust": 119.044042,
+        "cpp": 87.118209
+      }
+    },
+    {
+      "callers": 48,
+      "native_outputs_per_checked_product": 336,
+      "unchanged_call_nodes": 48,
+      "changed_schema_nodes": [
+        1,
+        2
+      ],
+      "naive_symbol_reuse_rejected": true,
+      "emitted_header_sha256": "262d1f72bcd57158795f38f0938cceb20bf9c736f816de08f0d4000a36608812",
+      "stale_consumer_rejected": true,
+      "out_of_suite_faults": 48,
+      "final_build_ms": {
+        "mizume": 894.123542,
+        "rust": 123.603959,
+        "cpp": 93.359
+      }
+    }
+  ]
+}

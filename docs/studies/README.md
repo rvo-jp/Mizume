@@ -41,6 +41,7 @@
 - [Zstandard の資源管理](ZSTD_RESOURCES.md)
 - [TurboJPEG の圧縮モードと画像ヘッダー](TURBOJPEG_MODE_STATE.md)
 - [C ヘッダーからの宣言生成](C_HEADER_BINDINGS.md)
+- [依存の更新を利用側の公開境界で検証する](PROVIDER_REBINDING.md)
 - [SQLite の共有準備処理とフラグ](SQLITE_PREPARE_SCOPE.md)
 - [SQLite が返す借用とコピーの推論](BORROWED_VALUES.md)
 - [SQLx の結果ストリーム](SQLX_STREAM_TERMINATION.md)
