@@ -46,7 +46,7 @@ python3 -m benchmarks.native.native_ci_pressure /path/to/zstd --jobs 8 --repetit
 
 ## ソルバーの上限を探索量と実時間で管理する
 
-Z3 を使う証明では、各プロセスの実時間2秒に加え、探索量を `rlimit=10000000` で制限する。以前は検証のソルバーに1秒の実時間上限も渡していた。探索量の上限は Z3 の内部単位であり、所要時間は式、戦術、Z3 の版によって変わる。事後条件で先に試す戦術には200ミリ秒の上限が残るため、同じ探索順を保証する方式ではない。 [Z3 のパラメーター](https://microsoft.github.io/z3guide/programming/Parameters/)・[上限の実装](../../src/native/equivalence/solver.rs)
+Z3 を使う証明では、各プロセスの実時間2秒に加え、探索量は原則 `rlimit=10000000` で制限する。下の人工停止試験では、検証用の1秒制限を1,000万の探索量制限に置き換えた。探索量の上限は Z3 の内部単位であり、所要時間は式、戦術、Z3 の版によって変わる。事後条件で先に試す戦術には200ミリ秒の上限が残るため、同じ探索順を保証する方式ではない。 [Z3 のパラメーター](https://microsoft.github.io/z3guide/programming/Parameters/)・[上限の実装](../../src/native/equivalence/solver.rs)
 
 macOS arm64 と Z3 4.15.4 で、承認済みの Paeth の出力条件を使う発行を、同じソースの上限変更前後で各条件3回ずつ比較した。Z3 の起動20ミリ秒後に、実行中であれば `SIGSTOP` で停止した。完了までの時間には、MCP の要求、事後条件の証明、必要なネイティブ生成を含む。CPU を取り合う実負荷で同じ遅延が生じる頻度は、別途評価する。 [各試行とバイナリの SHA-256](../measurements/png/solver-work-budget/results.json)
 
@@ -80,4 +80,17 @@ Paeth の同点規則には、同じ結果を返す二つの実装がある。�
 python3 -m benchmarks.compatibility.png.png_solver_budget \
   /path/to/previous/mizume /path/to/work-limit/mizume /path/to/current/mizume \
   --z3 /path/to/z3 --zstd-source /path/to/zstd --jobs 8 --repetitions 3
+```
+
+
+### 全幅を扱う最初の戦術の探索量を抑える
+
+入力を縮約できない場合、事後条件の優先戦術には300万、次に試すビットブラストには1,000万の探索量を与える。最初の戦術が探索量の上限で判定不能を返せば、別の戦術を使う。各プロセスの実時間2秒の上限は共通。
+
+並行ビルドありとなしで、最初の戦術の上限に300万、500万、700万、1,000万を与えた。8並列のビルド中に発行できたのは順に3/3、2/3、0/3、0/3だった。次いで Paeth の挙動を保ったまま生の入力を読む式を加え、現行の入力縮約が働かない状態で、探索量の変更前後を各3回比較した。並行ビルドなしで2/3→3/3、ありで0/3→3/3が発行できた。更新版の発行は並行時に中央値3.19秒で、すべてビットブラストへ移って証明できた。成果物は発行できた場合に同一で、全16,777,216入力を照合した。両方の環境設定で保留時には保存済み SPG と出力先を保護した。 [探索量ごとの結果と処理系の試行](../measurements/png/solver-work-budget/preferred-budget.json)
+
+```sh
+python3 -m benchmarks.compatibility.png.png_solver_budget \
+  /path/to/previous/mizume /path/to/current/mizume \
+  --z3 /path/to/z3 --zstd-source /path/to/zstd --jobs 8 --repetitions 3 --full-width
 ```

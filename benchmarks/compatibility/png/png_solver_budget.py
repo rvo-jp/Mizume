@@ -17,7 +17,7 @@ from benchmarks.compatibility.qoi.qoi_record_proof import checked
 from benchmarks.file_folds.solver_budget import write_solver_shim
 from benchmarks.migration.retained_preflight import approved, digest
 from benchmarks.native.native_ci_pressure import pressure
-from benchmarks.support import call, commit
+from benchmarks.support import GraphEdits, call, commit
 
 
 def trial(binary, folder, solver, grade, action, pause):
@@ -88,10 +88,26 @@ def measure(binaries, solver, repetitions):
                 binary_sha256=[digest(binary) for binary in binaries], trials=runs)
 
 
-def measure_build_pressure(binaries, solver, zstandard, jobs, repetitions):
+def with_direct_read(root, binary):
+    graph, _, proposal, holes, requirement = fixture(root, binary)
+    state = json.loads(graph.read_bytes())
+    target, = state["nodes"][str(requirement)]["targets"]
+    function = state["nodes"][str(target)]
+    param = function["params"][0]
+    edits = GraphEdits(revision=state["revision"], next_id=state["next_id"])
+    # Preserve runtime behavior while making one use of the raw input visible.
+    zero = edits.binary("subtract", edits.read(param), edits.read(param))
+    result = edits.binary("add", function["result"], zero)
+    edits.requests.append(dict(op="replace", id=target, node=dict(function, result=result)))
+    edits.commit(binary, graph)
+    plan = commit(graph.parent, "Approve the equivalent full-width representation")
+    return graph, plan, dict(proposal, revision=state["revision"] + 1), holes, requirement
+
+def measure_build_pressure(binaries, solver, zstandard, jobs, repetitions, *, full_width=False):
     with TemporaryDirectory(prefix="mizume-paeth-ci-pressure-") as temporary:
         root = Path(temporary).resolve()
-        graph, _, proposal, holes, requirement = fixture(root / "seed", binaries[0])
+        prepare = with_direct_read if full_width else fixture
+        graph, _, proposal, holes, requirement = prepare(root / "seed", binaries[0])
         change = dict(op="replace", id=holes[1], node=dict(kind="i32", value=0))
         result = checked(binaries[0], graph, "apply", dict(revision=proposal["revision"], edits=[change]))
         plan = commit(graph.parent, "Approve the native-equivalent Paeth tie choice")
@@ -118,6 +134,7 @@ def main():
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--zstd-source", type=Path, help="use actual compiles of this extracted Zstandard source")
     parser.add_argument("--jobs", type=int, default=8)
+    parser.add_argument("--full-width", action="store_true", help="retain a raw read that prevents input projection")
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
@@ -126,8 +143,11 @@ def main():
     if args.zstd_source:
         if len(binaries) < 2 or args.jobs < 1:
             parser.error("build pressure requires at least two binaries and a positive worker count")
-        result = measure_build_pressure(binaries, solver, args.zstd_source.resolve(), args.jobs, args.repetitions)
+        result = measure_build_pressure(binaries, solver, args.zstd_source.resolve(), args.jobs,
+                                        args.repetitions, full_width=args.full_width)
     else:
+        if args.full_width:
+            parser.error("--full-width requires --zstd-source")
         if len(binaries) != 2:
             parser.error("the solver pause comparison requires exactly two binaries")
         result = measure(binaries, solver, args.repetitions)
