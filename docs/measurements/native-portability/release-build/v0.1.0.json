@@ -1,0 +1,200 @@
+{
+  "release": {
+    "tag": "v0.1.0",
+    "url": "https://github.com/rvo-jp/Mizume/releases/tag/v0.1.0",
+    "prerelease": true
+  },
+  "source_commit": "e2d002ea0bddef64f2cd57d5fd06b423c40d36cb",
+  "environment": {
+    "platform": "macOS arm64",
+    "version": "26.6.2",
+    "build": "25G83",
+    "rustc": "rustc 1.96.1 (31fca3adb 2026-06-26)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "python": "3.13.5",
+    "z3": "Z3 version 4.15.4 - 64 bit"
+  },
+  "assets": {
+    "SHA256SUMS": {
+      "bytes": 191,
+      "sha256": "b97bb0f7755b501c9577e21ba984700d815fca35a19cf5b07468805069921047"
+    },
+    "mizume-0.1.0-macos-arm64.tar.gz": {
+      "bytes": 3405172,
+      "sha256": "f325ec424e6a3def75e5adae4a65d48c7ba10bfd21315fd1d479e6ac5a2ff4ab"
+    },
+    "mizume-0.1.0-source.tar.gz": {
+      "bytes": 375971,
+      "sha256": "a6400f8691f3904918b4f8578adf101421cb0f53ffa0ed9f9112cbae61add3ad"
+    }
+  },
+  "download_checks": {
+    "anonymous_checksum_match": true,
+    "tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "binary": {
+    "built_from_extracted_source_asset": true,
+    "sha256": "6856d7869a68cd926b3ae54da47ad902064a3a0bb2cb2e61ac3937c3f3f4daac",
+    "signature": "adhoc",
+    "runtime_dependencies": [
+      "/usr/lib/libSystem.B.dylib",
+      "/usr/lib/libiconv.2.dylib"
+    ],
+    "locked_macos_crates_with_notices": 36,
+    "includes_rust_standard_library_notices": true
+  },
+  "rust_tests_in_full_checkout": {
+    "passed": 94,
+    "failed": 0,
+    "ignored": 0
+  },
+  "python_tests_using_packaged_binary": {
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "selection": [
+      "benchmarks.migration.test_release_preflight",
+      "benchmarks.migration.test_release_plan",
+      "benchmarks.migration.test_release_selection",
+      "benchmarks.agents.test_mcp_traffic"
+    ]
+  },
+  "cli_and_mcp_rehearsal": {
+    "target": "darwin arm64",
+    "binary_sha256": "6856d7869a68cd926b3ae54da47ad902064a3a0bb2cb2e61ac3937c3f3f4daac",
+    "cli_version": "mizume 0.1.0",
+    "mcp_server_info": {
+      "name": "mizume",
+      "version": "0.1.0"
+    },
+    "demo": {
+      "create": {
+        "exit": 30,
+        "intentional_diagnostics": [
+          [
+            "type_mismatch"
+          ],
+          [
+            "unfilled_hole"
+          ]
+        ]
+      },
+      "update": {
+        "exit": 56,
+        "intentional_diagnostics": [
+          [
+            "wrong_replacement_kind"
+          ],
+          [
+            "invalid_target",
+            "missing_child"
+          ]
+        ]
+      }
+    },
+    "legacy_snapshots": {
+      "hex-handoff-504aeb6d.spg.json": {
+        "format": 1,
+        "revision": 2,
+        "file_sha256": "504aeb6d5d89086d1219dc33da78620d9495b66f680635c973c4adb3915b7286"
+      },
+      "rle-bulk-c8ebeb30.spg.json": {
+        "format": 1,
+        "revision": 6,
+        "file_sha256": "c8ebeb30064fa6183c2d20c469b726ca9a2195146cb84f94057d8a541bff60c8"
+      },
+      "rle-handoff-cffcfd5f.spg.json": {
+        "format": 1,
+        "revision": 5,
+        "file_sha256": "cffcfd5f92eff474bc0f509fe27d3cd47d5af599817c7a7a651212c19da5dd7b"
+      }
+    },
+    "readme_tsv_output": "A\t7\nB\t5\nC\t0\nD\t0\n"
+  },
+  "file_clis": {
+    "apps": {
+      "frame-filter": {
+        "spg_sha256": "48b2134679cc75278e58c82f50ffc5475de4a9d131a385920e1217720f676136",
+        "stages": {
+          "change": {
+            "failures": [],
+            "native": 19,
+            "writes": 4
+          },
+          "initial": {
+            "failures": [],
+            "native": 19,
+            "writes": 4
+          },
+          "repair": {
+            "failures": [],
+            "native": 19,
+            "writes": 4
+          }
+        }
+      },
+      "hex": {
+        "spg_sha256": "fc7d27c67b78f5a57897b03f36e676e862aee8c9d238a61baabff39abf8d8672",
+        "stages": {
+          "change": {
+            "failures": [],
+            "native": 24,
+            "writes": 0
+          },
+          "initial": {
+            "failures": [],
+            "native": 24,
+            "writes": 0
+          },
+          "repair": {
+            "failures": [],
+            "native": 24,
+            "writes": 0
+          }
+        }
+      },
+      "histogram": {
+        "spg_sha256": "6e234df75a7cc796288af0fa85520a6f7187bf956b5b4f1e83106abaca82c348",
+        "stages": {
+          "change": {
+            "failures": [],
+            "native": 18,
+            "writes": 0
+          },
+          "initial": {
+            "failures": [],
+            "native": 18,
+            "writes": 0
+          },
+          "repair": {
+            "failures": [],
+            "native": 18,
+            "writes": 0
+          }
+        }
+      },
+      "rle": {
+        "spg_sha256": "6e98b069210f8d61eae889be220d9b7a873474f38578a491263363e5beba6b98",
+        "stages": {
+          "change": {
+            "failures": [],
+            "native": 22,
+            "writes": 0
+          },
+          "initial": {
+            "failures": [],
+            "native": 22,
+            "writes": 0
+          },
+          "repair": {
+            "failures": [],
+            "native": 22,
+            "writes": 0
+          }
+        }
+      }
+    },
+    "binary_sha256": "6856d7869a68cd926b3ae54da47ad902064a3a0bb2cb2e61ac3937c3f3f4daac",
+    "target": "darwin arm64"
+  }
+}

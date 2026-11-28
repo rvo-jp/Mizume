@@ -8,6 +8,12 @@ GitHub で技術プレビューとして公開する。タグで固定したソ�
 
 Mizume 本体は [Apache-2.0](../LICENSE)。ソースに含む第三者由来のコード・資料と、バイナリに含む依存の利用条件・表示を確認する。
 
+## v0.1.0 の公開記録
+
+`e2d002e` を注釈付きタグ `v0.1.0` に固定し、`rvo-jp/Mizume` でプレリリースとして公開した。添付ソースから macOS arm64 の処理系をビルドし、バイナリ、デモ、ライセンス表示を同梱した。添付ソースは Cargo の定義とロックファイル、処理系、ノード参照、デモ、取得した版を示すファイル、配布用 README を含む。バイナリには、対象環境向けに解決した Cargo 依存のライセンス・通知ファイルと Rust 標準ライブラリの通知を含む。 [GitHub リリース](https://github.com/rvo-jp/Mizume/releases/tag/v0.1.0)
+
+完全なチェックアウトで Rust テスト94件が合格した。展開した配布バイナリで CLI・MCP、旧 SPG 3件、作成・変更のデモ、ファイル処理の独立採点261件、発行・事前検証・MCP 記録の回帰32件を確認した。公開 URL から認証なしで添付物を取得し、SHA-256 を照合して、ダウンロードしたバイナリで TSV のデモを実行した。 [配布物の SHA-256 と検証記録](measurements/native-portability/release-build/v0.1.0.json)
+
 ## 候補の検査
 
 候補で `Cargo.lock` と例の変更が確定したら、作業ツリーの状態に依存しないソースアーカイブを用意する。以下のコマンドは対象プラットフォームで実行する。候補のコミットと対応する版番号を渡す。
@@ -41,7 +47,7 @@ tar -xf "$mizume_release_dir/source.tar" -C "$mizume_release_dir/source"
 
 ## 予行の記録
 
-初版は `0.1.0` を予定している。macOS arm64 の予行では、Cargo のキャッシュを揃えて異なる展開先からビルドし、同じバイナリを得た。Rust 1.89.0 でも旧 SPG 三件、CLI・MCP、作成・変更後のネイティブ実行と TSV 出力を確認した。 [最初の予行](measurements/native-portability/release-build/results.json)・[ビルドの再現性](measurements/native-portability/release-build/bbc3848.json)
+`0.1.0` の macOS arm64 の予行では、Cargo のキャッシュを揃えて異なる展開先からビルドし、同じバイナリを得た。Rust 1.89.0 でも旧 SPG 三件、CLI・MCP、作成・変更後のネイティブ実行と TSV 出力を確認した。 [最初の予行](measurements/native-portability/release-build/results.json)・[ビルドの再現性](measurements/native-portability/release-build/bbc3848.json)
 
 過去の予行では、ビルドや回帰の並行実行中に、ネイティブ検証の期限切れ、証明の未確定、共有ライブラリの観測値の欠落が生じた。該当した試験は、同じ処理系で単独の再実行により通過した。履歴修復と証明を含む別の版でも、順次に実行して Rust 94件、Python 341件、ファイル CLI 261件をすべて確認した。 [更新した版の記録](measurements/native-portability/release-build/29f0ecc.json)
 
@@ -64,6 +70,6 @@ Debian x86_64 では GNU のクロスツールと QEMU のユーザーモード�
 
 Rosetta の一括試験では、共有ライブラリの初回観測で、一つの入力に対する二回の実行のうち一回が既定の2秒で期限切れになり、観測を拒否した。追加試験では、発行候補の比較中に、C 関数の保持条件を検証する実行が同じ2秒の上限に達し、発行を止めた。単独再試験は、それぞれ失敗時と同じ処理系を使った。 [Rosetta の区間計測](studies/NATIVE_DEADLINES.md#rosetta-で共有ライブラリを読み込む場合)
 
-## 公開前に確定する事項
+## 配布物の確認
 
-配布に含める依存関係のメタデータは `cargo metadata --locked --format-version 1` で確認する。配布コミットと実際に配布するバイナリで、macOS arm64 のビルドとデモを確認する。そのコミットに注釈付きタグを付け、成果物と SHA-256、互換性の範囲と制約を含むリリースノートを公開する。Git 履歴を参照するデモでは、承認版まで取得する手順を示す。
+配布に含める依存関係のメタデータは `cargo metadata --locked --format-version 1` で確認する。配布コミットと実際に配布するバイナリで、macOS arm64 のビルドとデモを確認する。検証したコミットに注釈付きタグを付け、成果物と SHA-256、互換性の範囲と制約を含むリリースノートを公開する。Git 履歴を参照するデモでは、承認版まで取得する手順を示す。
