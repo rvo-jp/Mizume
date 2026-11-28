@@ -28,30 +28,41 @@ enum SnapshotVersion {
         bytes: u64,
         modified: (i64, i64),
         changed: (i64, i64),
+        sha256: [u8; 32],
     },
     Unknown,
 }
 
 impl SnapshotVersion {
     fn read(path: &Path) -> io::Result<Self> {
-        Ok(regular_file_metadata(path)?
-            .as_ref()
-            .map_or(Self::Missing, Self::from_metadata))
+        let Some(metadata) = regular_file_metadata(path)? else {
+            return Ok(Self::Missing);
+        };
+        // A same-size write can share the file's change timestamp on Linux.
+        let digest = file_digest(&mut File::open(path)?)?;
+        let version = Self::from_metadata(&metadata, digest);
+        if !regular_file_metadata(path)?
+            .is_some_and(|latest| Self::from_metadata(&latest, digest) == version)
+        {
+            return Err(io::Error::other("the saved snapshot changed while reading"));
+        }
+        Ok(version)
     }
 
     #[cfg(unix)]
-    fn from_metadata(metadata: &fs::Metadata) -> Self {
+    fn from_metadata(metadata: &fs::Metadata, sha256: [u8; 32]) -> Self {
         Self::Present {
             device: metadata.dev(),
             inode: metadata.ino(),
             bytes: metadata.len(),
             modified: (metadata.mtime(), metadata.mtime_nsec()),
             changed: (metadata.ctime(), metadata.ctime_nsec()),
+            sha256,
         }
     }
 
     #[cfg(not(unix))]
-    fn from_metadata(_: &fs::Metadata) -> Self {
+    fn from_metadata(_: &fs::Metadata, _: [u8; 32]) -> Self {
         Self::Unknown
     }
 }
@@ -137,6 +148,8 @@ impl Store {
     pub(crate) fn save(&mut self, committed: &Graph, candidate: &Graph) -> Result<(), SaveError> {
         let temp = stage_snapshot(&self.path, candidate).map_err(SaveError::Io)?;
         let staged = temp.as_file().metadata().map_err(SaveError::Io)?;
+        let digest =
+            file_digest(&mut temp.reopen().map_err(SaveError::Io)?).map_err(SaveError::Io)?;
         let version = self
             .current_version(committed)
             .map_err(SaveError::Io)?
@@ -164,9 +177,17 @@ impl Store {
                         .is_ok_and(|modified| saved.modified().is_ok_and(|now| now == modified))
             })
             .as_ref()
-            .map_or(SnapshotVersion::Unknown, SnapshotVersion::from_metadata);
+            .map_or(SnapshotVersion::Unknown, |saved| {
+                SnapshotVersion::from_metadata(saved, digest)
+            });
         Ok(())
     }
+}
+
+fn file_digest(file: &mut File) -> io::Result<[u8; 32]> {
+    let mut digest = Sha256::new();
+    io::copy(file, &mut digest)?;
+    Ok(digest.finalize().into())
 }
 
 pub(crate) fn save_snapshot(path: &Path, graph: &Graph) -> io::Result<()> {
@@ -248,6 +269,11 @@ mod tests {
         let modified = file.metadata().unwrap().modified().unwrap();
         fs::write(&path, &changed).unwrap();
         file.set_modified(modified).unwrap();
+        // Model a filesystem that gave both writes the same timestamp.
+        store.version = SnapshotVersion::from_metadata(
+            &file.metadata().unwrap(),
+            Sha256::digest(saved.as_bytes()).into(),
+        );
         assert!(!store.is_current(&committed));
         assert!(matches!(
             store.save(&committed, &initial),
