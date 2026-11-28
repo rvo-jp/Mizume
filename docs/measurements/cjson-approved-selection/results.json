@@ -1,0 +1,232 @@
+{
+  "host": "macOS 26.6.2 arm64",
+  "mizume": "0db53e3",
+  "source_release_tags": [
+    "v1.4.7",
+    "v1.5.0",
+    "v1.7.8",
+    "v1.7.9"
+  ],
+  "approval_ms": {
+    "direct": 5032.918791,
+    "retained": 11.304416
+  },
+  "preview_ms": 5065.215792,
+  "identical": true,
+  "runs": [
+    {
+      "direct": {
+        "preview_ms": null,
+        "approval_ms": 5039.427709,
+        "approval_bytes": 1400,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      },
+      "retained": {
+        "preview_ms": 5073.552625,
+        "approval_ms": 13.063583,
+        "approval_bytes": 95,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      }
+    },
+    {
+      "retained": {
+        "preview_ms": 5044.936083,
+        "approval_ms": 11.304416,
+        "approval_bytes": 95,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      },
+      "direct": {
+        "preview_ms": null,
+        "approval_ms": 5032.918791,
+        "approval_bytes": 1400,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      }
+    },
+    {
+      "direct": {
+        "preview_ms": null,
+        "approval_ms": 5026.588083,
+        "approval_bytes": 1400,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      },
+      "retained": {
+        "preview_ms": 5086.427667,
+        "approval_ms": 9.490041,
+        "approval_bytes": 95,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      }
+    },
+    {
+      "retained": {
+        "preview_ms": 5065.215792,
+        "approval_ms": 9.525209,
+        "approval_bytes": 95,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      },
+      "direct": {
+        "preview_ms": null,
+        "approval_ms": 5055.996042,
+        "approval_bytes": 1400,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      }
+    },
+    {
+      "direct": {
+        "preview_ms": null,
+        "approval_ms": 5021.935208,
+        "approval_bytes": 1400,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      },
+      "retained": {
+        "preview_ms": 5040.459167,
+        "approval_ms": 16.138458,
+        "approval_bytes": 95,
+        "artifact_sha256": "ee29c72874b7e797798af468d9172c5a8c32b9756f3a55c108017f720ba65a76",
+        "independent_checks": 16
+      }
+    }
+  ],
+  "source_controls": {
+    "rust": {
+      "original": {
+        "mismatches": {
+          "sort_folded": []
+        },
+        "published": true
+      },
+      "wrong_alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_6",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "added": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "still_broken": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "corrected": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": []
+        },
+        "published": true
+      },
+      "alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [],
+          "sort_sensitive_compat": []
+        },
+        "published": true
+      }
+    },
+    "cpp": {
+      "original": {
+        "mismatches": {
+          "sort_folded": []
+        },
+        "published": true
+      },
+      "wrong_alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_6",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "added": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "still_broken": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [
+            "keys_0",
+            "keys_1",
+            "keys_2",
+            "keys_3",
+            "keys_5",
+            "keys_7"
+          ]
+        },
+        "published": false
+      },
+      "corrected": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": []
+        },
+        "published": true
+      },
+      "alias": {
+        "mismatches": {
+          "sort_folded": [],
+          "sort_sensitive": [],
+          "sort_sensitive_compat": []
+        },
+        "published": true
+      }
+    }
+  }
+}

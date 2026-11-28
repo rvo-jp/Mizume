@@ -29,6 +29,14 @@ Rust・C++ の対照では、公開する名前と適用する比較規則を一
 
 Mizume 内で共通編集を各候補に繰り返すと、送る編集データは2,921バイトになる。共通分を一度にまとめると1,362バイトだった。計測対象は同じ編集を表す JSON のバイト数。候補の選定、契約の作成・承認、ビルド、対照側の自動化も含む開発全体の費用は、別途比較する必要がある。 [候補別の判定と編集データ量](../measurements/cjson-sort-release.json)
 
+## 比較結果を承認して検査済みの候補を発行する
+
+旧版1.4.7の公開契約と新しい入口の期待結果を Git に固定した。発行方針では、同じ依存 ID に1.5.0・1.7.8・1.7.9のハッシュを承認した。各候補のハッシュに対応する C ヘッダーと、二つの入口の委譲先を確認してから実行する。1.5.0と1.7.8は宣言と委譲の検査を通過し、大文字・小文字を区別する結果の検査で拒否された。1.7.9は二つの入口で計16件に合格した。
+
+比較から発行までを一度で行う経路と、比較結果を確認してから同じ接続で発行する経路を、順序を交互に各5回実行した。後者の比較から事前検証の応答までは中央値5,065 ms。承認後の処理は5,033→11 ms、承認時に送ったツール引数は1,400→95バイトだった。確定 SPG、承認ハッシュ以外の発行応答、ライブラリのバイト列が両経路で一致し、発行物を別のロードで確認した16件も全組で通った。
+
+承認前に候補の比較とビルドを済ませられることを示す計測。候補の選び方や契約の作成費用は計時外で、工程全体の速度差は確認していない。Rust・C++ の対照も同じ候補と検査から1.7.9を選び、実行を確認した成果物を保持できた。 [全試行と対照の合否](../measurements/cjson-approved-selection/results.json)・[発行手順](../PROTOCOL.md#一回の要求で選択して発行する)
+
 ## 再現
 
 Clang、ar、Rust、Git、Python 3.11以降を使う。参照先の四つのタグのソースアーカイブを取得し、`cjson-1.4.7.tar.gz`、`cjson-1.5.0.tar.gz`、`cjson-1.7.8.tar.gz`、`cjson-1.7.9.tar.gz` として同じディレクトリに保存する。スクリプトは SHA-256 を照合して一時ディレクトリでビルドする。実測環境は macOS arm64。 [1.4.7](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.4.7)・[1.5.0](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.5.0)・[1.7.8](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.7.8)・[1.7.9](https://codeload.github.com/DaveGamble/cJSON/tar.gz/v1.7.9)
@@ -36,4 +44,5 @@ Clang、ar、Rust、Git、Python 3.11以降を使う。参照先の四つのタ�
 ```sh
 cargo build --release --locked
 MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.cjson_sort_release /path/to/cjson-archives
+MIZUME_NATIVE_TIMEOUT_MS=8000 python3 -m benchmarks.compatibility.cjson_approved_selection /path/to/cjson-archives
 ```
