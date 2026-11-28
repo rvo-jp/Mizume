@@ -1,0 +1,449 @@
+{
+  "environment": {
+    "platform": "macOS 26.6.2 arm64",
+    "clang": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "cmake": "cmake version 3.28.3",
+    "python": "3.13.5"
+  },
+  "observations": [
+    {
+      "libzip": "1.9.2",
+      "libzip_sha256": "fd6a7f745de3d69cf5603edc9cb33d2890f0198e415255d0987a0cf10d824c6f",
+      "libzippp": "6.1-1.9.2",
+      "libzippp_sha256": "3796f174780f23938749da493cf4cbc4c55f84a568ec395f2c256dfe10129305",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "unsupported",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    },
+    {
+      "libzip": "1.9.2",
+      "libzip_sha256": "fd6a7f745de3d69cf5603edc9cb33d2890f0198e415255d0987a0cf10d824c6f",
+      "libzippp": "7.0-1.10.1",
+      "libzippp_sha256": "67d6808406b4fc255016ede52c7b5105e2d0e43899a3331de9ed86da5dea07a1",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "unsupported",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    },
+    {
+      "libzip": "1.9.2",
+      "libzip_sha256": "fd6a7f745de3d69cf5603edc9cb33d2890f0198e415255d0987a0cf10d824c6f",
+      "libzippp": "7.1-1.10.1",
+      "libzippp_sha256": "9ded3c4b5641e65d2b3a3dd0cbc4106209ee17c17df70e5187e7171420752546",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "unsupported",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "unsupported",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    },
+    {
+      "libzip": "1.10.1",
+      "libzip_sha256": "9669ae5dfe3ac5b3897536dc8466a874c8cf2c0e3b1fdd08d75b273884299363",
+      "libzippp": "6.1-1.9.2",
+      "libzippp_sha256": "3796f174780f23938749da493cf4cbc4c55f84a568ec395f2c256dfe10129305",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {}
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "close=-1",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    },
+    {
+      "libzip": "1.10.1",
+      "libzip_sha256": "9669ae5dfe3ac5b3897536dc8466a874c8cf2c0e3b1fdd08d75b273884299363",
+      "libzippp": "7.0-1.10.1",
+      "libzippp_sha256": "67d6808406b4fc255016ede52c7b5105e2d0e43899a3331de9ed86da5dea07a1",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {}
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          },
+          "signal": "SIGSEGV"
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    },
+    {
+      "libzip": "1.10.1",
+      "libzip_sha256": "9669ae5dfe3ac5b3897536dc8466a874c8cf2c0e3b1fdd08d75b273884299363",
+      "libzippp": "7.1-1.10.1",
+      "libzippp_sha256": "9ded3c4b5641e65d2b3a3dd0cbc4106209ee17c17df70e5187e7171420752546",
+      "cases": [
+        {
+          "case": "empty-default",
+          "reported": "close=0",
+          "file_exists": false,
+          "members": null
+        },
+        {
+          "case": "empty-keep",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {}
+        },
+        {
+          "case": "stable",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        },
+        {
+          "case": "rewrite-same-length",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "shrink-default",
+          "reported": "close=-37",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved"
+          }
+        },
+        {
+          "case": "shrink-unchecked",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abc"
+          }
+        },
+        {
+          "case": "cwd-relative",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "fedcba"
+          }
+        },
+        {
+          "case": "cwd-absolute",
+          "reported": "close=0",
+          "file_exists": true,
+          "members": {
+            "original.txt": "saved",
+            "added.txt": "abcdef"
+          }
+        }
+      ]
+    }
+  ]
+}
