@@ -44,3 +44,42 @@ python3 -m benchmarks.native.borrowed_values --repetitions 7 \
   --control eager target/benchmarks/sqlite-borrow/eager-control
 python3 -m benchmarks.native.borrowed_values --repetitions 1 --sanitize
 ```
+
+## 外部ライブラリの変更で必要なコピーを再計算する
+
+SQLite と LMDB で、値を取得して比較する同じ8種類の構造を評価した。SQLite では同じステートメントで次の行へ進むと参照を失う。読取り専用の LMDB ではカーソルを進めた後も、トランザクションが続く間は参照を使える。トランザクションを開き直す操作は参照を無効にする。変換の例は SQLite 固有とした。 [SQLite のライフタイム](https://sqlite.org/c3ref/column_blob.html)・[LMDB 0.9.33 の API 契約](https://github.com/LMDB/lmdb/blob/LMDB_0.9.33/libraries/liblmdb/lmdb.h)
+
+| 同じ構造から導いた最大コピー保持量 | SQLite | 読取り専用 LMDB |
+| --- | ---: | ---: |
+| 前後の先頭を取得 | 0 | 0 |
+| 同じカーソルの別行・別項目を比較 | 16 MiB | 0 |
+| 同じカーソルの古い2値を同時に比較 | 32 MiB | 0 |
+| リセットして再取得した値と比較 | 16 MiB | 16 MiB |
+
+値は16 MiB 以下とし、外部操作をライブラリごとに一度登録した。コピー用の予算が0の場合、計画器は別行の全内容比較には LMDB が適合し、リセット後に行う比較には適合する候補がないと判定した。先頭バイトの取得には両方を提示した。空の値も検査し、値の上限超過、必要な行の不足、コピー予算の不足を結果の出力前に拒否した。既存の SQLite 条件も再実行した。 [上限判定と全試行](../measurements/lmdb-value-lifetime/results.json)
+
+同じ LMDB を使う Rust と C++ も3種類の結果とコピー量が一致した。レコード比較の中央値は試作5.42、Rust5.53、C++5.42 ms（macOS arm64、各7回）。Rust のカーソルのライフタイムにも、トランザクション内で借用を維持できる条件が現れる。試作の狙いは、依存を変えたときに各利用箇所で寿命とコピー方針を判断し直す作業を Kernel へ移せるかを調べること。データの移行、永続性、同時書込み、トランザクション分離の同等性は対象外。 [Rust の LMDB バインディング](https://github.com/danburkert/lmdb-rs)
+
+### LMDB による再現
+
+ローカル研究ブランチ `research/lmdb-value-lifetime` の `9c10ca5` を使う。[固定したソース](https://codeload.github.com/LMDB/lmdb/tar.gz/refs/tags/LMDB_0.9.33) の SHA-256 は `9c352fa9bdad53d920128ac6a62296f2850c7e29862a610d3a72f5f49a1cd7ea`。展開後の `libraries/liblmdb` で `make liblmdb.a` を実行する。下の `MIZUME_LMDB_DIR` をその絶対パスに設定する。
+
+```sh
+cargo build --release --locked
+mkdir -p target/benchmarks/lmdb/pc
+cat > target/benchmarks/lmdb/pc/liblmdb.pc <<PC
+Name: liblmdb
+Description: Fixed LMDB used by the three arms
+Version: 0.9.33
+Libs: -L$MIZUME_LMDB_DIR -llmdb
+Cflags: -I$MIZUME_LMDB_DIR
+PC
+PKG_CONFIG_PATH="$PWD/target/benchmarks/lmdb/pc" cargo build --release --locked \
+  --manifest-path benchmarks/native/lmdb_borrow_control/Cargo.toml --target-dir target/benchmarks/lmdb
+clang++ -std=c++20 -O3 -I "$MIZUME_LMDB_DIR" benchmarks/native/borrowed_values_lmdb_control.cpp \
+  "$MIZUME_LMDB_DIR/liblmdb.a" -pthread -o target/benchmarks/lmdb/cpp-control
+python3 -m benchmarks.native.borrowed_values --lmdb "$MIZUME_LMDB_DIR" --repetitions 7 \
+  --control rust target/benchmarks/lmdb/release/lmdb-value-control \
+  --control cpp target/benchmarks/lmdb/cpp-control
+python3 -m benchmarks.native.borrowed_values --lmdb "$MIZUME_LMDB_DIR" --repetitions 1 --sanitize
+```

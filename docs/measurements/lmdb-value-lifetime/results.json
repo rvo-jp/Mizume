@@ -1,0 +1,317 @@
+{
+  "host": "Darwin-arm64",
+  "blob_bytes": 16777216,
+  "modes": {
+    "prefix": {
+      "expected": [
+        42,
+        42
+      ],
+      "copied": 0,
+      "peak": 0,
+      "preserved_values": 0,
+      "sqlite_preserved_values": 0,
+      "same_program_sha256": "e01d5929018a47cba9809a68397eb54effbdbf6e8520985338045c657a8b2ad3",
+      "time_ms": {
+        "inferred": [
+          2.671834,
+          4.873334,
+          5.050583,
+          4.292583,
+          3.082458,
+          3.169334,
+          3.114625
+        ],
+        "rust": [
+          356.991625,
+          2.93525,
+          2.891833,
+          4.329042,
+          3.802541,
+          3.54925,
+          3.165666
+        ],
+        "cpp": [
+          4.026917,
+          2.679791,
+          5.1255,
+          3.7685,
+          3.322958,
+          3.279166,
+          3.0885
+        ]
+      },
+      "median_ms": {
+        "inferred": 3.169334,
+        "rust": 3.54925,
+        "cpp": 3.322958
+      }
+    },
+    "exact": {
+      "expected": [
+        0
+      ],
+      "copied": 0,
+      "peak": 0,
+      "preserved_values": 0,
+      "sqlite_preserved_values": 1,
+      "same_program_sha256": "f3b8ab7fbe55e777c711725660696554c30974187af8124738a13db5c3d2aa49",
+      "time_ms": {
+        "inferred": [
+          5.538125,
+          5.425792,
+          5.460541,
+          5.361459,
+          5.342375,
+          5.419875,
+          5.370542
+        ],
+        "rust": [
+          6.008958,
+          5.6985,
+          5.599916,
+          5.498125,
+          5.505375,
+          5.534042,
+          5.484833
+        ],
+        "cpp": [
+          5.694875,
+          5.563875,
+          5.403417,
+          5.459125,
+          5.400333,
+          5.401875,
+          5.419958
+        ]
+      },
+      "median_ms": {
+        "inferred": 5.419875,
+        "rust": 5.534042,
+        "cpp": 5.419958
+      }
+    },
+    "separate": {
+      "expected": [
+        0
+      ],
+      "copied": 0,
+      "peak": 0,
+      "preserved_values": 0,
+      "sqlite_preserved_values": 0,
+      "same_program_sha256": "fb43b22bcbaa5d661a80b5e771568718a3c7cae5b9b01a1eb5f3ec50756e820a",
+      "time_ms": {
+        "inferred": [
+          4.809042,
+          5.296042,
+          5.325167,
+          5.363084,
+          5.347083,
+          5.304708,
+          5.386375
+        ]
+      },
+      "median_ms": {
+        "inferred": 5.325167
+      }
+    },
+    "finalize": {
+      "expected": [
+        0
+      ],
+      "copied": 16777216,
+      "peak": 16777216,
+      "preserved_values": 1,
+      "sqlite_preserved_values": 1,
+      "same_program_sha256": "68e91c9f087923ab7542a21cc793fa52c0035b6f7424e47eda8beef8c6280152",
+      "time_ms": {
+        "inferred": [
+          6.599709,
+          7.069792,
+          7.087208,
+          7.057,
+          7.182834,
+          7.161916,
+          7.08575
+        ]
+      },
+      "median_ms": {
+        "inferred": 7.08575
+      }
+    },
+    "reset": {
+      "expected": [
+        1
+      ],
+      "copied": 16777216,
+      "peak": 16777216,
+      "preserved_values": 1,
+      "sqlite_preserved_values": 1,
+      "same_program_sha256": "0f4b809832ab62b586e40d878ee3f59324a1a8400dd2053b9a0e59b1b9d57545",
+      "time_ms": {
+        "inferred": [
+          5.498,
+          5.962125,
+          5.857916,
+          6.08,
+          5.9955,
+          5.852541,
+          6.05075
+        ],
+        "rust": [
+          6.187625,
+          6.045917,
+          6.313,
+          6.169709,
+          6.142041,
+          5.971708,
+          6.175583
+        ],
+        "cpp": [
+          6.083209,
+          6.14175,
+          6.045042,
+          6.030667,
+          6.053416,
+          6.085667,
+          6.08475
+        ]
+      },
+      "median_ms": {
+        "inferred": 5.962125,
+        "rust": 6.169709,
+        "cpp": 6.083209
+      }
+    },
+    "two_live": {
+      "expected": [
+        0,
+        0
+      ],
+      "copied": 0,
+      "peak": 0,
+      "preserved_values": 0,
+      "sqlite_preserved_values": 2,
+      "same_program_sha256": "43de7f8177dd85374e128fe61eea971472bdf7ecb97d98baf56b6883c2d27197",
+      "time_ms": {
+        "inferred": [
+          5.434375,
+          5.89775,
+          5.855084,
+          5.937583,
+          5.864584,
+          5.818875,
+          5.896667
+        ]
+      },
+      "median_ms": {
+        "inferred": 5.864584
+      }
+    },
+    "sequential": {
+      "expected": [
+        0,
+        0
+      ],
+      "copied": 16777216,
+      "peak": 16777216,
+      "preserved_values": 1,
+      "sqlite_preserved_values": 2,
+      "same_program_sha256": "e6beab9dbc10fb31bb0c009a5e7f62bbeef8b6bb996e38577bf159609d9c012a",
+      "time_ms": {
+        "inferred": [
+          7.350666,
+          7.424709,
+          7.314958,
+          7.437584,
+          7.472583,
+          7.356583,
+          7.320708
+        ]
+      },
+      "median_ms": {
+        "inferred": 7.356583
+      }
+    },
+    "same_row": {
+      "expected": [
+        1
+      ],
+      "copied": 0,
+      "peak": 0,
+      "preserved_values": 0,
+      "sqlite_preserved_values": 0,
+      "same_program_sha256": "0b12d9f7587aaa931160d35c4bde201c114cc794f5f37b247a519c588172193a",
+      "time_ms": {
+        "inferred": [
+          4.043583,
+          4.3405,
+          4.316209,
+          4.366292,
+          4.335958,
+          4.351959,
+          4.364875
+        ]
+      },
+      "median_ms": {
+        "inferred": 4.3405
+      }
+    }
+  },
+  "sanitize": false,
+  "modified_programs": 0,
+  "native_rejections": 5,
+  "immutable_program_choice": {
+    "prefix": {
+      "retained_copy_limit": 0,
+      "upper_bounds": {
+        "sqlite": 0,
+        "lmdb_readonly": 0
+      },
+      "eligible": [
+        "sqlite",
+        "lmdb_readonly"
+      ]
+    },
+    "exact": {
+      "retained_copy_limit": 0,
+      "upper_bounds": {
+        "sqlite": 16777216,
+        "lmdb_readonly": 0
+      },
+      "eligible": [
+        "lmdb_readonly"
+      ]
+    },
+    "reset": {
+      "retained_copy_limit": 0,
+      "upper_bounds": {
+        "sqlite": 16777216,
+        "lmdb_readonly": 16777216
+      },
+      "eligible": []
+    },
+    "two_live": {
+      "retained_copy_limit": 0,
+      "upper_bounds": {
+        "sqlite": 33554432,
+        "lmdb_readonly": 0
+      },
+      "eligible": [
+        "lmdb_readonly"
+      ]
+    }
+  },
+  "linked_lmdb_sha256": "79abaea8dbdc854206920bcbc14947daf0685a9d5f31db8fc9f6a783dc3e120f",
+  "provider": "LMDB 0.9.33: (May 21, 2024)",
+  "instrumented_c_runtime": {
+    "lmdb": {
+      "valid_modes": 8,
+      "native_rejections": 5
+    },
+    "sqlite": {
+      "valid_modes": 9,
+      "native_rejections": 9
+    }
+  }
+}
